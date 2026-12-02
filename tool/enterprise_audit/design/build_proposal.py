@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Build the DESIGN PROPOSAL prototype on a scratch copy of the public site.
 
+Start from a copy that already has the bug-fix batches applied
+(apply_fixes.py ... crumbs notes dupes umrahvisa), so the proposal shows only
+design changes.
+
 This never touches a repository checkout that is deployed. It rewrites four
 demo pages in a throw-away copy so the proposed design can be screenshotted at
 phone, tablet and desktop width for the owner's approval.
@@ -119,10 +123,7 @@ def chrome(s, current):
     s = re.sub(r'<nav class="main" aria-label="Primary">.*?</nav>', '<nav class="main" aria-label="Primary">\n' + nav + '\n    </nav>', s, count=1, flags=re.S)
     s = re.sub(r'  <nav class="mobile-nav" id="mobileNav" aria-label="Mobile">.*?</nav>', MOBILE_NAV, s, count=1, flags=re.S)
     s = re.sub(r'<footer>\s*<div class="container foot-grid">.*?</div>\s*(?=<div class="foot-bottom">)', FOOTER + "\n  ", s, count=1, flags=re.S)
-    # breadcrumb: links, and no "Live URL" debug text
-    s = re.sub(r'\s*&nbsp;·&nbsp;\s*<span class="live-url"[^>]*>.*?</span>', "", s, flags=re.S)
-    s = s.replace('<p class="crumb"><b>Home</b> / <b>Umrah packages</b>', '<p class="crumb"><a href="/">Home</a> / <a href="/umrah-packages">Umrah packages</a>')
-    s = s.replace('<p class="crumb"><b>Home</b>', '<p class="crumb"><a href="/">Home</a>')
+    # (breadcrumb links and the removal of the 'Live URL' note are bug fixes, applied by apply_fixes.py crumbs)
     return s
 
 
@@ -196,9 +197,21 @@ def visas(s):
 PAGES = {"index.html": home, "visas/index.html": visas,
          "umrah-packages/index.html": lambda s: chrome(s, "/umrah-packages"),
          "package/umrah-economy-15/index.html": lambda s: chrome(s, "/umrah-packages")}
+def home_option_b(site):
+    """A second version of the home banner for the owner to choose between: the photograph above,
+    the words on a navy panel, and a WhatsApp-green main button."""
+    s = open(os.path.join(site, "index.html"), encoding="utf-8").read()
+    s = s.replace('<section class="hero p-hero" style="padding:0">', '<section class="hero p-hero opt-b" style="padding:0">', 1)
+    s = s.replace('<a class="btn btn-wa" href=', '<a class="btn btn-wa green" href=', 1)
+    os.makedirs(os.path.join(site, "option-b"), exist_ok=True)
+    open(os.path.join(site, "option-b", "index.html"), "w", encoding="utf-8").write(s)
+    print("option-b/index.html: written")
+
+
 for rel, fn in PAGES.items():
     p = os.path.join(SITE, rel)
     s = open(p, encoding="utf-8").read()
     t = fn(s)
     open(p, "w", encoding="utf-8").write(t)
     print(f"{rel}: {'changed' if t != s else 'UNCHANGED'} ({len(s)} -> {len(t)} bytes)")
+home_option_b(SITE)

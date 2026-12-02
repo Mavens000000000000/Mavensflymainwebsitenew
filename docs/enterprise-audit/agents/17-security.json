@@ -1,0 +1,536 @@
+{
+ "agent": "17",
+ "agent_name": "Security & Reliability",
+ "summary": "Reading customer data from outside is well protected: the database rules are careful, the Track page gives away nothing personal, and no secret is published. The weak side is everything a stranger can write and what happens when things fail. The public site sends none of the standard browser-protection headers (a tested set is ready to deploy), the staff sign-in page has lost its headers through one line of server config, and a stranger can create records that the server treats as staff instructions. The forms say 'received' when the database is slow, refused or over quota, staff cannot open PDF receipts, and the privacy page promises more than the system does with passports and receipts.",
+ "scope_covered": [
+  "Response headers of the public site, the staff console host, the API health address and the two old Google hosts (evidence/LIVE.md plus 10 GET requests on 2 December 2026)",
+  "nginx.conf and Dockerfile of the public site; docker/nginx.conf and server/Dockerfile of the console repository",
+  "firestore.rules: every rule that lets the public create or read, the staff permission checks, and the server code that reacts to new records (server/triggers.js, functions/customer-email.js, central-leads.js, track.js)",
+  "The public data flows: mf-firebase.js, mf-booking.js, mf-visa.js, mf-config.js, mf-track.js and how the console displays uploads (admin_leads.dart, booking_documents_panel.dart)",
+  "Third-party code: a source scan of all 174 HTML files and 15 scripts for outside origins, inline scripts, handlers and integrity attributes",
+  "A recommended nginx config with a content security policy, tested on a private local port against 36 page types and every form flow",
+  "Failure behaviour of the booking, visa and planner forms on the local copy with the database unreachable, hanging, refusing and partly failing",
+  "npm audit of the API server's dependencies and the support status of its Node version",
+  "Public DNS records for email protection (SPF, DMARC, MX)",
+  "SECURITY.md, docs/COMPLIANCE.md, docs/ROLLBACK-RUNBOOK.md and the privacy policy page against what the code does"
+ ],
+ "not_covered": [
+  "The database rules that are actually live: I read the file in the repository only. Publishing has been failing since 2 October (A05-10), so the live rules may differ. Needs a look in the Firebase console.",
+  "Any test against the live site, the live database or the staff console sign-in: not allowed, and not done.",
+  "Firebase project settings: App Check, API key restrictions, authorised domains, sign-in methods, database region, plan and backups. Needs Firebase and Google Cloud access.",
+  "Cloudflare settings (SSL mode, firewall and rate-limit rules, HSTS, Always Online) and the Coolify server (proxy set-up, firewall, who has access, disk, memory). No dashboard access.",
+  "Whether the server accepts traffic that bypasses Cloudflare. Finding out would mean contacting the server address directly, which I did not do.",
+  "The Google Sheets scripts as deployed, and whether a cell beginning with '=' typed into a public form is treated as a formula. Not tested.",
+  "The Flutter staff console's own code for web weaknesses beyond how it displays uploads; a content security policy for the console.",
+  "A real database save under the recommended content security policy: outside hosts were blocked in my test rig, so roll the policy out in report-only mode first.",
+  "Server logs and any record of past incidents or abuse."
+ ],
+ "strengths": [
+  {
+   "what": "Customer data cannot be read by outsiders through the database rules: bookings, enquiries, payments and document scans are readable only by staff with the right permission, or by the customer's own verified login.",
+   "evidence": "firestore.rules lines 848-884 and 967-975; passports gated on bookings.view (line 881) with a comment explaining why not every staff account."
+  },
+  {
+   "what": "Staff identity needs a verified email, so nobody can register a staff address with a made-up password and get in.",
+   "evidence": "firestore.rules lines 9-28 (verifiedEmail) and the 1 October 2026 commits to that file."
+  },
+  {
+   "what": "The Track page was designed with privacy in mind: the reply is an allow-list with no name, phone or email; 'not found' and 'found' look the same to a prober; lookups are limited per address; staff-only listing.",
+   "evidence": "functions/track.js lines 36-56 and 100-110; server/app.js lines 621-648."
+  },
+  {
+   "what": "The Track page shows server data as text, never as HTML, so a record cannot inject a script into a customer's browser.",
+   "evidence": "assets/js/mf-track.js escapes every value (esc() at lines 129-171); my local test rendered a record containing markup as plain text (scratchpad/agents/17/out/track-renders-record-text.png)."
+  },
+  {
+   "what": "The console draws uploaded files as pictures inside the app, so a hostile 'document' cannot run code in a staff browser.",
+   "evidence": "lib/features/admin/admin_leads.dart lines 1243 and 1580 and booking_documents_panel.dart line 314 use Image.memory."
+  },
+  {
+   "what": "No secret is published by the site. The files that look like config hold only the public web settings; build files and documents are kept out of the image.",
+   "evidence": "evidence/LIVE.md 'Paths that should not exist': /.env, /.git/HEAD, /Dockerfile, /README.md, /package.json all 404; .dockerignore excludes *.md and verify/."
+  },
+  {
+   "what": "The pages are clean for a strict content policy: one inline script, no inline event handlers, no javascript: links, no forms posting elsewhere.",
+   "evidence": "My scan of all 174 HTML files: 168 identical Tag Manager snippets, 0 on*= handlers, 0 javascript: links, 0 form actions."
+  },
+  {
+   "what": "The site forces the secure address: http and www both redirect in one step to https://mavensflytravel.com.",
+   "evidence": "evidence/LIVE.md 'Host and protocol variants'."
+  },
+  {
+   "what": "The container health check is sound and documented, and the Firebase library version is pinned.",
+   "evidence": "Site Dockerfile lines 9-14 (probes /robots.txt, with the reason from the 25 October outage); mf-firebase.js line 35 pins 10.14.1."
+  },
+  {
+   "what": "The API hides its framework banner, caps request size at 64 KB, and runs as a non-root user.",
+   "evidence": "server/app.js lines 222 and 236; server/Dockerfile line 79 (USER node)."
+  },
+  {
+   "what": "Customer documents are kept out of supplier sheets by design.",
+   "evidence": "functions/request-fanout.js lines 486-500 (supplier fields are an allow-list; the receipt is never sent); functions/central-leads.js lines 50-55 drops file data."
+  },
+  {
+   "what": "The business is honest in SECURITY.md about what is not finished, which made this review faster.",
+   "evidence": "SECURITY.md lines 47-73, 'Known design notes'."
+  }
+ ],
+ "owner_questions": [
+  "Who can publish in the Google Tag Manager account, and is 2-step verification on for those Google accounts and for the two owner accounts?",
+  "Does every staff account in the console have its permissions saved, and has anyone who left been disabled?",
+  "How long do you want to keep passport, CNIC and receipt images after a customer has travelled?",
+  "Who exactly should be able to open payment receipts and identity documents?",
+  "Does the business send any email from an @mavensflytravel.com address (quotations, newsletters)? Which service sends it?",
+  "Are customer logins (/account) still wanted? If not, public sign-up can be switched off.",
+  "Is the Firebase project on the free plan, and is any backup of the database being taken? (Also asked in A05-18.)",
+  "Who manages the Coolify server and Cloudflare, and can they confirm the server only accepts traffic from Cloudflare?",
+  "Is 'email the customer on approval' switched on in the console settings?",
+  "Who should be the named contact if a customer or researcher reports a security problem?"
+ ],
+ "issues": [
+  {
+   "title": "The public website sends none of the six standard browser-protection headers; a tested set is ready",
+   "affected": "Every response from mavensflytravel.com (all 168 pages, scripts, images, 404s); nginx.conf in the site repository",
+   "evidence": "evidence/LIVE.md, 'Response headers on the home page': strict-transport-security, x-content-type-options, x-frame-options, content-security-policy, referrer-policy and permissions-policy are all absent. I re-read the headers on 2 December 2026 with $ curl -s -o /dev/null -D - https://mavensflytravel.com/book/umrah-economy-15 (saved in scratchpad/agents/17/live-headers.txt): the booking page, which shows the bank accounts, also has none. The site's nginx.conf has only Cache-Control lines. Shown on the local copy (frame_test.cjs, out/frame-test.json, out/framing-current.png): a page on another address loaded /book/umrah-economy-15 inside a frame and the booking form rendered ('Book your Umrah.'). With my recommended config on a private port the same frame was refused. I then loaded 36 page types under the recommended config and ran the menu, the enquiry form, the booking wizard, the visa wizard, the trip planner and the Track lookup: 0 pages blocked anything they need (out/csp-test.json). Nine things that should be blocked were blocked (a script from another host, an inline script, eval, a form posting to another site, a <base> hijack, fonts, images and styles from other hosts: out/csp-probe2.json). Source scan of all 174 HTML files: one inline script (the Tag Manager snippet, identical on 168 pages), no onclick-style handlers, no javascript: links, 4,667 style= attributes. Limit of the test: outside hosts were blocked in my rig, so a real save to the database under the policy was not exercised.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 195,
+     "text": "`strict-transport-security`: **absent**"
+    },
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 198,
+     "text": "`content-security-policy`: **absent**"
+    },
+    {
+     "root": "site",
+     "file": "nginx.conf",
+     "line": 47,
+     "text": "add_header Cache-Control \"no-cache\" always;"
+    }
+   ],
+   "current": "Browsers get no instructions from the site: any other website can show MavensFLY's booking and payment pages inside its own page, nothing limits where scripts may be loaded from, and nothing tells browsers to always use the secure address.",
+   "why": "The booking page shows the bank accounts customers pay into and collects passports and CNICs. Without these headers a fake site can wrap the real pages (customers see the real MavensFLY form inside a scam page), and if any script is ever tampered with, nothing stops it sending customer details elsewhere or changing an account number on screen. These headers are the cheapest protection there is and browsers enforce them for free.",
+   "solution": "Use the tested file scratchpad/agents/17/recommended-nginx.conf (full text in my report). It adds, on every response: Strict-Transport-Security \"max-age=31536000\"; X-Content-Type-Options \"nosniff\"; X-Frame-Options \"SAMEORIGIN\"; Referrer-Policy \"strict-origin-when-cross-origin\"; Permissions-Policy \"camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()\"; and Content-Security-Policy \"default-src 'self'; script-src 'self' 'sha256-VD/1rYPD38bsTnpr/PvOLDptD0DKhHsfGRjD3h1Tjaw=' https://www.googletagmanager.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' https://api.mavensflytravel.com https://firestore.googleapis.com https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com; frame-src https://www.googletagmanager.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; manifest-src 'self'; upgrade-insecure-requests\". Important trap: in nginx an add_header inside a location cancels every header set above it, and this file has add_header in its image and CSS/JS locations. So the recommended file chooses Cache-Control with a map and keeps all headers at server level (cache times unchanged). It also sets server_tokens off, absolute_redirect off (fixes A07-04) and returns 404 for /nginx.conf and dot-files (part of A05-13). Roll-out: ship the five simple headers at once. Ship the content policy first as Content-Security-Policy-Report-Only for a week, make one real test booking and watch the browser console, then switch it to enforcing. When a tag is later added in Tag Manager (Meta Pixel, Google Ads), add its host to the policy in the same change.",
+   "severity": "High",
+   "status": "verified",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML",
+   "business_benefit": "Customers cannot be shown the real payment page inside a fake site, and a tampered script cannot quietly send passports or change bank details.",
+   "technical_benefit": "HSTS, clickjacking protection, MIME sniffing protection and a script allow-list on every response; one header block instead of three.",
+   "id": "A17-01"
+  },
+  {
+   "title": "The staff console's own pages are served with no security headers, while other pages on that server get them",
+   "affected": "https://admin.mavensflytravel.com/admin and every other app route (/account, /book/…); docker/nginx.conf in the console repository",
+   "evidence": "Read on 2 December 2026 with curl (GET, scratchpad/agents/17/live-headers.txt and live-headers-2.txt): https://admin.mavensflytravel.com/admin returns no strict-transport-security, no x-frame-options, no x-content-type-options, no referrer-policy and no cache-control. On the same host /umrah-packages returns all of them. Cause, read in docker/nginx.conf: the security headers are set once at server level (lines 305-313), but /admin is answered by the block 'location @mf_fallback', which has its own add_header (line 518). In nginx one add_header inside a block cancels all the inherited ones. The comment at lines 498-500 says the block keeps the 'same server-level headers'; the live response shows it does not. The file already knows this trap and repeats the headers by hand in three other blocks (lines 245-251, 444-448, 453-457).",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "docker/nginx.conf",
+     "line": 518,
+     "text": "add_header X-Robots-Tag $robots_tag always;"
+    },
+    {
+     "root": "console",
+     "file": "docker/nginx.conf",
+     "line": 313,
+     "text": "add_header Strict-Transport-Security \"max-age=31536000\";"
+    },
+    {
+     "root": "console",
+     "file": "docker/nginx.conf",
+     "line": 498,
+     "text": "same server-level headers"
+    }
+   ],
+   "current": "The page where staff sign in, and the console itself, can be placed inside a frame on any other website and is sent with no caching rule and no secure-address rule. The old public pages on the same server are protected; the part that matters is not.",
+   "why": "The console holds every customer's phone number, passport scan and payment record. Framing protection on a sign-in page is the standard defence against tricking a logged-in member of staff into clicking something they cannot see. A missing cache rule on the app shell also means a browser may keep an old copy of the console after a release.",
+   "solution": "In 'location @mf_fallback' repeat the five server-level lines (Cache-Control \"no-cache\", X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Strict-Transport-Security) next to the X-Robots-Tag line, exactly as the file already does for /404.html and /logo.png. Add 'always' to the Strict-Transport-Security line so error pages carry it too. Add a line to the existing check script (check_spa_fallback.sh is named in the comments) that fails if /admin answers without X-Frame-Options, so it cannot regress. A content policy for the Flutter console is a separate, larger job; do the headers first.",
+   "severity": "High",
+   "status": "verified",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "Mavensflymainwebsitenew",
+   "business_benefit": "The door to all customer data gets the same basic protection the public pages on that server already have.",
+   "technical_benefit": "Clickjacking and HSTS protection on /admin; correct no-cache on the app shell so staff always load the current console.",
+   "id": "A17-02"
+  },
+  {
+   "title": "A stranger can set the server's own switches on a new record: resend to suppliers, 'notify customer', status and price",
+   "affected": "firestore.rules (bookings, bookings/documents, inquiries, hotelRequests, hotelRequests/documents, payments, counters); server/triggers.js; functions/customer-email.js; functions/central-leads.js",
+   "evidence": "This adds the security detail to A05-06, which already reports that the six public create rules check nothing. Read from code; nothing was sent to the live database. (1) The rules accept any field names and values on a new record: 'allow create: if true' at firestore.rules lines 283, 293, 849, 860, 880 and 968. (2) The server treats some fields on those same records as staff buttons. server/triggers.js line 341: a record carrying fanoutRetry: true is sent to suppliers again with manual: true, which the code says releases requests the owner has put on hold. Line 475: a hotel request carrying notifyCustomerRetry: true makes the server email and WhatsApp the 'customer'. functions/customer-email.js lines 104-121 take the address, the phone number and the price from the record itself. So a record written by a stranger could make the company's own mailbox and WhatsApp number send an 'approved offer' with any price to any person, if customer emails are switched on in settings (a setting I cannot see). (3) The website sends status and the total price from the browser (mf-booking.js lines 101 and 106), so both are whatever the sender says. (4) counters: line 262 lets anyone add 1 to any counter, and the same collection holds the invoice and quotation number series (server/app.js line 1203, functions/quotation-native.js line 30), so a stranger can burn invoice numbers and leave gaps. (5) functions/central-leads.js copies every field it does not recognise into the Central Leads Google Sheet (a skip list at lines 75-83, not an allow list), and I found no code that neutralises text beginning with '=' before it reaches a sheet. (6) No App Check, CAPTCHA or hidden trap field exists in the site's scripts (searched assets/js for appcheck, recaptcha, turnstile, honeypot: no match). SECURITY.md lines 52-56 call abuse protection 'a standing review item, not a finished control'.",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "firestore.rules",
+     "line": 860,
+     "text": "allow create: if true;"
+    },
+    {
+     "root": "console",
+     "file": "firestore.rules",
+     "line": 262,
+     "text": "allow update: if request.resource.data.n == resource.data.n + 1;"
+    },
+    {
+     "root": "console",
+     "file": "server/triggers.js",
+     "line": 341,
+     "text": "} else if (data.fanoutRetry === true) {"
+    },
+    {
+     "root": "console",
+     "file": "server/triggers.js",
+     "line": 475,
+     "text": "if (data.notifyCustomerRetry === true) {"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-booking.js",
+     "line": 106,
+     "text": "totalPkr: total,"
+    },
+    {
+     "root": "console",
+     "file": "SECURITY.md",
+     "line": 53,
+     "text": "Abuse protection"
+    }
+   ],
+   "current": "Anyone who can open the website can write a booking, enquiry, hotel request, payment record or document with any contents, as often as they like, and some contents are instructions the server obeys.",
+   "why": "The realistic harm is not a hacker reading data; reading is well protected. It is a competitor or a bored teenager: filling the staff console with fake bookings, using up the free daily database allowance so real customers cannot book (see A17-04), making the business message its suppliers or strangers from its own WhatsApp number (WhatsApp lowers the quality rating of numbers that get blocked or reported), and leaving gaps in invoice numbers. Likelihood today: low while the site is little known, rising with every advert.",
+   "solution": "Three steps, cheapest first. (a) Today, in firestore.rules, for each public create list the exact fields the form sends and refuse the rest, for example on bookings: request.resource.data.keys().hasOnly([...the 17 keys mf-booking.js writes...]) && request.resource.data.status == 'paymentReview' && request.resource.data.crmStatus == 'new' && request.resource.data.requestRef.matches('^MF-REQ-[0-9]{6}-[0-9]{4}$') && request.resource.data.phone is string && request.resource.data.phone.size() < 25. The rules file already does this for hotelRequestStatus (line 337), so the pattern is in house. This alone stops fanoutRetry, notifyCustomerRetry, rowRepair, selectedQuoteId and sellingPkr arriving from outside. Limit counters to the request-number ids the public forms use and make the invoice and quotation series staff-only. Add cases to the existing rule tests in tool/rules. (b) In server/triggers.js act on the retry and repair flags only when the record's last change came from staff, and work out the price on the server from the package id. Prefix sheet values that start with =, +, - or @ with an apostrophe. (c) Turn on Firebase App Check or a Cloudflare Turnstile check on the forms, then move the forms behind the intake service in A05-20. Publishing the rules depends on A05-10 (the publishing job has been failing).",
+   "severity": "High",
+   "status": "verified",
+   "effort": "M",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "Mavensflymainwebsitenew",
+   "business_benefit": "Fake records cannot trigger messages to suppliers or customers, block real bookings or spoil invoice numbering.",
+   "technical_benefit": "Field-level validation on every public write; server control flags unreachable from outside; counters split by purpose.",
+   "id": "A17-03"
+  },
+  {
+   "title": "On a weak phone signal or when the free database allowance runs out, the booking is lost while the page says 'received'",
+   "affected": "/book/<3 packages> and /apply-visa/<19 countries> (the trip planner has the same fault, see A15-16); assets/js/mf-firebase.js, mf-booking.js, mf-visa.js",
+   "evidence": "A05-02 and A15-02 already report that 'received' appears before the save and that a failed save is hidden. I add the cases they did not test, run on the local copy with the site's own test hook so nothing left the browser (failure_test.cjs, out/failure-test.json, screenshots out/S1…S4). S2, the save never finishes (what the database library does with no connection: it waits and retries, it does not fail): six seconds after Submit the page still showed 'Booking received!', a reference, and 'Your payment and documents are with our verification team', with 0 records saved. The code sets no time limit (mf-firebase.js line 107 just waits). If the customer closes the tab, the booking is gone and nobody knows. S4, the database refuses the save (what happens to every visitor once the free daily allowance is used up, see A05-06): the visa page keeps the headline 'Application received!' and the reference, with one small line 'Could not submit — please try WhatsApp.' under it (out/S4-visa-write-refused-card.png). S3, the booking saves but all three document uploads fail: the page says 'Your payment and documents are with our verification team' (out/S3-booking-documents-failed-card.png); the failure is swallowed at mf-booking.js line 163 and mf-visa.js line 148. S1, the database code cannot be downloaded from Google: the booking page correctly returns to the form with an error; the visa page shows 'Application received!'.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-firebase.js",
+     "line": 107,
+     "text": "return fns.addDoc(fns.collection(collectionPath), data);"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-booking.js",
+     "line": 163,
+     "text": "}).catch(function () { return null; });"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-visa.js",
+     "line": 178,
+     "text": "if (pay) { pay.textContent = 'Could not submit — please try WhatsApp.'; }"
+    }
+   ],
+   "current": "The forms depend on Google's database answering at the moment of Submit. When it is slow, unreachable or over quota, the customer is still told the booking or application was received, and staff see nothing.",
+   "why": "Customers in Pakistan book on mobile data. A customer who has just transferred money and uploaded a passport, and was told 'received', will wait for a WhatsApp message that never comes. That is a lost sale and an angry customer who believes the agency has their money and documents. The same failure hits every visitor at once on the day the free allowance runs out, and no alert exists for it (A05-17).",
+   "solution": "Small changes in three files, no visual redesign. (1) Give every save a time limit of about 15 seconds; on timeout or refusal show one clear screen: 'We could not save your booking. Nothing was received. Send it on WhatsApp', with a button that opens WhatsApp with the reference, package and phone number already typed. (2) On the visa page hide the 'Application received!' headline and the reference when the save fails, as the booking page already does. (3) Count the uploads that succeeded; if any failed say 'Booking saved, but 2 of 3 documents did not upload: send them on WhatsApp' and write that fact on the booking so staff see it. (4) Keep the customer's entries so they can retry. Do this together with A05-02 (show 'received' only after the database confirms). Longer term the intake service in A05-20 removes the dependency on the browser reaching Google directly.",
+   "severity": "High",
+   "status": "verified",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML",
+   "business_benefit": "No customer is told 'received' when nothing was received; a failed save becomes a WhatsApp enquiry instead of a silent loss.",
+   "technical_benefit": "Explicit timeout and error states for every write path; upload failures are recorded instead of swallowed.",
+   "id": "A17-04"
+  },
+  {
+   "title": "The website accepts PDF receipts and documents, but the staff lead screen can only open pictures",
+   "affected": "/book/* and /apply-visa/* upload boxes; lib/features/admin/admin_leads.dart (receipt button and Documents list)",
+   "evidence": "The upload boxes invite PDFs: book/umrah-economy-15/index.html line 200 accept=\".png,.jpg,.jpeg,.webp,.pdf\", and mf-config.js lines 49-50 accept application/pdf. On the local copy a booking with a PDF receipt went through to 'Booking received!' (failure_test.cjs, scenario S5). In the console the receipt is only ever read in admin_leads.dart: the 'Receipt' button (lines 1234-1246) passes the file straight to Image.memory, which can draw PNG, JPG and WebP but not a PDF. In the Documents list (lines 1557-1586) a file that is not an image gets a PDF icon and no tap action ('onTap: isImage ? … : null'). I searched lib/features/admin for every use of receiptUrl: lines 1079-1243 of that file are the only place it is shown. The other document viewer, booking_documents_panel.dart, says in its own comment that 'a PDF is offered as a card' (lines 278-280), and the card is an icon with a Close button (lines 318-327). Read from code; I did not sign in to the console to watch it fail.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 200,
+     "text": "accept=\".png,.jpg,.jpeg,.webp,.pdf\""
+    },
+    {
+     "root": "console",
+     "file": "lib/features/admin/admin_leads.dart",
+     "line": 1243,
+     "text": "child: Image.memory(base64Decode(receipt"
+    },
+    {
+     "root": "console",
+     "file": "lib/features/admin/admin_leads.dart",
+     "line": 1557,
+     "text": "final isImage = content.startsWith('data:image');"
+    }
+   ],
+   "current": "A customer who uploads the PDF receipt their banking app produced, or a scanned PDF passport, is told it was received. Staff see a Receipt button that cannot draw it and a document row that does nothing when tapped.",
+   "why": "Payment is by bank transfer and the receipt is the proof. Pakistani banking apps commonly export the receipt as a PDF. Staff then have to ask the customer to send it again on WhatsApp, which looks careless and delays the booking; worse, they may assume no receipt was sent.",
+   "solution": "In admin_leads.dart: if the stored file starts with 'data:application/pdf', offer 'Open PDF' (open it in a new browser tab or download it); keep Image.memory for pictures only, and show a clear 'cannot preview, download' message for anything else. The console's second viewer (booking_documents_panel.dart) has the same gap. The console already saves its own PDFs to the staff member's device (quotations, vouchers), so a download helper exists; use it in both viewers. Until that ships, the quickest safe stop-gap is to remove .pdf from the upload boxes and from mf-config.js and say 'photo or screenshot' (owner's choice). Moving files out of database records (A05-08) is the long-term fix.",
+   "severity": "High",
+   "status": "verified",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "Mavensflymainwebsitenew",
+   "business_benefit": "Staff can see every receipt and document a customer sends; no second request for proof of payment.",
+   "technical_benefit": "File type is handled explicitly in the lead panel instead of assuming every upload is an image.",
+   "id": "A17-05"
+  },
+  {
+   "title": "The privacy page promises things the system does not do: who sees receipts, where data is kept, and deletion",
+   "affected": "/info/privacy-policy; mf-booking.js and mf-visa.js; firestore.rules; functions/central-leads.js; functions/document-extract.js",
+   "evidence": "What the page says (info/privacy-policy/index.html lines 138-141): it collects 'passport and CNIC information, photographs and payment receipts'; 'Payment receipts you upload are visible only to our verification team'; records are on 'secured systems'; customers may ask for deletion. What the code does: (1) the receipt image is written inside the booking record itself (mf-booking.js line 103), and that record is readable by every staff account with booking view rights and by the customer's own login (firestore.rules line 861). Passport, CNIC and photo go into bookings/<id>/documents, also on booking view (line 881). No 'verification team' group exists in the rules. (2) firestore.rules lines 115-117: a staff account whose permissions were never saved passes every permission check, a fallback the file itself calls deliberate and temporary. (3) The page does not say that the data is stored with Google (Firebase), in which country, or for how long. I found no clean-up job: server/crons.js has no deletion of old bookings or documents, and only the owner account may delete (rules lines 863 and 882). (4) Each lead is also copied to a Google Sheet (functions/central-leads.js) and supplier confirmations carrying passenger names are sent to an outside AI service to be read (functions/document-extract.js line 340). The page names no such processors. (5) The page tells readers its own wording is a placeholder (line 137; reported as A01-08). (6) docs/COMPLIANCE.md covers licences only; it has no section on personal data. Not checked: the database's region and what the staff permission screen actually holds (no Firebase access). Which Pakistani law applies is a question for a lawyer; I make no legal claim.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "info/privacy-policy/index.html",
+     "line": 140,
+     "text": "Payment receipts you upload are visible only to our verification team."
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-booking.js",
+     "line": 103,
+     "text": "receiptUrl: v.receiptDataUri || null,"
+    },
+    {
+     "root": "console",
+     "file": "firestore.rules",
+     "line": 116,
+     "text": "|| (myStaff().get('permsConfigured', false) == false"
+    }
+   ],
+   "current": "The site takes the most sensitive documents a person has (passport, CNIC, bank receipt), keeps them indefinitely in database records, and publishes a privacy page that describes a tighter set-up than the one that exists.",
+   "why": "A privacy promise that the system does not keep is a trust and legal exposure, most of all for Umrah and visa customers who hand over identity documents. If a staff account is ever misused or a complaint is made, the published promise is what the business will be measured against.",
+   "solution": "Owner decisions first: how long to keep documents after travel (for example 90 days), and who may see them. Then: (1) in the console, save permissions for every staff account so the fallback no longer applies, and give receipt and document access only to the people who verify payments; (2) move the receipt out of the booking record into the documents list (first step of A05-08) so list screens never carry it; (3) add a monthly job on the API server that deletes document records older than the agreed period and logs what it removed; (4) rewrite the privacy page to match: what is collected, that it is stored on Google's cloud service, the retention period, who it is shared with (airlines, hotels, visa authorities, the Google Sheet used for supplier requests, the AI reading service for supplier documents), and how to ask for deletion; have a lawyer review it. Combine with A18-13 (website statistics and consent) and A15-15 (link the page from the payment step).",
+   "severity": "High",
+   "status": "verified",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML",
+   "business_benefit": "The promise customers read matches what happens to their passport; less to lose if an account is ever misused.",
+   "technical_benefit": "Least-privilege access to identity documents, a retention job, and smaller booking records.",
+   "id": "A17-06"
+  },
+  {
+   "title": "The API server runs on an out-of-support Node version and has 18 known weaknesses in its building blocks",
+   "affected": "server/Dockerfile, server/package.json, server/package-lock.json (the service at api.mavensflytravel.com)",
+   "evidence": "$ npm audit --json on a copy of server/package.json and package-lock.json (byte-identical, checked with cmp), 2 December 2026, output in scratchpad/agents/17/npm-audit-server/audit.json: 18 vulnerable packages (2 critical, 5 high, 11 moderate) among 138 production packages. Directly used: nodemailer 9.0.5 (high), firebase-admin 12.7.0 and node-cron 3.0.3 (moderate). Reached through Express 4.22.2: body-parser 1.20.6 (high: a crafted request can tie up the server, GHSA-27r3-jxmh-p828) and proxy-addr 2.0.7 (critical: address spoofing when a trusted subnet is configured, GHSA-jqcg-44mw-7w3h; this server trusts a hop count, not a subnet, so it is probably not exposed, but the fix is free). npm marks 10 of the 18 as fixable without a breaking change and the rest as needing firebase-admin 14 or node-cron 4; check nodemailer by hand, because its advisories list fixed versions in the 10.x line. The image is built from node:20-alpine (server/Dockerfile lines 12 and 17). Node 20 reached end of life on 30 April 2026 (https://endoflife.date/api/nodejs/20.json, read 2 December 2026), so it no longer receives security fixes. The build runs npm ci with --no-audit (line 15), and the repository has no Dependabot or similar file (.github holds only workflows/deploy.yml and uptime.yml). I did not test whether any weakness can actually be used against the live service.",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "server/Dockerfile",
+     "line": 12,
+     "text": "FROM node:20-alpine AS deps"
+    },
+    {
+     "root": "console",
+     "file": "server/Dockerfile",
+     "line": 15,
+     "text": "RUN npm ci --omit=dev --no-audit --no-fund"
+    },
+    {
+     "root": "console",
+     "file": "server/package.json",
+     "line": 16,
+     "text": "\"nodemailer\": \"^9.0.5\","
+    }
+   ],
+   "current": "The service that sends supplier WhatsApp messages, customer emails and PDFs is built on unsupported software and nobody is told when a part it uses gets a security fix.",
+   "why": "This server holds the keys that can read and write the whole customer database. Most of the listed weaknesses are ways to make it stop responding rather than ways in, so the likely harm is an outage of supplier messages and the Track page, but an unsupported runtime means the next serious hole will not be patched at all.",
+   "solution": "(1) Change both FROM lines to node:22-alpine (supported until 30 April 2027) or node:24-alpine (until 30 April 2028; dates from https://endoflife.date/api/nodejs.json, read 2 December 2026) and run the existing server tests. (2) In server/: npm audit fix (non-breaking), commit the lock file, deploy. (3) Plan the two major upgrades (firebase-admin 14, node-cron 4) as a separate tested change. (4) Add .github/dependabot.yml for /server and /functions with a weekly check so updates arrive as small pull requests. (5) Add 'npm audit --omit=dev --audit-level=high' as a warning step in the pipeline once A05-10 is fixed.",
+   "severity": "Medium",
+   "status": "verified",
+   "effort": "M",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "Mavensflymainwebsitenew",
+   "business_benefit": "Lower chance that supplier messaging, customer emails or tracking stop because of a known, already-fixed fault.",
+   "technical_benefit": "Supported runtime, patched dependencies and an automatic early warning for new advisories.",
+   "id": "A17-07"
+  },
+  {
+   "title": "Anyone can send email that appears to come from @mavensflytravel.com: the domain has no DMARC record",
+   "affected": "DNS for mavensflytravel.com (managed in Cloudflare)",
+   "evidence": "Public DNS read on 2 December 2026 through Cloudflare's DNS-over-HTTPS service ($ curl -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=_dmarc.mavensflytravel.com&type=TXT'): Status 3, no such record. The domain's SPF record ends in '~all' (soft fail) and names one mailing service. The domain has no MX record, so it cannot receive mail. Output saved in scratchpad/agents/17/dns-checks.txt. The public website shows no email address at all (searched every HTML and JS file for mailto: and @mavensflytravel.com: no match). Which mailbox the server uses for customer emails is a console setting I cannot see.",
+   "quotes": [],
+   "current": "Mail servers have no instruction to reject messages that falsely claim to be from the business's domain. A forged 'our bank details have changed' email showing the business's own domain as the sender would not be refused on that ground.",
+   "why": "Customers pay by bank transfer to account numbers they are given. Swapping the account number in a convincing email is the most common fraud against agencies that work this way, and the customer's money is not recoverable. The fix costs nothing.",
+   "solution": "In Cloudflare DNS add a TXT record named _dmarc with 'v=DMARC1; p=none; rua=mailto:<a mailbox the owner reads>' for two weeks to see who sends mail as the domain, then change p to quarantine and later reject. First confirm with whoever set up the mailing service that it signs mail with DKIM for this domain, otherwise real mail would be caught. If the business never sends email from this domain, go straight to 'v=DMARC1; p=reject' and 'v=spf1 -all'. Also add one sentence to the payment page and the WhatsApp greeting: 'Our bank details are only on mavensflytravel.com/info/payment-methods. We never change them by message.'",
+   "severity": "Medium",
+   "status": "verified",
+   "effort": "S",
+   "approval": "owner-account",
+   "change_type": "external-account",
+   "fix_repo": "Cloudflare",
+   "business_benefit": "Closes the cheapest route to payment-redirection fraud against customers and protects the brand name in inboxes.",
+   "technical_benefit": "DMARC enforcement and a strict SPF policy; reports show every system sending as the domain.",
+   "id": "A17-08"
+  },
+  {
+   "title": "A two-month-old copy of the staff console and the customer sign-up still works at two Google web addresses",
+   "affected": "mavensfly.web.app and mavensfly.firebaseapp.com (/admin, /account and every other path)",
+   "evidence": "A05-12 and A07-07 report that these two hosts still serve the old storefront. The security detail: read on 2 December 2026 with $ curl -s -o /dev/null -D - https://mavensfly.web.app/admin (and /account): HTTP 200, last-modified Fri, 02 Oct 2026 (scratchpad/agents/17/live-headers-2.txt). So the staff console as it was built on 2 October, and the customer sign-up page, are still live there and talk to the same production database. firestore.rules lines 12-19 note that Email/Password sign-up is open to the public through /account. The console repository has had two months of fixes since that build, including permission and privacy fixes in the app itself. The database rules still protect the data whichever copy is used; what the old copy lacks is every client-side safeguard added since. evidence/LIVE.md also shows admin.mavensflytravel.com serving old public pages (A07-08). I did not sign in or submit anything on any host.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 373,
+     "text": "| mavensfly.web.app | `/` | 200 |"
+    }
+   ],
+   "current": "Three addresses lead to a staff sign-in: the real one and two forgotten ones that serve an October build nobody maintains.",
+   "why": "Every extra sign-in address is one more place a phishing link can point to that looks genuine (it is a real Google-hosted MavensFLY page), and one more copy of the console that never receives fixes. A member of staff who bookmarks the old address works in a stale console that may save records in an outdated shape.",
+   "solution": "In the Firebase console: Hosting → disable the site (or publish one page that redirects to https://mavensflytravel.com, as A05-12 recommends). Then Authentication → Settings → Authorised domains: remove every domain staff do not use, keeping the admin address and the two that Google sign-in itself requires. If customer accounts are not in use on the new static site (its /account page is a dead end, A05-15), also switch off Email/Password sign-up under Authentication → Sign-in method. Tell staff the one address to bookmark.",
+   "severity": "Medium",
+   "status": "verified",
+   "effort": "S",
+   "approval": "owner-account",
+   "change_type": "external-account",
+   "fix_repo": "Firebase",
+   "business_benefit": "One front door for staff; no forgotten copy of the console for a scammer to point staff at.",
+   "technical_benefit": "Smaller attack surface: one host, current build only, a shorter authorised-domain list.",
+   "id": "A17-09"
+  },
+  {
+   "title": "Outside code on every page: Tag Manager can run anything, including on the page that shows the bank accounts",
+   "affected": "All 168 pages (Google Tag Manager snippet and frame); 26 form pages (Firebase code from Google's CDN); Google Fonts stylesheet",
+   "evidence": "Source scan of all 174 HTML files and assets/js: scripts come from the site itself (15 files in /assets/js) plus three outside sources. (1) www.googletagmanager.com: the Tag Manager snippet is on 168 pages (index.html lines 14-19) and loads gtm.js on every page view. Its container is empty today (A18-01), but whatever is published in that container tomorrow runs on every page with full access to the page, including the booking page that shows the bank accounts and receives passport files. (2) www.gstatic.com: mf-firebase.js lines 35 and 63-64 load Firebase 10.14.1 with import() at the moment a customer submits. The version is pinned, which is good; an import() cannot carry an integrity check, and if that host is blocked or slow the form cannot save (A17-04, scenario S1). (3) fonts.googleapis.com and fonts.gstatic.com: the Montserrat and Nunito fonts. No script or stylesheet tag on the site has an integrity attribute (none is possible for these three). No other outside script host was found. This is a risk to manage, not a fault: who can publish in the Tag Manager account is not known to me.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-firebase.js",
+     "line": 35,
+     "text": "var FIREBASE_CDN = 'https://www.gstatic.com/firebasejs/10.14.1/';"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 13,
+     "text": "googletagmanager.com/gtm.js?id="
+    }
+   ],
+   "current": "Three Google services supply code or styles to the pages. One of them, Tag Manager, exists precisely to let someone add scripts without touching the website's files.",
+   "why": "Whoever controls the Tag Manager login controls what every visitor's browser runs. A stolen Google password, or a freelancer who still has publish rights, could change the account numbers shown on the payment page or copy what customers type, and no file in the repository would change.",
+   "solution": "(1) Owner: in Tag Manager → Admin → User Management, list who has access; keep Publish for one or two people; turn on 2-step verification for those Google accounts. (2) Ship the content policy in A17-01: it limits Tag Manager to the hosts on the list, so even a rogue tag cannot send data to an unknown server or load code from one. (3) Copy the two Firebase files (firebase-app.js, firebase-firestore.js, version 10.14.1) into /assets/js and import them from there; the form then needs only the site and the database to be reachable, and www.gstatic.com can come off the script allow-list. (4) Optional: self-host the two fonts (also a speed gain; see the performance specialist). Keep the versions pinned as they are.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "effort": "M",
+   "approval": "owner-account",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML",
+   "business_benefit": "A lost password or a careless tag cannot quietly change payment details or copy customer data.",
+   "technical_benefit": "Fewer third-party origins at submit time, a tighter script allow-list, controlled publishing rights.",
+   "id": "A17-10"
+  },
+  {
+   "title": "Staff access: accounts with no saved permissions can do everything, and two Google logins are master keys",
+   "affected": "firestore.rules (hasPerm, isSuperAdmin); the Staff screen in the console; the owner's Google accounts",
+   "evidence": "firestore.rules lines 105-118: a permission check passes for the owner accounts, for system admins, for a staff account that holds the permission, and also for any enabled staff account that has no permission list and was never 'configured'. The comment above it (lines 59-104) calls this fallback deliberate and temporary, so that nobody was locked out on the day it shipped. Lines 28-35: two named Google addresses are super admin everywhere in the rules; whoever can sign in to either one can read, change and delete everything. The rules do require a verified email (lines 25-28), which is a real protection. What I cannot see without access: how many staff accounts still have no saved permissions, whether 2-step verification is on for the two owner accounts and for staff, whether staff share logins, and whether the web API key is restricted to the business's own domains in Google Cloud.",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "firestore.rules",
+     "line": 116,
+     "text": "|| (myStaff().get('permsConfigured', false) == false"
+    },
+    {
+     "root": "console",
+     "file": "firestore.rules",
+     "line": 117,
+     "text": "&& myStaff().get('perms', {}).keys().size() == 0)));"
+    }
+   ],
+   "current": "The permission system is enforced on the server, but an account nobody has reviewed is treated as allowed to do everything, including opening passport scans.",
+   "why": "The most likely way customer data leaves a small business is one staff login being misused or stolen, not an outside attack. The fallback means the least-reviewed accounts are the most powerful ones.",
+   "solution": "Owner, about 30 minutes: (1) open the Staff screen and press Save on the permissions of every account, even if nothing changes; that marks it as configured and ends the fallback for that person. Disable accounts of people who have left. (2) Turn on 2-step verification for the two owner Google accounts and require it for staff (Google Account → Security). (3) Tell me the answers to the four unknowns above. Developer, after step 1: delete the fallback lines from hasPerm so an unconfigured account gets nothing, and add a rule test for it.",
+   "severity": "Medium",
+   "status": "needs-owner-data",
+   "effort": "S",
+   "approval": "owner-account",
+   "change_type": "process",
+   "fix_repo": "Firebase",
+   "business_benefit": "Each member of staff can see only what their job needs; a stolen password opens far less.",
+   "technical_benefit": "Removes a permissive default from the rules; least privilege is enforced for every account.",
+   "id": "A17-11"
+  },
+  {
+   "title": "No plan for a security problem: the security page has two unfinished owner tasks and no monitored contact",
+   "affected": "SECURITY.md in the console repository; the business's incident process",
+   "evidence": "SECURITY.md lines 19-22: 'TODO(owner): add a monitored security email here'. Lines 38-41: 'TODO(owner): confirm the acknowledgement + fix-time expectations'. The only contact given is the sales WhatsApp number. The domain has no MX record (A17-08), so a security@ address could not receive mail today. I found no document in docs/ that says what to do if customer data is exposed, a staff phone is lost or the owner's Google account is taken over; docs/ROLLBACK-RUNBOOK.md covers a bad release only and states that it does not restore data (lines 30-35). The site has no /.well-known/security.txt (not in the repository).",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "SECURITY.md",
+     "line": 19,
+     "text": "`TODO(owner)`: add a monitored security email here"
+    },
+    {
+     "root": "console",
+     "file": "docs/ROLLBACK-RUNBOOK.md",
+     "line": 32,
+     "text": "It does **not** roll back Firestore data."
+    }
+   ],
+   "current": "If someone finds a hole, or something goes wrong, there is no agreed person, address or first step.",
+   "why": "In the first hour of an incident the cost is decided by whether people know what to do. Writing one page now costs an hour.",
+   "solution": "Write a one-page 'if something goes wrong' sheet and keep it in docs/ and on the owner's phone: who decides, how to sign every staff account out (disable the account in the Staff screen; change the Google password), how to pause the public forms (one rules change: set the public creates to false and publish), how to roll back the site, who the hosting contact is, and which customers to tell and how. Finish the two TODO lines in SECURITY.md with a mailbox that is really read. Optional: publish /.well-known/security.txt with that contact.",
+   "severity": "Low",
+   "status": "recommendation",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "process",
+   "fix_repo": "Mavensflymainwebsitenew",
+   "business_benefit": "A problem is contained in minutes by following a page instead of improvised over hours.",
+   "technical_benefit": "A documented kill-switch for public writes and a tested sign-out procedure.",
+   "id": "A17-12"
+  },
+  {
+   "title": "The API's per-visitor limits may be counting Cloudflare's address instead of the visitor's; needs one check",
+   "affected": "server/app.js (limits on /trackRequest and /campaign/track) behind Cloudflare and the Coolify proxy",
+   "evidence": "server/app.js line 227 trusts exactly one proxy hop, and its comment names one proxy (Coolify's Traefik). Public DNS on 2 December 2026 shows api.mavensflytravel.com resolving to Cloudflare addresses, and https://api.mavensflytravel.com/healthz answers with 'server: cloudflare' (scratchpad/agents/17/dns-checks.txt and live-headers-2.txt). So there are two hops in front of the app. With one trusted hop the address the app sees can be Cloudflare's server rather than the customer's, depending on how the Coolify proxy is set up, which I cannot see. The tracker limit is 30 lookups a minute per address (line 628). If the address is Cloudflare's, many customers share one allowance and an abuser is not limited individually. Not confirmed: this is a reading of the code and the DNS, not a test.",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "server/app.js",
+     "line": 227,
+     "text": "app.set(\"trust proxy\", 1);"
+    },
+    {
+     "root": "console",
+     "file": "server/app.js",
+     "line": 628,
+     "text": "if (lb.n > 30) {"
+    }
+   ],
+   "current": "The Track page and campaign counters are protected by a per-address limit whose address may be the wrong one.",
+   "why": "If wrong, two things follow: on a busy day genuine customers are told 'too many lookups', and the limit that is meant to slow down someone guessing phone numbers on the Track page does little.",
+   "solution": "Developer, 15 minutes: add a temporary log line that prints req.ip and the CF-Connecting-IP header for one request from a phone and compare. If they differ, read the visitor address from CF-Connecting-IP when the request arrives from Cloudflare, and have whoever manages the server accept web traffic only from Cloudflare (already advised in A05-13) so that header cannot be forged. Also consider a Cloudflare rate-limiting rule on /trackRequest as a second layer (owner's Cloudflare account).",
+   "severity": "Low",
+   "status": "recommendation",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "Mavensflymainwebsitenew",
+   "business_benefit": "Genuine customers are not wrongly blocked from tracking, and number-guessing on the Track page stays slow.",
+   "technical_benefit": "Rate limits keyed on the true client address.",
+   "id": "A17-13"
+  }
+ ]
+}

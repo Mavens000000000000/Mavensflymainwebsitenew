@@ -16,6 +16,12 @@ Steps
   logo       Point the structured-data logo at the file that exists.
   lazy       Lazy-load images that sit below the first screen.
   noindex    Mark application forms, booking forms and the sign-in page noindex.
+
+Batch 2 (visible bug fixes; owner approval with screenshots first)
+  crumbs     Hide the leftover "Live URL" note and make breadcrumbs real links.
+  notes      Remove builder's notes shown to customers.
+  dupes      Stop the visa cards and guide rows being listed twice.
+  umrahvisa  Send the Umrah visa page to the application form that saves.
 """
 import os
 import re
@@ -202,8 +208,107 @@ def step_noindex(root):
     print(f"noindex: robots meta added to {n} form pages")
 
 
+# ---------------------------------------------------------------------------
+# Batch 2: verified bugs a visitor can SEE. Each changes something visible, so
+# each is shown to the owner with before/after screenshots before it goes live.
+# ---------------------------------------------------------------------------
+CRUMB_LINKS = {"Visit visas": "/visas", "Guides": "/guides", "Umrah packages": "/umrah-packages",
+               "Destinations": "/destinations", "All services": "/services", "Tours": "/tours",
+               "News": "/news", "Flights": "/flights"}
+CRUMB_MARK = "/* breadcrumb links (audit A07-17) */"
+
+
+def step_crumbs(root):
+    """Breadcrumb: remove the leftover 'Live URL: /…' builder's note and make the trail real links.
+
+    The note's <span> stays in the page, hidden, because scripts write into it
+    by id; removing the element would make those scripts throw.
+    """
+    n = 0
+    for p in html_files(root):
+        s = open(p, encoding="utf-8").read()
+
+        def fix(m):
+            c = m.group(0)
+            c = re.sub(r'\s*&nbsp;·&nbsp;\s*<span class="live-url"((?: id="[^"]*")?)>', r' <span class="live-url"\1 hidden>', c)
+            c = c.replace("<b>Home</b>", '<a href="/">Home</a>')
+            for label, href in CRUMB_LINKS.items():
+                c = c.replace(f"<b>{label}</b>", f'<a href="{href}">{label}</a>')
+            return c
+
+        t = re.sub(r'<p class="crumb">.*?</p>', fix, s, flags=re.S)
+        if t != s:
+            open(p, "w", encoding="utf-8").write(t)
+            n += 1
+    css_path = os.path.join(root, "assets", "css", "site.css")
+    css = open(css_path, encoding="utf-8").read()
+    if CRUMB_MARK not in css:
+        css += ("\n" + CRUMB_MARK + "\n.crumb a{color:var(--ink500);font-weight:bolder;text-decoration:none}\n"
+                ".crumb a:hover{text-decoration:underline}\n.page-hero .crumb a{color:#fff}\n")
+        open(css_path, "w", encoding="utf-8").write(css)
+    print(f"crumbs: debug label hidden and breadcrumb linked on {n} pages")
+
+
+def step_notes(root):
+    """Remove builder's notes that are shown to customers and are untrue on the live site."""
+    n = 0
+    for p in html_files(root):
+        s = open(p, encoding="utf-8").read()
+        t = s.replace("Indicative fee (live SEO copy):", "Indicative fee:")
+        t = t.replace('<div class="demo-note"><b>Preview:</b> this builds your WhatsApp message only. On the live site your plan is also saved '
+                      'as a CRM inquiry before WhatsApp opens — nothing is saved in this preview.</div>', "")
+        if t != s:
+            open(p, "w", encoding="utf-8").write(t)
+            n += 1
+    js = os.path.join(root, "assets", "js", "main.js")
+    s = open(js, encoding="utf-8").read()
+    t = s.replace(",'WhatsApp: +92 325 7359610','Preview copy - not a live booking.'];", ",'WhatsApp: +92 325 7359610'];")
+    if t != s:
+        open(js, "w", encoding="utf-8").write(t)
+        n += 1
+    print(f"notes: builder's notes removed from {n} files")
+
+
+def step_dupes(root):
+    """main.js appended the visa cards and the guide rows to lists that already hold them in the HTML."""
+    js = os.path.join(root, "assets", "js", "main.js")
+    s = open(js, encoding="utf-8").read()
+    t = s.replace("    var g=$('visaGrid');\n    if(g) VISAS.forEach(", "    var g=$('visaGrid');\n    if(g && !g.children.length) VISAS.forEach(")
+    t = t.replace("    var gl=$('guideList');\n    if(gl) GUIDES.forEach(", "    var gl=$('guideList');\n    if(gl && !gl.children.length) GUIDES.forEach(")
+    changed = t != s
+    if changed:
+        open(js, "w", encoding="utf-8").write(t)
+    print(f"dupes: duplicate rendering guard {'added' if changed else 'already present or pattern not found'}")
+
+
+UMRAH_VISA_CTA = '''          <p style="font-size:15px;line-height:1.65;color:var(--text2);margin-top:10px">Your details, your documents, then payment by bank transfer or cash at our Lahore office. You receive your application reference once the application has been saved.</p>
+          <a class="btn btn-primary" href="/apply-visa/saudi-arabia-umrah" style="width:100%;margin-top:14px">Start your application →</a>
+          <a class="btn btn-outline" href="https://wa.me/923257359610?text=Assalam-o-Alaikum%2C%20I%20need%20an%20Umrah%20visa.%20Please%20guide%20me." target="_blank" rel="noopener" style="width:100%;margin-top:10px">Ask on WhatsApp first</a>
+'''
+
+
+def step_umrahvisa(root):
+    """The 'Apply — 3 steps' form on /visas/saudi-arabia-umrah collected a passport and a bank
+    receipt, showed a reference number and 'Your application is with our team', and sent nothing
+    anywhere (it is the prototype's demo form; no saving script is loaded on that page).
+    Visitors are now sent to the application form that does save: /apply-visa/saudi-arabia-umrah.
+    The old form stays in the page, hidden, because main.js attaches to its fields."""
+    p = os.path.join(root, "visas", "saudi-arabia-umrah", "index.html")
+    s = open(p, encoding="utf-8").read()
+    if "/apply-visa/saudi-arabia-umrah" in s and 'id="visaForm" novalidate style="margin-top:14px" hidden' in s:
+        print("umrahvisa: already applied")
+        return
+    t = s.replace('color:var(--text3)">Apply — 3 steps</p>\n          <form id="visaForm" novalidate style="margin-top:14px">',
+                  'color:var(--text3)">Apply online</p>\n' + UMRAH_VISA_CTA + '          <form id="visaForm" novalidate style="margin-top:14px" hidden>', 1)
+    if t == s:
+        sys.exit("umrahvisa: pattern not found; nothing changed")
+    open(p, "w", encoding="utf-8").write(t)
+    print("umrahvisa: dead form hidden; page now sends visitors to the working application form")
+
+
 STEPS = {"entities": step_entities, "hero": step_hero, "fonts": step_fonts, "logo": step_logo, "lazy": step_lazy,
-         "noindex": step_noindex}
+         "noindex": step_noindex, "crumbs": step_crumbs, "notes": step_notes, "dupes": step_dupes,
+         "umrahvisa": step_umrahvisa}
 
 
 def main():

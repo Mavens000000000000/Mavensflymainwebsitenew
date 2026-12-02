@@ -42,6 +42,14 @@ My test scripts, screenshots and results are in
 
 ## How a visitor becomes an enquiry today
 
+### The first screen on a phone, by page type
+
+- **Home page:** 10 things to tap. Two belong to the page: "WhatsApp Enquiry" (the clear main button) and "View Umrah packages". One obvious next step. Good.
+- **Package and tour pages (10 pages):** a price bar with one button, "Enquire". One obvious next step. Good. (On these pages the price bar sits on top of the usual bottom menu, so Home, Packages, Track and Contact are only in the top menu.)
+- **Umrah listing:** a search box, a sort list and filter chips. Nothing to enquire with.
+- **146 of the 168 pages:** exactly 8 things to tap: the phone number, the logo, the menu and the five bottom-bar items. None belongs to the page (evidence pack, sweep.json). The only next step on offer is the round Enquire button. Counting real enquiry buttons only, 152 of 167 pages have none on the first screen.
+- The fixed header and bottom bar cover 17% of the phone screen; 26 to 29% on package pages (evidence pack, SWEEP).
+
 ### What reaches your staff, and what does not
 
 From the code, and from local tests with a stand-in database (the site's own built-in test switch):
@@ -68,7 +76,7 @@ From the code, and from local tests with a stand-in database (the site's own bui
 
 1. First screen: photo, headline, price chips. **No enquiry button in the page.** The only choices are the small phone number at the top and the bottom bar.
 2. The round **Enquire** button opens a sheet set to "Umrah package · 15 days · Lahore", whatever page the visitor is on (I tested it on the UAE visa page and the hotels page). Four actions before staff hear anything: Enquire → Check options → Continue on WhatsApp → Send. On a small phone (360×640) the "Continue on WhatsApp" button is below the visible part of the sheet. *(A15-05)*
-3. The page's own button comes late: typically 2.75 screens down; 7.7 to 8.2 screens on the city Umrah pages; 8.4 on Tours; 5.5 on Hotels. `/umrah-packages` and `/faqs` have none. *(A15-06)*
+3. The page's own button comes late: typically 2.75 screens down; 7.7 to 8.2 screens on the city Umrah pages; 8.4 on Tours; 5.5 on Hotels. `/umrah-packages` and `/faqs` have none. The FAQ page is 13.9 screens long, about 8 of them a list of guide links shown twice. *(A15-06, A15-25)*
 4. Once the visitor scrolls, the phone number (12 px text) leaves the screen. The bar keeps Home, Packages, Enquire, **Track** and Contact. No WhatsApp, no Call. *(A15-21)*
 
 ### Journey 3 — Umrah package → booking
@@ -90,8 +98,8 @@ From the code, and from local tests with a stand-in database (the site's own bui
 
 ### Journey 5 — Visit visas
 
-1. Visa hub: 19 country cards, each "Enquire on WhatsApp". **No fee shown**, and no link to the country page that has the fee table. *(A15-10)*
-2. Country pages (reachable only from Google): the fee table is there, sometimes next to a second, different fee ("PKR 27,000" then "approx PKR 20,000–32,000") and the words "(live SEO copy)". The headline "From PKR 10,000" for UAE is the child rate. The first button, "Apply on WhatsApp", is 4.9 screens down. *(A15-19, A15-09, A15-06)*
+1. Visa hub: every country is listed **twice** (40 cards for 20 entries; the page is 11.8 screens long). Each card says "Enquire on WhatsApp". **No fee shown**, and no link to the country page that has the fee table. *(A15-25, A15-10)*
+2. Country pages (13 of them reachable only from Google): the fee table is there, sometimes next to a second, different fee ("PKR 27,000" then "approx PKR 20,000–32,000") and the words "(live SEO copy)". The headline "From PKR 10,000" for UAE is the child rate. The first button, "Apply on WhatsApp", is 4.9 screens down. *(A15-19, A15-09, A15-06)*
 3. The page describes "Apply — 3 steps". The real 3-step application form exists at `/apply-visa/<country>` and saves to staff, but nothing links to it. *(A15-10)*
 4. If someone does reach the application form: it starts 1.8 screens down; every upload box shows "This file is larger than 600 KB" before a file is chosen; after each step the page jumps back to the top; after Submit the confirmation is two screens below, so the visitor sees only the banner. If the save fails it still says "Application received!". *(A15-11, A15-12, A15-02)*
 
@@ -138,7 +146,7 @@ Each item has its evidence and exact quotations in `15-cro.json`.
 - **A15-07 — Booking will not submit without a receipt or a cash-at-Lahore choice,** against "Prices are confirmed in writing before you pay anything."
 - **A15-08 — Files over 600 KB are refused.** A 2.5 MB test photo was rejected in both the passport and the receipt box. The receipt has no WhatsApp alternative.
 - **A15-09 — Build notes on live pages.** "Live URL: /…" in the breadcrumb of 166 pages; "nothing is saved in this preview"; booking PDF "not a live booking"; policy pages saying their wording is a "placeholder"; "(live SEO copy)" on 14 visa pages.
-- **A15-10 — 19 visa application forms and 13 visa fee pages have no link pointing to them.**
+- **A15-10 — The visa hub shows no fees, and 19 visa application forms and 13 visa fee pages have no link pointing to them.**
 
 **Medium**
 
@@ -151,28 +159,39 @@ Each item has its evidence and exact quotations in `15-cro.json`.
 - **A15-18 — Booking form: late start, a "download" button that opens WhatsApp, progress lost on Back or reload,** and choosing a tour creates an address that gives "Page not found" on reload.
 - **A15-19 — Prices that disagree with each other** on visa pages; three Ramadan hotel classes at the same PKR 550,000; an "enrolment form" that does not exist.
 - **A15-23 — Hajj page asks people to register before 30 November 2026.** That date has passed.
+- **A15-25 — Two main-menu pages show their lists twice.** The visa hub has 40 cards for 20 countries. The FAQ page has 52 guide links for 26, about 8 of its 13.9 screens, and prints each guide's web address as text.
 
 **Low**
 
 - **A15-22 — Menu, header, footer and home banner WhatsApp links open an empty chat** (four such links on every page).
 
+### Works today, but could be better (my recommendation, not a fault)
+
+- **A15-17 — The payment step is 3.2 phone screens long.** Four bank accounts, two of them in a personal name, then a "send the receipt on WhatsApp" note above the box that demands an upload. Shorter, with company accounts first and one instruction, would lose fewer people.
+- **A15-21 — The phone's bottom bar has a place for Track but none for WhatsApp or Call.** The phone number at the top is 12 px and scrolls away.
+
+### Missing, and only you can supply it
+
+- **A15-20 — Proof at the moment of paying.** I searched the visible text of every page: no registration or licence number, no customer review, no opening hours. The reviews page says "No reviews published yet." The site does say "Government Registered", "24/7 human support", "Secure checkout" and, on About, "10K+ Happy Travelers". I could not verify any of these. Show what you can prove; remove what you cannot.
+
 ## What I recommend
 
-### A. Quick wins that change nothing a visitor sees
+### A. Quick wins that need no visual redesign
 
-These are repairs. No design approval needed.
+These are repairs. Nothing is redesigned. Where a visitor would notice anything at all, I say so.
 
 1. **Make the Umrah visa form really save** (connect it to the code the application pages use), or see B1 for the faster visible route. *(A15-01)*
 2. **Show "received" only after the save has finished,** with the final reference; show failures where the visitor is looking. *(A15-02)*
 3. **Switch on saving for the hotel, flight, group and transport forms:** add the seven script lines the home page already has. I tried this in a test browser and it works: the enquiry and number were saved. One guard is needed first, so a wrongly typed second attempt is not saved too. Tell staff; new enquiries will appear in the console. *(A15-03)*
 4. **Shrink photos in the browser before upload** so any camera photo fits. *(A15-08)*
-5. **Fix the error messages** so every form says what is missing, and stop the upload warnings showing before a file is chosen. The wording is already on the pages. *(A15-11)*
+5. **Fix the error messages** so every form says what is missing, and stop the upload warnings showing before a file is chosen. The wording is already on the pages; visitors will simply see it when they make a mistake, and not before. *(A15-11)*
 6. **After each visa step, scroll to the form, not the top of the page.** *(A15-12)*
 7. **Accept +92 and overseas numbers on the service forms.** *(A15-13)*
 8. **Give the empty WhatsApp links a starting message with the page name.** *(A15-22)*
-9. **Add tracking events in the code** for WhatsApp taps, phone taps and form steps. They start counting once item C1 is done. *(A15-04)*
+9. **Remove the repeated second copy of the lists** on the visa hub and the FAQ page. The only thing a visitor notices is that the repeat is gone. *(A15-25)*
+10. **Add tracking events in the code** for WhatsApp taps, phone taps and form steps. They start counting once item C1 is done. *(A15-04)*
 
-### B. Changes a visitor will see — need your approval of screenshots or wording
+### B. Changes a visitor will see — these need your approval of screenshots or wording
 
 1. **Umrah visa page, fast route:** replace the dead form with one button to the working application page. *(A15-01)*
 2. **One clear WhatsApp button under the headline of every landing page,** with a message naming that page. Start with the twelve city Umrah pages. *(A15-06)*

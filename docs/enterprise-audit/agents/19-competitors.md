@@ -9,7 +9,7 @@ Every competitor price and claim below is **what their website displayed that da
 ## The one-minute version
 
 1. **You are not losing on price.** Your Economy Umrah (PKR 285,000, 15 days) sits in the middle of the market. Rivals that include flights show PKR 260,000 to 317,100 for the same length.
-2. **You are losing on proof.** All 10 rival sites show customer reviews or a rating. Yours says "No reviews published yet". 6 of the 9 rival Umrah sites name the hotel. Yours says no hotel name is promised.
+2. **You are losing on proof.** All 10 rival sites show customer reviews or a rating. Yours says "No reviews published yet". 5 of the 9 rival Umrah sites name the hotel on the package. Yours says no hotel name is promised.
 3. **Your message is not different.** "Lahore office, price confirmed before you pay, no hidden charges, WhatsApp" is said by at least six Lahore rivals. Three of them back it with more detail than you do.
 4. **You are ahead where nobody can see it.** Request tracking, a booking flow with no account, honest wording, clean visa fee tables and a fast package page. Your Dubai visa price (PKR 27,000) beats Trips.pk (PKR 50,000), but no page on your site links to it.
 5. **Ramadan 2027 starts in about ten weeks.** Your Ramadan page gives price ranges with no number of days, no hotel class and no room type. Rivals give all three.
@@ -24,6 +24,7 @@ Every competitor price and claim below is **what their website displayed that da
 - **5 content sites** that are not agencies but take the same searches (Wego, ilmkidunya, Apricot Tours, Travel Ustaad, news sites).
 - **Phone views.** I opened 13 competitor pages at phone size (390 px wide) in a test browser and measured page weight the same way for every site.
 - **MavensFLY itself**: `evidence/INVENTORY.md`, `main_text.json`, `LIGHTHOUSE.md`, the phone screenshots, and the site files.
+- **A second pass.** This audit was interrupted and resumed. On resuming I re-checked every statement about your own site against the site files, and the main competitor figures against the pages I had saved. Five small details were corrected.
 - **One public register**: the Punjab Department of Tourist Services list of renewed licences (a PDF dated 27 February 2026, about 400 agencies) that appeared in three of my searches.
 
 Important limit: my search tool is based in the United States. It shows which sites appear, **not** where anyone ranks on Google in Pakistan. MavensFLY appeared in **none** of the 15 result sets, including a search for its own name.
@@ -52,7 +53,7 @@ Important limit: my search tool is based in the United States. It shows which si
 
 | Site | Based | What it is |
 |---|---|---|
-| Trips.pk | Lahore (PIA Society) | Online travel seller: Umrah, flights, hotels, visas, tours, insurance. Appeared in 9 of my 15 searches. The strongest rival. |
+| Trips.pk | Lahore (PIA Society) | Online travel seller: Umrah, flights, hotels, visas, tours, insurance. Appeared in 12 of my 15 searches. The strongest rival. |
 | Sastaticket.pk | Karachi phone number | Flight and bus booking site with Umrah packages, visas and an app. |
 
 **Lahore-sized agencies**
@@ -87,12 +88,12 @@ Wide table: scroll sideways on a phone. The same facts are repeated as short car
 | **Sastaticket.pk** | Pakistan's travel booking platform, app first | 3 Umrah packages (9, 11, 13 days). Named hotels. Nightly prices for about 25 hotels | High for what is listed. Airfare is not on the package card | 24/7 call centre, branches, testimonials | Flight search, app with cash-back, manage booking | UAE visa page about 1,900 words, 20 FAQs | Brand, app, online booking | Only 3 packages, not Lahore specific, heaviest page measured (2.7 MB) |
 | **Muhammad Travels** | The Umrah agency that shows everything up front | 15 packages: length × hotel class. Nights per city, distance in metres, walking minutes | Very high. Price by room type. "Prices checked October 2026" | 5.0 from 7 reviews on a third-party site, each linked to the original | WhatsApp form, package finder, Urdu version | Guides with duas, FAQs, season calendar | Clearest pricing of any site surveyed, Urdu | Only 7 reviews, no street address, Umrah only |
 | **Hisar Travel** | Guided group Umrah, guaranteed dates | Dated departures × tier. Named hotels with star, distance, walking minutes, map | Very high. Quad, triple, double, single, infant. "Sold out" labels | Office address, hours, directions, testimonials (initials only) | WhatsApp to book, month filter | Blog, guide, gallery | Named hotels, dates, half-board, kit, guide | Few departures, no licence number shown, thin page titles |
-| **D'Travel** | One-stop travel company, "IATA accredited" displayed | 23 packages by city × length × tier, with a listed departure date and airline | High. Price on every card and by room type | IATA claim, "50K+ customers", "4.9 rating" displayed | Filters, comparison table, "make my own package", sign-in, chat bubble | Listing about 3,700 words, blog | Filters and builder | Generic text, one testimonial |
+| **D'Travel** | One-stop travel company, "IATA accredited" displayed | Over 20 packages by city × length × tier, with a listed departure date and airline | High. Price on every card and by room type | IATA claim, "50K+ customers", "4.9 rating" displayed | Filters, comparison table, "make my own package", sign-in, chat bubble | Listing about 3,700 words, blog | Filters and builder | Generic text, one testimonial |
 | **Basma Umrah** | Two Lahore offices, written quotations | 4 lengths plus Silver, Gold, Platinum | Medium. One starting rate per length, hotel not named | Two addresses, hours 8am–11pm daily, Google review quotes | Call / WhatsApp / quote bar fixed on screen | Guides on choosing an agency and checking a quotation | Local presence, long hours, lightest home page | Starting rate (PKR 145,499) far below every other flight-inclusive price; Gmail address |
 | **Pak Tours** | Licensed operator since 2013, lowest headline price | Tables by tier and days with named hotels | Medium. Headline "from PKR 162,000" excludes airfare | "Govt Licence #9883", "5,000+ pilgrims", "4.9/5 (64 reviews)" displayed | WhatsApp, phone, JazzCash / EasyPaisa deposits | Long pages, guides on a sister site | Shows a licence number that is in the public list | Headline price without flights, cluttered on a phone, absolute claims |
 | **Rayan Travel** | Trusted partner for Umrah, visas, tours | 3 Umrah packages, 3 UAE visa prices | Prices shown but look out of date (footer says 2025) | Named managers with phone numbers, "10K+ clients", "98% visa success" displayed | 3-tab quote form, WhatsApp, chat assistant | Thin | Named people | Prices far below market, "since 2017" beside "10+ years", no page data for Google |
 | **Travels Scope** | Full-service agency since 2010 | Umrah by length, plus "Umrah via Turkey" and "via Dubai" | Low. No package prices, only ranges in text | IATA, SECP, FBR, DTS named, certifications page, team page, "4.6/5 from 213 reviews" displayed | Call-back form, WhatsApp, live chat | About 2,000 words on the listing | Team and certifications pages | No real prices; did not load cleanly in my test |
-| **Babaaz Travels** | Visa consultancy first | Country pages for visit, study and work visas | Low. No prices on the pages read | Google reviews shown through a third-party widget, YouTube success stories, 3 offices | "Free consultancy" button, call button | Many country pages, Roman Urdu | Video proof, review widget | No prices, heavy home page (2.3 MB) |
+| **Babaaz Travels** | Visa consultancy first | Country pages for visit, study and work visas | Low. No prices on the pages read | Google reviews shown through a third-party widget, YouTube success stories, 3 offices | "Free consultancy" button, call button | Many country pages; customer reviews in Roman Urdu | Video proof, review widget | No prices, heavy home page (2.3 MB) |
 | **MavensFLY** | Lahore agency: Umrah, visas, tours; price confirmed before you pay | 3 Umrah tiers (15, 10, 8 days), 7 tours, 19 visa countries | Medium. One "from" price per tier. No hotel, distance, room type or date | "Government Registered" (no number), address, office photo, named founder. No reviews | WhatsApp, enquiry forms, filters, 3-step booking, 5-step planner, tracking | Broad but short. Listing 488 words, guides about 200–380 words each | Tracking, booking flow, honesty, speed | No reviews, no hotel names, visa prices hidden, Ramadan page vague |
 
 ### The same facts as short cards
@@ -124,7 +125,7 @@ Wide table: scroll sideways on a phone. The same facts are repeated as short car
 - Weak spots: says licence details are "on request"; none shown.
 
 **D'Travel** — the tool builder.
-- Sells: 23 packages with a listed departure date and airline. 15 days Economy from Lahore PKR 260,000.
+- Sells: over 20 packages with a listed departure date and airline. 15 days Economy from Lahore PKR 260,000.
 - Tools: filters by city, rating and length; a comparison table; a "make my own package" builder.
 - Weak spots: generic wording; little customer proof.
 
@@ -147,7 +148,7 @@ Wide table: scroll sideways on a phone. The same facts are repeated as short car
 - Sells "Umrah via Turkey" and "Umrah via Dubai".
 
 **Babaaz** — the visa rival.
-- No prices. Proof is its strength: Google reviews shown through a widget that states the source, and YouTube success stories in Roman Urdu.
+- No prices. Proof is its strength: Google reviews shown through a widget that states the source, YouTube success stories, and customer reviews written in Roman Urdu.
 
 ---
 
@@ -212,7 +213,7 @@ Counted across the ten rival agencies.
 |---|---|---|
 | Customer reviews or a rating | 10 of 10 | None. "No reviews published yet" |
 | Opening hours | 8 of 10 | None. "Visits are by appointment" |
-| The hotel named on the package | 6 of 9 Umrah sellers | No. "No hotel name is promised on this page" |
+| The hotel named on the package | 5 of 9 Umrah sellers (a sixth lists hotels, but not per package) | No. "No hotel name is promised on this page" |
 | Distance to the Haram for each package | 5 of 9 | No. Only a general price guide |
 | A price for each room type (quad, triple, double) | 5 of 9 | No. One quad "from" price |
 | A Dubai visa price on the page people land on | 4 of 5 visa sellers checked | Hidden. The listing shows no fee |
@@ -221,7 +222,7 @@ Counted across the ten rival agencies.
 | Fixed departure dates | 2 of 9 | No, though the site says monthly groups run |
 | The date prices were last checked | 2 of 9 | No |
 | A licence number to check | 2 of 10 | No. "Government Registered" with no number |
-| An Urdu version | 1 of 10 (plus Roman Urdu at Babaaz) | One Roman Urdu paragraph |
+| An Urdu version | 1 of 10 (Babaaz shows reviews in Roman Urdu) | One Roman Urdu paragraph |
 
 Two of these are open lanes rather than gaps. Only 2 of 10 rivals show a licence number, and only 2 date their prices. Doing either puts you ahead of most of Lahore, not merely level.
 
@@ -247,33 +248,35 @@ One place you are behind on speed: your Umrah **listing** page weighs 1,214 KB i
 
 ## What is wrong (verified)
 
+Several of these faults were also found by other specialists. I give their issue numbers so each is counted once. What I add is the comparison with the market.
+
 **A19-01 — High. Package pages give no hotel, distance, room-type price or date, and contradict themselves.**
-Each package page says "No hotel name is promised on this page." The VIP page says "no rushing, no sharing" and, two lines later, that the price is "per person on a quad-sharing basis". The package pages list meals as not included; the cost page says breakfast is included in Economy, half-board in Executive and board in VIP. Six of nine rival Umrah sites name the hotel and five price by room type.
-*Fix:* for each tier publish the usual hotel "or similar" in each city, the distance, nights per city, the meal plan, and the price for quad, triple and double, with the date last checked. Settle the meals and sharing wording. Owner supplies the facts.
+Each package page says "No hotel name is promised on this page." The VIP page says "no rushing, no sharing" and, two lines later, that the price is "per person on a quad-sharing basis". The package pages list meals as not included; the cost page says breakfast is included in Economy, half-board in Executive and board in VIP. Five of nine rival Umrah sites name the hotel on the package and five price by room type.
+*Fix:* for each tier publish the usual hotel "or similar" in each city, the distance, nights per city, the meal plan, and the price for quad, triple and double, with the date last checked. Settle the meals and sharing wording. Owner supplies the facts. (The contradictions are also A01-14; room prices are A01-19; A08-17 saw the same gap from the search side.)
 
 **A19-02 — High. No customer review is shown anywhere, while the About page says "10K+ Happy Travelers".**
 The reviews page reads "No reviews published yet." and no page links to it. The site has no link to Google reviews. All ten rivals show reviews or a rating.
-*Fix:* collect real reviews on your Google Business Profile, show a few word for word with a link to each original, and link the reviews page from the menu. Either back the "10K+" and "since 2014" figures or remove them. Never write a review yourself.
+*Fix:* collect real reviews on your Google Business Profile, show a few word for word with a link to each original, and link the reviews page from the menu. Either back the "10K+" and "since 2014" figures or remove them. Never write a review yourself. (The empty page is also A13-09; the unproven figures are A01-11.)
 
 **A19-03 — High. Visa prices are hidden.**
 The visa listing shows no fee for 19 of its 20 cards and sends people to WhatsApp instead of to the country page. Thirteen country pages, including the UAE page with its PKR 27,000 fee, have no link pointing to them. The 19 "apply" pages are also unlinked.
-*Fix:* link every card to its country page and print "from PKR … · … working days" on the card. Keep WhatsApp as the second button.
+*Fix:* link every card to its country page and print "from PKR … · … working days" on the card. Keep WhatsApp as the second button. (The hub fault is also A01-07, A07-02 and A08-02. What I add: the hidden price is one of your best.)
 
 **A19-04 — High. The Ramadan 2027 page gives ranges without days, hotel class or room type.**
 The page never says how long the package is or how many share a room. Your lowest Ramadan figure (PKR 450,000) is 58% above Trips.pk's (PKR 284,500) with no way to see what the difference buys.
-*Fix:* for each of the three slots state days and nights, hotel class and distance, room basis, meals, and one "from" price per tier.
+*Fix:* for each of the three slots state days and nights, hotel class and distance, room basis, meals, and one "from" price per tier. (The page's own contradictions are A08-14 and A01-13.)
 
 **A19-06 — High. "Government Registered" appears on 168 pages with no number a customer can check.**
 No licence, registration or membership number appears anywhere on the site. Trips.pk and Pak Tours each show one. I found Pak Tours' number in the public Punjab list. I could not find the name MavensFLY in that file — but most rivals are not in it either, so the file is incomplete and its silence proves nothing.
-*Fix:* publish the exact registration (which body, which number) and say where a customer can check it. Owner supplies the facts.
+*Fix:* publish the exact registration (which body, which number) and say where a customer can check it. Owner supplies the facts. (Also raised in A01-11. What I add: only 2 of 10 rivals show a number, so this is a lane you can own.)
 
 **A19-07 — Medium. Fourteen visa pages show an internal note and a second, different price.**
 The UAE page shows a fee table (PKR 27,000) and, directly under it, "Indicative fee (live SEO copy): 30-day single-entry approx PKR 20,000–32,000".
-*Fix:* delete the note and keep one price per visa.
+*Fix:* delete the note and keep one price per visa. (The leftover note is also A08-11.)
 
 **A19-08 — Medium. 37 page titles still say "2026" only.**
 Rivals already write "2026-27" or "2027". From January your Umrah, city and visa titles will look a year old.
-*Fix:* update the year wording in the 37 titles.
+*Fix:* update the year wording in the 37 titles. (Same fault as A08-03 and A01-13; count it once.)
 
 ---
 
@@ -283,14 +286,14 @@ Rivals already write "2026-27" or "2027". From January your Umrah, city and visa
 Your home page promises a Lahore office, a price confirmed before payment, transparent pricing and WhatsApp. At least six Lahore rivals promise the same. The About page says you specialise in Hajj packages while the Hajj page says none are sold here. Pick one of the five options below this week.
 
 **A19-10 — Medium. Decide on mobile wallets, and publish the account name.**
-Three of ten rivals take JazzCash, Easypaisa or cards. You take bank transfer or cash, and say account details are "shared at checkout". Trips.pk publishes its company account names and warns against paying a staff member. Publishing the exact account title (the company name) would let a customer recognise a genuine account. Whether to accept wallets is the owner's decision.
+Three of ten rivals take JazzCash, Easypaisa or cards. You take bank transfer or cash, and say account details are "shared at checkout". Trips.pk publishes its company account names and warns against paying a staff member. Your booking screen then lists company accounts and two "Owner's accounts" in a personal name (colleague issue A01-15). That is exactly what the market leader's warning tells buyers to refuse. Show only accounts in the company's name, and state that name on the payment page so a customer can match it in the banking app. Whether to accept wallets is the owner's decision.
 
 ---
 
 ## Needs the owner's information first
 
 **A19-05 — High. The Ramadan instalment offer.**
-The page offers 3-star, 4-star and 5-star hotels at the same PKR 550,000, and six monthly instalments. Someone enrolling today for the first ten days of Ramadan (about 8–17 February 2027) could pay two or three instalments before flying. The page does not say whether the rest may be paid after travel. If the offer is real and the terms are firm, it is the most distinctive thing you sell. If any part is wrong, it is a promise in writing that you may be held to. Confirm before promoting it.
+The page offers 3-star, 4-star and 5-star hotels at the same PKR 550,000, and six monthly instalments. Someone enrolling today for the first ten days of Ramadan (about 8–17 February 2027) could pay two or three instalments before flying. The page does not say whether the rest may be paid after travel. If the offer is real and the terms are firm, it is the most distinctive thing you sell. If any part is wrong, it is a promise in writing that you may be held to. Confirm before promoting it. (The faults in the offer are set out in A01-04. What I add: no rival agency of the ten publishes a monthly plan.)
 
 ---
 
@@ -307,7 +310,7 @@ The page offers 3-star, 4-star and 5-star hotels at the same PKR 550,000, and si
 
 **Option 1 — "The agency that shows its working."**
 Every package names the hotel, the distance, the room price and the licence number. Every customer can follow their file online.
-- *Evidence for:* every advice page in the searches tells buyers to demand exactly this. Fraud warnings appeared in four search results. You already own the tracking and booking tools that no Lahore-sized rival has.
+- *Evidence for:* every advice page in the searches tells buyers to demand exactly this. Wego says to check the operator against the official list before paying; Trips.pk warns customers to pay only the company's own accounts. You already own the tracking and booking tools that no Lahore-sized rival has.
 - *Evidence against:* Muhammad Travels and Hisar already do the pricing half better than you. You must out-prove them, not out-claim them.
 - *Needs:* named hotels and room prices kept current, the licence number, real reviews.
 

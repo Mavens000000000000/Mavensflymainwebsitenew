@@ -1,0 +1,731 @@
+{
+ "agent": "04",
+ "agent_name": "Creative Director & Visual Design",
+ "summary": "The site already looks like one brand: navy and blue, two good typefaces, clean cards, no sideways scrolling, honest photo captions. It does not yet look like a premium travel brand, for three reasons. First, photography: twelve stock pictures carry 168 pages, four of them open 120 pages, and none shows MavensFLY's own office, people or hotels well. Second, the hero at the top of every page: white text printed over busy photos, a whole phone screen of it on 68 pages, and on the home page the main WhatsApp button is navy on a navy-tinted photo and all but invisible. Third, discipline: 20 text sizes, 4,667 hand-copied inline styles and 35 spacing values make the look hard to refine. I give exact values for a tighter design system and section-by-section layouts for the home page, the Umrah page and the package page; nothing visual should ship without the owner approving screenshots.",
+ "scope_covered": [
+  "First-screen screenshots of all 168 pages at phone and desktop width, and tablet for key templates (contact sheets in my scratch folder)",
+  "Scrolling screenshots of the home page, /umrah-packages and /package/umrah-economy-15 at phone and desktop width, plus first screens of visa, guide, policy, hotel, Hajj, tours and booking templates",
+  "evidence/SWEEP.md and sweep.json: rendered font sizes, families, weights, colours, radii, shadows, and every image drawn on every page",
+  "assets/css/site.css in full: custom properties, breakpoints, component rules; counts of distinct sizes, radii and spacing values; inline styles counted across all HTML files",
+  "All 12 photographs in /assets opened and judged; pixel sizes compared with the sizes they are drawn at",
+  "My own measurements on the local copy only (no clicks, analytics blocked): hero text contrast against the photo on every page at 390 px and 1440 px, hero heights, footer alignment, button-against-background contrast, position of the first package card, tours table width, itinerary text, repeated price blocks",
+  "Public research on how travel sites present packages and trust: Baymard Institute articles read on 2 Dec 2026 (searches: 'travel package detail page design best practices photo gallery itinerary price sticky booking UX research'; 'Baymard travel accommodation site UX research image gallery trust findings')",
+  "Colleagues' issue titles in register/titles.tsv, to avoid repeating them"
+ ],
+ "not_covered": [
+  "The staff console's design: outside this charter (public site only)",
+  "Scrolling screenshots of every one of the 168 pages: I examined first screens of all pages and full scrolls of the key templates only",
+  "How the site looks on real phones in daylight, on iPhone Safari, or on low-end Android screens: only desktop Chromium emulation was available",
+  "The opened states of the mobile menu, the Enquire sheet and the 'Get the app' sheet: not opened in this pass",
+  "Whether better photographs exist: MavensFLY's own photo archive, licences for the current stock photos and any brand guideline document were not available",
+  "Logo artwork quality and vector source: only the two PNG files on the site were seen",
+  "Design of competitor sites in detail: the competitor specialist (19) covers them; I describe general principles only and copied nothing",
+  "Print and social graphics, WhatsApp catalogue, and the PDF outputs"
+ ],
+ "strengths": [
+  {
+   "what": "One coherent brand look on all 168 pages: navy #102748 with blue, Montserrat headings and Nunito text. Keep it.",
+   "evidence": "evidence/SWEEP.md: Nunito 615,709 characters, Montserrat 36,939; the same header, cards and footer in every first-screen screenshot."
+  },
+  {
+   "what": "A real foundation of named design values already exists in the stylesheet: colours, three shadow levels, motion timings, content width. Build on it rather than replace it.",
+   "evidence": "assets/css/site.css lines 2-25 (:root)."
+  },
+  {
+   "what": "No sideways scrolling and no layout jump on any page at phone, tablet or desktop width.",
+   "evidence": "evidence/SWEEP.md: horizontal overflow 0 pages at all three widths; layout shift 0 on listed pages."
+  },
+  {
+   "what": "Package cards get the hierarchy right: photo, name, days, a large price with 'from - per person', one button. The navy VIP card marks the top tier well.",
+   "evidence": "My phone screenshots sheets2/home--mobile-1.jpg and -2.jpg; umrah-packages--desktop-s02.jpg."
+  },
+  {
+   "what": "Honest photo captions and credits ('Representative photo - not a MavensFLY group', photographer named). Rare in this market and worth keeping in any redesign.",
+   "evidence": "Caption pill on 96 page heroes (contrast_all.json 'credit'); visas__united-kingdom--desktop-fold.jpg."
+  },
+  {
+   "what": "Restrained motion that respects the 'reduce motion' setting: 100/200/300 ms timings, a 2 px hover lift only on devices with a mouse, press feedback on buttons.",
+   "evidence": "assets/css/site.css lines 17, 44, 48, 110 and two prefers-reduced-motion blocks (lines 262 and 455)."
+  },
+  {
+   "what": "App-like phone controls: a bottom bar with a raised Enquire button, and on package pages a fixed price bar with one action.",
+   "evidence": "package__umrah-economy-15--mobile-s02.jpg; sheets2/package__umrah-economy-15--mobile-1.jpg."
+  },
+  {
+   "what": "Buttons are a consistent 48 px tall with 10 px corners everywhere, comfortably tappable.",
+   "evidence": "extra.cjs on the home page: every visible button 48 px high, radius 10 px."
+  },
+  {
+   "what": "The enquiry card overlapping the home hero ('I need / Duration / Departing from') puts the main task in the first screen on desktop, which is what public travel-site research recommends.",
+   "evidence": "home--desktop-fold.jpg; Baymard Institute 'Travel Site UX Best Practices' (read 2 Dec 2026)."
+  },
+  {
+   "what": "The Madinah golden-hour photograph is a genuinely strong image and crops well in cards; the route diagram on package pages is a distinctive, useful touch.",
+   "evidence": "assets/madinah.jpg (sheets3/photos-1.jpg); package__umrah-economy-15--desktop-s03.jpg."
+  },
+  {
+   "what": "A visible keyboard focus ring in the brand blue.",
+   "evidence": "assets/css/site.css line 39 (:focus-visible outline 3 px)."
+  }
+ ],
+ "owner_questions": [
+  "Do you have your own photographs: the office, your staff, groups you have taken, the hotels you actually use? Can you take the six office photos listed in A04-07?",
+  "Are the brand colours fixed to navy and blue only, or may we show you one mock-up with a single warm accent (A04-19)?",
+  "For WhatsApp buttons, do you prefer bright green with dark text or deep green with white text (A04-13)? We will show both.",
+  "Is there a logo file in vector form (SVG, AI or PDF) and any brand guideline document?",
+  "Which hotels in Makkah and Madinah do you use for each package, and may we show their names and photos on the package pages?",
+  "Is there a photography budget for licensed images (about 40), or should we work only with free-licence photos and your own?",
+  "Which three pages should be mocked up first for your approval? I suggest the home page, the Umrah packages page and one package page, each at phone and desktop size."
+ ],
+ "issues": [
+  {
+   "id": "A04-01",
+   "title": "Home page's main button 'WhatsApp Enquiry' is dark navy on a dark photo and almost disappears",
+   "affected": "Home page hero button 'WhatsApp Enquiry'; home page 'See Ramadan packages' button on the Ramadan photo band; the solid navy button style wherever it sits on a dark background",
+   "evidence": "Measured on the local copy on 2 Dec 2026 (script ring.cjs in my scratch folder): the button's fill colour rgb(16,39,72) was compared with the pixels just outside the button. 'WhatsApp Enquiry': contrast 1.17 to 1 on a 390 px phone and 1.10 to 1 at 1440 px; 100% of the surrounding pixels are under 3 to 1, the level accessibility guidelines ask for the shape of a button. 'See Ramadan packages': 1.41 to 1 (phone), 1.84 to 1 (desktop). The same button on a white card ('Check options') measures 14.94 to 1. Visible in screenshots home--mobile-fold.jpg, home--desktop-fold.jpg and home--desktop-s06.jpg: only the white words can be seen, the button itself cannot.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 41,
+     "text": ".btn-primary{background:var(--ink800);color:#fff}"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 133,
+     "text": "rel=\"noopener\">WhatsApp Enquiry</a>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 308,
+     "text": "<a class=\"btn btn-primary\" href=\"/ramadan-umrah-packages-2027\">See Ramadan packages"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 70,
+     "text": ".hero-scrim{position:absolute;inset:0;background:linear-gradient(100deg,rgba(5,16,31,.88) 0%"
+    }
+   ],
+   "current": "The site has one solid button colour, dark navy. On white cards it is strong. On the home page's first screen it sits on a photo that has been darkened to nearly the same navy, so the most important button on the site has no visible shape. The second link beside it ('View Umrah packages') is a thin underlined text link.",
+   "why": "The first screen of the home page is where most visitors decide what to do. The business's main way to win a customer is a WhatsApp chat, and the button that starts it is the least visible thing in the hero. A premium brand makes its one main action unmistakable.",
+   "solution": "Add an 'on dark' version of the main button and use it on every dark photo or navy band: white fill #FFFFFF with navy text #102748 (14.9 to 1), 52 px tall in the hero, 12 px corners. For WhatsApp actions use the WhatsApp button proposed in A04-13 (green with the WhatsApp mark). Make the second hero action a white outline button (1.5 px white border, white text) instead of an underlined link. Rule for the design system: a navy button is never placed on a navy or photo background. Show the owner before-and-after screenshots of the home hero and the Ramadan band at 390 px and 1440 px before publishing.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "The main call to action becomes the first thing the eye lands on after the headline; more visitors start a WhatsApp chat from the first screen.",
+   "technical_benefit": "Meets the 3 to 1 non-text contrast guideline for controls; one reusable button variant instead of page-by-page fixes.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-02",
+   "title": "Small blue section label over dark hero photos cannot be read on 40 pages",
+   "affected": "40 pages: all 26 /guides/<topic> pages, 8 /services pages, the 4 /info policy pages, /news and /account",
+   "evidence": "Measured on every page of the local copy at 390 px and 1440 px (contrast_all.cjs, results in contrast_all.json in my scratch folder): on these 40 pages the label above the headline is rgb(0,99,190) blue, 12 px, on the darkened photo. Median contrast across the 40 pages is 1.63 to 1 on phones and 1.68 to 1 on desktop (worst page 1.36 to 1); on all 40 pages more than half of the label's area is under the 4.5 to 1 minimum for small text. Visible in guides__ihram-guide--mobile-fold.jpg ('UMRAH GUIDE') and info__payment-methods--mobile-fold.jpg ('MAVENSFLY'). The home page uses a light blue for the same label and measures 5.6 to 1.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 31,
+     "text": "letter-spacing:3px;text-transform:uppercase;color:var(--gold600)}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 74,
+     "text": ".hero .eyebrow{color:var(--gold300)}"
+    },
+    {
+     "root": "site",
+     "file": "guides/ihram-guide/index.html",
+     "line": 136,
+     "text": "<p class=\"eyebrow\" style=\"margin-top:14px\">Umrah guide</p>"
+    }
+   ],
+   "current": "The stylesheet gives the label a light blue only inside the home page hero (class 'hero'). Inner pages use a different hero class ('page-hero'), so the label keeps its dark blue, which was chosen for white backgrounds.",
+   "why": "It looks like a mistake on every guide and policy page: a smudge of blue above the headline. Small unreadable details are exactly what separates a template from a finished brand.",
+   "solution": "One line in the stylesheet: give the label the light blue #7FBFF6 inside inner-page heroes as well (9.7 to 1 on the dark navy). In the new design system the label style has two fixed colours: #0063BE on light backgrounds, #7FBFF6 on dark ones.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Guide and policy pages look finished; the label does its job of telling the reader what kind of page this is.",
+   "technical_benefit": "Clears a small-text contrast failure on 40 pages with a one-line change.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-03",
+   "title": "Hero text sits directly on busy photographs: parts of paragraphs, fact pills and breadcrumbs fall below readable contrast on many pages",
+   "affected": "The hero (photo banner) at the top of all 167 real pages; worst on pages using the aeroplane-wing photo (UK, US, Canada, China, Egypt, Malaysia, Singapore, Azerbaijan visas; 8 destination pages; /flights; /group-tickets) and pages with long text or a pale photo (/hajj-packages, /transport, /contact, /travel-agency-in-lahore)",
+   "evidence": "Measured on every page of the local copy (contrast_all.cjs: the hero is photographed with its text hidden, then each text block's colour is compared with every pixel behind it). Phones (390 px): the intro paragraph has at least 20% of its area under 4.5 to 1 on 27 of 167 pages; the fact pills on 49 of 153 pages (13 pages over half the pill); the breadcrumb on 23 pages; the 'Live URL' label on 75 pages. Desktop (1440 px): the paragraph on 29 pages, the breadcrumb on 70 pages, and the headline itself has 10% or more of its area under the 3 to 1 minimum for large text on 27 pages. Examples to look at: visas__united-kingdom--mobile-fold.jpg (white text over bright cloud), hajj-packages--mobile-fold.jpg (a full screen of small white text over a crowd), hotels--mobile-fold.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 70,
+     "text": "rgba(16,39,72,.72) 48%,rgba(0,69,119,.30) 100%)}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 273,
+     "text": ".page-hero .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.88) 0%,rgba(16,39,72,.72) 48%,rgba(0,69,119,.30) 100%)}"
+    },
+    {
+     "root": "site",
+     "file": "hajj-packages/index.html",
+     "line": 134,
+     "text": "<p class=\"lede\">Hajj from Pakistan is allocated under the Ministry of Religious Affairs"
+    }
+   ],
+   "current": "Every page opens with white text laid over a photograph. One dark tint is laid over the photo, strong on the left (88%) and fading to 30% on the right. On a phone the text runs the full width, so the right-hand part of every line sits on the lightly tinted part. The photos are high-detail (thousands of white-robed pilgrims, bright clouds), so the background under the text changes from dark to light every few pixels.",
+   "why": "Text that is hard to read looks cheap and is skipped. This is the first thing every visitor sees on every page. Premium travel brands either keep text off the busy part of a photograph or put it on a solid panel.",
+   "solution": "Change the hero template once, for all pages. Phone: show the photograph clean in a band about 220-240 px tall with no text on it, then the label, headline, one sentence and buttons on a solid navy panel (#102748) directly below. Desktop: text in the left half on a navy panel that fades into the photo on the right, so no word sits on the crowd or the clouds. Fact pills get a solid dark fill (rgba(5,16,31,.72)) instead of 8% white. Remove the 'Live URL' label (already reported as A08-11). Acceptance test: re-run the same measurement and every hero text block must be at or above its minimum across 100% of its area. Owner approves screenshots of five templates (home, Umrah packages, a package, a visa page, a guide) first.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Every page opens cleanly and reads easily in sunlight on a mid-range phone; the photographs look better too because nothing is printed over them.",
+   "technical_benefit": "Removes contrast failures in the hero on all templates with one template change; gives a measurable acceptance test.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-04",
+   "title": "On phones the photo-and-text banner fills the whole first screen on 68 of 167 pages; on desktop its lines run to 144 characters",
+   "affected": "Hero of inner pages. Longest on phones: /hajj-packages (961 px), /destinations/makkah (876), /destinations/madinah (846), /package/turkey-tour (838), home (837), /package/malaysia-tour (808), /transport (774), /hotels (744), the 20 destination pages and their index, 20 of the /umrah-packages/<city or length> pages, the 12 /travel-agency-in-<city> pages and 6 tour package pages",
+   "evidence": "Hero heights measured on every page at 390 x 844 (contrast_all.json, field heroH): 68 of 167 pages have a hero taller than 640 px, which is all the space between the header and the bottom bar; 3 are taller than the whole screen. The cause is the paragraph: 583 characters in 14 lines on /hajj-packages, 414 on /destinations/dubai, 352 on /transport, 338 in 8 lines on the home page (measure.json). evidence/SWEEP.md, 'First screen on a phone': on 31 of 43 key pages the only things a visitor can tap in the first screen are the header and the bottom bar. Desktop: the paragraph in inner-page heroes has no width limit and is 1,112 px wide: about 144 characters per line on /tours, 138 on /destinations/dubai, 117 on /hajj-packages and /transport (comfortable reading is 45 to 75).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 76,
+     "text": ".hero .lede{max-width:56ch;color:rgba(255,255,255,.93)}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 279,
+     "text": ".page-hero .lede{margin-top:14px}"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 131,
+     "text": "<p class=\"lede\">MavensFly Travel &amp; Tours is a Pakistani travel agency for Umrah packages"
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 317,
+     "text": "## First screen on a phone: what a visitor can tap (key pages)"
+    }
+   ],
+   "current": "The hero is used as the place for the page's whole introduction. On a phone that means a dark screen of small white text with no product, price or button in view; on desktop it means two or three very long lines stretched across the full page width.",
+   "why": "The first screen should say what the page offers and show the next step. A wall of text over a photo does neither, and long lines are tiring to read. The eye should land on: 1 headline, 2 one promise, 3 one button.",
+   "solution": "Hero rules for every template: headline at most 3 lines on a phone; one sentence of at most 140 characters; at most 3 fact pills; one main button; hero no taller than 560 px on a phone (420 px on inner pages) so the next section shows. Limit hero paragraphs to 60 characters per line on desktop (max-width:60ch). Move the rest of each introduction, unchanged, into the first section below the hero so no wording is lost for readers or for Google (wording is for the content specialists and the owner to approve).",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Visitors see an offer and a next step on the first screen instead of a block of text; fewer leave before scrolling.",
+   "technical_benefit": "Shorter hero lets the real content and the first button appear in the first screen; readable line length on desktop.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-05",
+   "title": "Footer text touches the left edge of the screen on phones and is out of line with the page on desktop, on all 168 pages",
+   "affected": "Footer link columns on all 168 pages",
+   "evidence": "Measured on the local copy (measure.cjs, measure.json): at 390 px the footer logo, text and links start at x = 0, hard against the edge of the screen, while the copyright line below starts at 24 px and page content starts at 24 px. At 1440 px the footer columns start at 140 px while the page content and the copyright line start at 164 px. Visible in my screenshots sheets2/home--mobile-4.jpg and sheets2/package__umrah-economy-15--mobile-2.jpg (footer links cut flush to the left).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 175,
+     "text": ".foot-grid{display:grid;grid-template-columns:5fr 2fr 2fr 3fr;gap:40px;padding:64px 0 48px}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 30,
+     "text": ".container{max-width:var(--wrap);margin:0 auto;padding:0 24px}"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 420,
+     "text": "<div class=\"container foot-grid\">"
+    }
+   ],
+   "current": "The footer block carries two style names. The second one sets its side padding to zero, cancelling the 24 px gutter that every other block on the page has.",
+   "why": "Text glued to the edge of a phone screen looks broken. It is at the bottom of every page, where people look for the phone number and address.",
+   "solution": "Change the footer rule to keep the side gutter: padding:64px 24px 48px (20 px on phones if the new spacing scale is adopted). While there, lay the three link lists out as two columns on phones so the footer is one screen instead of two.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "The footer looks deliberate and lines up with the rest of the page on every device.",
+   "technical_benefit": "One-line stylesheet fix that corrects all 168 pages.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-06",
+   "title": "Twelve stock photos carry 168 pages: four of them open 120 pages, three are near-identical, two banners are stretched about 3x",
+   "affected": "All photographs in /assets (12 files) and every page that shows one; the hero photos of /hotels and /transport in particular",
+   "evidence": "Counted from evidence/sweep.json (images drawn on each page at 390 px): 98 of 168 pages show exactly one photograph. The first-screen photo is kaaba-hero.jpg on 33 pages, madinah.jpg on 31, visa-paris.jpg (the Eiffel Tower) on 29 and flight-wing.jpg on 27: four pictures open 120 of 168 pages. madinah.jpg appears on 65 pages in all. On /umrah-packages the ten cards share six photos (the Istanbul photo twice, the beach-resort photo three times). I opened all 12 files (contact sheets sheets3/photos-1..3.jpg in my scratch folder): kaaba-hero, kaaba-card and kaaba-vip are the same subject from the same high angle; plan-map.jpg is a toy-letter 'WORLD MAP / TRAVEL' picture. Sizes: hotel-abraj-al-bait.jpg is 422 x 750 and is drawn 1440 x 515 on desktop (3.4 times its width); transport-suv-highway.jpg is 563 x 750, drawn 1440 wide (2.6 times); kaaba-hero.jpg is 1200 x 810 and fills a 390 x 837 phone screen, which on a normal 2x-3x phone display needs about 1,700-2,500 px of height (measure.json, SWEEP.md). No photo shows a hotel room, a meal, a coach, a guide, or a MavensFLY group. Photos of the wrong place are already reported in A08-12.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "hotels/index.html",
+     "line": 126,
+     "text": "<img src=\"/assets/hotel-abraj-al-bait.jpg\""
+    },
+    {
+     "root": "site",
+     "file": "transport/index.html",
+     "line": 126,
+     "text": "<img src=\"/assets/transport-suv-highway.jpg\""
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 228,
+     "text": "`/assets/kaaba-hero.jpg`: file 1200x810, shown 390x837 on a 390px screen (57 pages"
+    },
+    {
+     "root": "site",
+     "file": "plan/index.html",
+     "line": 126,
+     "text": "<img src=\"/assets/plan-map.jpg\""
+    }
+   ],
+   "current": "The site was built with a dozen free stock pictures and reuses them everywhere. Each is well chosen on its own (the Madinah golden-hour photo is excellent), but a visitor who opens three pages sees the same three pictures, and the two portrait photos used as wide desktop banners are visibly soft.",
+   "why": "In travel, photographs are the product. Repeated and stretched stock pictures are the clearest sign of a template site, and they give no evidence that MavensFLY has actually taken anyone anywhere. This is the single biggest gap between the current site and a premium travel brand.",
+   "solution": "Build a photo library of about 40 images to a written brief, in this order: (1) MavensFLY's own photos with consent: the office from outside and inside, staff at the desk, a group at the airport or in ihram, a hotel room and lobby of hotels actually used (owner to supply; see A04-07); (2) licensed stock for the rest: the Haram at three different moments (dawn wide, mataf close, night), Madinah courtyard with umbrellas and the Green Dome, a Haramain train or coach, and one correct photo per tour and destination. One photo is never used as the hero of more than one page type. Technical rules: master files at least 2400 px wide; export 480, 800, 1200, 1600 and 2400 px in AVIF or WebP with a JPG fallback and let the browser pick; landscape originals for banners, never a portrait photo stretched; a focal point set per image so phone crops keep the subject; one consistent natural colour grade; no words baked into pictures. Keep the honest captions ('Representative photo - not a MavensFLY group') and the photographer credits.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Pages look specific and real; visitors can see what they are buying and who they are buying from. This is the change most likely to make the site feel premium.",
+   "technical_benefit": "Sharper images at the right size for each screen and smaller downloads on phones (the speed specialist's lane); unique images per page.",
+   "effort": "L",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-07",
+   "title": "The only photo of the real business is washed out, and as a banner on five pages its office sign is cut in half",
+   "affected": "office.jpg on 10 pages: home ('Visit us'), /about, /contact, /travel-agency-in-lahore, /plan, /services, /services/umrah-visa-assistance, /news, /account, /info/payment-methods; it is the hero banner on 5 of them",
+   "evidence": "evidence/sweep.json lists office.jpg on those 10 pages, as the first-screen banner on 5. I opened the file (1100 x 688; sheets3/photos-2.jpg): the ceiling lights and the left half of the room are bleached to white, the colours are oversaturated and the roll-up banner is cut off at the bottom. In info__payment-methods--mobile-fold.jpg the banner is cropped at the right edge so the first screen reads 'Global Trav' / 'Visas & Um' beside the headline. This is a visual judgement from looking at the file, not a measurement.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "info/payment-methods/index.html",
+     "line": 126,
+     "text": "<img src=\"/assets/office.jpg\" alt=\"The MavensFLY office in Lahore\""
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 375,
+     "text": "<img src=\"/assets/office.jpg\" alt=\"The MavensFLY office in Lahore\">"
+    }
+   ],
+   "current": "The office photograph is the site's only evidence of a real place and real people, and the site's own message is 'A Lahore office you can walk into'. The picture shows an empty corridor in harsh light, and it is also used as a background texture behind headlines where its printed sign collides with the page text.",
+   "why": "For a Pakistani family about to send several hundred thousand rupees by bank transfer, the office and the people in it are the strongest proof there is. A poor photo of it does more harm than no photo.",
+   "solution": "Owner to supply a short, planned photo set (a good phone in daylight is enough): 1 the building entrance with the sign, 2 the reception with a staff member, 3 a customer being served at a desk (with consent), 4 the founder's portrait, 5 the registration certificate on the wall, 6 a wide shot of the office. Landscape, at least 2400 px wide, lights on, no flash, straight verticals. Use them on the home 'Visit us' block, /contact, /about and /travel-agency-in-lahore. Stop using the office picture as a darkened banner behind headlines; policy, sign-in and news pages get a plain navy header with no photo.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Real, well-lit photos of the office and team are the cheapest trust signal available and support every other claim on the site.",
+   "technical_benefit": "Removes a low-quality image from five first screens; plain headers on utility pages load faster.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-08",
+   "title": "Type is not on a scale: 20 text sizes on a phone, the home headline is smaller than inner-page headlines, and one button falls back to Arial",
+   "affected": "All pages (stylesheet assets/css/site.css and inline styles); home page headline; the 'Check options' button in the home enquiry card and in the Enquire sheet on every page",
+   "evidence": "evidence/SWEEP.md 'Design language actually rendered': 20 different font sizes on phones, 11 of them between 12 and 17 px (12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5, 17), and five weights (500, 600, 700, 800, 900). The stylesheet itself declares 23 different sizes. Home headline: 42 px on desktop and 34 px on phones, against 56 px and 36 px on every inner page (measure.json), while section headings on the home page are 40 px, so the page's main headline is 2 px bigger than the headings under it. SWEEP.md lists Arial for 2,889 characters; my measurement (extra.cjs) shows the 'Check options' button rendering in Arial because the button style sets no font and browsers do not pass the page font to buttons. That button also uses a typed arrow character while every other button uses a drawn arrow.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 210,
+     "text": "Font sizes (px, by characters of text): 14 (149631), 15.5 (142832), 13 (78639), 15 (64871), 12 (51823), 17 (44133)"
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 211,
+     "text": "Font families: Nunito (615709), Montserrat (36939), Arial (2889), monospace (1512)"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 33,
+     "text": "h1{font-size:clamp(34px,4.5vw,42px);font-weight:800}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 278,
+     "text": ".page-hero h1{font-size:clamp(2.25rem,5vw,3.5rem)}"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 175,
+     "text": "<button class=\"btn btn-primary\" type=\"submit\">Check options"
+    }
+   ],
+   "current": "The two typefaces are a good pair and are used consistently. The sizes are not: small text drifts in half-pixel steps, the most important headline on the site is its smallest, and one of the two buttons in the first screen of the home page is in a different typeface from the other.",
+   "why": "Premium design is mostly discipline: few sizes, clear steps between them. Eleven nearly equal small sizes flatten the page so nothing stands out; a weak home headline wastes the best position on the site.",
+   "solution": "Adopt the type scale in A04-14: eight sizes per screen width instead of twenty, three weights (500, 700, 800). Home headline 56 px desktop / 34 px phone, inner-page headline 44 / 30, section heading 32 / 24, card title 20 / 18, body 16, small 14, label 12. Set the font on buttons explicitly (font-family:inherit) so every button uses Nunito, and use the same drawn arrow everywhere.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Clearer hierarchy: headline, price and button stand out; pages feel calmer and more expensive.",
+   "technical_benefit": "Fewer distinct values to maintain; removes a fallback font from a primary button.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-09",
+   "title": "Component styling is copied into the pages: 4,667 inline style attributes in 191 variations across all 168 pages",
+   "affected": "All 168 HTML pages and assets/css/site.css",
+   "evidence": "Counted in the site folder with grep on 2 Dec 2026: 4,667 style=\"...\" attributes, 191 distinct, on 168 of 168 pages. Whole components exist only as copied inline styles: a pill is written out 100 times in one form and 74 times in another, a form field 74 times, a list card 76 times. The stylesheet uses 35 different spacing values between 1 and 150 px (including 5, 9, 14, 18, 22, 26 and 34 px) and evidence/SWEEP.md shows 11 corner radii rendered (999, 10, 12, 50%, 24, 2, 20, 16, 14, 3, 32 px). The colour variables named 'gold' hold blues.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-packages/lahore/index.html",
+     "line": 195,
+     "text": "style=\"background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:700\""
+    },
+    {
+     "root": "site",
+     "file": "contact/index.html",
+     "line": 152,
+     "text": "style=\"display:block;font-size:14px;font-weight:700;margin-bottom:6px\""
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 215,
+     "text": "Corner radii: 999px (1651), 10px (1315), 12px (1124), 50% (800), 24px (520), 2px (350), 20px (336), 16px (235)"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 7,
+     "text": "--gold700:#0052A6; --gold600:#0063BE;"
+    }
+   ],
+   "current": "The stylesheet has a sound base (named colours, three shadows, motion timings), but much of what is on screen is styled by hand inside each page. The same pill, field or card is therefore defined in dozens of places with slightly different numbers.",
+   "why": "Any visual improvement the owner approves cannot be applied from one place: it has to be repeated by hand across hundreds of spots, and the ones that are missed are how a site drifts back to looking inconsistent. This is the practical obstacle to every other item in this report.",
+   "solution": "Before the visual refresh, move every repeated inline style into a named component class in the stylesheet (pill, pill-on-dark, field, label, list card, note, fact row) and replace raw numbers with the spacing, radius and type tokens in A04-14. Rename the 'gold' variables to what they are (blue). This step must change nothing a visitor can see: prove it with before-and-after screenshots of the 43 key templates. It pairs with A05-19 (shared templates), which removes the copying at its source.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Approved design changes can be rolled out to every page in one edit, quickly and without misses.",
+   "technical_benefit": "A real component layer: smaller pages, one source of truth for spacing, radius and type, far less risk of drift.",
+   "effort": "L",
+   "approval": "owner-visual",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-10",
+   "title": "Home page shows the seven tours as a plain table; on a phone the price column is off-screen",
+   "affected": "Home page, 'International tours' section",
+   "evidence": "Measured on the local copy at 390 px (extra.cjs): the tours table is 560 px wide inside a 342 px box; the 'Price per person' column starts at x = 439 on a 390 px screen, so no price is visible until the visitor drags the table sideways. In the phone screenshot the second column heading is cut to 'DURATI' (my screenshot sheets2/home--mobile-2.jpg). Tours are the only product on the home page shown without a photograph; the same seven tours have photo cards on /umrah-packages.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 261,
+     "text": "<table class=\"fee-table\"><thead><tr><th>Tour</th><th>Duration</th><th>Price per person</th></tr></thead>"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 452,
+     "text": ".table-scroll .fee-table{min-width:560px}"
+    }
+   ],
+   "current": "The Umrah packages get large photo cards with prices; directly below, the tours are a three-column spreadsheet with underlined links. On a phone the table is forced to 560 px so its third column, the price, sits outside the screen.",
+   "why": "A table of links reads as an admin list, not a holiday. Hiding the price on phones removes the one number that makes a visitor tap. It is also the least 'travel brand' section of the home page.",
+   "solution": "Replace the table with photo cards: on phones a sideways-swipe row of cards (300 px wide, photo 4:3, tour name, '5 days / 4 nights', 'from PKR 240,000', whole card tappable) with the next card peeking in; on desktop four cards in a row plus an 'All 7 tours' link. Use the correct photo for each tour (A08-12, A04-06). Keep the two honest notes under the section.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Tours look like products worth asking about, and every price is visible on a phone without sideways dragging.",
+   "technical_benefit": "Removes a forced-width table from the home page on phones.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-11",
+   "title": "Umrah packages page: on a phone the search-and-filter panel fills a whole screen and the first package appears 1.6 screens down",
+   "affected": "/umrah-packages (the Umrah hub) on phones and desktop",
+   "evidence": "Measured on the local copy (extra.cjs): at 390 x 844 the hero is 530 px tall, the filter panel is 693 px tall (search box, sort menu and 12 filter buttons) and the first package card starts at 1,389 px from the top of the page, 1.6 screens down. At 1440 x 900 the first card starts at 988 px, below the first screen. The page lists 10 products. Screenshots: umrah-packages--mobile-fold.jpg and -s01.jpg to -s03.jpg; sheets2/umrah-packages--mobile-1.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-packages/index.html",
+     "line": 143,
+     "text": "<div class=\"filters\" role=\"search\" aria-label=\"Find a package\">"
+    },
+    {
+     "root": "site",
+     "file": "umrah-packages/index.html",
+     "line": 151,
+     "text": "<button class=\"chip\" data-price=\"all\" aria-pressed=\"true\">Any price</button>"
+    }
+   ],
+   "current": "The most-linked sales page opens with a photo banner, then a full-screen control panel, and only then the first package. Twelve filter buttons, a search box and a sort menu are offered for ten items.",
+   "why": "The page exists to show three Umrah packages and their prices. A visitor from Google or WhatsApp sees none of them without scrolling past two screens of chrome. Filters this heavy suit a catalogue of hundreds, not ten.",
+   "solution": "Phone: hero no taller than 300 px; directly under it one slim sticky row (56 px) with three tabs 'Umrah / Tours / All' and a 'Filter' button that opens the price, duration and city choices in a bottom sheet; the first package card must start inside the first screen. Desktop: the filter controls in one row under the hero so the three Umrah cards sit in the first screen. Full proposed layout in A04-16. The page's heading and content problems are in A08-05.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Visitors see packages and prices immediately on the page built to sell them.",
+   "technical_benefit": "Less page height before the main content; simpler control set.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-12",
+   "title": "Package page: one photograph for the whole page, itinerary lines cut off with '...', and the price shown five times",
+   "affected": "/package/umrah-economy-15, /package/umrah-executive-10, /package/umrah-vip-7 (the 7 tour package pages also show a single photo)",
+   "evidence": "Read from the page source and measured on the local copy (extra.cjs) for /package/umrah-economy-15: the page contains one photograph (madinah.jpg, which is also the card photo and appears on 65 pages). Each of the five itinerary rows shows its sentence cut after about six words and ending in '...', for example 'Makkah - prayers at the Haram, guided ...'; tapping the row reveals the same sentence with two or three more words. On a phone 'PKR 285,000' is printed five times (banner pill, summary box, a text link, a second price box near the foot, and the fixed bar at the bottom), and the pair 'Book this package' + 'WhatsApp enquiry' appears twice in addition to the fixed 'Enquire' bar. On desktop the first screen shows two price boxes with the same two buttons (package__umrah-economy-15--desktop-s01.jpg).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 153,
+     "text": "<span>Makkah — prayers at the Haram, guided …</span></summary><p>Makkah — prayers at the Haram, guided Ziyarat of the holy sites.</p>"
+    },
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 147,
+     "text": "<a class=\"btn btn-primary\" id=\"dBook\" href=\"/book/umrah-economy-15\">Book this package"
+    },
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 187,
+     "text": "<a class=\"btn btn-primary\" id=\"dSideBook\" href=\"/book/umrah-economy-15\">Book this package"
+    }
+   ],
+   "current": "The page a customer reads before committing PKR 285,000 to 695,000 has the structure of a good product page (facts, day plan, included / not included, route, price), but it shows a single stock photo, hides half of each one-line itinerary step behind a tap, and repeats the price box instead of adding information.",
+   "why": "This is the decision page. People buying Umrah want to see where they will stay and what each day holds. Truncating a ten-word sentence looks like a fault, and repeating the price reads as pressure rather than confidence.",
+   "solution": "Use the layout in A04-17: a swipeable gallery of 4-6 real photos in place of the dark banner; title and facts on a plain background under it; one price block with one main button and one WhatsApp button; itinerary as an open vertical timeline with full sentences (no '...'); the fixed bottom bar kept, and shown only after the price block has scrolled out of view; the duplicate price box near the foot removed. Hotel photos and names need the owner (see A08-17).",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "The page answers 'what exactly do I get?' with pictures and full text, which is what moves a family from interest to a booking.",
+   "technical_benefit": "Fewer repeated blocks; all itinerary text visible to readers and to search engines without interaction.",
+   "effort": "L",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-13",
+   "title": "WhatsApp is how the business sells, yet no WhatsApp button looks like WhatsApp",
+   "affected": "Every WhatsApp button and link: home hero 'WhatsApp Enquiry', 'WhatsApp us', 'WhatsApp enquiry' on package pages, 'Enquire on WhatsApp' on visa cards, the top bar and footer links",
+   "evidence": "Read in the stylesheet and the screenshots: WhatsApp buttons use the same navy or outline style as every other button and carry no WhatsApp mark (home--desktop-fold.jpg, package__umrah-economy-15--desktop-s01.jpg). The stylesheet defines a WhatsApp green (--wa) and never uses it: a search of all HTML, CSS and script files finds the value only on the line that defines it. This is a recommendation, not a fault.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 10,
+     "text": "--wa:#1FAD53;"
+    }
+   ],
+   "current": "A visitor has to read the label to learn that a button opens WhatsApp. On package pages 'Book this package' (a form) and 'WhatsApp enquiry' (a chat) look like the same kind of button in two colours.",
+   "why": "In Pakistan the green WhatsApp mark is the most recognised 'talk to a person now' signal there is. Using it makes the main action obvious at a glance and separates 'chat with us' from 'fill in a form'.",
+   "solution": "One WhatsApp button style, used only for actions that open WhatsApp: the WhatsApp mark at 20 px on the left, label in 16 px bold. Two colour options for the owner to choose from in mock-ups: (a) bright green #25D366 with navy text #102748 (7.5 to 1); (b) deep green #1A7A4C with white text (5.3 to 1). Do not use white text on the existing --wa green: that pair is only 2.9 to 1. Follow WhatsApp's published brand rules for the mark. All other buttons stay navy.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "The quickest route to a sale is recognisable instantly on every page.",
+   "technical_benefit": "Puts an existing unused colour token to work; a single, consistent component for the 1,098 WhatsApp links counted by the analytics specialist (A18-02).",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-14",
+   "title": "Proposed design system: one type scale, colour roles, spacing, corners, shadows, buttons, cards, images, icons and motion, with exact values",
+   "affected": "The whole public site (assets/css/site.css and every template)",
+   "evidence": "Basis: what is rendered today (evidence/SWEEP.md: 20 font sizes, 5 weights, 14 text colours, 15 background colours, 11 corner radii, 6 shadows) and the tokens already in the stylesheet. Contrast figures below were calculated with the standard WCAG formula on 2 Dec 2026. Reference principles from public research read the same day (Baymard Institute, 'Travel Site UX Best Practices' and 'Tours and Experiences' articles): show prices on listings, give full tour details, a map, real photographs, and reviews linked to their source.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 13,
+     "text": "--r-card:24px; --r-pill:999px;"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 22,
+     "text": "--shadow-e1:0 1px 2px rgba(0,69,119,.07),0 1px 6px rgba(0,69,119,.05);"
+    }
+   ],
+   "current": "The site already has brand colours, two good typefaces, three shadow levels and motion timings as named values. What is missing is a short, enforced list for sizes, spacing and corners, and rules for text on photographs.",
+   "why": "A premium look comes from using few values consistently. Writing them down is what lets a developer build the approved designs exactly and keeps future pages in line.",
+   "solution": "TYPE (keep Montserrat for headings, Nunito for text; size / line height in px, phone then desktop): home headline 34/40 then 56/60, weight 800; page headline 30/36 then 44/50, 800; section heading 24/30 then 32/40, 700; card title 18/26 then 20/28, 700; intro sentence 17/28 then 18/30, 500, at most 60 characters per line; body 16/26, 500; small 14/22; label 12/16, 700, capitals, letter spacing 0.08em; price 28/32, 800, aligned figures. Weights: 500, 700, 800 only. COLOUR ROLES: navy #102748 headings and main buttons; deep navy #05101F footer and dark bands; action blue #0063BE links and labels on light (5.9 to 1 on white); light blue #7FBFF6 labels on dark (9.7 to 1); body text #2E425C (10.2 to 1), secondary text #3F5875 (7.3 to 1); page #F2F6FC, card #FFFFFF, band #E2EAF6, line #C9D7E9; WhatsApp green only on WhatsApp buttons (A04-13); success #1A7A4C, error #B3442E, warning #8A5A00. SPACING: 4, 8, 12, 16, 24, 32, 48, 64, 96 px only; page gutter 20 px phone, 24 px tablet and up; content width 1160 px; section padding 48 px phone, 96 px desktop; card padding 20 px phone, 24 px desktop; grid gap 16 px phone, 24 px desktop. CORNERS: 12 px buttons, fields and inner panels; 24 px cards, photos and sheets; fully round for pills and round icons. Nothing else. SHADOWS: keep the three existing levels: e1 resting cards, e2 hover and sticky bars, e3 sheets; one shadow per element; cards also keep the 1 px #C9D7E9 line. BUTTONS: 48 px tall (52 px in the hero), 12 px corners, Nunito 16 px bold; main = navy fill, white text; main on dark = white fill, navy text; WhatsApp = green with mark; secondary = 1.5 px navy outline; text link with drawn arrow. One main button per screen. CARDS: photo on top (4:3 phone, 3:2 desktop), tier chip on the photo, title, one facts row with three icons, price with 'from - per person', one full-width button; whole card tappable. IMAGES: banners 16:9 on desktop (max 520 px tall) and a separate 4:5 crop on phones; cards 4:3; gallery 3:2; no text over the detailed part of a photo: text goes on a navy panel or on a bottom-up tint from rgba(5,16,31,.92) to 0; sizes 480/800/1200/1600/2400 px; credit caption kept. ICONS: one outline family, 24 px grid, 1.75 px stroke, rounded ends, drawn in the text colour (the bottom-bar icons already fit); the WhatsApp mark is the only brand icon; no emoji; one drawn arrow. MOTION: keep 100 / 200 / 300 ms and the existing ease-out; animate only opacity and position; cards lift 2 px on hover (desktop); buttons press to 97%; sheets slide in 300 ms; no parallax, no auto-playing carousels, no scroll effects; reduced-motion setting respected (already done).",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "A written, compact rule-set makes every page look like the same premium brand and makes future pages quick to build correctly.",
+   "technical_benefit": "Cuts font sizes from 20 to 8 per screen width, weights from 5 to 3, corner radii from 11 to 3 and spacing values from 35 to 9; every colour pair pre-checked for contrast.",
+   "effort": "L",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-15",
+   "title": "Proposed home page layout, section by section, for phone and desktop",
+   "affected": "Home page (/)",
+   "evidence": "Today's page measured in evidence/SWEEP.md: 15.2 phone screens long; evidence screenshots home--mobile-s01.jpg to -s19.jpg and home--desktop-s01.jpg to -s11.jpg. Problems it answers: A04-01, A04-03, A04-04, A04-10 and the navigation gaps in A01-06.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 27,
+     "text": "| `/` | 15.2 | 66 | 34 | 11 | 94 | 17% | yes | 0 | img /assets/kaaba-hero.jpg |"
+    }
+   ],
+   "current": "The home page has the right ingredients in a sensible order: hero, enquiry card, trust points, three Umrah cards, tours, why us, Ramadan, services, steps, office, questions. It is long on a phone (15 screens), the three package cards take about three screens on their own, and on desktop the third package is laid out differently from the first two.",
+   "why": "The home page should let a first-time visitor understand the offer, see prices and start a chat within two thumb-scrolls, and should look like one considered design rather than a stack of blocks.",
+   "solution": "PHONE (390 px), top to bottom: 1 top bar and header as now (add a WhatsApp icon button beside the menu). 2 Hero, max 560 px: clean photo band 240 px; navy panel with label, headline (34/40, up to 3 lines), one sentence up to 140 characters, a green WhatsApp button and a white outline 'See Umrah packages' button, both full width. 3 Enquiry card (keep as is), its top edge visible in the first screen. 4 Proof strip, 2 x 2: registration with its number, office address, 'price confirmed before you pay', visa countries; only items the owner can prove (A01-11). 5 Umrah packages: a sideways-swipe row of three equal cards with the next card peeking, then 'See all Umrah packages'. 6 Ramadan band (seasonal): photo, bottom-up tint, two price pills, white button. 7 Tours: swipe row of photo cards (A04-10). 8 Other services: 2 x 2 compact tiles with icon, title, one line. 9 How it works: three numbered steps in one card joined by a line. 10 Visit us: new office photo, address, map link, hours, two buttons. 11 Four questions and a link to all. 12 Footer with the gutter fixed. Target length about 9 screens. DESKTOP (1440 px, 1160 px content): 1 header with Tours and Hajj added to the menu. 2 Hero 600 px: text in the left six columns (headline 56/60, sentence 18/30 up to 52 characters per line, two buttons side by side), photograph filling the right half with a soft fade toward the text; enquiry bar overlapping the bottom edge (keep). 3 Proof strip, four across. 4 Three equal Umrah cards in one row so they can be compared line by line; VIP keeps its navy treatment and 'Most comfortable' chip. 5 Ramadan band 360 px. 6 Four tour cards and a link. 7 Four service tiles. 8 Steps in three columns. 9 Office: photo in 5 columns, details in 7. 10 Questions left, contact card right. 11 Footer.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "A first screen that sells, a shorter page, and package cards that can be compared at a glance.",
+   "technical_benefit": "Roughly 40% less scrolling on phones; reuses existing blocks, so it is a restyle, not a rebuild.",
+   "effort": "L",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-16",
+   "title": "Proposed Umrah packages page layout, section by section, for phone and desktop",
+   "affected": "/umrah-packages",
+   "evidence": "Today's page: first package card at 1,389 px on a phone and 988 px on desktop (extra.cjs, A04-11); evidence screenshots umrah-packages--mobile-s01.jpg to -s14.jpg and umrah-packages--desktop-s01.jpg to -s06.jpg. Content problems on the same page are in A08-05 and A08-17; this item is the visual layout only.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-packages/index.html",
+     "line": 143,
+     "text": "<div class=\"filters\" role=\"search\" aria-label=\"Find a package\">"
+    }
+   ],
+   "current": "The page mixes three Umrah packages and seven tours in one filtered grid under a tall banner and a large control panel. The cards themselves are good.",
+   "why": "Someone who searched for Umrah packages wants to compare the Umrah options first: nights in each city, hotel class, what is included, price.",
+   "solution": "PHONE: 1 Hero up to 300 px: linked breadcrumb, headline, one line, three fact pills. 2 Sticky row 56 px: tabs 'Umrah / Tours / All' and a 'Filter' button (opens a bottom sheet with price, duration and city). 3 Result count. 4 Cards, full width: photo 16:9, tier chip, title, facts row (days, cities, room sharing), price, button; first card starts in the first screen. 5 'Compare the three packages': a table with one column per package and rows for nights in Makkah and Madinah, hotel class and distance, room sharing, transport, price; columns swipe sideways with the row labels fixed. 6 'What every package includes' with icons. 7 Other lengths (5, 7, 14, 21 days, family) as a row of chips linking to their pages. 8 Tours teaser: three photo cards and a link, instead of mixing tours into the Umrah grid. 9 Questions, shown open or as a visible accordion. 10 Departure cities as chips. 11 Contact band and footer. DESKTOP: hero 320 px; one-row filter bar that sticks under the header; three Umrah cards in the first screen; the comparison table at full width; included items in three columns; tours teaser in four columns; questions in two columns.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "Visitors can compare the three Umrah packages on one screen and choose, instead of opening three pages.",
+   "technical_benefit": "Smaller control set; clearer page structure for search engines once A08-05's headings are added.",
+   "effort": "L",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-17",
+   "title": "Proposed package detail page layout, section by section, for phone and desktop",
+   "affected": "/package/umrah-economy-15, /package/umrah-executive-10, /package/umrah-vip-7 and the 7 tour package pages",
+   "evidence": "Today's page: one photo, truncated itinerary, price repeated five times (A04-12); evidence screenshots package__umrah-economy-15--mobile-s01.jpg to -s09.jpg and package__umrah-economy-15--desktop-s01.jpg to -s05.jpg. Public research read on 2 Dec 2026 (Baymard Institute, 'Tours and Experiences' article): test users relied on photos and maps to judge a tour, valued a clear itinerary, and dropped tours that did not say what was included.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 183,
+     "text": "<aside class=\"side-card\" aria-label=\"Book this package\">"
+    }
+   ],
+   "current": "The package page already has the right sections and a good sticky booking card on desktop. It needs pictures, full text and less repetition.",
+   "why": "This page carries the buying decision. Its job is to show the journey and remove doubt, then offer one clear way to book and one clear way to ask.",
+   "solution": "PHONE: 1 Gallery, 4:3, 4 to 6 photos, swipe by hand, counter '1/5', photo credit; no text on the photos. 2 Title block on a plain background: linked breadcrumb, headline 30/36, one line, facts row with icons (days, nights in each city, departure cities). 3 Price block: 'From PKR 285,000 per person - quad sharing', one line on what changes the price, main button 'Book this package', WhatsApp button below. 4 At a glance, 2 x 3 icons: visa, flights, hotels, transport, Ziyarat, meals, each marked included or not. 5 Where you stay: one card per city with hotel class, distance from the Haram and a photo once the owner confirms hotels (A08-17). 6 Day by day: vertical timeline, day labels as pills, full sentences, nothing truncated. 7 Included / Not included with tick and cross icons (keep). 8 Prices by room type as a small table when the owner supplies them (A01-19). 9 Route diagram (keep; it is a nice touch). 10 How payment works and the office card. 11 The other two packages as compact cards. 12 Questions. Fixed bottom bar with price and 'Enquire' (keep), shown once the price block has scrolled away. Remove the second price box near the foot. DESKTOP: gallery as a mosaic, one large photo and four small, 480 px tall, across the content width; below it eight columns of content and a four-column booking card that stays in view while scrolling (keep the existing side card); the summary strip above it becomes facts only, without a second pair of buttons.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "A package page that shows the trip and answers questions is the strongest sales tool the site can have.",
+   "technical_benefit": "All content visible without interaction; one booking block per screen; structure ready for hotel and room-price data.",
+   "effort": "L",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-18",
+   "title": "Trust is typed, not shown: 'Government Registered' is an 11-pixel line and the proof row has no number, face, document or rating",
+   "affected": "Top bar on all 168 pages; the four-item trust row under the home enquiry card; home 'Visit us' block; /about",
+   "evidence": "Read in the stylesheet and screenshots: the registration claim is 11 px blue capitals at the right of the top bar (home--desktop-fold.jpg) and is repeated as an icon row item 'Government Registered - MavensFly Travel And Tours Pvt Ltd, Lahore' (sheets2/home--mobile-1.jpg). No registration number, certificate image, staff or founder photo, airline or bank mark, or review score is shown anywhere in the screenshots I examined. Whether the claims can be proved is A01-11; missing reviews are A13-09. This item is about presentation only and is a recommendation.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 48,
+     "text": ".topbar .reg{display:inline-flex;align-items:center;gap:6px;color:var(--gold300);font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:11px}"
+    }
+   ],
+   "current": "The site states its trust points in small text and line icons. The wording is honest and restrained, which is a strength, but nothing lets a visitor see proof.",
+   "why": "Leading travel brands show proof where the decision is made: a registration number that can be checked, real people, a real place, ratings linked to where they were given. Public usability research (Baymard Institute, read 2 Dec 2026) found users discount hand-picked testimonials and trust reviews linked to their source.",
+   "solution": "Design one 'proof strip' component and use it under the home hero, on package pages beside the price, and on /contact. It holds only what the owner can prove: registration type and number with a link or photo of the certificate; 'Office in Township, Lahore' with the new office photo; founder's name and portrait; a Google rating with the number of reviews, linked to Google, once reviews exist. Each item: 24 px outline icon or 40 px photo, bold 14 px title, 14 px line. No invented badges, no stock 'trusted' seals, no airline logos without permission.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "Visible, checkable proof at the point of decision is what lets a stranger send a bank transfer.",
+   "technical_benefit": "One reusable component replaces scattered claims; ready to receive the registration number and rating when the owner provides them.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-19",
+   "title": "The palette is one cool hue: every colour is navy or blue, so tiers, seasons and offers have nothing to distinguish them",
+   "affected": "Site-wide colour (assets/css/site.css tokens); Umrah tier cards; the Ramadan band",
+   "evidence": "evidence/SWEEP.md lists 14 text colours and 15 background colours in use; apart from white all are navy, blue or blue-grey. In the stylesheet the variables named 'gold' hold blue values. A note in the stylesheet records that the brand colours #102748 and #004577 are locked. This is a brand decision for the owner, not a fault.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 7,
+     "text": "--gold700:#0052A6; --gold600:#0063BE;"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 4,
+     "text": "the locked brand is #102748/#004577"
+    }
+   ],
+   "current": "Navy and blue are used with discipline and match the logo. The result is calm and trustworthy, but also cool and corporate, closer to a bank than to a pilgrimage or a holiday, and the VIP package, the Ramadan offer and an ordinary section all look alike.",
+   "why": "One warm accent, used sparingly, is the usual way premium travel and hospitality brands add warmth and mark what is special, without changing the brand colours.",
+   "solution": "Keep navy and blue exactly as they are. Offer the owner two mock-ups: (A) no new colour, warmth comes only from photography; (B) one warm accent used in three places only: a sand background #FBF7EF for Umrah sections (navy text on it is 14.0 to 1), a soft gold #D9B45B for the VIP chip and the Ramadan label on navy (7.6 to 1), and a dark gold #7A5B14 for small labels on light backgrounds (6.3 to 1 on white). Never gold buttons, never gold body text. The owner chooses after seeing both on the home page and a package page.",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "A little warmth and a visible 'premium' cue for the VIP tier and seasonal offers, with the brand unchanged.",
+   "technical_benefit": "A defined accent role prevents ad-hoc colours appearing later.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  }
+ ]
+}

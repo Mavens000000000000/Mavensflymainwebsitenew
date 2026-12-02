@@ -1,0 +1,1319 @@
+{
+ "agent": "03",
+ "agent_name": "UI/UX",
+ "summary": "The site looks consistent and calm, prices are shown openly, buttons are large and text is readable; the weak point is not the look but what happens when a visitor tries to act. The Umrah visa form that every footer links to tells the customer 'your application is with our team' while saving and sending nothing, and the booking and visa forms show 'received' before anything is saved. The menus reach only 7 of 167 pages, so Hajj, flights, hotels, the policies, 19 visa fee pages and 19 visa application forms cannot be found by browsing. Developer notes ('Live URL', 'placeholder wording', 'Preview') are printed on customer pages, and several forms either hide their error messages or show them before any mistake.",
+ "scope_covered": [
+  "Scratch folder for all scripts, logs and my screenshots: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/03 (referred to as scratchpad/agents/03)",
+  "Navigation: header, phone menu, bottom bar and footer on all 168 pages, from a rendered crawl of every page plus evidence/inventory.json; click-depth from the home page",
+  "Templates on phone (390 px, plus 360, 375, 412 and 320 where it mattered) and desktop (1440 px): home, Umrah hub, duration page, city page, package detail, booking form, visa hub, visa detail, visa application, tours, destination, guide, city agency page, contact, FAQ, track, plan, account, travel assistant, policies, 404",
+  "Real interaction on the local copy http://127.0.0.1:8188 with Playwright (16 logged test runs): menu, enquiry panel, install panel, home enquiry form, package filters, booking wizard with good and bad input, visa forms, contact, track (with pretend service answers), trip planner, account, hotel and flight forms, keyboard-only use, browser Back",
+  "Live submit sequence of the booking and visa forms, reproduced locally with the site's own test hook so nothing was written anywhere",
+  "Accessibility: evidence/SWEEP.md axe results, keyboard order, focus visibility, labels (evidence/inventory.json, 774 fields), error announcement, heading order, contrast of real text (189 colour pairs on plain backgrounds; text over photos sampled pixel by pixel)",
+  "States: loading, empty, error and success on every form",
+  "Four read-only GET requests to the live site to confirm the live files match the checkout (page /visas/saudi-arabia-umrah, main.js, group-e.js, site.css: identical hashes on 2 Dec 2026)",
+  "Web checks on 2 Dec 2026: StatCounter Pakistan phone screen sizes; typical smartphone photo size"
+ ],
+ "not_covered": [
+  "Nothing was clicked or submitted on the live site (forbidden); live behaviour of forms is inferred from identical files plus local reproduction",
+  "What actually arrives in WhatsApp on a real phone: WhatsApp was never opened, only the link and message were read",
+  "Whether a real booking reference is found on the live Track page (needs a real test booking by the owner; see A03-28)",
+  "Real devices: iPhone Safari, Samsung Internet and in-app browsers (Facebook, Instagram, TikTok) were not tested; all runs used Chromium phone emulation",
+  "Screen readers (TalkBack, VoiceOver) were not run; accessibility findings come from code, keyboard tests and the automated axe run",
+  "Where visitors really drop off: no Google Analytics, Microsoft Clarity or Search Console access, so journey friction is judged from testing, not from visitor data",
+  "Upload times on real mobile networks, and the phone sizes of MavensFLY's own visitors (country-level StatCounter figures only)",
+  "The staff console side of each journey (what staff see when an enquiry arrives) is another specialist's area",
+  "Visual brand quality and photography, page speed, wording quality and SEO are covered by other specialists and only touched where they block a visitor"
+ ],
+ "strengths": [
+  {
+   "what": "One clear headline on every page, visible on the first phone screen; no sideways scrolling and no layout jumping when any page loads",
+   "evidence": "evidence/SWEEP.md: 'H1 in first screen: yes' and 'Layout shift 0' on all 168 pages; 'Horizontal overflow at mobile width (0 pages)'"
+  },
+  {
+   "what": "Readable text: every text colour on a plain background passes the contrast standard",
+   "evidence": "scratchpad/agents/03/t09_contrast.cjs: 189 text/background pairs across 9 templates, lowest 4.91:1 (standard asks 4.5:1); axe found no contrast failures (evidence/SWEEP.md)"
+  },
+  {
+   "what": "Large, thumb-friendly main buttons and bottom bar",
+   "evidence": "site.css line 40 '.btn{…min-height:48px'; bottom-bar buttons measured 75×56 px, menu rows 57 px tall (logs/t01_nav.log)"
+  },
+  {
+   "what": "Prices are shown openly with 'from · per person', and photos that are not MavensFLY's own are labelled as representative",
+   "evidence": "Package cards and package pages (e.g. package/umrah-economy-15/index.html line 146 'Starting price'); 'Representative photo — not a MavensFLY group.' on tour cards (main.js line 186)"
+  },
+  {
+   "what": "WhatsApp buttons inside page content arrive with a ready-written message naming the package, visa or city",
+   "evidence": "Rendered crawl: 249 WhatsApp links in page content carry a prepared message (scratchpad/agents/03/crawl.json)"
+  },
+  {
+   "what": "The bottom bar keeps an 'Enquire' button on every phone screen, and its panel works: result visible, closes with the Close button, the backdrop or Escape",
+   "evidence": "logs/t01_nav.log: panel opens at y=300, result shown at y=582–804 on an 844 px screen, closes on backdrop tap and Escape"
+  },
+  {
+   "what": "The Track page handles every outcome in plain words and always offers WhatsApp: 'Checking…', not found, service unavailable, too many tries, cancelled",
+   "evidence": "logs/t07_forms.log with pretend service answers; messages defined in mf-track.js lines 73–75"
+  },
+  {
+   "what": "The visa application form's payment step is the right pattern: 'Decide with our team (recommended)' is the default, so nobody must pay before a price is confirmed",
+   "evidence": "apply-visa/uae/index.html line 190; logs/t05_submit2.log"
+  },
+  {
+   "what": "Bank details are easy to use: each value has its own Copy button and there is a clear warning about fake accounts",
+   "evidence": "main.js lines 304–314 (bankSectionHTML); screenshot scratchpad/agents/03/shots/m-umrahvisa-form-step3.jpg"
+  },
+  {
+   "what": "Every form field has a visible label and the right keyboard type (phone, email, number, date)",
+   "evidence": "evidence/inventory.json: 774 fields; the only 20 without a 'for' label are checkboxes wrapped in their label"
+  },
+  {
+   "what": "A visible keyboard focus outline on every control, and animations switch off for people who ask for reduced motion",
+   "evidence": "site.css line 39 ':focus-visible{outline:3px solid var(--gold500)…'; site.css line 262 '@media (prefers-reduced-motion:reduce)'; logs/t10_keyboard.log"
+  },
+  {
+   "what": "Helpful 'page not found' page with ten onward links, and a clear empty state with 'Clear all filters' on the package list",
+   "evidence": "404.html main section; logs/t13_misc.log; logs/t02_umrah.log"
+  },
+  {
+   "what": "The trip planner is a good short form: five small steps, big choices, accepts overseas numbers, saves the enquiry and then offers WhatsApp",
+   "evidence": "plan/index.html; mf-plan.js; logs/t07_forms.log (accepted '+44 7911 123456')"
+  },
+  {
+   "what": "The desktop layout is clean and uses space well: package summary, sticky price card, booking summary beside the form",
+   "evidence": "scratchpad/shots/package__umrah-economy-15--desktop-s01.jpg; logs/t14_desktop.log (summary sits beside the form)"
+  }
+ ],
+ "owner_questions": [
+  "Do you want customers to pay before your team has confirmed the price? The package booking form requires a bank receipt (or a promise to pay cash in Lahore) to submit. Should it become 'reserve now, we confirm, then you pay', as the visa form already does?",
+  "Do you want people to apply for visas online at all? Nineteen working application forms exist but nothing links to them. Or should every visa enquiry start on WhatsApp?",
+  "Has any customer said they applied for an Umrah visa on the website and heard nothing back? That form has never delivered an application.",
+  "Is a customer account (sign in) planned? If not, the /account page should be removed.",
+  "What are the office opening hours, and do you have a Google Maps pin for the Township office that the site can link to?",
+  "Do you have real customer reviews you are allowed to show (Google reviews, WhatsApp messages with permission)? Until then the Reviews page should be hidden.",
+  "Which services bring most of your income, in order? This decides the order of the menu and the bottom bar (the proposal assumes Umrah, visas, tours).",
+  "Do customers actually use 'Track'? It has five places in the menus today.",
+  "Do customers ask for the site in Urdu? Do overseas relatives (UK, Gulf, USA) often book or pay for family in Pakistan?",
+  "Does anyone use 'Install the app'? It occupies one of seven places in the phone menu.",
+  "Should tours be bookable online like Umrah packages, or stay WhatsApp-only as they are now?",
+  "Are 'Government Registered', '24/7 human support' and 'Secure checkout' statements you can stand behind exactly as written? They appear inside the booking and visa forms."
+ ],
+ "issues": [
+  {
+   "id": "A03-01",
+   "title": "Umrah visa form shows 'Your application is with our team' and a reference number, but saves and sends nothing",
+   "affected": "/visas/saudi-arabia-umrah — linked from the footer of all 167 pages ('Umrah Visas'), the home page and the first card of the visa hub",
+   "evidence": "Real-browser run on the local copy, 2 Dec 2026 (scratchpad/agents/03/t06_visa.cjs, output in logs/t06_visa.log, phone width 390 px): entered a WhatsApp number, chose a visa type, attached a passport file and a receipt file, pressed 'Submit application'. Step 4 appeared: 'MF-REQ-261202-4210 — Your application reference — quote it on WhatsApp or on the Track page. Your application is with our team.' Network requests made after pressing Submit: 0. Database-write calls: 0. window.MF is undefined on this page. The page loads only main.js, group-c.js, group-g.js and group-e.js; none of the mf-* scripts that write to the database are loaded (the /apply-visa pages do load mf-visa.js, and mf-visa.js only listens to the other form's button, data-avnext). In main.js the last step only puts a random number (demoRef) on screen. Step 4 has no WhatsApp button, so nothing reaches the office by any route. Live check, read-only: `curl -s https://mavensflytravel.com/visas/saudi-arabia-umrah | sha256sum` and the same for /assets/js/main.js give the same hashes as the checkout (2 Dec 2026), so the live page behaves the same. evidence/inventory.json: 48 content links and 167 menu links point to this page. Screenshot: scratchpad/agents/03/shots/proof-01-umrah-visa-form-says-received-nothing-saved.jpg (reference numbers are random, so each run and screenshot shows a different one).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/saudi-arabia-umrah/index.html",
+     "line": 204,
+     "text": "Your application is with our team. We confirm the fee tier in writing and file once payment is verified — typically 3–7 working days."
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 475,
+     "text": "else { showErr('eVReceipt',false); $('vRef').textContent=demoRef(); }"
+    },
+    {
+     "root": "site",
+     "file": "visas/saudi-arabia-umrah/index.html",
+     "line": 321,
+     "text": "<script src=\"/assets/js/group-e.js\"></script>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-visa.js",
+     "line": 183,
+     "text": "document.querySelectorAll('[data-avnext=\"3\"]').forEach(function (btn) {"
+    }
+   ],
+   "current": "A visitor can finish all three steps (WhatsApp number, passport, bank receipt or cash) and is told the application is with the team, with a reference to track. Nothing is stored and nothing is sent. The reference is a random number that exists nowhere.",
+   "why": "The applicant may already have transferred PKR 32,000–55,000 and will wait for a reply that cannot come, because the office never hears about them. This is the only visa application form a visitor can reach from the menus. It is a lost customer and a complaint every time it is used.",
+   "solution": "Do one of two things this week. (a) Replace the form on this page with one clear button to /apply-visa/saudi-arabia-umrah (that form does save, and lets the customer submit before paying) plus an 'Apply on WhatsApp' button. Or (b) connect this form to the same save path as the /apply-visa pages and add a 'Chat with the visa team' WhatsApp button that carries the saved reference. Then ask staff whether any customer has said 'I applied on the website and heard nothing'.",
+   "severity": "Critical",
+   "status": "verified",
+   "business_benefit": "Umrah visa applications made on the website actually reach the office; no customer pays and is then ignored.",
+   "technical_benefit": "Removes a form that fakes a saved state; one visa application code path instead of two.",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-02",
+   "title": "Booking and visa forms say 'received' with a reference before anything is saved; the number then changes, or the save fails unseen",
+   "affected": "/book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 and all 19 /apply-visa/<country> pages, on the live host (where the save runs after the success screen is already showing)",
+   "evidence": "Reproduced on the local copy with the site's own test hook (window.__MF_FIREBASE_STUB__, described in mf-firebase.js), so nothing was written anywhere (scratchpad/agents/03/t04_submit.cjs and t05_submit2.cjs, logs/t04_submit.log and logs/t05_submit2.log, 2 Dec 2026). 1) Booking, each save step takes 2 s: the success screen showed MF-REQ-261202-2538 for the first 3.5 s, then switched to MF-REQ-261202-6867; only …6867 was saved. Until the switch, 'Copy reference', 'Chat with us now' (the WhatsApp message) and 'Download Booking PDF' all carry the first number, which exists nowhere. 2) Booking, save fails after 4 s: at 0.6 s the page said 'Booking received! Thank you — your request is with our verification team.'; after the failure it jumped to the very top of the booking page on step 3, and the only message, 'Could not submit — please try WhatsApp.', was 3,207 px down the page (scroll position 0, not in view). 3) Visa form, save fails: the page stays on 'Application received!' with reference MF-REQ-261202-3992 and 'quote it on WhatsApp or on the Track page'; the only sign of failure is one 14 px grey line, 'Could not submit — please try WhatsApp.' 4) Visitor leaves 0.8 s after 'Booking received!': 1 save started, 0 of 3 document uploads finished. 5) The downloaded booking PDF ends with the line 'Preview copy - not a live booking.' Screenshots in scratchpad/agents/03/shots: proof-02a-booking-received-shown-while-save-still-running.jpg, proof-02b-save-failed-page-jumps-to-top-no-error-in-view.jpg, proof-02c-visa-save-failed-still-says-application-received.jpg (reference numbers are random and differ between runs).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-booking.js",
+     "line": 29,
+     "text": "shows Done with a demo ref immediately. This module listens on the"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 404,
+     "text": "var ref=demoRef(), pr=bkPricing(), p=bkPkg();"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-visa.js",
+     "line": 178,
+     "text": "if (pay) { pay.textContent = 'Could not submit — please try WhatsApp.'; }"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 327,
+     "text": "'Preview copy - not a live booking.'"
+    }
+   ],
+   "current": "The moment 'Submit' is pressed the visitor sees 'Booking received!' with a temporary reference. The real save (receipt plus up to three documents) happens afterwards. If it succeeds the reference silently changes. If it fails, the booking form reappears at the top of the page with the error far below, and the visa form keeps saying 'Application received!'.",
+   "why": "A customer who has just transferred several hundred thousand rupees is told the booking is received when it may not be. Anyone who copies the number, opens WhatsApp or downloads the PDF in the first seconds holds a reference your staff cannot find. On a weak mobile connection the uploads can take much longer than in this test (not measured on real networks).",
+   "solution": "Change the order: after 'Submit' show 'Sending your booking… please keep this page open' on the button, and show the success screen only when the save has finished, with the saved reference. If the save fails, stay on the same step, show a red message next to the Submit button and a 'Send it on WhatsApp instead' button, and never show 'received'. Remove 'Preview copy - not a live booking.' from the PDF.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Every customer gets one reference that staff can find; a failed booking is noticed immediately instead of becoming a dispute after payment.",
+   "technical_benefit": "Success state driven by the confirmed write; removes the demo-reference swap and the hidden error.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-03",
+   "title": "Internal developer notes are shown to customers: 'Live URL' on 166 pages, 'placeholder wording' on the policy pages, 'Preview' messages",
+   "affected": "166 of 168 pages (breadcrumb line); /info/refund-policy, /info/terms-and-conditions, /info/privacy-policy, /info/payment-methods; /guides; /plan; /visas; 14 /visas/<country> pages; the booking PDF",
+   "evidence": "Rendered crawl of every page at phone width (scratchpad/agents/03/crawl.cjs → crawl.json, 2 Dec 2026): the text 'Live URL: /…' is visible in the page header on 166 of 168 pages (all except the home page and the 404 page). Checkout search (`grep -rl` in /home/user/mavensflyhtml): the same 'Please read: … placeholder wording for the owner to review with counsel …' box is on all 4 policy pages; /guides says the guide text is 'placeholder editorial content, admin-editable later'; 14 visa pages show '(live SEO copy)' inside the fee paragraph; /visas says 'The list above is the live /visas list'; the last screen of /plan says 'Preview: … nothing is saved in this preview' (on the live site the plan is saved, so the note is also untrue); the booking PDF ends 'Preview copy - not a live booking.' (see A03-02). Screenshots: scratchpad/shots/info__refund-policy--mobile-fold.jpg (the note is the first thing under the title), scratchpad/agents/03/shots/proof-03a-refund-policy-placeholder-note-and-live-url.jpg, proof-03b-live-url-in-page-header.jpg, proof-26-planner-end-preview-note.jpg, m-guides-internal-note.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-packages/index.html",
+     "line": 135,
+     "text": "<span class=\"live-url\">Live URL: /umrah-packages</span>"
+    },
+    {
+     "root": "site",
+     "file": "info/refund-policy/index.html",
+     "line": 137,
+     "text": "The source file marks it as placeholder wording for the owner to review with counsel and refine via the admin panel"
+    },
+    {
+     "root": "site",
+     "file": "guides/index.html",
+     "line": 137,
+     "text": "The source file notes it as placeholder editorial content, admin-editable later"
+    },
+    {
+     "root": "site",
+     "file": "plan/index.html",
+     "line": 258,
+     "text": "On the live site your plan is also saved as a CRM inquiry before WhatsApp opens — nothing is saved in this preview."
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 156,
+     "text": "Indicative fee (live SEO copy):"
+    },
+    {
+     "root": "site",
+     "file": "visas/index.html",
+     "line": 138,
+     "text": "The list above is the live /visas list — 19 countries, plus Schengen (Europe) as one region entry."
+    }
+   ],
+   "current": "Notes written by the developers for the owner are printed on the public site. A customer opening the refund policy reads, before the policy itself, that it is placeholder wording that has not been reviewed.",
+   "why": "A family about to send a large bank transfer reads the refund policy to decide whether to trust you. Being told the policy is a placeholder undermines exactly that. 'Live URL' and 'Preview' make the site look unfinished.",
+   "solution": "Delete the 'Live URL' text from every page header, the two note boxes, '(live SEO copy)', the 'live /visas list' sentence and the 'Preview' note. Separately, have the refund, terms, privacy and payment wording read and approved by you (and a lawyer if you wish) so that what is published is your real policy.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "The site reads as a finished, trustworthy business; the policies can be relied on by customers and by you.",
+   "technical_benefit": "Removes test scaffolding from production pages; less text in every page header.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-04",
+   "title": "The menus link to only 7 pages; 88 of the 167 real pages cannot be reached by tapping from the home page",
+   "affected": "Header, phone menu, bottom bar and footer on all 168 pages; unreachable: Hajj, Flights, Hotels, Transport, Group tickets, About, Plan, Reviews, News, 4 policy pages, 19 visa country pages, 19 visa application forms, 24 city pages, 9 services pages and 4 others",
+   "evidence": "Rendered crawl of all pages (scratchpad/agents/03/crawl.cjs, crawl.json, reach.json) and the static link data in evidence/inventory.json give the same result. Every page carries the same menus: header = Umrah Packages, Visas, Track, FAQ, Contact; phone menu = the same five plus 'Install the app' and 'WhatsApp Enquiry'; bottom bar = Home, Packages, Enquire, Track, Contact; footer = the same five again plus Umrah Visas and Visit Visas. Distinct pages linked: 7 (/, /umrah-packages, /visas, /visas/saudi-arabia-umrah, /track, /faqs, /contact). 'Track' has five menu placements; Tours, Hajj, Flights, Hotels, About and the policy pages have none. Following every link a visitor can tap, starting at the home page: 79 pages reachable, 88 not (19 /apply-visa forms, 19 /visas country pages, 12 /travel-agency-in-<city>, 12 /umrah-packages/<city>, 9 /services pages, 4 /info policy pages, and /about, /account, /flights, /group-tickets, /hajj-packages, /hotels, /news, /plan, /reviews, /transport, /travel-assistant, /umrah-cost-from-pakistan, /umrah-visa-assistance). The Tours page itself is two taps away and is reached only by opening one tour and tapping 'All tours'. Breadcrumbs on 167 pages are plain text, not links (crawl.json: 0 breadcrumbs contain a link). All 12 /travel-agency-in-<city> pages name tours, flights and hotels in their service list without linking to /tours, /flights or /hotels (`grep -c 'href=\"/tours\"' travel-agency-in-lahore/index.html` gives 0; same for the other eleven). No page shows which menu item is the current page on desktop (aria-current is absent and the items look identical; logs/t01_nav.log). Screenshot of the phone menu: scratchpad/agents/03/shots/proof-04-phone-menu-five-destinations.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 104,
+     "text": "<a href=\"/umrah-packages\">Umrah Packages</a>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 106,
+     "text": "<a href=\"/track\">Track</a>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 119,
+     "text": "<a href=\"#\" data-open-install>Install the app ↓</a>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 436,
+     "text": "<a href=\"/visas/saudi-arabia-umrah\">Umrah Visas</a>"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 129,
+     "text": "<p class=\"crumb\"><b>Home</b> / <b>Umrah packages</b> / <span id=\"bCrumb\">Economy Umrah</span> / Book"
+    },
+    {
+     "root": "evidence",
+     "file": "INVENTORY.md",
+     "line": 370,
+     "text": "## Orphans: no inbound internal link at all (39)"
+    },
+    {
+     "root": "evidence",
+     "file": "INVENTORY.md",
+     "line": 92,
+     "text": "| `/hajj-packages` | Hajj Packages Pakistan — Scheme & Registration | MavensFly (58) | 156 | Hajj Packages Pakistan — scheme & registration. | 1283 | yes | 1 / 0 |"
+    }
+   ],
+   "current": "A visitor who arrives on the home page can find Umrah packages, visas, tracking, the FAQ and the contact page. Tours need a sideways-scrolling table. Hajj, flights, hotels, transport, the About page, all four policies and every visa fee page can only be found through Google or a typed address.",
+   "why": "More than half of what you have built is invisible to someone browsing the site. A visitor who wants a hotel, a flight, Hajj information or your refund policy will conclude you do not offer it. It also weakens these pages in Google, because nothing on the site points to them.",
+   "solution": "Adopt one navigation model for the whole site (laid out in the report): header groups Umrah, Visas, Tours, Flights & Hotels, Guides, About/Contact with a WhatsApp button; 'Track my booking' moves to the small top bar; the phone bottom bar becomes Umrah, Visas, Enquire, Tours, Menu; the footer gets four columns that include About, Reviews, FAQ and the four policy pages. Make breadcrumbs real links and mark the current page in the menu. Every hub page must link to all of its child pages.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Visitors can find every service you sell and your policies; more enquiries for tours, flights, hotels and visas without writing a single new page.",
+   "technical_benefit": "No orphan pages; a link structure that search engines can follow from the home page.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-05",
+   "title": "Visa hub hides the 19 country pages that list fees and the 19 application forms; every country card only says 'Enquire on WhatsApp'",
+   "affected": "/visas (hub), 19 of 20 /visas/<country> pages and all 19 /apply-visa/<country> pages",
+   "evidence": "Rendered /visas at phone width (scratchpad/agents/03/t06_visa.cjs, logs/t06_visa.log): links to country pages = only /visas/saudi-arabia-umrah; links to /apply-visa = 0. The UAE card reads 'Visit visa — requirements, fees and processing time confirmed on enquiry.' with 'Enquire on WhatsApp →'. Yet /visas/uae has a full fee table (30 days single entry PKR 27,000 …), a document list and questions, and /apply-visa/uae has a working three-step form with 'Decide with our team (recommended)' as the default payment choice. /visas/uae describes 'Apply — 3 steps' in detail but its only buttons are 'Apply on WhatsApp →' and 'All 19 countries →'; it has no link to /apply-visa/uae. evidence/INVENTORY.md shows inbound links '0 / 0' for /visas/uae and for every /apply-visa page. Screenshot: scratchpad/agents/03/shots/proof-05-visa-cards-no-fee-whatsapp-only.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/index.html",
+     "line": 139,
+     "text": "Other countries’ fees and processing times are confirmed when you enquire — they are never guessed on this page."
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 224,
+     "text": "Visit visa — requirements, fees and processing time confirmed on enquiry."
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 155,
+     "text": "<td>30 days · single entry (adult)</td><td class=\"num\">PKR 27,000</td>"
+    },
+    {
+     "root": "evidence",
+     "file": "INVENTORY.md",
+     "line": 182,
+     "text": "| `/visas/uae` | UAE (Dubai) Visa for Pakistanis 2026 | MavensFly (48) | 141 | United Arab Emirates visa. | 679 | yes | 0 / 0 |"
+    },
+    {
+     "root": "evidence",
+     "file": "INVENTORY.md",
+     "line": 32,
+     "text": "| `/apply-visa/uae` | Apply for a United Arab Emirates Visa — MavensFLY (49) | 145 | United Arab Emirates Visa | 732 | **no** | 0 / 0 |"
+    }
+   ],
+   "current": "Someone who wants a Dubai visa sees a card with no price and no requirements and must start a WhatsApp chat to learn anything. The pages that answer their questions, and the form that would take their application, exist but cannot be reached.",
+   "why": "Visit visas are a price-comparison purchase. A competitor who shows the fee wins the click. You have already written the fee pages; they are simply not connected. Staff also answer the same 'how much, what documents' questions by hand.",
+   "solution": "On each card show the country, 'from PKR …', processing time and a 'Fees & requirements' button to /visas/<country>. On each country page make 'Apply online — 3 steps' the main button (to /apply-visa/<country>) with 'Ask on WhatsApp' beside it. Map the odd ones: France, Germany, Greece, Italy and Spain use the Schengen form; Cambodia, Oman, Sri Lanka and Vietnam have a form but no fee page yet. First decide whether you want online visa applications at all (see owner questions).",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Visa visitors see prices immediately and can apply without waiting for a chat reply; fewer repetitive WhatsApp questions.",
+   "technical_benefit": "Connects 38 orphan pages to the site structure.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-06",
+   "title": "Visa hub shows all 20 visa entries twice (40 cards) and the FAQ page lists all 26 guides twice, each with a raw web address under it",
+   "affected": "/visas and /faqs",
+   "evidence": "Rendered pages at phone width: /visas has 40 visa cards — Saudi Arabia through Greece, then the same 20 again — and is 11.7 phone screens long (scratchpad/agents/03/logs/t06_visa.log; evidence/sweep.json heading list for /visas). /faqs has 52 guide rows for 26 distinct guides, and each row prints the address as text, e.g. '/guides/ihram-guide' (scratchpad/agents/03/logs/t13_misc.log). Cause: the lists are already in the HTML and main.js appends them a second time without clearing. Screenshots: scratchpad/agents/03/shots/proof-06a-visa-list-starts-again-after-greece.jpg, scratchpad/agents/03/shots/proof-06b-faq-guides-with-web-addresses.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/index.html",
+     "line": 137,
+     "text": "<div class=\"visa-grid\" id=\"visaGrid\"><article class=\"visa-card\"><h3>Saudi Arabia — Umrah</h3><p>Stay up to 90 days. Fees PKR 32,000 / 38,000 / 55,000. Processin"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 218,
+     "text": "if(g) VISAS.forEach(function(v,i){"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 226,
+     "text": "g.appendChild(card);"
+    },
+    {
+     "root": "site",
+     "file": "faqs/index.html",
+     "line": 167,
+     "text": "<code>/guides/how-to-perform-umrah</code><span>The rites, step by step, in plain language.</span></a></div><div class=\"guide-row\"><a href=\"/guides/ihram-guide\""
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 275,
+     "text": "| `/visas` | 409 | 780 | +371 |"
+    }
+   ],
+   "current": "The Visas page, one of the five main menu items, repeats its whole list. The FAQ page repeats its guide list and shows technical addresses under each guide title.",
+   "why": "It looks like a mistake, and it doubles the scrolling on a phone. Visitors notice carelessness on the page where you ask them to trust you with passports.",
+   "solution": "Remove the second rendering (delete the two script loops that append the lists, or empty the list before filling it) and remove the address line under each guide. Check both pages on a phone afterwards.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "A tidy, half-as-long Visas page and FAQ page.",
+   "technical_benefit": "One source for each list; smaller DOM (370 nodes on /visas today).",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-07",
+   "title": "'Enquire', 'Request a quote — free, no obligation' and 'Book' all open a form that demands passport, CNIC and a bank-transfer receipt",
+   "affected": "/package/umrah-economy-15, /package/umrah-executive-10, /package/umrah-vip-7 and the three /book/ pages",
+   "evidence": "Package page, rendered (scratchpad/agents/03/logs/t02_umrah.log): four buttons lead to /book/umrah-economy-15 — 'Book this package →' (twice), 'Request a quote →' and the fixed phone bar 'Enquire →'. The booking form's step 2 asks for photograph, passport and CNIC; step 3 offers only 'Bank transfer' (receipt required: submitting without one shows 'Please attach your bank transfer receipt.') or 'Cash at our Lahore office'. The summary shows 'Total payable PKR 570,000' for the default 2 travellers, calculated from the 'from' price. Elsewhere the site promises the opposite order: home page 'no payment at this stage', booking step 1 'Prices are confirmed in writing before you pay anything'. The visa form already has the missing option: 'Decide with our team (recommended)' is its default. Tour packages use the same word 'Enquire →' for a WhatsApp chat. Screenshots in scratchpad/agents/03/shots: proof-07a-request-a-quote-free-no-obligation.jpg, proof-07b-payment-step-two-choices-only.jpg, proof-07c-cannot-submit-without-receipt.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 175,
+     "text": "Request a quote and our Lahore team replies with the confirmed plan and price — free, no obligation."
+    },
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 196,
+     "text": "id=\"dStickyBook\" href=\"/book/umrah-economy-15\" style=\"min-height:48px\">Enquire →</a>"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 151,
+     "text": "Prices are confirmed in writing before you pay anything."
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 199,
+     "text": "Attach payment receipt *"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 365,
+     "text": "We send back a confirmed plan and price — no payment at this stage."
+    },
+    {
+     "root": "site",
+     "file": "apply-visa/uae/index.html",
+     "line": 190,
+     "text": "Decide with our team (recommended)"
+    }
+   ],
+   "current": "A visitor who taps 'Enquire' or 'Request a quote' expects a quick question. They land in a three-step booking that wants identity documents and proof of payment for a price that has not been confirmed. Only a customer who can visit Lahore can submit without paying.",
+   "why": "It contradicts your own promise ('confirmed before you pay') at the exact moment of decision. Careful buyers will stop; trusting buyers may pay a 'from' price that later changes. Both outcomes cost you.",
+   "solution": "Add a third, default choice to the package booking, the same as the visa form: 'Reserve now — we confirm your price first (recommended)'. Rename 'Total payable' to 'Estimated total (from price)'. Make 'Enquire' and 'Request a quote' open a short enquiry (WhatsApp with the package filled in, or two fields: WhatsApp number and travellers) and keep the word 'Book' for the full form.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "More people start and finish an enquiry; nobody is asked to pay before your team has confirmed the price.",
+   "technical_benefit": "One consistent payment-choice pattern across package and visa forms.",
+   "effort": "M",
+   "approval": "owner-decision",
+   "change_type": "process",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-08",
+   "title": "Document and receipt uploads refuse normal phone photos: anything over 600 KB is rejected, with a message saying a phone photo works best",
+   "affected": "Booking form (3 documents + receipt), all 19 /apply-visa forms and the Umrah visa form — 123 file fields in total (evidence/inventory.json)",
+   "evidence": "Local test (scratchpad/agents/03/t02_umrah.cjs, logs/t02_umrah.log): a 3 MB JPEG and a 700 KB JPEG were both refused in the booking form with 'File too large (max 600 KB). A phone photo or screenshot works best.' The visa forms use the same limit ('This file is larger than 600 KB — please choose a smaller file.'). A wrong file type (.txt) is shown as accepted ('✓ doc.txt (0 KB)') and would be dropped silently at save time. Web check, 2 Dec 2026, query 'average file size of a smartphone photo JPEG 12 megapixel MB': SamMobile (March 2026) puts a typical smartphone photo at 2–5 MB (https://www.sammobile.com/news/how-much-storage-do-photos-and-videos-actually-use/). Not measured: the photos your own customers try to upload. A way round exists and works: 'Send documents on WhatsApp instead'. Screenshot: scratchpad/agents/03/shots/proof-08-3mb-phone-photo-rejected.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 241,
+     "text": "e2.textContent='File too large (max 600 KB). A phone photo or screenshot works best.'"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 168,
+     "text": "up to <b>600 KB per file</b>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-config.js",
+     "line": 48,
+     "text": "MF.MAX_FILE_BYTES = 600 * 1024;"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 212,
+     "text": "This file is larger than 600 KB \\u2014 please choose a smaller file."
+    }
+   ],
+   "current": "A customer photographs their passport with the phone camera, chooses the photo and is told it is too large. Most people do not know how to make a photo smaller.",
+   "why": "The upload step is where an interested customer becomes a booked one. A size error they cannot fix sends them away, or to WhatsApp with a bad first impression. The message also contradicts itself.",
+   "solution": "Shrink photos inside the browser before upload (resize to about 1,600 px on the long side and save as JPEG, which normally lands between 200 and 400 KB) so the customer never sees a size error. For a PDF that is still too large, say 'This file is too large to upload — send it on WhatsApp' with a button. Check the file type when it is chosen. Keep the 'Send documents on WhatsApp instead' option.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Customers can upload straight from the phone camera; fewer abandoned bookings and visa applications.",
+   "technical_benefit": "Uploads stay inside the storage limit without relying on the customer; honest validation at selection time.",
+   "effort": "M",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-09",
+   "title": "Error messages are broken on four forms: Contact, Track and the Umrah visa form show nothing; visa forms show errors before any mistake",
+   "affected": "/contact, /track, /visas/saudi-arabia-umrah and all 19 /apply-visa/<country> pages",
+   "evidence": "Local test at phone width (scratchpad/agents/03/t08_errors.cjs, logs/t08_errors.log). Contact: pressing 'Send on WhatsApp →' with empty fields — all three messages get the class 'err show' but stay display:none; nothing appears and WhatsApp does not open. Same result on desktop with Enter (logs/t10_keyboard.log). Umrah visa form, step 1 with the number '123': the message stays hidden and the form does not move. Track with an empty box: nothing happens at all (no message, no request). /apply-visa/uae step 2: 'This file is larger than 600 KB — please choose a smaller file.' is visible under all five upload boxes before any file is chosen; step 3 'Bank transfer now' shows 'Please attach your bank transfer receipt…' immediately. The Umrah visa form shows three such messages before any mistake. Cause: the only style rule for error text is limited to the booking wizard (.wstep), and two different show/hide methods are used. Screenshots: scratchpad/agents/03/shots/proof-09a-contact-empty-submit-shows-nothing.jpg, scratchpad/agents/03/shots/proof-09b-visa-form-errors-before-any-file-chosen.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 361,
+     "text": ".wstep .err{display:none;font-size:13.5px;font-weight:700;color:var(--err);margin-top:6px}"
+    },
+    {
+     "root": "site",
+     "file": "contact/index.html",
+     "line": 152,
+     "text": "<p class=\"err\" id=\"eCName\" style=\"display:none;font-size:13.5px;font-weight:700;color:var(--err);margin-top:6px\">Please enter your name.</p>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 237,
+     "text": "function showErr(id,on){ var e=$(id); if(e) e.classList.toggle('show',!!on); }"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-track.js",
+     "line": 186,
+     "text": "if (!String(raw || '').trim()) { return; } /* live: empty -> nothing happens */"
+    },
+    {
+     "root": "site",
+     "file": "apply-visa/uae/index.html",
+     "line": 224,
+     "text": "<p class=\"err\" id=\"eAvReceipt\">Please attach your bank transfer receipt (photo or PDF, up to 600 KB).</p>"
+    }
+   ],
+   "current": "On the contact form a visitor who misses a field, or types a short phone number, presses the button and nothing happens. On the visa forms a visitor is told their file is too large before they have chosen one.",
+   "why": "A button that does nothing looks broken, and the visitor cannot tell what to fix. Error text shown in advance is confusing and reads like an accusation. Both lose enquiries on pages that exist to collect them.",
+   "solution": "Use one rule for error text everywhere: hidden until needed, shown in the existing red style, announced to screen readers (role=\"alert\"), with focus moved to the first field that needs fixing. Remove the inline 'display:none' from the contact, track and Umrah visa messages. On Track, show 'Please enter your reference or WhatsApp number' when the box is empty.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Visitors are told what to fix and complete the form; the contact form no longer silently refuses people.",
+   "technical_benefit": "One validation and error-display helper instead of three; errors exposed to assistive technology.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-10",
+   "title": "Home page enquiry form: after 'Check options' the result appears below the visible screen, so the tap looks as if it did nothing",
+   "affected": "Home page 'Start your enquiry' form (phone and desktop)",
+   "evidence": "Local measurements (scratchpad/agents/03/t12_tool.cjs, logs/t12_tool.log): when the 'Check options →' button is tapped while sitting just above the bottom bar, the result box ('Your enquiry is ready' + 'Continue on WhatsApp →') is drawn entirely under or below the bar — 0 px visible at 390×844, 360×800, 412×915 and 375×667. On a 375×667 phone the WhatsApp button is never fully visible without scrolling in any of the three positions tried. Desktop 1440×900 at the position where the page loads: result at y = 891–1064, below the 900 px screen (logs/t14_desktop.log). The page does not scroll and focus does not move. The form also keeps asking 'Duration' and 'Departing from' for a visa or air-ticket enquiry and has nowhere to name the country: the message built was 'I need: Visit visa (19 countries). Duration: 15 days. Departing from: Lahore.' (logs/t01_nav.log). The same form inside the bottom-bar 'Enquire' sheet does show its result. Screenshot: scratchpad/agents/03/shots/proof-10-home-form-after-check-options-result-hidden.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 175,
+     "text": "<button class=\"btn btn-primary\" type=\"submit\">Check options →</button>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 177,
+     "text": "<div class=\"tool-result\" id=\"toolResult\" aria-live=\"polite\">"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 63,
+     "text": "$(resultId).classList.add('show');"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 52,
+     "text": "var msg='Assalam-o-Alaikum, I need: '+service+'. Duration: '+duration+'. Departing from: '+city+'. Please share confirmed options and price.';"
+    }
+   ],
+   "current": "The first form on the home page takes three choices and a tap, then shows its answer where the visitor is not looking. A second tap ('Continue on WhatsApp') is needed, if they find it. The button label 'Check options' suggests prices will be shown; none are.",
+   "why": "This is the main enquiry tool on your most visited page. If the first tap seems to do nothing, many visitors will not try again.",
+   "solution": "Make it one step: rename the button 'Send on WhatsApp →' and open WhatsApp directly with the composed message. If you prefer to keep two steps, scroll the result into view and move focus to it. Hide 'Duration' unless 'Umrah package' is chosen, and add a 'Which country?' choice for visas.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "More home-page visitors actually reach WhatsApp with a useful, complete message.",
+   "technical_benefit": "Removes a hidden state; the message matches the service chosen.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-11",
+   "title": "First screens give no way to act: home button hidden at 360×800; on city, visa and hotel pages the first button is 3–5.5 screens down",
+   "affected": "Home page first screen on phones; /umrah-packages; and the page types measured on one example each: city agency page (12 pages share the layout), visa country page (20), destination page (20), Umrah length page (8), guide (26) and /hotels",
+   "evidence": "Local measurements (scratchpad/agents/03/t15_fold.cjs, logs/t15_fold.log): at 360×800 the 'WhatsApp Enquiry' button is at y = 741–789 while the bottom bar starts at y = 731; main-content controls fully visible on the first screen: 0; no price visible. At 390×844 the button is just visible (711–759, bar at 775), and hidden again once about 85 px of browser toolbars are allowed for. The opening paragraph is about 50 words. The first price ('PKR 285,000') appears 3.0 screens down a 15.2-screen page at 390×844 and 3.3 screens down at 360×800 (logs/t16_price.log). Web check, 2 Dec 2026: StatCounter's Pakistan mobile page (https://gs.statcounter.com/screen-resolution-stats/mobile/pakistan) lists 360x800 as the most common phone screen at 19.84%, with 360x820 at 7.12% and 360x806 at 6.07% (figures shown for November 2026). Not measured: the phones MavensFLY's own visitors use (no analytics access). The bottom bar's 'Enquire' button is always visible, which softens this. On /umrah-packages the first package card starts at y = 1389 on an 844 px screen and at y = 988 on a 900 px desktop screen (logs/t02_umrah.log, t14_desktop.log). Where the first button of the page content sits on a 390×844 phone (logs/t17_templates.log): /travel-agency-in-lahore 5.5 screens down (of 7.3), /hotels 5.4, /visas/uae 4.8 (of 6.6), /destinations/dubai 3.4, /umrah-packages/15-days-umrah 3.1, /guides/ihram-guide 2.3. On those pages the only action in view while reading is the generic bottom-bar 'Enquire'. Screenshots: scratchpad/agents/03/shots/proof-11-home-first-screen-360x800.jpg, proof-11b-umrah-hub-first-screen-360x800.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 131,
+     "text": "Pakistan sends about 2 million pilgrims for Umrah every year — we make the journey simple with transparent pricing"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 238,
+     "text": ".hero-in{padding:96px 20px 132px}"
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 319,
+     "text": "- `/` — H1 \"Umrah Packages, Tours & Visa Assistance from Pakistan\" at y=274: \"+92 325 7359610\", \"MavensFLY Travel & Tours — home\", \"Open menu\", \"WhatsApp Enquiry\", \"View Umrah packages →\""
+    }
+   ],
+   "current": "A first-time visitor on a typical Android phone sees your name, the headline and a long paragraph. The offer (Umrah from PKR 285,000) and the main button are further down.",
+   "why": "The first screen decides whether a visitor stays. It should say what you sell, from what price, and how to act, without scrolling.",
+   "solution": "Home: cut the paragraph to one line, add one price line ('Umrah packages from PKR 285,000 per person') and put two buttons within the first 550 px: 'WhatsApp us' and 'See Umrah packages'. Reduce the empty space above the headline on phones. Every other landing page: put that page's own main button in the header area, under the title (for example 'Apply for a UAE visa', 'WhatsApp our Lahore desk', 'Check hotel options'), and repeat it at the end.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Visitors on common phones see the offer, a price and a way to act immediately.",
+   "technical_benefit": "Shorter hero; the largest image area shrinks on phones.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-12",
+   "title": "After every 'Continue' the booking and visa forms jump to the page top; on a phone the next step is off-screen behind the photo header",
+   "affected": "/book/ (3 pages) and /apply-visa/ (19 pages)",
+   "evidence": "Local test (scratchpad/agents/03/t03_overflow.cjs, t02_umrah.cjs): after 'Continue' on step 1 the page is at scroll position 0 and the step card begins about 700 px down an 844 px screen; the photo header and title fill the view (scratchpad/agents/03/shots/proof-12-after-continue-page-is-back-at-top.jpg). The visitor scrolls past the same header three times in one booking. Step 3 of the booking is 2,833 px tall on a phone, 3.3 screens: four bank accounts with twelve 'Copy' rows sit between the payment choice and the receipt upload and 'Submit booking' button (logs/t02_umrah.log). On desktop step 3 is 2.5 screens (logs/t14_desktop.log).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 289,
+     "text": "window.scrollTo(0,0);"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 168,
+     "text": "window.scrollTo(0,0);"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 281,
+     "text": "function showStep(n){"
+    }
+   ],
+   "current": "Each step ends with the visitor looking at the page header again and having to find the form. The payment step is long enough that the Submit button is three screens below its heading.",
+   "why": "Every extra scroll in a form loses some people, and a form that 'disappears' after a tap makes less confident users think something went wrong.",
+   "solution": "After 'Continue', scroll to the step indicator (not the page top) and move focus to the new step's heading. Use a short header without the tall photo on form pages. On the payment step show one bank account by default with 'Show all accounts', so the receipt upload and Submit button stay close to the choice.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "A booking that feels like three short steps, as the page promises.",
+   "technical_benefit": "Correct focus management between steps; shorter step 3.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-13",
+   "title": "Booking form becomes wider than the phone screen from the Documents step: 26 px too wide on a 360 px phone, 66 px on a 320 px phone",
+   "affected": "/book/ (3 pages) steps 2 and 3; /apply-visa/ step 2 and 'Bank transfer now' on 320 px phones",
+   "evidence": "Local measurements (scratchpad/agents/03/t03_overflow.cjs, logs/t03_overflow.log): from step 2 the form is a fixed 370 px wide whatever the screen: page width 394 px on a 390 px phone (4 px over), 386 px on 360 px (26 px over), 386 px on 320 px (66 px over). The visa form overflows by 34 px at 320 px. Cause: the file-chooser control has a natural width of 286 px and the grid cell around it is not allowed to shrink. evidence/SWEEP.md reports no overflow because it measured each page as it loads (step 1). 360 px is the most common phone width in Pakistan in StatCounter's list (see A03-11). Screenshot: scratchpad/agents/03/shots/proof-13-documents-step-wider-than-360px-screen.jpg (360 px phone: the right edge of the form is cut off).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 461,
+     "text": ".book-layout{display:grid;grid-template-columns:1fr;gap:24px;align-items:start}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 371,
+     "text": ".upload input[type=\"file\"]{font:inherit;font-size:14px;min-height:44px}"
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 14,
+     "text": "## Horizontal overflow at mobile width (0 pages)"
+    }
+   ],
+   "current": "On common Android phones the documents and payment steps are cut off at the right edge and the page can be dragged sideways.",
+   "why": "A form that slides sideways looks broken in the step where you ask for a passport and a payment receipt.",
+   "solution": "Let the form shrink (min-width:0 on the grid children, max-width:100% on the file control). Better: replace the browser's file control with a full-width 'Take a photo or choose a file' button that shows the chosen file name underneath.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "The booking form fits every phone.",
+   "technical_benefit": "No horizontal overflow in any wizard step from 320 px upwards.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-14",
+   "title": "On the 10 package pages the price bar covers the bottom navigation on phones and leaves a blank strip at the end of the page",
+   "affected": "/package/ (3 Umrah packages and 7 tours) on phones",
+   "evidence": "Local measurement (scratchpad/agents/03/t01_nav.cjs, logs/t01_nav.log) on /package/umrah-economy-15 at 390×844: bottom navigation top = 775, height 69, layer 90; price bar top = 769, height 75, layer 95. A tap at the centre of each of the five navigation buttons lands on the price bar. The page reserves 150 px at the bottom, so about 75 px of empty space follows the footer. evidence/SWEEP.md: fixed bars cover 26% of the screen on package pages against 17% elsewhere. Screenshots: scratchpad/agents/03/shots/proof-14-price-bar-covers-bottom-navigation.jpg, scratchpad/agents/03/shots/m-package-bottom.jpg, scratchpad/shots/package__umrah-economy-15--mobile-fold.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 335,
+     "text": ".sticky-price{display:none;position:fixed;left:0;right:0;bottom:0;z-index:95;background:#fff;border-top:1px solid var(--line);padding:10px 16px calc(10px + env("
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 184,
+     "text": ".tabbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:90;background:#fff;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 439,
+     "text": "body.page-detail{padding-bottom:calc(150px + env(safe-area-inset-bottom))}"
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 118,
+     "text": "| `/package/umrah-economy-15` | 6.6 | 45 | 16 | 3 | 52 | 26% | yes | 0 | img /assets/madinah.jpg |"
+    }
+   ],
+   "current": "On package pages the Home / Packages / Enquire / Track / Contact bar is covered. The spacing in the code shows both bars were meant to be visible.",
+   "why": "Navigation that vanishes on the pages where people decide is disorienting, and the blank strip at the bottom looks unfinished.",
+   "solution": "Choose one: stack the price bar above the navigation bar, or deliberately hide the navigation bar on package pages and reduce the bottom space. Either way give the price bar two buttons: 'WhatsApp' and 'Book'.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Package pages keep a clear way to act and a way to move on.",
+   "technical_benefit": "No overlapping fixed layers; correct bottom padding.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-15",
+   "title": "Umrah packages page: 'Departure city' filter does nothing, 7 of 10 'Umrah packages' are tours, first package is 1.6 screens down",
+   "affected": "/umrah-packages",
+   "evidence": "Local test (scratchpad/agents/03/t02_umrah.cjs, logs/t02_umrah.log): tapping the 'Karachi' chip changes only the chip; the list is identical (same HTML length, '10 of 10 packages shown'). In the code the city choice is stored and never used. The page titled 'Umrah packages, all-in.' lists Economy, Executive and VIP Umrah followed by seven tours (Baku, 4 Countries, Turkey, Dubai, Maldives, Malaysia, Thailand). The search-and-filter panel is 693 px tall on a phone; the first package starts at y = 1389 (844 px screen) and y = 988 on desktop. Filters reset when the visitor opens a package and comes back. Searching 'hajj' gives 'No packages match those filters' with no pointer to the Hajj page. The header says 'Departures from 11 cities'; the filter offers three; the site has twelve city pages. Screenshot: scratchpad/agents/03/shots/proof-15-karachi-chosen-list-unchanged.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 201,
+     "text": "chipGroup('priceChips','price'); chipGroup('durChips','dur'); chipGroup('cityChips','city');"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 164,
+     "text": "if(fState.price==='lt300'&&p.price>=300000) return false;"
+    },
+    {
+     "root": "site",
+     "file": "umrah-packages/index.html",
+     "line": 162,
+     "text": "<div class=\"chips\" id=\"cityChips\" role=\"group\" aria-label=\"Departure city\">"
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 320,
+     "text": "- `/umrah-packages` — H1 \"Umrah packages, all-in.\" at y=226: \"+92 325 7359610\", \"MavensFLY Travel & Tours — home\", \"Open menu\", \"Search packages\", \"Sort by\""
+    }
+   ],
+   "current": "Visitors must scroll past a search box, a sort menu and twelve filter buttons to see three Umrah packages, and one of the filters is a dummy.",
+   "why": "With three products a filter system is a cost, not a help. A control that does nothing teaches visitors that the page does not work.",
+   "solution": "Show the three Umrah packages first, side by side or stacked, as a comparison: price, days, hotel class, transport, who it suits. Remove search, sort and the city filter; link 'Departing from another city?' to the city pages. Move the seven tours to the Tours page and leave one line: 'Looking for a holiday tour? See tours →'.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "The three packages and their prices are visible at once and easy to compare.",
+   "technical_benefit": "Less script on the page; no dead control.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-16",
+   "title": "Hotel, flight, group-ticket and transport forms reject +92 and overseas numbers; three different phone rules are used across the site",
+   "affected": "/hotels, /flights, /group-tickets, /transport (strict rule); /book, /apply-visa, /contact (any 10 digits); /plan (any 7 digits)",
+   "evidence": "Local test (scratchpad/agents/03/t07_forms.cjs, logs/t07_forms.log) on /hotels and /flights: '03001234567', '0300 1234567' and '0300-1234567' are accepted; '+92 300 1234567', '923001234567', '00923001234567', '3001234567' and '+44 7911 123456' all give 'Please enter a valid WhatsApp number (03xx xxxxxxx).' The booking form accepts '0000000000' and 'hello 1234567890 world' (logs/t02_umrah.log). The site prints its own number as '+92 325 7359610', and the trip planner offers 'United Kingdom', 'USA / Canada' and 'Gulf' as departure points. Screenshot: scratchpad/agents/03/shots/proof-16-plus92-number-rejected-on-hotel-form.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/group-c.js",
+     "line": 4,
+     "text": "function gcValidPK(v){ return /^03\\d{2}[- ]?\\d{7}$/.test(v.replace(/\\s+/g,' ').trim()); }"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 236,
+     "text": "function validPK(v){ var d=String(v||'').replace(/[^0-9]/g,''); return d.length>=10; }"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-g.js",
+     "line": 28,
+     "text": "return name.length>0&&digits.length>=7;"
+    }
+   ],
+   "current": "A visitor who types their number the way you print yours (+92 …) is told it is invalid on four service forms. An overseas Pakistani cannot use those forms at all.",
+   "why": "Overseas relatives often arrange and pay for Umrah and hotel bookings. Refusing their number refuses their business. Inconsistent rules also let nonsense numbers through elsewhere.",
+   "solution": "Use one shared rule on every form: accept 03xx xxxxxxx, +92 / 92 / 0092 followed by 3xx xxxxxxx, and any international number of 8 to 15 digits that starts with +. Show one example under the field and store the number in one format.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Nobody is turned away for typing a correct number; staff receive numbers in one format.",
+   "technical_benefit": "One validation function instead of three.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-17",
+   "title": "The most prominent WhatsApp buttons open an empty chat; button names vary (50 labels; 'Download PDF brochure' opens WhatsApp)",
+   "affected": "Home page main button, header 'Enquire', phone menu 'WhatsApp Enquiry', footer and top-bar 'WhatsApp' on all 168 pages; WhatsApp buttons site-wide",
+   "evidence": "Rendered crawl (scratchpad/agents/03/crawl.json): 249 WhatsApp links inside page content carry a ready-written message (good). The links with no message are the most visible ones: top bar, header 'Enquire', phone menu 'WhatsApp Enquiry →' and footer 'WhatsApp' on every page, and the home page's main button 'WhatsApp Enquiry'. There are 50 different labels on WhatsApp links in page content (for example 'Enquire on WhatsApp' 68 times, 'Apply on WhatsApp' 41, 'Ask our travel assistant' 26, 'Plan on WhatsApp' 20, 'Get a quote on WhatsApp' 12). 'Download PDF brochure' in the booking form downloads nothing: it opens a WhatsApp chat asking for the brochure. 'Enquire →' in the fixed bar means the booking form on Umrah packages and a WhatsApp chat on tour pages. The home page 'Air ticketing' card says 'Flights →' and opens WhatsApp, although a Flights page exists.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 133,
+     "text": "<a class=\"btn btn-primary\" href=\"https://wa.me/923257359610\" target=\"_blank\" rel=\"noopener\">WhatsApp Enquiry</a>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 110,
+     "text": "<a class=\"btn btn-outline header-cta\" href=\"https://wa.me/923257359610\" target=\"_blank\" rel=\"noopener\">Enquire</a>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 267,
+     "text": "<a class=\"btn btn-outline\" href=\"'+wa+'\" target=\"_blank\" rel=\"noopener\">Download PDF brochure</a>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 350,
+     "text": "<a class=\"link\" href=\"https://wa.me/923257359610?text=I%20need%20an%20air%20ticket.%20Please%20share%20options.\" target=\"_blank\" rel=\"noopener\">Flights →</a>"
+    }
+   ],
+   "current": "The buttons most people tap open WhatsApp with a blank message box, so the customer must explain from scratch and your staff cannot see which page they came from.",
+   "why": "A ready-written first message makes it far more likely that the visitor presses send, and it lets staff answer the right question straight away.",
+   "solution": "Give every WhatsApp button a starting message that names the page, for example 'Assalam-o-Alaikum, I am looking at Economy Umrah on your website and want to ask about…'. Reduce the labels to four: 'WhatsApp us', 'Ask about this on WhatsApp', 'Apply on WhatsApp', 'Book online'. Rename 'Download PDF brochure' to 'Get the brochure on WhatsApp'. Point 'Flights →' to the Flights page.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "More chats started, each arriving with context; consistent wording that customers learn once.",
+   "technical_benefit": "One helper builds every WhatsApp link.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-18",
+   "title": "Contact page promises 'every enquiry gets a reference' but the form creates none; no map link, opening hours or email anywhere",
+   "affected": "/contact; office details on the home page and the 12 city pages",
+   "evidence": "Local test (scratchpad/agents/03/t07_forms.cjs, logs/t07_forms.log): a correctly filled form opened 'https://wa.me/923257359610?text=Assalam-o-Alaikum, I am Test Visitor (+92 300 1234567). Economy Umrah for 2 in March' — no reference in it; nothing is saved (the page loads no mf-* script) and the page shows no confirmation. On a phone the form starts at y = 1505 on an 844 px screen. Whole-site search of the checkout: `grep -rlo 'mailto:' --include=*.html .` finds 0 files; no Google Maps link or embedded map on any page; no opening hours anywhere. The page title is 'Talk to a person, not a form.' and the main content is a form.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "contact/index.html",
+     "line": 131,
+     "text": "every enquiry gets a reference, so no lead is ever dropped"
+    },
+    {
+     "root": "site",
+     "file": "contact/index.html",
+     "line": 150,
+     "text": "and a reference, so your enquiry is never lost"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 493,
+     "text": "var msg='Assalam-o-Alaikum, I am '+$('cName').value.trim()+' ('+$('cPhone').value.trim()+'). '+$('cMsg').value.trim();"
+    }
+   ],
+   "current": "The page makes a promise the form does not keep, and a visitor who wants to walk into the office (your own selling point) gets an address in text but no map button and no opening times.",
+   "why": "'A Lahore office you can walk into' is your strongest trust message. It needs a tap-to-open map and hours to be usable. A promise that is not kept is a risk if a customer ever quotes it back to you.",
+   "solution": "Put three large buttons at the top on phones: Call, WhatsApp, Open in Google Maps. Add opening hours. Either generate and save a reference when the form is sent (the trip planner already saves enquiries) or remove the two 'reference' sentences. Move the form above the long text on phones.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Easier walk-ins and calls; no unkept promise on the page.",
+   "technical_benefit": "Contact enquiries can be saved with the same mechanism as planner enquiries.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-19",
+   "title": "The Sign In / Create account page is live but not connected: it answers 'Preview: sign-in is not connected in this preview'",
+   "affected": "/account",
+   "evidence": "Local test (scratchpad/agents/03/t07_forms.cjs, logs/t07_forms.log): 'Sign In' with an email and password shows 'Preview: sign-in is not connected in this preview. On the live site this signs you in to your travel hub.'; 'Create My Account' shows the same; 'Forgot password?' shows 'Preview: on the live site a password reset link would be sent to visitor@example.com.' Network requests made: 0. The page promises 'One account for every request, booking and quote'. It is not linked from any page and is not in the sitemap, but it is served to anyone who has the address. Screenshot: scratchpad/agents/03/shots/proof-19-account-sign-in-not-connected.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 308,
+     "text": "Preview: sign-in is not connected in this preview. On the live site this signs you in to your travel hub."
+    },
+    {
+     "root": "site",
+     "file": "account/index.html",
+     "line": 129,
+     "text": "<p class=\"lede\">One account for every request, booking and quote</p>"
+    },
+    {
+     "root": "site",
+     "file": "account/index.html",
+     "line": 151,
+     "text": "Use the same email you gave with your booking or request and everything appears here automatically."
+    },
+    {
+     "root": "evidence",
+     "file": "INVENTORY.md",
+     "line": 16,
+     "text": "| `/account` | Sign In — My MavensFly (22) | 48 | Sign In. | 75 | **no** | 0 / 0 |"
+    }
+   ],
+   "current": "A page offers customer accounts that do not exist, and tells the visitor so in developer language.",
+   "why": "Anyone who reaches it (an old link, a search result, a typed address) meets a dead end and a message that the site is a 'preview'.",
+   "solution": "Remove the page and send /account to /track until real accounts exist. Decide whether accounts are needed at all: your forms already use the WhatsApp number as the customer's identity.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "No dead-end page; one clear way for customers to check a booking.",
+   "technical_benefit": "Removes unused sign-in code from every page's script.",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-20",
+   "title": "Footer text touches the left edge of the screen on phones and tablets on every page (no side padding)",
+   "affected": "Footer on all 168 pages at widths below 1160 px",
+   "evidence": "Local measurement (scratchpad/agents/03/t11_home.cjs, logs/t11_home.log) at 390 px: the footer block has 0 px side padding; the logo, the description and all link columns start at x = 0, while the copyright line below starts at x = 24. At 768 px the logo also starts at x = 0. Cause: the footer grid's own padding rule replaces the 24 px side padding every other section gets. Footer links are 37 px tall (evidence/sweep.json small-target list). Screenshot: scratchpad/agents/03/shots/proof-20-footer-touches-screen-edge.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 175,
+     "text": ".foot-grid{display:grid;grid-template-columns:5fr 2fr 2fr 3fr;gap:40px;padding:64px 0 48px}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 30,
+     "text": ".container{max-width:var(--wrap);margin:0 auto;padding:0 24px}"
+    }
+   ],
+   "current": "At the bottom of every page on a phone the logo and links are pressed against the screen edge.",
+   "why": "It is a small thing that appears on every page and makes an otherwise careful design look unfinished.",
+   "solution": "Give the footer grid the same 24 px side padding as the rest of the page and raise footer links to at least 44 px tall.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "A clean footer on every phone.",
+   "technical_benefit": "Footer follows the same container rule as every other section.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-21",
+   "title": "Home page tour list is a table wider than the phone: the price column is off-screen and the tour links are 20 px tall",
+   "affected": "Home page 'International tours' section on phones (the home page's only direct links to the tour pages); same table style on /flights and two other pages",
+   "evidence": "Local measurement (scratchpad/agents/03/t13_misc.cjs, logs/t13_misc.log) at 390 px: the table is 560 px wide inside a 342 px box; the 'Price per person' column sits at x = 439–584, off the 390 px screen. There is no hint that the table scrolls sideways. Each tour name is a 20 px-tall text link, against 48 px for the site's own buttons. The automated accessibility run flags the scrolling box as not reachable by keyboard on 3 pages. Screenshot: scratchpad/agents/03/shots/proof-21-tour-prices-off-screen.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 452,
+     "text": ".table-scroll .fee-table{min-width:560px}"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 262,
+     "text": "<tr><td><a href=\"/package/baku-tour\" style=\"font-weight:700;color:var(--ink500)\">Azerbaijan Tour Package</a></td><td>5 days / 4 nights</td><td class=\"num\">from PKR 240,000</td></tr>"
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 202,
+     "text": "| `scrollable-region-focusable` | serious | Scrollable region must have keyboard access | 3 | 3 |"
+    }
+   ],
+   "current": "On a phone the home page shows tour names and half a 'Duration' column. The prices are hidden unless the visitor happens to swipe the table.",
+   "why": "Price is the first thing a tour buyer looks for. Hiding it, and offering thin text links as the only way in, undersells seven products.",
+   "solution": "On phones show each tour as a row or card: name, days, 'from PKR …', the whole row tappable and at least 48 px tall. Add 'See all tours →' to the Tours page.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Tour prices are visible on the home page and tours are easy to open.",
+   "technical_benefit": "No sideways-scrolling region; passes the keyboard-access check.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-22",
+   "title": "Keyboard and screen-reader gaps: closed pop-up panels are still reachable, open panels do not hold focus, errors are not announced",
+   "affected": "All 168 pages (enquiry and install panels); all forms",
+   "evidence": "Local keyboard test at 1440 px (scratchpad/agents/03/t10_keyboard.cjs, logs/t10_keyboard.log): the home page has 62 Tab stops; the last six are inside the two closed panels and are off-screen (y = 1056–1378 on a 900 px screen) — three menus, 'Check options', 'Close' and 'Not now' — on a screen size where those panels cannot even be opened. With the enquiry panel open, focus stays on the button behind it and Tab walks into the page underneath, although the panel is marked aria-modal. There is no 'skip to content' link (crawl.json: 0 of 168 pages). Error messages carry no aria-invalid, aria-describedby or alert role (logs/t02_umrah.log). Desktop menu items do not mark the current page. Automated check in evidence/SWEEP.md: heading levels skip on 80 pages; a scrolling table is unreachable by keyboard on 3 pages. What is already right: a clear 3 px focus outline everywhere, a visible label on every field, and text contrast (see strengths). Screenshot: scratchpad/agents/03/shots/proof-22-desktop-focus-is-inside-a-hidden-panel.jpg (focus is on a control that is not on screen).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 466,
+     "text": "<div class=\"sheet\" id=\"enquirySheet\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"enquirySheetTitle\">"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 196,
+     "text": ".sheet{position:fixed;left:0;right:0;bottom:0;z-index:130;background:#fff;border-radius:20px 20px 0 0;box-shadow:var(--shadow-e3);max-width:640px;margin:0 auto;"
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 201,
+     "text": "| `heading-order` | moderate | Heading levels should only increase by one | 80 | 95 | `/`: `<h4>Explore</h4>` |"
+    }
+   ],
+   "current": "A person using a keyboard loses the focus marker for six key presses at the end of every page, and a screen-reader user hears two hidden forms on every page and is not told when a form field is wrong.",
+   "why": "Older customers and people with weak eyesight or motor difficulty are a real part of the Umrah market. These are inexpensive fixes that also make the site more robust.",
+   "solution": "Mark closed panels as hidden to assistive technology (the 'inert' attribute). When a panel opens, move focus into it, keep it there, and return it on close. Add a 'Skip to content' link, aria-current on the active menu item, role=\"alert\" on error text, and repair heading levels (footer headings should not be the first h4 after an h1).",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "The site works for customers who rely on a keyboard or a screen reader.",
+   "technical_benefit": "Fixes the focus-order and error-identification problems found in testing (WCAG 2.2 criteria 2.4.3 and 3.3.1).",
+   "effort": "M",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-23",
+   "title": "The phone's Back button leaves the booking form and does not close the enquiry panel or the menu",
+   "affected": "/book/ and /apply-visa/ wizards; enquiry panel and menu on all pages",
+   "evidence": "Local test (scratchpad/agents/03/t02_umrah.cjs, t14_desktop.cjs; logs/t02_umrah.log, logs/t14_desktop.log): pressing Back on step 3 of the booking went to /package/umrah-economy-15; Forward returned to step 1 (the phone number was kept by the browser, the step was not). Pressing Back with the enquiry panel open on /umrah-packages went to the home page; the same with the menu open. Steps and panels are not recorded in the browser history.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 281,
+     "text": "function showStep(n){"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 13,
+     "text": "function openSheet(el){"
+    }
+   ],
+   "current": "On Android, Back is how people go 'one step back' or close a pop-up. Here it throws the visitor out of the booking or off the page.",
+   "why": "Losing a half-filled booking to one habitual gesture is an avoidable drop-off.",
+   "solution": "Record each wizard step and each open panel in the browser history so that Back returns to the previous step or closes the panel. Ask 'Leave this booking?' only when files have been attached.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Fewer bookings abandoned by accident.",
+   "technical_benefit": "Wizard state reflected in history; predictable Back/Forward.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-24",
+   "title": "Reviews and News pages are public but empty ('No reviews published yet'); hide them until there is real content",
+   "affected": "/reviews, /news and the 'Reviews' box at the foot of /faqs",
+   "evidence": "Page text read in the checkout and in scratchpad/shots/reviews--mobile-s02.jpg and news--mobile-s02.jpg: /reviews shows 'No reviews published yet.'; /news shows no posts; the FAQ page ends with a 'Reviews' box saying reviews 'will appear here once published'. /reviews is in the sitemap (evidence/INVENTORY.md). The empty states themselves are tidy and honest.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "reviews/index.html",
+     "line": 137,
+     "text": "<h3>No reviews published yet.</h3>"
+    },
+    {
+     "root": "site",
+     "file": "faqs/index.html",
+     "line": 170,
+     "text": "Reviews shared by our pilgrims and travellers will appear here once published."
+    }
+   ],
+   "current": "A visitor looking for proof that others have travelled with you finds a page that says there is none.",
+   "why": "An empty reviews page is worse than no reviews page: it turns 'not shown' into 'none'.",
+   "solution": "Take /reviews and /news out of the site (and the Reviews box off the FAQ page) until you have real, permitted customer reviews and real announcements. Never fill them with invented content. When you do have reviews, show three on the home page and link to the full page.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "No page that advertises an absence of customers.",
+   "technical_benefit": "Two fewer thin pages.",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-25",
+   "title": "FAQ page: 24 questions in one ungrouped list, and 15 answers point to a page or guide without linking to it",
+   "affected": "/faqs",
+   "evidence": "Rendered page (scratchpad/agents/03/logs/t13_misc.log): 24 questions, no group headings, no search; links inside answers: 0; answers that mention a 'page' or 'guide' without a link: 15 (for example the refund policy, the Umrah visa page, the Ihram guide, the packing guide). The policy pages are in no menu, so 'see our refund policy page' leads nowhere. The page is 13.8 phone screens long, partly because of the repeated guide list (A03-06).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "faqs/index.html",
+     "line": 149,
+     "text": "see our refund policy page for exact terms per fare and season."
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 74,
+     "text": "| `/faqs` | 13.8 | 107 | 16 | 3 | 52 | 17% | yes | 0 | img /assets/madinah.jpg |"
+    }
+   ],
+   "current": "Answers tell the reader to look at another page and leave them to find it.",
+   "why": "The FAQ is where undecided visitors go. Each unlinked reference is a dead end at the moment they are looking for reassurance.",
+   "solution": "Group the questions under four headings (Booking & payment, Umrah visa, During Umrah, Changes & refunds), link every page or guide an answer mentions, and end each group with a WhatsApp button.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "Visitors find the answer and the next step in one place.",
+   "technical_benefit": "More internal links to policy and guide pages.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-26",
+   "title": "Seven small clarity defects: unlabelled Ramadan prices, a 'tap to copy' that does not copy, a bank title split mid-word, and others",
+   "affected": "Home page, /book/ success screen, bank details on /book/ and visa forms, /plan, /umrah-packages",
+   "evidence": "1) Home page Ramadan block shows two price ranges with no labels saying what each is. 2) The booking success screen says 'tap the reference to copy it'; tapping only selects the text, there is no copy action on it (scratchpad/agents/03/logs/t04_submit.log; the 'Copy reference' button does work). 3) Bank account titles break in the middle of a word on phones, e.g. '(SMC-PRI / VATE)', because of a break-anywhere rule (scratchpad/agents/03/shots/m-umrahvisa-form-step3.jpg). 4) Trip planner: 'Continue' is greyed out until a choice is made and the explanatory messages can never appear; on step 5 with only a name typed the button stays grey with no reason given; the last screen says 'If WhatsApp did not open automatically' but nothing ever opens it (scratchpad/agents/03/logs/t07_forms.log: no window opened). 5) The home page link 'How payment works →' jumps to the office photo; the payment box lands at y = 743 on an 844 px screen, at the bottom bar (scratchpad/agents/03/logs/t11_home.log). 6) Package cards on /umrah-packages state the length twice ('15 DAYS · MAKKAH + MADINAH' then '15 days'). 7) The 'no results' message on /umrah-packages says tours 'are listed without a fixed length', which is not true of any tour.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 304,
+     "text": "<span class=\"pill num\">PKR 450,000 – 650,000</span>"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 219,
+     "text": "tap the reference to copy it, or use the button below."
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 485,
+     "text": ".copy-val{display:block;font-size:15px;font-weight:800;word-break:break-all}"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-g.js",
+     "line": 35,
+     "text": "if(btn) btn.disabled=!gpReady(n);"
+    },
+    {
+     "root": "site",
+     "file": "plan/index.html",
+     "line": 252,
+     "text": "If WhatsApp did not open automatically, tap below and your plan goes with the message."
+    },
+    {
+     "root": "site",
+     "file": "umrah-packages/index.html",
+     "line": 172,
+     "text": "tours are listed without a fixed length"
+    }
+   ],
+   "current": "Each is minor alone. Together they are the small moments where a visitor pauses and wonders whether the page is right.",
+   "why": "On a site that asks for passports and bank transfers, small inaccuracies cost trust out of proportion to their size.",
+   "solution": "Label the Ramadan ranges (for example 'Economy' and 'Premium'); make a tap on the reference copy it, or drop the sentence; break account titles only at spaces; keep the planner button active and show the message when a choice is missing; change the last planner line to 'Tap below to send your plan on WhatsApp'; link 'How payment works' to the payment box itself; show the length once per card; correct the 'no results' sentence.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "Fewer small doubts along the way.",
+   "technical_benefit": "Removes dead error text and a misleading instruction.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-27",
+   "title": "Track result uses hotel-desk wording ('tentative rate… confirming this with the supplier') that will confuse someone who booked a package",
+   "affected": "/track result screen for package and visa bookings",
+   "evidence": "Local test with a pretend answer from the tracking service (scratchpad/agents/03/t07_forms.cjs, logs/t07_forms.log; the real service was not contacted): for a booking shaped the way functions/booking-track-mirror.js in this repository describes (package title in the 'hotel' field, total in the tentative-rate field) the page shows 'Economy Umrah — TENTATIVE RATE — being finalized — PKR 570,000 — Our hotel desk is confirming this with the supplier. Booking opens once the final rate is locked.' Not checked on the live site (live submissions are not allowed in this audit). The other Track states are good (see strengths).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-track.js",
+     "line": 164,
+     "text": "Our hotel desk is confirming this with the supplier. Booking opens once the final rate is locked."
+    }
+   ],
+   "current": "The wording was written for hotel requests. A customer who has paid for an Umrah package and uploaded a receipt would read that the rate is 'tentative' and that 'booking opens' later.",
+   "why": "The tracking page should calm a customer who has paid, not make them doubt the booking.",
+   "solution": "When the tracked item is a package or visa booking, say 'We have your booking and payment receipt. Our team is checking it — you will get a WhatsApp confirmation.' and show the amount as 'Amount on your booking'.",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "Fewer worried messages after payment.",
+   "technical_benefit": "Track wording keyed to the kind of request.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-28",
+   "title": "Not confirmed: does a new booking or visa reference show up on the Track page? Both success screens send customers there",
+   "affected": "/track for references issued by /book/ and /apply-visa/",
+   "evidence": "The public site's own tracking script records the link between bookings and tracking as unverified. This repository contains a server module written to close that gap, and its header says the gap was 'confirmed live 2026-11-28'; server/triggers.js calls it. Whether that server code is running in production cannot be seen from here, and making a test booking on the live site is not allowed in this audit. The Track page itself handles 'not found', 'offline' and 'too many tries' well (logs/t07_forms.log).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-track.js",
+     "line": 50,
+     "text": "UNVERIFIED — track <-> booking link (parity §2.6): a package booking"
+    },
+    {
+     "root": "console",
+     "file": "functions/booking-track-mirror.js",
+     "line": 13,
+     "text": "booking did not exist (`{found:false}`, confirmed live 2026-11-28 —"
+    },
+    {
+     "root": "console",
+     "file": "server/triggers.js",
+     "line": 457,
+     "text": "await btm.mirrorBookingToTrack(db, data, { log });"
+    }
+   ],
+   "current": "Unknown. If the server piece is not live, every customer who books and then taps 'Track this application' is told 'No request found'.",
+   "why": "'Track' has five places in the menus. If it fails for the customers who have just paid, it does harm instead of good.",
+   "solution": "The owner or developer makes one real test booking on the live site, notes the reference, enters it on /track within a few minutes, and then deletes the test record in the staff console. If it is not found, deploy the server module before promoting Track any further.",
+   "severity": "Medium",
+   "status": "needs-owner-data",
+   "business_benefit": "Certainty that the tracking promise on the success screens is kept.",
+   "technical_benefit": "Confirms the booking-to-track mirror is deployed and working end to end.",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "process",
+   "fix_repo": "Mavensflymainwebsitenew"
+  },
+  {
+   "id": "A03-29",
+   "title": "Opportunity: save each enquiry before WhatsApp opens by adding one field (WhatsApp number) to the enquiry panel",
+   "affected": "Enquiry panel on every page (bottom-bar 'Enquire') and the home page enquiry form",
+   "evidence": "Today the enquiry panel asks three questions and hands over to WhatsApp. If the visitor does not press send inside WhatsApp, nothing remains. The code to save these enquiries to the staff console already exists but is switched off because the form has no contact field; the script's own notes say this awaits an owner decision. The trip planner already works this way (it saves, then opens WhatsApp).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-config.js",
+     "line": 97,
+     "text": "MF.config.enquiryWriteEnabled = false;"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-enquiry.js",
+     "line": 23,
+     "text": "city ONLY — no name, no phone, no email. A live inquiry without"
+    }
+   ],
+   "current": "Enquiries that start on the site and are not sent in WhatsApp are lost without trace.",
+   "why": "One extra field would let staff follow up every visitor who showed interest, including those who changed their mind at the WhatsApp screen.",
+   "solution": "Add 'Your WhatsApp number' to the enquiry panel and the home form, save the enquiry, then open WhatsApp with the message. Say plainly under the field how the number will be used. Measure whether fewer people complete the form with the extra field before keeping it.",
+   "severity": "Enhancement",
+   "status": "opportunity",
+   "business_benefit": "A record of every enquiry and the chance to call back.",
+   "technical_benefit": "Uses the enquiry-saving code that is already written.",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A03-30",
+   "title": "Opportunity: offer the key journey in Urdu (home, Umrah packages, one package page, booking form, contact)",
+   "affected": "Whole site (English only today)",
+   "evidence": "Every page declares English (`grep -c '<html lang=\"en\"' index.html` gives 1; the same on every page checked) and there is no language switch. One FAQ entry is already written in Roman Urdu, which suggests the need has been noticed. Not measured: what share of your customers prefer Urdu; that needs your staff's experience or analytics.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "faqs/index.html",
+     "line": 163,
+     "text": "Umrah ka kharcha kitna hai? (How much does Umrah cost from Pakistan?)</summary><p>Pakistan se Umrah ka kharcha aam tor par PKR 285,000 se shuru hota hai — 15 di"
+    }
+   ],
+   "current": "A customer who reads Urdu more comfortably than English has to work through English forms for a once-in-a-lifetime purchase.",
+   "why": "Umrah buyers include many older people and families outside the big cities. Reading the offer and the payment steps in their own language builds confidence.",
+   "solution": "If staff confirm the demand, translate five pages into Urdu first (home, Umrah packages, one package page, the booking form, contact) with a visible 'اردو / English' switch, and compare enquiries before and after.",
+   "severity": "Enhancement",
+   "status": "opportunity",
+   "business_benefit": "Reaches customers who are not comfortable in English.",
+   "technical_benefit": "A second language version for the key pages only; no change to the rest.",
+   "effort": "L",
+   "approval": "owner-decision",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  }
+ ]
+}

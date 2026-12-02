@@ -1,0 +1,646 @@
+{
+ "agent": "16",
+ "agent_name": "Mobile & Responsive",
+ "summary": "As pages load, the site is sound on phones: none of the 168 pages scrolls sideways at any of 13 screen sizes from 320 px to tablet, body text is 16.5 px, the main buttons and fields are 48 px or more, and nothing jumps while loading. The faults are in what happens after a tap. The most important new finding is that on most phone screens the 'Continue on WhatsApp' button in the Enquire panel — on every page — opens below the edge of the screen (A16-01). A phone held sideways loses part of the menu and nearly half the screen (A16-02, A16-03), every form field is 15 px, the size at which iPhones zoom in (A16-04), and more than half of the tappable items are smaller than a fingertip (A16-06). Colleagues have already documented the booking form growing wider than the screen from step 2 (A03-13) and the 600 KB upload limit (A03-08); those remain the biggest mobile blockers and are not repeated here.",
+ "scope_covered": [
+  "evidence/SWEEP.md and sweep.json at 390 px for all 168 pages: overflow, tap targets, small text, fixed bars, page length, layout shift",
+  "Every page re-measured on the local copy at 13 sizes: 320x568, 360x800, 412x915, 430x932 (portrait); 568x320, 667x375, 740x360, 800x360, 915x412, 932x430 (landscape); 768x1024, 820x1180, 1024x768 (tablet) — 2,184 page loads, results in scratch widths.json",
+  "Interaction tests on the local copy at 12 sizes: menu open at the top and after scrolling, Enquire panel before and after 'Check options', 'Get the app' panel, background scroll lock (interact.json); Enquire panel again at nine realistic visible heights (sheet2.json)",
+  "Booking form (/book/umrah-economy-15) and visa form (/apply-visa/uae) stepped through to the payment step at 320, 360, 375, 390, 412, 430 and 768 px without submitting (steps.json, forms.json)",
+  "assets/css/site.css read in full for breakpoints (360, 480, 640, 900, 1020 px), fluid type, safe-area insets, vh units, hover rules; assets/js/main.js for menu and panel behaviour",
+  "Form fields on all form pages: type, inputmode, autocomplete, enterkeyhint, rendered font size",
+  "manifest.json, the four icons, the install panel text, service-worker check (local Chromium and evidence/LIVE.md)",
+  "iPhone safe-area behaviour by emulation (Chromium safe-area override)",
+  "Tablet layout at 768 px: column counts on seven key templates and six screenshots",
+  "About 45 screenshots viewed from my own set of 160 and the shared evidence set",
+  "Web: StatCounter Pakistan mobile operating-system and screen-resolution pages, read 2 Dec 2026"
+ ],
+ "not_covered": [
+  "Real devices: nothing was tested on a physical Android phone or iPhone. On-screen keyboard overlap, camera capture on upload, iPhone Safari zoom-on-focus, and the actual home-screen install could not be observed (see A16-16)",
+  "The real visible height of the browser on customers' phones (screen height minus address bar and system bars) — measured at assumed heights of 640-800 px, not on devices",
+  "Which phones, screen sizes and orientations MavensFLY's own visitors use: no Google Analytics, Search Console or Clarity data is connected",
+  "Mobile loading speed, image weight and data use on slow networks: left to the performance specialist (evidence/LIGHTHOUSE.md)",
+  "Colour contrast and screen-reader behaviour on phones: left to the accessibility specialist",
+  "The staff console (admin app) on phones: outside this charter",
+  "The live site was not interacted with at all; every tap was on the local copy at http://127.0.0.1:8188",
+  "Not every one of the 1,217 shared screenshots was opened; the slices for the booking, package, visa, home and destination templates were, plus my own captures at the widths the shared set does not cover"
+ ],
+ "strengths": [
+  {
+   "what": "No page scrolls sideways when it loads, at any phone or tablet size tested. Keep the current container and grid rules.",
+   "evidence": "widths.json: 168 pages x 13 screen sizes, 0 pages with horizontal overflow and 0 load errors; evidence/SWEEP.md 'Horizontal overflow at mobile width (0 pages)'."
+  },
+  {
+   "what": "Main controls are finger-sized: menu button 48x48, bottom-bar items 56 px high, Enquire button 60 px, every button and form field at least 48 px, Copy buttons 72x44.",
+   "evidence": "widths.json tap-target list at 360 px; site.css lines 40 (.btn min-height 48px), 61 (.burger 48x48), 186 (.tabbar a min-height 56px)."
+  },
+  {
+   "what": "Body text is large and headings scale with the screen. Body 16.5 px, headings 34-36 px on phones.",
+   "evidence": "site.css line 27 (body font-size 16.5px) and lines 33-34 (clamp on h1 and h2)."
+  },
+  {
+   "what": "Nothing jumps while a page loads on a phone.",
+   "evidence": "evidence/SWEEP.md: 'Layout shift' column is 0 on all 168 pages at 390 px."
+  },
+  {
+   "what": "The right keyboards open: phone boxes are type=tel, email boxes type=email, dates use the phone's own date picker, and the Enquire panel uses the phone's native pickers.",
+   "evidence": "widths.json 'controls' list: 29 tel, 23 email and 10 date fields; three native selects in the panel."
+  },
+  {
+   "what": "The bottom bar and panels keep clear of the iPhone home indicator.",
+   "evidence": "site.css lines 184, 196, 227, 335 use env(safe-area-inset-bottom); in emulation the bar grows from 69 to 103 px with a 34 px inset (safearea.cjs)."
+  },
+  {
+   "what": "The page behind an open panel does not scroll, and the menu works at every upright phone size.",
+   "evidence": "interact.json: background scroll 0 px at all 12 sizes; all 7 menu links reachable at 320x568 to 430x932 and 768x1024."
+  },
+  {
+   "what": "No feature depends on hovering, pinch-zoom is not blocked, and movement is switched off for visitors who ask their phone to reduce motion.",
+   "evidence": "site.css lines 44, 110, 519 (lift effects only inside '@media (hover:hover)'); viewport tag has no maximum-scale or user-scalable=no (index.html line 5); site.css line 262 (prefers-reduced-motion)."
+  },
+  {
+   "what": "Tablets get a genuine two-column layout, and the full desktop menu fits from 901 px.",
+   "evidence": "extra.json: two-column package, service, visa and tour grids at 768 px; at 912 px the desktop menu ends at x = 888."
+  },
+  {
+   "what": "The web-app manifest is valid, with correct icon sizes including maskable versions.",
+   "evidence": "pwa.cjs on the local copy: no manifest errors, no installability errors; four icons of 192 and 512 px return 200 (evidence/LIVE.md lines 307, 338-350)."
+  }
+ ],
+ "owner_questions": [
+  "Do you want the site to keep saying 'Get the MavensFLY app'? If yes, are you willing to spend about a day making it work without a connection (A16-15)? If not, may we rename it 'Add to your home screen' and take it out of the menu (A16-07)?",
+  "Can you or a staff member do the 15-minute real-phone check in A16-16 on one Android phone and one iPhone and send four screenshots?",
+  "Which phones do your customers mostly use — do you see many iPhones among the people who message you? (It decides how urgent A16-04 and A16-12 are.)",
+  "Do customers ever tell you they could not find the WhatsApp button after pressing Enquire? (A16-01.)",
+  "May the footer links, the phone number at the top and the bottom-bar labels be made slightly larger (A16-06, A16-09)? We will show before and after screenshots first."
+ ],
+ "issues": [
+  {
+   "id": "A16-01",
+   "title": "On most phones the 'Continue on WhatsApp' button in the Enquire panel opens below the screen; on small phones nothing seems to happen",
+   "affected": "The Enquire panel (round button in the bottom bar) on all 168 pages, at visible heights of 720 px or less",
+   "evidence": "Local test, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/sheet2.cjs (results in sheet2.json) and interact.cjs (interact.json): I opened the panel and pressed 'Check options →' at nine screen heights. The 'Continue on WhatsApp →' button is drawn at y = 714-772 when the visible height is 640, 672, 700 or 720 px: 0 px of it is on screen. At 760 px only 31 of its 48 px show; it is fully visible only from about 780 px. The panel does not scroll to the result (panel scroll position stays 0) and focus does not move. At 320x568 nothing visible changes at all after the tap: no part of the result shows, the WhatsApp button is 187 px below the bottom of the screen, and even the panel's own 'Close' button is off-screen (y = 569-613). A phone sold as 360x800 never gives the browser all 800 px: the address bar and system bars take part of it (their exact height on customers' phones was not measured here). StatCounter, read 2 Dec 2026 (https://gs.statcounter.com/screen-resolution-stats/mobile/pakistan), lists 360x800 as the most common phone screen in Pakistan in November 2026 (19.84%), followed by 360x820 and 360x806. Screenshots: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/shots/enquiry-sheet-result-360x700.png, enquiry-sheet-result-360x640.png, enquiry-sheet-result-320x568.png.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 63,
+     "text": "$(resultId).classList.add('show');"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 196,
+     "text": "max-height:88vh;overflow-y:auto}"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 507,
+     "text": "id=\"sheetResultWa\" href=\"https://wa.me/923257359610\" target=\"_blank\" rel=\"noopener\">Continue on WhatsApp →</a>"
+    }
+   ],
+   "current": "The visitor taps Enquire, picks three options and taps 'Check options'. A box saying 'Your enquiry is ready… Tap below' appears at the bottom edge, but the button it refers to is under the edge of the screen. The visitor has to discover that the panel itself scrolls. On a small phone nothing appears to change.",
+   "why": "This is the main enquiry button on every phone page, and the last tap before WhatsApp is the one that is hidden. Colleagues found the same fault in the home page's own form (A03-10) and that the panel saves nothing (A15-05); this adds that the panel fails in the same way, on every page, at the screen heights most Pakistani phones have.",
+   "solution": "Smallest fix, no visible redesign: after 'Check options' is pressed, scroll the result into view inside the panel and move focus to the WhatsApp button (two lines in main.js). Better, and in line with A03-10 and A15-05: make it one step — the button reads 'Send on WhatsApp →' and opens WhatsApp directly. Also keep the Close control pinned at the top of the panel so it is reachable on a 320 px phone.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Visitors who start an enquiry from any page actually reach WhatsApp instead of stopping at a box with no visible button.",
+   "technical_benefit": "One behaviour fix in a shared script repairs all 168 pages.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-02",
+   "title": "Phone held sideways: the open menu cannot be scrolled, so Contact, 'Install the app' and 'WhatsApp Enquiry' can never be reached",
+   "affected": "Phone menu (burger button) on all 168 pages, landscape phones 568x320 to 844x390",
+   "evidence": "Local test, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/interact.cjs (interact.json): with the menu open I asked the browser which element sits at the centre of each of the 7 menu links. Portrait 320x568 to 430x932 and tablet 768x1024: all 7 reachable. Landscape: at 568x320 four links are unreachable (FAQ, Contact, Install the app, WhatsApp Enquiry); at 667x375, 740x360 and 800x360 two or three are (Contact at the page top, Install the app, WhatsApp Enquiry); at 844x390 two are. Scrolling the page does not help — I scrolled to 600 px and to 3,000 px and the same links stayed off-screen — because the menu is part of the header, the header is stuck to the top of the screen, and the open menu is 504 px tall on a screen 320-390 px high. Screenshots: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/shots/menu-open-667x375-scrolled.png, menu-open-568x320-top.png.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 63,
+     "text": ".mobile-nav{display:none;border-top:1px solid var(--line);background:#fff;padding:8px 24px 20px}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 54,
+     "text": "header.site{position:sticky;top:0;z-index:100;"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 119,
+     "text": "<a href=\"#\" data-open-install>Install the app ↓</a>"
+    }
+   ],
+   "current": "In landscape the menu shows its first three to five links. The rest, including the only WhatsApp button in the menu, are cut off below the screen and no amount of scrolling brings them up.",
+   "why": "A visitor who rotates the phone (to read a price table or a photo, for example) loses the Contact and WhatsApp links in the menu. How many visitors use landscape is not known: no analytics is connected.",
+   "solution": "Give the open menu a maximum height of the screen minus the header (max-height: calc(100dvh - 77px)) and let it scroll (overflow-y: auto; overscroll-behavior: contain). Nothing changes in portrait, where all seven links already fit.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "The menu works whichever way the phone is held.",
+   "technical_benefit": "Removes a dead end in the shared header; two CSS declarations.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-03",
+   "title": "Phone held sideways: the header and bottom bar cover 39-48% of the screen and the page headline is off the first screen",
+   "affected": "All 168 pages on landscape phones up to 900 px wide (568x320, 667x375, 740x360, 800x360 measured)",
+   "evidence": "Local measurement of every page, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/widths.cjs (widths.json): the sticky header is 77 px and the bottom bar 69 px, 146 px together. That is 16-18% of a portrait screen (360x800 to 430x932), 26% at 320x568, but 46-48% at 568x320, 39% at 667x375 and 41% at 740x360 and 800x360. At 568x320 the main headline is not fully visible on the first screen on 168 of 168 pages; at 667x375 on 66 pages; at 800x360 on 58. The Enquire panel in landscape shows one or two of its three choices and neither of its buttons without scrolling (interact.json: 'Check options' at y = 437-503 on screens 320-390 px high). The bars switch on by width alone, below 900 px; height is never considered. Screenshots: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/shots/home-landscape-667-scrolled.png, enquiry-sheet-667x375.png, package-landscape-740-scrolled.png.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 226,
+     "text": ".tabbar{display:block}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 55,
+     "text": ".header-in{display:flex;align-items:center;gap:28px;min-height:76px}"
+    }
+   ],
+   "current": "Turn the phone sideways and about 170-230 px of page is left between two fixed bars. Reading a table or filling a form in that strip is slow.",
+   "why": "Sideways is exactly how people try to read the wide price tables on the home, flights, hotels and transport pages (see A16-08). The share of landscape visits is not measured.",
+   "solution": "Add one rule for short screens (max-height: 480px and landscape): let the header scroll away with the page instead of sticking, and reduce the bottom bar to a slim 48 px row or hide its labels. Also add '-webkit-text-size-adjust: 100%' so iPhones do not enlarge text unevenly in landscape. Portrait stays exactly as it is.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Tables, forms and package pages become usable when the phone is rotated.",
+   "technical_benefit": "A single media query; no markup change.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-04",
+   "title": "Every text box and drop-down uses 15 px text, the size at which iPhones zoom the page in when a field is tapped",
+   "affected": "All form fields: the Enquire panel on 168 pages and the forms on 33 pages (19 visa applications, 3 bookings, home, contact, track, plan, flights, hotels, group tickets, transport, Umrah visa, account, package search)",
+   "evidence": "Local measurement, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/widths.json ('controls' list, read with an3.py): all 48 distinct fields on the site (inputs, drop-downs, text areas) render at 15 px on a phone; none is 16 px or larger. The size is set in the stylesheet and, on most forms, again inline on each field. iPhone Safari enlarges the page when a focused field's text is under 16 px and often leaves it enlarged; this is long-standing Safari behaviour and was not observed here because no iPhone was available. StatCounter, read 2 Dec 2026 (https://gs.statcounter.com/os-market-share/mobile/pakistan): iOS was 9.58% of mobile browsing in Pakistan in November 2026, Android 90.38%.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 357,
+     "text": ".wstep select,.wstep textarea{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;font:inherit;font-size:15px"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 202,
+     "text": ".sheet .field select{width:100%;height:52px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;font:inherit;font-size:15px"
+    },
+    {
+     "root": "site",
+     "file": "contact/index.html",
+     "line": 153,
+     "text": "<input type=\"tel\" id=\"cPhone\" placeholder=\"03xx xxxxxxx\" style=\"width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;font:inherit;font-size:15px\">"
+    }
+   ],
+   "current": "On an iPhone, tapping the WhatsApp-number box (or any other field) is expected to zoom the page in, pushing part of the form off the side; the visitor then has to pinch back out before going on.",
+   "why": "Roughly one phone visitor in ten in Pakistan is on an iPhone, and iPhone owners are likely to be over-represented among buyers of VIP and Executive packages (that last point is an assumption, not a measurement). The zoom happens on the first field of every form.",
+   "solution": "Set form fields to 16 px on phones with one rule: @media (max-width:900px){input,select,textarea{font-size:16px !important}} — the '!important' is needed because many fields carry the 15 px inline. Text inside the boxes becomes 1 px larger; nothing moves. Confirm on one iPhone before and after.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Forms stay still when tapped on iPhones; fewer abandoned first fields.",
+   "technical_benefit": "One CSS rule; also slightly improves legibility of typed numbers on Android.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-05",
+   "title": "15 destination pages squeeze 'Nearby destinations' into two columns on phones: place names are cut and text wraps two words a line",
+   "affected": "/destinations/ istanbul, baku, makkah, madinah, jeddah, taif, paris, london, switzerland, maldives, abu-dhabi, bangkok, langkawi, kuala-lumpur, singapore",
+   "evidence": "Source: 15 destination pages carry an inline two-column rule on the card grid, which beats the stylesheet's one-column phone rule (the stylesheet's own comment at line 441 records the same trap for two other grids). Local measurement, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/widths.json: at 360 px each card is about 150 px wide with 98 px left for text; the headings 'Cappadocia' (109 px), 'Switzerland' (110), 'Makkah Al-Mukarramah' (119) and 'Madinah Al-Munawwarah' (126) are wider than their box on 7 pages. At 320 px the text box is 78 px and the card itself clips its content on the same 7 pages. At 390 and 412 px the columns remain two; at 412 px four headings are still wider than their box. Screenshots: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/shots/dest-istanbul-360-related.png, dest-istanbul-320-related.png, dest-jeddah-412-related.png.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "destinations/istanbul/index.html",
+     "line": 177,
+     "text": "<div class=\"list-grid\" style=\"grid-template-columns:repeat(2,1fr)\">"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 441,
+     "text": "inline grid-template-columns beats the 640px rules"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 431,
+     "text": ".list-grid{grid-template-columns:1fr}"
+    }
+   ],
+   "current": "Every other card list on the site becomes one column on a phone. These 15 pages keep two narrow columns: 'Cappadocia' touches the card edge, the caption runs one or two words per line, and the button text wraps onto three lines.",
+   "why": "It looks broken on the pages meant to sell tours, and the two cards are the only onward links to the next destination.",
+   "solution": "Remove the inline style from the 15 pages and add a class (for example 'list-grid two') that is two columns from 641 px up and one column below. One search-and-replace plus one CSS line.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Destination pages look finished on a phone; onward links are easy to read and tap.",
+   "technical_benefit": "Removes an inline override; the layout obeys the shared breakpoints again.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-06",
+   "title": "More than half of everything tappable on a phone is under the 44 px finger size: footer links, top-bar phone number, links inside text",
+   "affected": "Footer (all 168 pages), top bar (168), text links inside paragraphs (62 pages), package-length links (39 pages), small-print links (42 pages)",
+   "evidence": "Local measurement of all 168 pages at 360x800, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/widths.json (grouped with an2.py): 5,141 tappable items, 2,760 under 44 px on their short side, 295 under 24 px. evidence/SWEEP.md has the same picture at 390 px (home page: 66 targets, 34 under 44 px, 11 under 24 px). By component: footer links 37 px tall (2,016 = 12 on each page); top-bar phone number 100x29 px in 12 px text (168); links inside sentences such as 'Plan my trip on WhatsApp →' 18-21 px tall (157 on 62 pages, all under 24 px); the 'Need a different length? 5 days · 7 days · 14 days…' links 42x35 px (137 on 39 pages); small-print links such as 'Egypt visa for Pakistanis' 18 px tall (50 on 42 pages); phone-number links in contact rows 19 px tall (27 on 15 pages); 'Apply on WhatsApp →' text links 19 px tall (21 on 8 pages); tour names in tables 20 px tall (13 on 10 pages; A03-21 covers the home page table). What passes: menu button 48x48, bottom-bar items 56 px, Enquire button 60 px, all buttons 48 px, all form fields 48-52 px, Copy buttons 72x44, filter chips 44 px.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 178,
+     "text": ".foot-grid a{display:block;color:var(--foot-muted);text-decoration:none;font-size:14px;padding:6px 0;min-height:36px}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 51,
+     "text": ".topbar a{color:#fff;text-decoration:none;font-weight:600;padding:4px 0}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 125,
+     "text": ".pkg-note a{color:var(--ink800);font-weight:600;padding:4px 0;display:inline-block}"
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 27,
+     "text": "| `/` | 15.2 | 66 | 34 | 11 | 94 | 17% | yes | 0 | img /assets/kaaba-hero.jpg |"
+    }
+   ],
+   "current": "The big buttons are easy to hit. The phone number at the top of every page, the 12 footer links and most WhatsApp links written inside sentences are small strips that a thumb often misses or mis-taps.",
+   "why": "The phone number and the in-text WhatsApp links are enquiry routes. 44 px is Apple's stated minimum and 48 px is Google's; 24 px is the accessibility floor (WCAG 2.2). Of the 295 items under 24 px, 242 are links inside a line of text, which that rule exempts; 53 stand alone (phone numbers in contact rows, tour names in tables, small-print links) and fail it.",
+   "solution": "Four small changes: (1) footer links to min-height 44 px; (2) top-bar phone number to 14 px text with 12 px padding above and below, so the strip is 44 px; (3) give links that stand alone at the end of a paragraph ('Plan my trip on WhatsApp →', 'Apply on WhatsApp →') their own line with 12 px vertical padding, or turn them into outline buttons; (4) package-length links to 44 px high chips. Leave ordinary links in running text as they are — those are exempt.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Fewer missed taps on the phone number and WhatsApp links; the footer becomes comfortable to use.",
+   "technical_benefit": "Meets the 24 px accessibility minimum on every stand-alone control and the 44 px guideline on the ones that matter most.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-07",
+   "title": "'Get the MavensFLY app' gives a home-screen shortcut to the website: no install button, nothing works offline, and it promises a 'finder'",
+   "affected": "'Install the app ↓' in the phone menu and 'Get the app ↓' in the footer on 167 pages; manifest.json; icons",
+   "evidence": "Read manifest.json and the install panel in index.html; asked Chromium on the local copy what it makes of them (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/pwa.cjs): the manifest is valid, Chromium reports no installability errors, and the four icons (192 and 512 px, plain and maskable) load. Service workers registered: 0; evidence/LIVE.md lines 314-316 show /service-worker.js, /sw.js and /flutter_service_worker.js all return 404 on the live site. No script listens for the browser's install offer (no 'beforeinstallprompt' anywhere in assets/js). So what a visitor gets is this: a panel with written instructions to use the browser's own menu; if they follow them, an icon on the home screen that opens the same website without the address bar. With no signal there is nothing stored to show, so the phone would show its own 'no connection' page (expected from the missing service worker; not tested on a device). There are no notifications and no saved bookings. The panel says the app 'opens straight into the finder'; the word 'finder' appears nowhere else on the page and the app opens the home page (start_url '.'). The icon is the full 'Mavens FLY — Travel and Tours' wordmark on white, which at home-screen size (about 48-60 px) is too small to read (my judgement from the 192 px file, not a device test). Screenshot: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/shots/install-sheet-360x800.png.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 514,
+     "text": "Installs to your home screen and opens like an app — no app store, no account needed."
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 518,
+     "text": "It launches full-screen, without the browser address bar, and opens straight into the finder."
+    },
+    {
+     "root": "site",
+     "file": "manifest.json",
+     "line": 4,
+     "text": "\"start_url\": \".\","
+    },
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 315,
+     "text": "| `/sw.js` | 404 | text/html | 11184 | max-age=14400 |  |"
+    }
+   ],
+   "current": "The site says 'Get the MavensFLY app'. What exists is 'Add to Home screen'. The last line of the panel is honest about it ('The installed app is our website, installed'), but the heading and the menu label promise more.",
+   "why": "A customer who 'installs the app' and opens it in Makkah with no data sees an error page, at the moment they most need the office number. A promise that under-delivers costs trust; the label also takes one of only seven places in the phone menu.",
+   "solution": "Choose one. (a) Honest wording, 30 minutes: rename to 'Add MavensFLY to your home screen', replace 'finder' with 'the home page', and move the link from the menu to the footer only. (b) Make it worth the name, about a day: see A16-15 (offline page with the office number, a real Install button on Android, a simple square icon). Until (b) is done, do (a).",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Customers are not promised an app that is not there; the menu slot can go to Tours or Hajj instead.",
+   "technical_benefit": "Wording matches what the manifest actually delivers.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-08",
+   "title": "Price tables on Flights, Hotels and Transport run off the side of a phone with no sign that they slide; the price column is the one cut off",
+   "affected": "/flights, /hotels (2 tables), /transport, /umrah-cost-from-pakistan at 360 px; 14 more pages at 320 px. The home page table is A03-21",
+   "evidence": "Local measurement, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/widths.json ('scrollers' list): at 360 px the Flights table is 560 px wide in a 328 px box, so 232 px is hidden: the whole 'Return' fare column and more than half of the 'One-way' column (it spans x = 263-413 in a 328 px box); the two Hotels tables hide 35 and 18 px, so the 'Indicative PKR / night' heading reads 'INDICATI…' and the right edge of the price figures is under the screen edge; Transport hides 36 px; Umrah cost 6 px. At 412 px Flights still hides 196 px. At 320 px a further 14 pages (the 12 Umrah city pages, /services and the Ramadan 2027 page) have tables 5-18 px wider than their box, and the Umrah cost table hides 46 px. There is no fade, arrow or 'swipe' hint. The accessibility run in evidence/SWEEP.md flags the scrolling box on 3 pages as not reachable by keyboard. Screenshots: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/shots/hotels-360-table.png, flights-360-table.png.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 452,
+     "text": ".table-scroll .fee-table{min-width:560px}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 453,
+     "text": ".fee-table{display:block;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}"
+    },
+    {
+     "root": "site",
+     "file": "hotels/index.html",
+     "line": 147,
+     "text": "<th>Distance band</th><th>Representative hotels</th><th>Indicative PKR / night</th>"
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 202,
+     "text": "| `scrollable-region-focusable` | serious | Scrollable region must have keyboard access | 3 | 3 | `/flights`: `<div class=\"table-scroll\">` |"
+    }
+   ],
+   "current": "The tables do slide sideways, which is better than breaking the page, but nothing tells the visitor so. On Hotels the right edge of the price column is cut by the screen edge; on Flights the return fare is not visible at all and the one-way fare is cut in half.",
+   "why": "The price is the reason the visitor opened the table. A cut-off figure reads as a wrong figure.",
+   "solution": "For the three-column tables (Hotels, Transport, Umrah cost, city pages): on phones reduce cell padding from 14 to 8 px and table text from 15 to 14 px so they fit 320 px without sliding. For the four-column Flights table and the home tour table: show each row as a small card on phones (airline, route, one-way, return on separate lines), as A03-21 proposes for the home page. Where a table must still slide, add a right-edge fade and make the box focusable (tabindex=0).",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Prices are readable at a glance on the pages built to quote them.",
+   "technical_benefit": "Removes hidden content and one 'serious' accessibility failure on 3 pages.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-09",
+   "title": "Smallest text on every phone page: 'Enquire' at 10 px, bottom-bar labels and 'Government Registered' at 11 px, phone number at 12 px",
+   "affected": "Bottom bar and top bar on all 168 pages; photo credit on 96 pages; footer credits on 168; booking and visa step labels on 23 pages",
+   "evidence": "Local measurement of all 168 pages at 360x800, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/widths.json ('tiny' list, grouped with an3.py). By component: 'Enquire' label on the round button 10 px (168 pages); bottom-bar labels Home, Packages, Track, Contact 11 px (672 labels); 'Government Registered' in the top bar 11 px capitals (168); photo-credit pill on the page photo 11 px (96 pages); top-bar phone number 12 px (168); footer photo-credit paragraph 12 px, about 239 characters on every page (40,152 characters in all); step labels under the booking and visa progress dots 12 px (71 labels on 23 pages); 'Representative photo' captions 12 px (68 on 24 pages); small capital labels above headings 12 px; breadcrumb line 12.5 px (167 pages). Body text is 16.5 px and headings 34-36 px, which is good. evidence/SWEEP.md counts text under 12 px per page at 390 px (home page: 94 characters).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 186,
+     "text": "min-height:56px;justify-content:center;text-decoration:none;color:var(--text2);font-size:11px;font-weight:600"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 192,
+     "text": "justify-content:center;gap:0;font-size:10px;font-weight:800;cursor:pointer;font-family:inherit"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 52,
+     "text": "letter-spacing:.06em;text-transform:uppercase;font-size:11px}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 245,
+     "text": ".topbar{font-size:12px}"
+    }
+   ],
+   "current": "The words a phone visitor sees on every single page — the five bottom-bar labels, the trust line and the phone number — are the smallest text on the site.",
+   "why": "Many Umrah customers are older. 11 px on a mid-range Android screen is hard to read in daylight, and these labels are the navigation. The phone number is the business's main contact route.",
+   "solution": "Raise bottom-bar labels and 'Enquire' to 12 px, 'Government Registered' to 12 px, the top-bar phone number to 14 px (together with A16-06) and the progress-step labels to 13 px. The footer photo credits can stay at 12 px: they are legal small print. No layout change is needed; the bar heights already allow it.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "Navigation and the phone number are readable by older customers without zooming.",
+   "technical_benefit": "No text under 12 px anywhere on the site.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-10",
+   "title": "About 310 buttons, including 'Check options', 'Continue' and 'Submit', show in the phone's default font, not the site font",
+   "affected": "'Check options →' on all 168 pages; Continue, Back and Submit in the booking and visa forms (22 pages); quote buttons on flights, hotels, transport, group tickets, track, plan, account",
+   "evidence": "Local check, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/extra.cjs (extra.json): the browser reports the font of a button written as <button class=\"btn\"> as 'Arial' (the browser default; on a real phone this is the phone's own system font), while a link written as <a class=\"btn\"> and all body text report 'Nunito'. The .btn rule sets size and weight but no font family, and buttons do not inherit the page font unless told to. Counted in the HTML: 168 'Check options →', 50 'Continue →', 50 '← Back', 19 'Submit Application →', 3 'Submit booking →' and about 20 others. Visible in /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/shots/enquiry-sheet-result-360x700.png: 'Check options →' is in a different typeface from everything around it.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 40,
+     "text": ".btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 26px;border-radius:10px;font-size:16px;font-weight:700;text-decoration:none;border:2px solid transparent;cursor:pointer;"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 502,
+     "text": "<button class=\"btn btn-primary\" type=\"submit\">Check options →</button>"
+    }
+   ],
+   "current": "Two buttons side by side can be in two typefaces: 'WhatsApp Enquiry' (a link) in Nunito, 'Check options' (a button) in the system font.",
+   "why": "Small, but it is on the buttons that matter most — the ones that move a booking forward — and it makes the forms look less finished than the rest of the site.",
+   "solution": "Add 'font-family: inherit' to the .btn rule. One line; every button then matches the site.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "Forms and buttons look as polished as the rest of the page.",
+   "technical_benefit": "One typeface for all controls; no dependence on each phone's default font.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-11",
+   "title": "Smallest phones (320 px): the News headline is cut off at the edge and inner-page headlines run to four or five lines",
+   "affected": "/news at 320 px; inner-page headlines on 25 pages at 320 px",
+   "evidence": "Local measurement at 320x568, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/widths.json: on /news the headline 'News & Announcements.' needs 319 px in a 280 px box and the photo block clips it, so the last letter and full stop are cut (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/shots/news-320-fold.png). Inner-page headlines are 36 px at 320 px — larger than the home page's 34 px — because their rule has a 36 px floor; at that size 19 pages wrap to four lines and 6 to five lines, and on 4 guide pages the headline is not fully on the first screen. No page scrolls sideways at 320 px as loaded (0 of 168). How many customers use a 320 px phone is not known; none appears among the six most common screens StatCounter lists for Pakistan (read 2 Dec 2026).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 278,
+     "text": ".page-hero h1{font-size:clamp(2.25rem,5vw,3.5rem)}"
+    },
+    {
+     "root": "site",
+     "file": "news/index.html",
+     "line": 131,
+     "text": "<h1 style=\"margin-top:14px\">News &amp; Announcements.</h1>"
+    }
+   ],
+   "current": "At 320 px one headline is visibly cut and long headlines fill most of the first screen.",
+   "why": "Low impact: few phones are this narrow. Worth one line of CSS because the same rule also tidies 360 px phones, where 13 pages wrap to four lines.",
+   "solution": "Lower the floor of inner-page headlines to 30 px below 400 px wide (clamp(1.875rem, 8vw, 3.5rem)) and add 'overflow-wrap: anywhere' to headings so a long word can never be clipped.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "No cut-off headline on any phone; more of the page visible on the first screen.",
+   "technical_benefit": "Headline size scales smoothly from 320 px up instead of stopping at 36 px.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-12",
+   "title": "iPhones with a notch: the page asks to draw edge to edge but only the bottom bar keeps clear of the hardware; the top and sides do not",
+   "affected": "Top bar, header and page content on all pages: iPhone in landscape, and iPhone when opened from the home-screen icon",
+   "evidence": "Source: every page asks for the whole screen (viewport-fit=cover) and, for the home-screen version, a see-through status bar (black-translucent). The stylesheet pads for the bottom safe area in four places (bottom bar, panels, price bar, page bottom) and nowhere for the top, left or right. Emulation on the local copy, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/safearea.cjs (Chromium's safe-area override): with a 47 px top inset the top-bar phone number sits at y = 6-35, entirely inside the status-bar zone; with 47 px side insets in landscape the phone number, logo and headline start at x = 24, inside the notch zone. The bottom bar behaves correctly (it grows from 69 to 103 px). This is an emulation: it was NOT checked on a real iPhone, so it is reported as a recommendation.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 5,
+     "text": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\">"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 10,
+     "text": "<meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 184,
+     "text": "padding:6px 8px calc(6px + env(safe-area-inset-bottom))"
+    }
+   ],
+   "current": "Expected on a notched iPhone: opened from the home-screen icon, the clock and battery sit on top of the phone number and 'Government Registered'; in landscape the left edge of the text runs under the notch.",
+   "why": "It only affects iPhones (about one phone visitor in ten in Pakistan by StatCounter, November 2026) and only in these two situations, but it is exactly what a customer who followed 'Get the app' would see first.",
+   "solution": "Add top padding of env(safe-area-inset-top) to the top bar, and left/right padding of max(24px, env(safe-area-inset-left/right)) to the page container, top bar and bottom bar. On Android and on desktop these values are zero, so nothing changes there. Check on one notched iPhone before and after.",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "The home-screen version looks right on iPhones.",
+   "technical_benefit": "Completes the safe-area handling the bottom bar already has.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-13",
+   "title": "25 of 29 phone-number boxes do not offer the visitor's saved number, and no form sets the keyboard's action key",
+   "affected": "19 /apply-visa forms, /contact, /flights, /hotels, /group-tickets, /transport, /visas/saudi-arabia-umrah, /track",
+   "evidence": "Read from the HTML and from /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/widths.json ('controls' list). What is right: every phone box is type=tel (number pad), every email box type=email, every date a native date picker. What is missing: of 29 phone boxes only 4 (the three booking forms and the trip planner) carry autocomplete=\"tel\"; the email box on the 19 visa forms has no autocomplete; the name box on /contact has none; 23 of 26 number boxes (travellers, passengers, nights) have no inputmode, so iPhones show the full keyboard with a number row instead of the digit pad; no field anywhere sets enterkeyhint, so the keyboard's action key never says 'Next' or 'Send'; the booking-reference box on /track does not switch on capitals although references are written in capitals (MF-REQ-…). The booking form asks for files with a list of file endings while the visa forms use 'image/*': whether both offer 'Take photo' on customers' phones was not tested (no real phone available).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "apply-visa/uae/index.html",
+     "line": 166,
+     "text": "<input type=\"tel\" id=\"avWa\" placeholder=\"+92 3XX XXXXXXX\" style="
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 163,
+     "text": "<input type=\"tel\" id=\"bkWa\" placeholder=\"03xx xxxxxxx or +92 3xx xxxxxxx\" autocomplete=\"tel\">"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 171,
+     "text": "<input type=\"file\" id=\"bkPhoto\" accept=\".png,.jpg,.jpeg,.webp,.pdf\">"
+    }
+   ],
+   "current": "Nothing is broken. On 25 forms the visitor types an 11-digit number by hand where the phone could have offered it in one tap.",
+   "why": "The WhatsApp number is the one field every form needs. Each digit typed on a phone is a chance to mistype or give up; a wrong digit means the team cannot reply.",
+   "solution": "Copy the pattern the booking form already uses: autocomplete=\"tel\" on every phone box, autocomplete=\"email\" and \"name\" where they apply, inputmode=\"numeric\" on the count boxes, enterkeyhint=\"next\" on all but the last field and \"send\" on the last, autocapitalize=\"characters\" on the tracking box, and accept=\"image/*,application/pdf\" on every upload. No visible change.",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "Faster, more accurate phone numbers on every enquiry form.",
+   "technical_benefit": "Consistent field attributes across all forms; invisible to the eye.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-14",
+   "title": "Tablet (768 px) is a real two-column layout; it keeps the phone menu and bottom bar up to 900 px, and guide text runs 85 characters a line",
+   "affected": "All pages between 641 and 900 px wide (tablets held upright); guide and article pages at 768 px",
+   "evidence": "Local check at 768x1024, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/extra.cjs and snap.cjs: package, service, tool, trust, visa and tour grids are two columns; package pages show the facts and both buttons side by side (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/shots/package-768-fold.png, visas-768-grid.png). So it is a designed in-between layout, not a stretched phone page. Three things remain phone-like: (1) the burger menu and the five-item bottom bar stay until 900 px, although a 768 px screen has room for the seven menu links in a row (at 912 px the full menu fits with space to spare: it ends at x = 888); (2) guide paragraphs are 662 px wide at 15.5 px text, about 85 characters a line, where 60-75 is the comfortable range; (3) on the booking form the package photo is about 656x330 px (read from the screenshot), so the first field sits almost a full screen below the step heading (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/shots/book-768-form.png). No page overflows at 768, 820 or 1024 px (0 of 168).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 224,
+     "text": "nav.main,.header-cta{display:none}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 417,
+     "text": ".list-grid{grid-template-columns:repeat(2,1fr)}"
+    }
+   ],
+   "current": "Tablets get a tidy two-column page with phone navigation. It works; it is not broken.",
+   "why": "Tablet share of visits is not known (no analytics). This is polish, listed so the owner knows the tablet view was checked and is sound.",
+   "solution": "Keep the layout. Optional polish: cap reading text at about 68 characters (max-width: 68ch on guide paragraphs); on the booking form show the package photo as a small thumbnail beside the title from 641 px up. Leave the bottom bar as it is unless analytics later shows meaningful tablet traffic.",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "Guides are easier to read on tablets; the booking form starts sooner.",
+   "technical_benefit": "Two small CSS additions; no breakpoint changes.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-15",
+   "title": "Opportunity: make the home-screen version worth installing — an offline page with the office number, a real Install button, a readable icon",
+   "affected": "manifest.json, a new small service worker, the install panel, icons",
+   "evidence": "Today's state is set out in A16-07: valid manifest, no service worker (evidence/LIVE.md lines 314-316: /service-worker.js and /sw.js return 404), no handling of the browser's install offer, wordmark icon. The manifest has no 'shortcuts' and its start address carries no marker, so visits from the home-screen icon cannot be told apart from ordinary visits once analytics is connected (see A18-01).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "manifest.json",
+     "line": 5,
+     "text": "\"display\": \"standalone\","
+    },
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 314,
+     "text": "| `/service-worker.js` | 404 | text/html | 11184 | max-age=14400 |  |"
+    }
+   ],
+   "current": "Adding the site to the home screen gives an icon and a full-screen window, nothing more.",
+   "why": "Pilgrims are the customers most likely to open the site with poor or no data, in Makkah or Madinah or at an airport. A page that still shows the office WhatsApp number, the emergency phone number and their booking reference without a connection is a real service, and a reason to keep the icon.",
+   "solution": "In this order: (1) a small service worker that keeps one offline page (office number, WhatsApp link, address, the visitor's last booking reference if they have one) and the logo and stylesheet; (2) on Android, show a real 'Install' button when the browser offers one, and keep the written steps for iPhone; (3) a square icon with a simple mark (the aircraft symbol or 'MF') that reads at 48 px; (4) two long-press shortcuts: 'Track my booking' and 'WhatsApp us'; (5) start_url '/?source=homescreen' so installs can be counted. Do not cache prices or package pages offline: stale prices are worse than none.",
+   "severity": "Enhancement",
+   "status": "opportunity",
+   "business_benefit": "The office number and booking reference stay reachable abroad without data; the 'app' promise becomes true.",
+   "technical_benefit": "Repeat visits load faster; home-screen usage becomes measurable.",
+   "effort": "M",
+   "approval": "owner-decision",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A16-16",
+   "title": "Four things could only be judged on real phones: keyboard over the forms, camera uploads, iPhone zoom, and the home-screen install",
+   "affected": "Booking and visa forms, Enquire panel, 'Get the app' — on the owner's own Android phone and one iPhone",
+   "evidence": "All measurements in this report come from Chromium emulating phone screens on the local copy (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/widths.cjs, interact.cjs, steps.cjs, forms.cjs). That tool cannot show an on-screen keyboard, open a phone camera, reproduce iPhone Safari's zoom, or add an icon to a home screen. No Google Analytics is connected, so the real mix of phones, screen sizes and landscape use among MavensFLY's own visitors is unknown; the national figures quoted are StatCounter's for Pakistan, November 2026, read on 2 Dec 2026.",
+   "quotes": [],
+   "current": "Four mobile behaviours are reported from code and emulation rather than from a device in the hand.",
+   "why": "Each is at a money step: typing the WhatsApp number, photographing a passport, and the first screen after installing.",
+   "solution": "A 15-minute check the owner or a staff member can do, on the live site, WITHOUT pressing any final Submit button: (1) Android phone, /book/umrah-economy-15: tap the WhatsApp-number box — is the box still visible above the keyboard, and can you reach 'Continue' without closing the keyboard? (2) Same form, step 2: tap 'Choose file' — is 'Camera' offered, and is a normal camera photo accepted (see A03-08 for the 600 KB limit)? (3) Any iPhone, /contact: tap the phone box — does the page zoom in (A16-04)? (4) iPhone and Android: follow 'Get the app', open the icon — is the top of the page clear of the clock and battery (A16-12), and what appears in aeroplane mode (A16-07)? Send back four screenshots. Separately, connecting analytics (A18-01) will show the real phone sizes.",
+   "severity": "Medium",
+   "status": "needs-owner-data",
+   "business_benefit": "Confirms or clears four suspected faults on the exact phones customers use.",
+   "technical_benefit": "Turns two recommendations (A16-12, A16-13) and one expected behaviour (A16-04) into verified facts.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "process",
+   "fix_repo": "None"
+  }
+ ]
+}

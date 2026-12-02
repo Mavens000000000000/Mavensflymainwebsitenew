@@ -1,0 +1,541 @@
+{
+ "agent": "19",
+ "agent_name": "Competitor & Market Intelligence",
+ "summary": "MavensFLY is not losing on price: its Economy Umrah (PKR 285,000, 15 days) sits mid-market and its Dubai visa (PKR 27,000) undercuts Trips.pk and Travels Scope. It is losing on proof and detail: all 10 rivals show reviews or a rating and 5 of 9 name the hotel, distance and room price, while MavensFLY shows no review, promises no hotel and hides its visa fees. Its headline promises (Lahore office, price confirmed before you pay, WhatsApp) are the same ones at least six Lahore rivals make; its real differences - request tracking, booking without an account, honest wording, a written instalment plan - are not in the headline. The owner needs to choose one position (five options are given) and supply the facts that prove it; the Ramadan page needs this within weeks.",
+ "scope_covered": [
+  "15 web searches on 2 December 2026, worded the way customers search (queries and the sites that appeared are listed in the report and in the scratch folder notes/RESEARCH-LOG.md)",
+  "10 competitor agencies chosen because they appeared in those searches: 2 national (Trips.pk, Sastaticket.pk) and 8 Lahore-sized (Muhammad Travels, Hisar Travel, D'Travel, Basma Umrah, Pak Tours / Umrah-Packages.pk, Rayan Travel, Travels Scope, Babaaz) - home page, Umrah listing, a package page and the Dubai visa page where one existed; 47 pages fetched once each, nothing clicked or submitted",
+  "5 content sites that take the same searches (Wego, ilmkidunya, Apricot Tours, Travel Ustaad, news sites)",
+  "13 competitor pages opened at 390 px in a test browser; page weight measured the same way for each (notes/weights.json)",
+  "Structured data types on each rival's package page",
+  "The Punjab Department of Tourist Services list of renewed licences (PDF dated 27 February 2026) that appeared in three searches",
+  "MavensFLY: evidence/INVENTORY.md, inventory.json, main_text.json, LIGHTHOUSE.md, the phone screenshots and the site files; every MavensFLY statement in an issue re-checked against the site files on resume",
+  "Colleagues' issue titles (register/titles.tsv) so shared defects are cross-referenced, not repeated"
+ ],
+ "not_covered": [
+  "Where anyone ranks on Google in Pakistan: the search tool is US-based and shows which sites appear, not rank. Needs Search Console or a rank tracker set to Pakistan. MavensFLY appeared in none of the 15 result sets, including its own name (see A08-16).",
+  "Search volumes and keyword difficulty: no paid keyword tool.",
+  "Google Maps ratings and review counts for MavensFLY and rivals: not reachable; needs the Google Business Profile login and a manual look on a phone.",
+  "Whether rivals advertise on Google or Meta: not checked; needs the Meta Ad Library and Google Ads Transparency pages.",
+  "Whether any displayed rival price, licence, review count or 'years in business' is true: displayed claims only; nobody was contacted.",
+  "How fast rivals reply on WhatsApp: contacting them is not allowed; needs a mystery-shopper test by the owner.",
+  "Muhammad Travels on a phone: the page did not draw in the test browser (a script failed over the network link); its page source was read instead.",
+  "Travels Scope on a phone: a robot check blocked the plain fetch; in the test browser 18 files failed and the layout broke, so no judgement of its phone quality is made.",
+  "Atlys for Pakistan: the Pakistan address redirected to its US page.",
+  "Whether MavensFLY holds a tourism licence: the one public list opened is incomplete; needs the number from the owner.",
+  "How fast pages feel in Pakistan: page weights are single lab runs from a cloud machine, not field speed."
+ ],
+ "strengths": [
+  {
+   "what": "Request tracking against a reference number, with six named stages. None of the 8 Lahore-sized rivals showed anything like it; only the nationals come close.",
+   "evidence": "site track/index.html line 144 'every request moves through six stages'; rival home and package pages read 2 Dec 2026."
+  },
+  {
+   "what": "Booking in three steps with no account, using the WhatsApp number as the identifier. Rivals stop at a lead form or a WhatsApp button. (Colleagues A01-05 and A05-02 list faults in the flow; the idea is the strength.)",
+   "evidence": "site book/umrah-economy-15/index.html line 131 'Your WhatsApp number is your booking identifier — no account, no password.'"
+  },
+  {
+   "what": "The payment safety message: no card payments online, and a page asking for card details is not MavensFLY. Only Trips.pk and Muhammad Travels warn customers as plainly.",
+   "evidence": "site travel-agency-in-lahore/index.html line 171 'if a page ever asks for card details, it is not us.'; Trips.pk payment page notice read 2 Dec 2026."
+  },
+  {
+   "what": "Honest wording: photos labelled as representative, no visa guarantee, Hajj page labelled as an explainer. Rivals display '100% Umrah visa success rate' (Pak Tours) and '98% visa success' (Rayan). Keep this restraint.",
+   "evidence": "site ramadan-offer/index.html line 162 'Representative photo — not a MavensFLY group.'; travel-assistant/index.html line 175 'No honest agency can guarantee a visa'."
+  },
+  {
+   "what": "A real street address and a real office photo. Muhammad Travels, the rival closest in message, shows only 'Lahore'.",
+   "evidence": "site index.html line 376 'Our Lahore office — 3rd Floor, City Star Centre, Township.'; Muhammad Travels contact page read 2 Dec 2026."
+  },
+  {
+   "what": "Visa pages with real fee tables, document lists and refusal reasons on 20 country pages. Babaaz, the Lahore visa specialist, showed no prices on the pages read.",
+   "evidence": "site visas/uae/index.html lines 155-162 (fee table and 'Common refusal reasons'); Babaaz visit-visa and Dubai pages read 2 Dec 2026."
+  },
+  {
+   "what": "A competitive Dubai visa price: PKR 27,000 against Trips.pk 50,000 and Travels Scope 40,000+, level with Sastaticket from 26,400.",
+   "evidence": "site visas/uae/index.html line 155; rival visa pages read 2 Dec 2026 (displayed prices, not confirmed)."
+  },
+  {
+   "what": "The lightest package page measured: 322 KB and 12 requests in my test (458 KB and 18 requests live in evidence/LIGHTHOUSE.md). Trips.pk's package page needed 44 requests, Hisar's 60, D'Travel's 50.",
+   "evidence": "evidence/LIGHTHOUSE.md line 14; scratch notes/weights.json (one run each at 390 px)."
+  },
+  {
+   "what": "Rich page data for Google on every package page (Product, Offer, FAQ). Among the ten rivals only Muhammad Travels carries offer and FAQ data on its package page; Rayan carries none.",
+   "evidence": "evidence/INVENTORY.md line 107; structured data types parsed from each saved rival package page."
+  },
+  {
+   "what": "One consistent design that fits a phone: no sideways scrolling at 390 px. Pak Tours' page measured 469 px wide on a 390 px screen.",
+   "evidence": "evidence/SWEEP.md; scratch shots/results-*.json (docW per page)."
+  },
+  {
+   "what": "Breadth: 3 Umrah tiers, 19 visa countries, 7 tours, 26 guides. The Umrah specialists (Muhammad Travels, Hisar, Basma) sell no visas or tours; the visa specialist (Babaaz) publishes no Umrah packages.",
+   "evidence": "evidence/INVENTORY.md; rival menus read 2 Dec 2026."
+  },
+  {
+   "what": "A mid-market Economy price: PKR 285,000 for 15 days sits between D'Travel (260,000) and Trips.pk (295,000). Price is not the weakness.",
+   "evidence": "site package/umrah-economy-15/index.html line 20; rival package pages read 2 Dec 2026 (displayed prices, not confirmed)."
+  },
+  {
+   "what": "A published monthly instalment plan (40% now, then 6 x PKR 55,000). No rival agency in the survey publishes one. It needs the owner's confirmation first (A19-05, A01-04).",
+   "evidence": "site ramadan-offer/index.html lines 137-151; rival pages read 2 Dec 2026."
+  }
+ ],
+ "owner_questions": [
+  "Which registrations do you hold (Punjab tourism department licence, company registration, IATA, anything for Umrah)? What are the numbers, and may we publish them?",
+  "If you do not file Umrah visas under your own approval, which approved operator files them?",
+  "Which hotels do you normally use for Economy, Executive and VIP, and how far is each from the mosque?",
+  "What are your prices for quad, triple and double rooms?",
+  "Is the VIP price for four sharing a room, or for a private room?",
+  "Are meals included? The cost page says yes; the package pages say no.",
+  "Are PKR 425,000 (Executive) and PKR 695,000 (VIP) current? VIP is the highest price in the survey.",
+  "Is the Ramadan instalment offer live? Is it really PKR 550,000 for 3, 4 and 5-star alike? Must all instalments be paid before travel, and what happens after a missed payment?",
+  "What do the Ramadan 2027 prices buy: how many days, which hotels, how many to a room?",
+  "Are the UAE visa fees (PKR 27,000 and 40,000) current?",
+  "Do you have real customer reviews - on Google, on Facebook, or in WhatsApp messages you have permission to quote?",
+  "Can 'since 2014' and '10K+ travellers' be backed with records?",
+  "Do monthly group departures really run? What are the next three dates, and who leads them?",
+  "What are your office hours, and may customers walk in?",
+  "Would you accept JazzCash, Easypaisa or Raast? Can all payment accounts shown be in the company's name?",
+  "Which of the five positions do you want MavensFLY to hold?",
+  "Do you want Urdu pages?"
+ ],
+ "issues": [
+  {
+   "id": "A19-01",
+   "title": "Umrah package pages name no hotel, distance, room-type price or date; 5 of 9 rival Umrah sellers show all of these",
+   "affected": "/package/umrah-economy-15, /package/umrah-executive-10, /package/umrah-vip-7 and the cards on /umrah-packages",
+   "evidence": "All three package files carry the sentence 'No hotel name is promised on this page.' and give one quad-sharing 'from' price. Compared on 2 Dec 2026 with the 9 rival sites that sell Umrah: 5 name the hotel on the package (Trips.pk, Sastaticket, Muhammad Travels 'or similar', Hisar Travel, Pak Tours; a sixth, Travels Scope, lists hotels but not per package), 5 state the distance to the Haram, 5 price by room type (quad, triple, double), 2 publish dated departures (Hisar, D'Travel) and 2 say when prices were last checked (Trips.pk 'updated on 02-Dec-2026', Muhammad Travels 'checked October 2026'). Displayed prices for about 15 days economy from Lahore with flights: D'Travel PKR 260,000, Muhammad Travels 270,000-280,000, MavensFLY 285,000, Pak Tours 285,000 (14 days), Trips.pk 295,000 - so MavensFLY is mid-market on price. At the top end MavensFLY VIP (8 days, PKR 695,000) is the highest price in the survey, 23% above the next highest (Hisar 9 days, two named 5-star hotels 150 m from the mosques, half-board, PKR 563,815), with nothing named to explain it. The VIP page also says 'no sharing' two lines above 'quad-sharing basis', and the package pages list meals as not included while /umrah-cost-from-pakistan says breakfast, half-board and board are included (the contradiction itself is colleague issue A01-14; double and triple prices are A01-19; A08-17 notes the same gap from the search side). Rival figures are what each public page displayed on 2 Dec 2026 (pages saved in the scratch folder agents/19/pages, fetch list in notes/fetch-log.txt); none was confirmed by enquiry.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 160,
+     "text": "No hotel name is promised on this page."
+    },
+    {
+     "root": "site",
+     "file": "package/umrah-vip-7/index.html",
+     "line": 162,
+     "text": "no rushing, no sharing."
+    },
+    {
+     "root": "site",
+     "file": "package/umrah-vip-7/index.html",
+     "line": 164,
+     "text": "per person on a quad-sharing basis"
+    },
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 157,
+     "text": "Meals, unless stated in your quote"
+    },
+    {
+     "root": "site",
+     "file": "umrah-cost-from-pakistan/index.html",
+     "line": 154,
+     "text": "Breakfast is included in our Economy package, Executive adds half-board and VIP includes board"
+    }
+   ],
+   "current": "A buyer comparing MavensFLY with a rival sees a price on both sites, but only the rival tells him which hotel, how far it is from the Haram, how many share the room and when the group leaves. On the VIP page he also reads two statements that cannot both be true.",
+   "why": "The price is not the problem; the missing detail is. Every advice page that appeared in the searches (Wego, ilmkidunya, Trips.pk, Basma's blog) tells buyers to get hotel names, room type and nights in writing before paying. A page that says no hotel is promised reads as the weaker offer even when the price is fair, and the highest VIP price in the market with nothing named is very hard to defend.",
+   "solution": "For each tier publish: the usual hotel in Makkah and in Madinah as 'X or similar', the distance in metres or minutes, nights in each city, the meal plan, the price for quad, triple and double, and 'prices checked <month year>'. Settle the wording on meals and on VIP sharing so every page agrees. The owner supplies the facts (questions 3 to 7). Do not publish a hotel name the business cannot actually deliver.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Removes the main reason a price-comparing family would pick Muhammad Travels, Hisar or Trips.pk over MavensFLY at a similar price, and gives the VIP price a reason.",
+   "technical_benefit": "Named hotels, room-type offers and a price date can be added to the Product data the package pages already carry, which no Lahore-sized rival except Muhammad Travels has.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-02",
+   "title": "All 10 rival sites display customer reviews or a rating; MavensFLY displays none while claiming '10K+ Happy Travelers'",
+   "affected": "/reviews, /about, home page and every sales page",
+   "evidence": "The defect on the site is already recorded by colleagues (A13-09: empty reviews page that nothing links to; A01-11: unproven trust claims). What this lane adds is the market comparison. On 2 Dec 2026 every one of the 10 rival agencies displayed reviews or a rating: Trips.pk (says 300+ reviews, links to Google and Trustpilot), Sastaticket (customer quotes on the Umrah page), Muhammad Travels (5.0 from 7 reviews on a third-party listing, each copied word for word with a link to the original), Hisar (testimonials with initials), D'Travel ('4.9 Customer Rating'), Basma (three named Google review quotes and a link to its Google listing), Pak Tours ('4.9/5 (64 reviews)'), Rayan ('10K+ clients'), Travels Scope ('4.6/5 from almost 213 customer reviews'), Babaaz (Google reviews through a widget that states the source, plus YouTube success stories). I could not verify any of these; they are displayed claims. MavensFLY's /reviews has 0 inbound links in evidence/inventory.json and reads 'No reviews published yet.'",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "reviews/index.html",
+     "line": 137,
+     "text": "No reviews published yet."
+    },
+    {
+     "root": "site",
+     "file": "about/index.html",
+     "line": 150,
+     "text": ">Happy Travelers</div>"
+    },
+    {
+     "root": "site",
+     "file": "about/index.html",
+     "line": 138,
+     "text": "Trusted since 2014"
+    }
+   ],
+   "current": "MavensFLY is the only site of the eleven compared that shows a visitor no customer voice at all, and it sits beside a '10K+' figure with nothing behind it.",
+   "why": "In this market a review is the minimum proof, not an extra. A family choosing who to send PKR 285,000 or more to by bank transfer will see ten rivals with reviews and one without. The two most convincing rivals do it honestly and cheaply: a link to the real source next to each quote.",
+   "solution": "Collect real reviews on the Google Business Profile (A13-10), then show a few word for word with the reviewer's first name and a link to the original, as Muhammad Travels and Basma do. Link /reviews from the menu or footer once it has content. Either back '10K+' and 'since 2014' with records or remove them (A01-11). Never write or paraphrase a review yourself; your present honesty about having none is better than an invented one.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Closes the single widest proof gap against all ten rivals and turns the existing restraint into a visible strength.",
+   "technical_benefit": "Real, sourced reviews can later support review data for Google; none should be added before genuine reviews exist.",
+   "effort": "M",
+   "approval": "owner-account",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-03",
+   "title": "MavensFLY's Dubai visa fee (PKR 27,000) undercuts Trips.pk (50,000) and Travels Scope (40,000+), but the page that shows it has no link",
+   "affected": "/visas (hub cards), /visas/uae and 12 other country pages with no inbound link",
+   "evidence": "The hub defect is already recorded (A01-07, A07-02, A08-02): 19 of the 20 visa cards send people to WhatsApp and show no fee. evidence/inventory.json shows 13 country pages, including /visas/uae, with zero inbound links of any kind. What this lane adds: the hidden price is a competitive advantage. Displayed prices on 2 Dec 2026 for a 30-day single-entry adult UAE visa: Sastaticket from PKR 26,400 (5 working days), MavensFLY PKR 27,000 (3-5 working days), Travels Scope PKR 40,000+ (5-7 days), Trips.pk PKR 50,000 (7 working days). Rayan showed PKR 12,000 on a page whose footer is dated 2025. Babaaz, the Lahore visa specialist, showed no price on the pages read. Four of the five rival visa sellers checked put a price on the page a searcher lands on. Rival figures are what each public page displayed on 2 Dec 2026 (pages saved in the scratch folder agents/19/pages, fetch list in notes/fetch-log.txt); none was confirmed by enquiry.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/index.html",
+     "line": 137,
+     "text": "Visit visa — requirements, fees and processing time confirmed on enquiry."
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 155,
+     "text": "<td>30 days · single entry (adult)</td><td class=\"num\">PKR 27,000</td>"
+    }
+   ],
+   "current": "A visitor who opens the visa page sees 'fees confirmed on enquiry' for the UAE. The country page with a full fee table, document list and refusal reasons exists but cannot be reached by any link.",
+   "why": "MavensFLY is level with the cheapest national player and far below the two rivals most likely to be compared in Lahore, and it is hiding that. A visitor who sees no price assumes the price is high and leaves for a site that shows one.",
+   "solution": "On each hub card print 'from PKR ... · ... working days' and link the card to its country page; keep WhatsApp as the second button. Before publishing, the owner confirms each fee is current (question 10) and the internal note in A19-07 is removed so one price shows.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Makes a real price advantage visible on the product where customers compare on price alone.",
+   "technical_benefit": "Gives 13 orphan pages their first internal link, which is also what Google needs to find and rank them (A07-02).",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-04",
+   "title": "Ramadan 2027 page gives price ranges with no days, hotel class or room type; three rivals publish all three",
+   "affected": "/ramadan-umrah-packages-2027",
+   "evidence": "evidence/main_text.json for /ramadan-umrah-packages-2027: three slots, each a range (PKR 450,000-650,000; 550,000-750,000; 750,000-1,200,000+) 'per person', with no number of days or nights, no hotel class or distance and no room basis anywhere on the page. Rivals on 2 Dec 2026: Trips.pk's Lahore Ramadan page states from PKR 284,500 for 7 days, economy, quad sharing, with a hotel list and distances; Muhammad Travels states PKR 560,000 for 30 days, 3-star, quad, 450-700 m; Hisar has a Ramadan 2027 page by tier; Pak Tours shows from PKR 320,000 for a named 4-star with shuttle. MavensFLY's lowest figure is 58% above Trips.pk's lowest, and a reader cannot tell whether that buys more days, a closer hotel or nothing. Ramadan is expected to begin about 8 February 2027, roughly ten weeks from the audit date. Colleagues cover the page's internal contradictions (A08-14) and its out-of-date booking advice (A01-13); this issue is the comparison. Rival figures are what each public page displayed on 2 Dec 2026 (pages saved in the scratch folder agents/19/pages, fetch list in notes/fetch-log.txt); none was confirmed by enquiry.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "ramadan-umrah-packages-2027/index.html",
+     "line": 145,
+     "text": "<td class=\"num\">PKR 450,000–650,000</td>"
+    },
+    {
+     "root": "site",
+     "file": "ramadan-umrah-packages-2027/index.html",
+     "line": 149,
+     "text": "Prices are indicative per person and vary with travel dates, hotel category and group size."
+    },
+    {
+     "root": "site",
+     "file": "ramadan-umrah-packages-2027/index.html",
+     "line": 160,
+     "text": "The first 10 days of Ramadan — the most affordable Ramadan slot, with the same Umrah e-visa, return airfare, hotels and transfers included."
+    }
+   ],
+   "current": "The Ramadan page is the most time-sensitive sales page on the site and the least specific. The buyer learns a range of PKR 200,000 or more and nothing about what it buys.",
+   "why": "Ramadan buyers are deciding now. Against a rival page that says '7 days, economy, quad, this hotel list, PKR 284,500', a bare range starting at PKR 450,000 looks expensive and vague at the same time.",
+   "solution": "For each of the three slots state days and nights, nights in each city, hotel class and distance (hotel 'or similar' if it can be honoured), room basis, meals (sehri and iftar or not), and one 'from' price per tier, with the date checked. The owner supplies the facts (question 9).",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Lets the season's highest-value enquiry be compared fairly, in the ten weeks when it matters.",
+   "technical_benefit": "Specific durations and tiers give the page the terms people search with (for example '15 days Ramadan Umrah from Lahore').",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-05",
+   "title": "No rival agency of the ten publishes a monthly instalment plan: MavensFLY's could be its most distinctive offer once the terms are confirmed",
+   "affected": "/ramadan-offer",
+   "evidence": "The defects in the offer are recorded in A01-04 (instalments run past the trip, one price for three hotel classes, the enrolment form does not exist) and A08-14. This lane adds the market view. Of the 10 rival agencies read on 2 Dec 2026, none published a monthly plan: Pak Tours mentions a deposit and balance only. The search 'Umrah on installments Pakistan 2027 monthly installment Umrah package' returned news articles, Trips.pk's page about a Meezan Bank scheme, Meezan Bank and BankIslami - bank products, not agency plans. MavensFLY's page states PKR 550,000 for 21 days, 40% now and 6 payments of PKR 55,000, the same for 3-star, 4-star and 5-star. For comparison Muhammad Travels displayed PKR 560,000 for a 30-day, 3-star Ramadan package. I could not confirm the offer is live or what happens if a payment is missed.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "ramadan-offer/index.html",
+     "line": 151,
+     "text": "Three hotel tiers, each PKR 550,000 per person — the same installment plan on every tier."
+    },
+    {
+     "root": "site",
+     "file": "ramadan-offer/index.html",
+     "line": 146,
+     "text": "6 equal monthly installments"
+    }
+   ],
+   "current": "The one thing MavensFLY publishes that no rival agency in the survey does is sitting on a page with unanswered questions, and the main Ramadan page mentions it in one line.",
+   "why": "If the terms are real and firm this is a genuine difference that bank schemes cannot match for families without salary slips. If any part is wrong it is a written promise the business may be held to, in the highest-risk season.",
+   "solution": "Owner confirms (question 8): is the offer live, is the price really the same for all three hotel classes, must every instalment be paid before travel, and what happens after a missed payment. Fix the page as A01-04 describes. Only then promote it as a lead offer (positioning option 3). Have the terms read by a lawyer, and consider a scholar's view on the no-extra-charge wording, before advertising it.",
+   "severity": "High",
+   "status": "needs-owner-data",
+   "business_benefit": "A clear, checkable offer that no agency rival in the survey matches.",
+   "technical_benefit": "A page for instalment Umrah targets a search where the results seen were news and bank pages, not agencies; search volume not measured.",
+   "effort": "M",
+   "approval": "owner-decision",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-06",
+   "title": "'Government Registered' appears on 168 pages with no number; showing one would put MavensFLY ahead of 8 of 10 rivals",
+   "affected": "Header, footer and trust strip on all pages; /about; /contact",
+   "evidence": "grep for 'Government Registered' across /home/user/mavensflyhtml matches 168 HTML files; no licence, registration or membership number appears on any page (same finding as A01-11). Market comparison on 2 Dec 2026: only 2 of the 10 rivals display a number a customer could check - Trips.pk ('License # 11128 which can be verified from DTS Dept. Government of Punjab') and Pak Tours ('Govt Licence #9883'). Hisar says details are available on request; D'Travel and Travels Scope name bodies (IATA, SECP, FBR, DTS) without a number on the pages read. I opened the one public register that appeared in the searches, the Punjab Department of Tourist Services list of renewed licences (PDF dated 27 February 2026, about 400 agencies; text saved in the scratch folder agents/19/notes/dts-renewed.txt): licence 9883 is there against Pak Tours Services, Gulberg III. The name MavensFLY is not in that file - but neither are most of the rivals, so the list is incomplete and its silence proves nothing either way. Wego's Umrah guide, the first result for 'Umrah packages from Pakistan', tells readers to check the agent against the government list on the day they pay.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 97,
+     "text": "<span class=\"reg\">Government Registered</span>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 190,
+     "text": "<b>Government Registered</b>"
+    }
+   ],
+   "current": "The site makes the claim on every page and gives the customer no way to check it. Two rivals give a number; one of those numbers can be found in a public list.",
+   "why": "The pages customers read before buying tell them to check: Wego's guide says to check the operator against the official list before paying, ilmkidunya's Lahore page has a 'how to choose an Umrah travel agent' checklist, and Trips.pk warns against paying anyone but the company. An unbacked claim is weaker than no claim. Because only 2 of 10 rivals show a number, this is also an open lane: doing it properly puts MavensFLY ahead of most of Lahore, not just level.",
+   "solution": "Owner supplies the facts (questions 1 and 2): which body, which number, in whose name, and if Umrah visas are filed through another approved operator, which one. Publish the number beside the claim with one line on where a customer can check it. If there is no registration that fits the words, change the words; do not leave a claim that cannot be backed.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Turns the most repeated claim on the site into checkable proof, in a market where almost nobody offers that.",
+   "technical_benefit": "A real identifier can be added to the business data Google reads; none is added today.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-07",
+   "title": "14 visa pages show two different prices for the same visa: the fee table and a leftover 'live SEO copy' range",
+   "affected": "14 /visas/<country> pages, including /visas/uae",
+   "evidence": "The leftover note is recorded by A08-11 (14 files contain 'live SEO copy'). This lane adds the pricing consequence. On /visas/uae the table gives the 30-day single-entry adult fee as PKR 27,000 and the 60-day as PKR 40,000; the next paragraph gives 'approx PKR 20,000-32,000' and 'approx PKR 32,000-52,000' for the same two visas. A customer comparing with Sastaticket (from PKR 26,400) or Trips.pk (PKR 50,000) cannot tell which MavensFLY figure applies.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 156,
+     "text": "Indicative fee (live SEO copy): 30-day single-entry approx PKR 20,000–32,000"
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 155,
+     "text": "<td>30 days · single entry (adult)</td><td class=\"num\">PKR 27,000</td>"
+    }
+   ],
+   "current": "One visa, two prices, one of them introduced by a note meant for the person who built the page.",
+   "why": "Visa buyers compare on price and speed. Two prices on one page invite the customer to expect the lower one and to distrust the page. It also undoes the benefit of surfacing the fee in A19-03.",
+   "solution": "Delete the 'Indicative fee (live SEO copy)' sentence on the 14 pages and keep the fee table as the only price, after the owner confirms the table (question 10).",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "One clear price per visa, which is what the cheaper rivals already show.",
+   "technical_benefit": "Removes text that contradicts the page's own fee data.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-08",
+   "title": "Rival titles already say '2026-27' or '2027' while 37 MavensFLY titles say '2026' only",
+   "affected": "37 page titles (Umrah, city, package and visa pages)",
+   "evidence": "Same defect as A08-03 and A01-13; count it once. Re-counted in /home/user/mavensflyhtml on 2 Dec 2026: 37 <title> tags contain 2026 and not 2027; 2 contain 2027. What this lane adds is what sat beside them in the results: Trips.pk's Lahore listing was titled 'Umrah Packages from Lahore 2026-27 | Prices & Hotels' and its Ramadan page 'Ramadan Umrah Packages from Lahore 2027'; Hisar has a 'Ramadan Umrah 2027' page; Travels Scope labels its Dubai prices '2026-27'. Some rivals are no better (Hisar and Pak Tours listing titles still say 2026).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-packages/index.html",
+     "line": 20,
+     "text": "<title>Umrah Packages 2026 Pakistan — from PKR 285,000 | MavensFly</title>"
+    },
+    {
+     "root": "site",
+     "file": "package/umrah-vip-7/index.html",
+     "line": 20,
+     "text": "<title>VIP Umrah Package 2026 — 8 Days from PKR 695,000</title>"
+    }
+   ],
+   "current": "From January the main sales pages will carry last year's date in the line people read in search results, next to the strongest rival's '2026-27'.",
+   "why": "In a price-led market a stale year suggests stale prices. It is a small edit with a visible effect at the moment Ramadan buyers are searching.",
+   "solution": "Apply the fix in A08-03: change the year wording in the 37 titles (for example '2026-27' until Ramadan, then '2027') and keep it in step with the price date proposed in A19-01.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "The site looks current beside the national leader for the cost of an hour's editing.",
+   "technical_benefit": "Titles match the year people type in their searches.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-09",
+   "title": "MavensFLY's headline promises are the same ones at least six Lahore rivals make; choose one position and build the proof for it",
+   "affected": "Home page, /about, /umrah-packages and every page headline",
+   "evidence": "The home page promises a Lahore office you can walk into, transparent pricing, a price confirmed before you pay and WhatsApp support. On 2 Dec 2026 the same promises appeared on Muhammad Travels (full price up front, confirmed in writing before payment), Basma (two Lahore offices, written quotations, 'transparent PKR pricing'), Hisar (Kalma Chowk office, book on WhatsApp), Rayan ('fully transparent pricing - no hidden charges'), Pak Tours ('the price we quote is the price you pay') and Travels Scope (Gulberg office, WhatsApp, call-back), and three of them (Muhammad Travels, Hisar, Trips.pk) back the promise with more detail than MavensFLY shows (A19-01). The site also blurs its own message: /about says 'We specialize in Umrah & Hajj packages' while /hajj-packages says no Hajj packages are sold. Five positioning options with evidence for and against each are set out in the report (docs/enterprise-audit/agents/19-competitors.md, 'Positioning options'): 1 the agency that shows its working; 2 one Lahore desk for the whole trip; 3 Umrah paid over time at no extra charge; 4 the Umrah office for south Lahore; 5 first Umrah, fully guided.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 281,
+     "text": "A Lahore office you can walk into."
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 131,
+     "text": "transparent pricing, WhatsApp support and payment by bank transfer with receipt upload or cash at our office."
+    },
+    {
+     "root": "site",
+     "file": "about/index.html",
+     "line": 144,
+     "text": "We specialize in Umrah &amp; Hajj packages"
+    },
+    {
+     "root": "site",
+     "file": "hajj-packages/index.html",
+     "line": 174,
+     "text": "We do not sell our own Hajj packages or prices on this page."
+    }
+   ],
+   "current": "Nothing on the first screen tells a visitor why MavensFLY rather than the six other Lahore agencies saying the same words. The things that are different (request tracking, booking without an account, honest wording, a written instalment plan) are not in the headline.",
+   "why": "A message every rival shares cannot win a comparison. The site's real advantages are unusual in this market and are currently invisible to a first-time visitor.",
+   "solution": "The owner picks one of the five options. My advice, as a judgement and not a finding: option 1 as the backbone (the site's tracking and booking tools already support it and the market's own advice pages push buyers toward it), option 4 as the local layer, option 3 as the campaign offer once A19-05 is settled. Then rewrite the home headline, the three or four proof points under it and /about to say that one thing, and remove 'Hajj packages' from /about unless Hajj is really sold.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "A reason to choose MavensFLY that a rival cannot copy by changing a sentence.",
+   "technical_benefit": "One clear subject per key page instead of a list of services, which also helps the pages rank for what they are about.",
+   "effort": "M",
+   "approval": "owner-decision",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-10",
+   "title": "Three of ten rivals take JazzCash, Easypaisa or cards and the leader publishes company-name accounts; decide MavensFLY's payment stance",
+   "affected": "/info/payment-methods, booking flow bank details (assets/js/main.js)",
+   "evidence": "On 2 Dec 2026: Trips.pk's payment page lists five bank accounts all titled in the company's name, JazzCash and Easypaisa, and Visa and Mastercard, with a notice that a payment made directly to a staff member is not the company's responsibility and that cash needs a stamped receipt. Pak Tours takes deposits by JazzCash, EasyPaisa, bank transfer or cash. Sastaticket shows JazzCash, Easypaisa and card logos. The other seven rivals showed bank transfer, cash or nothing. MavensFLY's payment page says account details are shared at checkout; the booking flow then lists company accounts and two 'Owner's accounts' in a personal name (that mismatch is colleague issue A01-15).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "info/payment-methods/index.html",
+     "line": 138,
+     "text": "Account details are shared at checkout."
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 312,
+     "text": "<p class=\"bank-group\">OWNER’S ACCOUNTS</p>"
+    }
+   ],
+   "current": "MavensFLY takes bank transfer or cash only, which matches most Lahore-sized rivals. But the market leader teaches customers a rule - pay only an account in the company's name - that MavensFLY's own booking screen breaks.",
+   "why": "Wallets are a convenience the three biggest-reach rivals offer; lacking them is not a defect. Asking a first-time customer to pay a personal account is different: it is exactly what the leader's warning tells buyers to refuse.",
+   "solution": "Two owner decisions (question 15). First, whether to accept JazzCash, Easypaisa or Raast for deposits. Second, and more important, show only accounts titled in the company's name and state that title on /info/payment-methods so a customer can match it in the banking app, as A01-15 recommends. Keep the existing sentence that MavensFLY never asks for card details online; it is a strength.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "Removes a reason to hesitate at the moment of payment and matches the standard the national leader has set.",
+   "technical_benefit": "No technical change is needed for the account wording; a wallet option would need a merchant account, not site code.",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "process",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-11",
+   "title": "Publish dated group departures with seats left: two rivals do, and one shows a tier 'Sold out'",
+   "affected": "/umrah-packages, /umrah-packages/lahore, package pages",
+   "evidence": "MavensFLY's Lahore page says it runs coordinated monthly group departures with a group leader, but no page gives a date. On 2 Dec 2026 Hisar Travel listed departures on 31 Dec 2026, 6 Jan 2027 and 15 Mar 2027, each with nights per city, both hotels and a price, and marked its cheapest 31 December tier 'Sold out'; D'Travel showed a departure date (9 or 10 Dec 2026) on each of its 20-plus package cards. The other seven rival Umrah sellers showed no dates. Whether MavensFLY's monthly groups really run is the owner's to confirm (A13-12 raises the same doubt for other cities).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-packages/lahore/index.html",
+     "line": 186,
+     "text": "We run coordinated monthly group departures from Lahore with an experienced group leader"
+    }
+   ],
+   "current": "The site says groups leave every month and gives the customer no date to book.",
+   "why": "A date turns 'enquire' into 'reserve'. It also gives honest urgency: a real 'Sold out' on one date sells the next one without any pressure wording.",
+   "solution": "If the groups are real (question 13), list the next three departures on /umrah-packages and the Lahore page: date, days, nights per city, tier, price and seats left, updated by hand each week. If they are not, remove the sentence. Do not publish a date the business has not actually booked.",
+   "severity": "Enhancement",
+   "status": "opportunity",
+   "business_benefit": "A concrete thing to book, and a reason to act this week rather than 'sometime'.",
+   "technical_benefit": "Dated offers can be added to the existing package data and give Google fresh, specific content.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-12",
+   "title": "Offer five key pages in Urdu: one rival has a full Urdu site, MavensFLY has one Roman Urdu paragraph",
+   "affected": "/umrah-packages, /package/umrah-economy-15, /ramadan-umrah-packages-2027, /umrah-cost-from-pakistan, /contact",
+   "evidence": "Of the 10 rivals read on 2 Dec 2026, one (Muhammad Travels) links an Urdu version from every page (its /ur/ home page loaded, HTTP 200) and one (Babaaz) displays customer reviews written in Roman Urdu; the other eight are English only. MavensFLY is English (html lang=\"en\") with a Roman Urdu paragraph on the cost page and on a few others. Demand for Urdu pages was not measured; it would need Search Console or a keyword tool.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-cost-from-pakistan/index.html",
+     "line": 156,
+     "text": "Rates confirm kar ke bataye jate hain — WhatsApp par apni dates aur sheher bhej dein."
+    }
+   ],
+   "current": "A parent or grandparent who reads Urdu more easily than English has one rival site in this survey that speaks to them directly.",
+   "why": "Umrah is often decided by older family members. An Urdu page is rare among the agencies compared, so it is a cheap way to be different, and it fits the 'first Umrah, fully guided' position (option 5).",
+   "solution": "Start with five pages in Urdu script, written by a native speaker and not machine-translated, each linked from its English twin. Decide after a month from enquiries whether to extend. Owner decides (question 17).",
+   "severity": "Enhancement",
+   "status": "opportunity",
+   "business_benefit": "Reaches the family decision-maker that nine of ten rivals do not address.",
+   "technical_benefit": "Urdu pages need the correct language and right-to-left markup and a language link between the two versions; the site has neither today.",
+   "effort": "L",
+   "approval": "owner-decision",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-13",
+   "title": "Sell Umrah with a Turkey or Dubai stopover: rivals with the same product mix already package it",
+   "affected": "New combined package pages; links between /umrah-packages and /tours",
+   "evidence": "On 2 Dec 2026 Travels Scope's Umrah page listed 'Umrah via Turkey' and 'Umrah via Dubai' alongside its packages by length, and Trips.pk's Umrah search form offered an 'Umrah + combo' package type. MavensFLY already sells a Turkey tour, a Dubai tour and three Umrah tiers as separate products (/package/turkey-tour, /package/dubai-tour) and holds visa pages for both countries, but no page combines them. The three Umrah-only rivals (Muhammad Travels, Hisar, Basma) cannot offer this. Demand was not measured.",
+   "quotes": [],
+   "current": "Each product is sold alone. A family wanting Umrah and a few days in Istanbul or Dubai has to ask for it.",
+   "why": "It uses breadth, the one thing the Umrah specialists lack, and raises the value of a booking without a new supplier.",
+   "solution": "If the owner can price it reliably, publish one 'Umrah + Istanbul' and one 'Umrah + Dubai' page with the route, nights, visas needed and a 'from' price, linked from /umrah-packages and the two tour pages. Only if the service is really offered.",
+   "severity": "Enhancement",
+   "status": "opportunity",
+   "business_benefit": "A higher-value product that Umrah-only rivals cannot match.",
+   "technical_benefit": "Creates the links between the Umrah, tour and visa sections that the site lacks today (A01-06).",
+   "effort": "M",
+   "approval": "owner-decision",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-14",
+   "title": "Add a 'how to check an Umrah agent before you pay' guide answered with MavensFLY's own details",
+   "affected": "New guide under /guides, linked from /umrah-packages and /about",
+   "evidence": "Four sites that appeared in the 2 Dec 2026 searches publish this checklist: Wego's Umrah guide (check the agent against the government list on the day you pay), ilmkidunya's Lahore page ('How to Choose an Umrah Travel Agent in Lahore'), Trips.pk's Umrah page (check the hotel on a map before confirming) and Basma's guides on choosing an Umrah agency in Lahore and on what to check in a quotation before paying. None of MavensFLY's 26 guides (/guides) covers it. The page is only credible if MavensFLY answers its own checklist, so it depends on A19-01 (hotel and room in writing), A19-02 (reviews) and A19-06 (licence number).",
+   "quotes": [],
+   "current": "Customers learn how to judge an agent from MavensFLY's rivals and from content sites, then apply that checklist to MavensFLY's pages, which do not yet answer it.",
+   "why": "It is the question behind every Umrah enquiry, it fits the site's honest tone, and it puts positioning option 1 into one page a customer can share with family.",
+   "solution": "Write one guide: the six or seven checks a family should make (licence and where to verify it, hotel names and distance in writing, room sharing, what is excluded, company-name bank account, receipt, refund terms), each followed by MavensFLY's own answer. Publish only after the answers exist. Describe; do not copy any rival's wording.",
+   "severity": "Enhancement",
+   "status": "opportunity",
+   "business_benefit": "Positions MavensFLY as the agency that invites checking, which most rivals do not.",
+   "technical_benefit": "A natural home for links to the package pages, /track, /reviews and the payment page.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  }
+ ]
+}

@@ -16,25 +16,40 @@ const VPS = {
 };
 const BLOCK = [/googletagmanager\.com/, /google-analytics\.com/, /firestore\.googleapis\.com/, /api\.mavensflytravel\.com/];
 // id, route, what to capture, which widths
-const SHOTS = [
-  { id: 'p1-home-first-screen', route: '/', kind: 'viewport', vps: ['mobile', 'tablet', 'desktop'] },
-  { id: 'p2-menu', route: '/', kind: 'menu', vps: ['mobile'] },
-  { id: 'p2-header', route: '/', kind: 'clip', clip: { x: 0, y: 0, width: 1440, height: 120 }, vps: ['desktop'] },
-  { id: 'p2-footer', route: '/', kind: 'element', sel: 'footer', vps: ['mobile', 'desktop'] },
-  { id: 'p3-trust', route: '/', kind: 'element', sel: '.trust', vps: ['mobile', 'desktop'] },
-  { id: 'p3-packages', route: '/', kind: 'element', sel: '#packages', vps: ['mobile', 'tablet', 'desktop'] },
-  { id: 'p4-tours', route: '/', kind: 'element', sel: '#tours', vps: ['mobile', 'desktop'] },
-  { id: 'p5-visa-cards', route: '/visas', kind: 'element', sel: '#visaGrid', vps: ['mobile', 'desktop'], maxH: 1500 },
-  { id: 'p6-breadcrumb', route: '/package/umrah-economy-15', kind: 'viewport', vps: ['mobile', 'desktop'] },
-];
+const SETS = {
+  design: [
+    { id: 'b1-home-first-screen', route: '/', kind: 'viewport', vps: ['mobile', 'small', 'tablet', 'desktop'] },
+    { id: 'b1-home-option-b', route: '/', proposedRoute: '/option-b', kind: 'viewport', vps: ['mobile', 'small', 'tablet', 'desktop'], proposedOnly: true },
+    { id: 'b2-menu', route: '/', kind: 'menu', vps: ['mobile'] },
+    { id: 'b2-header', route: '/', kind: 'clip', clip: { x: 0, y: 0, width: 1440, height: 120 }, vps: ['desktop'] },
+    { id: 'b2-footer', route: '/', kind: 'element', sel: 'footer', vps: ['mobile', 'desktop'] },
+    { id: 'b3-trust', route: '/', kind: 'element', sel: '.trust', vps: ['mobile', 'desktop'] },
+    { id: 'b3-packages', route: '/', kind: 'element', sel: '#packages', vps: ['mobile', 'tablet', 'desktop'] },
+    { id: 'b4-tours', route: '/', kind: 'element', sel: '#tours', vps: ['mobile', 'desktop'] },
+    { id: 'b5-visa-cards', route: '/visas', kind: 'element', sel: '#visaGrid', vps: ['mobile', 'desktop'], maxH: 1500 },
+  ],
+  fixes: [
+    { id: 'a1-breadcrumb', route: '/umrah-packages', kind: 'clip', clip: { x: 0, y: 118, width: 390, height: 360 }, vps: ['mobile'] },
+    { id: 'a1-breadcrumb', route: '/umrah-packages', kind: 'clip', clip: { x: 0, y: 118, width: 1440, height: 300 }, vps: ['desktop'] },
+    { id: 'a2-visa-list', route: '/visas', kind: 'element', sel: '#visaGrid', vps: ['desktop'] },
+    { id: 'a2-guide-list', route: '/faqs', kind: 'element', sel: '#guideList', vps: ['desktop'] },
+    { id: 'a3-umrah-visa-form', route: '/visas/saudi-arabia-umrah', kind: 'element', sel: 'aside.side-card', vps: ['mobile', 'desktop'] },
+    { id: 'a4-fee-note', route: '/visas/uae', kind: 'text', text: 'Indicative fee', vps: ['mobile'] },
+    { id: 'a4-plan-note', route: '/plan', kind: 'text', text: 'WhatsApp message', vps: ['mobile'] },
+  ],
+};
+const SHOTS = SETS[process.env.SET || 'design'];
+VPS.small = { viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 (async () => {
   const b = await chromium.launch({ args: ['--no-sandbox'] });
   for (const [side, base] of [['current', CUR], ['proposed', NEW]]) {
     for (const s of SHOTS) for (const vp of s.vps) {
+      if (s.proposedOnly && side === 'current') continue;
+      const route = (side === 'proposed' && s.proposedRoute) || s.route;
       const ctx = await b.newContext({ ...VPS[vp], reducedMotion: 'reduce' });
       await ctx.route((u) => BLOCK.some((x) => x.test(u.href)), (x) => x.abort());
       const p = await ctx.newPage();
-      await p.goto(base + s.route, { waitUntil: 'load' });
+      await p.goto(base + route, { waitUntil: 'load' });
       await p.evaluate(async () => {
         const h = document.documentElement.scrollHeight;
         for (let y = 0; y < h; y += 700) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 30)); }
@@ -49,6 +64,12 @@ const SHOTS = [
         if (s.kind === 'viewport') await p.screenshot(opt);
         else if (s.kind === 'clip') await p.screenshot({ ...opt, clip: s.clip });
         else if (s.kind === 'menu') { await p.click('#burger'); await p.waitForTimeout(300); await p.screenshot(opt); }
+        else if (s.kind === 'text') {
+          // the block that carries a given phrase, with a little context
+          await p.addStyleTag({ content: '.tabbar,header.site,.topbar,.sheet,.sheet-backdrop{display:none!important}' });
+          const el = p.locator(`xpath=//*[self::p or self::div or self::li][contains(normalize-space(.), "${s.text}")][not(.//p) and not(.//div)]`).first();
+          if (await el.count()) await el.screenshot(opt); else { await p.screenshot(opt); console.log('  (phrase not on this side; first screen captured)'); }
+        }
         else if (s.kind === 'element') {
           // hide fixed chrome so it is not painted over the section
           await p.addStyleTag({ content: '.tabbar,header.site,.topbar,.sheet,.sheet-backdrop,.sticky-cta{display:none!important}' });

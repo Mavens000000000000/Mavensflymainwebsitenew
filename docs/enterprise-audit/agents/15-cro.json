@@ -303,7 +303,7 @@
     }
    ],
    "current": "From the bottom bar a visitor needs four actions before staff hear anything: Enquire, Check options, Continue on WhatsApp, then Send inside WhatsApp. The message is the same on every page and does not say which page, package or visa the visitor was reading. If the visitor stops before Send, nothing is kept.",
-   "why": "This is the one enquiry button that is always on screen on a phone. Each extra tap loses people, the button label promises options that never appear, and staff must ask again what the visitor wanted. People who stop one tap short disappear without a trace.",
+   "why": "This is the one enquiry button that is always on screen on a phone. Each extra tap is a chance to stop, the button label promises options that never appear, and staff must ask again what the visitor wanted. People who stop one tap short disappear without a trace.",
    "solution": "Owner decision (the code notes it as pending): add one WhatsApp-number field and switch saving on, so the enquiry is kept even if WhatsApp is never opened. Also: pre-select the service from the page the visitor is on and add the page name to the message; show Duration only for Umrah; rename the button to say what it does ('Send on WhatsApp'); open WhatsApp on that same tap.",
    "severity": "High",
    "status": "verified",
@@ -318,7 +318,7 @@
    "id": "A15-06",
    "title": "On a phone, 152 of 167 pages show no enquiry button of their own on the first screen; it is typically 2.75 screens down",
    "affected": "12 city Umrah pages (first button 7.7 to 8.2 screens down), 20 visa country pages (2.7 to 4.9), 8 Umrah duration pages (3.1 to 4.0), 20 destination guides, 26 travel guides, /tours (8.4), /services (8.6), /hotels (5.5), /flights (4.4); /umrah-packages and /faqs have none",
-   "evidence": "Playwright on the local copy at 390x844, all 167 real pages (agents/15/t10_ctamap.cjs, results in ctamap.json): for each page I listed every visible WhatsApp link, phone link, booking link, /plan or /contact link and form button inside the page content, with its position. Only 5 pages have one on the first screen (/, /reviews, /account, /news, /track). The 10 package and tour pages have the sticky price bar. The other 152 have neither. The middle value for the first button is 2.75 screens down; 18 pages need 5 screens or more. /umrah-packages and /faqs have none in their content. evidence/SWEEP.md 'First screen on a phone' shows the same picture. On /umrah-packages the HTML holds a 'Book now' button on each card, but main.js rebuilds the cards without it.",
+   "evidence": "Playwright on the local copy at 390x844, all 167 real pages (agents/15/t10_ctamap.cjs, results in ctamap.json): for each page I listed every visible WhatsApp link, phone link, booking link, /plan or /contact link and form button inside the page content, with its position. Only 5 pages have one on the first screen (/, /reviews, /account, /news, /track). The 10 package and tour pages have the sticky price bar. The other 152 have neither. The middle value for the first button is 2.75 screens down; 18 pages need 5 screens or more. /umrah-packages and /faqs have none in their content. The evidence pack agrees: in evidence/sweep.json the first phone screen of 146 of 168 pages contains only the eight header and bottom-bar items (phone number, logo, menu, Home, Packages, Enquire, Track, Contact). On /umrah-packages the HTML holds a 'Book now' button on each card, but main.js rebuilds the cards without it.",
    "quotes": [
     {
      "root": "evidence",
@@ -346,7 +346,7 @@
     }
    ],
    "current": "A visitor who lands from Google on 'Umrah packages from Lahore' sees a photo, a headline and price chips. Without scrolling, the only ways to enquire are the small phone number at the very top and the round Enquire button, which opens the generic sheet. The page's own 'Get a quote on WhatsApp' button is eight screens down, on a page ten screens long.",
-   "why": "Many visitors never scroll that far. The pages that search brings people to do not ask for the enquiry at the moment interest is highest.",
+   "why": "Whoever does not scroll that far is never asked. How many that is cannot be measured today, but the pages that search brings people to do not ask for the enquiry at the moment interest is highest.",
    "solution": "Add one clear button under the headline of every landing template, for example 'WhatsApp for today's price', with a ready-made message that names the page (city, duration or visa country). Repeat it after the price table and at the end of the page. Put a 'Book' or WhatsApp button back on the package cards. This is a visible change: prepare before and after screenshots for approval.",
    "severity": "High",
    "status": "verified",
@@ -395,7 +395,7 @@
     }
    ],
    "current": "A visitor taps 'Enquire' or 'Request a quote — free, no obligation' and lands on a three-step form. It asks for passport, CNIC and photo, then for proof of a bank transfer of the full 'from' price, before any person has confirmed dates, hotels or the real price. The only way to submit without paying is to choose cash at the Lahore office.",
-   "why": "Asking for full payment before a confirmed quote contradicts the site's own promise and is a very large ask from a first-time visitor, above all one outside Lahore. People who only wanted a quote will leave the form.",
+   "why": "Asking for full payment before a confirmed quote contradicts the site's own promise and is a very large ask from a first-time visitor, above all one outside Lahore. A visitor who only wanted a quote has no way to finish this form.",
    "solution": "Add a third payment choice, as the visa form has: 'Confirm the price first (recommended)' — submit now, staff confirm the price on WhatsApp, pay afterwards — and make it the default. Make each button label match where it goes: keep 'Book this package' for the form and send 'Request a quote' to WhatsApp or the trip planner. This is a business choice for the owner.",
    "severity": "High",
    "status": "verified",
@@ -432,7 +432,7 @@
     }
    ],
    "current": "The visitor photographs a passport or a bank receipt and picks the photo. The site refuses it and tells them to use a phone photo, which is what they just did. For documents there is a 'send on WhatsApp instead' way out. For the bank receipt there is none, so the booking cannot be submitted.",
-   "why": "This stops people at the last step, after they have already paid. Most customers will not know how to make a photo smaller.",
+   "why": "This stops people at the last step, after they have already paid. The site offers no way to shrink the photo and no other route for the receipt.",
    "solution": "Shrink photos in the browser before upload (resize to about 1600 px wide and save as JPEG, which lands well under 600 KB), so any camera photo works. Keep the 600 KB storage limit. The resize changes nothing on screen. Separately, offer 'I will send the receipt on WhatsApp' for the receipt, as already exists for documents; that part is visible and needs the owner's approval.",
    "severity": "High",
    "status": "verified",
@@ -500,9 +500,9 @@
   },
   {
    "id": "A15-10",
-   "title": "The 19 working visa application forms and 13 visa fee pages are linked from nowhere; visa buttons only open WhatsApp",
+   "title": "Visa hub shows no fees, and the 19 working application forms and 13 visa fee pages are linked from nowhere",
    "affected": "/visas hub; 13 /visas/<country> pages with no inbound link; all 19 /apply-visa/<country> pages",
-   "evidence": "evidence/INVENTORY.md, section 'Orphans: no inbound internal link at all (39)', lists all 19 /apply-visa pages and 13 /visas/<country> pages. grep for 'apply-visa' over the site's HTML finds it only inside the /apply-visa folder. The hub's country cards are built by main.js: 19 of 20 carry only a WhatsApp link and the words 'requirements, fees and processing time confirmed on enquiry', although fee tables exist on the country pages. Each country page describes 'Apply — 3 steps' (details, documents, payment) and its button is 'Apply on WhatsApp'.",
+   "evidence": "evidence/INVENTORY.md, section 'Orphans: no inbound internal link at all (39)', lists all 19 /apply-visa pages and 13 /visas/<country> pages. grep for 'apply-visa' over the site's HTML finds it only inside the /apply-visa folder. The hub's country cards are built by main.js: 19 of 20 carry only a WhatsApp link and the words 'requirements, fees and processing time confirmed on enquiry', although fee tables exist on the country pages. Each country page describes 'Apply — 3 steps' (details, documents, payment) and its button is 'Apply on WhatsApp'. (The hub also lists every country twice; that is a separate fault, A15-25.)",
    "quotes": [
     {
      "root": "evidence",
@@ -513,7 +513,7 @@
     {
      "root": "evidence",
      "file": "INVENTORY.md",
-     "line": 218,
+     "line": 389,
      "text": "- `/apply-visa/uae`"
     },
     {
@@ -530,7 +530,7 @@
     }
    ],
    "current": "On the visa hub a visitor sees a country name and one WhatsApp link. They cannot see the fee, because it is on a page nothing links to, and cannot reach the online application form that saves their details for staff. Only people who arrive from Google on a country page see fees, and they still cannot reach the application form.",
-   "why": "People shopping for a visa compare fees. Hiding the fee behind a chat loses those who will not message first. The application flow that was built, and that captures the lead with documents, gets no visitors from the site.",
+   "why": "The fee is the first thing a visa visitor wants to know. The site has it but keeps it behind a chat, so anyone who will not message first leaves without it. The application flow that was built, and that captures the lead with documents, gets no visitors from the site.",
    "solution": "On the hub, link each country card to its /visas/<country> page and show the 'from' fee on the card. On each country page add 'Apply online' to /apply-visa/<country> beside 'Apply on WhatsApp'. The owner should first confirm that the /apply-visa pages are meant to be public.",
    "severity": "High",
    "status": "verified",
@@ -580,7 +580,7 @@
    ],
    "current": "On the contact form, a visitor who leaves the phone box empty taps 'Send on WhatsApp' and nothing happens, with no explanation. On the visa application, every upload box says the file is too large before a file is chosen. On the trip planner, tapping Continue before choosing gives no hint of what is missing.",
    "why": "A button that does nothing reads as a broken website, and the visitor leaves. A warning shown before any mistake makes the form look faulty.",
-   "solution": "Make the error rules apply to every form (one stylesheet rule plus removing the inline 'display:none', or have the script set the display directly). Hide the upload errors until a file is actually too large. On the planner, let Continue be tapped and show the existing message ('Please choose…'). The wording for all of these messages is already on the pages.",
+   "solution": "Make the error rules apply to every form (one stylesheet rule plus removing the inline 'display:none', or have the script set the display directly). Hide the upload errors until a file is actually too large. On the planner, let Continue be tapped and show the existing message ('Please choose…'). The wording for all of these messages is already on the pages; the only visible effect is that this existing wording appears at the right moment and not before.",
    "severity": "Medium",
    "status": "verified",
    "business_benefit": "Visitors are told what to fix instead of facing a button that does nothing.",
@@ -647,7 +647,7 @@
     }
    ],
    "current": "A visitor who types the number the way the site prints its own number (+92 …), or who lives abroad, is told the number is not valid and cannot send the form.",
-   "why": "A good lead is turned away by a rule that the other forms on the same site do not apply. Family members abroad often arrange and pay for these services.",
+   "why": "A good lead is turned away by a rule that the other forms on the same site do not apply. The site itself expects customers abroad: the trip planner offers 'United Kingdom', 'USA / Canada' and 'Gulf' as departure places.",
    "solution": "Use the same rule as the booking form on all four forms: accept any number with at least 10 digits, with or without +92 or another country code.",
    "severity": "Medium",
    "status": "verified",
@@ -716,12 +716,12 @@
     {
      "root": "site",
      "file": "faqs/index.html",
-     "line": 86,
+     "line": 149,
      "text": "see our refund policy page for exact terms per fare and season."
     }
    ],
    "current": "At the payment step the visitor is asked to transfer several hundred thousand rupees. There is no link to what happens if they cancel, to the terms, or to how their passport copy is handled. The pages exist but can only be reached from each other or from a search engine.",
-   "why": "People check the refund rules before they send money. If they cannot find them, some will not pay, and those who pay may later dispute terms they never saw.",
+   "why": "A customer who wants to read the refund rules before sending money cannot find them from the booking page. Terms a customer never saw are also hard to rely on in a dispute.",
    "solution": "Add the four policy links to the footer of every page, and add 'Refund and cancellation policy' and 'Terms' links beside the Submit button on the payment steps. Make the FAQ sentence a link. Do this after the policy wording has been confirmed (see the issue on leftover notes).",
    "severity": "Medium",
    "status": "verified",
@@ -779,7 +779,7 @@
    "id": "A15-17",
    "title": "Payment step is 3.2 phone screens long: four bank accounts (two personal), then a 'send receipt on WhatsApp' note above the upload box",
    "affected": "Step 3 of /book/*; the 'Bank transfer now' choice on /apply-visa/*; /visas/saudi-arabia-umrah",
-   "evidence": "Playwright on the local copy at 390x844 (agents/15/t03_book.cjs): the payment step is 2,720 px tall (3.2 screens). It lists four accounts with 12 copy rows: two company accounts, then two under 'OWNER'S ACCOUNTS' in a personal name. A 'PAYMENT CONFIRMATION' block with a WhatsApp button sits above the required 'Attach payment receipt *' box (at 3,045 px); 'Submit booking' is at 3,351 px. /info/payment-methods speaks of one 'official company account'. In step 2, 'Send documents on WhatsApp instead' opens WhatsApp at once, in the middle of the form.",
+   "evidence": "Playwright on the local copy at 390x844 (agents/15/t03_book.cjs): the payment step is 2,720 px tall (3.2 screens). It lists four accounts with 12 copy rows: two company accounts, then two under 'OWNER'S ACCOUNTS' in a personal name. A 'PAYMENT CONFIRMATION' block with a WhatsApp button sits above the required 'Attach payment receipt *' box (at 3,045 px); 'Submit booking' is at 3,351 px. On the visa form, choosing 'Bank transfer now' makes the payment step 3,586 px tall (4.2 screens; agents/15/t18_visa_receipt.cjs). /info/payment-methods speaks of one 'official company account'. In step 2, 'Send documents on WhatsApp instead' opens WhatsApp at once, in the middle of the form.",
    "quotes": [
     {
      "root": "site",
@@ -844,7 +844,7 @@
     }
    ],
    "current": "The visitor who tapped 'Enquire' must scroll nearly two screens before the first box. On the way there is a button that promises a download and instead opens WhatsApp, taking them out of the form. To pay by bank transfer they must leave for their banking app; if the browser reloads the page meanwhile, every answer and chosen file is gone.",
-   "why": "A long run-up, a misleading exit and lost progress each remove some of the people who had already decided to book.",
+   "why": "A long run-up, a misleading exit and lost progress each give a visitor who had decided to book a reason to stop.",
    "solution": "Start the form directly under a short heading and move the package card below it or into the summary. Label the brochure button 'Ask for the brochure on WhatsApp'. Remember the answers in the browser until the booking is sent, and make the phone's Back button go back one step. Do not change the address to a /book/<tour> page that does not exist.",
    "severity": "Medium",
    "status": "verified",
@@ -876,7 +876,7 @@
     {
      "root": "site",
      "file": "visas/uae/index.html",
-     "line": 89,
+     "line": 156,
      "text": "30-day single-entry approx PKR 20,000–32,000"
     },
     {
@@ -936,7 +936,7 @@
     }
    ],
    "current": "The site asks for a large bank transfer and offers words as proof: 'Government Registered', '24/7 human support', '10K+ Happy Travelers'. There is no number a customer could check, no customer's own words, and no hours for the phone or office.",
-   "why": "For a first-time customer, proof they can check is what turns interest into payment. An empty reviews page beside a '10K+ happy travelers' claim invites doubt.",
+   "why": "A first-time customer about to transfer a large sum looks for proof they can check. An empty reviews page beside a '10K+ Happy Travelers' claim invites doubt.",
    "solution": "The owner supplies what is true and can be shown: registration and licence numbers with the issuing body, real customer reviews with permission (WhatsApp messages, Google reviews), office and phone hours, and who answers at night. Show the registration line and two or three real reviews beside the payment step and on package pages. Remove or reword any badge that cannot be backed up. Never invent reviews or numbers.",
    "severity": "Medium",
    "status": "needs-owner-data",
@@ -973,7 +973,7 @@
     }
    ],
    "current": "Once a phone visitor scrolls, the always-visible choices are Home, Packages, Enquire, Track and Contact. Track is for people who have already booked. Reaching WhatsApp takes three taps through the sheet, or two through the menu to an empty chat. There is no Call button.",
-   "why": "The brief says most enquiries end in a WhatsApp chat or a phone call. Neither is one tap away on a phone, while a slot is spent on a tool for existing customers.",
+   "why": "Most enquiries for this business end in a WhatsApp chat or a phone call. Neither is one tap away on a phone, while a place in the bar is spent on a tool for existing customers.",
    "solution": "Test replacing the Track tab with a WhatsApp tab that opens a chat with a message naming the current page, and make the phone number in the top bar larger or add a Call item. Keep Track in the menu and footer. This is a visible change and needs the owner's approval of screenshots.",
    "severity": "Medium",
    "status": "recommendation",
@@ -1004,7 +1004,7 @@
     }
    ],
    "current": "A visitor who uses these links lands in an empty chat and has to think of what to write. Staff cannot tell which page the person came from.",
-   "why": "A blank message box loses some people at the last step, and staff start each chat without knowing the context.",
+   "why": "A blank message box is one more thing for the visitor to do, and staff start each chat without knowing the context.",
    "solution": "Have one small script add a short ready-made message to these links, for example 'Assalam-o-Alaikum, I was looking at <page title> on your website.'. Nothing changes on screen. Add a short tag per entry point so staff can count where chats start.",
    "severity": "Low",
    "status": "verified",
@@ -1024,7 +1024,7 @@
     {
      "root": "site",
      "file": "hajj-packages/index.html",
-     "line": 86,
+     "line": 163,
      "text": "The private scheme selection-and-payment deadline is Monday 30 November 2026, so if you are considering a private package, register your interest now rather than after that window closes."
     },
     {
@@ -1060,7 +1060,7 @@
     }
    ],
    "current": "Staff only learn about a visitor when a whole form is completed. People who start and stop are invisible.",
-   "why": "People who typed their number and chose a package are the warmest leads the site has. A short WhatsApp message from staff often finishes what the form did not.",
+   "why": "People who typed their number and chose a package are the warmest leads the site has. A short WhatsApp message from staff could finish what the form did not.",
    "solution": "When step 1 is completed, save a small 'started' enquiry with the number, the package or visa and the page. If the form is later submitted, link the two. Add a one-box 'WhatsApp me the price' form under the banner of landing pages that saves the number with the page name. Say on the form that staff will message the number. The owner decides whether to follow up on unfinished forms.",
    "severity": "Enhancement",
    "status": "opportunity",
@@ -1068,6 +1068,55 @@
    "technical_benefit": "A measurable step-by-step funnel: started, documents, payment, submitted.",
    "effort": "M",
    "approval": "owner-decision",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-25",
+   "title": "The visa hub and the FAQ page show their lists twice: 40 visa cards for 20 countries, 52 guide links for 26",
+   "affected": "/visas (country cards), /faqs (guide links)",
+   "evidence": "Playwright on the local copy at 390x844 (agents/15/t16b.cjs, t17_dups.cjs, t17b.cjs): on /visas the list holds 40 cards, 20 distinct; the second copy starts 5.4 screens down and the page is 11.8 screens long. On /faqs the guide list holds 52 rows, 26 distinct, running from 3,432 px to 10,161 px, about 8 of the page's 13.9 screens. Each guide row also prints the guide's web address as text. Cause: both lists are already in the HTML, and main.js adds its own copy without emptying the list first (the package list is emptied first and is not doubled). Screenshots: agents/15/shots/t16_visahub_duplicate.png and t17_faq_guides_duplicate.png.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/index.html",
+     "line": 137,
+     "text": "<div class=\"visa-grid\" id=\"visaGrid\"><article class=\"visa-card\"><h3>Saudi Arabia — Umrah</h3>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 226,
+     "text": "g.appendChild(card);"
+    },
+    {
+     "root": "site",
+     "file": "faqs/index.html",
+     "line": 167,
+     "text": "<div class=\"guide-list\" id=\"guideList\"><div class=\"guide-row\">"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 232,
+     "text": "gl.appendChild(row);"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 180,
+     "text": "el.innerHTML='';"
+    }
+   ],
+   "current": "On the visa hub the 20 country cards appear and then the same 20 appear again. On the FAQ page the 26 guide links appear twice and fill most of the page, which has no enquiry button of its own anywhere.",
+   "why": "A page that repeats itself looks broken and doubles the scrolling. These are two of the five pages in the main menu.",
+   "solution": "Have the script fill these two lists only when they are empty, or empty them first as the package list already does. The only visible effect is that the repeated copy disappears. Removing the printed web address from the guide rows is a small wording change for the owner to approve.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "The visa and FAQ pages are half as long and no longer look faulty.",
+   "technical_benefit": "Script-built lists and the HTML stay in step; fewer repeated links on two main-menu pages.",
+   "effort": "S",
+   "approval": "none",
    "change_type": "technical",
    "fix_repo": "MavensflyHTML"
   }

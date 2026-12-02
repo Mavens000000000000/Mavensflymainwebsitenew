@@ -78,11 +78,6 @@ header.site{background:#fff}
 .tour-item .p small{display:block;font-size:11.5px;color:var(--text2);font-weight:600;line-height:1.2}
 .tour-item .p b{font-size:17px;font-weight:800;color:var(--ink500);white-space:nowrap}
 
-/* ---------- 6. breadcrumb: real links, no debug text --------------------- */
-.crumb a{color:inherit;font-weight:700;text-decoration:none}
-.crumb a:hover{text-decoration:underline}
-.page-hero .crumb a{color:#fff}
-
 /* ---------- 7. visa hub cards: a page link and a WhatsApp link ---------- */
 .visa-card .visa-actions{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;align-items:center}
 .visa-card .visa-actions a{display:inline-flex;align-items:center;min-height:44px;padding:0;margin:0;font-weight:700}
@@ -132,4 +127,34 @@ footer .p-foot .addr{margin-top:8px}
   footer .p-foot{grid-template-columns:1fr 1fr;gap:24px 20px;padding:40px 0 28px}
   footer .p-foot>div:first-child,footer .p-foot>div:last-child{grid-column:1/-1}
   .section-head{margin-bottom:28px}
+}
+@media (max-width:380px){
+  .p-facts{grid-template-columns:1.2fr 1fr 1fr;gap:6px}
+  .p-facts li{padding:8px 8px}
+  .p-facts .k{font-size:9px;letter-spacing:.08em}
+  .p-facts .v{font-size:13.5px}
+  .hero.p-hero h1{font-size:28px}
+}
+
+/* ---------- Option B for the home banner: photo above, words on a navy panel ----------
+   (the visual design specialist's layout: no text on the detailed part of a picture) */
+.hero.p-hero.opt-b{background:var(--ink800)}
+.hero.p-hero.opt-b .hero-bg{position:absolute;left:auto;right:0;top:0;bottom:0;width:56%}
+.hero.p-hero.opt-b .hero-bg img{object-position:center 42%}
+.hero.p-hero.opt-b .hero-scrim{background:linear-gradient(90deg,var(--ink800) 44%,rgba(16,39,72,.86) 52%,rgba(16,39,72,.25) 74%,rgba(16,39,72,.05) 100%)}
+.hero.p-hero.opt-b h1{max-width:15ch}
+.hero.p-hero.opt-b .lede{max-width:40ch}
+.hero.p-hero .btn-wa.green{background:#25D366;border-color:#25D366;color:var(--ink950)}
+.hero.p-hero .btn-wa.green svg{stroke:var(--ink950)}
+.hero.p-hero .btn-wa.green:hover{background:#1fc45c}
+@media (max-width:900px){
+  .hero.p-hero.opt-b .hero-bg{position:relative;width:auto;height:230px;inset:auto}
+  .hero.p-hero.opt-b .hero-scrim{position:absolute;left:0;right:0;top:0;bottom:auto;height:230px;background:linear-gradient(180deg,rgba(16,39,72,0) 55%,var(--ink800) 100%)}
+  .hero.p-hero.opt-b .hero-in{padding:8px 24px 104px}
+  .hero.p-hero.opt-b .hero-credit{display:block;top:12px;bottom:auto;right:12px}
+}
+@media (max-width:640px){
+  .hero.p-hero.opt-b .hero-bg,.hero.p-hero.opt-b .hero-scrim{height:200px}
+  .hero.p-hero.opt-b .hero-in{padding:4px 20px 96px}
+  .hero.p-hero.opt-b .p-facts li{background:rgba(255,255,255,.06)}
 }
