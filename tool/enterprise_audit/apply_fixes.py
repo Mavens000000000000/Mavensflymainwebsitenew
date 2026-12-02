@@ -14,6 +14,7 @@ Steps
   fonts      Serve the Montserrat and Nunito font files from the site itself
              instead of fonts.googleapis.com / fonts.gstatic.com.
   logo       Point the structured-data logo at the file that exists.
+  lazy       Lazy-load images that sit below the first screen.
 """
 import os
 import re
@@ -123,7 +124,58 @@ def step_logo(root):
     print(f"logo: structured-data logo address corrected on {n} pages")
 
 
-STEPS = {"entities": step_entities, "hero": step_hero, "fonts": step_fonts, "logo": step_logo}
+def step_lazy(root):
+    """Lazy-load images that are below the first screen on both a phone and a desktop.
+
+    Which images those are comes from the measured browser sweep
+    (docs/enterprise-audit/evidence/sweep.json), not from a guess: an image
+    file is left eager on a page if ANY copy of it is inside the first screen
+    at 390 px, 768 px or 1440 px wide. The banner image is never touched.
+    """
+    import json
+    here = os.path.dirname(os.path.abspath(__file__))
+    ev = os.path.abspath(os.path.join(here, "..", "..", "docs", "enterprise-audit", "evidence"))
+    sweep = json.load(open(os.path.join(ev, "sweep.json"), encoding="utf-8"))
+    inv = json.load(open(os.path.join(ev, "inventory.json"), encoding="utf-8"))["pages"]
+    n_pages = n_imgs = 0
+    for route, pg in inv.items():
+        if route not in sweep:
+            continue
+        seen_any, eager = False, set()
+        for vp in ("mobile", "tablet", "desktop"):
+            for im in (sweep[route].get(vp) or {}).get("imgs", []):
+                seen_any = True
+                if im["inFold"]:
+                    eager.add(im["src"].split("?")[0])
+        if not seen_any:
+            continue
+        p = os.path.join(root, pg["file"])
+        s = open(p, encoding="utf-8").read()
+        count = [0]
+
+        def fix(m):
+            tag = m.group(0)
+            src = re.search(r'src="([^"]+)"', tag)
+            if not src or "loading=" in tag or "fetchpriority=" in tag:
+                return tag
+            if src.group(1).split("?")[0] in eager:
+                return tag
+            count[0] += 1
+            return tag[:-1] + ' loading="lazy">'
+
+        # leave the banner block alone
+        parts = re.split(r'(<div class="hero-bg">.*?</div>)', s, flags=re.S)
+        for i in range(0, len(parts), 2):
+            parts[i] = re.sub(r"<img\b[^>]*>", fix, parts[i])
+        t = "".join(parts)
+        if t != s:
+            open(p, "w", encoding="utf-8").write(t)
+            n_pages += 1
+            n_imgs += count[0]
+    print(f"lazy: {n_imgs} below-the-fold images set to lazy-load on {n_pages} pages")
+
+
+STEPS = {"entities": step_entities, "hero": step_hero, "fonts": step_fonts, "logo": step_logo, "lazy": step_lazy}
 
 
 def main():
