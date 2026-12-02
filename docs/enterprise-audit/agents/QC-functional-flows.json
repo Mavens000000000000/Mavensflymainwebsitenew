@@ -1,0 +1,973 @@
+{
+ "agent": "QC",
+ "agent_name": "Chief Auditor QC: functional flow testing",
+ "summary": "I ran 62 scripted checks of every menu, panel, form and wizard on the local copy at phone (390 px) and desktop (1440 px) width, and simulated the 'saved' path with the site's own test hook, without touching the live site. The basics are sound: no broken link on 168 pages, no script errors, menus, filters, accordions, the planner and the Track messages all work. The serious failures are all at the moment of sending a booking: files of the wrong kind are ticked and then thrown away or saved empty, a stalled connection leaves 'Booking received!' on screen for good with nothing saved, and the 228 'Copy' buttons for bank details on the 19 visa application pages do nothing. Colleagues had already found most other failures; the test matrix lists each one with its issue number.",
+ "scope_covered": [
+  "Local copy http://127.0.0.1:8188 only, Playwright, 390 x 844 and 1440 x 900 (booking and visa forms also at 320 and 360), Tag Manager blocked, every request to another host blocked and logged",
+  "Header menu, phone menu, bottom bar, footer links on 167 pages, enquiry panel, install panel",
+  "Home enquiry form and enquiry panel from 3 pages; contact form; hotel, flight, group-ticket and transport forms",
+  "Package page to booking form: every field, 14 input sets, 15 test files (wrong type, oversized, exact limit, empty), bank transfer and cash, result screen, PDF, reload, double tap",
+  "Visa application on /apply-visa/uae and /apply-visa/oman, and the Umrah visa form on /visas/saudi-arabia-umrah",
+  "Saved path of the booking and visa forms, simulated in the browser with the test hook in mf-firebase.js (slow save, failed save, save that never finishes, wrong-type files, tour booking)",
+  "/plan wizard, /track (lookup blocked locally, plus faked server answers), /account, /travel-assistant, package filters, FAQ accordions",
+  "Unknown addresses, addresses with ?utm_source=, the 404 page and its links, browser Back with a panel open, JavaScript switched off on 13 pages",
+  "All 168 pages opened once for script errors, visible error text at load and rendered link targets",
+  "Source read for the live path: main.js, group-c.js, group-e.js, group-g.js, mf-config.js, mf-firebase.js, mf-booking.js, mf-visa.js, mf-plan.js, mf-enquiry.js, mf-track.js, mf-production-config.js"
+ ],
+ "not_covered": [
+  "A real save into the database, and what the staff console shows afterwards: not allowed on the live site and no staging site exists. Test on staging with the list in AQC-07.",
+  "Whether a new booking or visa reference is found by Track (A03-28): the mirroring code exists in this repository but I could not confirm it runs on the live server. Test on staging, or the owner checks one real reference.",
+  "The live Track service itself: the local copy blocks it; I used faked answers. One real lookup with a reference the owner supplies would confirm it.",
+  "Real phones: iPhone and Android file pickers, camera capture, HEIC photos, WhatsApp opening with the prepared message, Android Back button, 'Add to Home screen'. Needs two real handsets on staging.",
+  "Database rules and size limits with real 600 KB files, and behaviour on a real slow or dropping mobile connection (simulated only).",
+  "Tablet width (768 px) and landscape phones: not part of this charter; see the sweep evidence.",
+  "Screen-reader announcement of errors: only keyboard order and focus were checked (see A03-22)."
+ ],
+ "strengths": [
+  {
+   "what": "No broken internal link anywhere, and unknown addresses return a real 'not found'",
+   "evidence": "t02_sweep.cjs: 129 link targets rendered across 168 pages, 0 broken. /book/does-not-exist, /apply-visa/italy, /news/anything and /services/nope all return 404 with the site's own page, whose 9 internal links all work (out/t12_edge.json)."
+  },
+  {
+   "what": "No script errors on any page",
+   "evidence": "All 168 pages opened at 390 px: 0 page errors (out/t02_sweep.json); evidence/SWEEP.md lists one console line only, the 404 page reporting its own 404 status. The 'failed to load' lines in my logs are my own blocking of Tag Manager."
+  },
+  {
+   "what": "Phone menu, bottom bar and both panels open and close reliably",
+   "evidence": "t01_chrome.cjs: menu closes by button, Escape and link; enquiry panel closes by backdrop, drag, Close and Escape and locks the page behind it; bottom-bar targets are 75 x 56 px and highlight the current page."
+  },
+  {
+   "what": "Booking form validation that exists is clear and on screen",
+   "evidence": "Empty step 1 shows both messages inside the visible screen at both widths (out/t07_booking_sim.json, emptySubmit). The 600 KB limit is exact: 614,400 bytes accepted, 614,401 refused. 'Send documents on WhatsApp instead' and 'Cash at our Lahore office' both remove the matching requirement correctly."
+  },
+  {
+   "what": "Bank-detail Copy buttons work on the booking pages and the Umrah visa page",
+   "evidence": "t14_copy.cjs: on /book/umrah-executive-10 and /visas/saudi-arabia-umrah the account number reached the clipboard and the button changed to 'Copied' at both widths."
+  },
+  {
+   "what": "When the save succeeds it writes exactly what the staff console expects",
+   "evidence": "Simulated save (out/t07_booking_sim.json): one booking record with package, phone, travellers 2, total PKR 570,000, status 'paymentReview', then one record per document with its title and file name; the visa form adds a 'Documents via WhatsApp' marker when that box is ticked (out/t10_visa_sim_umrah.json)."
+  },
+  {
+   "what": "A double tap on Submit cannot create two bookings",
+   "evidence": "t07_booking_sim.cjs double-click test: one result screen; main.js replaces the form with the result at once (line 415) and mf-booking.js disables the button while saving (line 146)."
+  },
+  {
+   "what": "Track gives a different, plain message for each outcome and never shows a made-up status",
+   "evidence": "t11_rest.cjs with faked server answers: 'No request found…', 'Too many lookups…', 'Tracking is unavailable right now…', each with a WhatsApp button; a found request draws the 6-stage timeline. The lookup has a 12-second time limit (mf-track.js line 69)."
+  },
+  {
+   "what": "Trip planner works end to end",
+   "evidence": "t11_rest.cjs at both widths: six steps, Continue enabled only when the step is answered, adults limited to 1-30 and children to 0-30, final message lists every answer and the WhatsApp link carries it."
+  },
+  {
+   "what": "Package filters, search, sort and the empty state work (except the city chips, A03-15)",
+   "evidence": "out/t11_rest.json filters: 'Under PKR 300,000' shows 5 of 10, '13+ nights' shows 1, search 'baku' shows 1, 'zzzz' shows the empty state and 'clear' restores 10."
+  },
+  {
+   "what": "FAQ and itinerary rows open by tap and by keyboard",
+   "evidence": "t11_rest.cjs on /faqs (24 rows), / (3) and /visas/uae (4), t05_package.cjs on the package page: each toggles on click and on Enter; rows are 44-56 px tall."
+  },
+  {
+   "what": "The site still reads, and still shows phone and WhatsApp links, with JavaScript off",
+   "evidence": "out/t12_edge.json noJs: all 13 pages show heading and text, 1-20 WhatsApp links and 2-3 phone links; /umrah-packages has its 10 packages in the HTML; the package page shows name, price and Book link."
+  }
+ ],
+ "owner_questions": [
+  "Should tours be bookable online with a receipt, like Umrah packages? Today the booking form lets a visitor switch to any of 7 tours (AQC-04). If not yet, we remove them from that list.",
+  "What is the largest group you would accept through the online form (for the travellers limit in AQC-05)?",
+  "Do customers send you iPhone photos (HEIC) or only JPG and PDF? This decides whether the upload should convert them or refuse them with a clear message (AQC-01).",
+  "Can you supply one real reference number from a recent website booking, so one Track lookup can confirm that new bookings appear there (A03-28, AQC-06)?",
+  "Will a staging copy of the site and a test database be set up (A05-11)? Without it the real save can only be tested on the live site, which I recommend against."
+ ],
+ "issues": [
+  {
+   "title": "Files of the wrong kind get a green tick, then are thrown away or saved empty when the booking is sent",
+   "affected": "/book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 and all 19 /apply-visa/<country> pages (document and receipt uploads)",
+   "evidence": "Local copy http://127.0.0.1:8188, 390 px and 1440 px, scripts t06_booking.cjs, t07_booking_sim.cjs, t09_visa.cjs, t13_sim2.cjs in the QC scratch folder. 1) Choosing a file: a Word file (.docx), a text file (.txt), a program (.exe), an iPhone-format photo (.heic) and an empty 0-byte .jpg were each shown as accepted, e.g. '✓ wrong-type-program.exe (30 KB)', '✓ iphone-photo.heic (200 KB)', '✓ empty-zero-bytes.jpg (0 KB)'. Only size is checked at this point (main.js line 241; group-e.js line 9). 2) Saved path, simulated with the site's own test hook (mf-firebase.js line 40; nothing left the browser): with .exe, .heic and .docx as the three documents and a good receipt, the booking record was written but 0 of 3 document records were (1 write instead of 4), and the screen still said 'Booking received!' and 'Your payment and documents are with our verification team'. The cause is mf-booking.js line 163 and mf-visa.js line 148: a document that fails the type check is dropped with no message. 3) A wrong-kind RECEIPT on the booking form: the page jumped back to the top of step 3; the message 'Could not submit — please try WhatsApp.' was 3,118 px down the page with the screen at 29 px (phone) and 2,737 px down (desktop), so nothing visible changed (screenshot shots/t07-mobile-book-wrong-type-receipt-after-submit-viewport.png). The useful message that exists in the code, 'Please choose a photo (PNG/JPG/WebP) or a PDF.' (mf-config.js line 144), is never shown. 4) A wrong-kind receipt on /apply-visa/uae: the result screen kept 'Application received!', reference MF-REQ-261202-9169, three green ticks and 'Track this application', with one grey line reading 'Could not submit — please try WhatsApp.' (screenshot shots/t09-mobile-applyvisa-wrong-type-receipt-result.png). 5) The empty 0-byte receipt was saved as an empty receipt ('data:image/jpeg;base64,' and nothing after it) on a booking marked 'paymentReview' (out/t13_sim2.json). The visa pages invite the problem: their upload boxes accept every image type (accept=\"image/*,.pdf\"), while the save step allows only PNG, JPG, WebP and PDF. Not measured: what a real iPhone hands over from its photo library (it often converts to JPG; from the Files app it does not).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-booking.js",
+     "line": 163,
+     "text": "}).catch(function () { return null; });"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-config.js",
+     "line": 144,
+     "text": "reject({ code: 'mf-file-type', message: 'Please choose a photo (PNG/JPG/WebP) or a PDF.' });"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 241,
+     "text": "if(f.size>600*1024){"
+    },
+    {
+     "root": "site",
+     "file": "apply-visa/uae/index.html",
+     "line": 223,
+     "text": "<input type=\"file\" id=\"avReceipt\" accept=\"image/*,.pdf\">"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-visa.js",
+     "line": 178,
+     "text": "if (pay) { pay.textContent = 'Could not submit — please try WhatsApp.'; }"
+    }
+   ],
+   "current": "A customer who picks the wrong kind of file sees a green tick. If it is a document, the booking is saved without it and the customer is told the documents arrived. If it is the bank receipt, the booking form silently returns to the top of the payment step, and the visa form shows 'Application received!' with a reference next to 'Could not submit'.",
+   "why": "Staff open a booking marked 'payment under review' and find no passport, no CNIC or an empty receipt, while the customer believes everything was sent. That is a phone call to chase papers on every such booking, and an argument about whether the receipt was sent. The customer with the wrong receipt taps Submit again and again with no visible answer, or leaves with a reference number that was never saved.",
+   "solution": "1) Check the file when it is chosen, with the same list the save step uses (mf-config.js lines 49-50): refuse a wrong kind or an empty file there and show the message that already exists, 'Please choose a photo (PNG/JPG/WebP) or a PDF.', under that upload box. No tick for a refused file. 2) Make the visa upload boxes ask for the same types as the booking boxes (.png,.jpg,.jpeg,.webp,.pdf). 3) At save time never drop a document silently: if one fails, save a note on the booking ('CNIC not received') and tell the customer which one to send on WhatsApp. 4) Show any submit error next to the Submit button and scroll to it; on the visa form go back to the payment step instead of showing 'Application received!'. 5) If the owner wants iPhone HEIC photos accepted, the shrink-in-the-browser step proposed in A03-08 and A15-08 also converts them to JPG, which removes this case.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Every saved booking arrives with the papers the customer thinks they sent, or with a clear note of what is missing. No dead Submit button at the payment step.",
+   "technical_benefit": "One validation rule shared by the picker and the save step; no swallowed upload errors; no empty receipt strings in the bookings collection.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML",
+   "id": "AQC-01"
+  },
+  {
+   "title": "No time limit on saving: on a stalled connection 'Booking received!' and a made-up reference stay on screen for good",
+   "affected": "Booking form (3 /book pages) and visa application form (19 /apply-visa pages): the step after 'Submit'",
+   "evidence": "Adds the stalled-connection case to A05-02, A15-02 and A03-02 (success shown before the save). Simulated on the local copy with the site's test hook (mf-firebase.js line 40), script t13_sim2.cjs, save made to never finish: 1 second after Submit the phone showed 'Booking received!', reference MF-REQ-261202-7700 and 'Your payment and documents are with our verification team'; 30 seconds later the screen was identical, nothing had been saved (0 writes), and no 'saving' or 'please wait' wording was on screen (out/t13_sim2.json, screenshot shots/t13-mobile-book-save-never-completes-after-30s.png). With a slow save (4 seconds per record, t07_booking_sim.cjs): success screen at 0.4 s, booking written at about 4 s, documents finished and reference changed from …-7465 to …-8063 at 8.7 s. The code has no timer on the save (mf-booking.js lines 141-200, mf-visa.js lines 103-181), although the Track page does have one (12 seconds, mf-track.js line 69). Up to four files of 600 KB each are sent as text inside the records, about 3.2 MB to upload on mobile data. Not exercised: the real database library. Google documents that it keeps a write waiting while the phone is offline rather than failing it, which is the case simulated here.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-booking.js",
+     "line": 154,
+     "text": "return MF.firestoreAdd(MF.COLLECTIONS.bookings, doc).then(function (refDoc) {"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-track.js",
+     "line": 69,
+     "text": "var API_TIMEOUT_MS = 12000;"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 415,
+     "text": "showDone();"
+    }
+   ],
+   "current": "The result screen appears at once with a reference invented in the browser. The real save runs behind it with no time limit and no sign that it is still running. If the connection drops, or the customer taps 'Back to home' or closes the tab during the upload, nothing is saved and nothing tells them.",
+   "why": "Customers in Pakistan book on mobile data. A customer who has just transferred money leaves with a reference that does not exist; the office has no record. Fixing A05-02 alone (show the result only after the save) would turn this into an endless wait, so the time limit has to be part of that fix.",
+   "solution": "As part of the A05-02 fix: after Submit show 'Sending your booking… keep this page open' with the button disabled; show 'Booking received' and the reference only when the booking record is confirmed saved. If the save has not finished after about 30 seconds, stop and show, next to the button: 'We could not send this. Your details are still here. Try again, or send them on WhatsApp' with a WhatsApp button that carries the package, travellers and number. Warn before the page is closed while a save is running. Keep what was typed so 'Try again' needs one tap.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "No customer walks away believing a booking exists when it does not; failed sends are turned into a WhatsApp chat instead of a lost sale.",
+   "technical_benefit": "Bounded save with explicit pending, success and failure states; removes the invented reference from the saved path.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML",
+   "id": "AQC-02"
+  },
+  {
+   "title": "All 228 'Copy' buttons for the bank details on the 19 visa application pages do nothing",
+   "affected": "All 19 /apply-visa/<country> pages, payment step ('Bank transfer now'): 12 Copy buttons per page",
+   "evidence": "Local copy, 390 px and 1440 px, scripts t09_visa.cjs and t14_copy.cjs (clipboard permission granted to the test browser). On /apply-visa/uae, /apply-visa/turkey and /apply-visa/oman, tapping 'Copy' beside the account number left the clipboard unchanged and the button still read 'Copy'. The same tap on /book/umrah-executive-10 and on /visas/saudi-arabia-umrah copied the account number and the button changed to 'Copied'. Cause: the visa application pages give the buttons the class 'copy' (12 on each of the 19 pages, counted with grep), and the only click handler on the site looks for 'copy-btn' (main.js line 317). No other script handles '.copy'.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "apply-visa/uae/index.html",
+     "line": 206,
+     "text": "<button type=\"button\" class=\"copy\" data-copy="
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 317,
+     "text": "var b=e.target&&e.target.closest?e.target.closest('.copy-btn'):null;"
+    }
+   ],
+   "current": "On the visa payment step each account title, account number and IBAN has a Copy button. Tapping it does nothing and gives no feedback.",
+   "why": "This is the moment the customer moves to their banking app. A dead Copy button means typing an account number of up to 14 digits or a 24-character IBAN by hand on a phone, which is slow and invites a mistyped transfer. A button that does nothing at the payment step also looks careless. These 19 pages have no links to them today (A15-10, A07-02), so few visitors hit this now; colleagues recommend linking them, and this should be fixed first.",
+   "solution": "One-line fix: make the handler in main.js match both names (closest('.copy-btn, .copy')), or rename the class in the 19 pages to 'copy-btn'. Then repeat test t14_copy.cjs: every button must put the value on the clipboard and show 'Copied'.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Customers paying a visa fee can paste the account number straight into their banking app; fewer mistyped transfers.",
+   "technical_benefit": "One copy handler covers every bank-details block on the site.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML",
+   "id": "AQC-03"
+  },
+  {
+   "title": "Choosing a tour in the booking form's Package list moves the visitor to an address that does not exist",
+   "affected": "Package list (#bkPkg) on /book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7; the 7 addresses /book/<tour>",
+   "evidence": "Local copy, scripts t06_booking.cjs, t12_edge.cjs, t13_sim2.cjs. The Package list on each booking page offers 10 choices: 3 Umrah packages and 7 tours. Choosing 'Baku Tour' changed the address bar to /book/baku-tour (main.js line 424) while the page title and canonical link still said Economy Umrah. A plain request for each of the 7 tour addresses returned 404 (out/t12_edge.json, bookSelectTargets): baku-tour, 4-countries-tour, turkey-tour, dubai-tour, maldives-honeymoon, malaysia-tour, thailand-tour. Reloading the page showed 'Page not found.' and everything typed was gone (screenshot shots/t13-mobile-book-tour-after-reload-404.png). Meanwhile the form itself accepts the tour: in the simulated save a booking for 'Baku Tour', PKR 240,000, department 'tours', was written (out/t13_sim2.json). A05-15 mentions the 404 in passing and A05-23 proposes real tour booking pages; this issue is the defect as a visitor meets it.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 424,
+     "text": "history.replaceState(null,'','/book/'+id); fillBook(id);"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 154,
+     "text": "<select id=\"bkPkg\"><option value=\"umrah-economy-15\" selected>"
+    }
+   ],
+   "current": "A visitor can switch the booking form to any of 7 tours. The form works and would save a tour booking, but the address now points to a missing page: refresh, 'share this page', a bookmark, or coming back from WhatsApp after the browser reloads the tab all give 'Page not found'.",
+   "why": "The form asks the visitor to leave the page (bank app, WhatsApp) and come back. On a phone the browser often reloads the tab on return, and the customer lands on an error page mid-booking. It is also an unplanned sales route: tours are sold by WhatsApp everywhere else on the site and have no dates (A01-18), yet here they can be 'booked' with a receipt.",
+   "solution": "Owner decides which: (a) tours are not booked online yet: remove the 7 tours from the Package list (safest, 10 minutes); or (b) tours may be booked online: create the 7 /book/<tour> pages as A05-23 proposes, and link them from the tour pages. In both cases stop changing the address to a page that is not there (main.js line 424) unless that page exists, and keep the title in step with the chosen package.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "No 'Page not found' in the middle of a booking; tours are either properly bookable or clearly not.",
+   "technical_benefit": "Every address the site puts in the address bar is a real page; removes 7 soft-broken URLs.",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML",
+   "id": "AQC-04"
+  },
+  {
+   "title": "Booking and visa forms accept and save values that cannot be right: 1.5 travellers, 1,000 travellers, phone 0000000000",
+   "affected": "Step 1 of the booking form (3 /book pages) and of the visa application form (19 /apply-visa pages)",
+   "evidence": "Local copy, 14 input sets on the booking form and 10 on the visa form, at both widths (t06_booking.cjs, t09_visa.cjs; out/t06_booking.json, out/t09_visa.json), and one simulated save (out/t13_sim2.json). Booking form: travellers '1.5' was accepted and priced as 1; '1000' was accepted and the summary showed 'Total payable PKR 285,000,000'; WhatsApp number '0000000000' and '1234567890' were accepted; '03001234567 call after 6pm' was accepted whole; email 'not-an-email' and 'a@b' were accepted. The rule is only 'at least 10 digits somewhere in the text' (main.js line 236). In the simulated save the record held customerName '0000000000', phone '0000000000', email 'not-an-email', travelers 1. Visa form: travellers '0', '-3' and blank silently became 1, and '250' silently became 99 ('Total for 99 travelers: PKR 2,673,000'); no message in any case (group-e.js line 151). The visa form does check the email ('Enter a valid email'); the booking form does not. Correctly refused: an empty number and 'abc' on both forms, '12345' and '030012345' on the booking form. The visa form also accepted '0000000000'. A03-16 and A15-13 cover the separate, stricter rule on the hotel, flight, group and transport forms.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 236,
+     "text": "function validPK(v){ var d=String(v||'').replace(/[^0-9]/g,''); return d.length>=10; }"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 254,
+     "text": "function bkTravN(){ var n=parseInt($('bkTravN').value,10); return isNaN(n)?0:n; }"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 151,
+     "text": "function avTravN(){ return Math.max(1,Math.min(99,parseInt((ge$('avTrav').value||'1'),10)||1)); }"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-booking.js",
+     "line": 96,
+     "text": "customerName: v.phone,"
+    }
+   ],
+   "current": "The WhatsApp number is the only way to reach the customer (there is no name field; the number is also saved as the customer's name). Any text with ten digits in it passes. Traveller counts are not checked for whole numbers or a sensible upper limit, and the visa form changes the number without saying so.",
+   "why": "A booking with a number nobody can call is a lost customer who may already have paid. A mistyped number is far more common than a false one, and nothing helps the customer catch it. Text saved in the phone field also breaks 'track by phone number', which matches on the last nine digits. Junk bookings cost staff time.",
+   "solution": "Use one phone rule on every form (the same one A03-16 asks for): accept 03XXXXXXXXX, +92 / 92 / 0092 3XXXXXXXXX, and overseas numbers with a + and 8 to 15 digits; refuse letters and all-same-digit numbers; save digits only; show the number back on the result screen ('We will WhatsApp you on 0300 1234567'). Travellers: whole numbers only, 1 to a limit the owner sets (for example 50), with a message instead of a silent change. Booking email: the same check the visa form already has. These are messages on existing fields, no layout change.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Every saved booking has a number the team can actually message; fewer junk records; track-by-phone keeps working.",
+   "technical_benefit": "One shared validator; clean phone, traveller and email values in the bookings collection.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML",
+   "id": "AQC-05"
+  },
+  {
+   "title": "Result screens make the customer retype an 18-character reference on Track; a link that carries it is ignored",
+   "affected": "/track; result screen of the 19 /apply-visa pages ('Track this application'); result screen of the 3 /book pages (no Track link at all)",
+   "evidence": "Local copy, t12_edge.cjs: opening /track?ref=MF-REQ-261202-1234 returned 200 but the reference box stayed empty and no lookup ran; the Track script reads only what is typed (mf-track.js line 185). The visa result screen links to plain /track (apply-visa/uae/index.html line 239) and says 'quote it on WhatsApp or on the Track page'. The booking result screen has 'Chat with us now', 'Download Booking PDF' and 'Back to home' but no Track link (out/t06_booking.json, done.trackLink false). Whether a fresh booking reference is found by Track at all is the open question A03-28; the code that copies bookings into the tracker exists in this repository (functions/booking-track-mirror.js, called from server/triggers.js line 452) but I could not confirm it is running on the live server.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "apply-visa/uae/index.html",
+     "line": 239,
+     "text": "<a class=\"btn btn-outline\" href=\"/track\">Track this application →</a>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-track.js",
+     "line": 185,
+     "text": "var raw = input ? input.value : '';"
+    },
+    {
+     "root": "console",
+     "file": "functions/booking-track-mirror.js",
+     "line": 9,
+     "text": "honest). Package and visa bookings never did: mf-booking.js /"
+    }
+   ],
+   "current": "After applying, the customer must copy or remember MF-REQ-261202-1234, open Track and type it in. Booking customers are not pointed to Track at all.",
+   "why": "Track is in the main menu and the phone bottom bar, so customers will use it. Each retyped code is a chance of 'No request found' and an anxious WhatsApp message asking whether the booking exists.",
+   "solution": "Only after A03-28 is answered (does a new reference appear on Track?): make the result-screen button link to /track?ref=<the saved reference>, let the Track page read ?ref= and look it up on arrival, and add the same button to the booking result screen. If new references are NOT found by Track, remove 'or on the Track page' and the Track button from the result screens until they are.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "One tap from 'received' to a live status; fewer 'did you get my booking?' messages.",
+   "technical_benefit": "Deep-linkable Track page; the reference travels in the link instead of the customer's memory.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML",
+   "id": "AQC-06"
+  },
+  {
+   "title": "Turn this test run into a 20-minute release check, and test the real save on staging before each change to the forms",
+   "affected": "Release process for the public site; the 18 test scripts in the QC scratch folder (t01 to t14)",
+   "evidence": "A05-09 and A05-11 record that the public site has no automated checks and no staging site. This run produced 18 Playwright scripts that exercise 62 checks at 390 px and 1440 px against a local copy (QC scratch folder: t01_chrome.cjs … t14_copy.cjs, results in out/*.json, 125 screenshots in shots/). The saved path was exercised without touching any database by using the hook the site already contains: if window.__MF_FIREBASE_STUB__ exists, saves go to it (mf-firebase.js line 40). What could NOT be exercised from here, because it needs the real database or a real phone: a real save and what the staff console then shows; whether a new reference appears on Track; the database's own rules and size limits with real 600 KB files; real iPhone and Android file pickers and cameras; WhatsApp actually opening with the prepared message; Android's Back button and 'Add to Home screen'; behaviour on a real slow mobile connection.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-firebase.js",
+     "line": 40,
+     "text": "if (typeof window !== 'undefined' && window.__MF_FIREBASE_STUB__) {"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-production-config.js",
+     "line": 37,
+     "text": "if (PRODUCTION_HOSTS.indexOf(host) === -1) { return; }"
+    }
+   ],
+   "current": "Changes to the forms go live without a repeatable test. The only way to try the real save today is on the live site, where it writes a real booking into the production database.",
+   "why": "Three of the defects in this report (dead Copy buttons, discarded files, the missing tour pages) would have been caught by a ten-minute scripted pass before release.",
+   "solution": "1) Move the 18 scripts into the site repository (a tests/ folder that nginx does not serve) and run them before every release; they need only Node and the local copy. 2) When the staging site from A05-11 exists (staging host with the staging database, which mf-staging-config.js already anticipates), run this short manual list there on a real Android phone and a real iPhone: book Economy Umrah with three phone photos and a receipt; apply for a UAE visa choosing 'decide with our team'; then check the record and files in the staging console, type the reference into Track, switch the phone to aeroplane mode at Submit, and press Back at each step. 3) If one live test is ever unavoidable, agree it with the owner first, use the word TEST in the email field and delete the record in the console straight after. Never test by submitting on the live site otherwise.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "Form changes stop breaking silently; the owner gets a pass/fail list before anything goes live.",
+   "technical_benefit": "Repeatable regression pack covering menus, forms, uploads, saved-path simulation, deep links and no-JavaScript behaviour.",
+   "effort": "M",
+   "approval": "none",
+   "change_type": "process",
+   "fix_repo": "MavensflyHTML",
+   "id": "AQC-07"
+  },
+  {
+   "title": "Five small interaction defects: menu stays open on an outside tap, stale enquiry message, planner step scrolled out of view",
+   "affected": "Phone menu and enquiry panel on all pages; home enquiry form; /plan on phones",
+   "evidence": "Local copy, t01_chrome.cjs, t04_enquiry.cjs, t11_rest.cjs. 1) Phone menu: tapping the page outside the open menu left it open (out/t01_chrome.json, menuAfterOutsideTap.open true); it closes with the menu button, Escape or a link. 2) After 'Install the app' is tapped in the menu, the menu closes but its button is still labelled 'Close menu' for screen readers (main.js line 48 resets one attribute, not the label). 3) Home form and enquiry panel: after 'Check options', changing the service left the old summary and the old WhatsApp message in place (select said 'Umrah visa only', summary and button still said 'Air ticket · 21 days'); reopening the panel later still shows the previous answer (out/t04_enquiry.json). 4) /plan at 390 px: after each 'Continue' the page does not move, so the new step's heading sat 162 px above the top of the screen and the final 'Plan received' heading 184 px above it (out/t11_rest.json, plan.step2.headTop -162, plan.done.top -184); at 1440 px the heading was on screen (83 px). 5) /track: tapping 'Check status' with an empty box does nothing at all, not even the 'enter a reference' message that is in the page (also noted in A03-09).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 48,
+     "text": "el.addEventListener('click',function(e){ e.preventDefault(); n.classList.remove('open'); b.setAttribute('aria-expanded','false'); openSheet($('installSheet')); });"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 63,
+     "text": "$(resultId).classList.add('show');"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-g.js",
+     "line": 10,
+     "text": "function gpShow(n){"
+    }
+   ],
+   "current": "Each of these works 'mostly': the control responds, but leaves the visitor with a wrong or hidden state.",
+   "why": "The stale message matters most: a visitor who changes their mind and taps the green button sends the office a WhatsApp asking for the wrong service. The planner jump hides the 'Plan received' confirmation on a phone.",
+   "solution": "1) Close the phone menu when the page behind it is tapped. 2) Reset the button label to 'Open menu' wherever the menu is closed. 3) Hide the result box as soon as any of the three choices changes, and clear it when the panel is closed. 4) In the planner, after each step change scroll the new step's heading to just below the header. 5) On Track, show the existing 'enter a reference' message on an empty tap.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "Fewer wrong-service WhatsApp messages; the planner's confirmation is seen.",
+   "technical_benefit": "Consistent open/closed state for menu and panels; correct accessible label.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML",
+   "id": "AQC-08"
+  },
+  {
+   "title": "If the page script does not load, the menu button and every form go dead with no message (content and phone links still show)",
+   "affected": "All pages: phone menu button; forms on /, /contact, /hotels, /flights, /group-tickets, /transport, /plan, /track, /book/*, /apply-visa/*",
+   "evidence": "Local copy with JavaScript switched off, 390 px, 13 pages (t12_edge.cjs, out/t12_edge.json, screenshots shots/t12-nojs-mobile-*.png). Good: every page showed its heading and text, 1 to 20 WhatsApp links and 2 to 3 phone links; the bottom bar worked; /umrah-packages still listed its 10 packages; the package page showed name, price and the Book link. Not good: the menu button did nothing; the home enquiry form reloaded the page as /?service=Umrah+package&duration=15+days&city=Lahore with no answer; the booking page showed step 1 only, 'Continue' did nothing, and no bank details appeared (0 bank cards, they are drawn by script); the planner's first 'Continue' stays greyed out for good, the visa form's 'Continue' does nothing and Track just reloads the page. The only <noscript> block on any page is the Tag Manager frame (index.html line 90), so the visitor is told nothing. Few people switch JavaScript off; the realistic case is main.js failing to arrive on a weak connection.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 90,
+     "text": "<noscript><iframe src=\"https://www.googletagmanager.com/ns.html?id=GTM-55QKTLFW\""
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 111,
+     "text": "<button class=\"burger\" id=\"burger\" aria-label=\"Open menu\" aria-expanded=\"false\" aria-controls=\"mobileNav\">"
+    }
+   ],
+   "current": "The site reads fine without its script, but every button that needs it fails silently.",
+   "why": "A visitor on a poor connection taps 'Check options' or 'Continue', nothing happens, and they assume the site is broken. Low frequency, so low severity.",
+   "solution": "Add one short <noscript> line near the top of each form: 'This form needs JavaScript. Message us on WhatsApp or call +92 325 7359610', with the links. Give the home and panel forms a real fallback destination (the WhatsApp link) so a plain submit still goes somewhere useful. Keep the static content exactly as it is.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "A visitor on a bad connection is pointed to WhatsApp instead of a dead button.",
+   "technical_benefit": "Graceful fallback for script failure; forms have a meaningful default action.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML",
+   "id": "AQC-09"
+  }
+ ],
+ "test_matrix": [
+  {
+   "flow": "Header menu (desktop)",
+   "viewport": "1440",
+   "steps": "Click each of the 5 header links",
+   "expected": "Each opens its page",
+   "actual": "All 5 open the right page; header stays fixed at the top",
+   "result": "PASS",
+   "screenshot": "shots/t01-desktop-header.png"
+  },
+  {
+   "flow": "Phone menu: open, close, Escape, link",
+   "viewport": "390",
+   "steps": "Tap menu button; tap again; open, press Escape; open, tap 'Visas'",
+   "expected": "Opens; closes; closes; goes to /visas",
+   "actual": "All as expected; button state 'expanded' updates",
+   "result": "PASS",
+   "screenshot": "shots/t01-mobile-menu-open.png"
+  },
+  {
+   "flow": "Phone menu: tap outside",
+   "viewport": "390",
+   "steps": "Open menu, tap the page behind it",
+   "expected": "Menu closes",
+   "actual": "Menu stays open",
+   "result": "FAIL (AQC-08)",
+   "screenshot": ""
+  },
+  {
+   "flow": "Phone menu: 'Install the app'",
+   "viewport": "390",
+   "steps": "Open menu, tap 'Install the app'",
+   "expected": "Menu closes, install panel opens",
+   "actual": "As expected; menu button still labelled 'Close menu'",
+   "result": "PASS with defect (AQC-08)",
+   "screenshot": "shots/t01-mobile-install-sheet.png"
+  },
+  {
+   "flow": "Bottom bar",
+   "viewport": "390",
+   "steps": "Tap Home, Packages, Track, Contact",
+   "expected": "Each opens its page and is highlighted",
+   "actual": "As expected; each target 75 x 56 px, Enquire 60 x 60 px",
+   "result": "PASS",
+   "screenshot": ""
+  },
+  {
+   "flow": "Bottom bar on package pages",
+   "viewport": "390",
+   "steps": "Open /package/umrah-economy-15, tap where 'Track' sits",
+   "expected": "Track opens",
+   "actual": "The price bar covers the bottom bar; the tap opened /book/umrah-economy-15",
+   "result": "FAIL (see A03-14)",
+   "screenshot": "shots/t12-mobile-package-bottom-bars.png"
+  },
+  {
+   "flow": "Footer links",
+   "viewport": "390 + 1440",
+   "steps": "Read the footer of all 167 pages; request every link",
+   "expected": "Same links everywhere, none broken",
+   "actual": "One identical set of 12 links on 167 pages; all internal targets 200",
+   "result": "PASS",
+   "screenshot": "shots/t05c-mobile-home-footer.png"
+  },
+  {
+   "flow": "Every link on every page",
+   "viewport": "390",
+   "steps": "Collect all internal links rendered on 168 pages; request each",
+   "expected": "No broken link",
+   "actual": "129 different targets, 0 broken",
+   "result": "PASS",
+   "screenshot": ""
+  },
+  {
+   "flow": "Skip link",
+   "viewport": "390 + 1440",
+   "steps": "Press Tab on arrival",
+   "expected": "A 'skip to content' link",
+   "actual": "None; first stop is the phone number (see A03-22)",
+   "result": "FAIL (A03-22)",
+   "screenshot": ""
+  },
+  {
+   "flow": "Enquiry panel: open and close",
+   "viewport": "390",
+   "steps": "Tap Enquire; close by backdrop, drag down, Close, Escape",
+   "expected": "Opens; each way closes it",
+   "actual": "All four work; page behind is locked while open",
+   "result": "PASS",
+   "screenshot": "shots/t01-mobile-enquiry-sheet.png"
+  },
+  {
+   "flow": "Enquiry panel: browser Back",
+   "viewport": "390",
+   "steps": "Open panel, press Back",
+   "expected": "Panel closes",
+   "actual": "Browser leaves the page (see A03-23)",
+   "result": "FAIL (A03-23)",
+   "screenshot": "shots/t01-mobile-after-back-with-sheet.png"
+  },
+  {
+   "flow": "Enquiry panel: submit",
+   "viewport": "390",
+   "steps": "Choose 'Visit visa', tap 'Check options' on /, /visas/uae and the 404 page",
+   "expected": "Summary and WhatsApp button",
+   "actual": "Summary and a WhatsApp link with the full message, both on screen; nothing saved (see A15-05)",
+   "result": "PASS (works as built)",
+   "screenshot": "shots/t04-mobile-sheet-result-home.png"
+  },
+  {
+   "flow": "Home enquiry form",
+   "viewport": "390 + 1440",
+   "steps": "Submit defaults; change choices; submit twice",
+   "expected": "Summary, WhatsApp link, one result",
+   "actual": "Works; one result box; result on screen at both sizes; no network request (nothing saved, see A01-02)",
+   "result": "PASS (works as built)",
+   "screenshot": "shots/t04-mobile-home-form-after-submit.png"
+  },
+  {
+   "flow": "Home enquiry form: change after submit",
+   "viewport": "390 + 1440",
+   "steps": "Submit, then change the service",
+   "expected": "Old answer cleared",
+   "actual": "Old summary and old WhatsApp message stay",
+   "result": "FAIL (AQC-08)",
+   "screenshot": ""
+  },
+  {
+   "flow": "Package page",
+   "viewport": "390 + 1440",
+   "steps": "Open /package/umrah-economy-15; tap Book, sticky Enquire, itinerary rows",
+   "expected": "Book opens /book/umrah-economy-15; rows open and close",
+   "actual": "All 4 Book buttons go to the booking page; rows work by tap and keyboard",
+   "result": "PASS",
+   "screenshot": "shots/t05-mobile-_package_umrah-economy-15-first-screen.png"
+  },
+  {
+   "flow": "Booking step 1: empty",
+   "viewport": "390 + 1440",
+   "steps": "Clear travellers and number, Continue",
+   "expected": "Messages under both fields",
+   "actual": "'Enter how many travelers (1 or more)' and 'Valid WhatsApp number required', both on screen",
+   "result": "PASS",
+   "screenshot": "shots/t07-mobile-book-empty-submit-viewport.png"
+  },
+  {
+   "flow": "Booking step 1: bad input",
+   "viewport": "390 + 1440",
+   "steps": "14 input sets",
+   "expected": "Wrong values refused",
+   "actual": "Refused: 0, -2, abc, 12345. Accepted: 1.5, 1000, 0000000000, text with digits, not-an-email",
+   "result": "FAIL (AQC-05)",
+   "screenshot": ""
+  },
+  {
+   "flow": "Booking step 1: package list",
+   "viewport": "390 + 1440",
+   "steps": "Choose 'Baku Tour', reload",
+   "expected": "Page still works",
+   "actual": "Address becomes /book/baku-tour; reload gives 'Page not found'",
+   "result": "FAIL (AQC-04)",
+   "screenshot": "shots/t06-mobile-book-tour-url-after-reload.png"
+  },
+  {
+   "flow": "Booking step 2: no files",
+   "viewport": "390 + 1440",
+   "steps": "Continue with nothing chosen",
+   "expected": "Message",
+   "actual": "'Please upload all required documents (3 remaining).'",
+   "result": "PASS",
+   "screenshot": ""
+  },
+  {
+   "flow": "Booking step 2: oversized file",
+   "viewport": "390 + 1440",
+   "steps": "Choose 700 KB, 3 MB, 600 KB + 1 byte, exactly 600 KB",
+   "expected": "Over 600 KB refused",
+   "actual": "Refused with 'File too large (max 600 KB)…'; exactly 600 KB accepted (limit itself: see A15-08, A03-08)",
+   "result": "PASS (limit works as built)",
+   "screenshot": "shots/t07-mobile-book-oversized-viewport.png"
+  },
+  {
+   "flow": "Booking step 2: wrong file type",
+   "viewport": "390 + 1440",
+   "steps": "Choose .txt, .docx, .exe, .heic, empty .jpg",
+   "expected": "Refused with a reason",
+   "actual": "All shown with a green tick",
+   "result": "FAIL (AQC-01)",
+   "screenshot": "shots/t07-mobile-book-wrong-type-doc-accepted-viewport.png"
+  },
+  {
+   "flow": "Booking step 2: 'Send documents on WhatsApp instead'",
+   "viewport": "390 + 1440",
+   "steps": "Tap it, Continue",
+   "expected": "WhatsApp opens; step 3 allowed",
+   "actual": "WhatsApp link opened with the right message; note shown; step 3 opens",
+   "result": "PASS",
+   "screenshot": ""
+  },
+  {
+   "flow": "Booking step 2: width",
+   "viewport": "320-390",
+   "steps": "Open step 2 on narrow phones",
+   "expected": "No sideways scroll",
+   "actual": "Form 4 px (390), 26 px (360), 66 px (320) wider than the screen (see A03-13)",
+   "result": "FAIL (A03-13)",
+   "screenshot": "shots/t08b-mobile390-book-step2-real-fonts.png"
+  },
+  {
+   "flow": "Booking step 3: bank details and Copy",
+   "viewport": "390 + 1440",
+   "steps": "Tap Copy beside an account number",
+   "expected": "Number copied, 'Copied' shown",
+   "actual": "Copied; 12 buttons; 4 accounts listed",
+   "result": "PASS",
+   "screenshot": "shots/t06-mobile-book-step3.png"
+  },
+  {
+   "flow": "Booking step 3: no receipt / oversized receipt",
+   "viewport": "390 + 1440",
+   "steps": "Submit without, then with 700 KB",
+   "expected": "Message",
+   "actual": "'Please attach your bank transfer receipt.' / 'File too large…'",
+   "result": "PASS",
+   "screenshot": "shots/t06-mobile-book-step3-no-receipt.png"
+  },
+  {
+   "flow": "Booking step 3: wrong-type receipt",
+   "viewport": "390 + 1440",
+   "steps": "Attach .txt, Submit",
+   "expected": "Clear message at the button",
+   "actual": "Page returns to top of step 3; message is 3,118 px down, off screen",
+   "result": "FAIL (AQC-01)",
+   "screenshot": "shots/t07-mobile-book-wrong-type-receipt-after-submit-viewport.png"
+  },
+  {
+   "flow": "Booking: cash at office",
+   "viewport": "390 + 1440",
+   "steps": "Choose cash, Submit",
+   "expected": "No receipt needed; cash wording",
+   "actual": "Bank box hidden; result says to quote the reference on WhatsApp",
+   "result": "PASS",
+   "screenshot": "shots/t06-mobile-book-done-cash.png"
+  },
+  {
+   "flow": "Booking result screen (local, save dormant)",
+   "viewport": "390 + 1440",
+   "steps": "Complete with good files",
+   "expected": "Result, reference, next steps",
+   "actual": "'Booking received!', MF-REQ-261202-NNNN, amount, WhatsApp button with the reference, PDF button; Copy button works; tapping the number selects but does not copy (A03-26); PDF ends 'Preview copy - not a live booking.' (A05-15)",
+   "result": "PASS with known defects",
+   "screenshot": "shots/t06-mobile-book-done.png"
+  },
+  {
+   "flow": "Booking: saved path, slow (simulated)",
+   "viewport": "390",
+   "steps": "Test hook, 4 s per record",
+   "expected": "Result only after save",
+   "actual": "Result at 0.4 s; saved at 4 s; reference changed at 8.7 s (A05-02)",
+   "result": "FAIL (A05-02)",
+   "screenshot": "shots/t07-sim-saved_slow-1-right-after-submit.png"
+  },
+  {
+   "flow": "Booking: save fails (simulated)",
+   "viewport": "390",
+   "steps": "Test hook, save rejected",
+   "expected": "Visible error, data kept",
+   "actual": "Result screen for 4 s, then back to form; error off screen (A15-02)",
+   "result": "FAIL (A15-02)",
+   "screenshot": "shots/t07-sim-failed_slow-2-final.png"
+  },
+  {
+   "flow": "Booking: save never finishes (simulated)",
+   "viewport": "390",
+   "steps": "Test hook, save hangs 30 s",
+   "expected": "Timeout and a way forward",
+   "actual": "'Booking received!' unchanged after 30 s, nothing saved",
+   "result": "FAIL (AQC-02)",
+   "screenshot": "shots/t13-mobile-book-save-never-completes-after-30s.png"
+  },
+  {
+   "flow": "Booking: wrong-type documents, saved path (simulated)",
+   "viewport": "390",
+   "steps": "Test hook; .exe, .heic, .docx as documents",
+   "expected": "Refused, or customer told",
+   "actual": "Booking saved with 0 of 3 documents; screen says documents received",
+   "result": "FAIL (AQC-01)",
+   "screenshot": "shots/t07-sim-saved_wrongtype_docs-2-final.png"
+  },
+  {
+   "flow": "Booking: double tap on Submit",
+   "viewport": "390 + 1440",
+   "steps": "Double-click Submit",
+   "expected": "One booking",
+   "actual": "One result screen; the form is replaced at once and the button is disabled while saving",
+   "result": "PASS",
+   "screenshot": "shots/t07-mobile-book-after-double-click.png"
+  },
+  {
+   "flow": "Booking: reload on result screen",
+   "viewport": "390 + 1440",
+   "steps": "Reload",
+   "expected": "Something sensible",
+   "actual": "Empty form at step 1; reference gone (see A15-18)",
+   "result": "FAIL (A15-18)",
+   "screenshot": ""
+  },
+  {
+   "flow": "Visa application /apply-visa/uae: step 1",
+   "viewport": "390 + 1440",
+   "steps": "Empty; bad inputs",
+   "expected": "Messages",
+   "actual": "Number and email checked with messages; travellers 0, -3, blank become 1 and 250 becomes 99 silently",
+   "result": "PASS with defect (AQC-05)",
+   "screenshot": "shots/t09-mobile-applyvisa-step1-empty.png"
+  },
+  {
+   "flow": "Visa application: step 2 before any file",
+   "viewport": "390 + 1440",
+   "steps": "Arrive on step 2",
+   "expected": "No errors yet",
+   "actual": "'This file is larger than 600 KB' shown under all 5 boxes (see A15-11, A03-09)",
+   "result": "FAIL (A15-11)",
+   "screenshot": "shots/t09-mobile-applyvisa-step2-untouched.png"
+  },
+  {
+   "flow": "Visa application: files",
+   "viewport": "390 + 1440",
+   "steps": "Choose .exe, .heic, 700 KB, good .jpg",
+   "expected": "Wrong ones refused",
+   "actual": "700 KB refused; .exe and .heic ticked",
+   "result": "FAIL (AQC-01)",
+   "screenshot": ""
+  },
+  {
+   "flow": "Visa application: step 3 options",
+   "viewport": "390 + 1440",
+   "steps": "Tap each of 3 payment options",
+   "expected": "Bank box only for 'Bank transfer now'",
+   "actual": "As expected; receipt required only for bank transfer",
+   "result": "PASS",
+   "screenshot": "shots/t09-mobile-applyvisa-step3-default.png"
+  },
+  {
+   "flow": "Visa application: Copy bank details",
+   "viewport": "390 + 1440",
+   "steps": "Tap Copy beside account number (uae, turkey, oman)",
+   "expected": "Copied",
+   "actual": "Nothing copied, button unchanged",
+   "result": "FAIL (AQC-03)",
+   "screenshot": "shots/t09-mobile-applyvisa-step3-bank-copy-clicked.png"
+  },
+  {
+   "flow": "Visa application: wrong-type receipt",
+   "viewport": "390 + 1440",
+   "steps": "Attach .docx, Submit",
+   "expected": "Clear error",
+   "actual": "'Application received!' with reference and 'Could not submit' together",
+   "result": "FAIL (AQC-01)",
+   "screenshot": "shots/t09-mobile-applyvisa-wrong-type-receipt-result.png"
+  },
+  {
+   "flow": "Visa application: result",
+   "viewport": "390 + 1440",
+   "steps": "Complete with 'decide with our team'",
+   "expected": "Result, reference, next steps",
+   "actual": "'Application received!', reference, fee line, WhatsApp and Track buttons",
+   "result": "PASS (local path)",
+   "screenshot": "shots/t09-mobile-applyvisa-done.png"
+  },
+  {
+   "flow": "Visa application: second country (/apply-visa/oman)",
+   "viewport": "390 + 1440",
+   "steps": "Complete",
+   "expected": "Works without a price list",
+   "actual": "Fee 'On enquiry'; 3 documents; result shown",
+   "result": "PASS",
+   "screenshot": ""
+  },
+  {
+   "flow": "Umrah visa form (/visas/saudi-arabia-umrah)",
+   "viewport": "390 + 1440",
+   "steps": "Empty submit; files; complete",
+   "expected": "Messages; a save",
+   "actual": "No message on empty number (A03-09); result shows a reference; no save script on the page (A01-01)",
+   "result": "FAIL (A01-01)",
+   "screenshot": "shots/t10-mobile-umrahvisa-done.png"
+  },
+  {
+   "flow": "Trip planner /plan",
+   "viewport": "390 + 1440",
+   "steps": "6 steps; counters; bad name and number; submit",
+   "expected": "Each step gated; summary; WhatsApp",
+   "actual": "Works; adults 1-30, children 0-30; needs a name and 7 digits; 'Plan received' with full message; local copy saves nothing and says so in a 'Preview' note (A18-12)",
+   "result": "PASS",
+   "screenshot": "shots/t11-mobile-plan-done.png"
+  },
+  {
+   "flow": "Trip planner: step position on phone",
+   "viewport": "390",
+   "steps": "Tap Continue",
+   "expected": "New step heading visible",
+   "actual": "Heading 162-184 px above the screen",
+   "result": "FAIL (AQC-08)",
+   "screenshot": ""
+  },
+  {
+   "flow": "Track: empty",
+   "viewport": "390 + 1440",
+   "steps": "Tap 'Check status' with nothing typed",
+   "expected": "Message",
+   "actual": "Nothing happens",
+   "result": "FAIL (AQC-08, A03-09)",
+   "screenshot": ""
+  },
+  {
+   "flow": "Track: wrong reference (local, lookup blocked)",
+   "viewport": "390 + 1440",
+   "steps": "Type MF-REQ-261202-0000",
+   "expected": "Clear message",
+   "actual": "'Tracking is unavailable right now — message us on WhatsApp…' with a WhatsApp button",
+   "result": "PASS",
+   "screenshot": "shots/t11-mobile-track-wrong-ref.png"
+  },
+  {
+   "flow": "Track: not found / found / too many lookups (answers faked locally)",
+   "viewport": "390 + 1440",
+   "steps": "Fake each server answer",
+   "expected": "Right message each time",
+   "actual": "'No request found…'; 6-stage timeline with rate; 'Too many lookups…'",
+   "result": "PASS",
+   "screenshot": "shots/t11-mobile-track-found-mock.png"
+  },
+  {
+   "flow": "Track: link with reference",
+   "viewport": "390",
+   "steps": "Open /track?ref=MF-REQ-261202-1234",
+   "expected": "Box filled, lookup runs",
+   "actual": "Box empty",
+   "result": "Not built (AQC-06)",
+   "screenshot": ""
+  },
+  {
+   "flow": "Account /account",
+   "viewport": "390 + 1440",
+   "steps": "Empty, bad email, sign in, register, forgot",
+   "expected": "Messages; sign-in",
+   "actual": "Messages work; sign-in answers 'Preview: sign-in is not connected in this preview' (A03-19)",
+   "result": "FAIL (A03-19)",
+   "screenshot": "shots/t11-mobile-account-signin-result.png"
+  },
+  {
+   "flow": "Travel assistant /travel-assistant",
+   "viewport": "390 + 1440",
+   "steps": "Look for anything interactive",
+   "expected": "A tool, or clear links",
+   "actual": "A text page with two WhatsApp buttons; nothing to test",
+   "result": "PASS",
+   "screenshot": "shots/t11-mobile-travel-assistant.png"
+  },
+  {
+   "flow": "Contact form",
+   "viewport": "390 + 1440",
+   "steps": "Empty submit; good submit",
+   "expected": "Messages; confirmation",
+   "actual": "Empty: no message appears (A03-09). Good: WhatsApp link opens; form shows no confirmation (A15-14)",
+   "result": "FAIL (A03-09)",
+   "screenshot": "shots/t11-mobile-contact-empty-submit.png"
+  },
+  {
+   "flow": "Hotel, flight, group, transport forms",
+   "viewport": "390 + 1440",
+   "steps": "6 number formats each",
+   "expected": "Valid numbers accepted",
+   "actual": "03xx formats accepted, summary and WhatsApp link shown; +92 and 92 formats refused (A15-13)",
+   "result": "FAIL (A15-13)",
+   "screenshot": ""
+  },
+  {
+   "flow": "Package filters /umrah-packages",
+   "viewport": "390 + 1440",
+   "steps": "Each price, duration and city chip; search; sort; clear",
+   "expected": "List changes",
+   "actual": "Price, duration, search, sort and the empty state with 'clear' work; the three city chips change nothing (A03-15)",
+   "result": "PASS with defect (A03-15)",
+   "screenshot": "shots/t11-mobile-packages-empty-state.png"
+  },
+  {
+   "flow": "FAQ accordions",
+   "viewport": "390 + 1440",
+   "steps": "Tap and keyboard on /faqs, /, /visas/uae",
+   "expected": "Open and close",
+   "actual": "Work by tap and by Enter; rows 44-56 px tall",
+   "result": "PASS",
+   "screenshot": ""
+  },
+  {
+   "flow": "Install panel",
+   "viewport": "390 + 1440",
+   "steps": "Open from menu and footer; close",
+   "expected": "Opens, closes",
+   "actual": "Opens with Android and iPhone steps; closes by 'Not now' and Escape",
+   "result": "PASS",
+   "screenshot": "shots/t01-desktop-install-sheet.png"
+  },
+  {
+   "flow": "Unknown addresses",
+   "viewport": "390",
+   "steps": "/book/does-not-exist, /package/does-not-exist, /apply-visa/italy, /news/anything, /services/nope",
+   "expected": "Real 'not found'",
+   "actual": "All return status 404 with the site's own 'Page not found.' page",
+   "result": "PASS",
+   "screenshot": ""
+  },
+  {
+   "flow": "404 page links",
+   "viewport": "390",
+   "steps": "Open a missing address; request its 10 links",
+   "expected": "All work",
+   "actual": "9 internal links all 200, plus WhatsApp",
+   "result": "PASS",
+   "screenshot": "shots/t12-mobile-404.png"
+  },
+  {
+   "flow": "Address with ?utm_source=",
+   "viewport": "390",
+   "steps": "Open / and a package page with utm tags",
+   "expected": "Page loads normally",
+   "actual": "Loads; on / the source is remembered; on /umrah-packages nothing is stored (A18-05)",
+   "result": "PASS (page) / see A18-05",
+   "screenshot": ""
+  },
+  {
+   "flow": "Trailing slash and /index.html",
+   "viewport": "390",
+   "steps": "/umrah-packages/ and /umrah-packages/index.html",
+   "expected": "Page loads",
+   "actual": "Both 200 (see A07-15)",
+   "result": "PASS",
+   "screenshot": ""
+  },
+  {
+   "flow": "JavaScript off",
+   "viewport": "390",
+   "steps": "13 pages",
+   "expected": "Content and a way to contact",
+   "actual": "Content, phone and WhatsApp on all 13; menu button and all forms dead with no message",
+   "result": "PASS with defect (AQC-09)",
+   "screenshot": "shots/t12-nojs-mobile-_book_umrah-economy-15.png"
+  },
+  {
+   "flow": "Script errors on load",
+   "viewport": "390",
+   "steps": "Open all 168 pages",
+   "expected": "None",
+   "actual": "0 script errors; the only console line is the 404 page reporting its own 404 status",
+   "result": "PASS",
+   "screenshot": ""
+  }
+ ],
+ "scratch_folder": "/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/QC"
+}

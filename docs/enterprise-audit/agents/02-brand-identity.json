@@ -1,0 +1,590 @@
+{
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "summary": "MavensFLY looks like one company: the same navy and blue, the same two typefaces and the same phone number on every page, and a plain, honest way of speaking on most of them. It does not yet read like one company. The name is spelled three ways on the first screen, the tagline is hidden, and the quotation a customer receives from the office shows different phone numbers, a Gmail address and payment methods the website never mentions. The trust line 'Government Registered' is repeated 360 times with nothing a customer can check, beside a legal name that differs from the bank account titles. The fix is mostly a set of decisions by the owner, written on one page, then applied everywhere.",
+  "scope_covered": [
+    "Every spelling of the company name in all 174 HTML files, the scripts, manifest.json and the staff console repository, split into visible text and hidden tags",
+    "All logo and icon files, opened and measured: assets/logo.png, assets/logo-white.png, favicon.png, favicon.ico, the four files in icons/, og-image.png, and the console's originals",
+    "Colours and typefaces: the custom properties in assets/css/site.css, the rendered values in evidence/SWEEP.md, the console's design tokens and PDF colours",
+    "Tagline, service descriptions and tone of voice on the home page, /about, /contact, the footer, the structured data and the manifest; spelling counts from evidence/main_text.json",
+    "Every placement of 'Government Registered' and related trust wording, and what each gives a customer to check",
+    "Contact identity: phone, WhatsApp, email, social addresses, on the site and in the documents the console produces (read in code)",
+    "Three web searches for the brand name on 2 December 2026, the company's job-board profile, and one public licence list",
+    "Screenshots: home, about and contact at phone and desktop size"
+  ],
+  "not_covered": [
+    "The live Facebook, Instagram and TikTok profiles: all three refused an anonymous visit (login wall, 'too many requests', empty page). Their names, pictures, bios and activity are not measured. The owner can send a screenshot of each.",
+    "The Google Business Profile and what Google shows in Pakistan for the brand name: no account is connected and my search tool searches from the United States.",
+    "The WhatsApp Business profile (display name, picture, description, verified tick): it can only be seen from a phone.",
+    "PDFs as printed: I read the code that builds quotations, vouchers and invoices but did not generate one, because that needs a login to the staff console.",
+    "Printed material and the office signboard, apart from what the one office photograph shows.",
+    "Whether the name or logo is registered as a trade mark: not checked; it needs a search at the Intellectual Property Organisation of Pakistan.",
+    "Whether any claim is true (registration, founding year, traveller numbers): outside my brief and not knowable from here.",
+    "The original logo source files: none are in either repository; the owner or his designer may hold them."
+  ],
+  "strengths": [
+    {
+      "what": "One colour scheme and two typefaces, exactly the stated brand, on every page and in the staff console. Keep it.",
+      "evidence": "site.css lines 5-9 define navy #102748, blue #004577 and ice blue #0E7BDA; SWEEP.md 'Design language' lists the same three as the colours rendered and Nunito (615,709 characters) and Montserrat (36,939) as the typefaces; the browser theme colour is #102748 on all 168 pages; the console's tokens.dart uses the same values."
+    },
+    {
+      "what": "One phone number, written one way, everywhere on the website.",
+      "evidence": "1,098 WhatsApp links and 388 call links all use +92 325 7359610; no second number appears on the site."
+    },
+    {
+      "what": "The share image is well made and on-brand.",
+      "evidence": "og-image.png, 1200 x 630: white logo on navy, the trust line, three services, phone and web address; referenced by all 167 real pages."
+    },
+    {
+      "what": "A plain, honest voice that refuses to over-promise. This is the brand's best asset.",
+      "evidence": "'Talk to a person, not a form.' (contact/index.html line 130); 'No honest agency can guarantee a visa' (/travel-assistant); 'if a page ever asks for card details, it is not us' (/contact); 'We never change bank details over a call or message' (main.js line 313)."
+    },
+    {
+      "what": "Respectful, consistent wording for the holy places and for money.",
+      "evidence": "'Makkah' 221 times and 'Madinah' 242 times, never 'Mecca' or 'Medina'; 'PKR' 893 times, never 'Rs'; 'WhatsApp' 788 times with no misspelling (evidence/main_text.json)."
+    },
+    {
+      "what": "The logo's description for screen readers is identical on every page.",
+      "evidence": "alt text 'MavensFLY Travel & Tours' 355 times on 168 pages, no variant."
+    },
+    {
+      "what": "A real office photograph with the company's banner in it, and a named founder. These are proof no stock photo can give.",
+      "evidence": "assets/office.jpg on 10 pages (about--mobile-s04.jpg); founder named on about/index.html line 164."
+    },
+    {
+      "what": "The logo drawing itself is clean and distinctive at large sizes and should not be redrawn.",
+      "evidence": "og-image.png and the 1200 px white logo; the problems in A02-04 are about sizes and file versions, not the design."
+    }
+  ],
+  "owner_questions": [
+    "How do you want the name written in text: 'MavensFLY', 'MavensFly' or 'Mavens FLY'? (I recommend 'MavensFLY Travel & Tours'.)",
+    "What is the exact company name on your registration certificate, letter for letter? Is it a single-member company (SMC)? What is the registration number?",
+    "What does 'Government Registered' refer to: company registration, a tourist-services (DTS) licence, or both? Can you send a photo of each certificate?",
+    "Are the two mobile numbers printed on quotations current company lines? Who answers each? Should customers see them, or only +92 325 7359610?",
+    "Do you accept JazzCash or EasyPaisa? The quotation says yes; the website says bank transfer or cash only.",
+    "Which one email address should customers see? The console already uses an address on your own domain.",
+    "Do you have the original logo file from your designer (AI, SVG, EPS or PDF)?",
+    "Is 'Where Devotion Meets Destination' still the tagline you want, and should customers see it?",
+    "In one line, what do you sell, in order of importance? (Umrah, visas, tours, air tickets, Hajj, hotels.)",
+    "Are you willing to have your photograph, and your staff's first names and photographs, on the About page?",
+    "Does the Facebook page have a username? What are the exact names on your Facebook, Instagram, TikTok and WhatsApp Business profiles today?"
+  ],
+  "issues": [
+    {
+      "id": "A02-01",
+      "title": "Customer quotations carry a different identity from the website: two other phone numbers, a Gmail address, 'JazzCash / EasyPaisa'",
+      "affected": "Staff console: quotation and voucher PDFs (lib/features/admin/quotation/document/), compared with invoice PDFs (lib/core/utils/export/pdf_branding.dart) and the public website",
+      "evidence": "Read in the console code on 2 Dec 2026; I did not generate a PDF. The quotation module has one built-in company profile (document_models.dart lines 89-101) and uses it unchanged in three places ('const DocumentCompany()' in admin_quotation_builder.dart lines 822 and 869 and quotation_adapter.dart line 1113). That profile holds: name 'MavensFLY Travel & Tours'; a service line 'Umrah • Visas • Air Ticketing • Hotels'; address 'Lahore, Pakistan' with no street; two mobile numbers (lines 93-94), neither of which is the website's +92 325 7359610; a Gmail address; and a payment note 'bank transfer / JazzCash / EasyPaisa (account details shared on request)'. The PDF templates print all of these (quotation_pdf_simple.dart line 197 and lines 491-503, quotation_pdf_premium.dart lines 747-800, document_pdf_theme.dart lines 299-304). The other document family in the same console (invoices, statements, vouchers built with pdf_branding.dart lines 246-258) prints 'MavensFly Travel & Tours (Pvt) Ltd', the full office address, the address ticketing@mavensflytravel.com and wa.me/923257359610. The website prints only +92 325 7359610 (1,098 WhatsApp links and 388 call links, all the one number), shows no email address, has 0 mentions of JazzCash or EasyPaisa (grep over all HTML and JS), and tells customers: 'MavensFLY receives payments only in the accounts listed on this page. We never change bank details over a call or message.'",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "lib/features/admin/quotation/document/document_models.dart",
+          "line": 90,
+          "text": "this.name = 'MavensFLY Travel & Tours',"
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/quotation/document/document_models.dart",
+          "line": 92,
+          "text": "this.address = 'Lahore, Pakistan',"
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/quotation/document/document_models.dart",
+          "line": 98,
+          "text": "this.paymentNote = 'Payments: bank transfer / JazzCash / EasyPaisa '"
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/quotation/admin_quotation_builder.dart",
+          "line": 822,
+          "text": "final company = const DocumentCompany();"
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/quotation/document/quotation_pdf_simple.dart",
+          "line": 197,
+          "text": "'${c.address} / Umrah Manager ${c.managerPhone} · Umrah Support ${c.supportPhone} / ${c.email} · ${c.website}',"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/utils/export/pdf_branding.dart",
+          "line": 248,
+          "text": "'MavensFly Travel & Tours (Pvt) Ltd · 3rd Floor, City '"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/utils/export/pdf_branding.dart",
+          "line": 257,
+          "text": "'ticketing@mavensflytravel.com · wa.me/923257359610 · '"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 313,
+          "text": "For your safety: MavensFLY receives payments only in the accounts listed on this page. We never change bank details over a call or message."
+        }
+      ],
+      "current": "A customer who enquires on the website and then receives a quotation sees a company with a different address line, two phone numbers that appear nowhere on the website, a free Gmail address, and an offer to pay by JazzCash or EasyPaisa to an account 'shared on request'. An invoice from the same office shows a third set of details. The website tells the same customer that payment details never change by message.",
+      "why": "This is exactly the pattern the website's own safety note teaches customers to distrust: different numbers and a payment account sent privately. A careful customer may stop; a careless one is being trained to accept payment details that are not on the website, which is how impostors take money in a company's name. It also means the company presents three different sets of contact details depending on which document is opened.",
+      "solution": "The owner confirms one set of company details: the public name, the full office address, the phone and WhatsApp numbers customers may be given (and who answers each), one email address on the company domain, and the accepted ways to pay. Put that single set in one place in the console and make both PDF families read it. If JazzCash or EasyPaisa are really accepted, say so on the website's payment page with the account title; if not, remove the words from the quotation. If the two extra numbers are real desk lines, list them on the Contact page so a customer can check them.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Every paper a customer receives matches the website, so nothing looks like a scam at the moment money is requested.",
+      "technical_benefit": "One company profile in code instead of two built-in copies that drift apart.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "Mavensflymainwebsitenew"
+    },
+    {
+      "id": "A02-02",
+      "title": "'Government Registered' appears 360 times and names no register; the legal name beside it differs from the bank account titles",
+      "affected": "All 168 pages (top bar and footer), 15 hero pills, /, /about, /contact status rows, 22 payment steps, 12 city pages, og-image.png",
+      "evidence": "Counts over the site's HTML on 2 Dec 2026: the two words appear 360 times in the visible text of 168 pages. Top bar 'Government Registered' 168 pages; footer sentence ending 'Government Registered.' 168 pages; hero pill 15 pages; 'Status: Government Registered — MavensFly Travel And Tours Pvt Ltd.' on /, /about and /contact; a home page tile; the badge 'Pvt Ltd company' on 22 payment steps; 'Is MavensFly a registered travel agency in <City>?' 24 times on 12 city pages; 'As a registered travel company we file your Nusuk application' on 6 pages. The phrase is also drawn into the share image og-image.png. Nowhere does the site say which body registered the company, give a number, show a certificate or link to a public register (colleagues found 0 matches for SECP, DTS, IATA or CUIN: A01-11, A15-20, A19-06). The legal name printed beside the claim is 'MavensFly Travel And Tours Pvt Ltd' (206 times on 167 pages). On the payment step the two company bank accounts are titled 'MAVENS FLY TRAVEL AND TOURS (SMC-PRIVATE)' and 'MAVENS FLY TRAVEL AND TOURS SMC PVT LTD' (main.js lines 299-300), so the page that asks for money shows a company name that does not match the 'Status' line. The project's own rule (app_constants.dart lines 7-13) allows the status only, 'no licence number, no department', until the owner supplies one. One public list a careful customer could open, the Punjab Department of Tourist Services file https://dts.punjab.gov.pk/system/files/RENEWED.pdf (downloaded 2 Dec 2026; 12 pages, dated 27 Feb 2026, 398 licence rows), contains no row with 'Maven' in the name. That proves nothing by itself: it is one list of renewed licences, and the claim may refer to company registration, which is a different register. I am not judging whether the claim is true.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 97,
+          "text": "<span class=\"reg\">Government Registered</span>"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 385,
+          "text": "<b>Status</b><span>Government Registered — MavensFly Travel And Tours Pvt Ltd.</span>"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 299,
+          "text": "title:'MAVENS FLY TRAVEL AND TOURS (SMC-PRIVATE)'"
+        },
+        {
+          "root": "site",
+          "file": "book/umrah-economy-15/index.html",
+          "line": 207,
+          "text": "<span>Secure checkout</span><span>Pvt Ltd company</span><span>Bank-verified payments</span>"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/constants/app_constants.dart",
+          "line": 9,
+          "text": "no licence number, no department, no \"licensed\" claim"
+        }
+      ],
+      "current": "A sceptical customer can verify nothing from the site. He can check: the phone number (by calling), the office (by visiting) and that the bank account title contains the words 'Mavens Fly Travel and Tours'. He cannot check: which government body, any registration or licence number, the exact registered name, or who is behind the two personal accounts (A01-15).",
+      "why": "A trust line repeated on every page with nothing behind it reads as decoration, and in the Umrah trade customers are told by the authorities to ask for a licence number. The mismatch between 'Pvt Ltd' and 'SMC-PRIVATE' is small, but it sits on the one screen where the customer is deciding whether to transfer money.",
+      "solution": "The owner supplies the facts, then the trust line is rewritten once and reused everywhere. Recommended form: 'Registered with <body> — No. <number>' linked to a 'Company details' block on /about that shows the exact registered name (as on the certificate, including 'SMC' if that is the legal form), the registration number, the tourist-services licence number if one is held, the office address and a photo of the certificate. Use the exact registered name in the 'Status' row and on the payment step so it matches the bank account titles letter for letter. Reduce the repeats: one line in the footer, one on /about and /contact, one beside the bank details. Until a number can be shown, keep the two words only and drop 'Secure checkout' and 'Bank-verified payments', which describe nothing a customer can test. Related: A01-11, A04-18, A13-07, A15-20, A19-06.",
+      "severity": "High",
+      "status": "needs-owner-data",
+      "business_benefit": "The trust line becomes proof a customer can check in one minute, at the moment he is asked to pay.",
+      "technical_benefit": "One legal name for structured data ('legalName'), the footer and the payment step.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A02-03",
+      "title": "The name is written three ways on the first screen of the home page: 'Mavens FLY' (logo), 'MavensFLY' (label), 'MavensFly' (first sentence)",
+      "affected": "All 168 pages; manifest.json; staff console constants and customer messages",
+      "evidence": "My count over the site's 174 HTML files (script names.py in my scratch folder). Text a visitor reads: 'MavensFLY' 981 times on 168 pages, 'MavensFly' 126 times on 60 pages, 'MAVENS FLY' 38 times on 19 pages (bank titles). 79 pages show more than one spelling in their visible text. Tags and data in the page head (titles, share tags, structured data): 'MavensFly' 1,367 times, 'MavensFLY' 430 times. Every logo file, the share image and the banner in the office photo read 'Mavens FLY' as two words over 'TRAVEL AND TOURS'. On the home page the label above the headline says 'MavensFLY Travel & Tours — Lahore' (line 129) and the sentence two lines below starts 'MavensFly Travel & Tours is' (line 131); see screenshot home--mobile-fold.jpg. The About page heading is 'About MavensFly.' under a logo that says 'Mavens FLY' (about--mobile-fold.jpg). Inside one page head the site name is 'MavensFly Travel & Tours' (line 25) and the image label eight lines later is 'MavensFLY Travel & Tours' (line 33). A phone that installs the site shows 'MavensFLY' on an iPhone (line 11) and 'MavensFly' on Android (manifest.json line 3). The console's master constant says 'MavensFly Travel & Tours' (app_constants.dart line 3), yet its quotation PDFs say 'MavensFLY' and its WhatsApp code message says 'MavensFly' (server/app.js line 1840). Colleagues counted the same problem from their side (A13-07 for Google listings, A08-13 and A07-20 for page titles); this issue adds the visible-text count and the single rule.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 129,
+          "text": "<p class=\"eyebrow\">MavensFLY Travel &amp; Tours — Lahore</p>"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 131,
+          "text": "<p class=\"lede\">MavensFly Travel &amp; Tours is a Pakistani travel agency"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 11,
+          "text": "<meta name=\"apple-mobile-web-app-title\" content=\"MavensFLY\">"
+        },
+        {
+          "root": "site",
+          "file": "manifest.json",
+          "line": 3,
+          "text": "\"short_name\": \"MavensFly\","
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 130,
+          "text": "About MavensFly.</h1>"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/constants/app_constants.dart",
+          "line": 3,
+          "text": "static const companyName = 'MavensFly Travel & Tours';"
+        },
+        {
+          "root": "console",
+          "file": "server/app.js",
+          "line": 1840,
+          "text": "`MavensFly Travel & Tours — your WhatsApp verification ` +"
+        }
+      ],
+      "current": "There is no rule. The new website mostly writes 'MavensFLY', older text and all page titles write 'MavensFly', the logo writes 'Mavens FLY', and the staff console uses all three.",
+      "why": "A name the company itself cannot spell one way looks careless, and it is the first thing on the first screen. It also splits the brand for anyone searching or copying the name: 'mavensfly', 'mavens fly' and the handle spellings are treated as different words by directories and social networks.",
+      "solution": "The owner chooses one written form; I recommend 'MavensFLY Travel & Tours' in full and 'MavensFLY' for short, because it matches the capitals in the logo and is already the majority form in visible text. Rules: 'Mavens FLY' as two words appears only inside the logo artwork; 'MavensFly' is retired from everything a customer reads (126 visible uses on 60 pages, page titles, share tags, manifest.json, PDFs, WhatsApp and email sender names); the legal name is used only where a legal name is needed (A02-02). Keep the other spellings as 'alternateName' in the structured data so search engines still connect them. Change the console constant so new documents inherit the rule.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "One name everywhere a customer looks: site, phone home screen, quotation, WhatsApp message.",
+      "technical_benefit": "One brand string to search, replace and test for in future.",
+      "effort": "M",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A02-04",
+      "title": "One logo drawing serves every size: its second line is 5 px tall on phones, the tab icon is a plane fragment, the app icon a shrunken logo",
+      "affected": "assets/logo.png, assets/logo-white.png, favicon.png, favicon.ico, icons/Icon-192.png, Icon-512.png, Icon-maskable-192.png, Icon-maskable-512.png; header and footer on all 168 pages",
+      "evidence": "Files opened and measured with ImageMagick on 2 Dec 2026. assets/logo.png is 568 x 225 px; assets/logo-white.png is 1200 x 438 px with the drawing touching all four edges (no margin); the console holds a 1200 x 443 original (web/logo.png). The navy file is a cut-out with a pale glow left around the letters (zoom saved as logo_zoom4x.png in my scratch folder): invisible on white, a visible halo on any tint or photo. No vector logo exists in either repository (find for *logo*.svg, .ai, .eps, .psd: nothing). In logo.png the line 'TRAVEL AND TOURS' occupies rows 187-212, 25 of 225 px; the header shows the logo 44 px tall on phones (site.css line 239, SWEEP.md line 224), which makes that line about 4.9 px tall, and 40 px tall in the footer. In home--mobile-fold.jpg it is a grey smear. favicon.png is 32 x 32: only the aeroplane and part of its trail (21 x 22 px of drawing) on a white square, with no letter; favicon.ico is the same file renamed (A07-20). The four app icons are the whole logo shrunk onto a white square: in Icon-512.png the drawing fills 409 x 149 px, the name is 71 px tall and the second line 19 px. On a phone home screen icon of about 48 px that is a name under 7 px tall and a second line under 2 px (appicon_at_48_x4.png in my scratch folder). The site's bars and the manifest background are navy #102748, but every icon is white. 'Install the app' and 'Get the app' are offered on all 168 pages, so this icon is what a customer would keep on his phone.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 102,
+          "text": "<img src=\"/assets/logo.png\" alt=\"MavensFLY Travel &amp; Tours\" height=\"56\">"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 12,
+          "text": "<link rel=\"icon\" type=\"image/png\" href=\"/favicon.png\">"
+        },
+        {
+          "root": "site",
+          "file": "assets/css/site.css",
+          "line": 239,
+          "text": ".logo img{height:44px}"
+        },
+        {
+          "root": "site",
+          "file": "manifest.json",
+          "line": 6,
+          "text": "\"background_color\": \"#102748\","
+        },
+        {
+          "root": "evidence",
+          "file": "SWEEP.md",
+          "line": 224,
+          "text": "`/assets/logo.png`: file 568x225, shown 111x44 on a 390px screen (168 pages, e.g. `/`)"
+        }
+      ],
+      "current": "The company has one logo layout, the wide two-line one, and the site uses it for everything from a 16 px browser tab to the share card. At large sizes it looks good (og-image.png). At the sizes phones use, half of it cannot be read and the small icons do not say MavensFLY at all.",
+      "why": "Most customers meet the brand at small sizes: a browser tab, a WhatsApp link preview, a home screen icon, the phone header. A premium brand is recognisable there. An unreadable strip under the name and an anonymous plane on a white square look unfinished.",
+      "solution": "Ask the designer for the original vector file (the owner may already have it). From it produce a small family, without redrawing the logo: (1) the full two-line logo, for sizes 60 px tall and above; (2) a one-line version, name and plane without 'TRAVEL AND TOURS', for the phone header and footer; (3) a square symbol, the plane and trail or an 'MF' monogram in white on navy #102748, for the favicon (48 px and larger, A07-20), the app icons and social profile pictures. Export the navy logo cleanly without the glow and keep a margin around the white one. Show the owner before and after screenshots of the phone header, a browser tab and a home screen icon before anything goes live.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "The brand is readable and recognisable where customers actually see it: on a phone.",
+      "technical_benefit": "A vector master and correctly sized icons; smaller files than a 1200 px image shown at 110 px.",
+      "effort": "M",
+      "approval": "owner-visual",
+      "change_type": "visual",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A02-05",
+      "title": "The tagline 'Where Devotion Meets Destination' is declared on 167 pages but shown on 3; six different service lines describe the company",
+      "affected": "Structured data on 167 pages, manifest.json, /about, /tours, /travel-assistant, footer on 168 pages, og-image.png, quotation PDFs, office banner",
+      "evidence": "grep on 2 Dec 2026: 'Where Devotion Meets Destination' is the 'slogan' in the structured data of 167 pages and closes the description in manifest.json, and the console names it as the tagline (app_constants.dart line 5). A visitor sees it on three pages only: under the heading on /about (line 131), in a note on /tours (line 246) and in small print on /travel-assistant (line 185). It is not on the home page, in the header, in the footer or on the share image. In its place the company is summed up six different ways: home headline 'Umrah Packages, Tours & Visa Assistance from Pakistan'; footer on 168 pages 'Umrah packages, visas and air ticketing from Lahore, Pakistan'; share image 'Umrah Packages • Umrah Visas • Air Ticketing'; About pill 'Umrah · Hajj · Tours · Visas'; quotation PDFs 'Umrah • Visas • Air Ticketing • Hotels' (document_models.dart line 91); and the banner in the office photo, 'Global Travel-Visas & Umrah' (about--mobile-s04.jpg). The structured data lists a seventh: Umrah Packages, International Tours, Visa Assistance. Hajj is in one list, although the Hajj page sells no package (A08-04); tours are in three lists and missing from four; air ticketing is in three lists and is not in the menu.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 49,
+          "text": "\"slogan\": \"Where Devotion Meets Destination\","
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 131,
+          "text": "<p class=\"lede\">Where Devotion Meets Destination</p>"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 423,
+          "text": "Umrah packages, visas and air ticketing from Lahore, Pakistan. Government Registered.</p>"
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/quotation/document/document_models.dart",
+          "line": 91,
+          "text": "this.tagline = 'Umrah • Visas • Air Ticketing • Hotels',"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/constants/app_constants.dart",
+          "line": 5,
+          "text": "static const tagline = 'Where Devotion Meets Destination';"
+        }
+      ],
+      "current": "Search engines and the app listing are told the company's slogan; customers are not. What the company says it sells changes with the place you read it.",
+      "why": "A tagline works only by repetition. And a customer who reads 'Umrah, Hajj, Tours, Visas' on one page and 'Umrah, Visas, Air Ticketing' on another cannot tell what this agency is best at, which is the first thing a brand should settle.",
+      "solution": "Owner decision, two lines to fix once. (1) Tagline: keep 'Where Devotion Meets Destination' and show it in the footer under the logo and on the share image, or retire it from the structured data and the manifest. It suits Umrah; the owner should judge whether it suits visas and tours. (2) Service line: one fixed order, used word for word in the footer, the share image, quotations and profiles. On today's evidence the honest line is 'Umrah packages · Visas · Tours · Air tickets': it is what the site can actually sell. Add Hajj only when a Hajj product exists.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Customers hear one promise and one list of services wherever they meet the brand.",
+      "technical_benefit": "Structured data, manifest and visible text agree.",
+      "effort": "S",
+      "approval": "owner-decision",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A02-06",
+      "title": "Two voices: most pages are plain and honest, the About page is brochure language with American spelling and unproven superlatives",
+      "affected": "/about above all; spelling mix across 60+ pages; WhatsApp message templates in assets/js/*.js",
+      "evidence": "Counts from evidence/main_text.json (visible text of every page), 2 Dec 2026. The site's usual voice is short and direct: 'Talk to a person, not a form.' (/contact), 'No honest agency can guarantee a visa' (/travel-assistant), 'if a page ever asks for card details, it is not us' (/contact). The About page, the one page whose job is to say who the company is, switches to stock phrases: 'Your Trusted Travel Partner.', 'smooth, spiritual and unforgettable', 'the region's most trusted travel partner', 'seamless visa assistance, curated spiritual packages and luxury tours', 'crafted with care, delivered with excellence'. 'trusted', 'seamless' and 'unforgettable' appear on /about and on no other page. Its headings are in Title Case with a full stop; elsewhere headings are sentence case. Spelling is mixed across the site: 'enquiry' 91 times against 'inquiry' 4; 'traveller/travelling' 134 against 'traveler/traveling' 119; 'centre' 78 against 'center' 14; 'e-visa' 138 against 'eVisa'/'E-Visa' 40; 'Turkey' 100 against 'Türkiye' 4. /about uses 'specialize', 'personalized', 'customized', 'Travelers' and 'inquiry'. The greeting the site writes into the customer's WhatsApp message has two forms: 'Assalam-o-Alaikum,' 160 times and 'Assalam o Alaikum!' 71 times (grep over HTML and JS); at least 12 links have no greeting. What is already consistent and should be kept: 'Makkah' 221 times and 'Madinah' 242 times, never 'Mecca' or 'Medina'; 'PKR' 893 times, never 'Rs'; 'WhatsApp' 788 times with no misspelling.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "contact/index.html",
+          "line": 130,
+          "text": "Talk to a person, not a form.</h1>"
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 140,
+          "text": "<h2>Your Trusted Travel Partner.</h2>"
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 157,
+          "text": "To be the region's most trusted travel partner: seamless visa assistance, curated spiritual packages and luxury tours"
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 150,
+          "text": "Happy Travelers</div>"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 52,
+          "text": "var msg='Assalam-o-Alaikum, I need: '"
+        },
+        {
+          "root": "site",
+          "file": "assets/js/main.js",
+          "line": 409,
+          "text": "Assalam o Alaikum! I just submitted booking "
+        }
+      ],
+      "current": "The site has a good voice of its own on most pages. The About page and parts of the older text sound like any agency's brochure, and two spelling systems run side by side.",
+      "why": "The plain voice is the brand's best asset: it says what is and is not included and refuses to promise what no agent can. Brochure superlatives beside unproven numbers (A01-11) undo that, and they are the same words at least six Lahore rivals use (A19-09). Mixed spelling is a small thing that readers notice as carelessness.",
+      "solution": "Adopt five voice rules (full text in the rule sheet, A02-11): speak as 'we' to 'you'; short sentences; say what is included and what is not; no superlative without a number or a name behind it; British spelling ('enquiry', 'traveller', 'centre', 'e-visa', 'Turkey'). Rewrite /about in that voice: who runs the company, where the office is, what it sells, how payment works, the registration details. Sentence-case headings. One greeting in WhatsApp templates: 'Assalam-o-Alaikum,'. The owner approves the About text before it goes live.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "The company sounds like one careful, honest team on every page, which is what a family choosing an Umrah agent is listening for.",
+      "technical_benefit": "A written style rule makes future pages and automated checks consistent.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A02-07",
+      "title": "Contact identity is split: no email on the site, a Gmail and a domain address on documents, three differently named social profiles",
+      "affected": "Structured data on 167 pages; console PDFs and email settings; Facebook, Instagram and TikTok profiles",
+      "evidence": "On the site the phone identity is excellent: one number, +92 325 7359610, in all 1,098 WhatsApp links and all 388 call links. Email: no address is shown anywhere on the site (A13-13). The console shows two are in use: invoices print ticketing@mavensflytravel.com (pdf_branding.dart line 257, also the default sender in admin_email_ai.dart line 39), while quotations print a Gmail address (document_models.dart line 95). Social: the three profile addresses exist only in hidden structured data (index.html lines 63-65) and in the console constants. Their names differ: Facebook is a numeric 'profile.php?id=…' address with no name in it, Instagram is 'mavensflytravelandtours', TikTok is 'mavensflytravel'; the website is mavensflytravel.com. I could not view any of the three profiles on 2 Dec 2026 (Facebook showed a login wall, Instagram returned 'too many requests', TikTok returned an empty page), so their names, pictures and activity are not measured. The Facebook login page pointed to an address ending '/MavensFlyTravel', which suggests the page has a username the site is not using; not confirmed.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 63,
+          "text": "\"https://www.facebook.com/profile.php?id=61570379166128\","
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 64,
+          "text": "\"https://www.instagram.com/mavensflytravelandtours/\","
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 65,
+          "text": "\"https://www.tiktok.com/@mavensflytravel\""
+        },
+        {
+          "root": "console",
+          "file": "lib/features/admin/admin_email_ai.dart",
+          "line": 39,
+          "text": "TextEditingController(text: 'ticketing@mavensflytravel.com');"
+        }
+      ],
+      "current": "A customer can reach the company by one phone number only. Anyone who wants to check the company elsewhere finds three differently named profiles and, on paperwork, two different email addresses, one of them a free Gmail.",
+      "why": "Matching names across the website, email and social profiles are how people tell a real company from a copy. A free Gmail address on a quotation for several hundred thousand rupees undercuts a 'registered company' claim.",
+      "solution": "Owner, in his own accounts: use one public email on the company domain (the mailbox already exists) on the website, quotations and invoices, and keep Gmail for internal use. Where the networks still allow it, set the same handle on all three (the shortest that is free, for example 'mavensflytravel' to match the website); at minimum set the Facebook username and use that address. Use the square symbol from A02-04 as the picture on every profile and the service line from A02-05 as the bio. Then show the three links in the footer (A13-13).",
+      "severity": "Low",
+      "status": "verified",
+      "business_benefit": "A customer who checks the company on Instagram or by email finds the same name and picture as on the website.",
+      "technical_benefit": "Clean 'sameAs' links and one sender address for all documents.",
+      "effort": "S",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Other"
+    },
+    {
+      "id": "A02-08",
+      "title": "Searching the brand name on 2 Dec 2026 showed a job advert, not the company: the website did not appear in three searches",
+      "affected": "Public search results for the brand name; the company's employer profile on mustakbil.com",
+      "evidence": "Three web searches on 2 December 2026 with the search tool available to me, which searches from the United States and is not Google Pakistan. Query 1, \"MavensFLY\" Travel & Tours Lahore: the only result about the company was its employer profile on a job board, https://www.mustakbil.com/companies/company/138370; the rest were Expedia, TourRadar and flydubai pages about Lahore. Query 2, \"Mavens Fly\" Travel and Tours Lahore Township: the same job-board profile first, then a government licence list and hotel-site pages. Query 3, mavensflytravel.com: no result from the company's own website at all. I opened the job-board profile the same day: it names the company 'Mavensfly Travel and Tours' (a fourth spelling), says 'Founded January 2022', and carries a sales-agent vacancy with a salary of PKR 20,000-30,000 plus commission. Colleagues report the same absence across 24 searches (A08-16) and old-site pages in name searches (A13-14), and the founding-year conflict with 'Trusted since 2014' (A13-15). What the owner's own customers see on Google in Pakistan, and the Google Business Profile panel, are not measured.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 138,
+          "text": "Trusted since 2014</p>"
+        }
+      ],
+      "current": "From outside Pakistan, the first public page about MavensFLY is a job advert with a different spelling, a different founding year and a salary figure. The company's own home page did not appear for its own name.",
+      "why": "People who hear the name from a relative search it before they send money. What they find first is the brand, whatever the website says.",
+      "solution": "Owner: search the three queries above on your own phone and send screenshots, so the real Pakistani results are known. Edit the job-board profile to the approved name, the true founding year, the logo and the office address, or remove it if it is no longer needed. Complete the Google Business Profile (A13-10) so a name search shows the company's own panel. Fix the name spelling (A02-03) so every listing strengthens one name.",
+      "severity": "Medium",
+      "status": "needs-owner-data",
+      "business_benefit": "A name search leads to the company's own page and profile, not to a vacancy.",
+      "technical_benefit": "One consistent entity name for search engines to match.",
+      "effort": "S",
+      "approval": "owner-account",
+      "change_type": "external-account",
+      "fix_repo": "Other"
+    },
+    {
+      "id": "A02-09",
+      "title": "'© 2026' is typed by hand into the footer of 168 pages and will be out of date on 1 January 2027",
+      "affected": "Footer on all 168 pages",
+      "evidence": "grep on 2 Dec 2026: the line '© 2026 MavensFLY Travel & Tours. All rights reserved.' appears once in each of 168 HTML files (index.html line 450). The site has no build step, so nothing updates it. The audit date is 30 days before the year changes.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 450,
+          "text": "<span>© 2026 MavensFLY Travel &amp; Tours. All rights reserved.</span>"
+        }
+      ],
+      "current": "The year is fixed text in every file.",
+      "why": "A footer showing last year is a small, common sign that nobody is looking after a site. It will coincide with the 37 page titles that still say 2026 (A08-03).",
+      "solution": "On 1 January change the 168 footers to '© 2027' in one find-and-replace, or better, write the year with one line in the shared script (main.js already runs on every page) so it never needs touching again. If the founding year is confirmed (A13-15), '© 2014-2027' is not recommended: keep it simple.",
+      "severity": "Low",
+      "status": "verified",
+      "business_benefit": "The site never looks abandoned in January.",
+      "technical_benefit": "One fewer hand-edited value across 168 files.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A02-10",
+      "title": "The brand blues are stored under the name 'gold' in the site and the console, and PDFs use a fourth blue that is not a brand colour",
+      "affected": "assets/css/site.css line 7; lib/core/design/tokens.dart; lib/core/utils/export/pdf_branding.dart",
+      "evidence": "site.css line 7 defines --gold700 to --gold100 as seven blues; --gold500 is #0E7BDA, the brand's ice blue. The console does the same (tokens.dart line 38, gold500 = 0xFF0E7BDA). The names are left over from an earlier colour scheme. Rendered colours are correct: SWEEP.md lists navy rgb(16, 39, 72), blue rgb(0, 69, 119) and ice blue rgb(14, 123, 218) as the colours in use. Separately, the invoice and voucher PDFs define their accent as 0xFF1E78C8 (pdf_branding.dart line 15), a blue that is none of the three brand colours.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "assets/css/site.css",
+          "line": 7,
+          "text": "--gold500:#0E7BDA;"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/design/tokens.dart",
+          "line": 38,
+          "text": "static const gold500 = Color(0xFF0E7BDA);"
+        },
+        {
+          "root": "console",
+          "file": "lib/core/utils/export/pdf_branding.dart",
+          "line": 15,
+          "text": "const mfAccent = PdfColor.fromInt(0xFF1E78C8);"
+        }
+      ],
+      "current": "Nothing looks wrong to a visitor. But anyone who edits the styles reads 'gold' and gets blue, and paper documents use a slightly different blue from the screen.",
+      "why": "Misleading names are how a wrong colour reaches a live page: the next designer told to 'use the gold' will add real gold or misuse these values. It matters when the design system is rebuilt (A04-14).",
+      "solution": "When the design system work is done, rename the tokens by role, not colour: for example --brand-navy (#102748), --brand-blue (#004577), --brand-accent (#0E7BDA) with its tints. Renaming changes no pixel. Set the PDF accent to #0E7BDA at the same time; that one is a visible change to documents and needs the owner's approval of a sample PDF.",
+      "severity": "Low",
+      "status": "verified",
+      "business_benefit": "The brand colours stay exact as more people work on the site and documents.",
+      "technical_benefit": "Colour names that say what they are; one accent blue across web and PDF.",
+      "effort": "S",
+      "approval": "none",
+      "change_type": "technical",
+      "fix_repo": "MavensflyHTML"
+    },
+    {
+      "id": "A02-11",
+      "title": "No written brand rules exist: approve a one-page rule sheet (name, logo, colours, type, voice, trust line, contact details)",
+      "affected": "Both repositories, all customer documents and all profiles",
+      "evidence": "I searched the console repository's docs folder and the site repository for a brand or style guide: there is none. The nearest things are code comments in lib/core/constants/app_constants.dart and lib/core/design/typography.dart. The inconsistencies in A02-01 to A02-07 and those colleagues found (A13-07 name, A13-08 address, A08-13 titles, A04-08 type sizes) all come from the same gap: each page and document was written without a shared reference. The proposed sheet is in my report under 'Brand rule sheet for approval'.",
+      "quotes": [
+        {
+          "root": "console",
+          "file": "lib/core/constants/app_constants.dart",
+          "line": 1,
+          "text": "/// Company-wide constants for MavensFly Travel & Tours."
+        }
+      ],
+      "current": "Brand decisions live in programmers' comments and in people's memory.",
+      "why": "Without one approved page, every new web page, PDF, post or listing re-opens the same choices, and the results drift apart again within weeks of any clean-up.",
+      "solution": "The owner reviews the one-page rule sheet in the report, corrects it and approves it. It then becomes docs/BRAND.md in the console repository and the reference for every fix in this audit. It fixes: the written name and the legal name; which logo version is used at which size; the three brand colours and what each is for; the two typefaces; five voice rules and the spelling list; the exact trust line; the one address, phone, email and service line. Items that need the owner's facts are marked on the sheet.",
+      "severity": "Medium",
+      "status": "recommendation",
+      "business_benefit": "The owner decides the brand once instead of correcting it page by page.",
+      "technical_benefit": "A single reference that automated checks can test pages against.",
+      "effort": "S",
+      "approval": "owner-decision",
+      "change_type": "process",
+      "fix_repo": "Mavensflymainwebsitenew"
+    },
+    {
+      "id": "A02-12",
+      "title": "Opportunity: make the real people and office the brand: founder's photo, signboard, certificate, the team who answer WhatsApp",
+      "affected": "/about, /contact, home page trust section, share image, social profiles",
+      "evidence": "What the site has today: one photograph of the business (assets/office.jpg, shown on 10 pages, with a 'Mavens FLY' banner in it; about--mobile-s04.jpg) and one named person, the founder, quoted on /about with no photograph. Everything else is stock: 96 pages carry a caption on the first screen such as 'photo: Konevi / Pexels' or 'Representative photo — not a MavensFLY group' (grep for class=\"hero-credit\"; A04-06 covers the photos themselves). The site's own best lines already promise people: 'Talk to a person, not a form.', 'A Lahore office you can walk into.', 'A real human by your side'. All ten rivals a colleague studied show reviews or ratings and MavensFLY shows none (A19-02).",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 164,
+          "text": "Founder &amp; CEO — MavensFly Travel &amp; Tours</p>"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 137,
+          "text": "<span class=\"hero-credit\">The Kaaba, Makkah — photo: Konevi / Pexels</span>"
+        }
+      ],
+      "current": "The brand promises a person and shows stock photographs with disclaimers.",
+      "why": "For a family sending several hundred thousand rupees by bank transfer, the strongest brand signal is a face, a named office and a document. These cost almost nothing and no competitor can copy them.",
+      "solution": "With the owner's consent and real material only: a proper photograph of the founder beside his message; a clear photo of the office entrance and signboard; a photo of the registration certificate (A02-02); first names and photos of the staff who answer WhatsApp, if they agree; later, real pilgrim photos and reviews with permission. Keep the honest photo captions, but move them to the foot of the page so the first screen carries the brand instead of a stock-photo credit. Nothing is to be invented or staged.",
+      "severity": "Enhancement",
+      "status": "opportunity",
+      "business_benefit": "Trust built from things only MavensFLY has, at the point where customers decide whether to pay.",
+      "technical_benefit": "Original images for the structured data 'image' field and for the share card.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML"
+    }
+  ]
+}

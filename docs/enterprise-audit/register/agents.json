@@ -105,6 +105,209 @@
   "skeptic_overall": ""
  },
  {
+  "agent": "03",
+  "name": "UI/UX",
+  "slug": "03-ui-ux",
+  "summary": "The site looks consistent and calm, prices are shown openly, buttons are large and text is readable; the weak point is not the look but what happens when a visitor tries to act. The Umrah visa form that every footer links to tells the customer 'your application is with our team' while saving and sending nothing, and the booking and visa forms show 'received' before anything is saved. The menus reach only 7 of 167 pages, so Hajj, flights, hotels, the policies, 19 visa fee pages and 19 visa application forms cannot be found by browsing. Developer notes ('Live URL', 'placeholder wording', 'Preview') are printed on customer pages, and several forms either hide their error messages or show them before any mistake.",
+  "scope_covered": [
+   "Scratch folder for all scripts, logs and my screenshots: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/03 (referred to as scratchpad/agents/03)",
+   "Navigation: header, phone menu, bottom bar and footer on all 168 pages, from a rendered crawl of every page plus evidence/inventory.json; click-depth from the home page",
+   "Templates on phone (390 px, plus 360, 375, 412 and 320 where it mattered) and desktop (1440 px): home, Umrah hub, duration page, city page, package detail, booking form, visa hub, visa detail, visa application, tours, destination, guide, city agency page, contact, FAQ, track, plan, account, travel assistant, policies, 404",
+   "Real interaction on the local copy http://127.0.0.1:8188 with Playwright (16 logged test runs): menu, enquiry panel, install panel, home enquiry form, package filters, booking wizard with good and bad input, visa forms, contact, track (with pretend service answers), trip planner, account, hotel and flight forms, keyboard-only use, browser Back",
+   "Live submit sequence of the booking and visa forms, reproduced locally with the site's own test hook so nothing was written anywhere",
+   "Accessibility: evidence/SWEEP.md axe results, keyboard order, focus visibility, labels (evidence/inventory.json, 774 fields), error announcement, heading order, contrast of real text (189 colour pairs on plain backgrounds; text over photos sampled pixel by pixel)",
+   "States: loading, empty, error and success on every form",
+   "Four read-only GET requests to the live site to confirm the live files match the checkout (page /visas/saudi-arabia-umrah, main.js, group-e.js, site.css: identical hashes on 2 Dec 2026)",
+   "Web checks on 2 Dec 2026: StatCounter Pakistan phone screen sizes; typical smartphone photo size"
+  ],
+  "not_covered": [
+   "Nothing was clicked or submitted on the live site (forbidden); live behaviour of forms is inferred from identical files plus local reproduction",
+   "What actually arrives in WhatsApp on a real phone: WhatsApp was never opened, only the link and message were read",
+   "Whether a real booking reference is found on the live Track page (needs a real test booking by the owner; see A03-28)",
+   "Real devices: iPhone Safari, Samsung Internet and in-app browsers (Facebook, Instagram, TikTok) were not tested; all runs used Chromium phone emulation",
+   "Screen readers (TalkBack, VoiceOver) were not run; accessibility findings come from code, keyboard tests and the automated axe run",
+   "Where visitors really drop off: no Google Analytics, Microsoft Clarity or Search Console access, so journey friction is judged from testing, not from visitor data",
+   "Upload times on real mobile networks, and the phone sizes of MavensFLY's own visitors (country-level StatCounter figures only)",
+   "The staff console side of each journey (what staff see when an enquiry arrives) is another specialist's area",
+   "Visual brand quality and photography, page speed, wording quality and SEO are covered by other specialists and only touched where they block a visitor"
+  ],
+  "strengths": [
+   {
+    "what": "One clear headline on every page, visible on the first phone screen; no sideways scrolling and no layout jumping when any page loads",
+    "evidence": "evidence/SWEEP.md: 'H1 in first screen: yes' and 'Layout shift 0' on all 168 pages; 'Horizontal overflow at mobile width (0 pages)'"
+   },
+   {
+    "what": "Readable text: every text colour on a plain background passes the contrast standard",
+    "evidence": "scratchpad/agents/03/t09_contrast.cjs: 189 text/background pairs across 9 templates, lowest 4.91:1 (standard asks 4.5:1); axe found no contrast failures (evidence/SWEEP.md)"
+   },
+   {
+    "what": "Large, thumb-friendly main buttons and bottom bar",
+    "evidence": "site.css line 40 '.btn{…min-height:48px'; bottom-bar buttons measured 75×56 px, menu rows 57 px tall (logs/t01_nav.log)"
+   },
+   {
+    "what": "Prices are shown openly with 'from · per person', and photos that are not MavensFLY's own are labelled as representative",
+    "evidence": "Package cards and package pages (e.g. package/umrah-economy-15/index.html line 146 'Starting price'); 'Representative photo — not a MavensFLY group.' on tour cards (main.js line 186)"
+   },
+   {
+    "what": "WhatsApp buttons inside page content arrive with a ready-written message naming the package, visa or city",
+    "evidence": "Rendered crawl: 249 WhatsApp links in page content carry a prepared message (scratchpad/agents/03/crawl.json)"
+   },
+   {
+    "what": "The bottom bar keeps an 'Enquire' button on every phone screen, and its panel works: result visible, closes with the Close button, the backdrop or Escape",
+    "evidence": "logs/t01_nav.log: panel opens at y=300, result shown at y=582–804 on an 844 px screen, closes on backdrop tap and Escape"
+   },
+   {
+    "what": "The Track page handles every outcome in plain words and always offers WhatsApp: 'Checking…', not found, service unavailable, too many tries, cancelled",
+    "evidence": "logs/t07_forms.log with pretend service answers; messages defined in mf-track.js lines 73–75"
+   },
+   {
+    "what": "The visa application form's payment step is the right pattern: 'Decide with our team (recommended)' is the default, so nobody must pay before a price is confirmed",
+    "evidence": "apply-visa/uae/index.html line 190; logs/t05_submit2.log"
+   },
+   {
+    "what": "Bank details are easy to use: each value has its own Copy button and there is a clear warning about fake accounts",
+    "evidence": "main.js lines 304–314 (bankSectionHTML); screenshot scratchpad/agents/03/shots/m-umrahvisa-form-step3.jpg"
+   },
+   {
+    "what": "Every form field has a visible label and the right keyboard type (phone, email, number, date)",
+    "evidence": "evidence/inventory.json: 774 fields; the only 20 without a 'for' label are checkboxes wrapped in their label"
+   },
+   {
+    "what": "A visible keyboard focus outline on every control, and animations switch off for people who ask for reduced motion",
+    "evidence": "site.css line 39 ':focus-visible{outline:3px solid var(--gold500)…'; site.css line 262 '@media (prefers-reduced-motion:reduce)'; logs/t10_keyboard.log"
+   },
+   {
+    "what": "Helpful 'page not found' page with ten onward links, and a clear empty state with 'Clear all filters' on the package list",
+    "evidence": "404.html main section; logs/t13_misc.log; logs/t02_umrah.log"
+   },
+   {
+    "what": "The trip planner is a good short form: five small steps, big choices, accepts overseas numbers, saves the enquiry and then offers WhatsApp",
+    "evidence": "plan/index.html; mf-plan.js; logs/t07_forms.log (accepted '+44 7911 123456')"
+   },
+   {
+    "what": "The desktop layout is clean and uses space well: package summary, sticky price card, booking summary beside the form",
+    "evidence": "scratchpad/shots/package__umrah-economy-15--desktop-s01.jpg; logs/t14_desktop.log (summary sits beside the form)"
+   }
+  ],
+  "owner_questions": [
+   "Do you want customers to pay before your team has confirmed the price? The package booking form requires a bank receipt (or a promise to pay cash in Lahore) to submit. Should it become 'reserve now, we confirm, then you pay', as the visa form already does?",
+   "Do you want people to apply for visas online at all? Nineteen working application forms exist but nothing links to them. Or should every visa enquiry start on WhatsApp?",
+   "Has any customer said they applied for an Umrah visa on the website and heard nothing back? That form has never delivered an application.",
+   "Is a customer account (sign in) planned? If not, the /account page should be removed.",
+   "What are the office opening hours, and do you have a Google Maps pin for the Township office that the site can link to?",
+   "Do you have real customer reviews you are allowed to show (Google reviews, WhatsApp messages with permission)? Until then the Reviews page should be hidden.",
+   "Which services bring most of your income, in order? This decides the order of the menu and the bottom bar (the proposal assumes Umrah, visas, tours).",
+   "Do customers actually use 'Track'? It has five places in the menus today.",
+   "Do customers ask for the site in Urdu? Do overseas relatives (UK, Gulf, USA) often book or pay for family in Pakistan?",
+   "Does anyone use 'Install the app'? It occupies one of seven places in the phone menu.",
+   "Should tours be bookable online like Umrah packages, or stay WhatsApp-only as they are now?",
+   "Are 'Government Registered', '24/7 human support' and 'Secure checkout' statements you can stand behind exactly as written? They appear inside the booking and visa forms."
+  ],
+  "issues_reported": 30,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 30,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "04",
+  "name": "Creative Director & Visual Design",
+  "slug": "04-visual-design",
+  "summary": "The site already looks like one brand: navy and blue, two good typefaces, clean cards, no sideways scrolling, honest photo captions. It does not yet look like a premium travel brand, for three reasons. First, photography: twelve stock pictures carry 168 pages, four of them open 120 pages, and none shows MavensFLY's own office, people or hotels well. Second, the hero at the top of every page: white text printed over busy photos, a whole phone screen of it on 68 pages, and on the home page the main WhatsApp button is navy on a navy-tinted photo and all but invisible. Third, discipline: 20 text sizes, 4,667 hand-copied inline styles and 35 spacing values make the look hard to refine. I give exact values for a tighter design system and section-by-section layouts for the home page, the Umrah page and the package page; nothing visual should ship without the owner approving screenshots.",
+  "scope_covered": [
+   "First-screen screenshots of all 168 pages at phone and desktop width, and tablet for key templates (contact sheets in my scratch folder)",
+   "Scrolling screenshots of the home page, /umrah-packages and /package/umrah-economy-15 at phone and desktop width, plus first screens of visa, guide, policy, hotel, Hajj, tours and booking templates",
+   "evidence/SWEEP.md and sweep.json: rendered font sizes, families, weights, colours, radii, shadows, and every image drawn on every page",
+   "assets/css/site.css in full: custom properties, breakpoints, component rules; counts of distinct sizes, radii and spacing values; inline styles counted across all HTML files",
+   "All 12 photographs in /assets opened and judged; pixel sizes compared with the sizes they are drawn at",
+   "My own measurements on the local copy only (no clicks, analytics blocked): hero text contrast against the photo on every page at 390 px and 1440 px, hero heights, footer alignment, button-against-background contrast, position of the first package card, tours table width, itinerary text, repeated price blocks",
+   "Public research on how travel sites present packages and trust: Baymard Institute articles read on 2 Dec 2026 (searches: 'travel package detail page design best practices photo gallery itinerary price sticky booking UX research'; 'Baymard travel accommodation site UX research image gallery trust findings')",
+   "Colleagues' issue titles in register/titles.tsv, to avoid repeating them"
+  ],
+  "not_covered": [
+   "The staff console's design: outside this charter (public site only)",
+   "Scrolling screenshots of every one of the 168 pages: I examined first screens of all pages and full scrolls of the key templates only",
+   "How the site looks on real phones in daylight, on iPhone Safari, or on low-end Android screens: only desktop Chromium emulation was available",
+   "The opened states of the mobile menu, the Enquire sheet and the 'Get the app' sheet: not opened in this pass",
+   "Whether better photographs exist: MavensFLY's own photo archive, licences for the current stock photos and any brand guideline document were not available",
+   "Logo artwork quality and vector source: only the two PNG files on the site were seen",
+   "Design of competitor sites in detail: the competitor specialist (19) covers them; I describe general principles only and copied nothing",
+   "Print and social graphics, WhatsApp catalogue, and the PDF outputs"
+  ],
+  "strengths": [
+   {
+    "what": "One coherent brand look on all 168 pages: navy #102748 with blue, Montserrat headings and Nunito text. Keep it.",
+    "evidence": "evidence/SWEEP.md: Nunito 615,709 characters, Montserrat 36,939; the same header, cards and footer in every first-screen screenshot."
+   },
+   {
+    "what": "A real foundation of named design values already exists in the stylesheet: colours, three shadow levels, motion timings, content width. Build on it rather than replace it.",
+    "evidence": "assets/css/site.css lines 2-25 (:root)."
+   },
+   {
+    "what": "No sideways scrolling and no layout jump on any page at phone, tablet or desktop width.",
+    "evidence": "evidence/SWEEP.md: horizontal overflow 0 pages at all three widths; layout shift 0 on listed pages."
+   },
+   {
+    "what": "Package cards get the hierarchy right: photo, name, days, a large price with 'from - per person', one button. The navy VIP card marks the top tier well.",
+    "evidence": "My phone screenshots sheets2/home--mobile-1.jpg and -2.jpg; umrah-packages--desktop-s02.jpg."
+   },
+   {
+    "what": "Honest photo captions and credits ('Representative photo - not a MavensFLY group', photographer named). Rare in this market and worth keeping in any redesign.",
+    "evidence": "Caption pill on 96 page heroes (contrast_all.json 'credit'); visas__united-kingdom--desktop-fold.jpg."
+   },
+   {
+    "what": "Restrained motion that respects the 'reduce motion' setting: 100/200/300 ms timings, a 2 px hover lift only on devices with a mouse, press feedback on buttons.",
+    "evidence": "assets/css/site.css lines 17, 44, 48, 110 and two prefers-reduced-motion blocks (lines 262 and 455)."
+   },
+   {
+    "what": "App-like phone controls: a bottom bar with a raised Enquire button, and on package pages a fixed price bar with one action.",
+    "evidence": "package__umrah-economy-15--mobile-s02.jpg; sheets2/package__umrah-economy-15--mobile-1.jpg."
+   },
+   {
+    "what": "Buttons are a consistent 48 px tall with 10 px corners everywhere, comfortably tappable.",
+    "evidence": "extra.cjs on the home page: every visible button 48 px high, radius 10 px."
+   },
+   {
+    "what": "The enquiry card overlapping the home hero ('I need / Duration / Departing from') puts the main task in the first screen on desktop, which is what public travel-site research recommends.",
+    "evidence": "home--desktop-fold.jpg; Baymard Institute 'Travel Site UX Best Practices' (read 2 Dec 2026)."
+   },
+   {
+    "what": "The Madinah golden-hour photograph is a genuinely strong image and crops well in cards; the route diagram on package pages is a distinctive, useful touch.",
+    "evidence": "assets/madinah.jpg (sheets3/photos-1.jpg); package__umrah-economy-15--desktop-s03.jpg."
+   },
+   {
+    "what": "A visible keyboard focus ring in the brand blue.",
+    "evidence": "assets/css/site.css line 39 (:focus-visible outline 3 px)."
+   }
+  ],
+  "owner_questions": [
+   "Do you have your own photographs: the office, your staff, groups you have taken, the hotels you actually use? Can you take the six office photos listed in A04-07?",
+   "Are the brand colours fixed to navy and blue only, or may we show you one mock-up with a single warm accent (A04-19)?",
+   "For WhatsApp buttons, do you prefer bright green with dark text or deep green with white text (A04-13)? We will show both.",
+   "Is there a logo file in vector form (SVG, AI or PDF) and any brand guideline document?",
+   "Which hotels in Makkah and Madinah do you use for each package, and may we show their names and photos on the package pages?",
+   "Is there a photography budget for licensed images (about 40), or should we work only with free-licence photos and your own?",
+   "Which three pages should be mocked up first for your approval? I suggest the home page, the Umrah packages page and one package page, each at phone and desktop size."
+  ],
+  "issues_reported": 19,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 19,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
   "agent": "05",
   "name": "Technical Architecture & System",
   "slug": "05-architecture",
@@ -578,14 +781,205 @@
    "Who has the login for Google Tag Manager and Google Analytics? Is there a Google Analytics property at all?",
    "Do most customers write to you in English, Urdu or Roman Urdu? It affects the ready-made WhatsApp messages."
   ],
-  "issues_reported": 24,
+  "issues_reported": 25,
   "verified_by_skeptic": false,
   "tally": {
    "confirmed": 0,
    "corrected": 0,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 24,
+   "unverified": 25,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "16",
+  "name": "Mobile & Responsive",
+  "slug": "16-mobile",
+  "summary": "As pages load, the site is sound on phones: none of the 168 pages scrolls sideways at any of 13 screen sizes from 320 px to tablet, body text is 16.5 px, the main buttons and fields are 48 px or more, and nothing jumps while loading. The faults are in what happens after a tap. The most important new finding is that on most phone screens the 'Continue on WhatsApp' button in the Enquire panel — on every page — opens below the edge of the screen (A16-01). A phone held sideways loses part of the menu and nearly half the screen (A16-02, A16-03), every form field is 15 px, the size at which iPhones zoom in (A16-04), and more than half of the tappable items are smaller than a fingertip (A16-06). Colleagues have already documented the booking form growing wider than the screen from step 2 (A03-13) and the 600 KB upload limit (A03-08); those remain the biggest mobile blockers and are not repeated here.",
+  "scope_covered": [
+   "evidence/SWEEP.md and sweep.json at 390 px for all 168 pages: overflow, tap targets, small text, fixed bars, page length, layout shift",
+   "Every page re-measured on the local copy at 13 sizes: 320x568, 360x800, 412x915, 430x932 (portrait); 568x320, 667x375, 740x360, 800x360, 915x412, 932x430 (landscape); 768x1024, 820x1180, 1024x768 (tablet) — 2,184 page loads, results in scratch widths.json",
+   "Interaction tests on the local copy at 12 sizes: menu open at the top and after scrolling, Enquire panel before and after 'Check options', 'Get the app' panel, background scroll lock (interact.json); Enquire panel again at nine realistic visible heights (sheet2.json)",
+   "Booking form (/book/umrah-economy-15) and visa form (/apply-visa/uae) stepped through to the payment step at 320, 360, 375, 390, 412, 430 and 768 px without submitting (steps.json, forms.json)",
+   "assets/css/site.css read in full for breakpoints (360, 480, 640, 900, 1020 px), fluid type, safe-area insets, vh units, hover rules; assets/js/main.js for menu and panel behaviour",
+   "Form fields on all form pages: type, inputmode, autocomplete, enterkeyhint, rendered font size",
+   "manifest.json, the four icons, the install panel text, service-worker check (local Chromium and evidence/LIVE.md)",
+   "iPhone safe-area behaviour by emulation (Chromium safe-area override)",
+   "Tablet layout at 768 px: column counts on seven key templates and six screenshots",
+   "About 45 screenshots viewed from my own set of 160 and the shared evidence set",
+   "Web: StatCounter Pakistan mobile operating-system and screen-resolution pages, read 2 Dec 2026"
+  ],
+  "not_covered": [
+   "Real devices: nothing was tested on a physical Android phone or iPhone. On-screen keyboard overlap, camera capture on upload, iPhone Safari zoom-on-focus, and the actual home-screen install could not be observed (see A16-16)",
+   "The real visible height of the browser on customers' phones (screen height minus address bar and system bars) — measured at assumed heights of 640-800 px, not on devices",
+   "Which phones, screen sizes and orientations MavensFLY's own visitors use: no Google Analytics, Search Console or Clarity data is connected",
+   "Mobile loading speed, image weight and data use on slow networks: left to the performance specialist (evidence/LIGHTHOUSE.md)",
+   "Colour contrast and screen-reader behaviour on phones: left to the accessibility specialist",
+   "The staff console (admin app) on phones: outside this charter",
+   "The live site was not interacted with at all; every tap was on the local copy at http://127.0.0.1:8188",
+   "Not every one of the 1,217 shared screenshots was opened; the slices for the booking, package, visa, home and destination templates were, plus my own captures at the widths the shared set does not cover"
+  ],
+  "strengths": [
+   {
+    "what": "No page scrolls sideways when it loads, at any phone or tablet size tested. Keep the current container and grid rules.",
+    "evidence": "widths.json: 168 pages x 13 screen sizes, 0 pages with horizontal overflow and 0 load errors; evidence/SWEEP.md 'Horizontal overflow at mobile width (0 pages)'."
+   },
+   {
+    "what": "Main controls are finger-sized: menu button 48x48, bottom-bar items 56 px high, Enquire button 60 px, every button and form field at least 48 px, Copy buttons 72x44.",
+    "evidence": "widths.json tap-target list at 360 px; site.css lines 40 (.btn min-height 48px), 61 (.burger 48x48), 186 (.tabbar a min-height 56px)."
+   },
+   {
+    "what": "Body text is large and headings scale with the screen. Body 16.5 px, headings 34-36 px on phones.",
+    "evidence": "site.css line 27 (body font-size 16.5px) and lines 33-34 (clamp on h1 and h2)."
+   },
+   {
+    "what": "Nothing jumps while a page loads on a phone.",
+    "evidence": "evidence/SWEEP.md: 'Layout shift' column is 0 on all 168 pages at 390 px."
+   },
+   {
+    "what": "The right keyboards open: phone boxes are type=tel, email boxes type=email, dates use the phone's own date picker, and the Enquire panel uses the phone's native pickers.",
+    "evidence": "widths.json 'controls' list: 29 tel, 23 email and 10 date fields; three native selects in the panel."
+   },
+   {
+    "what": "The bottom bar and panels keep clear of the iPhone home indicator.",
+    "evidence": "site.css lines 184, 196, 227, 335 use env(safe-area-inset-bottom); in emulation the bar grows from 69 to 103 px with a 34 px inset (safearea.cjs)."
+   },
+   {
+    "what": "The page behind an open panel does not scroll, and the menu works at every upright phone size.",
+    "evidence": "interact.json: background scroll 0 px at all 12 sizes; all 7 menu links reachable at 320x568 to 430x932 and 768x1024."
+   },
+   {
+    "what": "No feature depends on hovering, pinch-zoom is not blocked, and movement is switched off for visitors who ask their phone to reduce motion.",
+    "evidence": "site.css lines 44, 110, 519 (lift effects only inside '@media (hover:hover)'); viewport tag has no maximum-scale or user-scalable=no (index.html line 5); site.css line 262 (prefers-reduced-motion)."
+   },
+   {
+    "what": "Tablets get a genuine two-column layout, and the full desktop menu fits from 901 px.",
+    "evidence": "extra.json: two-column package, service, visa and tour grids at 768 px; at 912 px the desktop menu ends at x = 888."
+   },
+   {
+    "what": "The web-app manifest is valid, with correct icon sizes including maskable versions.",
+    "evidence": "pwa.cjs on the local copy: no manifest errors, no installability errors; four icons of 192 and 512 px return 200 (evidence/LIVE.md lines 307, 338-350)."
+   }
+  ],
+  "owner_questions": [
+   "Do you want the site to keep saying 'Get the MavensFLY app'? If yes, are you willing to spend about a day making it work without a connection (A16-15)? If not, may we rename it 'Add to your home screen' and take it out of the menu (A16-07)?",
+   "Can you or a staff member do the 15-minute real-phone check in A16-16 on one Android phone and one iPhone and send four screenshots?",
+   "Which phones do your customers mostly use — do you see many iPhones among the people who message you? (It decides how urgent A16-04 and A16-12 are.)",
+   "Do customers ever tell you they could not find the WhatsApp button after pressing Enquire? (A16-01.)",
+   "May the footer links, the phone number at the top and the bottom-bar labels be made slightly larger (A16-06, A16-09)? We will show before and after screenshots first."
+  ],
+  "issues_reported": 16,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 16,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "17",
+  "name": "Security & Reliability",
+  "slug": "17-security",
+  "summary": "Reading customer data from outside is well protected: the database rules are careful, the Track page gives away nothing personal, and no secret is published. The weak side is everything a stranger can write and what happens when things fail. The public site sends none of the standard browser-protection headers (a tested set is ready to deploy), the staff sign-in page has lost its headers through one line of server config, and a stranger can create records that the server treats as staff instructions. The forms say 'received' when the database is slow, refused or over quota, staff cannot open PDF receipts, and the privacy page promises more than the system does with passports and receipts.",
+  "scope_covered": [
+   "Response headers of the public site, the staff console host, the API health address and the two old Google hosts (evidence/LIVE.md plus 10 GET requests on 2 December 2026)",
+   "nginx.conf and Dockerfile of the public site; docker/nginx.conf and server/Dockerfile of the console repository",
+   "firestore.rules: every rule that lets the public create or read, the staff permission checks, and the server code that reacts to new records (server/triggers.js, functions/customer-email.js, central-leads.js, track.js)",
+   "The public data flows: mf-firebase.js, mf-booking.js, mf-visa.js, mf-config.js, mf-track.js and how the console displays uploads (admin_leads.dart, booking_documents_panel.dart)",
+   "Third-party code: a source scan of all 174 HTML files and 15 scripts for outside origins, inline scripts, handlers and integrity attributes",
+   "A recommended nginx config with a content security policy, tested on a private local port against 36 page types and every form flow",
+   "Failure behaviour of the booking, visa and planner forms on the local copy with the database unreachable, hanging, refusing and partly failing",
+   "npm audit of the API server's dependencies and the support status of its Node version",
+   "Public DNS records for email protection (SPF, DMARC, MX)",
+   "SECURITY.md, docs/COMPLIANCE.md, docs/ROLLBACK-RUNBOOK.md and the privacy policy page against what the code does"
+  ],
+  "not_covered": [
+   "The database rules that are actually live: I read the file in the repository only. Publishing has been failing since 2 October (A05-10), so the live rules may differ. Needs a look in the Firebase console.",
+   "Any test against the live site, the live database or the staff console sign-in: not allowed, and not done.",
+   "Firebase project settings: App Check, API key restrictions, authorised domains, sign-in methods, database region, plan and backups. Needs Firebase and Google Cloud access.",
+   "Cloudflare settings (SSL mode, firewall and rate-limit rules, HSTS, Always Online) and the Coolify server (proxy set-up, firewall, who has access, disk, memory). No dashboard access.",
+   "Whether the server accepts traffic that bypasses Cloudflare. Finding out would mean contacting the server address directly, which I did not do.",
+   "The Google Sheets scripts as deployed, and whether a cell beginning with '=' typed into a public form is treated as a formula. Not tested.",
+   "The Flutter staff console's own code for web weaknesses beyond how it displays uploads; a content security policy for the console.",
+   "A real database save under the recommended content security policy: outside hosts were blocked in my test rig, so roll the policy out in report-only mode first.",
+   "Server logs and any record of past incidents or abuse."
+  ],
+  "strengths": [
+   {
+    "what": "Customer data cannot be read by outsiders through the database rules: bookings, enquiries, payments and document scans are readable only by staff with the right permission, or by the customer's own verified login.",
+    "evidence": "firestore.rules lines 848-884 and 967-975; passports gated on bookings.view (line 881) with a comment explaining why not every staff account."
+   },
+   {
+    "what": "Staff identity needs a verified email, so nobody can register a staff address with a made-up password and get in.",
+    "evidence": "firestore.rules lines 9-28 (verifiedEmail) and the 1 October 2026 commits to that file."
+   },
+   {
+    "what": "The Track page was designed with privacy in mind: the reply is an allow-list with no name, phone or email; 'not found' and 'found' look the same to a prober; lookups are limited per address; staff-only listing.",
+    "evidence": "functions/track.js lines 36-56 and 100-110; server/app.js lines 621-648."
+   },
+   {
+    "what": "The Track page shows server data as text, never as HTML, so a record cannot inject a script into a customer's browser.",
+    "evidence": "assets/js/mf-track.js escapes every value (esc() at lines 129-171); my local test rendered a record containing markup as plain text (scratchpad/agents/17/out/track-renders-record-text.png)."
+   },
+   {
+    "what": "The console draws uploaded files as pictures inside the app, so a hostile 'document' cannot run code in a staff browser.",
+    "evidence": "lib/features/admin/admin_leads.dart lines 1243 and 1580 and booking_documents_panel.dart line 314 use Image.memory."
+   },
+   {
+    "what": "No secret is published by the site. The files that look like config hold only the public web settings; build files and documents are kept out of the image.",
+    "evidence": "evidence/LIVE.md 'Paths that should not exist': /.env, /.git/HEAD, /Dockerfile, /README.md, /package.json all 404; .dockerignore excludes *.md and verify/."
+   },
+   {
+    "what": "The pages are clean for a strict content policy: one inline script, no inline event handlers, no javascript: links, no forms posting elsewhere.",
+    "evidence": "My scan of all 174 HTML files: 168 identical Tag Manager snippets, 0 on*= handlers, 0 javascript: links, 0 form actions."
+   },
+   {
+    "what": "The site forces the secure address: http and www both redirect in one step to https://mavensflytravel.com.",
+    "evidence": "evidence/LIVE.md 'Host and protocol variants'."
+   },
+   {
+    "what": "The container health check is sound and documented, and the Firebase library version is pinned.",
+    "evidence": "Site Dockerfile lines 9-14 (probes /robots.txt, with the reason from the 25 October outage); mf-firebase.js line 35 pins 10.14.1."
+   },
+   {
+    "what": "The API hides its framework banner, caps request size at 64 KB, and runs as a non-root user.",
+    "evidence": "server/app.js lines 222 and 236; server/Dockerfile line 79 (USER node)."
+   },
+   {
+    "what": "Customer documents are kept out of supplier sheets by design.",
+    "evidence": "functions/request-fanout.js lines 486-500 (supplier fields are an allow-list; the receipt is never sent); functions/central-leads.js lines 50-55 drops file data."
+   },
+   {
+    "what": "The business is honest in SECURITY.md about what is not finished, which made this review faster.",
+    "evidence": "SECURITY.md lines 47-73, 'Known design notes'."
+   }
+  ],
+  "owner_questions": [
+   "Who can publish in the Google Tag Manager account, and is 2-step verification on for those Google accounts and for the two owner accounts?",
+   "Does every staff account in the console have its permissions saved, and has anyone who left been disabled?",
+   "How long do you want to keep passport, CNIC and receipt images after a customer has travelled?",
+   "Who exactly should be able to open payment receipts and identity documents?",
+   "Does the business send any email from an @mavensflytravel.com address (quotations, newsletters)? Which service sends it?",
+   "Are customer logins (/account) still wanted? If not, public sign-up can be switched off.",
+   "Is the Firebase project on the free plan, and is any backup of the database being taken? (Also asked in A05-18.)",
+   "Who manages the Coolify server and Cloudflare, and can they confirm the server only accepts traffic from Cloudflare?",
+   "Is 'email the customer on approval' switched on in the console settings?",
+   "Who should be the named contact if a customer or researcher reports a security problem?"
+  ],
+  "issues_reported": 13,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 13,
    "added": 0
   },
   "skeptic_overall": ""
@@ -678,6 +1072,119 @@
    "reclassified": 0,
    "refuted": 0,
    "unverified": 17,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "19",
+  "name": "Competitor & Market Intelligence",
+  "slug": "19-competitors",
+  "summary": "MavensFLY is not losing on price: its Economy Umrah (PKR 285,000, 15 days) sits mid-market and its Dubai visa (PKR 27,000) undercuts Trips.pk and Travels Scope. It is losing on proof and detail: all 10 rivals show reviews or a rating and 5 of 9 name the hotel, distance and room price, while MavensFLY shows no review, promises no hotel and hides its visa fees. Its headline promises (Lahore office, price confirmed before you pay, WhatsApp) are the same ones at least six Lahore rivals make; its real differences - request tracking, booking without an account, honest wording, a written instalment plan - are not in the headline. The owner needs to choose one position (five options are given) and supply the facts that prove it; the Ramadan page needs this within weeks.",
+  "scope_covered": [
+   "15 web searches on 2 December 2026, worded the way customers search (queries and the sites that appeared are listed in the report and in the scratch folder notes/RESEARCH-LOG.md)",
+   "10 competitor agencies chosen because they appeared in those searches: 2 national (Trips.pk, Sastaticket.pk) and 8 Lahore-sized (Muhammad Travels, Hisar Travel, D'Travel, Basma Umrah, Pak Tours / Umrah-Packages.pk, Rayan Travel, Travels Scope, Babaaz) - home page, Umrah listing, a package page and the Dubai visa page where one existed; 47 pages fetched once each, nothing clicked or submitted",
+   "5 content sites that take the same searches (Wego, ilmkidunya, Apricot Tours, Travel Ustaad, news sites)",
+   "13 competitor pages opened at 390 px in a test browser; page weight measured the same way for each (notes/weights.json)",
+   "Structured data types on each rival's package page",
+   "The Punjab Department of Tourist Services list of renewed licences (PDF dated 27 February 2026) that appeared in three searches",
+   "MavensFLY: evidence/INVENTORY.md, inventory.json, main_text.json, LIGHTHOUSE.md, the phone screenshots and the site files; every MavensFLY statement in an issue re-checked against the site files on resume",
+   "Colleagues' issue titles (register/titles.tsv) so shared defects are cross-referenced, not repeated"
+  ],
+  "not_covered": [
+   "Where anyone ranks on Google in Pakistan: the search tool is US-based and shows which sites appear, not rank. Needs Search Console or a rank tracker set to Pakistan. MavensFLY appeared in none of the 15 result sets, including its own name (see A08-16).",
+   "Search volumes and keyword difficulty: no paid keyword tool.",
+   "Google Maps ratings and review counts for MavensFLY and rivals: not reachable; needs the Google Business Profile login and a manual look on a phone.",
+   "Whether rivals advertise on Google or Meta: not checked; needs the Meta Ad Library and Google Ads Transparency pages.",
+   "Whether any displayed rival price, licence, review count or 'years in business' is true: displayed claims only; nobody was contacted.",
+   "How fast rivals reply on WhatsApp: contacting them is not allowed; needs a mystery-shopper test by the owner.",
+   "Muhammad Travels on a phone: the page did not draw in the test browser (a script failed over the network link); its page source was read instead.",
+   "Travels Scope on a phone: a robot check blocked the plain fetch; in the test browser 18 files failed and the layout broke, so no judgement of its phone quality is made.",
+   "Atlys for Pakistan: the Pakistan address redirected to its US page.",
+   "Whether MavensFLY holds a tourism licence: the one public list opened is incomplete; needs the number from the owner.",
+   "How fast pages feel in Pakistan: page weights are single lab runs from a cloud machine, not field speed."
+  ],
+  "strengths": [
+   {
+    "what": "Request tracking against a reference number, with six named stages. None of the 8 Lahore-sized rivals showed anything like it; only the nationals come close.",
+    "evidence": "site track/index.html line 144 'every request moves through six stages'; rival home and package pages read 2 Dec 2026."
+   },
+   {
+    "what": "Booking in three steps with no account, using the WhatsApp number as the identifier. Rivals stop at a lead form or a WhatsApp button. (Colleagues A01-05 and A05-02 list faults in the flow; the idea is the strength.)",
+    "evidence": "site book/umrah-economy-15/index.html line 131 'Your WhatsApp number is your booking identifier — no account, no password.'"
+   },
+   {
+    "what": "The payment safety message: no card payments online, and a page asking for card details is not MavensFLY. Only Trips.pk and Muhammad Travels warn customers as plainly.",
+    "evidence": "site travel-agency-in-lahore/index.html line 171 'if a page ever asks for card details, it is not us.'; Trips.pk payment page notice read 2 Dec 2026."
+   },
+   {
+    "what": "Honest wording: photos labelled as representative, no visa guarantee, Hajj page labelled as an explainer. Rivals display '100% Umrah visa success rate' (Pak Tours) and '98% visa success' (Rayan). Keep this restraint.",
+    "evidence": "site ramadan-offer/index.html line 162 'Representative photo — not a MavensFLY group.'; travel-assistant/index.html line 175 'No honest agency can guarantee a visa'."
+   },
+   {
+    "what": "A real street address and a real office photo. Muhammad Travels, the rival closest in message, shows only 'Lahore'.",
+    "evidence": "site index.html line 376 'Our Lahore office — 3rd Floor, City Star Centre, Township.'; Muhammad Travels contact page read 2 Dec 2026."
+   },
+   {
+    "what": "Visa pages with real fee tables, document lists and refusal reasons on 20 country pages. Babaaz, the Lahore visa specialist, showed no prices on the pages read.",
+    "evidence": "site visas/uae/index.html lines 155-162 (fee table and 'Common refusal reasons'); Babaaz visit-visa and Dubai pages read 2 Dec 2026."
+   },
+   {
+    "what": "A competitive Dubai visa price: PKR 27,000 against Trips.pk 50,000 and Travels Scope 40,000+, level with Sastaticket from 26,400.",
+    "evidence": "site visas/uae/index.html line 155; rival visa pages read 2 Dec 2026 (displayed prices, not confirmed)."
+   },
+   {
+    "what": "The lightest package page measured: 322 KB and 12 requests in my test (458 KB and 18 requests live in evidence/LIGHTHOUSE.md). Trips.pk's package page needed 44 requests, Hisar's 60, D'Travel's 50.",
+    "evidence": "evidence/LIGHTHOUSE.md line 14; scratch notes/weights.json (one run each at 390 px)."
+   },
+   {
+    "what": "Rich page data for Google on every package page (Product, Offer, FAQ). Among the ten rivals only Muhammad Travels carries offer and FAQ data on its package page; Rayan carries none.",
+    "evidence": "evidence/INVENTORY.md line 107; structured data types parsed from each saved rival package page."
+   },
+   {
+    "what": "One consistent design that fits a phone: no sideways scrolling at 390 px. Pak Tours' page measured 469 px wide on a 390 px screen.",
+    "evidence": "evidence/SWEEP.md; scratch shots/results-*.json (docW per page)."
+   },
+   {
+    "what": "Breadth: 3 Umrah tiers, 19 visa countries, 7 tours, 26 guides. The Umrah specialists (Muhammad Travels, Hisar, Basma) sell no visas or tours; the visa specialist (Babaaz) publishes no Umrah packages.",
+    "evidence": "evidence/INVENTORY.md; rival menus read 2 Dec 2026."
+   },
+   {
+    "what": "A mid-market Economy price: PKR 285,000 for 15 days sits between D'Travel (260,000) and Trips.pk (295,000). Price is not the weakness.",
+    "evidence": "site package/umrah-economy-15/index.html line 20; rival package pages read 2 Dec 2026 (displayed prices, not confirmed)."
+   },
+   {
+    "what": "A published monthly instalment plan (40% now, then 6 x PKR 55,000). No rival agency in the survey publishes one. It needs the owner's confirmation first (A19-05, A01-04).",
+    "evidence": "site ramadan-offer/index.html lines 137-151; rival pages read 2 Dec 2026."
+   }
+  ],
+  "owner_questions": [
+   "Which registrations do you hold (Punjab tourism department licence, company registration, IATA, anything for Umrah)? What are the numbers, and may we publish them?",
+   "If you do not file Umrah visas under your own approval, which approved operator files them?",
+   "Which hotels do you normally use for Economy, Executive and VIP, and how far is each from the mosque?",
+   "What are your prices for quad, triple and double rooms?",
+   "Is the VIP price for four sharing a room, or for a private room?",
+   "Are meals included? The cost page says yes; the package pages say no.",
+   "Are PKR 425,000 (Executive) and PKR 695,000 (VIP) current? VIP is the highest price in the survey.",
+   "Is the Ramadan instalment offer live? Is it really PKR 550,000 for 3, 4 and 5-star alike? Must all instalments be paid before travel, and what happens after a missed payment?",
+   "What do the Ramadan 2027 prices buy: how many days, which hotels, how many to a room?",
+   "Are the UAE visa fees (PKR 27,000 and 40,000) current?",
+   "Do you have real customer reviews - on Google, on Facebook, or in WhatsApp messages you have permission to quote?",
+   "Can 'since 2014' and '10K+ travellers' be backed with records?",
+   "Do monthly group departures really run? What are the next three dates, and who leads them?",
+   "What are your office hours, and may customers walk in?",
+   "Would you accept JazzCash, Easypaisa or Raast? Can all payment accounts shown be in the company's name?",
+   "Which of the five positions do you want MavensFLY to hold?",
+   "Do you want Urdu pages?"
+  ],
+  "issues_reported": 14,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 14,
    "added": 0
   },
   "skeptic_overall": ""
