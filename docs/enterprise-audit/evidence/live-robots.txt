@@ -1,0 +1,78 @@
+# MavensFly Travel & Tours — robots.txt
+# All crawlers welcome except in the admin area.
+# AI answer engines are explicitly allowed for GEO/AIO visibility.
+# NOTE: this file only takes effect as written once Cloudflare stops
+# prepending its Managed robots.txt block (see ROBOTS-CLOUDFLARE-FIX.md §5).
+# With Bot Preference Sync off, the live file must equal this file exactly.
+
+User-agent: *
+Allow: /
+Disallow: /admin
+
+# --- AI answer engines (explicitly allowed for GEO/AIO visibility) ---
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /admin
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+
+User-agent: Claude-User
+Allow: /
+Disallow: /admin
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+
+# --- Pure-training crawlers (no retrieval/citation role — blocked) ---
+# These tokens are taken from Cloudflare's own managed block, minus every
+# retrieval/dual-use token above. They contribute nothing to AI answers.
+User-agent: CCBot
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
+
+User-agent: Applebot-Extended
+Disallow: /
+
+User-agent: Amazonbot
+Disallow: /
+
+User-agent: Diffbot
+Disallow: /
+
+User-agent: cohere-ai
+Disallow: /
+
+User-agent: meta-externalagent
+Disallow: /
+
+User-agent: MistralAI-Training
+Disallow: /
+
+User-agent: GoogleOther
+Disallow: /
+
+Sitemap: https://mavensflytravel.com/sitemap.xml
