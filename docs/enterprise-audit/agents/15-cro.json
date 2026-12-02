@@ -1,0 +1,1075 @@
+{
+ "agent": "15",
+ "agent_name": "Conversion Rate Optimization",
+ "summary": "The site is built to end every enquiry in WhatsApp, and most WhatsApp buttons inside pages carry a ready-made message, which suits the business. But only three paths save anything for staff (package booking, the trip planner and the visa application forms), two of those are almost impossible to find, and one visible form, the Umrah visa form, confirms an application and saves nothing. On a phone most landing pages show no enquiry button until two to eight screens down, the booking form demands payment proof before a price is confirmed, and nothing is measured because the Tag Manager container is empty. No conversion rate can be stated: there is no analytics access and no data is being collected.",
+ "scope_covered": [
+  "First screen of every page on a phone: evidence/SWEEP.md 'First screen' list, the -fold screenshots of key templates, and my own measurement of every enquiry button on all 167 real pages at 390x844",
+  "Every conversion path, driven with Playwright on the local copy http://127.0.0.1:8188 only: home enquiry form, Enquire sheet, package to booking flow (all three steps, bank and cash), visa application (/apply-visa/uae), the Umrah visa form on /visas/saudi-arabia-umrah, the trip planner, the four service forms, the contact form, the track page, WhatsApp and phone links",
+  "Fields, steps, required inputs, every validation message, and what the visitor sees on success and on failure for each path",
+  "What is saved on the live site, from the code (main.js, group-c.js, group-e.js, group-g.js, mf-config.js, mf-firebase.js, mf-enquiry.js, mf-booking.js, mf-visa.js, mf-plan.js, mf-track.js, mf-analytics.js, mf-attribution.js) and from local runs using the site's own test hook as a stand-in database",
+  "Trust at the decision points: price wording, what is included, policies, bank details, company proof, reviews",
+  "Friction: page length, position of forms and buttons, dead ends, pages without a call to action, links off the site; lab speed from evidence/LIGHTHOUSE.md",
+  "Measurement: every analytics call in the site code and the public Tag Manager container file"
+ ],
+ "not_covered": [
+  "Conversion rates, visitor numbers, traffic sources and drop-off per step: no Google Analytics, Search Console, Ads or Clarity access, and the site collects none of it today",
+  "Behaviour on the live site after a real submit: nothing was clicked or submitted on the live site; live behaviour is inferred from code that evidence/LIVE.md shows is identical to the checkout",
+  "Whether the live database rules and server match this repository, whether staff are alerted to new web bookings and enquiries, and how fast they reply on WhatsApp and phone",
+  "Whether a booking reference can be found on the live Track page (the fix exists in this repository's server code; its deployment was not checked)",
+  "Real phones: tests used Chromium phone emulation only; iPhone Safari, in-app browsers and the hand-off to the WhatsApp app were not tested",
+  "Real customers' photo sizes and network speeds",
+  "Competitors' booking flows (covered by agent 19)",
+  "Desktop journeys in depth: checked only the first screen of six pages at 1440 px"
+ ],
+ "strengths": [
+  {
+   "what": "WhatsApp buttons inside pages arrive with a written message naming the package, tour or visa.",
+   "evidence": "evidence/inventory.json: 223 of 258 WhatsApp links inside page content have pre-filled text, e.g. on /package/umrah-economy-15 'I am interested in the Economy Umrah package (15 days, from PKR 285,000). Please share the confirmed plan and price.'"
+  },
+  {
+   "what": "The 10 package and tour pages keep the price and one button fixed at the bottom of the phone screen.",
+   "evidence": "My button map (agents/15/ctamap.json): sticky price bar on 10 pages; screenshot package__umrah-economy-15--mobile-fold.jpg shows 'PKR 285,000 · Economy Umrah · from · per person · Enquire'."
+  },
+  {
+   "what": "Honest, clear price language: 'from · per person', quad-sharing explained, and an 'included / not included' list on every package page.",
+   "evidence": "package/umrah-economy-15/index.html lines 154-164: 'What is included — and what is not' and 'Prices shown are “from” rates per person on a quad-sharing basis.'"
+  },
+  {
+   "what": "Payment safety is explained well: no card payments, pay only into listed accounts, copy buttons for account details.",
+   "evidence": "Booking step 3 on the local copy: 'MavensFLY receives payments only in the accounts listed on this page. We never change bank details over a call or message.' and 12 Copy buttons."
+  },
+  {
+   "what": "The booking form asks for very little to start: no account, no name, two required boxes in step 1.",
+   "evidence": "Playwright, /book/umrah-economy-15 step 1: Package (pre-set), Number of travelers (pre-set to 2), Email (optional), WhatsApp number (required)."
+  },
+  {
+   "what": "The visa application lets people submit without paying first and send documents on WhatsApp.",
+   "evidence": "Playwright, /apply-visa/uae step 3: 'Decide with our team (recommended)' is pre-selected; step 2 has 'Send documents on WhatsApp instead'."
+  },
+  {
+   "what": "The trip planner is a well-made lead form: tap-only choices, then name and number, saved with every answer.",
+   "evidence": "Local run with the site's test hook: one 'inquiries' record with name, phone, formAnswers (type, month, duration, adults, children, origin, budget) and generate_lead fired (agents/15/t07_plan.cjs)."
+  },
+  {
+   "what": "Lead source capture is already built: advert click IDs, UTM tags and referrer are stored for 30 days and stamped on saved enquiries.",
+   "evidence": "assets/js/mf-attribution.js; in the local planner run the saved record carried attribution with landingPath '/plan'."
+  },
+  {
+   "what": "Booking form validation is specific and works.",
+   "evidence": "Playwright: 'Valid WhatsApp number required', 'Please upload all required documents (2 remaining).', 'Please attach your bank transfer receipt.' all appeared at the right moment."
+  },
+  {
+   "what": "Nothing on the pages sends visitors to another website: the only links off the site are WhatsApp and phone.",
+   "evidence": "evidence/inventory.json anchor kinds across all pages: internal 4,949, whatsapp 1,098, tel 388, fragment 340; no external web links."
+  },
+  {
+   "what": "Pages do not break on phones.",
+   "evidence": "evidence/SWEEP.md: 0 load failures, 0 pages with horizontal overflow at phone width, layout shift 0 on every page."
+  },
+  {
+   "what": "The site does not fake proof: the reviews page says none are published and stock photos are labelled.",
+   "evidence": "reviews/index.html 'No reviews published yet.'; captions 'Representative photo — not a MavensFLY group.'; the office photo is the company's own."
+  }
+ ],
+ "owner_questions": [
+  "Has any customer quoted an 'MF-REQ' reference for an Umrah visa that staff could not find? The form on the Umrah visa page gives a reference but saves nothing.",
+  "May the Enquire form ask for the visitor's WhatsApp number, so the enquiry is kept even if they never press Send? The code is waiting for this decision.",
+  "Should package booking allow 'confirm the price first, pay after', as the visa form does? Today it needs a bank receipt or a cash-at-Lahore choice.",
+  "Are the /apply-visa application pages meant for the public, or only for links your staff send?",
+  "Should customers see all four bank accounts, including the two in a personal name, or only the company accounts first?",
+  "Which registration or licence numbers can be shown on the site, and who issued them?",
+  "What are the office and phone hours, and who answers WhatsApp at night? The site says '24/7'.",
+  "Do you have real customer reviews (WhatsApp messages, Google reviews) that customers allow you to publish?",
+  "Is the Ramadan instalment offer really PKR 550,000 for 3-star, 4-star and 5-star alike?",
+  "Hajj: has the 30 November 2026 deadline moved, and do you sell Hajj packages? The page says 'no Hajj packages sold here'.",
+  "How are staff told when a web booking or enquiry arrives, and how quickly do you want them to reply?",
+  "Who has the login for Google Tag Manager and Google Analytics? Is there a Google Analytics property at all?",
+  "Do most customers write to you in English, Urdu or Roman Urdu? It affects the ready-made WhatsApp messages."
+ ],
+ "issues": [
+  {
+   "id": "A15-01",
+   "title": "Umrah visa page form shows a reference and 'Your application is with our team' but sends and saves nothing",
+   "affected": "/visas/saudi-arabia-umrah — the 'Umrah Visas' link in the footer of every page and the 'Umrah visa' card on the home page",
+   "evidence": "Playwright on the local copy at phone size (390x844), 2 Dec 2026. I completed all three steps with a test number, a test passport file and a test receipt. The page then showed reference 'MF-REQ-261202-3866', the words 'Your application is with our team' and a 'Track this application' button. During and after Submit there were 0 network requests, 0 database writes (the site's own test hook window.__MF_FIREBASE_STUB__ was installed and was never called), 0 analytics events, and WhatsApp was not opened. The page loads only main.js, group-c.js, group-g.js and group-e.js; window.MF is 'undefined' there, so the saving code used by /apply-visa is absent. The reference is produced by demoRef() in main.js. evidence/LIVE.md marks this page '= repo: yes', so the live page is the same file. Script: agents/15/t05_umrahvisa.cjs; screenshot: agents/15/shots/t05_umrahvisa_done.png.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/saudi-arabia-umrah/index.html",
+     "line": 204,
+     "text": "Your application is with our team. We confirm the fee tier in writing and file once payment is verified"
+    },
+    {
+     "root": "site",
+     "file": "visas/saudi-arabia-umrah/index.html",
+     "line": 321,
+     "text": "<script src=\"/assets/js/group-e.js\"></script>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 475,
+     "text": "else { showErr('eVReceipt',false); $('vRef').textContent=demoRef(); }"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-visa.js",
+     "line": 183,
+     "text": "document.querySelectorAll('[data-avnext=\"3\"]').forEach(function (btn) {"
+    }
+   ],
+   "current": "A visitor types a WhatsApp number, uploads a passport, is shown the four bank accounts, uploads a payment receipt (or picks cash) and presses 'Submit application'. The page gives a reference number and says the application is with the team. Nothing reaches staff: no record, no files, no WhatsApp message. The files are lost when the page closes, and the Track page will not find the reference.",
+   "why": "A customer can pay PKR 32,000 to 55,000 into the accounts shown, believe the visa is in progress, and wait. The business never hears of it. That is a lost sale and a likely dispute. This is the Umrah visa page the whole site points to.",
+   "solution": "Stop the false confirmation first. Route A (no visible change): connect this form to the same saving code the /apply-visa pages already use, and show the reference only after the save succeeds. Route B (quicker, but visible, so it needs the owner's approval): replace the form with one button to /apply-visa/saudi-arabia-umrah, which already saves properly. Then ask staff whether any customer has quoted an 'MF-REQ' reference that could not be found.",
+   "severity": "Critical",
+   "status": "verified",
+   "business_benefit": "No customer is told an Umrah visa application was received when it was not. Every application reaches staff.",
+   "technical_benefit": "One working visa form instead of a working one and a dummy; the confirmation is tied to a real saved record.",
+   "effort": "M",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-02",
+   "title": "Booking and visa forms say 'received' before anything is saved; the reference then changes and a failed save is hidden",
+   "affected": "/book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 and all 19 /apply-visa/<country> pages",
+   "evidence": "Tested on the local copy with the site's own test hook (window.__MF_FIREBASE_STUB__, defined in mf-firebase.js) standing in for the database, each save delayed 1.5 s. Booking: 0.3 s after tapping 'Submit booking' the screen showed 'Booking received!' with reference MF-REQ-261202-4584 while 0 writes had happened; when the save finished the reference on screen had become MF-REQ-261202-3333. With the save made to fail: 'Booking received!' with MF-REQ-261202-6738 appeared first, then the page jumped to the top and the only error, 'Could not submit — please try WhatsApp.', sat beside the receipt field more than three screens further down. Visa form with a failed save: the heading stayed 'Application received!' with reference MF-REQ-261202-7716 and one small line changed to 'Could not submit — please try WhatsApp.'. A booking with a receipt and three documents uploads up to about 3 MB before the real reference appears (measured: 806 KB for a 590 KB receipt). Scripts: agents/15/t04_book_stub.cjs and t06_applyvisa.cjs; screenshots agents/15/shots/t04_fail_bank_early.png and t04_fail_bank_settled.png.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-booking.js",
+     "line": 29,
+     "text": "shows Done with a demo ref immediately."
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 404,
+     "text": "var ref=demoRef(), pr=bkPricing(), p=bkPkg();"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-booking.js",
+     "line": 130,
+     "text": "var err = $('eReceipt');"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-visa.js",
+     "line": 178,
+     "text": "if (pay) { pay.textContent = 'Could not submit — please try WhatsApp.'; }"
+    }
+   ],
+   "current": "The success screen appears instantly with a temporary reference. The real save then runs in the background. If it works, the reference on screen silently changes. If it fails, the booking page throws the visitor back to the top with the error out of sight, and the visa page still says 'Application received!'.",
+   "why": "A customer who copies the first reference, downloads the PDF, takes a screenshot or closes the page in those seconds is left with a reference that does not exist, or with no booking at all, while believing the payment and documents are with the team. This is the most sensitive moment in the whole journey.",
+   "solution": "Show the success screen only after the save has finished, with the final reference. Keep the button disabled while saving (the code already disables it). If the save fails, stay on the same step and show the error at the top of the step and beside the button, with a WhatsApp button that carries the details. Never show 'received' after a failed save. Adding the word 'Sending…' to the button is optional and would need the owner's approval.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Customers always hold the real reference. A failed booking is seen and retried instead of silently lost.",
+   "technical_benefit": "One reference per booking; the confirmation state matches the database state.",
+   "effort": "M",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-03",
+   "title": "Hotel, flight, group-ticket and transport forms ask for a WhatsApp number but never save the enquiry",
+   "affected": "/hotels, /flights, /group-tickets, /transport",
+   "evidence": "The saving code for exactly these four forms exists in assets/js/mf-enquiry.js, but that file is loaded on 26 pages and on none of these four (grep for 'assets/js/mf-enquiry.js' across the site). On each of the four pages window.MF is 'undefined'; they load main.js, group-c.js, group-g.js and group-e.js only. Playwright on the local copy with the site's test database hook installed: submitting each form with a valid number gave 'Your enquiry is ready.', 0 database writes, 0 analytics events and 0 network requests (agents/15/t08_service.cjs). evidence/LIVE.md marks all four pages '= repo: yes'. The database rules in this repository already allow public creation of enquiries. Fix proof, in the test browser only (nothing on disk changed): with the seven wiring scripts added to /hotels and /transport, a valid submit wrote one 'inquiries' record with the service and number and fired generate_lead. A second attempt with a number the form refused ('12345') was written too, so the saver needs a small guard before it is switched on (agents/15/t15_fixproof.cjs).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-enquiry.js",
+     "line": 8,
+     "text": "A. Service enquiry forms (group-c.js) — hotels, flights, group"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-enquiry.js",
+     "line": 15,
+     "text": "Written when Firebase is configured; generate_lead fires once"
+    },
+    {
+     "root": "site",
+     "file": "hotels/index.html",
+     "line": 311,
+     "text": "<script src=\"/assets/js/group-e.js\"></script>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 533,
+     "text": "<script src=\"/assets/js/mf-enquiry.js\"></script>"
+    },
+    {
+     "root": "console",
+     "file": "firestore.rules",
+     "line": 848,
+     "text": "match /inquiries/{id} {"
+    }
+   ],
+   "current": "The visitor fills in the form, types a WhatsApp number and taps the button. The site shows 'Your enquiry is ready' and a 'Continue on WhatsApp' button. If the visitor does not then press Send inside WhatsApp, nobody at MavensFLY ever sees the enquiry or the number.",
+   "why": "These are people who typed their number and asked for a price. The code to keep them for staff was written but is not switched on for these pages, so warm leads are dropped for no reason.",
+   "solution": "Add to these four pages the same seven script lines the home page has (mf-staging-config.js through mf-enquiry.js). Nothing changes on screen. In the same change, make the saver ignore a submit that the form itself rejected (today it would reuse the earlier result text and save the bad number). Tell staff first, because hotel, flight, group and transport enquiries will start appearing in the console. Test on staging before going live.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Every hotel, flight, group-ticket and transport enquiry is kept with the customer's number, even if they never press Send in WhatsApp.",
+   "technical_benefit": "The generate_lead event also starts firing for these four forms, so they can be counted.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-04",
+   "title": "Nothing is counted: the Tag Manager container is empty and WhatsApp and phone taps are not tracked at all",
+   "affected": "All pages (container GTM-55QKTLFW); assets/js/mf-analytics.js",
+   "evidence": "curl https://www.googletagmanager.com/gtm.js?id=GTM-55QKTLFW on 2 Dec 2026 returned a container whose resource block has tags: 0, predicates: 0, rules: 0 and no G-, AW- or GT- id anywhere in the file (saved in agents/15/gtm/). In the 34 live Lighthouse runs in evidence/lighthouse-raw the only request to googletagmanager.com is gtm.js itself; no Analytics library is loaded. In the site's code only two events exist, booking_submit and generate_lead (grep for 'MF.analytics' and 'dataLayer' in assets/js). No code listens to taps on the 1,098 WhatsApp links or 388 phone links counted in evidence/inventory.json. MF.leadCapture.record, written to log WhatsApp taps as leads, is never called.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 19,
+     "text": "})(window,document,'script','dataLayer','GTM-55QKTLFW');</script>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-analytics.js",
+     "line": 4,
+     "text": "Live events (DEPLOY-PLAN G6): whatsapp_click, phone_call,"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-analytics.js",
+     "line": 33,
+     "text": "MF.analytics.event('booking_submit', { package_id: packageId || '' });"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-attribution.js",
+     "line": 138,
+     "text": "MF.leadCapture = {"
+    },
+    {
+     "root": "evidence",
+     "file": "LIGHTHOUSE.md",
+     "line": 82,
+     "text": "Third parties: Google Tag Manager 115 KB, main thread 119 ms; Google Fonts 75 KB, main thread 6 ms; Cloudflare 10 KB, main thread 25 ms"
+    }
+   ],
+   "current": "Tag Manager loads on every page but contains no tags, so it sends nothing to Google Analytics or Google Ads. The site pushes two events into it (a saved booking, a saved enquiry) and nothing listens. WhatsApp taps, phone taps, the Enquire sheet, the contact form and the four service forms fire no event at all.",
+   "why": "The owner cannot see how many visitors enquire, from which page, or from which advert. No change to the website can be judged, and advertising money cannot be matched to results. Every test in this report depends on fixing this first.",
+   "solution": "1) In Google Tag Manager add a Google Analytics 4 tag and publish it (needs the owner's Google account). 2) In the site code add events for: WhatsApp tap (with page and button name), phone tap, Enquire sheet opened and sent, contact form sent, each service form sent, each booking and visa step reached, and 'file too large' shown. 3) Mark WhatsApp tap, phone tap, generate_lead and booking_submit as key events. The analytics specialist (agent 18) covers the set-up in detail.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "The owner sees, per page and per advert, how many visitors tap WhatsApp, call, enquire and book.",
+   "technical_benefit": "A working measurement base for every later change; lead source data already captured by the site becomes usable.",
+   "effort": "M",
+   "approval": "owner-account",
+   "change_type": "external-account",
+   "fix_repo": "Google"
+  },
+  {
+   "id": "A15-05",
+   "title": "The Enquire button on every phone page builds a generic Umrah message, asks for no contact detail and saves nothing",
+   "affected": "Enquire sheet (#sheetForm), opened by the round Enquire button on every page at phone width; the home page form (#enquiryForm)",
+   "evidence": "Playwright on the local copy at 390x844 and 360x640 (agents/15/t01_home.cjs, t02_sheet.cjs). The sheet has three dropdowns (service, duration, city) and no name or phone field. On /visas/uae, /hotels and /umrah-packages/lahore it opened pre-set to 'Umrah package · 15 days · Lahore' every time. Tapping 'Check options' shows no options; it shows 'Your enquiry is ready' and a second button, 'Continue on WhatsApp'. On a 360x640 screen that second button was at y=739, below the visible screen, inside the sheet. Choosing 'Air ticket' produced the message 'I need: Air ticket. Duration: 15 days. Departing from: Lahore.'. Console on submit: 'payload built, write gated off — form has no phone field (owner decision pending)'. 0 network requests; nothing saved.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-config.js",
+     "line": 97,
+     "text": "MF.config.enquiryWriteEnabled = false;"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-enquiry.js",
+     "line": 23,
+     "text": "city ONLY — no name, no phone, no email. A live inquiry without"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 175,
+     "text": "<button class=\"btn btn-primary\" type=\"submit\">Check options →</button>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 52,
+     "text": "var msg='Assalam-o-Alaikum, I need: '+service+'. Duration: '+duration+'. Departing from: '+city+'. Please share confirmed options and price.';"
+    }
+   ],
+   "current": "From the bottom bar a visitor needs four actions before staff hear anything: Enquire, Check options, Continue on WhatsApp, then Send inside WhatsApp. The message is the same on every page and does not say which page, package or visa the visitor was reading. If the visitor stops before Send, nothing is kept.",
+   "why": "This is the one enquiry button that is always on screen on a phone. Each extra tap loses people, the button label promises options that never appear, and staff must ask again what the visitor wanted. People who stop one tap short disappear without a trace.",
+   "solution": "Owner decision (the code notes it as pending): add one WhatsApp-number field and switch saving on, so the enquiry is kept even if WhatsApp is never opened. Also: pre-select the service from the page the visitor is on and add the page name to the message; show Duration only for Umrah; rename the button to say what it does ('Send on WhatsApp'); open WhatsApp on that same tap.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Enquiries from the most-used button are kept with a number and the page they came from, and reach WhatsApp in fewer taps.",
+   "technical_benefit": "The saving code already written for these forms can be switched on; generate_lead fires for the main enquiry path.",
+   "effort": "M",
+   "approval": "owner-decision",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-06",
+   "title": "On a phone, 152 of 167 pages show no enquiry button of their own on the first screen; it is typically 2.75 screens down",
+   "affected": "12 city Umrah pages (first button 7.7 to 8.2 screens down), 20 visa country pages (2.7 to 4.9), 8 Umrah duration pages (3.1 to 4.0), 20 destination guides, 26 travel guides, /tours (8.4), /services (8.6), /hotels (5.5), /flights (4.4); /umrah-packages and /faqs have none",
+   "evidence": "Playwright on the local copy at 390x844, all 167 real pages (agents/15/t10_ctamap.cjs, results in ctamap.json): for each page I listed every visible WhatsApp link, phone link, booking link, /plan or /contact link and form button inside the page content, with its position. Only 5 pages have one on the first screen (/, /reviews, /account, /news, /track). The 10 package and tour pages have the sticky price bar. The other 152 have neither. The middle value for the first button is 2.75 screens down; 18 pages need 5 screens or more. /umrah-packages and /faqs have none in their content. evidence/SWEEP.md 'First screen on a phone' shows the same picture. On /umrah-packages the HTML holds a 'Book now' button on each card, but main.js rebuilds the cards without it.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 322,
+     "text": "- `/umrah-packages/lahore` — H1 \"Umrah packages from Lahore.\" at y=248: \"+92 325 7359610\", \"MavensFLY Travel & Tours — home\", \"Open menu\", \"Home\", \"Packages\", \"Enquire\", \"Track\", \"Contact\""
+    },
+    {
+     "root": "evidence",
+     "file": "SWEEP.md",
+     "line": 164,
+     "text": "| `/umrah-packages/lahore` | 10 | 44 | 20 | 3 | 52 | 17% | yes | 0 | img /assets/kaaba-hero.jpg |"
+    },
+    {
+     "root": "site",
+     "file": "umrah-packages/index.html",
+     "line": 171,
+     "text": "<a class=\"btn btn-primary\" href=\"/book/umrah-economy-15\">Book now →</a>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 186,
+     "text": "<a class=\"btn btn-outline\" href=\"'+link+'\">'+cta+'</a></div>'"
+    }
+   ],
+   "current": "A visitor who lands from Google on 'Umrah packages from Lahore' sees a photo, a headline and price chips. Without scrolling, the only ways to enquire are the small phone number at the very top and the round Enquire button, which opens the generic sheet. The page's own 'Get a quote on WhatsApp' button is eight screens down, on a page ten screens long.",
+   "why": "Many visitors never scroll that far. The pages that search brings people to do not ask for the enquiry at the moment interest is highest.",
+   "solution": "Add one clear button under the headline of every landing template, for example 'WhatsApp for today's price', with a ready-made message that names the page (city, duration or visa country). Repeat it after the price table and at the end of the page. Put a 'Book' or WhatsApp button back on the package cards. This is a visible change: prepare before and after screenshots for approval.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Visitors can enquire about exactly what they are reading without hunting for a button.",
+   "technical_benefit": "One reusable hero button per template; page-specific WhatsApp messages make enquiries easier to sort.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-07",
+   "title": "Package booking will not submit without a bank receipt or a cash-at-Lahore choice, though it promises 'before you pay anything'",
+   "affected": "/book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7; the 'Request a quote' and 'Enquire' buttons on the three /package/umrah-* pages",
+   "evidence": "Playwright on the local copy (agents/15/t03_book.cjs). Step 3 offers two choices only: 'Bank transfer' (pre-selected) and 'Cash at our Lahore office'. With bank transfer, Submit without a file shows 'Please attach your bank transfer receipt.' and the form does not go on. The summary shows 'Total payable PKR 570,000' (two travellers by default) beside 'Final quote confirmed by our team'. The visa form has a third choice, 'Decide with our team (recommended)', that the booking form lacks. On the package page three different labels lead to this one form: 'Book this package', 'Request a quote' and the sticky 'Enquire'.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 151,
+     "text": "Tell us who is travelling. Prices are confirmed in writing before you pay anything."
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 199,
+     "text": "<label for=\"bkReceipt\">Attach payment receipt *</label>"
+    },
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 175,
+     "text": "Request a quote and our Lahore team replies with the confirmed plan and price — free, no obligation."
+    },
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 196,
+     "text": "id=\"dStickyBook\" href=\"/book/umrah-economy-15\" style=\"min-height:48px\">Enquire →</a>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 272,
+     "text": "We never take payment until you have confirmed the price on WhatsApp."
+    }
+   ],
+   "current": "A visitor taps 'Enquire' or 'Request a quote — free, no obligation' and lands on a three-step form. It asks for passport, CNIC and photo, then for proof of a bank transfer of the full 'from' price, before any person has confirmed dates, hotels or the real price. The only way to submit without paying is to choose cash at the Lahore office.",
+   "why": "Asking for full payment before a confirmed quote contradicts the site's own promise and is a very large ask from a first-time visitor, above all one outside Lahore. People who only wanted a quote will leave the form.",
+   "solution": "Add a third payment choice, as the visa form has: 'Confirm the price first (recommended)' — submit now, staff confirm the price on WhatsApp, pay afterwards — and make it the default. Make each button label match where it goes: keep 'Book this package' for the form and send 'Request a quote' to WhatsApp or the trip planner. This is a business choice for the owner.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Visitors can reserve a package with their documents and number without sending money to a company they have not yet spoken to.",
+   "technical_benefit": "Booking and visa flows behave the same way; the 'decide with team' value already exists in the saved record format.",
+   "effort": "M",
+   "approval": "owner-decision",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-08",
+   "title": "Uploads over 600 KB are refused with the advice 'a phone photo works best'; the bank receipt upload has no alternative",
+   "affected": "Steps 2 and 3 of /book/* (three documents and the receipt), all 19 /apply-visa/* pages (3 to 7 documents and the receipt), the form on /visas/saudi-arabia-umrah",
+   "evidence": "Playwright on the local copy (agents/15/t03_book.cjs): choosing a 2.5 MB JPEG in the passport field showed 'File too large (max 600 KB). A phone photo or screenshot works best.' and the file was dropped; the same happened in the receipt field, which is required for bank transfer. A 590 KB file was accepted. The limit is fixed in code and no step shrinks the picture. I did not measure customers' phones; a photo straight from a current phone camera is normally several megabytes.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-config.js",
+     "line": 48,
+     "text": "MF.MAX_FILE_BYTES = 600 * 1024;"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 172,
+     "text": "File too large (max 600 KB). A phone photo or screenshot works best."
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 241,
+     "text": "if(f.size>600*1024){"
+    }
+   ],
+   "current": "The visitor photographs a passport or a bank receipt and picks the photo. The site refuses it and tells them to use a phone photo, which is what they just did. For documents there is a 'send on WhatsApp instead' way out. For the bank receipt there is none, so the booking cannot be submitted.",
+   "why": "This stops people at the last step, after they have already paid. Most customers will not know how to make a photo smaller.",
+   "solution": "Shrink photos in the browser before upload (resize to about 1600 px wide and save as JPEG, which lands well under 600 KB), so any camera photo works. Keep the 600 KB storage limit. The resize changes nothing on screen. Separately, offer 'I will send the receipt on WhatsApp' for the receipt, as already exists for documents; that part is visible and needs the owner's approval.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Customers can finish a paid booking with an ordinary photo of their passport and receipt.",
+   "technical_benefit": "Smaller, uniform uploads: faster saves on mobile data and no rejected files.",
+   "effort": "M",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-09",
+   "title": "Build notes are shown to customers: 'Live URL' on 166 pages, 'nothing is saved in this preview', a PDF saying 'not a live booking'",
+   "affected": "Breadcrumb of 166 pages; /plan result screen; the booking PDF from /book/*; the four /info/* policy pages and /guides; 14 /visas/<country> pages; /account",
+   "evidence": "evidence/main_text.json: the words 'Live URL:' are in the visible text of 166 pages; the screenshot package__umrah-economy-15--mobile-fold.jpg shows it under the header. Playwright on the local copy: the PDF downloaded from the booking confirmation contains the line 'Preview copy - not a live booking.' (agents/15/dl/MF-REQ-261202-6459.pdf, from t03_book.cjs). The /plan result screen shows the 'Preview:' note even when the plan was saved (agents/15/shots/t07_stub_ok_final_panel.png). /account answers a sign-in attempt with 'Preview: sign-in is not connected in this preview.' (agents/15/t14_account.cjs). 14 visa country pages show the words '(live SEO copy)' (grep).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 135,
+     "text": "<span class=\"live-url\" id=\"dUrl\">Live URL: /package/umrah-economy-15</span>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 327,
+     "text": "'Preview copy - not a live booking.'"
+    },
+    {
+     "root": "site",
+     "file": "plan/index.html",
+     "line": 258,
+     "text": "nothing is saved in this preview."
+    },
+    {
+     "root": "site",
+     "file": "info/refund-policy/index.html",
+     "line": 137,
+     "text": "The source file marks it as placeholder wording for the owner to review with counsel"
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 156,
+     "text": "Indicative fee (live SEO copy):"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 308,
+     "text": "Preview: sign-in is not connected in this preview."
+    }
+   ],
+   "current": "Text written for the people who built the site is on the live pages. A customer who has just booked and paid can download a PDF that says it is not a live booking. The refund and payment policy pages tell the reader that the wording is a placeholder.",
+   "why": "These lines make a real company look like a test site at exactly the points where trust is needed: the booking confirmation, the payment step and the refund terms.",
+   "solution": "Remove 'Live URL' from the breadcrumb on every page. Remove the 'Preview' note on /plan and the last line of the booking PDF. Delete the words '(live SEO copy)'. Replace the 'Please read … placeholder wording' note on the four policy pages once the owner has confirmed the wording. Either connect the /account sign-in or remove that page.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "The site reads as a finished, trustworthy business at the moments customers decide and pay.",
+   "technical_benefit": "Removes leftover scaffolding text from 166 pages and from the booking PDF.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-10",
+   "title": "The 19 working visa application forms and 13 visa fee pages are linked from nowhere; visa buttons only open WhatsApp",
+   "affected": "/visas hub; 13 /visas/<country> pages with no inbound link; all 19 /apply-visa/<country> pages",
+   "evidence": "evidence/INVENTORY.md, section 'Orphans: no inbound internal link at all (39)', lists all 19 /apply-visa pages and 13 /visas/<country> pages. grep for 'apply-visa' over the site's HTML finds it only inside the /apply-visa folder. The hub's country cards are built by main.js: 19 of 20 carry only a WhatsApp link and the words 'requirements, fees and processing time confirmed on enquiry', although fee tables exist on the country pages. Each country page describes 'Apply — 3 steps' (details, documents, payment) and its button is 'Apply on WhatsApp'.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "INVENTORY.md",
+     "line": 370,
+     "text": "## Orphans: no inbound internal link at all (39)"
+    },
+    {
+     "root": "evidence",
+     "file": "INVENTORY.md",
+     "line": 218,
+     "text": "- `/apply-visa/uae`"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 224,
+     "text": "Visit visa — requirements, fees and processing time confirmed on enquiry."
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 181,
+     "text": "Apply on WhatsApp →</a>"
+    }
+   ],
+   "current": "On the visa hub a visitor sees a country name and one WhatsApp link. They cannot see the fee, because it is on a page nothing links to, and cannot reach the online application form that saves their details for staff. Only people who arrive from Google on a country page see fees, and they still cannot reach the application form.",
+   "why": "People shopping for a visa compare fees. Hiding the fee behind a chat loses those who will not message first. The application flow that was built, and that captures the lead with documents, gets no visitors from the site.",
+   "solution": "On the hub, link each country card to its /visas/<country> page and show the 'from' fee on the card. On each country page add 'Apply online' to /apply-visa/<country> beside 'Apply on WhatsApp'. The owner should first confirm that the /apply-visa pages are meant to be public.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Visa visitors see the fee and can apply online in one sitting; their applications land in the staff console.",
+   "technical_benefit": "32 orphan pages gain internal links, which also helps search engines find them.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-11",
+   "title": "Buttons that seem dead: errors never show on the contact form, always show on visa uploads, and the planner's Continue is inert",
+   "affected": "/contact form; the form on /visas/saudi-arabia-umrah; step 2 of all 19 /apply-visa pages; the /plan wizard; /track",
+   "evidence": "Playwright on the local copy (agents/15/t09b.cjs, t05b.cjs, t06b.cjs, t07_plan.cjs). Contact form with name and message but no phone: tapping 'Send on WhatsApp' opened nothing and showed nothing; the error had class 'err show' but computed display 'none'. Umrah visa form, step 1, empty number: same result, no message. /apply-visa/uae step 2: five lines 'This file is larger than 600 KB — please choose a smaller file.' were visible before any file was chosen (computed display 'block'). /plan: Continue is disabled until a choice is made but looks the same as an active button (opacity 1, same colour), so tapping it does nothing and its error text can never appear. /track with an empty box: nothing happens. Cause: the stylesheet only styles error messages that sit inside '.wstep'.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 362,
+     "text": ".wstep .err.show{display:block}"
+    },
+    {
+     "root": "site",
+     "file": "contact/index.html",
+     "line": 153,
+     "text": "<p class=\"err\" id=\"eCPhone\" style=\"display:none;"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 237,
+     "text": "function showErr(id,on){ var e=$(id); if(e) e.classList.toggle('show',!!on); }"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 212,
+     "text": "<p class=\"err\" id=\"eAvDoc'+i+'\">This file is larger than 600 KB"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-g.js",
+     "line": 35,
+     "text": "if(btn) btn.disabled=!gpReady(n);"
+    }
+   ],
+   "current": "On the contact form, a visitor who leaves the phone box empty taps 'Send on WhatsApp' and nothing happens, with no explanation. On the visa application, every upload box says the file is too large before a file is chosen. On the trip planner, tapping Continue before choosing gives no hint of what is missing.",
+   "why": "A button that does nothing reads as a broken website, and the visitor leaves. A warning shown before any mistake makes the form look faulty.",
+   "solution": "Make the error rules apply to every form (one stylesheet rule plus removing the inline 'display:none', or have the script set the display directly). Hide the upload errors until a file is actually too large. On the planner, let Continue be tapped and show the existing message ('Please choose…'). The wording for all of these messages is already on the pages.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Visitors are told what to fix instead of facing a button that does nothing.",
+   "technical_benefit": "One consistent error pattern across all forms.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-12",
+   "title": "After each step of the visa application the page jumps to the top; after Submit the confirmation is about two screens below",
+   "affected": "All 19 /apply-visa/<country> pages",
+   "evidence": "Playwright on the local copy at 390x844, /apply-visa/uae (agents/15/t06b.cjs): after 'Continue' on step 1 the scroll position was 18 px and the next step began 1,590 px below the top of the screen. After 'Submit Application' the position was 25 px and the 'Application received!' panel began 1,583 px below. Screenshot agents/15/shots/t06b_after_submit.png shows the page banner, not the confirmation. The form itself starts 1.8 screens down the page (stepper at 1,511 px).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 160,
+     "text": "function avShowStep(n){"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 168,
+     "text": "window.scrollTo(0,0);"
+    }
+   ],
+   "current": "Each time the visitor taps Continue, the screen returns to the page banner and they must scroll about two screens to find the next step. After tapping Submit they see the banner again and no sign that the application went through.",
+   "why": "A visitor who cannot see the next step or the confirmation may think the form failed, press Back, or submit twice.",
+   "solution": "After each step, scroll to the top of the form (the step bar), not the top of the page. After Submit, scroll to the confirmation panel. No design change.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Applicants always see the next step and the confirmation with its reference number.",
+   "technical_benefit": "Fewer abandoned and duplicate applications.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-13",
+   "title": "Hotel, flight, group and transport forms reject a number typed as +92… and every overseas number",
+   "affected": "/hotels, /flights, /group-tickets, /transport",
+   "evidence": "Playwright on the local copy (agents/15/t08_service.cjs): on all four forms '03001234567', '0300 1234567' and '0300-1234567' were accepted; '+92 300 1234567', '+923001234567', '923001234567', '0092 300 1234567', '+44 7911 123456' and '+966 50 123 4567' were refused with 'Please enter a valid WhatsApp number (03xx xxxxxxx).'. The booking form accepts all of these and its placeholder invites the +92 form; the trip planner asks for the number 'with country code'.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/group-c.js",
+     "line": 4,
+     "text": "function gcValidPK(v){ return /^03\\d{2}[- ]?\\d{7}$/.test(v.replace(/\\s+/g,' ').trim()); }"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 163,
+     "text": "placeholder=\"03xx xxxxxxx or +92 3xx xxxxxxx\""
+    },
+    {
+     "root": "site",
+     "file": "plan/index.html",
+     "line": 242,
+     "text": "WhatsApp number (with country code)"
+    }
+   ],
+   "current": "A visitor who types the number the way the site prints its own number (+92 …), or who lives abroad, is told the number is not valid and cannot send the form.",
+   "why": "A good lead is turned away by a rule that the other forms on the same site do not apply. Family members abroad often arrange and pay for these services.",
+   "solution": "Use the same rule as the booking form on all four forms: accept any number with at least 10 digits, with or without +92 or another country code.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "No enquiry is refused because of how the phone number was typed.",
+   "technical_benefit": "One phone rule for every form on the site.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-14",
+   "title": "Contact page promises 'every enquiry gets a reference', but its form sends no reference, saves nothing and confirms nothing",
+   "affected": "/contact",
+   "evidence": "Playwright on the local copy (agents/15/t09_contact_track.cjs): a complete form opened WhatsApp with the message 'Assalam-o-Alaikum, I am Test Visitor (+92 300 0000000). I need Umrah for 4 people in Ramadan.' — no reference in it. 0 network requests, nothing saved, and the page looked the same after sending. The phone number chip in the page banner is plain text, not a link; the first tappable number in the content is at 871 px, below the first screen. The form is 1.8 screens down. Search of evidence/main_text.json: no opening hours and no map or directions link anywhere on the site.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "contact/index.html",
+     "line": 131,
+     "text": "every enquiry gets a reference, so no lead is ever dropped."
+    },
+    {
+     "root": "site",
+     "file": "contact/index.html",
+     "line": 150,
+     "text": "and a reference, so your enquiry is never lost."
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 493,
+     "text": "var msg='Assalam-o-Alaikum, I am '+$('cName').value.trim()+' ('+$('cPhone').value.trim()+'). '+$('cMsg').value.trim();"
+    },
+    {
+     "root": "site",
+     "file": "contact/index.html",
+     "line": 132,
+     "text": "<div class=\"hero-facts\"><span>+92 325 7359610</span>"
+    }
+   ],
+   "current": "The page says twice that every enquiry gets a reference and is never lost. The form only opens WhatsApp with the typed text. No reference exists and nothing is stored. If WhatsApp does not open, or the visitor does not press Send, the enquiry is gone and the page gives no sign either way.",
+   "why": "The contact page is where undecided visitors go. A promise that is not kept, a phone number that cannot be tapped and no opening hours all make contact harder than it should be.",
+   "solution": "Save the contact form as an enquiry (it already collects name, phone and message), put the reference in the WhatsApp text and show it on screen with a short 'Sent' message. Make the banner phone number a tap-to-call link. Add opening hours and a map link once the owner supplies them.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Contact-page enquiries are kept with a name and number, and the page's promise becomes true.",
+   "technical_benefit": "The contact form joins the same saved-enquiry path as the planner; generate_lead can fire for it.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-15",
+   "title": "Refund, terms, privacy and payment pages are linked from no other page — not from the footer and not from the payment step",
+   "affected": "/info/refund-policy, /info/terms-and-conditions, /info/privacy-policy, /info/payment-methods; footer of all pages; step 3 of /book/* and /apply-visa/*",
+   "evidence": "evidence/INVENTORY.md gives each /info page '3 / 0' inbound links: the other three /info pages and nothing else. grep for 'href=\"/info/' finds no page outside the /info folder. The footer of the booking page links only to /umrah-packages, /visas, /visas/saudi-arabia-umrah, /track, /faqs, /contact, WhatsApp and the phone number. The FAQ answer about cancelling names the refund policy page without linking to it.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "INVENTORY.md",
+     "line": 96,
+     "text": "| `/info/refund-policy` | Refund Policy | MavensFly (25) | 71 | Refund & Cancellation Policy | 388 | yes | 3 / 0 |"
+    },
+    {
+     "root": "site",
+     "file": "faqs/index.html",
+     "line": 86,
+     "text": "see our refund policy page for exact terms per fare and season."
+    }
+   ],
+   "current": "At the payment step the visitor is asked to transfer several hundred thousand rupees. There is no link to what happens if they cancel, to the terms, or to how their passport copy is handled. The pages exist but can only be reached from each other or from a search engine.",
+   "why": "People check the refund rules before they send money. If they cannot find them, some will not pay, and those who pay may later dispute terms they never saw.",
+   "solution": "Add the four policy links to the footer of every page, and add 'Refund and cancellation policy' and 'Terms' links beside the Submit button on the payment steps. Make the FAQ sentence a link. Do this after the policy wording has been confirmed (see the issue on leftover notes).",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Customers can read the terms before paying, which supports the decision and protects the business in a dispute.",
+   "technical_benefit": "Four island pages gain links from every page.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-16",
+   "title": "The trip planner is the best lead capture on the site, yet only the About page links to it; it says 'Plan received' even if the save failed",
+   "affected": "/plan; links to it from the rest of the site; the 'Plan my trip on WhatsApp' link on /contact",
+   "evidence": "evidence/INVENTORY.md shows /plan with '1 / 0' inbound links (the one is /about). Playwright with the site's test database hook (agents/15/t07_plan.cjs): a completed plan wrote one enquiry with name, number, all answers and the lead source, and fired generate_lead. With the save made to fail, the final screen was identical: 'Plan received — Our specialist is reading your brief now'. WhatsApp did not open by itself in any run, although the screen says 'If WhatsApp did not open automatically'. The wizard starts at the bottom of the first screen (839 px) and takes about 10 taps plus a name and a number.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "INVENTORY.md",
+     "line": 110,
+     "text": "| `/plan` | Plan My Trip — Tell Us Your Dates & Budget | MavensFly (54) | 156 | Plan your trip with a human. | 767 | yes | 1 / 0 |"
+    },
+    {
+     "root": "site",
+     "file": "plan/index.html",
+     "line": 252,
+     "text": "If WhatsApp did not open automatically, tap below and your plan goes with the message."
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-plan.js",
+     "line": 111,
+     "text": "MF.log('Trip plan write failed: ' + ((err && err.message) || err));"
+    },
+    {
+     "root": "site",
+     "file": "contact/index.html",
+     "line": 146,
+     "text": "Plan my trip on WhatsApp →</a>"
+    }
+   ],
+   "current": "The only enquiry path that keeps a name, a number and the full trip brief before WhatsApp is hidden: one link on the About page. The contact page's 'Plan my trip' link goes to WhatsApp instead. When the save fails the visitor is still told a specialist is reading the plan.",
+   "why": "The planner gives staff a complete, saved lead. Almost no visitor can find it. And a false 'received' means some people will wait for a reply that cannot come.",
+   "solution": "Link to /plan from the home page, the main menu, the tours page and the contact page ('Plan my trip'). On the final screen, say 'Plan received' only when the save succeeded; otherwise say 'Please send this on WhatsApp so we receive it' with the same button. Either open WhatsApp automatically or remove the sentence that says it should have.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "More enquiries arrive as complete saved leads with a name and number.",
+   "technical_benefit": "The result screen reflects the real save state; generate_lead counts planner leads once measurement is fixed.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-17",
+   "title": "Payment step is 3.2 phone screens long: four bank accounts (two personal), then a 'send receipt on WhatsApp' note above the upload box",
+   "affected": "Step 3 of /book/*; the 'Bank transfer now' choice on /apply-visa/*; /visas/saudi-arabia-umrah",
+   "evidence": "Playwright on the local copy at 390x844 (agents/15/t03_book.cjs): the payment step is 2,720 px tall (3.2 screens). It lists four accounts with 12 copy rows: two company accounts, then two under 'OWNER'S ACCOUNTS' in a personal name. A 'PAYMENT CONFIRMATION' block with a WhatsApp button sits above the required 'Attach payment receipt *' box (at 3,045 px); 'Submit booking' is at 3,351 px. /info/payment-methods speaks of one 'official company account'. In step 2, 'Send documents on WhatsApp instead' opens WhatsApp at once, in the middle of the form.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 312,
+     "text": "<p class=\"bank-group\">OWNER’S ACCOUNTS</p>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 314,
+     "text": "<b>PAYMENT CONFIRMATION</b><p>After completing the payment, kindly share the payment receipt along with the required documents"
+    },
+    {
+     "root": "site",
+     "file": "info/payment-methods/index.html",
+     "line": 138,
+     "text": "Transfer to our official company account and upload your receipt in the booking flow"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 179,
+     "text": "<button class=\"btn btn-outline\" type=\"button\" id=\"bkWaDocsBtn\">Send documents on WhatsApp instead</button>"
+    }
+   ],
+   "current": "To reach the Submit button the visitor scrolls past four accounts. Two are in an individual's name, which a careful customer may question when paying a company. A note tells them to send the receipt on WhatsApp just above a box that demands they upload it, so they get two different instructions.",
+   "why": "The step works, but it is long and sends mixed signals at the moment of payment. Some visitors will send the receipt on WhatsApp, think they are done and never press Submit.",
+   "solution": "Show the company accounts first and fold the others behind 'More accounts'. Put the receipt box and the Submit button straight after the first account. Change the WhatsApp note to 'Upload the receipt below — or send it on WhatsApp and tap Submit'. Make the documents button say that it opens WhatsApp. The owner decides which accounts customers should see.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "A shorter, clearer payment step with one instruction and company accounts in front.",
+   "technical_benefit": "Fewer bookings left unsubmitted after the customer has paid.",
+   "effort": "M",
+   "approval": "owner-decision",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-18",
+   "title": "Booking form starts 1.9 screens down, a 'Download PDF brochure' button that opens WhatsApp sits above it, and Back or reload lose everything",
+   "affected": "/book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7",
+   "evidence": "Playwright on the local copy at 390x844 (agents/15/t03_book.cjs, t12_back.cjs): the first field is at 1,588 px (1.9 screens) and the first Continue button at 2,017 px, below the page banner and a package card. 'Download PDF brochure' is a WhatsApp link asking staff to send a brochure; no file downloads. On step 2 the phone's Back button left the form for the package page. A reload returned to step 1 with the number cleared. Choosing a tour in the Package list changed the address to /book/dubai-tour; reloading that address returned 404 'Page not found'.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 267,
+     "text": "Download PDF brochure</a></div></div>'"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 266,
+     "text": "please share the PDF brochure for the"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 424,
+     "text": "history.replaceState(null,'','/book/'+id); fillBook(id);"
+    }
+   ],
+   "current": "The visitor who tapped 'Enquire' must scroll nearly two screens before the first box. On the way there is a button that promises a download and instead opens WhatsApp, taking them out of the form. To pay by bank transfer they must leave for their banking app; if the browser reloads the page meanwhile, every answer and chosen file is gone.",
+   "why": "A long run-up, a misleading exit and lost progress each remove some of the people who had already decided to book.",
+   "solution": "Start the form directly under a short heading and move the package card below it or into the summary. Label the brochure button 'Ask for the brochure on WhatsApp'. Remember the answers in the browser until the booking is sent, and make the phone's Back button go back one step. Do not change the address to a /book/<tour> page that does not exist.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "More of the visitors who start a booking reach the end of it.",
+   "technical_benefit": "Form progress survives app switching, reloads and the Back button; no broken /book/<tour> addresses.",
+   "effort": "M",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-19",
+   "title": "Two different fees for one visa on the same page, a 'from' price that is the child rate, and three Ramadan hotel classes at one price",
+   "affected": "14 /visas/<country> pages (two fee statements); /visas/uae banner; /ramadan-offer",
+   "evidence": "/visas/uae: the fee table says 'PKR 27,000' for 30 days single entry (adult); the next paragraph says 'approx PKR 20,000–32,000' for the same visa; the banner says 'From PKR 10,000', which is the child rate. grep finds the second fee statement, with the words '(live SEO copy)', on 14 country pages. /ramadan-offer prices 3-star, 4-star and 5-star packages at PKR 550,000 each and tells visitors to upload a receipt 'in the enrolment form', but the page has no form: its four buttons open WhatsApp (agents/15/ctamap.json).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 138,
+     "text": "<span>From PKR 10,000</span>"
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 155,
+     "text": "<td>30 days · single entry (adult)</td><td class=\"num\">PKR 27,000</td>"
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 89,
+     "text": "30-day single-entry approx PKR 20,000–32,000"
+    },
+    {
+     "root": "site",
+     "file": "ramadan-offer/index.html",
+     "line": 151,
+     "text": "Three hotel tiers, each PKR 550,000 per person — the same installment plan on every tier."
+    },
+    {
+     "root": "site",
+     "file": "ramadan-offer/index.html",
+     "line": 201,
+     "text": "upload the receipt in the enrolment form."
+    }
+   ],
+   "current": "A visitor reading a visa page sees one fixed fee and, a line later, a different range for the same visa. The Ramadan offer shows the same price for three hotel classes and describes a form that is not there.",
+   "why": "When two numbers disagree, the visitor trusts neither and has to ask, or leaves. A 5-star package priced the same as a 3-star one looks like a mistake.",
+   "solution": "Keep one fee statement per visa and show the adult fee as the headline 'from' price. The owner should confirm the three Ramadan prices. Change 'in the enrolment form' to what really happens (send the receipt on WhatsApp), or build the form.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Prices that can be believed at first reading, with fewer 'which price is right?' messages.",
+   "technical_benefit": "One source of fee text per visa page.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-20",
+   "title": "At the moment of paying, the site shows no registration number, no customer reviews and no opening hours, only unproven badges",
+   "affected": "Booking and visa payment steps; top bar 'Government Registered' on every page; /reviews; /about; /contact",
+   "evidence": "Search of evidence/main_text.json (visible text of all 174 files): 0 mentions of SECP, IATA, DTS, a registration number or a licence number; 0 testimonials or star ratings; 0 mentions of opening or office hours. 'Government Registered' appears on every page with no number. /reviews says 'No reviews published yet.' and has no inbound link. /about states 'Trusted since 2014', '10+ Years of Expertise', '10K+ Happy Travelers' and '24/7 Personal Support'. The booking payment step shows the badges 'Secure checkout', 'Pvt Ltd company', 'Bank-verified payments' and '24/7 human support'. None of these claims could be verified by me; they are statements on the website.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "reviews/index.html",
+     "line": 137,
+     "text": "<h3>No reviews published yet.</h3>"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 207,
+     "text": "<span>Secure checkout</span><span>Pvt Ltd company</span><span>Bank-verified payments</span><span>24/7 human support</span>"
+    },
+    {
+     "root": "site",
+     "file": "about/index.html",
+     "line": 150,
+     "text": "10K+</div>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 190,
+     "text": "<b>Government Registered</b><span>MavensFly Travel And Tours Pvt Ltd, Lahore.</span>"
+    }
+   ],
+   "current": "The site asks for a large bank transfer and offers words as proof: 'Government Registered', '24/7 human support', '10K+ Happy Travelers'. There is no number a customer could check, no customer's own words, and no hours for the phone or office.",
+   "why": "For a first-time customer, proof they can check is what turns interest into payment. An empty reviews page beside a '10K+ happy travelers' claim invites doubt.",
+   "solution": "The owner supplies what is true and can be shown: registration and licence numbers with the issuing body, real customer reviews with permission (WhatsApp messages, Google reviews), office and phone hours, and who answers at night. Show the registration line and two or three real reviews beside the payment step and on package pages. Remove or reword any badge that cannot be backed up. Never invent reviews or numbers.",
+   "severity": "Medium",
+   "status": "needs-owner-data",
+   "business_benefit": "Customers see checkable proof at the point of payment.",
+   "technical_benefit": "Claims on the site match facts the owner can document.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-21",
+   "title": "The phone bottom bar gives a place to 'Track' but has no one-tap WhatsApp or Call; the phone number is 12 px and scrolls away",
+   "affected": "Bottom tab bar and top bar on all pages at phone width",
+   "evidence": "Playwright on the local copy at 390x844 (agents/15/t11_chrome.cjs): the bottom bar holds Home, Packages, Enquire (opens the sheet), Track and Contact. The top bar's phone link is 12 px text in a 102x29 px tap area and is not fixed, so it leaves the screen on scroll; the fixed header then shows only the logo and menu. The stylesheet hides the top bar's WhatsApp link below 640 px and the header 'Enquire' button below 900 px. The menu lists Track before WhatsApp, and 'Install the app' above it.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 461,
+     "text": "<a href=\"/track\" data-tab=\"track\">"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 235,
+     "text": ".topbar a[href*=\"wa.me\"]{display:none}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 224,
+     "text": "nav.main,.header-cta{display:none}"
+    }
+   ],
+   "current": "Once a phone visitor scrolls, the always-visible choices are Home, Packages, Enquire, Track and Contact. Track is for people who have already booked. Reaching WhatsApp takes three taps through the sheet, or two through the menu to an empty chat. There is no Call button.",
+   "why": "The brief says most enquiries end in a WhatsApp chat or a phone call. Neither is one tap away on a phone, while a slot is spent on a tool for existing customers.",
+   "solution": "Test replacing the Track tab with a WhatsApp tab that opens a chat with a message naming the current page, and make the phone number in the top bar larger or add a Call item. Keep Track in the menu and footer. This is a visible change and needs the owner's approval of screenshots.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "WhatsApp and phone are one tap away on every page, at any scroll position.",
+   "technical_benefit": "A single WhatsApp entry point that carries the page name.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-22",
+   "title": "Menu, header and footer WhatsApp links and the home page's main button open an empty chat with no message or page name",
+   "affected": "Mobile menu 'WhatsApp Enquiry', header 'Enquire', top bar and footer 'WhatsApp' on all 168 pages; the home page banner button and 'WhatsApp us' button",
+   "evidence": "evidence/inventory.json: each of the 168 pages has four WhatsApp links with no pre-filled text (top bar, header 'Enquire', mobile menu, footer), 672 in all; inside page content 223 of 258 links do have one. Playwright on the local copy: the home banner button 'WhatsApp Enquiry' points to https://wa.me/923257359610 with no text (agents/15/t01_home.cjs).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 133,
+     "text": "<a class=\"btn btn-primary\" href=\"https://wa.me/923257359610\" target=\"_blank\" rel=\"noopener\">WhatsApp Enquiry</a>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 120,
+     "text": "<a href=\"https://wa.me/923257359610\" target=\"_blank\" rel=\"noopener\">WhatsApp Enquiry →</a>"
+    }
+   ],
+   "current": "A visitor who uses these links lands in an empty chat and has to think of what to write. Staff cannot tell which page the person came from.",
+   "why": "A blank message box loses some people at the last step, and staff start each chat without knowing the context.",
+   "solution": "Have one small script add a short ready-made message to these links, for example 'Assalam-o-Alaikum, I was looking at <page title> on your website.'. Nothing changes on screen. Add a short tag per entry point so staff can count where chats start.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "Every WhatsApp chat starts with a message and tells staff which page it came from.",
+   "technical_benefit": "A simple way to count chats by entry point even without analytics.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-23",
+   "title": "The Hajj page urges visitors to register before a deadline of 30 November 2026, which passed two days before this audit",
+   "affected": "/hajj-packages (linked only from the 404 page)",
+   "evidence": "Read on 2 Dec 2026: the page text, its FAQ and the box beside the 'Register on WhatsApp' button all give the private-scheme deadline as Monday 30 November 2026. The banner also says 'Explainer only — no Hajj packages sold here'. evidence/INVENTORY.md gives the page one inbound link. I did not check the Hajj dates against official sources.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "hajj-packages/index.html",
+     "line": 86,
+     "text": "The private scheme selection-and-payment deadline is Monday 30 November 2026, so if you are considering a private package, register your interest now rather than after that window closes."
+    },
+    {
+     "root": "site",
+     "file": "hajj-packages/index.html",
+     "line": 135,
+     "text": "<span>Explainer only — no Hajj packages sold here</span>"
+    }
+   ],
+   "current": "The page asks people to register 'now, before the window closes' for a window whose stated date is already past, and its banner says no Hajj packages are sold here.",
+   "why": "A visitor who reads that the deadline has gone will assume it is too late and will not enquire.",
+   "solution": "The owner says what is true today: whether the deadline moved, and what MavensFLY can still offer for Hajj 2027. Rewrite the deadline lines and the banner chip to match, and keep one clear 'Register your interest' button.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Hajj visitors are given a current reason to get in touch.",
+   "technical_benefit": "Removes a dated statement that will keep ageing.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-24",
+   "title": "Opportunity: keep the visitor's number from the first step and add a one-box 'WhatsApp me back' so drop-offs can be followed up",
+   "affected": "/book/*, /apply-visa/*, /plan (step 1 of each); a new one-field form for landing pages",
+   "evidence": "From the code and the local tests in this audit: the booking and visa forms collect the WhatsApp number in step 1 but save nothing until the final Submit, after documents and payment (assets/js/mf-booking.js, mf-visa.js). The planner saves only at step 5. A visitor who leaves at the documents or payment step therefore leaves no trace. Apart from these three flows, no form on the site keeps a contact detail (see A15-03 and A15-05).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-booking.js",
+     "line": 42,
+     "text": "customerName (= the phone number — NO name field per owner),"
+    }
+   ],
+   "current": "Staff only learn about a visitor when a whole form is completed. People who start and stop are invisible.",
+   "why": "People who typed their number and chose a package are the warmest leads the site has. A short WhatsApp message from staff often finishes what the form did not.",
+   "solution": "When step 1 is completed, save a small 'started' enquiry with the number, the package or visa and the page. If the form is later submitted, link the two. Add a one-box 'WhatsApp me the price' form under the banner of landing pages that saves the number with the page name. Say on the form that staff will message the number. The owner decides whether to follow up on unfinished forms.",
+   "severity": "Enhancement",
+   "status": "opportunity",
+   "business_benefit": "Staff can follow up with people who showed clear interest but did not finish.",
+   "technical_benefit": "A measurable step-by-step funnel: started, documents, payment, submitted.",
+   "effort": "M",
+   "approval": "owner-decision",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  }
+ ]
+}

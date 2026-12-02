@@ -15,6 +15,7 @@ Steps
              instead of fonts.googleapis.com / fonts.gstatic.com.
   logo       Point the structured-data logo at the file that exists.
   lazy       Lazy-load images that sit below the first screen.
+  noindex    Mark application forms, booking forms and the sign-in page noindex.
 """
 import os
 import re
@@ -175,7 +176,34 @@ def step_lazy(root):
     print(f"lazy: {n_imgs} below-the-fold images set to lazy-load on {n_pages} pages")
 
 
-STEPS = {"entities": step_entities, "hero": step_hero, "fonts": step_fonts, "logo": step_logo, "lazy": step_lazy}
+NOINDEX = re.compile(r"^(apply-visa/[^/]+|book/[^/]+|account)/index\.html$")
+
+
+def step_noindex(root):
+    """Application forms, booking forms and the sign-in page: keep out of search, links still followed.
+
+    The previous site sent this rule as a response header; it was lost in the
+    move. nginx sends the header again (see nginx.conf); the meta tag makes the
+    rule survive a change of server.
+    """
+    n = 0
+    tag = '<meta name="robots" content="noindex,follow">\n'
+    for p in html_files(root):
+        rel = os.path.relpath(p, root).replace(os.sep, "/")
+        if not NOINDEX.match(rel):
+            continue
+        s = open(p, encoding="utf-8").read()
+        if 'name="robots"' in s:
+            continue
+        t = s.replace('<link rel="canonical"', tag + '<link rel="canonical"', 1)
+        if t != s:
+            open(p, "w", encoding="utf-8").write(t)
+            n += 1
+    print(f"noindex: robots meta added to {n} form pages")
+
+
+STEPS = {"entities": step_entities, "hero": step_hero, "fonts": step_fonts, "logo": step_logo, "lazy": step_lazy,
+         "noindex": step_noindex}
 
 
 def main():

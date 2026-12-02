@@ -84,9 +84,9 @@ header.site{background:#fff}
 .page-hero .crumb a{color:#fff}
 
 /* ---------- 7. visa hub cards: a page link and a WhatsApp link ---------- */
-.visa-card .visa-actions{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:auto;align-items:center}
-.visa-card .visa-actions a{font-weight:700}
-.visa-card .visa-actions .wa-link{font-weight:600;color:var(--text2)}
+.visa-card .visa-actions{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;align-items:center}
+.visa-card .visa-actions a{display:inline-flex;align-items:center;min-height:44px;padding:0;margin:0;font-weight:700}
+.visa-card .visa-actions .wa-link{font-weight:600;color:var(--text2);text-decoration:underline;text-underline-offset:3px}
 
 /* ---------- 8. footer: the whole site, in four short columns ------------ */
 footer .p-foot{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr 1.3fr;gap:32px;padding:56px 0 40px}

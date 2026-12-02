@@ -1,0 +1,65 @@
+# Safe technical fixes — batch 1
+
+Branch `claude/homepage-travel-redesign-lceb3b` of the public site repository (`MavensflyHTML`),
+eight commits on top of `main` (`8d59e6a`). **Not merged. Not deployed.** The live site is unchanged
+until the owner says to merge.
+
+Nothing in this batch changes what a visitor sees, with one exception that is a text bug fix
+(the breadcrumb on one page printed `&amp;` instead of `&`).
+
+## What is in it
+
+| # | Commit | What it fixes | Evidence it was broken | How it was checked |
+|---|---|---|---|---|
+| 1 | `1f43ef9` nginx | No security headers on any response. Old addresses redirected through `http://` first. The server config file could be downloaded at `/nginx.conf`. | `evidence/LIVE.md`: header list of the home page; `/umrah` answers `Location: http://…`; `/nginx.conf` answers 200. | Real nginx with the new config against the current one, 583 addresses: `SERVER-RESPONSES-batch1.md`. No status, content-type or cache change other than the intended ones. |
+| 2 | `94a0dd2` entities | Share-preview tags on 64 pages printed `&amp;amp;`; one breadcrumb printed `&amp;` to visitors. | `evidence/INVENTORY.md`, "double-escaped entities". | 139 entities repaired by script; regression check. |
+| 3 | `0284c1b` logo | The company logo address in the structured data of 167 pages answered 404. | `curl -I https://mavensflytravel.com/logo.png` → 404. | Every address inside structured data now exists in the folder (1,570 checked on the branch, 0 missing). |
+| 4 | `8b26988` banner image | The banner photo is the largest thing painted on 167 pages and was marked "load lazily". | `evidence/LIGHTHOUSE.md`, "Largest element painted". | Regression check; speed comparison. |
+| 5 | `559cf2a` fonts | Fonts came from two Google servers through a render-blocking stylesheet. They now come from the site itself (same font files, same rules). | Lighthouse "render-blocking resources" on every page. | Regression check: same fonts, same layout on all 336 page views. |
+| 6 | `1281232` lazy images | 175 photographs below the first screen loaded immediately on 166 pages (about 700 KB on the home page). | `evidence/SWEEP.md`, measured in a real browser. | Regression check with every image scrolled into view. |
+| 7 | `fe67e52` forms and redirects | 23 form pages lost their "keep out of search" rule in the move to static pages. Three old addresses the previous site redirected answered 404. | Technical SEO report, A07-03 and A07-05. | Local nginx: header on those 23 pages only; three 301s; the 23 pages render exactly as before. |
+| 8 | `cc69246` sitemap | Every date in `sitemap.xml` was older than the page it described; an empty page was listed. The Bing/Yandex ownership file was missing. | Technical SEO report, A07-06, A07-16, A07-19. | Valid XML, 132 addresses, each date equals the page's last change. |
+
+## Proof that nothing visible changed
+
+`REGRESSION-batch1.md`: every page (168) opened before and after at phone width (390 px) and desktop
+width (1440 px), full page, 336 views. **334 identical; 2 differ, both the intended `&amp;` text
+repair on `/umrah-packages/short-umrah-packages`.** "Identical" means: same text, same links, same
+images, every element the same colour, font and size and within one pixel of the same position, and
+no new console error. A deliberate one-digit colour change was used to confirm the checker catches
+changes (it flagged all four test views).
+
+## Measured speed effect (lab)
+
+`SPEED-batch1.md`: Lighthouse mobile settings (simulated slow 4G, 4x CPU slowdown), three runs per
+page per copy, alternating, both copies on the same local server. Lab numbers, not real-visitor data.
+
+| Page | First paint before → after | Largest paint before → after | Score before → after |
+|---|---|---|---|
+| Home | 2.61 s → 0.76 s | 7.44 s → 5.26 s | 72 → 80 |
+| Umrah packages | 2.61 s → 0.81 s | 3.81 s → 5.83 s (see note) | 85 → 79 |
+| Package detail | 2.45 s → 0.75 s | 3.05 s → 2.55 s | 91 → 97 |
+| Visas | 2.61 s → 0.81 s | 3.09 s → 2.76 s | 90 → 96 |
+
+Note on the Umrah packages page: the "before" figure is unstable. In an earlier run of the same test
+its three "before" values were 6.3 s, 3.9 s and 6.3 s. With the banner photo loaded lazily, Lighthouse
+sometimes counted the heading as the largest element (about 3.9 s) and sometimes the photo (about
+6.3 s). After the fix the photo is always counted (about 5.8 to 6.2 s). The honest reading: on this
+page the largest-paint time is set by the 323 KB banner photograph and this batch does not change
+that. A lighter banner image is a design decision and is in the design proposals.
+
+Blocking time after first paint rises from 0 to between 9 and 88 ms: the page now paints before its
+scripts finish instead of after. The scripts do the same work as before.
+
+## What this batch does not do
+
+- It does not make the largest-paint target (2.5 s) on the home page or the Umrah packages page.
+  That needs the banner photograph changed (design proposal) and the page cached at the edge
+  (Cloudflare setting, owner's account).
+- It does not touch forms, prices, wording, the database or the staff console.
+
+## To put it live
+
+Merge the branch into `main` of `MavensflyHTML`; Coolify deploys `main`. After the deploy, run
+`python3 tool/enterprise_audit/live_check.py` again and compare with `evidence/LIVE.md`.
+To undo: revert the merge commit; the site returns to `8d59e6a`.

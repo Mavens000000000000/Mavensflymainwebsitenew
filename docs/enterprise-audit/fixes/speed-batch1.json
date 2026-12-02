@@ -2,12 +2,12 @@
  "/": {
   "before": [
    {
-    "score": 76,
-    "fcp": 1440.3372500000003,
-    "lcp": 7382.112049999999,
-    "tbt": 19.170799999999872,
-    "cls": 0,
-    "si": 1440.3372500000003,
+    "score": 72,
+    "fcp": 2612.0419,
+    "lcp": 7431.9812999999995,
+    "tbt": 0,
+    "cls": 0.0003523930334216696,
+    "si": 2612.0419,
     "bytes": 1325684,
     "requests": 29,
     "origins": 4,
@@ -18,11 +18,11 @@
    },
    {
     "score": 72,
-    "fcp": 2641.6425,
-    "lcp": 7461.514749999999,
+    "fcp": 2607.0822,
+    "lcp": 7444.1759,
     "tbt": 0,
     "cls": 0.0003523930334216696,
-    "si": 2641.6425,
+    "si": 2607.0822,
     "bytes": 1325687,
     "requests": 29,
     "origins": 4,
@@ -33,12 +33,12 @@
    },
    {
     "score": 72,
-    "fcp": 2663.254,
-    "lcp": 7490.754624999998,
-    "tbt": 0,
+    "fcp": 2635.892466961944,
+    "lcp": 7443.545321782055,
+    "tbt": 2,
     "cls": 0.0003523930334216696,
-    "si": 2663.254,
-    "bytes": 1325687,
+    "si": 2635.892466961944,
+    "bytes": 1325684,
     "requests": 29,
     "origins": 4,
     "blocking": [
@@ -49,42 +49,42 @@
   ],
   "after": [
    {
-    "score": 76,
-    "fcp": 788.1831,
-    "lcp": 7800.366199999999,
-    "tbt": 4,
+    "score": 79,
+    "fcp": 759.078,
+    "lcp": 5259.0779999999995,
+    "tbt": 147.461,
     "cls": 0,
-    "si": 788.1831,
-    "bytes": 1336078,
-    "requests": 28,
+    "si": 820.0146515831175,
+    "bytes": 1018639,
+    "requests": 24,
     "origins": 2,
     "blocking": [
      "/assets/css/site.css"
     ]
    },
    {
-    "score": 75,
-    "fcp": 828,
-    "lcp": 7860,
-    "tbt": 112,
+    "score": 81,
+    "fcp": 754.6859999999999,
+    "lcp": 5254.686,
+    "tbt": 60.65700000000004,
     "cls": 0,
-    "si": 828,
-    "bytes": 1336078,
-    "requests": 28,
+    "si": 754.6859999999999,
+    "bytes": 1018639,
+    "requests": 24,
     "origins": 2,
     "blocking": [
      "/assets/css/site.css"
     ]
    },
    {
-    "score": 75,
-    "fcp": 792.81515,
-    "lcp": 7801.630299999998,
-    "tbt": 85,
+    "score": 80,
+    "fcp": 756.0340000000001,
+    "lcp": 5256.034,
+    "tbt": 87.98299999999995,
     "cls": 0,
-    "si": 792.81515,
-    "bytes": 1336078,
-    "requests": 28,
+    "si": 785.3230859998571,
+    "bytes": 1018639,
+    "requests": 24,
     "origins": 2,
     "blocking": [
      "/assets/css/site.css"
@@ -95,27 +95,12 @@
  "/umrah-packages": {
   "before": [
    {
-    "score": 75,
-    "fcp": 2350.7260623322036,
-    "lcp": 6287.89444368701,
+    "score": 85,
+    "fcp": 2607.041004400595,
+    "lcp": 3807.0410044005944,
     "tbt": 0,
     "cls": 0,
-    "si": 2350.7260623322036,
-    "bytes": 1253168,
-    "requests": 21,
-    "origins": 4,
-    "blocking": [
-     "https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;500;600;700;800&display=swap",
-     "/assets/css/site.css"
-    ]
-   },
-   {
-    "score": 84,
-    "fcp": 2664.4826500000004,
-    "lcp": 3939.48265,
-    "tbt": 0,
-    "cls": 0,
-    "si": 2664.4826500000004,
+    "si": 2607.041004400595,
     "bytes": 1253166,
     "requests": 21,
     "origins": 4,
@@ -125,13 +110,28 @@
     ]
    },
    {
+    "score": 95,
+    "fcp": 1515.0366,
+    "lcp": 2778.5852999999997,
+    "tbt": 32,
+    "cls": 0,
+    "si": 1515.0366,
+    "bytes": 1253167,
+    "requests": 21,
+    "origins": 4,
+    "blocking": [
+     "https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;500;600;700;800&display=swap",
+     "/assets/css/site.css"
+    ]
+   },
+   {
     "score": 74,
-    "fcp": 2600.0333281904195,
-    "lcp": 6255.848892704316,
+    "fcp": 2643.963,
+    "lcp": 6150.1042,
     "tbt": 0,
     "cls": 0,
-    "si": 2600.0333281904195,
-    "bytes": 1245715,
+    "si": 2643.963,
+    "bytes": 1253165,
     "requests": 21,
     "origins": 4,
     "blocking": [
@@ -142,42 +142,42 @@
   ],
   "after": [
    {
-    "score": 78,
-    "fcp": 750.7424000000001,
-    "lcp": 6075.742400000001,
-    "tbt": 0.6287999999999556,
+    "score": 79,
+    "fcp": 750.2742000000001,
+    "lcp": 5775.2742,
+    "tbt": 0,
     "cls": 0,
-    "si": 750.7424000000001,
-    "bytes": 1261064,
-    "requests": 20,
+    "si": 750.2742000000001,
+    "bytes": 1191876,
+    "requests": 19,
     "origins": 2,
     "blocking": [
      "/assets/css/site.css"
     ]
    },
    {
-    "score": 76,
-    "fcp": 753.7436,
-    "lcp": 6153.7436,
-    "tbt": 152.9999999999999,
-    "cls": 0,
-    "si": 841.7572725603901,
-    "bytes": 1261064,
-    "requests": 20,
-    "origins": 2,
-    "blocking": [
-     "/assets/css/site.css"
-    ]
-   },
-   {
-    "score": 78,
+    "score": 79,
     "fcp": 810,
-    "lcp": 6210,
-    "tbt": 54,
+    "lcp": 5835,
+    "tbt": 0,
     "cls": 0,
     "si": 810,
-    "bytes": 1261064,
-    "requests": 20,
+    "bytes": 1191876,
+    "requests": 19,
+    "origins": 2,
+    "blocking": [
+     "/assets/css/site.css"
+    ]
+   },
+   {
+    "score": 79,
+    "fcp": 810,
+    "lcp": 5835,
+    "tbt": 0,
+    "cls": 0,
+    "si": 810,
+    "bytes": 1191876,
+    "requests": 19,
     "origins": 2,
     "blocking": [
      "/assets/css/site.css"
@@ -188,13 +188,13 @@
  "/package/umrah-economy-15": {
   "before": [
    {
-    "score": 90,
-    "fcp": 2478.3852500000003,
-    "lcp": 3228.3852500000003,
+    "score": 91,
+    "fcp": 2448.4725999999996,
+    "lcp": 3048.6461999999997,
     "tbt": 0,
-    "cls": 0,
-    "si": 2478.3852500000003,
-    "bytes": 332147,
+    "cls": 0.0008545519848150833,
+    "si": 2448.4725999999996,
+    "bytes": 332172,
     "requests": 16,
     "origins": 4,
     "blocking": [
@@ -203,12 +203,12 @@
     ]
    },
    {
-    "score": 91,
-    "fcp": 2609.880675,
-    "lcp": 2984.8806749999994,
+    "score": 97,
+    "fcp": 1393.66,
+    "lcp": 2550.1355000000003,
     "tbt": 0,
     "cls": 0,
-    "si": 2609.880675,
+    "si": 1393.66,
     "bytes": 339599,
     "requests": 16,
     "origins": 4,
@@ -219,12 +219,12 @@
    },
    {
     "score": 90,
-    "fcp": 2667.0311,
-    "lcp": 3042.0311,
+    "fcp": 2635.82835,
+    "lcp": 3086.1219,
     "tbt": 0,
     "cls": 0,
-    "si": 2667.0311,
-    "bytes": 339597,
+    "si": 2635.82835,
+    "bytes": 339599,
     "requests": 16,
     "origins": 4,
     "blocking": [
@@ -235,42 +235,42 @@
   ],
   "after": [
    {
-    "score": 95,
-    "fcp": 752.3666000000001,
-    "lcp": 3003.5499,
-    "tbt": 36.81669999999997,
+    "score": 97,
+    "fcp": 810,
+    "lcp": 2610,
+    "tbt": 23,
     "cls": 0,
-    "si": 752.3666000000001,
-    "bytes": 345884,
-    "requests": 15,
+    "si": 810,
+    "bytes": 276698,
+    "requests": 14,
     "origins": 2,
     "blocking": [
      "/assets/css/site.css"
     ]
    },
    {
-    "score": 89,
-    "fcp": 762.8272,
-    "lcp": 2862.8272,
-    "tbt": 284.5863999999999,
+    "score": 97,
+    "fcp": 750.0745,
+    "lcp": 2550.0745,
+    "tbt": 8.962750000000028,
     "cls": 0,
-    "si": 971.7825714525904,
-    "bytes": 345884,
-    "requests": 15,
+    "si": 750.0745,
+    "bytes": 276698,
+    "requests": 14,
     "origins": 2,
     "blocking": [
      "/assets/css/site.css"
     ]
    },
    {
-    "score": 90,
-    "fcp": 752.7147,
-    "lcp": 3004.0720500000007,
-    "tbt": 230,
+    "score": 97,
+    "fcp": 750.3606,
+    "lcp": 2550.3606,
+    "tbt": 0,
     "cls": 0,
-    "si": 752.7147,
-    "bytes": 345884,
-    "requests": 15,
+    "si": 750.3606,
+    "bytes": 276698,
+    "requests": 14,
     "origins": 2,
     "blocking": [
      "/assets/css/site.css"
@@ -281,13 +281,13 @@
  "/visas": {
   "before": [
    {
-    "score": 91,
-    "fcp": 2627.7233499999998,
-    "lcp": 3002.72335,
+    "score": 90,
+    "fcp": 2638.00295,
+    "lcp": 3088.2853999999998,
     "tbt": 0,
-    "cls": 0.008682652205829559,
-    "si": 2627.7233499999998,
-    "bytes": 365339,
+    "cls": 0.007944809686282441,
+    "si": 2638.00295,
+    "bytes": 365340,
     "requests": 16,
     "origins": 4,
     "blocking": [
@@ -296,12 +296,12 @@
     ]
    },
    {
-    "score": 90,
-    "fcp": 2652.9177249999993,
-    "lcp": 3102.9229749999995,
+    "score": 98,
+    "fcp": 1539.8563069846214,
+    "lcp": 2314.806118160015,
     "tbt": 0,
     "cls": 0.007944809686282441,
-    "si": 2652.9177249999993,
+    "si": 1539.8563069846214,
     "bytes": 365342,
     "requests": 16,
     "origins": 4,
@@ -311,12 +311,12 @@
     ]
    },
    {
-    "score": 89,
-    "fcp": 2680.3309,
-    "lcp": 3205.3308999999995,
+    "score": 90,
+    "fcp": 2609.5012078096734,
+    "lcp": 3134.5012078096734,
     "tbt": 0,
     "cls": 0.007944809686282441,
-    "si": 2680.3309,
+    "si": 2609.5012078096734,
     "bytes": 365340,
     "requests": 16,
     "origins": 4,
@@ -328,42 +328,42 @@
   ],
   "after": [
    {
-    "score": 92,
+    "score": 96,
     "fcp": 810,
-    "lcp": 3360,
+    "lcp": 2760,
     "tbt": 0,
     "cls": 0,
     "si": 810,
-    "bytes": 371639,
-    "requests": 15,
+    "bytes": 302458,
+    "requests": 14,
     "origins": 2,
     "blocking": [
      "/assets/css/site.css"
     ]
    },
    {
-    "score": 93,
-    "fcp": 810,
-    "lcp": 3210,
-    "tbt": 53,
+    "score": 96,
+    "fcp": 752.3368,
+    "lcp": 2702.3368,
+    "tbt": 0,
     "cls": 0,
-    "si": 810,
-    "bytes": 371639,
-    "requests": 15,
+    "si": 752.3368,
+    "bytes": 302458,
+    "requests": 14,
     "origins": 2,
     "blocking": [
      "/assets/css/site.css"
     ]
    },
    {
-    "score": 93,
+    "score": 96,
     "fcp": 810,
-    "lcp": 3210,
-    "tbt": 47,
+    "lcp": 2760,
+    "tbt": 4,
     "cls": 0,
     "si": 810,
-    "bytes": 371639,
-    "requests": 15,
+    "bytes": 302458,
+    "requests": 14,
     "origins": 2,
     "blocking": [
      "/assets/css/site.css"

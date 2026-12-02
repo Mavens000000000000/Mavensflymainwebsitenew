@@ -116,7 +116,7 @@
    "Deploy and environments: both Dockerfiles, both nginx configs, .dockerignore, firebase.json, .github/workflows/deploy.yml and uptime.yml, docs/COOLIFY-DEPLOY.md, docs/ROLLBACK-RUNBOOK.md, README.md, docs/ARCHITECTURE.md, the site repository's full commit history",
    "Leftovers: old Flutter storefront and tool/seo in this repository, the old hosts in evidence/LIVE.md, _redirects, the six meta-refresh stubs, the empty README",
    "Quality gates: tool/build and tool/seo checks, the GitHub Actions run history of both repositories (read-only API, 2 December 2026)",
-   "Six scripted tests on the local copy http://127.0.0.1:8188 only (price overwrite, attribution, booking save order with the site's in-memory test hook, Umrah visa form, booking URL and sign-in, trip planner); nothing was clicked or submitted on the live site",
+   "Seven scripted tests on the local copy http://127.0.0.1:8188 only (price overwrite, attribution, booking save order with the site's in-memory test hook, Umrah visa form, booking URL and sign-in, trip planner, apply-visa save); nothing was clicked or submitted on the live site",
    "Light read-only checks: 8 GET requests to the live hosts for version, health, logo, key-file and one booking path; one public DNS lookup of the site's own hostnames; Firebase documentation for quotas and backups; AWS's public address list"
   ],
   "not_covered": [
@@ -193,14 +193,14 @@
    "Who can push to the main branch of each repository, and is there a second person who can publish or roll back if that person is away?",
    "Do you use any outside uptime-monitoring service today?"
   ],
-  "issues_reported": 21,
+  "issues_reported": 23,
   "verified_by_skeptic": false,
   "tally": {
    "confirmed": 0,
    "corrected": 0,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 21,
+   "unverified": 23,
    "added": 0
   },
   "skeptic_overall": ""
@@ -211,9 +211,9 @@
   "slug": "07-technical-seo",
   "summary": "The foundations are sound: every one of the 167 real pages has one title, one description, one main heading and one correct canonical address, unknown addresses return a true 404, and all text and links are in the HTML without needing scripts. The biggest problem is linking: 88 of the 167 pages (53%) cannot be reached by following links from the home page, 40 of them have no link from any page, and the visa page sends 19 countries to WhatsApp instead of to the site's own 19 country pages. The move from the old storefront to the static site on 21-28 November 2026 also dropped several protections: the 'keep out of Google' rule on 23 form pages, four old-address redirects, the logo file named in the structured data and a sitemap with correct dates, while the six redirects that survived now pass through an insecure http hop. Old copies of the site still answer on three other hostnames. I have no Search Console access, so nothing here is a statement about what Google has actually indexed.",
   "scope_covered": [
-   "All 174 HTML files of the public site in /home/user/mavensflyhtml (168 real pages, 6 redirect stubs) through evidence/inventory.json, INVENTORY.md and main_text.json, plus direct reading of index.html, visas/index.html, nginx.conf, robots.txt, sitemap.xml, 404.html, the redirect stubs and assets/js/main.js",
+   "All 174 HTML files of the public site in /home/user/mavensflyhtml (167 real pages, the 404 page and 6 redirect stubs) through evidence/inventory.json, INVENTORY.md and main_text.json, plus direct reading of index.html, visas/index.html, nginx.conf, robots.txt, sitemap.xml, 404.html, the redirect stubs and assets/js/main.js",
    "Crawl map: click depth from the home page computed from every <a href> in inventory.json (header, footer and tab bar included), then repeated on the page as a browser renders it",
-   "Rendered check: all 168 real pages opened in headless Chromium against the local copy at http://127.0.0.1:8188 (analytics and Firebase blocked, no clicks) to compare title, canonical, robots, description, H1, structured data and links before and after scripts run",
+   "Rendered check: all 167 real pages and the 404 page opened in headless Chromium against the local copy at http://127.0.0.1:8188 (analytics and Firebase blocked, no clicks) to compare title, canonical, robots, description, H1, structured data and links before and after scripts run",
    "Live server behaviour from evidence/LIVE.md and live.json (status, redirects, headers, host and URL variants, other hosts, crawler user agents), plus 22 read-only GET requests of my own on 2 December 2026 to follow redirect chains and check legacy addresses, the logo URL and the old Firebase hosts",
    "sitemap.xml against the folder tree, against git history (git log per file) and against the old storefront's sitemap in this repository (web/sitemap.xml)",
    "robots.txt as served (evidence/live-robots.txt, identical to the repository file)",
@@ -221,7 +221,9 @@
    "Head tags on all 167 real pages: lang, viewport, canonical, robots, hreflang, keywords, title and description lengths, Open Graph and Twitter tags",
    "Near-duplicate bodies: the pairs listed in INVENTORY.md plus my own 5-word-shingle comparison inside each page family from main_text.json",
    "The old storefront's server rules in this repository (docker/nginx.conf, firebase.json, docs/404-AND-REDIRECTS.md) to see what the migration kept and what it dropped",
-   "A private test server (nginx on a spare local port, reading the site folder without changing it) to prove the redirect and header rules I recommend actually work"
+   "A private test server (nginx on a spare local port, reading the site folder without changing it) to prove the redirect and header rules I recommend actually work",
+   "The finished reports of colleagues 01, 05, 08, 13 and 18 (register/titles.tsv), so that findings they already documented are referred to by id rather than repeated",
+   "On resuming this audit: the crawl map, sitemap comparison, logo address and redirect behaviour were recomputed from the evidence files and the local copy, and the proposed server rules were run again on the private test server; all figures matched the first run"
   ],
   "not_covered": [
    "What Google or Bing has actually indexed, crawl statistics, and which old addresses still receive visits or have links pointing at them: no Search Console, Bing Webmaster or server-log access",
@@ -248,7 +250,7 @@
    },
    {
     "what": "The site is plain HTML: all text and every internal link is in the page source. Scripts add no links and never change the title, description, canonical, robots tag or H1.",
-    "evidence": "My rendered crawl of all 168 real pages on the local copy (scratch file render.json): title, canonical, robots, description and H1 identical before and after scripts on every page; the set of internal link targets identical on 167 of 168 (the one difference is /umrah-packages, where scripts drop three links to /book pages that are still linked from the package pages)."
+    "evidence": "My rendered crawl of all 167 real pages and the 404 page on the local copy (scratch file render.json): title, canonical, robots, description and H1 identical before and after scripts on every page; the set of internal link targets identical on 167 of 168 (the one difference is /umrah-packages, where scripts drop three links to /book pages that are still linked from the package pages)."
    },
    {
     "what": "robots.txt is served exactly as written, blocks nothing a search engine needs (CSS, scripts and images are open), names the sitemap, and search and AI crawlers receive the same pages as visitors.",
@@ -259,12 +261,12 @@
     "evidence": "sitemap.xml parses as XML with 133 URLs; INVENTORY.md 'Sitemap URLs with no file on disk (0)'; all 133 return 200 in LIVE.md; none is a redirect stub or noindex page."
    },
    {
-    "what": "Internal links are written consistently: all 4,943 are root-relative, lower case, without trailing slash, parameters or nofollow, every one has link text, none is broken and none points at a redirected address.",
+    "what": "Internal links are written consistently: all 4,910 on the 167 real pages are root-relative, lower case, without trailing slash, parameters or nofollow, every one has link text, none is broken and none points at a redirected address.",
     "evidence": "inventory.json anchors: 0 internal hrefs with a trailing slash, index.html, query string, upper case or relative form; 0 nofollow; 0 without text; INVENTORY.md 'Broken internal links (0)'; 0 links to the six redirect stubs."
    },
    {
     "what": "Structured data is present on every real page, parses cleanly, and the prices in it match the prices a visitor sees. There is no invented rating or review markup.",
-    "evidence": "inventory.json: jsonld_errors empty on all pages; my comparison of all 21 Product blocks with one price (10 package pages, 11 others) found the marked-up price in the visible text every time; no aggregateRating or review type appears in any page's jsonld_types."
+    "evidence": "inventory.json: jsonld_errors empty on all pages; my comparison of all 22 Product blocks that state one price (10 on package pages, 12 on other pages; two more blocks state a price range) found the marked-up price in the visible text every time; no aggregateRating or review type appears in any page's jsonld_types."
    },
    {
     "what": "The 26 guides and 20 destination pages are genuinely different from each other, so they are safe to index as separate pages.",
@@ -315,7 +317,8 @@
    "Year and season: every title, description and heading containing 2026 or 2027; the Ramadan 2027 and Hajj 2027 pages read against today's date (2 Dec 2026)",
    "Rendered checks on the local copy http://127.0.0.1:8188 (never the live site): which notes and question blocks are actually visible, the Visas hub card count and link targets",
    "24 web searches on 2 Dec 2026 for priority queries and brand checks, and a read of four pages that led those results, described not copied",
-   "Screenshots umrah-packages--mobile-s01/s04, visas--mobile-s01/s03 and home--mobile-s01 from the evidence pack"
+   "Screenshots umrah-packages--mobile-s01/s04, visas--mobile-s01/s03 and home--mobile-s01 from the evidence pack",
+   "The register of colleagues' issues (register/titles.tsv) read on 2 Dec 2026; overlapping findings are cross-referenced by id rather than re-investigated"
   ],
   "not_covered": [
    "Real rankings, impressions and clicks: Google Search Console, Bing Webmaster Tools and Google Analytics are not connected",
@@ -482,6 +485,107 @@
    "reclassified": 0,
    "refuted": 0,
    "unverified": 17,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "15",
+  "name": "Conversion Rate Optimization",
+  "slug": "15-cro",
+  "summary": "The site is built to end every enquiry in WhatsApp, and most WhatsApp buttons inside pages carry a ready-made message, which suits the business. But only three paths save anything for staff (package booking, the trip planner and the visa application forms), two of those are almost impossible to find, and one visible form, the Umrah visa form, confirms an application and saves nothing. On a phone most landing pages show no enquiry button until two to eight screens down, the booking form demands payment proof before a price is confirmed, and nothing is measured because the Tag Manager container is empty. No conversion rate can be stated: there is no analytics access and no data is being collected.",
+  "scope_covered": [
+   "First screen of every page on a phone: evidence/SWEEP.md 'First screen' list, the -fold screenshots of key templates, and my own measurement of every enquiry button on all 167 real pages at 390x844",
+   "Every conversion path, driven with Playwright on the local copy http://127.0.0.1:8188 only: home enquiry form, Enquire sheet, package to booking flow (all three steps, bank and cash), visa application (/apply-visa/uae), the Umrah visa form on /visas/saudi-arabia-umrah, the trip planner, the four service forms, the contact form, the track page, WhatsApp and phone links",
+   "Fields, steps, required inputs, every validation message, and what the visitor sees on success and on failure for each path",
+   "What is saved on the live site, from the code (main.js, group-c.js, group-e.js, group-g.js, mf-config.js, mf-firebase.js, mf-enquiry.js, mf-booking.js, mf-visa.js, mf-plan.js, mf-track.js, mf-analytics.js, mf-attribution.js) and from local runs using the site's own test hook as a stand-in database",
+   "Trust at the decision points: price wording, what is included, policies, bank details, company proof, reviews",
+   "Friction: page length, position of forms and buttons, dead ends, pages without a call to action, links off the site; lab speed from evidence/LIGHTHOUSE.md",
+   "Measurement: every analytics call in the site code and the public Tag Manager container file"
+  ],
+  "not_covered": [
+   "Conversion rates, visitor numbers, traffic sources and drop-off per step: no Google Analytics, Search Console, Ads or Clarity access, and the site collects none of it today",
+   "Behaviour on the live site after a real submit: nothing was clicked or submitted on the live site; live behaviour is inferred from code that evidence/LIVE.md shows is identical to the checkout",
+   "Whether the live database rules and server match this repository, whether staff are alerted to new web bookings and enquiries, and how fast they reply on WhatsApp and phone",
+   "Whether a booking reference can be found on the live Track page (the fix exists in this repository's server code; its deployment was not checked)",
+   "Real phones: tests used Chromium phone emulation only; iPhone Safari, in-app browsers and the hand-off to the WhatsApp app were not tested",
+   "Real customers' photo sizes and network speeds",
+   "Competitors' booking flows (covered by agent 19)",
+   "Desktop journeys in depth: checked only the first screen of six pages at 1440 px"
+  ],
+  "strengths": [
+   {
+    "what": "WhatsApp buttons inside pages arrive with a written message naming the package, tour or visa.",
+    "evidence": "evidence/inventory.json: 223 of 258 WhatsApp links inside page content have pre-filled text, e.g. on /package/umrah-economy-15 'I am interested in the Economy Umrah package (15 days, from PKR 285,000). Please share the confirmed plan and price.'"
+   },
+   {
+    "what": "The 10 package and tour pages keep the price and one button fixed at the bottom of the phone screen.",
+    "evidence": "My button map (agents/15/ctamap.json): sticky price bar on 10 pages; screenshot package__umrah-economy-15--mobile-fold.jpg shows 'PKR 285,000 · Economy Umrah · from · per person · Enquire'."
+   },
+   {
+    "what": "Honest, clear price language: 'from · per person', quad-sharing explained, and an 'included / not included' list on every package page.",
+    "evidence": "package/umrah-economy-15/index.html lines 154-164: 'What is included — and what is not' and 'Prices shown are “from” rates per person on a quad-sharing basis.'"
+   },
+   {
+    "what": "Payment safety is explained well: no card payments, pay only into listed accounts, copy buttons for account details.",
+    "evidence": "Booking step 3 on the local copy: 'MavensFLY receives payments only in the accounts listed on this page. We never change bank details over a call or message.' and 12 Copy buttons."
+   },
+   {
+    "what": "The booking form asks for very little to start: no account, no name, two required boxes in step 1.",
+    "evidence": "Playwright, /book/umrah-economy-15 step 1: Package (pre-set), Number of travelers (pre-set to 2), Email (optional), WhatsApp number (required)."
+   },
+   {
+    "what": "The visa application lets people submit without paying first and send documents on WhatsApp.",
+    "evidence": "Playwright, /apply-visa/uae step 3: 'Decide with our team (recommended)' is pre-selected; step 2 has 'Send documents on WhatsApp instead'."
+   },
+   {
+    "what": "The trip planner is a well-made lead form: tap-only choices, then name and number, saved with every answer.",
+    "evidence": "Local run with the site's test hook: one 'inquiries' record with name, phone, formAnswers (type, month, duration, adults, children, origin, budget) and generate_lead fired (agents/15/t07_plan.cjs)."
+   },
+   {
+    "what": "Lead source capture is already built: advert click IDs, UTM tags and referrer are stored for 30 days and stamped on saved enquiries.",
+    "evidence": "assets/js/mf-attribution.js; in the local planner run the saved record carried attribution with landingPath '/plan'."
+   },
+   {
+    "what": "Booking form validation is specific and works.",
+    "evidence": "Playwright: 'Valid WhatsApp number required', 'Please upload all required documents (2 remaining).', 'Please attach your bank transfer receipt.' all appeared at the right moment."
+   },
+   {
+    "what": "Nothing on the pages sends visitors to another website: the only links off the site are WhatsApp and phone.",
+    "evidence": "evidence/inventory.json anchor kinds across all pages: internal 4,949, whatsapp 1,098, tel 388, fragment 340; no external web links."
+   },
+   {
+    "what": "Pages do not break on phones.",
+    "evidence": "evidence/SWEEP.md: 0 load failures, 0 pages with horizontal overflow at phone width, layout shift 0 on every page."
+   },
+   {
+    "what": "The site does not fake proof: the reviews page says none are published and stock photos are labelled.",
+    "evidence": "reviews/index.html 'No reviews published yet.'; captions 'Representative photo — not a MavensFLY group.'; the office photo is the company's own."
+   }
+  ],
+  "owner_questions": [
+   "Has any customer quoted an 'MF-REQ' reference for an Umrah visa that staff could not find? The form on the Umrah visa page gives a reference but saves nothing.",
+   "May the Enquire form ask for the visitor's WhatsApp number, so the enquiry is kept even if they never press Send? The code is waiting for this decision.",
+   "Should package booking allow 'confirm the price first, pay after', as the visa form does? Today it needs a bank receipt or a cash-at-Lahore choice.",
+   "Are the /apply-visa application pages meant for the public, or only for links your staff send?",
+   "Should customers see all four bank accounts, including the two in a personal name, or only the company accounts first?",
+   "Which registration or licence numbers can be shown on the site, and who issued them?",
+   "What are the office and phone hours, and who answers WhatsApp at night? The site says '24/7'.",
+   "Do you have real customer reviews (WhatsApp messages, Google reviews) that customers allow you to publish?",
+   "Is the Ramadan instalment offer really PKR 550,000 for 3-star, 4-star and 5-star alike?",
+   "Hajj: has the 30 November 2026 deadline moved, and do you sell Hajj packages? The page says 'no Hajj packages sold here'.",
+   "How are staff told when a web booking or enquiry arrives, and how quickly do you want them to reply?",
+   "Who has the login for Google Tag Manager and Google Analytics? Is there a Google Analytics property at all?",
+   "Do most customers write to you in English, Urdu or Roman Urdu? It affects the ready-made WhatsApp messages."
+  ],
+  "issues_reported": 24,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 24,
    "added": 0
   },
   "skeptic_overall": ""
