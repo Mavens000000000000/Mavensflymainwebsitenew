@@ -403,14 +403,17 @@ class _NewQuotationDialogState extends State<_NewQuotationDialog> {
           ),
         ),
         const SizedBox(height: AppSpace.md),
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpace.md,
+          runSpacing: AppSpace.sm,
           children: [
             TextButton.icon(
               onPressed: () => setState(() => _page = 0),
               icon: const Icon(Icons.arrow_back, size: 16),
               label: const Text('Back'),
             ),
-            const Spacer(),
             FilledButton.icon(
               onPressed: _canCreate ? _create : null,
               icon: const Icon(Icons.arrow_forward, size: 16),
