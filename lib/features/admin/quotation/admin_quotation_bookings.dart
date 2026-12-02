@@ -744,7 +744,7 @@ class _VouchersTabState extends State<_VouchersTab> {
         if (hit(b.number) || hit(b.quotationNo) || hit(b.customer))
           (
             no: b.quotationNo,
-            label: '${b.number} → ${b.quotationNo}',
+            label: '${b.number} › ${b.quotationNo}',
             sub: '${b.customer} · ${b.type.label} · booking',
           ),
     ];
