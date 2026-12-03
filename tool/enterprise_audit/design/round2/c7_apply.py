@@ -354,7 +354,8 @@ LINK_STYLE = 'style="font-weight:700;color:var(--ink500)"'
 PRICE_RE = r"PKR \d{3},\d{3}"
 WA_RE = r'https://wa\.me/923257359610\?text=[^"<> ]+'
 # the strip's button, as the base has it and as C3 (which runs first) renames it
-STRIP_LABELS = r'(?:Enquire →|Book now|WhatsApp enquiry|Enquire on WhatsApp|WhatsApp)'
+# C3 writes the tour label as one inline span whose first words hide on narrow phones
+STRIP_LABELS = r'(?:Enquire →|Book now|WhatsApp enquiry|Enquire on WhatsApp|WhatsApp|<span><span class="c3-opt">Enquire on </span>WhatsApp</span>)'
 
 
 def headline(page, h1):

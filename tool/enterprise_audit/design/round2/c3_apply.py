@@ -16,8 +16,9 @@ What it changes, and nothing else:
          same page still link to both before it removes them.
   2. On the ten package pages the button in the price strip is named for what it does (the word
      'Enquire' alone is kept for the enquiry panel): 'Book now' on the 3 Umrah package pages (it opens
-     the booking form, link unchanged) and 'WhatsApp enquiry' on the 7 tour pages (it opens WhatsApp,
-     link unchanged). Only the words between the tags change.
+     the booking form, link unchanged) and 'Enquire on WhatsApp' on the 7 tour pages, the words of the
+     tour pages' own buttons (it opens WhatsApp, link unchanged; 'WhatsApp' alone under 390 px, where the
+     whole label does not fit beside the price; the button's name stays 'Enquire on WhatsApp').
   3. One CSS block in assets/css/site.css between the C3 markers: the bar, the price strip on the ten
      package pages (stacked above the bar instead of over it), the WhatsApp mark on WhatsApp buttons,
      and two hooks for the other round-2 proposals (see the notes in the block).
@@ -63,24 +64,20 @@ NO_BAR = {'/4-countries-tour', '/about-mavensfly', '/baku-tour-azerbaijan-travel
 PLAIN_PAGES = {'/', '/contact', '/reviews', '/news', '/visas'}
 
 CSS = r'''
-/* The WhatsApp mark is one shape used as a mask, coloured by token: bright green (--wa) on navy,
-   the deeper green (--ok) on white; both above 3 to 1. */
+/* WhatsApp mark: one shape used as a mask; --wa on navy, --ok on white */
 :root{--c3-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='__MARK__'/%3E%3C/svg%3E")}
 
-/* ---------- 1. bottom bar: Home, Packages, WhatsApp, Call, Enquire ------ */
+/* 1. bottom bar */
 .tabbar{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
-/* labels at 12 px (11 px before): no text of this round is under 12 px */
 .tabbar a,.tabbar .c3-enq{font-size:12px;line-height:18px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .tabbar .c3-enq{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;min-height:56px;padding:0;background:none;border:0;border-radius:12px;color:var(--text2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:transform var(--dur-fast) var(--ease-out)}
 .tabbar .c3-enq .tab-pill{display:flex;padding:2px 10px}
 .tabbar .c3-enq svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tabbar .c3-enq:active{transform:scale(.97)}
-/* one label weight for all five; the two ways to reach a person are ranked by colour alone */
 .tabbar .c3-call,.tabbar .c3-wa{color:var(--ink800)}
 .tabbar .c3-wa{justify-content:flex-end;padding-bottom:4px}
 .tabbar .c3-disc{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin-top:-25px;border-radius:50%;background:var(--ink800);border:3px solid #fff;box-shadow:var(--shadow-e2);transition:transform var(--dur-fast) var(--ease-out)}
 .tabbar .c3-disc svg{width:30px;height:30px;fill:var(--wa);stroke:none}
-/* press: the disc gives, not the whole tab; focus: the ring follows the round shape */
 .tabbar .c3-wa:active{transform:none}
 .tabbar .c3-wa:active .c3-disc{transform:scale(.96)}
 .tabbar .c3-wa:focus-visible{outline:0}
@@ -93,16 +90,14 @@ CSS = r'''
   .tabbar .c3-wa:active .c3-disc{transform:none;opacity:.8}
 }
 
-/* ---------- 2. package pages: the price strip sits on the bar, not over it */
+/* 2. package pages: the price strip sits on the bar */
 @media (max-width:640px){
   .sticky-price{bottom:calc(53px + env(safe-area-inset-bottom));padding:6px 16px;gap:12px}
   .sticky-price .sp{min-width:0;line-height:1.2}
   .sticky-price .sp b{display:block;line-height:1.15;white-space:nowrap}
-  /* the caption keeps every word; where it needs two lines, no word is left alone on the second */
   .sticky-price .sp span{text-wrap:balance;text-wrap:pretty}
   .sticky-price .btn{flex:none;padding-left:16px;padding-right:16px}
   body.page-detail{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
-  /* under the strip the bar is slimmer (53 px, tabs 48 px) and the mark sits in line, unfilled */
   body.page-detail .tabbar{padding-top:2px;padding-bottom:calc(2px + env(safe-area-inset-bottom))}
   body.page-detail .tabbar a,body.page-detail .tabbar .c3-enq{min-height:48px;line-height:16px}
   body.page-detail .tabbar .c3-wa{justify-content:center;padding-bottom:0}
@@ -112,31 +107,27 @@ CSS = r'''
   body.page-detail .tabbar .c3-wa:active{transform:scale(.97)}
   body.page-detail .tabbar .c3-wa:active .c3-disc{transform:none}
 }
+@media (max-width:389px){.c3-opt{display:none}}
 @media (max-width:380px){.sticky-price .btn{font-size:15px}}
 @media (max-width:340px){
   .sticky-price{padding-left:12px;padding-right:12px;gap:8px}
   .sticky-price .btn{font-size:14px}
 }
 
-/* ---------- 3. every WhatsApp button carries the mark, and only one ------ */
+/* 3. one WhatsApp mark on every WhatsApp button */
 @supports ((-webkit-mask-image:none) or (mask-image:none)){
   a.btn[href*="wa.me"]::before,.mobile-nav .nav-actions .wa::before{content:"";display:inline-block;flex:none;width:20px;height:20px;background:var(--c3-ink,var(--wa));-webkit-mask:var(--c3-mark) center/contain no-repeat;mask:var(--c3-mark) center/contain no-repeat}
-  /* the mark and its gap take 28 px: the side padding gives the same 28 px back, so no button grows */
   a.btn[href*="wa.me"]:not(.btn-wa){padding-left:12px;padding-right:12px}
-  /* phone menu: one line. Under 341 px there is no room for the mark there or in the price strip */
   .mobile-nav .nav-actions .wa{white-space:nowrap;padding:0 6px}
   .mobile-nav .nav-actions .wa::before{width:18px;height:18px;margin-right:6px}
   @media (max-width:340px){.mobile-nav .nav-actions .wa::before,.sticky-price a.btn[href*="wa.me"]::before{display:none}}
-  /* .btn-outline fills navy under the pointer (an older rule, not limited to hover screens): the mark follows */
   a.btn-outline[href*="wa.me"],a.btn-wa[href*="wa.me"]{--c3-ink:var(--ok)}
   a.btn-outline[href*="wa.me"]:hover{--c3-ink:var(--wa)}
-  /* one mark per button: a drawing inside a WhatsApp button (the home banner's, .btn-wa) gives way */
   a.btn[href*="wa.me"] svg{display:none}
   @media (max-width:352px){.hero.p-hero .btn-wa::before{width:17px;height:17px}}
 }
 
-/* ---------- 4. one WhatsApp control where two would say the same -------- */
-/* where the bar shows, a banner button marked data-r2-generic (plain "WhatsApp us") is not shown */
+/* 4. with C1: where the bar shows, a plain "WhatsApp us" banner button (data-r2-generic) is hidden */
 @media (max-width:900px){
   a.btn[data-r2-generic]{display:none}
   .hero-cta:has(>[data-r2-generic]:only-child){display:none}
@@ -219,9 +210,13 @@ def page_message(route, s):
 STRIP_UMRAH_RE = re.compile(
     r'(<a class="btn btn-primary" id="dStickyBook" href="/book/[a-z0-9-]+" style="min-height:48px">)'
     r'(Enquire →|Book now)(</a>)')
+# one inline label inside the flex button, so the space after 'on' stays a space
+TOUR_LABEL = '<span><span class="c3-opt">Enquire on </span>WhatsApp</span>'
+TOUR_LABEL_FIRST = '<span class="c3-opt">Enquire on </span>WhatsApp'
 STRIP_TOUR_RE = re.compile(
-    r'(<a class="btn btn-primary" href="https://wa\.me/923257359610\?text=[^"]+" target="_blank" rel="noopener" style="min-height:48px">)'
-    r'(Enquire →|WhatsApp enquiry)(</a>)')
+    r'(<a class="btn btn-primary" href="https://wa\.me/923257359610\?text=[^"]+" target="_blank" rel="noopener" style="min-height:48px")'
+    r'(?: aria-label="Enquire on WhatsApp")?>'
+    r'(Enquire →|WhatsApp enquiry|' + re.escape(TOUR_LABEL) + '|' + re.escape(TOUR_LABEL_FIRST) + r')(</a>)')
 
 
 def strip_label(route, s):
@@ -237,13 +232,14 @@ def strip_label(route, s):
         need('>Book now' in open(os.path.join(ROOT[0], 'umrah-packages', 'index.html'), encoding='utf-8').read(),
              'the label "Book now" is not on /umrah-packages')
     else:
-        rx, label, kind = STRIP_TOUR_RE, 'WhatsApp enquiry', 'tour'
-        # the tour pages' own buttons say 'Enquire on WhatsApp'; 'WhatsApp enquiry' is the label of the
-        # same kind of button on the 3 Umrah package pages (the lead designer's decision B3)
-        need('>WhatsApp enquiry</a>' in open(os.path.join(ROOT[0], 'package', 'umrah-economy-15', 'index.html'), encoding='utf-8').read(),
-             'the label "WhatsApp enquiry" is not on the Umrah package pages')
+        rx, label, kind = STRIP_TOUR_RE, TOUR_LABEL, 'tour'
+        # the words of the tour page's own WhatsApp buttons (the lead designer's decision B3)
+        need('>Enquire on WhatsApp' in s, 'the words "Enquire on WhatsApp" are not on this tour page')
     need(len(rx.findall(part)) == 1, 'price strip button is not as expected')
-    part = rx.sub(lambda m: m.group(1) + label + m.group(3), part)
+    if kind == 'tour':
+        part = rx.sub(lambda m: m.group(1) + ' aria-label="Enquire on WhatsApp">' + label + m.group(3), part)
+    else:
+        part = rx.sub(lambda m: m.group(1) + label + m.group(3), part)
     return s[:a] + part + s[b:], kind
 
 
