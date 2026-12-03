@@ -1,0 +1,57 @@
+{
+ "id": "S1",
+ "title": "Faster first picture: the same photographs and logo, sent as lighter files",
+ "design_read": "Not a design change: nothing a visitor sees is meant to change. Purpose: bring the main picture of every page inside 2.5 seconds on a slow phone. Method: offer each photograph in a modern format (AVIF) and the logo as a lossless copy (WebP) beside the files used today, which stay as the fallback.",
+ "lead": "After the releases of 3 December the main picture arrives in 2.2 to 3.7 seconds on a simulated slow phone. Nine of the 16 pages tested meet the 2.5-second target; seven do not: Home 3.7, Umrah packages 3.6, Umrah visa 3.6, Hajj 3.5, the Ihram guide 3.5, the booking form 3.1 and the trip planner 2.8. The cause is weight. The crowd photograph at the top of the home page is 315 KB and opens 33 pages; the one on the booking pages is 213 KB. The logo, which loads before the photograph on every page, is 60 KB.",
+ "weakness": "The first thing a page paints is its heaviest file, and the same heavy photographs are downloaded again for the cards lower down.",
+ "what_changes": "The same photographs, in the same place, at the same size and framing. Each of ten photographs is also offered in AVIF, a newer format every current phone browser reads; the browser picks it and the JPEG used today stays for older browsers and for share previews.\n\n- **Photographs:** 355 pictures on 138 pages (banners and cards). Files are a quarter to a half of today's size: for example the office photograph 101 to 25 KB, the Paris photograph 96 to 24 KB, the planner's map 155 to 42 KB.\n- **The two Kaaba crowd photographs** are hard to compress, so phones (screens up to 600 px wide) get a lighter version: 315 to 79 KB and 213 to 68 KB. Larger screens get 151 and 99 KB.\n- **Logo:** a lossless copy, every pixel identical: 60 to 37 KB in the header, 69 to 35 KB in the footer, on every page.\n- Not touched: 30 pictures whose address a script sets, every word, every layout.",
+ "why": "Speed is the one audit target the releases did not fully reach, and it matters most to exactly your visitors: phones on slow mobile data. The remaining delay is not code. It is the size of the pictures, so the remedy is lighter pictures. Offering a second format beside the first is the standard, reversible way to do it: nothing is replaced.",
+ "what_improves": "Measured in the lab on local copies of the site, today's build against the proposed one, three runs each on a simulated slow phone:\n\n| Page | Main picture, today | Main picture, proposed | Page weight |\n|---|---|---|---|\n| Home | 5.3 s | 3.0 s | 992 to 437 KB |\n| Umrah packages | 5.4 s | 2.9 s | 1063 to 446 KB |\n| Booking form | 4.0 s | 2.8 s | 574 to 374 KB |\n| Ihram guide | 4.1 s | 2.6 s | 579 to 287 KB |\n| Hajj | 4.0 s | 2.6 s | 513 to 255 KB |\n| Trip planner | 3.8 s | 2.4 s | 546 to 301 KB |\n| Umrah visa | 4.1 s | 2.6 s | 580 to 288 KB |\n| Visas | 2.7 s | 2.1 s | 292 to 197 KB |\n| Economy Umrah package | 2.6 s | 2.6 s | 267 to 244 KB |\n\nThe main picture arrives 0.6 to 2.6 seconds sooner on the eight pages that carry these photographs, and the home page downloads less than half the data. The package page is unchanged because a script sets its banner picture. Local figures run higher than the live site, so read the difference, not the absolute value. My estimate for the live site is 2.0 to 2.5 seconds on the seven pages that miss the target today; only a measurement after release can confirm it.",
+ "for_the_customer": "Pages show their picture sooner and use about half the mobile data on the busiest pages. Nothing looks different at normal size.",
+ "for_the_brand": "The logo is identical pixel for pixel. The photographs are the same pictures. A site that opens quickly on a cheap phone on slow data reads as a serious business.",
+ "search_and_speed": "Search: the part of every page that Google reads for its title and description is untouched, and every image keeps its address and its description. Google counts loading speed on phones as a ranking signal; this moves the slowest pages toward the target. Speed: see the table. The stylesheet grows by one line (215 bytes). 14 picture files are added (725 KB in all); no page downloads more than before.",
+ "existing_functions": "Checked on all 168 pages at phone and desktop width, today against proposed: every one of 1,454 images sits in exactly the same place at the same size, all of them load, page heights and visible text are identical, and there is no script error. Removing the added wrappers from each changed page gives back today's file exactly. Pictures drawn by a script after a filter is used keep today's files.",
+ "new_words": [],
+ "skills_applied": [
+  "No design skill applies: this is a speed change with nothing new to look at. It was measured, not styled."
+ ],
+ "pages_changed": "168 pages: every page carries the logo; 138 of them also carry one or more of the ten photographs. Only wrappers are added around existing images; one line is added to the stylesheet.",
+ "checkout": "/home/user/mavensflyhtml-r2-s1",
+ "branch": "r2-s1",
+ "commit": "8c4e46376de9ac9bd96dbc2ac9e8756245c851a0",
+ "base_url": "http://127.0.0.1:8219",
+ "apply_script": "/home/user/Mavensflymainwebsitenew/tool/enterprise_audit/design/round2/s1_apply.py",
+ "screenshots": [
+  "s1-home-first-screen--current-mobile.jpg / --proposed-mobile.jpg: the home page's first screen on a phone",
+  "s1-home-first-screen--current-desktop.jpg / --proposed-desktop.jpg: the same on a desktop",
+  "s1-inner-page-first-screen--current-mobile.jpg / --proposed-mobile.jpg: an inner page with the crowd photograph (Umrah packages from Lahore), where the difference is largest",
+  "s1-close-up-enlarged--current-mobile.jpg / --proposed-mobile.jpg: a piece of that photograph enlarged about three times: the crowd is slightly softer",
+  "s1-package-cards--current-mobile.jpg / --proposed-mobile.jpg: package cards on the home page",
+  "s1-package-cards--current-desktop.jpg / --proposed-desktop.jpg: the same on a desktop",
+  "s1-visa-page-first-screen--current-mobile.jpg / --proposed-mobile.jpg: the Visas page"
+ ],
+ "tests": [
+  "check_all.cjs: 168 routes at 390 and 1440 px, today against proposed, every lazy image loaded: 1,454 images, 0 moved or resized, 0 failed to load, aspect ratios equal; page height and visible text equal on every page; markup equal once the wrappers are removed; no script error. The only line reported is the deliberate not-found address.",
+  "Rendered difference of the first screen (largest colour difference per pixel, scale 0 to 255): home on a phone, mean 1.3, 99 of 100 pixels within 7; inner pages with the crowd photograph on a phone, mean up to 3.8, 99 of 100 pixels within 19; all other photographs, mean under 2.5, 99 of 100 pixels within 12.",
+  "Insert-only: on each of the 168 changed pages, removing the wrappers gives back the base file byte for byte; head identical; text inside scripts identical.",
+  "Apply script run twice: the second run changes nothing. It refuses to run if an encoded picture is missing.",
+  "Logo: compare -metric AE against the PNG: 0 differing pixels (both logo files).",
+  "Lighthouse mobile, local copies, 9 pages x 3 runs x 2 builds: table above. The machine was busy during the last pages.",
+  "The new files are served as image/avif and image/webp with the site's one-hour image cache (local nginx 1.24; the official nginx type list has both since before 1.24)."
+ ],
+ "owner_questions": [
+  "Enlarged three times, the crowd in the phone version of the Kaaba photograph is slightly softer (see the close-up). At normal size I cannot tell them apart. Is that acceptable in exchange for about a second?"
+ ],
+ "risks": [
+  "A browser that reads AVIF badly would show a broken picture rather than fall back; no such current browser is known, and Chrome, Safari, Firefox and Samsung Internet have read AVIF since 2020 to 2022. Older browsers ignore it and use today's JPEG.",
+  "If a photograph is replaced later, its lighter copies must be made again (the script names them).",
+  "The estimate for the live site is an estimate until measured after release.",
+  "When combined with the design proposals this script must run last; it wraps whatever images those proposals leave."
+ ],
+ "not_done": [
+  "The 30 banner pictures whose address a script sets (package pages and visa application pages) keep today's files.",
+  "The two fonts (78 KB together, loaded before the picture) were left alone; trimming them is possible but riskier.",
+  "No real phone was used; measurements are Chromium with a simulated slow connection.",
+  "Nothing was pushed."
+ ]
+}

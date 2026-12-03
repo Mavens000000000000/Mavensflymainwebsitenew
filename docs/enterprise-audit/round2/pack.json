@@ -1,9 +1,23 @@
 {
- "order": ["c1", "c2", "c3", "c4", "c5", "c6", "c7"],
+ "order": [
+  "c1",
+  "c2",
+  "c3",
+  "c4",
+  "c5",
+  "c6",
+  "c7",
+  "s1"
+ ],
  "intro_html": "<p>Seven proposals for the public website, each shown as the site is today and as proposed. <b>Nothing here is live.</b> The live site is exactly as it was after the three releases of 3 December.</p><p>Each proposal stands on its own: approve, change or decline any of them. Tap a picture to open it full size.</p>",
  "how_html": "<section class=\"block\" id=\"how\"><h2>How this round was made</h2><p>You asked me to use the installed design skills. Each proposal was built as a working prototype by a designer applying those skills, then reviewed by three critics who each used a different set of skills, then corrected, then measured again by a reviewer who did not build it.</p><ul class=\"skill-list\"><li>interface-command</li><li>redesign-existing-projects</li><li>impeccable</li><li>web-design-guidelines</li><li>ui-refactor</li><li>frontend-design</li><li>hallmark</li><li>travel-marketing-pro</li><li>web-typography</li><li>ux-designer</li><li>ui-ux-pro-max-2</li><li>ux-heuristics</li><li>design-everyday-things</li><li>microinteractions</li><li>make-interfaces-feel-better</li><li>design-taste-frontend</li><li>steve-jobs-design-review</li><li>emil-design-eng</li><li>modern-web-motion</li><li>animation-vocabulary</li><li>gsap-master</li><li>motion-framer</li><li>extract-design-system</li><li>theme-factory</li></ul><p>Under each proposal you can open the list of skills used on it and what each one changed. Where a skill’s advice went against your brand (a new font, new photographs, colour gradients, an animation library), your brand won and the proposal says so. Left out on purpose: the skills for app screens, React, Figma and video, which do not apply to this website, and <code>interface-design</code>, which is for the staff console and is being used there.</p><p><b>Rules every proposal kept.</b> Your navy and blue, Montserrat and Nunito. No new photograph. No new price, promise, review or claim. No sentence removed from any page. The part of each page that Google reads for its title and description is untouched.</p></section>",
  "part_note": "A working prototype of each, on a private copy of the site. Measured on phones first (360 and 390 px wide), then tablets, laptops and desktops.",
- "proposals": {},
+ "proposals": {
+  "s1": {
+   "tag": "Speed",
+   "short": "faster first picture"
+  }
+ },
  "blocks": [
   {
    "id": "f1",
@@ -12,7 +26,16 @@
    "title": "Three small follow-ups from the release review",
    "what": "the three follow-ups",
    "html": "<p>The reviewer of the third release found three small faults that were not worth holding the release for. They are repaired and tested on a branch, and <b>not live</b>. Nothing a visitor sees changes, except that a Copy button no longer gets stuck.</p><ul class=\"plain\"><li><b>Copy button tapped twice.</b> Tapped twice within two seconds, it kept the label “Copied” until the page was reloaded. Now it returns to “Copy”.</li><li><b>“Copied” when nothing was copied.</b> If the phone’s browser refused to copy, the button still said “Copied”. Now it tries the older way of copying, and if that fails too it leaves the label alone.</li><li><b>Email check on the visa forms and the sign-in page.</b> It still accepted plainly broken addresses: two @ signs, a space, a dot at either end. Those are now refused; ordinary addresses, including a dot before the @, are accepted.</li></ul><p>Tested with 10 Copy cases and 40 email cases; the booking and visa forms pass their 22 fault tests unchanged.</p>",
-   "options": [["put them live", "Put them live"], ["not yet", "Not yet"]]
+   "options": [
+    [
+     "put them live",
+     "Put them live"
+    ],
+    [
+     "not yet",
+     "Not yet"
+    ]
+   ]
   },
   {
    "id": "f2",
@@ -21,7 +44,16 @@
    "title": "Phone number hint on four enquiry forms",
    "what": "the phone hint",
    "html": "<p>Since the third release the flight, hotel, transport and group-ticket forms accept +92 numbers. The grey hint inside the box still shows only <code>03xx xxxxxxx</code>, and the error message still says “Please enter a valid WhatsApp number (03xx xxxxxxx).”</p><p>Your booking form already uses <code>03xx xxxxxxx or +92 3xx xxxxxxx</code>. I propose the same words on these four forms, in the box and in the error message. No new words on the site, only words that are new on these four pages.</p>",
-   "options": [["use the booking form's wording", "Use the booking form’s wording"], ["leave as it is", "Leave as it is"]]
+   "options": [
+    [
+     "use the booking form's wording",
+     "Use the booking form’s wording"
+    ],
+    [
+     "leave as it is",
+     "Leave as it is"
+    ]
+   ]
   },
   {
    "id": "golive2",
@@ -30,7 +62,20 @@
    "title": "When the proposals you approve are ready",
    "what": "going live",
    "html": "<p>After your answers I build the proposals you approved together on one copy of the site and test the combination: every page at phone and desktop width, every form with simulated saves, speed, and the search tags. Where two proposals meet on the same page I take final screenshots.</p><p>Changing the live site needs your explicit word, as last time. Each release can be undone with one command.</p>",
-   "options": [["Yes, push to main when the checks pass", "Yes, push to main when the checks pass"], ["show me the final screenshots first", "Show me the final screenshots first"], ["not yet", "Not yet"]]
+   "options": [
+    [
+     "Yes, push to main when the checks pass",
+     "Yes, push to main when the checks pass"
+    ],
+    [
+     "show me the final screenshots first",
+     "Show me the final screenshots first"
+    ],
+    [
+     "not yet",
+     "Not yet"
+    ]
+   ]
   }
  ],
  "closing_html": ""
