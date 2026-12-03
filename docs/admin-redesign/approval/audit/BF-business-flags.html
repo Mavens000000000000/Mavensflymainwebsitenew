@@ -114,10 +114,10 @@ details.skills .plain{margin-top:8px;font-size:15px}
 .doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="business-logic-flags-questions-for-the-owner-bf">Business-logic flags: questions for the owner (BF)</h1>
 <p>Phase 0 of the staff console redesign. Read-only: nothing here has been changed in the console.</p>
 <h2 id="what-this-is">What this is</h2>
-<p>While auditing every screen of the staff console, the auditors marked 283 places where the console does something that <strong>might be a mistake, or might be how you want the business to run</strong>. The redesign rule is: if it could be a business rule, do not fix it silently, ask. Many places were marked by more than one auditor, so they are merged here into <strong>144 questions</strong> (BF-01 to BF-144). Two later flow studies, FD (website catalogue and content) and FE (campaign pages), each re-read against the code by a second reviewer, added <strong>15 more</strong> on 3 December (BF-145 to BF-159), so there are <strong>159 questions</strong> in all; FD also widened BF-123. Each one says what the console does today, why it looks odd, what goes wrong for staff or customers if it is a mistake, and the question to answer.</p>
-<p>Order: money and numbering first (50), then permissions and data loss (30), then statuses (14), then everything else (50). The 15 questions from the flow studies FD and FE (BF-145 to BF-159) follow in a part of their own, each naming its section; with them the sections hold 53, 31, 17 and 58.</p>
+<p>While auditing every screen of the staff console, the auditors marked 283 places where the console does something that <strong>might be a mistake, or might be how you want the business to run</strong>. The redesign rule is: if it could be a business rule, do not fix it silently, ask. Many places were marked by more than one auditor, so they are merged here into <strong>144 questions</strong> (BF-01 to BF-144). Later, the flow studies, each re-read against the code by a second reviewer, added <strong>16 more</strong> on 3 December (BF-145 to BF-160): 6 from FD (website catalogue and content), 9 from FE (campaign pages) and 1 from FB (procurement). So there are <strong>160 questions</strong> in all; FD also widened BF-123. Each one says what the console does today, why it looks odd, what goes wrong for staff or customers if it is a mistake, and the question to answer.</p>
+<p>Order: money and numbering first (50), then permissions and data loss (30), then statuses (14), then everything else (50). The 16 questions added later from the flow studies (BF-145 to BF-160) follow in a part of their own, each naming its section; with them the sections hold 53, 31, 17 and 59.</p>
 <p><strong>How to answer.</strong> Reply with the number and your choice, for example "BF-01: keep the same number". Where you are not sure, say "discuss". Nothing in this list will be changed until you answer. Answers that need a server or database change are marked; those are outside the redesign (which changes the screens only) and would get their own approval.</p>
-<p>Each flag lists, in a part marked <strong>Technical</strong>, the exact places in the code and the related problem numbers from the audit (for example G03-P1 is problem 1 of screen group G03; FA, FB and FC are the sales, procurement and accounts flow studies; FD and FE are the website catalogue and campaign pages flow studies, whose own finding numbers read FD F2 or FE-1).</p>
+<p>Each flag lists, in a part marked <strong>Technical</strong>, the exact places in the code and the related problem numbers from the audit (for example G03-P1 is problem 1 of screen group G03; FA (sales), FB (procurement), FC (accounts and admin), FD (website catalogue and content) and FE (campaign pages) are the flow studies, whose own finding numbers read, for example, FD F2, FE-1 or FB step 1b).</p>
 <h2 id="answer-sheet-all-questions-short-form">Answer sheet (all questions, short form)</h2>
 <h3 id="money-and-numbering">Money and numbering</h3>
 <ul>
@@ -201,7 +201,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
   Choices: (a) Yes / (b) No change</li>
 <li><strong>BF-40</strong> Keep expenses as paid-only?<br />
   Choices: (a) Yes / (b) No: allow an unpaid expense owed to a vendor</li>
-<li><strong>BF-41</strong> Should the Bank Book use a 'this is a bank account' tick instead of the name?<br />
+<li><strong>BF-41</strong> Should the Bank Book use a 'this is a bank account' tick instead of the words in the account's name or group?<br />
   Choices: (a) Yes / (b) No: keep the naming rule and tell Accounts</li>
 <li><strong>BF-42</strong> Keep reconciliation to approved entries only?<br />
   Choices: (a) Yes / (b) No: show pending entries greyed with 'approve first'</li>
@@ -419,7 +419,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>BF-144</strong> Keep brackets on accounts screens, and add 'credit' / 'owed' words for sales staff?<br />
   Choices: (a) Yes / (b) Brackets only, as today</li>
 </ul>
-<h3 id="added-from-the-flow-studies-fd-and-fe">Added from the flow studies FD and FE</h3>
+<h3 id="added-later-from-the-flow-studies">Added later from the flow studies</h3>
 <ul>
 <li><strong>BF-145</strong> Should "Office address" in Contact &amp; Footer drive the footer, or be removed? <em>(Everything else)</em><br />
   Choices: (a) Drive the footer and every page that shows the address (the live website would have to read it: see BF-123) / (b) Remove the box / (c) Keep it, labelled 'not shown on the website'</li>
@@ -451,6 +451,8 @@ details.skills .plain{margin-top:8px;font-size:15px}
   Choices: (a) Yes: tell them on arrival, whatever happens with suppliers (server change: separate approval) / (b) No: they are told only when the desk releases it (as today)</li>
 <li><strong>BF-159</strong> Should 'Duplicate' copy the original's own questions, or should every copy start from the standard questions? <em>(Permissions and data loss)</em><br />
   Choices: (a) Copy the original's questions, and refuse or warn when the routing cannot be read / (b) Start from the standard questions, and the message says so</li>
+<li><strong>BF-160</strong> Should enquiries and bookings from the forms on mavensflytravel.com appear on the Procurement Desk, like requests typed in the console? <em>(Everything else)</em><br />
+  Choices: (a) Yes: they become desk requests (server change: separate approval) / (b) No: they are worked from Leads &amp; CRM only, and the server stops sending them to suppliers (server change: separate approval) / (c) No change for now; the desk says plainly that requests from the website's forms are not listed there</li>
 </ul>
 <hr />
 <h2 id="money-and-numbering_1">Money and numbering</h2>
@@ -1149,19 +1151,19 @@ details.skills .plain{margin-top:8px;font-size:15px}
 
 </details>
 
-<h3 id="bf-41-bank-book-includes-only-accounts-with-bank-in-their-name">BF-41. 'Bank Book' includes only accounts with 'bank' in their name</h3>
-<p><strong>What the console does today.</strong> 'Bank Book' selects cash accounts whose name or group contains 'bank' (admin_finance.dart:3294).</p>
-<p><strong>Why it may be a mistake, or may be intended.</strong> May be an accepted naming convention.</p>
-<p><strong>If it is a mistake, what goes wrong.</strong> An account named 'Meezan Current' is missing from the Bank Book.</p>
-<p><strong>Question for you.</strong> Should the Bank Book use a 'this is a bank account' tick instead of the name?</p>
+<h3 id="bf-41-bank-book-picks-accounts-by-bank-in-their-name-or-group-so-it-also-lists-cash-in-hand">BF-41. 'Bank Book' picks accounts by 'bank' in their name or group, so it also lists Cash in Hand</h3>
+<p><strong>What the console does today.</strong> 'Bank Book', described on screen as 'Bank-account movements only' (admin_finance.dart:3099-3100), lists the cash accounts whose name or group contains 'bank' (3291-3296). The default chart of accounts puts 'Cash in Hand' in the group 'Cash &amp; Bank' (finance_providers.dart:388-392), like 'Bank Account', so with the default chart the Bank Book also lists cash in hand and repeats the Cash Book. An account is left out only when neither its name nor its group contains 'bank'.</p>
+<p><strong>Why it may be a mistake, or may be intended.</strong> Matching on the words may be an accepted naming convention, but the default group 'Cash &amp; Bank' contains 'bank', so the rule cannot tell cash from bank there.</p>
+<p><strong>If it is a mistake, what goes wrong.</strong> Accounts reads the Bank Book as bank movements only and finds cash receipts and payments in it, so its totals do not match the bank statement; a bank account whose name and group both lack 'bank' is missing from it.</p>
+<p><strong>Question for you.</strong> Should the Bank Book use a 'this is a bank account' tick instead of the words in the account's name or group?</p>
 <ul>
 <li>(a) Yes</li>
 <li>(b) No: keep the naming rule and tell Accounts</li>
 </ul>
 <details><summary>Technical</summary>
 
-- Where: `lib/features/admin/admin_finance.dart:3294`
-- Related: G10
+- Where: `lib/features/admin/admin_finance.dart:3294`; `lib/data/finance_providers.dart:388`; `docs/admin-redesign/audit/FC-flow-accounts-admin.md:329`
+- Related: G10, FC A10
 - Merged from: G10 `lib/features/admin/admin_finance.dart:3294`
 
 </details>
@@ -2939,8 +2941,8 @@ details.skills .plain{margin-top:8px;font-size:15px}
 
 </details>
 
-<h2 id="added-from-the-flow-studies-fd-and-fe-3-december">Added from the flow studies FD and FE (3 December)</h2>
-<p>These 15 questions come from two flow studies that followed one job end to end through the console: FD, keeping the website catalogue and content up to date, and FE, campaign pages. Each study was re-read against the code by a second reviewer. They are numbered after BF-144 so that no earlier number moves; each names the section it belongs to.</p>
+<h2 id="added-later-from-the-flow-studies_1">Added later from the flow studies</h2>
+<p>These 16 questions come from flow studies that each followed one job end to end through the console and were each re-read against the code by a second reviewer: 6 from FD (website catalogue and content), 9 from FE (campaign pages) and 1 from FB (procurement). They are numbered after BF-144, in the order they were added, so that no earlier number moves; each names the section it belongs to and the study that raised it.</p>
 <h3 id="bf-145-office-address-in-contact--footer-is-saved-but-shown-nowhere">BF-145. 'Office address' in Contact &amp; Footer is saved but shown nowhere</h3>
 <p><em>Section: Everything else. Raised by the flow study FD (website catalogue and content), 3 December.</em></p>
 <p><strong>What the console does today.</strong> Website Content › Contact &amp; Footer has an 'Office address' box (admin_content_cms.dart:74), saved into the website settings. Nothing reads it. The old storefront's footer reads those settings for the other contact details (footer.dart:25-27) but prints the address written in the code, AppConstants.officeStreet and officeArea (footer.dart:205-206). On the live website, mavensflytravel.com, the address is typed into each page by hand (BF-123).</p>
@@ -3217,5 +3219,24 @@ details.skills .plain{margin-top:8px;font-size:15px}
 - Where: `lib/features/admin/admin_marketing.dart:506`; `lib/features/admin/admin_marketing.dart:513`; `lib/features/admin/admin_marketing.dart:515`; `lib/features/admin/admin_marketing.dart:550`; `docs/admin-redesign/audit/FE-flow-campaign-pages.md:430`
 - Related: G12, G12-P18, FE-14, FE-6
 - Raised by: flow study FE `docs/admin-redesign/audit/FE-flow-campaign-pages.md:411`
+
+</details>
+
+<h3 id="bf-160-enquiries-and-bookings-from-the-forms-on-mavensflytravelcom-never-appear-on-the-procurement-desk">BF-160. Enquiries and bookings from the forms on mavensflytravel.com never appear on the Procurement Desk</h3>
+<p><em>Section: Everything else. Raised by the flow study FB (procurement), 3 December.</em></p>
+<p><strong>What the console does today.</strong> The live website, mavensflytravel.com, is a separate static site (BF-123). Its enquiry and trip-plan forms save to 'inquiries' (mavensflyhtml assets/js/mf-enquiry.js:76, mf-plan.js:102); the site also has code that would save a record there when a visitor taps a WhatsApp button (mf-attribution.js:156), but no page calls it and its package and visa booking forms save to 'bookings' (mf-booking.js:154, mf-visa.js:128); none of its forms writes a procurement request. The server sends both kinds to suppliers, as it does procurement requests (functions/request-fanout.js:82; server/triggers.js:274), and Leads &amp; CRM lists both (admin_providers.dart:213-235), but the Procurement Desk lists only procurement requests (admin_hotel_desk.dart:62-67). So a lead from these forms reaches suppliers and Leads &amp; CRM, but never the desk where quotes are compared, approved and sent to the customer. Requests from campaign pages do reach the desk: the campaign form saves a procurement request (marketing_lead_form.dart:134; campaign_submission.dart:58-60), and campaign pages open today on the console's own address and the old storefront addresses, not on mavensflytravel.com (BF-123; A05-91 in the public-site audit). Where suppliers' replies to a website lead end up was not followed.</p>
+<p><strong>Why it may be a mistake, or may be intended.</strong> Website leads may be meant to be worked from Leads &amp; CRM, with suppliers contacted only for information; or the desk was built for the old storefront, whose forms write procurement requests (FB step 1b; hotel_request.dart:147, service_request.dart:116), and the new site's forms were never connected to it.</p>
+<p><strong>If it is a mistake, what goes wrong.</strong> A supplier may quote for a website customer, and because the lead is not on the desk, nobody there compares or approves that quote; the customer waits, or staff ask the same suppliers again by hand.</p>
+<p><strong>Question for you.</strong> Should enquiries and bookings from the forms on mavensflytravel.com appear on the Procurement Desk, like requests typed in the console?</p>
+<ul>
+<li>(a) Yes: they become desk requests (server change: separate approval)</li>
+<li>(b) No: they are worked from Leads &amp; CRM only, and the server stops sending them to suppliers (server change: separate approval)</li>
+<li>(c) No change for now; the desk says plainly that requests from the website's forms are not listed there</li>
+</ul>
+<details><summary>Technical</summary>
+
+- Where: `functions/request-fanout.js:82`; `server/triggers.js:274`; `lib/features/admin/admin_hotel_desk.dart:62`; `lib/features/admin/admin_providers.dart:213`; `lib/features/marketing/marketing_lead_form.dart:134`; `lib/features/marketing/campaign_submission.dart:58`; `mavensflyhtml/assets/js/mf-enquiry.js:76`; `mavensflyhtml/assets/js/mf-plan.js:102`; `mavensflyhtml/assets/js/mf-attribution.js:156`; `mavensflyhtml/assets/js/mf-booking.js:154`; `mavensflyhtml/assets/js/mf-visa.js:128`; `docs/admin-redesign/audit/FB-flow-procurement.md:42`
+- Related: FB step 1b, BF-123, A05-91
+- Raised by: flow study FB `docs/admin-redesign/audit/FB-flow-procurement.md:42`
 
 </details></div></body></html>

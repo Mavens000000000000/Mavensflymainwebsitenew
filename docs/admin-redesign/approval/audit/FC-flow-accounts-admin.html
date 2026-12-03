@@ -497,7 +497,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <ul>
 <li>No title. 15 cards (3072-3163): "Profit &amp; Loss", "Balance Sheet", "Trial Balance", "Cash Book", "Bank Book", "Daily Sales Report", "Monthly Sales Report", "Sales by Department", "B2B vs B2C Sales", "Department-wise Profit", "Service-wise Profit", "Receivables Aging", "Payables Aging", "Outstanding Receivables", "Outstanding Payables".</li>
 <li>Ranged reports open the platform date-range picker first, default "1st of this month to today" (3209-3223); others open immediately. Each opens a dialog table with a bold note line (e.g. "Net profit: Rs n", "Balanced (Dr … = Cr …)" or "OUT OF BALANCE — check opening balances", 3245-3247) and "Excel", "PDF", "Close" (3557-3601).</li>
-<li>"Bank Book" picks accounts whose NAME or group contains "bank" (3291-3296). The seeded "Cash in Hand" account sits in group "Cash &amp; Bank" (lib/data/finance_providers.dart:388-392), so with the default chart the "Bank Book" also lists cash in hand and is the Cash Book again; "Meezan Current" is left out only if its group text lacks "bank" (corrected on verification: was "an account named "Meezan Current" is left out"; the same wording is in BF-41).</li>
+<li>"Bank Book" picks accounts whose NAME or group contains "bank" (3291-3296). The seeded "Cash in Hand" account sits in group "Cash &amp; Bank" (lib/data/finance_providers.dart:388-392), so with the default chart the "Bank Book" also lists cash in hand and is the Cash Book again; "Meezan Current" is left out only if its group text lacks "bank" (corrected on verification: was "an account named "Meezan Current" is left out"; the same wording was in BF-41, corrected in the register on 3 December).</li>
 <li>"B2B vs B2C Sales" is still offered (3121-3126) although the business is B2C only.</li>
 </ul>
 <h3 id="two-profit-truths">Two profit truths</h3>
@@ -968,5 +968,5 @@ Four margin numbers for one business, none labelled as to which is the books.</l
 <li>Added: 4 majors (voucher double post after a failed follow-up write, journal "posted" while PENDING, From Booking offers any booking status, "Account enabled" does nothing), 10 minors, 2 screen facts (invoice quick view, "Invoice not saved" message), the BF-123 answer to the Settings question, 3 silent outcomes, and section F; 26 "[added on verification]" marks.</li>
 <li>Removed: none.</li>
 <li>Ids: the first pass cited 0 screen, problem, BF or KP ids; the 14 BF ids, 13 KP ids and the screen ids now in section F were each checked against INDEX.json, BF-business-flags.md (BF ids now run to BF-159; BF-123 read in its widened form) and KP-keep-list.md.</li>
-<li>Knock-on outside this file (not edited here): BF-41 repeats the "Meezan Current" claim; BF-55 already states seven unchecked rights and the unread "Account enabled" switch, which agrees with the corrected A16.</li>
+<li>Knock-on outside this file (not edited here): BF-41 repeated the "Meezan Current" claim (corrected in the register on 3 December); BF-55 already states seven unchecked rights and the unread "Account enabled" switch, which agrees with the corrected A16.</li>
 </ul></div></body></html>
