@@ -33,8 +33,33 @@ def load(p, default=None):
         return json.load(f) if p.endswith(".json") else f.read()
 
 
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+\.)\s")
+FENCE = re.compile(r"^\s*(?:```|~~~)")
+
+
+def glue_lists(text):
+    """Python-Markdown starts a list only after a blank line, so a list written straight under a paragraph line
+    ('**The ten most important problems.**' then '1. ...') prints as one run-on paragraph. Put a blank line before a
+    list item whose run of non-blank lines above it holds no list item (so a list's own continuation lines and nested
+    items are left alone), outside fenced code blocks."""
+    out, fence, run_has_item, prev_blank = [], False, False, True
+    for line in (text or "").split("\n"):
+        if FENCE.match(line):
+            fence = not fence
+        elif not fence:
+            if not line.strip():
+                run_has_item = False
+            elif LIST_ITEM.match(line):
+                if not prev_blank and not run_has_item:
+                    out.append("")
+                run_has_item = True
+        out.append(line)
+        prev_blank = not line.strip()
+    return "\n".join(out)
+
+
 def md(text):
-    return markdown.markdown(text or "", extensions=["tables", "fenced_code", "sane_lists"])
+    return markdown.markdown(glue_lists(text), extensions=["tables", "fenced_code", "sane_lists"])
 
 
 def gh_slug(value, separator="-"):
@@ -44,7 +69,7 @@ def gh_slug(value, separator="-"):
 
 
 def md_doc(text):
-    return markdown.markdown(text or "", extensions=["tables", "fenced_code", "sane_lists", "toc"],
+    return markdown.markdown(glue_lists(text), extensions=["tables", "fenced_code", "sane_lists", "toc"],
                              extension_configs={"toc": {"slugify": gh_slug}})
 
 
@@ -57,7 +82,10 @@ def owner_words(text):
     numbers such as '(225)' go; the register itself keeps them."""
     t = CODE_REF.sub("", text or "")
     t = LINE_REF.sub("", t)
-    return re.sub(r"\s+([.,;:])", r"\1", t)
+    t = re.sub(r",\s*\d{2,5}(?:-\d{1,5})?\)", ")", t)  # a line number left beside an example: "(... 150050, 400)"
+    t = re.sub(r"\btest/\S+?\.dart:\d+(?:-\d+)?", "a test", t)  # a bare test path and line
+    t = re.sub(r"\s+([.,;:])", r"\1", t)
+    return re.sub(r"([.!?]['\"\u2019\u201d])\.", r"\1", t)  # "... at PKR 0.'." once its reference has gone
 
 
 def esc(s):
