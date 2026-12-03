@@ -55,14 +55,21 @@ for sec, _ in SECS:
                         related=groups + sorted(probs, key=lambda x: (x.split('-')[0], int(x.split('P')[1]))) + others,
                         source_flags=[{'group': FLAGS[i]['group'], 'where': FLAGS[i]['where']} for i in f['src']]))
 
-# ---------- Added from the flow studies FD and FE (3 December), APPEND-ONLY ----------
+# ---------- Added later from the flow studies, APPEND-ONLY ----------
 # BF-01..BF-144 above are built exactly as before. The flow-study questions
 # follow in flags_flows.py file order, numbered on from 145, each with its own
 # section label. They have no group flag ('src' empty): 'xsource' names the
-# study line that raised them and becomes their source_flags.
+# study line that raised them and becomes their source_flags. Today they come
+# from FD and FE (BF-145..BF-159) and FB (BF-160); every sentence below that
+# describes them is built from STUDY and the entries, so a question from any
+# flow study can be appended without editing this file (add the study to
+# STUDY if it is not there). An entry may carry 'date' (default 3 December).
 import flags_flows
+STUDY = {'FA': 'sales', 'FB': 'procurement', 'FC': 'accounts and admin',
+         'FD': 'website catalogue and content', 'FE': 'campaign pages'}
 N_BASE = n
 FLOW_IDS = []
+FLOW_DATE = {}
 for f in flags_flows.F:
     n += 1
     fid = 'BF-%02d' % n
@@ -97,18 +104,32 @@ for f in flags_flows.F:
                     options=f['opts'], where=where,
                     related=groups + sorted(probs, key=lambda x: (x.split('-')[0], int(x.split('P')[1]))) + others,
                     source_flags=sflags))
+    FLOW_DATE[fid] = f.get('date', '3 December')
 assert N_BASE == 144 and FLOW_IDS[0] == 'BF-145', (N_BASE, FLOW_IDS[:1])
 
 assert USED_DROP==set(DROP), set(DROP)-USED_DROP
+# Which flow studies raised the appended questions, in order of first use, and how many each.
+FLOW_STUDY_OF = {x['id']: x['source_flags'][0]['group'] for x in out if x['id'] in FLOW_IDS}
+FLOW_STUDIES = []
+for fid in FLOW_IDS:
+    if FLOW_STUDY_OF[fid] not in FLOW_STUDIES: FLOW_STUDIES.append(FLOW_STUDY_OF[fid])
+assert all(g in STUDY for g in FLOW_STUDIES), FLOW_STUDIES
+FLOW_BY_STUDY = {g: sum(1 for v in FLOW_STUDY_OF.values() if v == g) for g in FLOW_STUDIES}
+def and_list(xs):
+    return xs[0] if len(xs) == 1 else ', '.join(xs[:-1]) + ' and ' + xs[-1]
+FLOW_DATES = sorted(set(FLOW_DATE.values()))
+WHEN = 'on ' + and_list(FLOW_DATES)
+FLOW_RANGE = 'BF-%d to BF-%d' % (N_BASE + 1, n) if len(FLOW_IDS) > 1 else 'BF-%d' % n
 def fix(s):
     return re.sub(r'\{BF:(\w+)\}', lambda m: KEYS[m.group(1)], s)
 for x in out:
     for k in ('today','why_odd','risk','question'): x[k]=fix(x[k])
 
 doc = {"title": "Business-logic flags for the owner (BF)",
-       "generated_from": "docs/admin-redesign/audit/INDEX.json business_flags (283) plus FA, FB, FC; BF-145 to BF-159 added from the flow studies FD and FE (3 December)",
+       "generated_from": "docs/admin-redesign/audit/INDEX.json business_flags (283) plus FA, FB, FC; %s added later from the flow studies %s (%s)" % (FLOW_RANGE, and_list(FLOW_STUDIES), and_list(FLOW_DATES)),
        "counts": {"source_flags": len(FLAGS), "merged_flags": len(out),
-                  "from_group_flags_and_fa_fb_fc": N_BASE, "from_flow_studies_fd_fe": len(FLOW_IDS),
+                  "from_group_flags_and_fa_fb_fc": N_BASE, "from_flow_studies_appended": len(FLOW_IDS),
+                  "appended_by_flow_study": FLOW_BY_STUDY,
                   "by_section": {name: sum(1 for x in out if x['section'] == name) for _, name in SECS}},
        "flags": out}
 json.dump(doc, open(AUD + 'BF-business-flags.json', 'w'), indent=2, ensure_ascii=False)
@@ -122,15 +143,15 @@ A('Phase 0 of the staff console redesign. Read-only: nothing here has been chang
 A('')
 A('## What this is')
 A('')
-A('While auditing every screen of the staff console, the auditors marked %d places where the console does something that **might be a mistake, or might be how you want the business to run**. The redesign rule is: if it could be a business rule, do not fix it silently, ask. Many places were marked by more than one auditor, so they are merged here into **%d questions** (BF-01 to BF-%d). Two later flow studies, FD (website catalogue and content) and FE (campaign pages), each re-read against the code by a second reviewer, added **%d more** on 3 December (BF-%d to BF-%d), so there are **%d questions** in all; FD also widened BF-123. Each one says what the console does today, why it looks odd, what goes wrong for staff or customers if it is a mistake, and the question to answer.' % (len(FLAGS), N_BASE, N_BASE, len(FLOW_IDS), N_BASE + 1, n, len(out)))
+A('While auditing every screen of the staff console, the auditors marked %d places where the console does something that **might be a mistake, or might be how you want the business to run**. The redesign rule is: if it could be a business rule, do not fix it silently, ask. Many places were marked by more than one auditor, so they are merged here into **%d questions** (BF-01 to BF-%d). Later, the flow studies, each re-read against the code by a second reviewer, added **%d more** %s (%s): %s. So there are **%d questions** in all; FD also widened BF-123. Each one says what the console does today, why it looks odd, what goes wrong for staff or customers if it is a mistake, and the question to answer.' % (len(FLAGS), N_BASE, N_BASE, len(FLOW_IDS), WHEN, FLOW_RANGE, and_list(['%d from %s (%s)' % (FLOW_BY_STUDY[g], g, STUDY[g]) for g in FLOW_STUDIES]), len(out)))
 A('')
 BASE_BY = {name: sum(1 for x in out if x['section'] == name and x['id'] not in FLOW_IDS) for _, name in SECS}
 A('Order: money and numbering first (%d), then permissions and data loss (%d), then statuses (%d), then everything else (%d).' % tuple(BASE_BY[name] for _, name in SECS)
-  + ' The %d questions from the flow studies FD and FE (BF-%d to BF-%d) follow in a part of their own, each naming its section; with them the sections hold %d, %d, %d and %d.' % ((len(FLOW_IDS), N_BASE + 1, n) + tuple(doc['counts']['by_section'][name] for _, name in SECS)))
+  + ' The %d questions added later from the flow studies (%s) follow in a part of their own, each naming its section; with them the sections hold %d, %d, %d and %d.' % ((len(FLOW_IDS), FLOW_RANGE) + tuple(doc['counts']['by_section'][name] for _, name in SECS)))
 A('')
 A('**How to answer.** Reply with the number and your choice, for example "BF-01: keep the same number". Where you are not sure, say "discuss". Nothing in this list will be changed until you answer. Answers that need a server or database change are marked; those are outside the redesign (which changes the screens only) and would get their own approval.')
 A('')
-A('Each flag lists, in a part marked **Technical**, the exact places in the code and the related problem numbers from the audit (for example G03-P1 is problem 1 of screen group G03; FA, FB and FC are the sales, procurement and accounts flow studies; FD and FE are the website catalogue and campaign pages flow studies, whose own finding numbers read FD F2 or FE-1).')
+A('Each flag lists, in a part marked **Technical**, the exact places in the code and the related problem numbers from the audit (for example G03-P1 is problem 1 of screen group G03; ' + and_list(['%s (%s)' % (g, STUDY[g]) for g in sorted(STUDY)]) + ' are the flow studies, whose own finding numbers read, for example, FD F2, FE-1 or FB step 1b).')
 A('')
 A('## Answer sheet (all questions, short form)')
 A('')
@@ -142,7 +163,7 @@ for _, name in SECS:
         A('- **%s** %s  ' % (x['id'], x['question']))
         A('  Choices: ' + ' / '.join('(%s) %s' % (chr(97 + i), o) for i, o in enumerate(x['options'])))
     A('')
-A('### Added from the flow studies FD and FE')
+A('### Added later from the flow studies')
 A('')
 for x in out:
     if x['id'] not in FLOW_IDS: continue
@@ -156,7 +177,7 @@ def detail(x, flow=False):
         A('')
         if flow:
             g = x['source_flags'][0]['group'] if x['source_flags'] else ''
-            A('_Section: %s. Raised by the flow study %s (%s), 3 December._' % (x['section'], g, {'FD': 'website catalogue and content', 'FE': 'campaign pages'}.get(g, '')))
+            A('_Section: %s. Raised by the flow study %s (%s), %s._' % (x['section'], g, STUDY[g], FLOW_DATE[x['id']]))
             A('')
         A('**What the console does today.** ' + x['today'])
         A('')
@@ -186,9 +207,9 @@ for _, name in SECS:
     for x in out:
         if x['section'] != name or x['id'] in FLOW_IDS: continue
         detail(x)
-A('## Added from the flow studies FD and FE (3 December)')
+A('## Added later from the flow studies')
 A('')
-A('These %d questions come from two flow studies that followed one job end to end through the console: FD, keeping the website catalogue and content up to date, and FE, campaign pages. Each study was re-read against the code by a second reviewer. They are numbered after BF-%d so that no earlier number moves; each names the section it belongs to.' % (len(FLOW_IDS), N_BASE))
+A('These %d questions come from flow studies that each followed one job end to end through the console and were each re-read against the code by a second reviewer: %s. They are numbered after BF-%d, in the order they were added, so that no earlier number moves; each names the section it belongs to and the study that raised it.' % (len(FLOW_IDS), and_list(['%d from %s (%s)' % (FLOW_BY_STUDY[g], g, STUDY[g]) for g in FLOW_STUDIES]), N_BASE))
 A('')
 for x in out:
     if x['id'] in FLOW_IDS: detail(x, flow=True)

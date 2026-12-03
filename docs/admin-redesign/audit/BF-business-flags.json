@@ -1,16 +1,21 @@
 {
   "title": "Business-logic flags for the owner (BF)",
-  "generated_from": "docs/admin-redesign/audit/INDEX.json business_flags (283) plus FA, FB, FC; BF-145 to BF-159 added from the flow studies FD and FE (3 December)",
+  "generated_from": "docs/admin-redesign/audit/INDEX.json business_flags (283) plus FA, FB, FC; BF-145 to BF-160 added later from the flow studies FD, FE and FB (3 December)",
   "counts": {
     "source_flags": 283,
-    "merged_flags": 159,
+    "merged_flags": 160,
     "from_group_flags_and_fa_fb_fc": 144,
-    "from_flow_studies_fd_fe": 15,
+    "from_flow_studies_appended": 16,
+    "appended_by_flow_study": {
+      "FD": 6,
+      "FE": 9,
+      "FB": 1
+    },
     "by_section": {
       "Money and numbering": 53,
       "Permissions and data loss": 31,
       "Statuses": 17,
-      "Everything else": 58
+      "Everything else": 59
     }
   },
   "flags": [
@@ -1220,20 +1225,23 @@
     {
       "id": "BF-41",
       "section": "Money and numbering",
-      "title": "'Bank Book' includes only accounts with 'bank' in their name",
-      "today": "'Bank Book' selects cash accounts whose name or group contains 'bank' (admin_finance.dart:3294).",
-      "why_odd": "May be an accepted naming convention.",
-      "risk": "An account named 'Meezan Current' is missing from the Bank Book.",
-      "question": "Should the Bank Book use a 'this is a bank account' tick instead of the name?",
+      "title": "'Bank Book' picks accounts by 'bank' in their name or group, so it also lists Cash in Hand",
+      "today": "'Bank Book', described on screen as 'Bank-account movements only' (admin_finance.dart:3099-3100), lists the cash accounts whose name or group contains 'bank' (3291-3296). The default chart of accounts puts 'Cash in Hand' in the group 'Cash & Bank' (finance_providers.dart:388-392), like 'Bank Account', so with the default chart the Bank Book also lists cash in hand and repeats the Cash Book. An account is left out only when neither its name nor its group contains 'bank'.",
+      "why_odd": "Matching on the words may be an accepted naming convention, but the default group 'Cash & Bank' contains 'bank', so the rule cannot tell cash from bank there.",
+      "risk": "Accounts reads the Bank Book as bank movements only and finds cash receipts and payments in it, so its totals do not match the bank statement; a bank account whose name and group both lack 'bank' is missing from it.",
+      "question": "Should the Bank Book use a 'this is a bank account' tick instead of the words in the account's name or group?",
       "options": [
         "Yes",
         "No: keep the naming rule and tell Accounts"
       ],
       "where": [
-        "lib/features/admin/admin_finance.dart:3294"
+        "lib/features/admin/admin_finance.dart:3294",
+        "lib/data/finance_providers.dart:388",
+        "docs/admin-redesign/audit/FC-flow-accounts-admin.md:329"
       ],
       "related": [
-        "G10"
+        "G10",
+        "FC A10"
       ],
       "source_flags": [
         {
@@ -5128,6 +5136,45 @@
         {
           "group": "FE",
           "where": "docs/admin-redesign/audit/FE-flow-campaign-pages.md:411"
+        }
+      ]
+    },
+    {
+      "id": "BF-160",
+      "section": "Everything else",
+      "title": "Enquiries and bookings from the forms on mavensflytravel.com never appear on the Procurement Desk",
+      "today": "The live website, mavensflytravel.com, is a separate static site (BF-123). Its enquiry and trip-plan forms save to 'inquiries' (mavensflyhtml assets/js/mf-enquiry.js:76, mf-plan.js:102); the site also has code that would save a record there when a visitor taps a WhatsApp button (mf-attribution.js:156), but no page calls it and its package and visa booking forms save to 'bookings' (mf-booking.js:154, mf-visa.js:128); none of its forms writes a procurement request. The server sends both kinds to suppliers, as it does procurement requests (functions/request-fanout.js:82; server/triggers.js:274), and Leads & CRM lists both (admin_providers.dart:213-235), but the Procurement Desk lists only procurement requests (admin_hotel_desk.dart:62-67). So a lead from these forms reaches suppliers and Leads & CRM, but never the desk where quotes are compared, approved and sent to the customer. Requests from campaign pages do reach the desk: the campaign form saves a procurement request (marketing_lead_form.dart:134; campaign_submission.dart:58-60), and campaign pages open today on the console's own address and the old storefront addresses, not on mavensflytravel.com (BF-123; A05-91 in the public-site audit). Where suppliers' replies to a website lead end up was not followed.",
+      "why_odd": "Website leads may be meant to be worked from Leads & CRM, with suppliers contacted only for information; or the desk was built for the old storefront, whose forms write procurement requests (FB step 1b; hotel_request.dart:147, service_request.dart:116), and the new site's forms were never connected to it.",
+      "risk": "A supplier may quote for a website customer, and because the lead is not on the desk, nobody there compares or approves that quote; the customer waits, or staff ask the same suppliers again by hand.",
+      "question": "Should enquiries and bookings from the forms on mavensflytravel.com appear on the Procurement Desk, like requests typed in the console?",
+      "options": [
+        "Yes: they become desk requests (server change: separate approval)",
+        "No: they are worked from Leads & CRM only, and the server stops sending them to suppliers (server change: separate approval)",
+        "No change for now; the desk says plainly that requests from the website's forms are not listed there"
+      ],
+      "where": [
+        "functions/request-fanout.js:82",
+        "server/triggers.js:274",
+        "lib/features/admin/admin_hotel_desk.dart:62",
+        "lib/features/admin/admin_providers.dart:213",
+        "lib/features/marketing/marketing_lead_form.dart:134",
+        "lib/features/marketing/campaign_submission.dart:58",
+        "mavensflyhtml/assets/js/mf-enquiry.js:76",
+        "mavensflyhtml/assets/js/mf-plan.js:102",
+        "mavensflyhtml/assets/js/mf-attribution.js:156",
+        "mavensflyhtml/assets/js/mf-booking.js:154",
+        "mavensflyhtml/assets/js/mf-visa.js:128",
+        "docs/admin-redesign/audit/FB-flow-procurement.md:42"
+      ],
+      "related": [
+        "FB step 1b",
+        "BF-123",
+        "A05-91"
+      ],
+      "source_flags": [
+        {
+          "group": "FB",
+          "where": "docs/admin-redesign/audit/FB-flow-procurement.md:42"
         }
       ]
     }

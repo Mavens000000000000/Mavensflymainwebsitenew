@@ -4,7 +4,7 @@ These scripts write the two registers of the staff console audit (Phase 0 of the
 
 | Script | Reads | Writes |
 |---|---|---|
-| `gen_bf.py` | `flags_money.py`, `flags_perm.py`, `flags_status.py`, `flags_rest.py` (the 144 merged questions from the screen groups and the flow studies FA, FB, FC), `flags_flows.py` (BF-145 to BF-159, from the flow studies FD and FE), `docs/admin-redesign/audit/INDEX.json` | `docs/admin-redesign/audit/BF-business-flags.json` and `.md` |
+| `gen_bf.py` | `flags_money.py`, `flags_perm.py`, `flags_status.py`, `flags_rest.py` (the 144 merged questions from the screen groups and the flow studies FA, FB, FC), `flags_flows.py` (from BF-145, appended later from the flow studies: BF-145 to BF-159 from FD and FE, BF-160 from FB), `docs/admin-redesign/audit/INDEX.json` | `docs/admin-redesign/audit/BF-business-flags.json` and `.md` |
 | `gen_kp.py` | `keep_a.py`, `keep_b.py`, `keep_c.py`, `INDEX.json`, the tests under `test/` (to say which keep items a test pins) | `docs/admin-redesign/audit/KP-keep-list.json` and `.md` |
 | `check_section2.py` | `BF-business-flags.json`, `BF-business-flags.md`, `docs/admin-redesign/AUDIT.md` | nothing; prints whether the question list in AUDIT.md section 2 matches the register (title, section, number of choices, question text, links), and whether it keeps the order: one-choice questions first, then two-, three- and four-choice, each group from the shortest question to the longest |
 

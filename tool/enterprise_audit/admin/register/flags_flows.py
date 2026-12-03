@@ -1,6 +1,7 @@
-# Owner questions raised by the two flow studies FD (website catalogue and
-# content) and FE (campaign pages), added on 3 December. gen_bf.py appends
-# these AFTER BF-01..BF-144, in this file's order, as BF-145..BF-159.
+# Owner questions added later from the flow studies: FD (website catalogue
+# and content) and FE (campaign pages), then FB (procurement), all on
+# 3 December. gen_bf.py appends these AFTER BF-01..BF-144, in this file's
+# order: BF-145..BF-159 (FD, FE), BF-160 (FB). Append new ones at the end.
 # Each entry carries its own register section in 'sec'; 'src' is empty (no
 # group flag) and 'xsource' names the study line that raised the question.
 F = []
@@ -173,3 +174,17 @@ add(sec='perm', title="'Duplicate' drops the campaign's own questions, and can d
  risk="A marketing person copies a campaign whose questions were tuned for an offer, publishes the copy and collects the wrong answers; or the copy has no routing and its enquiries go to no supplier.",
  question="Should 'Duplicate' copy the original's own questions, or should every copy start from the standard questions?",
  opts=["Copy the original's questions, and refuse or warn when the routing cannot be read", "Start from the standard questions, and the message says so"])
+
+# ---- Added later: FB (procurement), 3 December ----
+FB = "docs/admin-redesign/audit/FB-flow-procurement.md"
+
+# BF-160  FB step 1b
+add(sec='rest', title="Enquiries and bookings from the forms on mavensflytravel.com never appear on the Procurement Desk",
+ src=[], xsource=[{'group': 'FB', 'where': FB + ':42'}],
+ xwhere=["functions/request-fanout.js:82", "server/triggers.js:274", "lib/features/admin/admin_hotel_desk.dart:62", "lib/features/admin/admin_providers.dart:213", "lib/features/marketing/marketing_lead_form.dart:134", "lib/features/marketing/campaign_submission.dart:58", "mavensflyhtml/assets/js/mf-enquiry.js:76", "mavensflyhtml/assets/js/mf-plan.js:102", "mavensflyhtml/assets/js/mf-attribution.js:156", "mavensflyhtml/assets/js/mf-booking.js:154", "mavensflyhtml/assets/js/mf-visa.js:128", FB + ":42"],
+ xrel=["FB step 1b", "BF-123", "A05-91"],
+ today="The live website, mavensflytravel.com, is a separate static site (BF-123). Its enquiry and trip-plan forms save to 'inquiries' (mavensflyhtml assets/js/mf-enquiry.js:76, mf-plan.js:102); the site also has code that would save a record there when a visitor taps a WhatsApp button (mf-attribution.js:156), but no page calls it and its package and visa booking forms save to 'bookings' (mf-booking.js:154, mf-visa.js:128); none of its forms writes a procurement request. The server sends both kinds to suppliers, as it does procurement requests (functions/request-fanout.js:82; server/triggers.js:274), and Leads & CRM lists both (admin_providers.dart:213-235), but the Procurement Desk lists only procurement requests (admin_hotel_desk.dart:62-67). So a lead from these forms reaches suppliers and Leads & CRM, but never the desk where quotes are compared, approved and sent to the customer. Requests from campaign pages do reach the desk: the campaign form saves a procurement request (marketing_lead_form.dart:134; campaign_submission.dart:58-60), and campaign pages open today on the console's own address and the old storefront addresses, not on mavensflytravel.com (BF-123; A05-91 in the public-site audit). Where suppliers' replies to a website lead end up was not followed.",
+ why="Website leads may be meant to be worked from Leads & CRM, with suppliers contacted only for information; or the desk was built for the old storefront, whose forms write procurement requests (FB step 1b; hotel_request.dart:147, service_request.dart:116), and the new site's forms were never connected to it.",
+ risk="A supplier may quote for a website customer, and because the lead is not on the desk, nobody there compares or approves that quote; the customer waits, or staff ask the same suppliers again by hand.",
+ question="Should enquiries and bookings from the forms on mavensflytravel.com appear on the Procurement Desk, like requests typed in the console?",
+ opts=["Yes: they become desk requests (server change: separate approval)", "No: they are worked from Leads & CRM only, and the server stops sending them to suppliers (server change: separate approval)", "No change for now; the desk says plainly that requests from the website's forms are not listed there"])

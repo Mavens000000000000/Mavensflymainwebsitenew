@@ -322,12 +322,12 @@ add(title="Expenses are always paid from cash or bank; an unpaid bill cannot be 
  question="Keep expenses as paid-only?",
  opts=["Yes", "No: allow an unpaid expense owed to a vendor"])
 
-add(title="'Bank Book' includes only accounts with 'bank' in their name",
- src=[206],
- today="'Bank Book' selects cash accounts whose name or group contains 'bank' (admin_finance.dart:3294).",
- why="May be an accepted naming convention.",
- risk="An account named 'Meezan Current' is missing from the Bank Book.",
- question="Should the Bank Book use a 'this is a bank account' tick instead of the name?",
+add(title="'Bank Book' picks accounts by 'bank' in their name or group, so it also lists Cash in Hand",
+ src=[206], xwhere=["lib/data/finance_providers.dart:388", "docs/admin-redesign/audit/FC-flow-accounts-admin.md:329"], xrel=["FC A10"],
+ today="'Bank Book', described on screen as 'Bank-account movements only' (admin_finance.dart:3099-3100), lists the cash accounts whose name or group contains 'bank' (3291-3296). The default chart of accounts puts 'Cash in Hand' in the group 'Cash & Bank' (finance_providers.dart:388-392), like 'Bank Account', so with the default chart the Bank Book also lists cash in hand and repeats the Cash Book. An account is left out only when neither its name nor its group contains 'bank'.",
+ why="Matching on the words may be an accepted naming convention, but the default group 'Cash & Bank' contains 'bank', so the rule cannot tell cash from bank there.",
+ risk="Accounts reads the Bank Book as bank movements only and finds cash receipts and payments in it, so its totals do not match the bank statement; a bank account whose name and group both lack 'bank' is missing from it.",
+ question="Should the Bank Book use a 'this is a bank account' tick instead of the words in the account's name or group?",
  opts=["Yes", "No: keep the naming rule and tell Accounts"])
 
 add(title="Bank reconciliation lists only approved entries",

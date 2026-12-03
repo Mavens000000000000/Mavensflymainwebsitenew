@@ -559,7 +559,7 @@ TASKS = [
     {"status": "Blocked", "text": "Search Console, Analytics, Tag Manager, Business Profile, Cloudflare: no access."},
     {"status": "Blocked", "text": "Database rules and backups: need your explicit go-ahead and your Firebase account."},
     {"status": "Completed", "text": "Staff console redesign, step 1 (your separate brief): audit of every admin screen. 369 screens, dialogs and panels; "
-                                    "855 problems, 48 of them blockers; five work flows mapped end to end; 159 questions about business rules that look "
+                                    "855 problems, 48 of them blockers; five work flows mapped end to end; 160 questions about business rules that look "
                                     "odd but may be intended; 172 behaviours that must be kept. Each screen group and each flow study was re-read against "
                                     "the code by a second reviewer. Nothing in the console was changed. It confirms in detail one finding of this report "
                                     "({{A05-04}}): prices and words staff change in the console’s catalogue screens never reach mavensflytravel.com, "
