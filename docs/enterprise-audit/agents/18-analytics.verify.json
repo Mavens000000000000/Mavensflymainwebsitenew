@@ -4,7 +4,7 @@
   {
    "id": "A18-01",
    "verdict": "confirmed",
-   "note": "Re-fetched the public container once on 3 Dec 2026 (curl, HTTP 200, 332,485 bytes): version 3, \"tags\":[], \"predicates\":[], \"rules\":[], five built-in macros only; regex search of the file for G-, AW-, UA-, GT-, DC- ids and for fbq, ttq, clarity, hotjar found nothing. Site grep: GTM-55QKTLFW appears 336 times (snippet plus noscript on 168 pages), gtm.start exactly once in 168 files and zero in the 6 redirect stubs; no gtag.js loader and no G- or AW- id anywhere (the only gtag mention is the optional branch in mf-analytics.js lines 23-24). Parsed all 34 files in evidence/lighthouse-raw myself: exactly one googletagmanager.com request per run, none to google-analytics.com or any ad host; Tag Manager 115-116 KB, main thread 108-208 ms on the mobile runs. docs/OWNER-TODO.md lines 119 and 128 read as quoted. Lab timings are labelled as lab numbers. No measurement id is invented; the fix reuses the existing container. Severity and approval are right.",
+   "note": "Re-fetched the public container once on 3 Dec 2026 (curl, HTTP 200, 332,485 bytes): version 3, \"tags\":[], \"predicates\":[], \"rules\":[], five built-in variables only; a regex search of the file for G-, AW-, UA-, GT- and DC- ids and for fbq, ttq, clarity and hotjar found nothing. Site grep: GTM-55QKTLFW appears 336 times (snippet plus noscript on 168 pages); gtm.start is in 168 files exactly once and in none of the 6 redirect stubs; there is no gtag.js loader and no G- or AW- id (the only gtag mention is the optional branch at mf-analytics.js lines 23-24). I parsed all 34 files in evidence/lighthouse-raw: exactly one googletagmanager.com request per run and none to google-analytics.com or any ad host; Tag Manager 115-116 KB, 108-208 ms main thread on the mobile runs (lab numbers, labelled as such). docs/OWNER-TODO.md lines 119 and 128 read as quoted. No id is invented and the fix reuses the existing container rather than adding a tag. Severity, status and approval are right.",
    "final_severity": "High",
    "final_status": "verified",
    "final_approval": "owner-account",
@@ -13,13 +13,205 @@
   {
    "id": "A18-02",
    "verdict": "confirmed",
-   "note": "Counted in the HTML myself: 1,098 anchors to wa.me/923257359610 and 388 tel:+923257359610 anchors; 4 pages have 5 WhatsApp links, 125 have 6, the maximum is 24. grep of assets/js: the only analytics calls are bookingSubmit (mf-booking.js:185, mf-visa.js:164) and generateLead (mf-plan.js:103, mf-enquiry.js:77); MF.leadCapture.record is defined at mf-attribution.js:150 and called nowhere. Reproduced on the local copy (scratch agents/18v/verify.js, test V2): clicking the first wa.me link and the first tel: link on the home page left the data layer empty and attempted no save. lib/core/widgets/external_links.dart lines 43 and 66 show the old app logged whatsapp_click and phone_call and filed an intent lead. The five button ids named in the fix exist (sheetResultWa on 168 pages, toolResultWa 1, gcHotelResultWa 1, bkDoneWa 3, avDoneWa 19). The proposed link-click triggers add nothing visible and no duplicate tag; they depend on A18-01 being done first.",
+   "note": "Counted in the HTML: 1,098 anchors to wa.me/923257359610 and 388 tel:+923257359610 anchors (4 pages have 5 WhatsApp links, 125 have 6, the most is 24). In assets/js the only analytics calls are bookingSubmit (mf-booking.js:185, mf-visa.js:164) and generateLead (mf-plan.js:103, mf-enquiry.js:77); MF.leadCapture.record is defined at mf-attribution.js:150 and called nowhere. Reproduced on the local copy (scratch agents/18v/verify.js, test V2): clicking the first WhatsApp link and the first phone link on the home page left the data layer empty and attempted no save. lib/core/widgets/external_links.dart lines 43 and 66 show the old app logged whatsapp_click and phone_call and filed an intent lead. The five button ids named in the fix exist (sheetResultWa on 168 pages, toolResultWa 1, gcHotelResultWa 1, bkDoneWa 3, avDoneWa 19). The proposed link-click triggers are sound and add no duplicate tag. One caution the report does not give: the event must not carry the link address, because the script-built WhatsApp links hold the visitor's name and number (see added issue A18-91).",
    "final_severity": "High",
    "final_status": "verified",
    "final_approval": "owner-account",
    "corrections": {}
+  },
+  {
+   "id": "A18-03",
+   "verdict": "confirmed",
+   "note": "Reproduced on the local copy (scratch agents/18v/verify.js, test V1; screenshot v1-umrah-visa.png): on /visas/saudi-arabia-umrah I entered a WhatsApp number, ticked 'Send documents on WhatsApp instead', chose cash and pressed 'Submit application'. Step 4 appeared with reference MF-REQ-261203-3934 and 'Your application is with our team'; window.MF was undefined, no non-GET request was made and the data layer stayed empty. The page loads only main.js, group-c.js, group-g.js and group-e.js (lines 318-321); main.js lines 471-475 only write demoRef() to the screen and line 484 just cancels the form submit; mf-visa.js binds to [data-avnext], which exists only on /apply-visa pages. The bank-transfer path runs the same code (line 475). inventory.json confirms 48 content links plus chrome on 167 pages to this page (third after /visas and /umrah-packages) and inbound 0 for all 19 /apply-visa pages. 'The Track page will not find the reference' is a sound inference (the reference never leaves the browser) but was not tested against the live tracker. Four other specialists report the same fault (A01-01, A03-01, A05-01, A15-01); the chief auditor should merge them. Critical is right.",
+   "final_severity": "Critical",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A18-04",
+   "verdict": "confirmed",
+   "note": "grep: mf-enquiry.js is referenced by 26 HTML files (home, 404, /plan, /track, 3 /book, 19 /apply-visa). /hotels, /flights, /group-tickets, /transport and /contact each load only main.js, group-c.js, group-g.js and group-e.js, yet they hold the forms gcHotelForm, gcFlightForm, gcGroupForm, gcTransportForm and contactForm. main.js line 494 only opens WhatsApp; mf-config.js line 97 sets enquiryWriteEnabled = false. Reproduced locally (verify.js, test V3): the hotel form submitted with a phone number showed its result while window.MF was undefined, with no save and no data-layer event. The vendor note is accurate: functions/request-fanout.js fans saved requests out to vendors, so saving these forms is properly an owner decision. firestore.rules line 849 would accept the writes. Overlaps A01-02.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A18-05",
+   "verdict": "corrected",
+   "note": "The fault is real and I reproduced it (verify.js, test V4): landing on /umrah-packages?utm_source=facebook&utm_medium=cpc&utm_campaign=ramadan_test&gclid=TESTCLICK123 stored nothing (window.MF undefined, no mf_attribution_v1); the package page stored nothing; /book/umrah-economy-15 then created the first record with source 'referral', referrerHost = the site's own host, landingPath '/book/umrah-economy-15', no tags and no click id. grep confirms mf-attribution.js on 26 pages; attribution.dart line 198 has the own-host check that mf-attribution.js line 103 lacks. What is overstated is the present effect on leads. Bookings and visa applications store no source at all (A18-08) and the trip planner names its own label (mf-plan.js line 75, source 'trip-planner'), so today no lead is actually shown as 'Another website'; the wrong record reaches only the detail record of trip-planner leads. The loss becomes visible on every lead once A18-04 or A18-08 is done, so it belongs in the same batch and High stands as a prerequisite. The fix must ship together with the 'do not store an untagged arrival' rule from A18-06, otherwise capturing on every page locks most visitors to 'website' for 30 days.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "current": "The visitor's source is recorded only if the first page they open is one of 26. On any other landing page the campaign tags and click id are gone by the time the visitor reaches a page that records, and the record created there names the site itself as the referrer (source 'referral', which the console labels 'Another website'). Today that wrong record reaches only the detail record of trip-planner leads, because the planner sets its own label ('trip-planner') and bookings and visa applications store no source at all (A18-08). It will mislabel every lead as soon as bookings or the service forms start being stamped."
+   }
+  },
+  {
+   "id": "A18-06",
+   "verdict": "corrected",
+   "note": "The four rule differences are real: read side by side, mf-attribution.js lines 99-103 against attribution.dart lines 221-252 and 263. Reproduced on the home page of the local copy (verify.js, test V5): ?utm_source=facebook&utm_medium=cpc, ?utm_source=google&utm_medium=cpc and ?utm_source=instagram&utm_medium=social all stored 'referral'; an untagged first visit stored 'website' and a later ?gclid=LATER&utm_campaign=c2 visit left 'website' in place with no click id; the click id is stored without its type. The title and 'current' overstate one point. The same test shows ?gclid= gives 'google-ads' and ?fbclid= gives 'meta-ads', and line 98 puts the click id ahead of the UTM labels. Google Ads auto-tagging adds gclid and Meta normally adds fbclid to ad clicks, so an ordinary advert click is labelled correctly; the wrong 'Another website' label applies to links that carry UTM labels but no click id (hand-tagged links, auto-tagging switched off, or a browser that strips the id). Medium stands.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "title": "New site's lead-source rules differ from the original: ad links tagged with UTM labels but no click id become 'Another website', and later ad clicks are ignored",
+    "current": "The file header says it matches the original logic, but four rules were dropped. A link tagged utm_source=facebook or google with utm_medium=cpc is filed under 'referral' when the address carries no click id; when the click id is present (gclid from Google Ads auto-tagging, fbclid from Meta) the label is right, because the click id is read first. A person who first arrived untagged and clicked an advert within 30 days is filed under 'website', and that click id is discarded."
+   }
+  },
+  {
+   "id": "A18-07",
+   "verdict": "corrected",
+   "note": "Reproduced the failure: copied lib/core/marketing/attribution_labels.dart unchanged into scratch (agents/18v/dart) and ran the specialist's panel_test.dart with the Dart SDK. The old record shape prints the full panel; the new site's shape throws '_TypeError: type 'int' is not a subtype of type 'String?' in type cast'; with 'at' removed the panel prints but has no 'Came from' line. The cause is attribution_labels.dart line 121 (as String?) meeting the numeric 'at' that mf-attribution.js lines 105-106 and 125-126 store; my local run confirms typeof at === 'number' in every stored record. Lead.attribution (cms_models.dart lines 973-977) passes the value through untouched, and attributionRows is called unguarded in the build of the lead detail window (admin_leads.dart line 1081), its only caller. The console is built with dart2js (Dockerfile line 59, no wasm), which keeps explicit casts, so the throw is expected there too; as the report says, the on-screen effect was not observed, and whether any trip-planner lead exists since 28 November is not known. The proposed website fix is wrong as worded: mf-attribution.js line 86 applies the 30-day rule by subtracting the stored 'at' from the clock, so storing a text date there makes the result NaN, the check fails and the first touch is overwritten on every page load. Convert the time only in the copy written to the lead.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "solution": "Two small fixes. Staff console (protects records already saved): read the fields defensively, converting any value to text and accepting a number for the time. Website: keep the value stored in the browser as a number, because line 86 subtracts it to apply the 30-day rule (a text date there would break the rule and overwrite the first touch on every page load); convert it to an ISO date string only when it is copied into the lead (line 126), and put source and campaign inside that copied record as the original Attribution.toMap does. Then open one trip-planner lead saved after 28 November in the console to confirm."
+   }
+  },
+  {
+   "id": "A18-08",
+   "verdict": "confirmed",
+   "note": "Reproduced locally with the site's in-memory test hook (verify.js, test V6): arriving on /book/umrah-economy-15?gclid=TESTCLICK123&utm_campaign=ramadan_ads the browser held source 'google-ads', campaign 'ramadan_ads' and the click id, and the saved booking had exactly the 17 fields the report lists, none of them a source, campaign or attribution. cms_models.dart lines 955-957 give a booking with no source the label 'website booking'; marketing_perf.dart builds the Source and Campaign tables from Lead.source and Lead.campaign for both kinds of lead; firestore.rules line 860 would accept the extra fields. This was the same in the old app (the comment at mf-attribution.js lines 19-25 calls it an owner decision), so it is a gap rather than a regression, but the gap and its effect on the money report are demonstrated. Adding fields to the booking record is a change to what the site writes to the live database, so owner-decision is the right approval. It must not ship before A18-07, or booking detail windows would hit the same numeric-time error.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A18-09",
+   "verdict": "confirmed",
+   "note": "Checked the specialist's saved fetches (scratch agents/18/live): the two admin-host pages, mavensfly.web.app and mavensfly.firebaseapp.com each contain GTM-55QKTLFW (snippet plus noscript); the two admin-host pages also carry the Cloudflare beacon. One fresh GET of https://mavensfly.web.app/ on 3 Dec 2026 returned HTTP 200, 18,302 bytes, same container id. The saved admin main.dart.js contains the measurement id defined at firebase_bootstrap.dart line 32 and the strings whatsapp_click, phone_call and generate_lead. Code path confirmed: new_request_dialog.dart line 225 calls submitInquiry, which calls Analytics.inquirySubmit() (repositories.dart line 129), which logs generate_lead through Firebase Analytics (analytics.dart). web/index.html line 14 and LIVE.md line 368 read as quoted. Two limits, both stated or harmless: the app bundle was read on the admin host only, and nobody can say what the old property still receives. The double-count warning is correctly conditional on a tag being added.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-account",
+   "corrections": {}
+  },
+  {
+   "id": "A18-10",
+   "verdict": "confirmed",
+   "note": "The captured pushes match my own run (verify.js, test V6): {event:'booking_submit', package_id:'umrah-economy-15'} only after the save, nothing before. mf-analytics.js lines 32-37 show the only parameters are package_id and service; mf-visa.js line 164 reuses bookingSubmit; lib/core/analytics.dart lines 42 and 48 use the older names 'form' and 'package'. Correctly labelled a recommendation: nothing is broken. Renaming the visa event breaks nothing because no tag listens yet (A18-01); the owner to-do sheet lists booking_submit and should be updated in the same pass.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A18-11",
+   "verdict": "corrected",
+   "note": "The facts hold. The saved live fetch with a browser user agent differs from the repository file by one Cloudflare beacon script line; all 34 runs in evidence/lighthouse-raw loaded the beacon and posted to /cdn-cgi/rum (HTTP 204). Cloudflare's FAQ (read 3 Dec 2026) says Web Analytics does not log query strings, does not yet support UTM parameters and gives access to the previous six months. One thing is missing from the advice: those 34 posts are the audit's own speed tests of 2 December 2026, run from a cloud server, so they sit inside the baseline the owner is told to write down. LIGHTHOUSE.md line 5 says analytics endpoints were blocked, which was true for Google but not for the Cloudflare beacon. The number is small, but the owner should be told.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-account",
+   "corrections": {
+    "solution": "Open the Cloudflare dashboard, Analytics and Logs, Web Analytics. Filter Host = mavensflytravel.com. Note visits, page views, top pages, referrers and countries for the last 30 days and send a screenshot. When reading it, set aside 2 December 2026: at least 34 page loads that day were this audit's own speed tests from a cloud server (evidence/lighthouse-raw shows each one reporting to the Cloudflare counter). Keep it switched on."
+   }
+  },
+  {
+   "id": "A18-12",
+   "verdict": "corrected",
+   "note": "plan/index.html line 258 carries the note and no other page or script does; /plan loads mf-plan.js, whose submit (lines 98-104) writes the plan to the inquiries collection on the production host; the specialist's captured record shows name, phone, city and answers saved. The issue is real, but 'current' quotes half the sentence. The full note reads: 'Preview: this builds your WhatsApp message only. On the live site your plan is also saved as a CRM inquiry before WhatsApp opens — nothing is saved in this preview.' On the live site the visitor is told both things at once, in builder's language. Four other reports carry the same note (A01-09, A03-03, A05-15, A15-09); merge them.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "current": "The note under the last step, shown on the live site, reads: 'Preview: this builds your WhatsApp message only. On the live site your plan is also saved as a CRM inquiry before WhatsApp opens — nothing is saved in this preview.' A visitor on the live site is told in one sentence that the plan is saved and that nothing is saved, in builder's wording, while the site does store their name, WhatsApp number and trip details in the staff console."
+   }
+  },
+  {
+   "id": "A18-13",
+   "verdict": "confirmed",
+   "note": "info/privacy-policy/index.html lines 137-141 cover booking data only and line 137 calls itself placeholder wording; grep for 'cookie' or 'consent' across all HTML and JS returns no file; evidence/live.json and LIVE.md contain no Set-Cookie entry; mf-plan.js line 43 lists United Kingdom, USA / Canada and Gulf as departure regions. The consent statement matches Google's published EU user consent policy (EEA, UK, Switzerland). Correctly labelled a recommendation, makes no legal claim, and the wording goes to the owner. Should now also mention the WhatsApp link contents raised in A18-91.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A18-14",
+   "verdict": "corrected",
+   "note": "The main counts are right: 1,098 WhatsApp links, 223 with a prefilled message in the HTML, 197 completed by script (sheetResultWa 168, toolResultWa 1, four service result links, gpWaLink 1, bkDoneWa 3, avDoneWa 19, trWa 1), leaving 678 = 4 on each of 168 pages plus 6. One side figure is wrong: the 223 prefilled links hold 176 distinct messages, not 169 (counted from the HTML and again from inventory.json, decoded). The same figure appears in the strengths list. Correctly an opportunity; the change alters what a visitor sees in WhatsApp, so owner-content is right.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-content",
+   "corrections": {
+    "evidence": "inventory.json anchors, re-counted over the 168 content pages: 1,098 wa.me links. 223 carry a prefilled message in the HTML (176 distinct texts naming the package, visa or city); 197 more are filled in by script after a form or booking (ids sheetResultWa, toolResultWa, gc...ResultWa, gpWaLink, bkDoneWa, avDoneWa, trWa); the remaining 678 have no message at all: 4 on every page (top bar 'WhatsApp', header 'Enquire', mobile menu 'WhatsApp Enquiry', footer 'WhatsApp') plus 6 in page content."
+   }
+  },
+  {
+   "id": "A18-15",
+   "verdict": "confirmed",
+   "note": "mf-attribution.js line 94 keeps only the value of the first click id; attribution.dart line 188 keeps 'name=value'; my local run stored clickId 'abc' with no type for both ?gclid= and ?fbclid=. The dated claim checks out: Google's developer blog and deprecations page (web search, 3 Dec 2026) say that from 15 June 2026 offline conversion imports for new adopters go through the Data Manager API. Properly conditional on adverts being run, proposes no campaign or budget change, and is labelled an opportunity.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A18-16",
+   "verdict": "confirmed",
+   "note": "An honest statement of what could not be seen, with no guess about whether any integration works. DNS lookup repeated on 3 Dec 2026: two TXT records, one google-site-verification and one SPF, no Bing or Meta record. grep of the site finds no verification meta tag or file. docs/SEO-PLAN.md line 18 reads as quoted and is reported as a claim, not a fact. The list of what to send back is specific and usable.",
+   "final_severity": "Medium",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-account",
+   "corrections": {}
+  },
+  {
+   "id": "A18-17",
+   "verdict": "confirmed",
+   "note": "Reproduced on the local copy: curl /umrah?utm_source=test&gclid=abc returns 301 (query kept); curl /umrah/?utm_source=test&gclid=abc returns 200 with the 449-byte stub; in a browser (scratch agents/18v/pii.js) that address ends at /umrah-packages with the query gone. nginx.conf lines 57-62 anchor the six rewrites to the path without a slash; umrah/index.html line 12 is the script redirect. The optional-slash rewrite is safe and invisible. Low is right.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
   }
  ],
- "added_issues": [],
- "overall": "In progress."
+ "added_issues": [
+  {
+   "id": "A18-91",
+   "title": "Form-built WhatsApp links carry the visitor's name and number; GA4's default click tracking would send them to Google",
+   "affected": "Script-built WhatsApp links: /plan (gpWaLink), /hotels, /flights, /group-tickets, /transport (gc...ResultWa); the GA4 data stream and Tag Manager container to be set up under A18-01 and A18-02",
+   "evidence": "Local test on http://127.0.0.1:8188 (scratch folder agents/18v, pii.js): after filling the trip planner, the href of #gpWaLink was https://wa.me/923257359610?text=... containing '• Name: Audit Tester' and '• Notes: wheelchair needed for my mother'; after the hotel form, the href of #gcHotelResultWa contained 'My WhatsApp: 03001234567'. The same pattern is in group-c.js lines 22, 29, 33 and 37 for all four service forms. Google's help page on enhanced measurement (support.google.com/analytics/answer/9216061, read 3 Dec 2026) says outbound clicks are recorded by default for all links leaving the domain, as a 'click' event with the parameters link_classes, link_domain, link_id, link_url and outbound. The specialist's report advises leaving Enhanced measurement on (18-analytics.md line 253) and adding link-click triggers for wa.me links (A18-02). Nothing is collected today, because the container is empty (A18-01).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/group-g.js",
+     "line": 72,
+     "text": "'• Name: '+GP$('gpName').value.trim()"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-g.js",
+     "line": 88,
+     "text": "GP$('gpWaLink').href='https://wa.me/923257359610?text='+encodeURIComponent(msg);"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-c.js",
+     "line": 22,
+     "text": "My WhatsApp: '+GC$('gcHotelWa').value.trim()+'. Please share options and prices.'"
+    },
+    {
+     "root": "console",
+     "file": "docs/enterprise-audit/agents/18-analytics.md",
+     "line": 253,
+     "text": "Leave Google Analytics \"Enhanced measurement\" on"
+    }
+   ],
+   "current": "When a visitor finishes the trip planner or a service form, the WhatsApp button's address holds the message, including the visitor's name, free-text notes or WhatsApp number. Today nothing reads it. Once a Google tag is published with default settings, a tap on that button sends the whole address to Google Analytics as link_url.",
+   "why": "Google's terms forbid sending it personal information such as names and phone numbers, and a property that does can have its data deleted. The privacy page would also be wrong: it says details are shared only with travel partners. It is free to prevent now and awkward to clean up later.",
+   "solution": "When the GA4 property is connected (A18-01): in the web data stream's Enhanced measurement settings switch off 'Outbound clicks', or use the stream's data-redaction setting to redact the URL query parameter named text. Count WhatsApp taps with the dedicated trigger from A18-02 instead, and send only the page path, the button id and a fixed label, never the Click URL or the message. Check in Tag Manager preview and GA4 DebugView, on a planner submission, that no name or number appears in any parameter before publishing. No website change is needed.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "Customers' names and numbers stay out of Google Analytics, and the new reports are not put at risk on the day they start.",
+   "technical_benefit": "WhatsApp taps are counted by one clean event with safe parameters instead of a generic click event carrying free text.",
+   "effort": "S",
+   "approval": "owner-account",
+   "change_type": "external-account",
+   "fix_repo": "Google"
+  }
+ ],
+ "overall": "This is a reliable report: every one of the 17 issues stands, and I reproduced each High and Critical finding myself on the local copy, in the code, in the public container or with the Dart SDK. No figure, id, credential or indexing claim is invented, lab numbers are labelled as lab numbers, and what could not be seen is said plainly. Six issues need a correction rather than a change of verdict; the one that matters is A18-07, whose website fix as worded (store the time as text) would break the 30-day first-touch rule it sits beside. The gap worth closing before any tag is published is A18-91: the report advises leaving GA4 Enhanced measurement on, which would send the names and phone numbers held in the form-built WhatsApp links to Google."
 }

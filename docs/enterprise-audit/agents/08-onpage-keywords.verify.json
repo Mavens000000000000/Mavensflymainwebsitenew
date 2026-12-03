@@ -1,0 +1,25 @@
+{
+ "agent": "08",
+ "verdicts": [
+  {
+   "id": "A08-01",
+   "verdict": "confirmed",
+   "note": "Rebuilt the walk from the home page myself over evidence/inventory.json (pages[*].anchors, kind=internal): 168 real pages (174 files less 6 redirect stubs), 79 reachable, 89 not, and 58 of the 89 are in sitemap.xml - every figure reproduces. The specialist's rendered crawl file (crawl_rendered.json) also holds 79 pages, all status 200. Spot checks in inventory.json: /hajj-packages is linked only from /404.html, /flights only from /services/flights-group-tickets, /about only from the stub /about-mavensfly, /umrah-visa-assistance and /umrah-cost-from-pakistan from nothing, each /umrah-packages/<city> only from its /travel-agency-in-<city> twin. index.html line 350 'Flights' goes to wa.me while /flights has 530 words; the breadcrumb 'Home' is a <b>, not a link. The same fact is A01-06 and A07-01 (88 of 167 without the 404 page), which the specialist says. Severity, status and approval stand: the fix adds footer and menu links a visitor will see.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A08-02",
+   "verdict": "confirmed",
+   "note": "visas/index.html line 137 holds 20 visa-card articles (Saudi Arabia - Umrah, Turkey ... Greece): one internal link, 19 wa.me links. assets/js/main.js line 101 defines the same 20 names and lines 216-227 append them to #visaGrid again; line 219 computes a slug that is never used. All 19 card names have a matching /visas/<slug> folder, so the proposed links would resolve. Re-counted in a browser on the local copy (3 Dec 2026): 40 visible cards, 38 WhatsApp links, 2 internal. visas/uae/index.html line 155 publishes 'PKR 27,000' while the hub says other fees 'are never guessed on this page'. Same finding as A07-02, A07-12 and A01-07, acknowledged by the specialist. Removing the script block is safe because the cards are already in the HTML.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  }
+ ],
+ "added_issues": [],
+ "overall": "Draft in progress: verdicts are being added as each issue is re-checked at the source; this text is replaced when the check is complete."
+}

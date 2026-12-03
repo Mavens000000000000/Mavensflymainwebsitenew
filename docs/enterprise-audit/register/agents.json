@@ -95,14 +95,14 @@
   "issues_reported": 20,
   "verified_by_skeptic": false,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
+   "confirmed": 2,
+   "corrected": 1,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 20,
+   "unverified": 17,
    "added": 0
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "Check in progress: verdicts so far cover A01-01 to A01-03 only; the remaining issues are still being re-checked at source."
  },
  {
   "agent": "02",
@@ -288,16 +288,16 @@
    "Are 'Government Registered', '24/7 human support' and 'Secure checkout' statements you can stand behind exactly as written? They appear inside the booking and visa forms."
   ],
   "issues_reported": 30,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
-   "reclassified": 0,
+   "confirmed": 18,
+   "corrected": 8,
+   "reclassified": 4,
    "refuted": 0,
-   "unverified": 30,
-   "added": 0
+   "unverified": 0,
+   "added": 1
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "This is a reliable report: I re-ran the specialist's tests on the local copy and every measured figure I checked reproduced, often to the pixel (the Umrah visa form that saves nothing, 'received' shown before the save, the 79-of-168 reach count, the 40 visa cards, the overflow widths, the StatCounter shares), and no invented figure, credential or claim about Google was found. Nothing was refuted; the corrections are overstatements in wording rather than wrong facts: the booking form does not strictly 'demand' documents and a receipt (both have a skip route), the home form's result is hidden only in some screen positions, and first screens are not without any way to act. The main thing to fix is one item under 'what is working': the bottom-bar Enquire panel is praised as showing its result, but on screens shorter than about 780 px its WhatsApp button opens below the screen (my test at 640 and 667 px; reported as A16-01), and all phone tests used the full screen size as the browser window, so first-screen findings are slightly understated. Three approvals were tightened (visa hub is an owner decision, the upload fix adds visible wording, the Back-button change is visible), one severity lowered (error messages, High to Medium), and two fixes need care not to disturb saved data: keep the 600 KB cap and the stored phone format, and check Track with an existing reference instead of creating and deleting a live booking."
  },
  {
   "agent": "04",
@@ -481,16 +481,16 @@
    "Do you use any outside uptime-monitoring service today?"
   ],
   "issues_reported": 23,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
-   "reclassified": 0,
+   "confirmed": 14,
+   "corrected": 8,
+   "reclassified": 1,
    "refuted": 0,
-   "unverified": 23,
-   "added": 0
+   "unverified": 0,
+   "added": 2
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "This report is reliable: I re-ran or re-read the evidence for all 23 issues and found no invented figure, no claim about Google indexing, no unverified company credential and no lab number passed off as field data; both customer-facing failures (the Umrah visa form that saves nothing and 'Booking received' shown before the save) reproduce on the local copy. Fourteen issues stand as written, nine need a change and none is refuted. The main thing to fix is in the remedies, not the findings: several fixes were marked as needing no approval or were written so that they would change booking numbering, record fields or the database rules, or break something that works (loading the wiring on the Umrah visa page does nothing because the script listens to a different form; moving the receipt field hides receipts from staff; redirecting the admin host kills campaign pages). The specialist also missed that campaign pages made in the console now lead to 'Page not found' on the public site."
  },
  {
   "agent": "06",
@@ -774,6 +774,365 @@
   "skeptic_overall": ""
  },
  {
+  "agent": "09",
+  "name": "Answer Engine Optimization",
+  "slug": "09-aeo",
+  "summary": "The site already has a lot of answer material: 298 visible question-and-answer rows on 74 pages, consistent Umrah prices and visa timings, a strong cost page, a strong Ramadan page and a Hajj page that dates and sources its figures. AI crawlers are allowed in and receive the pages. What holds it back is form and trust, not volume: all 26 guides open with a slogan while their ready-made answer sits in hidden data, one important question (mahram) is asked and not answered, visa fee answers contradict the fee tables on 11 pages, and no price or rule anywhere shows when it was last checked. Google removed the FAQ display in May 2026 and the HowTo display in 2023, so the marked-up questions cannot earn extra space; the gain is in visible, dated, direct answers under question headings.",
+  "scope_covered": [
+   "All 300 marked-up questions and answers on 83 pages (evidence/inventory.json), compared with each other for conflicts, dates, figures, length and completeness",
+   "All visible question-and-answer rows (298 on 74 pages) and the full text of /faqs, read question by question in the source file",
+   "Answer structure of every page by script: opening line length, headings, question headings, tables, numbered lists, dates (scratchpad/agents/09/struct.py over all 168 pages)",
+   "All 26 guides, the cost page, the Ramadan, Hajj and Umrah visa pages and the 20 visa pages, read in the source files",
+   "Consistency of the main facts across pages: Umrah prices, Umrah visa fee and processing time, mahram rule, documents list, Ramadan dates, vaccination wording",
+   "Crawler access for AI answer engines (evidence/live-robots.txt, evidence/LIVE.md)",
+   "Google's current public documentation on FAQ, HowTo, Speakable, featured snippets, generative AI features and llms.txt (fetched 2 Dec 2026, saved in the scratch folder)",
+   "Nine web searches on 3 Dec 2026 for real question phrasings on Umrah cost, Umrah visa, documents, timings, Ramadan Umrah, mahram, vaccinations, season dates, Dubai and Turkey visas; two public pages read for rule changes",
+   "One phone screenshot of a guide's first screen to confirm what a reader sees"
+  ],
+  "not_covered": [
+   "Which questions actually bring visitors, and whether any page appears in an answer box or AI summary: needs Google Search Console (not connected)",
+   "Google Pakistan results and 'People also ask' boxes as seen from Pakistan: the search tool available is US-based; question phrasings come from the titles of pages it returned, not from Google's question boxes",
+   "Search volumes for any question: needs a paid keyword tool or Search Console",
+   "How ChatGPT, Perplexity, Gemini or voice assistants currently answer questions about MavensFLY or its topics: not tested (would need accounts and repeated prompts; results vary by user and day)",
+   "Whether the rules the site states (visa validity, vaccination proof, mahram, self-service) are correct today: only the owner or an official source can confirm; I compared with public news and travel pages only",
+   "Urdu-script queries: not researched",
+   "Markup-versus-visible wording, page by page: already done by Agent 07 (A07-10) and not repeated"
+  ],
+  "strengths": [
+   {
+    "what": "The cost page is a model answer page: the answer comes first, then tables, then the same answer in Roman Urdu",
+    "evidence": "umrah-cost-from-pakistan/index.html line 137: a 48-word opening that states the price, the package and what is included; two captioned tables; heading 'Umrah ka kharcha kitna hai?'"
+   },
+   {
+    "what": "The Hajj page dates and sources its figures inside the sentence, under a question heading",
+    "evidence": "hajj-packages/index.html line 156: 'as announced by the Ministry of Religious Affairs in August 2026'; heading 'How much does Hajj cost from Pakistan?'"
+   },
+   {
+    "what": "Core facts are consistent across the site",
+    "evidence": "PKR 285,000 appears on 42 pages and the national prices 285,000 / 425,000 / 695,000 never vary; three city pages (Peshawar, Multan, Faisalabad) give a slightly higher city price and say why. '3–7 working days' for the Umrah visa is worded the same on 21 pages; the Umrah visa fees 32,000 / 38,000 / 55,000 are the same on 13 pages"
+   },
+   {
+    "what": "The Ramadan 2027 page answers the season's questions directly",
+    "evidence": "ramadan-umrah-packages-2027/index.html: nine questions, dates given 'subject to the sighting of the moon', three price bands each labelled 'Indicatively' and 'confirmed before booking'"
+   },
+   {
+    "what": "Every visa page opens with the three facts people ask for",
+    "evidence": "visas/uae/index.html line 137: 'Visit visa (30/60 day) for Pakistani passport holders — 3–5 working days, stay 30 or 60 days', followed by a fee table and a documents list; same pattern on all 19 country pages"
+   },
+   {
+    "what": "Questions and answers are plain text in the page, not loaded by script",
+    "evidence": "298 question rows (<details>) in the HTML of 74 pages; readable by any crawler without running JavaScript"
+   },
+   {
+    "what": "AI answer engines are deliberately let in and receive the real pages",
+    "evidence": "evidence/live-robots.txt allows GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, ClaudeBot and Google-Extended; evidence/LIVE.md lines 406–414: each receives status 200 and the full page"
+   },
+   {
+    "what": "No page blocks snippets",
+    "evidence": "inventory.json: no page carries nosnippet or max-snippet; 7 pages are noindex, none of them answer pages"
+   },
+   {
+    "what": "Answers are honest about what is not fixed",
+    "evidence": "'no fixed 21-day from-price is published', 'Rates are confirmed before booking', 'No slot can be guaranteed by MavensFLY or by any agent' — keep this tone"
+   }
+  ],
+  "owner_questions": [
+   "Mahram: what does your office tell a woman under 45 today who wants to go for Umrah without a mahram, and when did you last check the rule?",
+   "Umrah visa: after the visa is issued, how many days does the pilgrim have to enter Saudi Arabia, and how long can they stay? What exactly do the 14-day, 30-day and 90-day fees (PKR 32,000 / 38,000 / 55,000) buy?",
+   "Vaccination: what proof are airlines asking your Umrah customers for at Lahore, Karachi and Islamabad this month (which vaccines, which certificate, how long before travel)?",
+   "Season: what are the last dates to get a visa, to enter and to leave for Umrah this season, as your suppliers have told you?",
+   "Ramadan 2027: can a customer still book in December, and for which of the three ten-day periods?",
+   "Tiers: for Economy, Executive and VIP, what hotel distance from the Haram, hotel class and meals are you willing to state in a public comparison table?",
+   "Visa fees: is the fee table on each visa page the current price? (The question-and-answer block on 11 pages gives a different range.)",
+   "On what date were the Umrah package prices last reviewed, and who will update the 'Prices checked on' date in future?",
+   "Is there a registration or licence number customers can check? An answer to 'Is MavensFLY registered?' needs one."
+  ],
+  "issues_reported": 11,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 11,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "10",
+  "name": "Generative Engine Optimization",
+  "slug": "10-geo",
+  "summary": "An AI system can open and read every page of the site, and what it reads is honest and plainly written. But it cannot learn who MavensFLY is with any confidence: the name, what is sold and the starting year are stated differently in four places, no register or number backs 'Government Registered', and outside the website the only page I could find about the company on 3 Dec 2026 was a job advert. The 26 guides, the pages most worth quoting, show no author, no date and no source, and not one page on the site links to an official body. The three things that matter most: one approved 'Company facts' statement used everywhere (A10-01), names, dates and sources on the guides and price tables (A10-02, A10-03, A10-05), and a slow, legitimate build-up of independent places that confirm the company exists (A10-06).",
+  "scope_covered": [
+   "Entity statements on /, /about, the footer and the TravelAgency structured data on 167 pages, compared field by field",
+   "All 26 guides plus /umrah-cost-from-pakistan, /hajj-packages, /ramadan-umrah-packages-2027, /umrah-packages and /faqs: author, dates, outside links, photographs, tables, lists, length (script over evidence/inventory.json, evidence/main_text.json and the site's HTML)",
+   "Every table, every outside link, superlatives, statistics and date stamps across all 168 pages",
+   "All 300 marked-up questions, for questions about the company itself",
+   "robots.txt as served, what AI crawlers receive (evidence/LIVE.md), llms.txt, and whether content needs JavaScript to be read (evidence/sweep.json against evidence/inventory.json)",
+   "Brand footprint: five web searches on 3 Dec 2026 for the name, the phone number, the domain and the social handles, plus one public government licence list that those searches returned",
+   "Two official sources confirmed to exist for the fixes (Saudi Ministry of Health Umrah health requirements; Pakistan Hajj Policy 2027-30), and Meta's published description of its crawler",
+   "The project's own earlier plans for AI visibility (docs/SEO-PLAN.md, docs/BACKLINKS.md, docs/OWNER-TODO.md, web/llms.txt)"
+  ],
+  "not_covered": [
+   "What ChatGPT, Gemini, Google AI Overviews, Copilot, Meta AI or Perplexity actually say about MavensFLY to a user in Pakistan: I have no access to them as a customer sees them (A10-11)",
+   "Whether any AI crawler has visited the site, and how often: needs server logs or the Cloudflare dashboard, neither available",
+   "Whether Google or Bing have the pages in their index: needs Search Console and Bing Webmaster Tools (A08-16)",
+   "Google Pakistan results: my search tool searches from the United States and is not Google",
+   "The three social profiles and the Google Business Profile: they did not appear in search and colleagues could not open them (A02-07, A13-10)",
+   "Whether each rule stated in the guides is correct today: I confirmed official sources exist but did not check every sentence against them",
+   "Whether the company holds a tourist-services licence: one public renewals file had no entry containing 'Maven', which proves nothing without the owner's licence number",
+   "Search demand for any proposed page: no keyword tool is connected"
+  ],
+  "strengths": [
+   {
+    "what": "AI answer engines are invited in by name and receive the full page, the same as a visitor.",
+    "evidence": "robots.txt lines 12-46 allow GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, Perplexity-User, ClaudeBot, Claude-User, Google-Extended and Bingbot; evidence/LIVE.md lines 406-414 show GPTBot, ClaudeBot and PerplexityBot each receive 200 and the same 31,319 bytes for the home page."
+   },
+   {
+    "what": "Everything is in the page itself; nothing important needs JavaScript to appear. Keep the static pages.",
+    "evidence": "Comparing evidence/sweep.json (words a browser renders) with evidence/inventory.json (words in the HTML): no page gains meaningful text from scripts except /visas, where a script repeats the list (A07-12)."
+   },
+   {
+    "what": "One phone number and one office address, the same on every page and in the hidden business data.",
+    "evidence": "+92 325 7359610 in all 1,098 WhatsApp links and 388 call links (A02-07); one identical TravelAgency block with a stable identity '#agency' on 167 pages (index.html lines 43-72)."
+   },
+   {
+    "what": "The home page opens with a clean one-sentence definition of the business.",
+    "evidence": "index.html line 131: 'MavensFly Travel & Tours is a Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas.'"
+   },
+   {
+    "what": "The guides are honest, specific and written from experience, and they warn against the tricks of the trade. This voice is worth more than any markup; keep it.",
+    "evidence": "'no agent — including us — can issue a Rawdah permit outside the official system. Anyone who offers to sell you one is selling something they do not have' (/guides/nusuk-app-guide); 'No honest agency can guarantee a visa' (/travel-assistant); 'blisters are the most common complaint we hear' (/guides/umrah-health-and-vaccinations). 9 of 26 guides contain a first-hand 'we' statement."
+   },
+   {
+    "what": "The Hajj page is the model for citable content: figures, dates, the source named, and a clear line between national prices and the company's own.",
+    "evidence": "/hajj-packages: 'Hajj Policy 2027–2030 was announced on 29 July 2026', '179,210 places', 'These are the national scheme prices, not ours'. It needs only a link to the Ministry and the expired deadline removed (A08-04)."
+   },
+   {
+    "what": "No invented reviews, ratings or awards in the structured data.",
+    "evidence": "Type census of evidence/inventory.json: 0 Review, 0 AggregateRating; /reviews says 'No reviews published yet'."
+   },
+   {
+    "what": "Outside /about, the wording avoids empty superlatives.",
+    "evidence": "'most trusted', '10K+', '10+ Years' and 'since 2014' each appear on one page only, /about (A01-11, A02-06). Of 57 uses of 'best' on 34 pages, almost all are 'best time to visit' or 'a screenshot works best'."
+   },
+   {
+    "what": "Stock photographs are labelled as such.",
+    "evidence": "Guide banners are captioned 'representative photo' or 'Representative photo — not a MavensFLY hotel' (class hero-credit on all 26 guides)."
+   },
+   {
+    "what": "Each guide already has a well-written 60 to 90 word summary, and 262 different questions are marked up across 83 pages.",
+    "evidence": "Article description fields in evidence/inventory.json; question count from the same file. The summaries only need to be shown on the page (A10-04)."
+   },
+   {
+    "what": "A careful company fact sheet was already drafted and says openly what is not yet verified.",
+    "evidence": "web/llms.txt line 14: 'registration status confirmed by the owner, 9 Nov 2026; licence number not yet provided'."
+   }
+  ],
+  "owner_questions": [
+   "What is the exact registered name on the company certificate, which body registered it, and what is the number? May it be published?",
+   "Does the company hold a Punjab tourist-services (DTS) licence or any other travel licence? If yes, what is the number and under what exact name and address is it listed?",
+   "In which year did the business actually start: 2014 as the About page says, or 2022 as the job-board profile says?",
+   "Who should be named as the author or checker of the guides? Is the founder willing to be named with a photograph and two lines about his experience? Is any staff member?",
+   "Who on the team will check the rule pages against the official sources, and how often (monthly is enough)?",
+   "Who sets the prices, and can that person confirm a 'prices checked on' date on the first working day of each month?",
+   "Does the company sell Hajj packages or only advise on Hajj? The About page and the Hajj page disagree.",
+   "Do you want AI companies to be able to learn from the website's text (which helps assistants know the company), or to keep it out of AI training? robots.txt currently blocks Meta and Common Crawl.",
+   "Do the Facebook, Instagram and TikTok profiles and the Google profile show the same name, address and phone as the website? Please send a screenshot of each.",
+   "Will you run the eight-question AI check on your own phone and send the screenshots (A10-11)?"
+  ],
+  "issues_reported": 11,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 11,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "11",
+  "name": "AIO & AI Search Readiness",
+  "slug": "11-ai-readiness",
+  "summary": "The basics are right and should be kept: every AI crawler I could test receives the full page, and the pages read the same with scripts switched off, so nothing is hidden from machines. The weaknesses are about trust in the facts, not access: an older copy of the site with a different Dubai visa fee is still served on the staff address and welcomes AI crawlers by name; no page gives a machine a true 'last changed' date; and visa fees exist as data only in sentences that disagree with the page's own table. One layer could not be checked, Cloudflare's AI-crawler switches, and nothing measures AI visits or citations yet. llms.txt and similar fashionable files are not worth priority: Google says it ignores them and no other provider says it reads them.",
+  "scope_covered": [
+   "robots.txt as served, rule by rule, against the crawler pages of OpenAI, Anthropic and Perplexity read on 3 Dec 2026",
+   "What crawler names receive: evidence/live.json (Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot) plus 12 further names requested once each on the live Dubai visa page on 3 Dec 2026",
+   "Readability without scripts: 20 key pages loaded on the local copy with scripts off and on and compared line by line; static against rendered word counts for all 167 pages (inventory.json, sweep.json)",
+   "Structured data on every template (inventory.json), and every typed price compared with the visible text of its page",
+   "Freshness signals: Last-Modified on 167 live pages, sitemap dates, dates in hidden data, a repeat-request (304) test",
+   "The copy on admin.mavensflytravel.com: two pages fetched and compared with the real pages",
+   "llms.txt: the live 404, the stored file web/llms.txt, and the public statements of Google, OpenAI, Anthropic and Perplexity",
+   "Bing: its 2025 and 2026 webmaster posts on AI search; colleagues' findings on verification and IndexNow"
+  ],
+  "not_covered": [
+   "Cloudflare dashboard (AI bot policies, managed robots.txt, AI crawler report): no access; see A11-03",
+   "Whether real, verified AI crawlers are treated like my look-alike requests: needs Cloudflare's report or server logs",
+   "Which AI crawlers have actually visited, and how often: no server logs",
+   "Whether Bing has the site in its index: my one public check returned unrelated results and proves nothing; needs Bing Webmaster Tools",
+   "What ChatGPT, Gemini, Copilot, Perplexity or Meta AI say about MavensFLY today: not tested here; A10-11 gives the owner the eight questions",
+   "Google AI Overviews for Pakistan: cannot be viewed from this location; needs Search Console",
+   "The Firebase copies (mavensfly.web.app, firebaseapp.com) were not re-fetched; A07-07 and A12-05 cover them. A text crawler gets only an empty shell there"
+  ],
+  "strengths": [
+   {
+    "what": "Every AI crawler name tested receives the full, identical page. Keep robots.txt's named 'Allow' entries.",
+    "evidence": "LIVE.md lines 400-414 (Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot: 200, same bytes). My 12 extra names on 3 Dec 2026 (OAI-SearchBot, ChatGPT-User, Claude-User, Claude-SearchBot, Perplexity-User, DuckAssistBot, Applebot and five more): all 200, file identical to the repository copy."
+   },
+   {
+    "what": "robots.txt names the crawlers that matter for answers and blocks none of them. Crawlers it does not name (Claude-SearchBot, DuckAssistBot, Applebot, Meta's user-request fetcher) are allowed by the general rule.",
+    "evidence": "robots.txt lines 8-46; OpenAI's page says OAI-SearchBot 'is for search' and ChatGPT-User is for user actions; Anthropic's lists ClaudeBot, Claude-User and Claude-SearchBot; Perplexity's lists PerplexityBot and Perplexity-User (all read 3 Dec 2026). The served file equals the repository file."
+   },
+   {
+    "what": "The site does not need scripts to be read. This is the single most valuable property for AI crawlers, which fetch HTML and do not run scripts. Do not move content into scripts.",
+    "evidence": "20 key pages compared on the local copy with scripts off and on: 17 identical line for line; the only differences are the doubled lists on /visas and /faqs and three removed 'Book now' links on /umrah-packages, all script faults already reported (A06-05, A06-06). Vercel and MERJ's published test (Dec 2024, found by search 3 Dec 2026) reported that the major AI crawlers do not run scripts."
+   },
+   {
+    "what": "FAQ answers are in the HTML even though they are folded shut on screen, so machines can read all of them.",
+    "evidence": "faqs/index.html: 24 answer panels (details elements) hold about 790 words of answers in the HTML while folded shut on screen. inventory.json counts 1,394 words in the HTML; sweep.json counts 811 visible on load. It is ordinary folded content, not hidden keyword text."
+   },
+   {
+    "what": "Every typed price in the hidden data matches a price shown on the same page.",
+    "evidence": "Script over inventory.json and main_text.json for all pages: every Offer price, low price and high price is present in the page's visible text (0 mismatches)."
+   },
+   {
+    "what": "Prices and visa fees sit in real HTML tables with header cells, and all 20 visa country pages have a fee table.",
+    "evidence": "grep for class=\"fee-table\" finds 20 of 20 country pages; visas/uae/index.html line 155 has thead, th and six fee rows."
+   },
+   {
+    "what": "Phone and WhatsApp are plain links on every page, so an assistant or agent can hand the customer the contact directly.",
+    "evidence": "inventory.json: 0 pages without a wa.me link; tel:+923257359610 present in header and footer."
+   },
+   {
+    "what": "Pages are small and fast for crawlers, and the server answers 'not changed' correctly.",
+    "evidence": "live.json: home 31 KB, Umrah hub 27 KB, first byte in 0.23-0.44 s; If-Modified-Since request on 3 Dec 2026 returned 304."
+   },
+   {
+    "what": "No page restricts snippets or previews, so nothing stops a search engine quoting the text.",
+    "evidence": "inventory.json: 167 pages have no robots tag at all and one (the 404 page) has noindex; none carries nosnippet or max-snippet."
+   }
+  ],
+  "owner_questions": [
+   "In Cloudflare, what are the AI bot settings today (Search, Agent, Training), and is the managed robots.txt switch off? Two screenshots are enough (A11-03).",
+   "Do you want your pages used to train AI models (Meta, Apple, Amazon, Common Crawl are blocked today; OpenAI, Anthropic and Google are allowed)? A10-07 sets out the choice; either answer is fine, but it should be one decision.",
+   "Do you want llms.txt back at all? My advice is last or never; if yes, without prices and with the Ramadan dates corrected (A11-04).",
+   "Are the visa fees printed on the 20 country pages current, and may they be shown together in one table on /visas (A11-07)?",
+   "Will you set up Bing Webmaster Tools (about 10 minutes, by import from Search Console) so AI citations can be counted (A11-06)?"
+  ],
+  "issues_reported": 8,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 8,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "12",
+  "name": "Google Search & Indexing",
+  "slug": "12-google-indexing",
+  "summary": "Nothing on the site blocks Google: all 167 real pages answer 200, name themselves as the official address, can be read without scripts, and robots.txt and the sitemap are served correctly. A Google ownership record sits in the domain's DNS, so a Search Console property very probably exists, but its last recorded reading was 16 November, before the site was replaced on 21-28 November; nobody knows which pages Google holds today, and I state none as indexed or not indexed. The risks are in what Google is offered: 47 of 167 open pages are forms, empty pages, repeats or city copies; 58 of the 133 sitemap addresses have no link path from the home page; the About and policy pages have no links; advice pages cite no source; and three older copies still answer on other addresses. Seven days is enough to publish the ready fixes, resubmit the sitemap and get about ten key pages re-read; it is not enough to move rankings, and none is promised.",
+  "scope_covered": [
+   "Indexability signals for all 174 HTML files by page family from evidence/inventory.json and evidence/live.json: status, canonical, robots tag, sitemap membership, inbound links, link depth from the home page, word counts, structured data types",
+   "Duplication inside each page family, measured with my own script (family_overlap.py in the scratch folder) on evidence/main_text.json",
+   "Host and URL variants from evidence/LIVE.md, plus the copies of the Firebase host's page, robots.txt and sitemap saved by the earlier run on 2 December 2026",
+   "Ownership verification: search of all HTML files for Google and Bing tags, two live requests for verification files, and a public DNS text-record lookup on 3 December 2026",
+   "Owner documents in this repository that mention Search Console, Bing and the Google profile (docs/SEO-PLAN.md, docs/OWNER-TODO.md, docker/nginx.conf comments)",
+   "The prepared fix branch (docs/enterprise-audit/fixes/README.md and the nginx.conf and sitemap.xml on that branch, read only)",
+   "Current Google documentation read on 3 December 2026: structured data gallery, product snippet, review snippet, breadcrumb, local business, spam policies, creating helpful content, consolidating duplicate URLs, asking Google to recrawl, Search Console property types, Removals tool",
+   "Five web searches on 3 December 2026 for the brand and the 'site:' form, recorded exactly in A12-01",
+   "The 270 issue titles already registered by colleagues, and the full text of 14 that border on indexing"
+  ],
+  "not_covered": [
+   "Whether any page is or is not in Google's index: no Search Console access; a 'site:' query in the available search tool is not Google and returned nothing usable",
+   "Google Search Console reports of any kind (indexing, crawl stats, manual actions, performance, structured data): no account connected",
+   "Bing Webmaster Tools: no account connected",
+   "What Google Pakistan shows for the brand name on a phone in Lahore: the search tool is US-based",
+   "Whether Cloudflare challenges or slows the real Googlebot: only a request labelled as Googlebot from a cloud server was tested (it received 200); the Cloudflare dashboard and server logs are not available",
+   "Accuracy of the visa and Umrah rules stated on the 46 advice pages: needs the official sources and the owner",
+   "Rendering the Firebase copy in a browser to read its script-set canonical: not needed for the finding and not run",
+   "Real-visitor speed data (CrUX), which Google uses as a page-experience signal: not available; lab numbers are Agent 06's"
+  ],
+  "strengths": [
+   {
+    "what": "Nothing blocks Google. Every real page answers 200, declares its own address as canonical and has no accidental 'noindex'.",
+    "evidence": "inventory.json: 167 real pages, 167 with a self-referencing canonical, robots tag present only on the 6 redirect files and 404.html; live.json: 167 answer 200."
+   },
+   {
+    "what": "Unknown addresses return a true 'not found' (404), not a 200 page.",
+    "evidence": "LIVE.md 'Paths that should not exist': /this-page-does-not-exist-zz9, /package/no-such-id and /apply-visa/nowhere all 404."
+   },
+   {
+    "what": "The page text is in the HTML itself. Google does not need to run scripts to read it.",
+    "evidence": "SWEEP.md 'Words in the HTML file against words visible': only /visas gains a large block of text from a script (+371 words, the duplicate list in A07-12); on the other pages the HTML holds as many words as the rendered page or more."
+   },
+   {
+    "what": "robots.txt is served exactly as written in the repository, welcomes Googlebot and Bingbot, and names the sitemap.",
+    "evidence": "LIVE.md 'Crawler and well-known files': /robots.txt 200, 1,547 bytes, '= repo yes'; robots.txt line 78."
+   },
+   {
+    "what": "http and www addresses reach the real address in one permanent redirect.",
+    "evidence": "LIVE.md 'Host and protocol variants': http://mavensflytravel.com/ and https://www.mavensflytravel.com/ each 301 in one hop to https://mavensflytravel.com/."
+   },
+   {
+    "what": "Internal links are clean: none uses a tagged address, a trailing slash or an address that redirects.",
+    "evidence": "My count over inventory.json: 0 of 4,949 internal links carry a query string or trailing slash or point to one of the 6 redirect files."
+   },
+   {
+    "what": "Every page has its own title and description; no two titles are the same.",
+    "evidence": "INVENTORY.md: Missing title 0, Missing meta description 0, Duplicate titles 0 groups."
+   },
+   {
+    "what": "Prices in the product data match the prices people see on all 10 package pages.",
+    "evidence": "My comparison of each Product block's price in inventory.json with the page text in main_text.json: 10 of 10 match."
+   },
+   {
+    "what": "No invented star ratings. No page carries rating or review data.",
+    "evidence": "inventory.json: 0 pages with aggregateRating or review in their structured data."
+   },
+   {
+    "what": "Google ownership is proved through DNS, the strongest method: it covers every subdomain and survives any change to the pages.",
+    "evidence": "dns.google lookup of the domain's TXT records on 3 December 2026 returned a google-site-verification record; docs/SEO-PLAN.md line 18."
+   },
+   {
+    "what": "The 12 Umrah city pages are not empty copies: each has its own airport, airlines, prices and nearby towns. Keep them and link them.",
+    "evidence": "main_text.json: 35 of 45 sentences on /umrah-packages/multan do not occur on /umrah-packages/sialkot; 706-876 words each."
+   },
+   {
+    "what": "A tested set of indexing fixes is already prepared and waiting for approval.",
+    "evidence": "docs/enterprise-audit/fixes/README.md: 8 commits, 336 page views compared before and after, 334 identical."
+   }
+  ],
+  "owner_questions": [
+   "Can you sign in to Google Search Console with the business Google account, and is 'mavensflytravel.com' listed there? If not, who set it up?",
+   "Does anyone else (a developer, an agency, a former employee) have access to that Search Console property? Step 2 of the checklist shows the list.",
+   "Was Bing Webmaster Tools ever set up?",
+   "Is mavensfly.web.app still needed for anything, or can it be redirected to the real site this week?",
+   "Who should be named on the visa and Umrah advice pages as the person who checks them, and how often can they be re-checked?",
+   "Do you want 'Track your booking' to appear in Google results, or should it be a page customers reach only from the site?",
+   "Did the previous website have pages that brought enquiries (for example the free-Umrah page)? Those old addresses should be redirected rather than left as 'not found'."
+  ],
+  "issues_reported": 9,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 9,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
   "agent": "13",
   "name": "Local SEO & Google Business",
   "slug": "13-local-seo",
@@ -854,11 +1213,102 @@
   "issues_reported": 17,
   "verified_by_skeptic": false,
   "tally": {
+   "confirmed": 3,
+   "corrected": 2,
+   "reclassified": 1,
+   "refuted": 0,
+   "unverified": 11,
+   "added": 0
+  },
+  "skeptic_overall": "IN PROGRESS — partial save; remaining verdicts follow."
+ },
+ {
+  "agent": "14",
+  "name": "Content Strategy & Copywriting",
+  "slug": "14-content",
+  "summary": "The writing is better than most agency sites in one respect that matters: on the Umrah, payment and guide pages it is plain and honest, and the three core Umrah prices are the same on every page. The weak points are accuracy and upkeep. 99 different rupee amounts sit on 122 pages with no date; the one government fee I checked (UK visa) is out of date; the refund terms contain no numbers; and the instalment offer has no cancellation terms. The home page spends its first screen on a 54-word description with no price. The fixes are mostly rewriting, not new pages: correct and date the facts, state offer and price in the first lines of five key pages, replace promises such as 'never' and '24/7' with what the team really does, and write to one style sheet.",
+  "scope_covered": [
+   "The visible text of all 174 pages in evidence/main_text.json, read by family: home, Umrah hub, 3 Umrah packages, 8 duration pages, 12 Umrah city pages, Ramadan (2), Hajj, visa hub and 20 visa pages, 19 visa forms, 7 tours, 21 destination pages, 27 guide pages, 9 service pages, 12 city agency pages, about, contact, FAQ, reviews, news, account, 4 policy pages",
+   "Every 'PKR' amount on the site: where it appears and whether the same thing is priced differently between pages (ledger in the report)",
+   "Processing times for 13 countries compared between /visas/<country> and /apply-visa/<country>",
+   "Reading level and sentence length by family, and separately on the article text of guides, policies, About and the home opening",
+   "Repeated sentences across pages (share of each family's text that is boilerplate)",
+   "Promise words (never, guaranteed, 24/7, within minutes, same day), years, spelling variants and punctuation habits, counted across the site",
+   "The four policy pages and the instalment offer, read as a customer deciding whether to pay",
+   "Call-to-action wording: 52 different WhatsApp button labels across 1,098 links (from the inventory)",
+   "First screen of the home page on a phone (screenshot home--mobile-fold.jpg)",
+   "Web research on 3 December 2026: expected dates of Ramadan and Hajj 2027; the UK Standard Visitor visa fee on gov.uk"
+  ],
+  "not_covered": [
+   "Whether any price, fee or processing time is correct: only the owner can confirm. One figure (UK visa fee) was checked against gov.uk; the US, Canada, Schengen and Hajj figures were not checked",
+   "Search demand for any topic: no keyword tool, Search Console or analytics data is connected, so the content plan is ordered by season and by sales value, not by search volume",
+   "Legal adequacy of the refund, terms and privacy wording: that needs a lawyer",
+   "Correctness of religious guidance in the guides: that needs a qualified reviewer",
+   "Quality of the Roman Urdu paragraphs beyond noting where they are; no Urdu-script content exists to review",
+   "WhatsApp message templates, quotation documents and social posts: not in the evidence pack (A02-01 covers the quotation identity)",
+   "The staff console and the old Flutter storefront text: outside this charter",
+   "Nothing was clicked or submitted on the live site"
+  ],
+  "strengths": [
+   {
+    "what": "An honest voice on the pages that sell Umrah. Keep it and make it the house voice.",
+    "evidence": "/umrah-packages/21-days-umrah: 'we do not publish a figure we cannot stand behind'. /package/umrah-economy-15: 'No hotel name is promised on this page.' /guides/umrah-budget-breakdown: a from-price 'is a starting point, not your number'."
+   },
+   {
+    "what": "The three core Umrah prices are the same wherever they appear.",
+    "evidence": "evidence/main_text.json: PKR 285,000 on 42 pages, PKR 425,000 on 29, PKR 695,000 on 29, always Economy 15 days, Executive 10 days, VIP 8 days. City surcharges match between /umrah-packages/<city> and /travel-agency-in-<city> (Faisalabad 298,000; Multan and Peshawar 295,000)."
+   },
+   {
+    "what": "Secondary price ranges agree between pages.",
+    "evidence": "/umrah-cost-from-pakistan gives return air fare PKR 150,000–230,000, sedan transfers PKR 15,000–25,000 and 45,000–70,000, Makkah hotels PKR 8,000–120,000+; /flights, /transport and /hotels give the same figures."
+   },
+   {
+    "what": "The payment message is clear and repeated consistently: bank transfer or cash, never a card online.",
+    "evidence": "'We do not take online card payments — if a page ever asks for card details, it is not us.' appears word for word on 19 pages; 'No online card payment.' on 21."
+   },
+   {
+    "what": "Ramadan 2027 dates on the site agree with published forecasts and are correctly hedged.",
+    "evidence": "/ramadan-umrah-packages-2027: 'an estimated 8 February to 9 March 2027, subject to the sighting of the moon'. Khaleej Times, 22 August 2026 (UAE Astronomy Centre): Ramadan expected from 8 February 2027."
+   },
+   {
+    "what": "The Hajj page says plainly that it does not sell Hajj and that the prices are the government's.",
+    "evidence": "/hajj-packages: 'Explainer only — no Hajj packages sold here' and 'These are the national scheme prices, not ours'."
+   },
+   {
+    "what": "Guides are the plainest writing on the site and their WhatsApp button carries the guide's title into the chat.",
+    "evidence": "Article text of 26 guides: 18 words a sentence, Flesch reading ease 58. The button link on /guides/best-time-for-umrah pre-fills 'I was reading your guide \"Best Time for Umrah: Season by Season\" and have a question.'"
+   },
+   {
+    "what": "Visa processing times match between the information page and the application form.",
+    "evidence": "Compared /visas/<country> with /apply-visa/<country> for 13 countries (UAE, Turkey, Schengen, UK, Malaysia, Thailand, Azerbaijan, Saudi Arabia, Singapore, Qatar, Egypt, China, Indonesia): identical wording in every pair."
+   },
+   {
+    "what": "A Roman Urdu answer to the most common question already exists and reads naturally.",
+    "evidence": "/umrah-cost-from-pakistan and /faqs: 'Umrah ka kharcha kitna hai? Pakistan se Umrah ka kharcha aam tor par PKR 285,000 se shuru hota hai'."
+   }
+  ],
+  "owner_questions": [
+   "Are PKR 285,000, 425,000 and 695,000 today's from-prices? On what date were they last checked?",
+   "What separates the 14-day, 30-day and 90-day Umrah visa (PKR 32,000 / 38,000 / 55,000)? Which one does a normal 15-day pilgrim need?",
+   "UK visa: gov.uk now lists GBP 135 (6 months) and GBP 506 (2 years). What should the all-in prices of PKR 55,000 and PKR 195,000 become?",
+   "On cancellation, how much is the service charge (a fixed sum or a percentage)? How much is the deposit? How is a cash payment refunded, and what is the longest a refund can take?",
+   "Ramadan instalment offer: what happens if a customer cancels or misses a payment, and must all six payments be made before travel?",
+   "Do you process visas for Oman, Sri Lanka, Vietnam and Cambodia? The site has application forms for them but never lists them.",
+   "Is breakfast included in the Economy package? The cost page says yes; the package page says meals are not included unless quoted.",
+   "During which hours does the team answer WhatsApp, and how fast in practice? The site promises 'within minutes' and '24/7'.",
+   "What is the source for 'Pakistan sends about 2 million pilgrims for Umrah every year'? If there is none, may it be removed?",
+   "Which facts about the company can be shown with a document: founding year, registration number and register, number of travellers served?",
+   "Who will check prices on the first working day of each month, and who approves new wording before it goes live?",
+   "Who can review the religious guidance in the guides before they are expanded?"
+  ],
+  "issues_reported": 14,
+  "verified_by_skeptic": false,
+  "tally": {
    "confirmed": 0,
    "corrected": 0,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 17,
+   "unverified": 14,
    "added": 0
   },
   "skeptic_overall": ""
@@ -953,16 +1403,16 @@
    "Do most customers write to you in English, Urdu or Roman Urdu? It affects the ready-made WhatsApp messages."
   ],
   "issues_reported": 25,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
-   "reclassified": 0,
+   "confirmed": 18,
+   "corrected": 2,
+   "reclassified": 5,
    "refuted": 0,
-   "unverified": 25,
-   "added": 0
+   "unverified": 0,
+   "added": 2
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "This is a reliable report. I re-ran every conversion path on the local copy with my own scripts and all 25 issues describe behaviour that is really there: 18 are confirmed as written, 2 need a figure or a title corrected (A15-10, A15-19) and 5 keep their facts but change label (A15-03, A15-06, A15-11, A15-22, A15-25). No conversion rate, traffic figure, ranking, credential or review count is invented, lab speed is called lab speed, and nothing proposed breaks a hard rule or changes a price. The main thing to fix is labelling: A15-06 is presented as a verified High defect although every one of the 152 pages still shows the Enquire button and the phone link on its first screen and the loss is unmeasured, so it is a Medium recommendation; and four fixes marked as needing no approval either change what visitors see or start saving visitors' numbers into the production CRM, so they need the owner's go-ahead. Two gaps are added: the document step takes one passport however many travellers are booked, and the Umrah booking form never asks the month, city or room type that set the price."
  },
  {
   "agent": "16",
@@ -1238,14 +1688,14 @@
   "issues_reported": 17,
   "verified_by_skeptic": false,
   "tally": {
-   "confirmed": 0,
+   "confirmed": 2,
    "corrected": 0,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 17,
+   "unverified": 15,
    "added": 0
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "In progress."
  },
  {
   "agent": "19",

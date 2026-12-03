@@ -1,0 +1,2314 @@
+[
+ {
+  "mid": "M-001",
+  "theme": "Lead capture and forms",
+  "title": "The Umrah visa form takes a passport and a payment receipt, shows a reference number and saves nothing",
+  "primary": "A01-01",
+  "members": [
+   "A01-01",
+   "A03-01",
+   "A05-01",
+   "A15-01",
+   "A18-03"
+  ],
+  "severity": "Critical",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Five specialists reported this one defect independently; it is one finding. They disagreed on approval (three said none, two said owner decision): ruled owner-visual, because the fix that was built replaces the dead form with a button to the application form that does save, which a visitor sees. The only Critical finding: a customer can pay and believe they have applied while staff receive nothing.",
+  "fix_status": "Fixed and tested on the visible-fix branch (approval pack A1); awaiting the owner's approval"
+ },
+ {
+  "mid": "M-002",
+  "theme": "Lead capture and forms",
+  "title": "Booking and visa forms say 'received' and show a reference before anything is saved; if the save fails or stalls, the customer is not told",
+  "primary": "A05-02",
+  "members": [
+   "A05-02",
+   "A03-02",
+   "A15-02",
+   "A17-04",
+   "AQC-02"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Five specialists tested the same fault from different angles (slow save, failed save, save that never finishes, quota exhausted); one fix covers all: show success only after the save is confirmed, with a time limit and a WhatsApp fallback. Kept at High, not Critical, because a normal save does succeed; it is the first High because a paying customer can be told 'received' when nothing arrived. Approval is for the new on-screen wording only.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-003",
+  "theme": "Lead capture and forms",
+  "title": "Hotel, flight, group-ticket, transport and contact forms never save the enquiry: it survives only if the visitor presses Send in WhatsApp",
+  "primary": "A15-03",
+  "members": [
+   "A15-03",
+   "A01-02",
+   "A05-05",
+   "A18-04",
+   "A06-11",
+   "A15-14",
+   "A03-18"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Seven reports of one cause: the enquiry-saving scripts are loaded on 26 pages and on none of the pages that hold these forms; the contact form has no save at all although the page promises 'every enquiry gets a reference'. One specialist rated it Medium; ruled High because a WhatsApp number is collected and then thrown away. Owner decision first, because saved enquiries enter the staff pipeline. The Enquire panel is M-004 and lead source is M-092.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-004",
+  "theme": "Lead capture and forms",
+  "title": "The Enquire panel on every page asks for no contact detail and saves nothing; four taps are needed before staff hear anything",
+  "primary": "A15-05",
+  "members": [
+   "A15-05",
+   "A03-29"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "The verified defect and the proposed remedy (add one WhatsApp-number field and switch the existing save on) are the same piece of work. Accepted with the condition one specialist set: measure whether the extra field reduces completed enquiries before keeping it.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-005",
+  "theme": "Lead capture and forms",
+  "title": "'Book', 'Enquire' and 'Request a quote' all open a form that will not submit without a bank receipt, before any price is confirmed",
+  "primary": "A15-07",
+  "members": [
+   "A15-07",
+   "A01-05",
+   "A03-07"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Three specialists, one cause, one remedy: add a third payment choice, 'confirm the price with me first', as the visa form already has. This changes how bookings are taken, so it is the owner's decision; no price is changed.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-006",
+  "theme": "Lead capture and forms",
+  "title": "Document and receipt uploads refuse any file over 600 KB, which rules out most phone-camera photos; the receipt has no other route",
+  "primary": "A15-08",
+  "members": [
+   "A15-08",
+   "A03-08"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "none",
+  "note": "Merged: both tested the same 600 KB limit. Accepted fix is to shrink photos in the browser before upload, which changes nothing on screen; offering 'send the receipt on WhatsApp' is a visible addition and needs separate approval. How the files are stored is M-107.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-007",
+  "theme": "Lead capture and forms",
+  "title": "Files of the wrong kind get a green tick, then are thrown away or saved empty when the booking is sent",
+  "primary": "AQC-01",
+  "members": [
+   "AQC-01"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Kept separate from the 600 KB limit (M-006): different cause (the file type is not checked when chosen) and a different fix.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-008",
+  "theme": "Lead capture and forms",
+  "title": "The website accepts PDF receipts and documents, but the staff console can only open pictures",
+  "primary": "A17-05",
+  "members": [
+   "A17-05"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "none",
+  "note": "Single report, read from the code of both sides. A fix in the staff console only; nothing a customer sees changes.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-009",
+  "theme": "Lead capture and forms",
+  "title": "Error messages are broken on four forms: Contact, Track and the Umrah visa form show none; visa uploads show one before any file is chosen",
+  "primary": "A03-09",
+  "members": [
+   "A03-09",
+   "A15-11"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Two specialists found the same faulty error rule; they rated it High and Medium. Ruled High because on the contact form a mistyped number gives a dead button with no explanation. The messages already exist on the pages; approval is asked because visitors will now see them.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-010",
+  "theme": "Lead capture and forms",
+  "title": "After 'Check options', 'Continue on WhatsApp' lands below the screen on the home form and Enquire panel, so the tap seems to do nothing",
+  "primary": "A16-01",
+  "members": [
+   "A16-01",
+   "A03-10"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "none",
+  "note": "Same two-step form, measured on the home page by one specialist and in the Enquire panel by another. The smallest fix (scroll the result into view) needs no approval; turning it into one step, 'Send on WhatsApp', is the better change but is visible and belongs with M-004.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-011",
+  "theme": "Trust and accuracy",
+  "title": "Builder's notes are shown to customers: 'Live URL' on 166 pages, '(live SEO copy)' on 14 visa pages, 'nothing is saved' on the planner",
+  "primary": "A15-09",
+  "members": [
+   "A15-09",
+   "A01-09",
+   "A03-03",
+   "A08-11",
+   "A05-15",
+   "A18-12",
+   "A07-17"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Seven reports of leftover preview text; the plain-text breadcrumb is included because it is the same line and the same fix. Not covered by this fix and tracked separately: the 'placeholder wording' notice on the policy pages (M-012), the dead sign-in page (M-053) and the two fee figures on 14 visa pages (M-048).",
+  "fix_status": "Fixed and tested on the visible-fix branch (approval pack A3/A4); awaiting the owner's approval"
+ },
+ {
+  "mid": "M-012",
+  "theme": "Trust and accuracy",
+  "title": "All four policy pages (refund, terms, privacy, payment) open with a notice that their wording is a placeholder",
+  "primary": "A01-08",
+  "members": [
+   "A01-08"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Split from the builder's notes (M-011) because the fix is different: the owner, with legal advice if he wishes, must approve real wording before the notice can go. Linking the policies from the footer and the payment step is part of M-017; the wording should be approved first.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-013",
+  "theme": "Trust and accuracy",
+  "title": "'Government Registered' is on all 168 pages with no number or register named; 'since 2014', '10K+ travellers' and '24/7' are also unproven",
+  "primary": "A02-02",
+  "members": [
+   "A02-02",
+   "A01-11",
+   "A19-06",
+   "A15-20",
+   "A04-18"
+  ],
+  "severity": "High",
+  "status": "needs-owner-data",
+  "approval": "owner-content",
+  "note": "Five reports of one gap: claims with nothing a customer can check. Classed as needing the owner's information, not as a proven fault: the claims may be true, and nothing may be invented. The proposed 'proof strip' design is accepted only for items the owner can evidence; if no registration fits the words, the words change.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-014",
+  "theme": "Trust and accuracy",
+  "title": "The site shows no customer review while all 10 rival sites compared show reviews or a rating; new reviews go to a private WhatsApp chat",
+  "primary": "A13-09",
+  "members": [
+   "A13-09",
+   "A19-02"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-account",
+  "note": "Merged: the defect on the site and the market comparison. Accepted only as an honest routine: real reviews collected on the Google profile and quoted word for word; no written, paraphrased, selected or rewarded reviews. Depends on M-021.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-015",
+  "theme": "Trust and accuracy",
+  "title": "37 page titles still say '2026' in December 2026 and only 2 say '2027'; '© 2026' is typed by hand into 168 footers",
+  "primary": "A08-03",
+  "members": [
+   "A08-03",
+   "A01-13",
+   "A19-08",
+   "A02-09"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Three specialists counted the same 37 titles; the hand-typed footer year is added because it is the same year roll-over pass. Ratings were High, Medium, Medium and Low: ruled High because the date is 2 December and nearly every trip sold from now travels in 2027. The owner confirms which prices hold for 2027 before a year is printed beside them.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-016",
+  "theme": "Trust and accuracy",
+  "title": "Customer quotations and vouchers carry two phone numbers, a Gmail address and 'JazzCash / EasyPaisa' that appear nowhere on the website",
+  "primary": "A02-01",
+  "members": [
+   "A02-01"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Read in the staff console's code; no PDF was generated for this audit. The owner confirms one set of company details and both document families read it. Whether JazzCash or EasyPaisa are accepted is decided under M-051.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-017",
+  "theme": "Navigation and findability",
+  "title": "Menus reach only 7 pages: 88 of 167 pages, including Hajj, flights, hotels and all four policies, cannot be reached from the home page",
+  "primary": "A07-01",
+  "members": [
+   "A07-01",
+   "A01-06",
+   "A03-04",
+   "A08-01",
+   "A15-15",
+   "A15-16"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Four specialists crawled the site and agree (one counts 89 of 168). The policy pages and the trip planner having no links are the same cause and the same fix, so they are merged here. The planner saying 'Plan received' after a failed save belongs to M-002. The Hajj page must be corrected (M-049) before a menu points to it.",
+  "fix_status": "Design proposal B2 in the approval pack; awaiting the owner's approval"
+ },
+ {
+  "mid": "M-018",
+  "theme": "Navigation and findability",
+  "title": "Visa hub hides the fees the site publishes: 19 of 20 country cards only open WhatsApp and the 19 application forms have no link",
+  "primary": "A03-05",
+  "members": [
+   "A03-05",
+   "A01-07",
+   "A07-02",
+   "A08-02",
+   "A15-10",
+   "A19-03"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Six reports of one defect, kept separate from the menus (M-017) because the fix is in the visa cards, not the navigation. The proposal links each card to its country page; printing a 'from' fee on the cards and linking the application forms wait for the owner to confirm the fees and that those forms are meant to be public. The list shown twice is M-058.",
+  "fix_status": "Design proposal B5 in the approval pack; awaiting the owner's approval"
+ },
+ {
+  "mid": "M-019",
+  "theme": "Navigation and findability",
+  "title": "Umrah packages page: 7 of the 10 'packages' are tours, the city filter does nothing and the first package is 1.6 phone screens down",
+  "primary": "A03-15",
+  "members": [
+   "A03-15",
+   "A08-05",
+   "A04-11",
+   "A04-16"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Merged: usability, design and search specialists describe the same page and the same remedy (show the three Umrah packages first, move the tours to /tours, remove the dummy filter, give the page a descriptive heading). Rated High once and Medium twice: ruled High because every menu and 61 pages point here. The full new layout proposed by the design specialist is not accepted as a whole; keep the cards, which work, and change only what is listed.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-020",
+  "theme": "Search: technical",
+  "title": "In 24 searches on 2 Dec 2026 the site never appeared, not even for its own name; Google Pakistan and Search Console could not be checked",
+  "primary": "A08-16",
+  "members": [
+   "A08-16",
+   "A02-08"
+  ],
+  "severity": "High",
+  "status": "needs-owner-data",
+  "approval": "owner-account",
+  "note": "Two specialists searched with a US-based tool and neither found the site; this is an unknown, not a proven fault, because Google Pakistan could not be queried. Nothing in the search findings can be ranked reliably until the owner connects Search Console.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-021",
+  "theme": "Local search",
+  "title": "The Google Business Profile could not be found or checked from outside: the owner must confirm it exists and complete the checklist",
+  "primary": "A13-10",
+  "members": [
+   "A13-10"
+  ],
+  "severity": "High",
+  "status": "needs-owner-data",
+  "approval": "owner-account",
+  "note": "Unknown, not a proven fault. Kept apart from the general list of accounts to inspect (M-096) because for a walk-in office in Lahore this profile is the main local listing and the review routine (M-014) depends on it.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-022",
+  "theme": "Local search",
+  "title": "11 'Travel agency in <city>' pages say MavensFLY is a local agency in cities where it has no office; 88-94% of their text is repeated",
+  "primary": "A08-07",
+  "members": [
+   "A08-07",
+   "A13-01",
+   "A13-02"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Search and local specialists reached the same verdict: keep the Lahore page and fold the other 11 into the matching 'Umrah packages from <city>' pages, or at least reword them as 'served from Lahore' this week. This is a doorway-page risk as well as an accuracy problem. The hidden business data on the same pages is a separate technical fix (M-069).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-023",
+  "theme": "Speed",
+  "title": "Photos are far bigger files than a phone needs: one size, JPEG only; the Kaaba banner is 323 KB on 33 pages",
+  "primary": "A06-01",
+  "members": [
+   "A06-01"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "The largest single gain in the specialist's own test: the top picture appeared 4.0 s sooner on the home page. These are lab figures, not real-visitor data. Re-exported pictures must be compared side by side before release, hence the approval.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-024",
+  "theme": "Speed",
+  "title": "The top picture is marked 'load last' on 166 pages, and 9 home-page pictures below the first screen all load at once",
+  "primary": "A06-03",
+  "members": [
+   "A06-03",
+   "A06-02"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "none",
+  "note": "Two reports of the same loading attribute used the wrong way round; fixed together.",
+  "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
+ },
+ {
+  "mid": "M-025",
+  "theme": "Mobile",
+  "title": "On a phone, 152 of 167 pages show no enquiry button of their own on the first screen; on 68 the photo banner fills the whole screen",
+  "primary": "A15-06",
+  "members": [
+   "A15-06",
+   "A04-04"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Merged because the cause and the remedy are one: the banner carries the page's whole introduction, so no button fits; a shorter banner with one main button fixes both. Both specialists rated it High. The home page's own first screen is M-026.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-026",
+  "theme": "Visual design",
+  "title": "Home page first screen on a 360 px phone shows no price and no button, and the main button is dark navy on a dark photograph",
+  "primary": "A04-01",
+  "members": [
+   "A04-01",
+   "A03-11"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Merged: one specialist measured the button (contrast 1.17 to 1), the other that at 360 by 800 no price or usable button is on the first screen. The second report also covers inner pages, which are M-025; it was rated Medium, ruled High for the home page. The proposal offers two options.",
+  "fix_status": "Design proposal B1 in the approval pack; awaiting the owner's approval"
+ },
+ {
+  "mid": "M-027",
+  "theme": "Analytics and tracking",
+  "title": "Nothing is counted: the Tag Manager container on every page is empty, so visits, WhatsApp taps and phone taps are recorded nowhere",
+  "primary": "A18-01",
+  "members": [
+   "A18-01",
+   "A01-03",
+   "A15-04",
+   "A18-02"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-account",
+  "note": "Three specialists fetched the public container and found no tags; the uncounted WhatsApp and phone taps are merged here because the fastest fix is in the same container (two click triggers), in the owner's Google account. Do the privacy wording (M-052) in the same week.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-028",
+  "theme": "Analytics and tracking",
+  "title": "Trip-planner leads saved by the new site carry a source record the staff console cannot read: its lead panel code throws an error",
+  "primary": "A18-07",
+  "members": [
+   "A18-07"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "none",
+  "note": "Single report, from the code and a locally captured record; the specialist says the lead window 'may not open properly' and asks for one real trip-planner lead to be opened to confirm. High because it concerns real enquiries already in the console.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-029",
+  "theme": "Security and reliability",
+  "title": "Public forms write straight into the live database unchecked: a stranger could set status, price and the server's 'resend' switches",
+  "primary": "A17-03",
+  "members": [
+   "A17-03",
+   "A05-06"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "none",
+  "note": "Architecture and security specialists read the same six open rules; merged, with the security report as primary because it gives the exact rule change. Read from code and not tested against the live database (the audit rules forbid it), and the live rules may be older than the file (M-031), so it is ruled High, not Critical; it is the first security job. The larger intake-service proposal is M-143.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-030",
+  "theme": "Security and reliability",
+  "title": "No backup of the customer database was found; on the free plan Google's backup tools are not available",
+  "primary": "A05-18",
+  "members": [
+   "A05-18"
+  ],
+  "severity": "High",
+  "status": "needs-owner-data",
+  "approval": "owner-account",
+  "note": "Unknown until the owner confirms the Firebase plan and whether a backup exists outside the repositories.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-031",
+  "theme": "Architecture and operations",
+  "title": "The console's own checks have failed on every push since 2 October; changes go live anyway and database rules are not being published",
+  "primary": "A05-10",
+  "members": [
+   "A05-10"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-account",
+  "note": "Read from GitHub's run history. It blocks the database-rules fix (M-029): tightened rules cannot reach production until this job runs green.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-032",
+  "theme": "Architecture and operations",
+  "title": "No staging site exists, and the written deploy and rollback steps describe the old website",
+  "primary": "A05-11",
+  "members": [
+   "A05-11"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-account",
+  "note": "Kept separate from the missing automatic checks (M-108): this one needs a DNS record and a second application in the owner's accounts.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-033",
+  "theme": "Architecture and operations",
+  "title": "Price, bank-account and content editors in the staff console no longer change the public website",
+  "primary": "A05-04",
+  "members": [
+   "A05-04",
+   "A05-22"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "The defect and the opportunity ('Publish to website' button) are one subject. Accepted now: label or hide the dead editors and write down how a price or bank account is really changed. The publish button is a large build and is not accepted until M-034 is done.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-034",
+  "theme": "Architecture and operations",
+  "title": "Each price is typed by hand into up to 45 files, and scripts silently overwrite the price written in the page",
+  "primary": "A05-03",
+  "members": [
+   "A05-03",
+   "A01-10",
+   "A05-19",
+   "A06-10"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "none",
+  "note": "Four reports of one cause: no single source for prices, fees and bank details. Accepted: one small data file, scripts stop overwriting the page, and a check that fails on a mismatched price; no price is changed. The full template build step one specialist recommends is a sound direction but an owner decision of several days, not required to fix this.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-035",
+  "theme": "Business and offers",
+  "title": "Ramadan instalment offer: instalments run past the trip, three hotel classes share one price and the enrolment form does not exist",
+  "primary": "A01-04",
+  "members": [
+   "A01-04",
+   "A08-14",
+   "A19-05"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Merged: the defects in the offer, the conflicting booking advice on the Ramadan pages, and the competitor view that no rival publishes an instalment plan. The opportunity is not accepted until the owner has confirmed the real terms; promote it only after the page is correct.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-036",
+  "theme": "Competitors and positioning",
+  "title": "Umrah and Ramadan package pages name no hotel, distance, room-type price or date; 5 of 9 rival Umrah sellers show all of these",
+  "primary": "A19-01",
+  "members": [
+   "A19-01",
+   "A19-04",
+   "A08-17"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Merged: the same missing detail on the three package pages and the Ramadan page, and the same remedy. What is verified is the absence and the comparison; the remedy needs real facts from the owner and nothing may be invented or promised that the business cannot honour. The search observation behind one report came from a US-based tool and is treated as supporting colour only.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-037",
+  "theme": "Lead capture and forms",
+  "title": "Hotel, flight, group-ticket and transport forms reject a number typed as +92... and every overseas number",
+  "primary": "A03-16",
+  "members": [
+   "A03-16",
+   "A15-13"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Two specialists, same test, same result. One phone rule for every form; the impossible values the booking form accepts are M-038.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-038",
+  "theme": "Lead capture and forms",
+  "title": "Booking and visa forms accept and save values that cannot be right: 1.5 travellers, 1,000 travellers, phone 0000000000",
+  "primary": "AQC-05",
+  "members": [
+   "AQC-05"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Kept separate from M-037: there the rule is too strict, here it is too loose, on different forms. The traveller limit is the owner's to set.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-039",
+  "theme": "Lead capture and forms",
+  "title": "After every 'Continue' the booking and visa forms jump to the top of the page, leaving the next step one to two screens below",
+  "primary": "A03-12",
+  "members": [
+   "A03-12",
+   "A15-12"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Merged. Accepted: scroll to the step, not the page top, which needs no approval. The shorter photo header one specialist adds is a design change and is not part of this fix.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-040",
+  "theme": "Lead capture and forms",
+  "title": "All 228 'Copy' buttons for the bank details on the 19 visa application pages do nothing",
+  "primary": "AQC-03",
+  "members": [
+   "AQC-03"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Single report with a one-line fix and a repeatable test.",
+  "fix_status": "Fixed and tested on the visible-fix branch (button repairs); goes live when the owner says so"
+ },
+ {
+  "mid": "M-041",
+  "theme": "Lead capture and forms",
+  "title": "Choosing a tour in the booking form's Package list moves the visitor to an address that does not exist",
+  "primary": "AQC-04",
+  "members": [
+   "AQC-04"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "The address no longer changes to a missing page on the fix branch. Still open, and the owner's choice: remove the 7 tours from the list, or allow tours to be booked online (M-151).",
+  "fix_status": "Partly fixed on the visible-fix branch (button repairs): the address no longer points at a missing page; whether tours can be booked online is the owner's decision"
+ },
+ {
+  "mid": "M-042",
+  "theme": "Lead capture and forms",
+  "title": "The phone's Back button leaves the booking form and does not close the Enquire panel or the menu",
+  "primary": "A03-23",
+  "members": [
+   "A03-23"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Single report; no visible change.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-043",
+  "theme": "Lead capture and forms",
+  "title": "Booking form starts 1.9 screens down, a 'Download PDF brochure' button above it opens WhatsApp, and Back or a reload loses everything typed",
+  "primary": "A15-18",
+  "members": [
+   "A15-18"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Kept separate from M-039: this is where the form sits on the page and what survives a reload, not the jump between steps.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-044",
+  "theme": "Lead capture and forms",
+  "title": "Payment step is 3.2 phone screens long: four bank accounts, then a 'send receipt on WhatsApp' note directly above a required upload box",
+  "primary": "A15-17",
+  "members": [
+   "A15-17"
+  ],
+  "severity": "Medium",
+  "status": "recommendation",
+  "approval": "owner-decision",
+  "note": "A recommendation, not a fault. Which accounts are shown is decided under M-051; the layout follows from that decision.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-045",
+  "theme": "Lead capture and forms",
+  "title": "Not confirmed that a new booking or visa reference can be found on the Track page, although the result screens send customers there",
+  "primary": "A03-28",
+  "members": [
+   "A03-28",
+   "AQC-06"
+  ],
+  "severity": "Medium",
+  "status": "needs-owner-data",
+  "approval": "owner-decision",
+  "note": "Merged because the second report (carry the reference in the link so it need not be retyped) is explicitly conditional on the first. One real test booking by the owner or developer settles it; the audit could not make one.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-046",
+  "theme": "Lead capture and forms",
+  "title": "The most prominent WhatsApp buttons open an empty chat: 678 of 1,098 WhatsApp links carry no message or page name",
+  "primary": "A03-17",
+  "members": [
+   "A03-17",
+   "A15-22",
+   "A18-14"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Three reports, rated Medium, Low and Enhancement: ruled Medium because staff cannot tell which page a chat came from and nothing else records it (M-027). The wording of the first line is the owner's to approve.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-047",
+  "theme": "Lead capture and forms",
+  "title": "On /umrah-packages a script deletes the 'Book now' button from the three Umrah package cards",
+  "primary": "A06-06",
+  "members": [
+   "A06-06"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Downgraded from High: the cards still lead to the package page, which has the booking button, so one extra tap is added and no route is lost. The owner confirms the button is wanted.",
+  "fix_status": "Fixed and tested on the visible-fix branch (approval pack A5); awaiting the owner's approval"
+ },
+ {
+  "mid": "M-048",
+  "theme": "Trust and accuracy",
+  "title": "14 visa pages show two different fees for the same visa, and the UAE banner's 'from' price is the child rate",
+  "primary": "A19-07",
+  "members": [
+   "A19-07",
+   "A15-19"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Merged. The visible-fix branch removes the words '(live SEO copy)' but both figures remain; which fee is right is the owner's decision and no fee was changed. The Ramadan one-price point in the second report is under M-035.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-049",
+  "theme": "Trust and accuracy",
+  "title": "Hajj page still urges registration before a 30 November 2026 deadline that has passed, and its title promises packages it does not sell",
+  "primary": "A08-04",
+  "members": [
+   "A08-04",
+   "A01-12",
+   "A15-23"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Three reports, rated High, Medium and Medium: ruled Medium because the page is linked only from the 404 page today. It becomes urgent the moment the new menus (M-017) link to it, so correct it first. The deadline itself must be checked against the Ministry's notice; one specialist found press reports of 20 November.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-050",
+  "theme": "Trust and accuracy",
+  "title": "Pages contradict each other on what the price includes: meals, VIP hotels, 11 or 12 departure cities, group size",
+  "primary": "A01-14",
+  "members": [
+   "A01-14"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Kept separate from the missing hotel detail (M-036): here two pages give two different answers. The owner states once, per tier, what is included.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-051",
+  "theme": "Trust and accuracy",
+  "title": "Customers are told to pay into two personal 'Owner's accounts' although the payment page says 'official company account'",
+  "primary": "A01-15",
+  "members": [
+   "A01-15",
+   "A19-10"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Merged with the competitor view, which makes the same recommendation (show company-name accounts only, or explain the personal ones). The suggestion to add JazzCash, Easypaisa or cards is noted as the owner's choice and not recommended as a need: bank transfer or cash matches most rivals of this size.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-052",
+  "theme": "Trust and accuracy",
+  "title": "The privacy page promises things the system does not do: who sees receipts, where data is kept, and deletion",
+  "primary": "A17-06",
+  "members": [
+   "A17-06",
+   "A18-13"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Merged with the analytics specialist's point that the page must also describe website statistics before any tag is switched on: one page, one rewrite. Downgraded from High because the page already declares itself placeholder wording and is rewritten under M-012; the retention period and who may see documents are owner decisions. This is professional advice, not legal advice.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-053",
+  "theme": "Trust and accuracy",
+  "title": "The Sign In / Create account page is live but not connected: it answers 'Preview: sign-in is not connected in this preview'",
+  "primary": "A03-19",
+  "members": [
+   "A03-19"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Not fixed by the builder's-notes fix (M-011). The owner decides whether customer accounts are wanted at all; until then send /account to /track.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-054",
+  "theme": "Trust and accuracy",
+  "title": "The business name is written at least seven ways: the logo and bank accounts say 'Mavens Fly', the website 'MavensFLY' or 'MavensFly'",
+  "primary": "A13-07",
+  "members": [
+   "A13-07",
+   "A02-03"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Brand and local specialists counted the same variants. The owner confirms the registered name, the signboard name and the Google profile name; then two forms only, one public and one legal.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-055",
+  "theme": "Trust and accuracy",
+  "title": "Public facts disagree: founding year (2014 on the site, 2022 on a job board) and the office building's name and road",
+  "primary": "A13-15",
+  "members": [
+   "A13-15"
+  ],
+  "severity": "Medium",
+  "status": "needs-owner-data",
+  "approval": "owner-content",
+  "note": "Only the owner knows which is right. Related to M-013, kept separate because it also concerns listings outside the website.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-056",
+  "theme": "Trust and accuracy",
+  "title": "City pages promise local operations (monthly Karachi departures, local document collection, Pashto help) only the owner can confirm",
+  "primary": "A13-12",
+  "members": [
+   "A13-12"
+  ],
+  "severity": "Medium",
+  "status": "needs-owner-data",
+  "approval": "owner-content",
+  "note": "These are the 'Umrah packages from <city>' pages, not the 'travel agency in <city>' pages of M-022. Keep what is true, reword the rest.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-057",
+  "theme": "Trust and accuracy",
+  "title": "No written brand rules: the tagline is shown on only 3 pages, six service lines describe the company, and About uses a different voice",
+  "primary": "A02-11",
+  "members": [
+   "A02-11",
+   "A02-05",
+   "A02-06"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Three brand findings with one remedy: a one-page rule sheet the owner corrects and approves. Accepted as a reference for the other fixes, not as a rewrite of pages that already read well; the About page is the one page to rewrite.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-058",
+  "theme": "Navigation and findability",
+  "title": "A script lists every visa country and every guide twice: /visas shows 40 cards for 20 countries and /faqs shows 52 guide rows for 26",
+  "primary": "A07-12",
+  "members": [
+   "A07-12",
+   "A03-06",
+   "A06-05",
+   "A15-25"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Four reports, two rated High and two Medium: ruled Medium because nothing is lost, the pages are only twice as long and look unfinished.",
+  "fix_status": "Fixed and tested on the visible-fix branch (approval pack A2); awaiting the owner's approval"
+ },
+ {
+  "mid": "M-059",
+  "theme": "Search: technical",
+  "title": "The 'keep out of Google' rule on 23 form pages (19 visa forms, 3 booking forms, sign-in) was lost in the move to the new site",
+  "primary": "A07-03",
+  "members": [
+   "A07-03",
+   "A08-09"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Two reports of the same lost rule. The empty reviews and news pages counted in one of them are M-115.",
+  "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
+ },
+ {
+  "mid": "M-060",
+  "theme": "Search: technical",
+  "title": "sitemap.xml is an unchanged copy of the old site's file: all 133 dates are older than the pages, and nothing regenerates it",
+  "primary": "A07-06",
+  "members": [
+   "A07-06"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "The fix branch corrects the dates and removes the empty /reviews page. The report also asks for the file to be generated before every publish; that belongs to the release checks (M-108).",
+  "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
+ },
+ {
+  "mid": "M-061",
+  "theme": "Search: technical",
+  "title": "Five old addresses that the previous site redirected (three Umrah, two promotion) now return 'Page not found'",
+  "primary": "A07-05",
+  "members": [
+   "A07-05"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Three redirects are restored on the fix branch. The two old promotion addresses still need a destination from the owner.",
+  "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
+ },
+ {
+  "mid": "M-062",
+  "theme": "Search: technical",
+  "title": "A search for the business name still lists old-site pages: two give 'Page not found' and the old About link lands on Tours",
+  "primary": "A13-14",
+  "members": [
+   "A13-14"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Different addresses from M-061 and not in batch 1. The owner says whether the free-Umrah programme behind one of them still runs.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-063",
+  "theme": "Search: technical",
+  "title": "The company logo address in the hidden business data of all 167 pages returns 404",
+  "primary": "A07-09",
+  "members": [
+   "A07-09"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Fixed on its own; the other gaps in the same data block are M-070.",
+  "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
+ },
+ {
+  "mid": "M-064",
+  "theme": "Search: technical",
+  "title": "On 64 pages, including the home page, the share-preview tags print '&amp;' instead of '&'",
+  "primary": "A07-14",
+  "members": [
+   "A07-14"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Seen when a page link is pasted into WhatsApp or Facebook.",
+  "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
+ },
+ {
+  "mid": "M-065",
+  "theme": "Search: content and keywords",
+  "title": "/services and its 8 short rate-card pages repeat the real service pages and sit outside the sitemap and the link structure",
+  "primary": "A08-10",
+  "members": [
+   "A08-10",
+   "A07-18"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Two specialists, the same recommendation: keep /services as one price list and redirect the 8 sub-pages to the real pages.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-066",
+  "theme": "Search: content and keywords",
+  "title": "Five pages compete for 'Umrah visa from Pakistan'; the most complete one has no links to it, and two pages disagree about the mahram rule",
+  "primary": "A08-08",
+  "members": [
+   "A08-08"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "The disagreement about the mahram rule is the part to correct first, from an official source. Merging pages follows the Umrah visa form fix (M-001).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-067",
+  "theme": "Search: content and keywords",
+  "title": "Three Umrah products are spread across ten competing pages; the 5-day and 7-day pages are the same page with one digit changed",
+  "primary": "A08-06",
+  "members": [
+   "A08-06",
+   "A07-13"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Merged: the near-identical 5-day and 7-day pages are part of the same overlap and the same remedy (one page per real product, one page for short requests). Any redirect of a live address is the owner's decision.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-068",
+  "theme": "Search: content and keywords",
+  "title": "Main headings on key pages are slogans or single words, and 32 page descriptions are cut off mid-word",
+  "primary": "A08-13",
+  "members": [
+   "A08-13"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Accepted with the specialist's own safeguard: keep the friendly slogans as the line under a descriptive heading. The brand spelling in titles is settled under M-054.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-069",
+  "theme": "Local search",
+  "title": "24 city pages tell Google there is a separate travel agency called 'MavensFly Travel & Tours - <City>'",
+  "primary": "A13-03",
+  "members": [
+   "A13-03",
+   "A07-11"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Two specialists propose the same replacement (a Service offered to that city by the Lahore agency). Invisible; can go ahead of the owner's decision on the city pages (M-022).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-070",
+  "theme": "Local search",
+  "title": "The main business data given to Google lacks the map point, opening hours, a photo and a map link",
+  "primary": "A13-06",
+  "members": [
+   "A13-06"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "The broken logo link in the same report is already fixed (M-063). The rest needs facts from the owner (map pin, hours: M-072) before it can be added; nothing visible changes.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-071",
+  "theme": "Local search",
+  "title": "No map, no 'get directions' link, no landmarks and no parking note anywhere on the site",
+  "primary": "A13-04",
+  "members": [
+   "A13-04"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Downgraded from High: the address is printed correctly and most enquiries end on WhatsApp or a call. A 'Get directions' link is small and worth doing with M-072.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-072",
+  "theme": "Local search",
+  "title": "Opening hours are stated nowhere, and the site contradicts itself: 'walk into', 'by appointment', '24/7'",
+  "primary": "A13-05",
+  "members": [
+   "A13-05"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "The owner decides the real pattern; the specialist rightly suggested no hours. The '24/7' claim is also under M-013.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-073",
+  "theme": "Local search",
+  "title": "The Google profile text the owner was told to paste says 'licensed' and '15+ countries'; both conflict with the website",
+  "primary": "A13-11",
+  "members": [
+   "A13-11"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "The text is in this repository's owner instructions; whether it was pasted into the live Google profile is not known (M-021).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-074",
+  "theme": "Speed",
+  "title": "Two logo files weigh 129 KB to draw a 111x44 px logo, on every page, and are fetched before the banner photo",
+  "primary": "A06-04",
+  "members": [
+   "A06-04"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Can be done alone with right-sized files; the proper logo family is M-089.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-075",
+  "theme": "Speed",
+  "title": "Fonts come through a Google stylesheet that blocks first paint on all 168 pages",
+  "primary": "A06-07",
+  "members": [
+   "A06-07"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Same two typefaces, now served by the site itself.",
+  "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
+ },
+ {
+  "mid": "M-076",
+  "theme": "Speed",
+  "title": "Scripts, styles and pictures are cached briefly under fixed names: returning visitors reload them, yet a change can take 24 hours to arrive",
+  "primary": "A06-08",
+  "members": [
+   "A06-08",
+   "A05-14"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Speed and architecture specialists describe the two sides of one cause (no version in file names); one fix, versioned names with a long cache. Caching whole pages at Cloudflare is a separate, lower-priority idea (M-126).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-077",
+  "theme": "Mobile",
+  "title": "On the 10 package pages the price bar covers the bottom navigation on phones and leaves a blank strip at the end of the page",
+  "primary": "A03-14",
+  "members": [
+   "A03-14"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Single measured report.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-078",
+  "theme": "Mobile",
+  "title": "Booking form becomes wider than the phone screen from the Documents step: 26 px too wide on a 360 px phone, 66 px on a 320 px phone",
+  "primary": "A03-13",
+  "members": [
+   "A03-13"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Single measured report; a layout fix on the form the business depends on.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-079",
+  "theme": "Mobile",
+  "title": "Every text box and drop-down uses 15 px text, the size at which iPhones zoom the page in when a field is tapped",
+  "primary": "A16-04",
+  "members": [
+   "A16-04"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "The 15 px size is measured; the zoom itself is expected iPhone behaviour and was not seen on a real device (M-083). One-pixel change.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-080",
+  "theme": "Mobile",
+  "title": "More than half of everything tappable on a phone is under the 44 px finger size, and the smallest text on every page is 10 to 12 px",
+  "primary": "A16-06",
+  "members": [
+   "A16-06",
+   "A16-09"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Merged: the small tap targets and the small text are the same elements (top-bar phone number, bottom-bar labels, footer links) and one pass fixes both.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-081",
+  "theme": "Mobile",
+  "title": "Price tables on Flights, Hotels and Transport run off the side of a phone with no sign that they slide; the price column is the one cut off",
+  "primary": "A16-08",
+  "members": [
+   "A16-08"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "The home page's tours table is the same problem with its own proposal (M-082).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-082",
+  "theme": "Mobile",
+  "title": "Home page shows the seven tours as a table wider than the phone: the price column is off-screen",
+  "primary": "A03-21",
+  "members": [
+   "A03-21",
+   "A04-10"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Two specialists measured the same 560 px table. The proposal built shows each tour as one tappable row with its price; the photo-card version one specialist prefers depends on new photographs (M-087).",
+  "fix_status": "Design proposal B4 in the approval pack; awaiting the owner's approval"
+ },
+ {
+  "mid": "M-083",
+  "theme": "Mobile",
+  "title": "Four things could only be judged on real phones: keyboard over the forms, camera uploads, iPhone zoom, and the home-screen install",
+  "primary": "A16-16",
+  "members": [
+   "A16-16"
+  ],
+  "severity": "Medium",
+  "status": "needs-owner-data",
+  "approval": "none",
+  "note": "A 15-minute check for the owner or a staff member, without pressing any final Submit button.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-084",
+  "theme": "Mobile",
+  "title": "The phone bottom bar offers 'Track' but no one-tap WhatsApp or Call, and the phone number is 12 px and scrolls away",
+  "primary": "A15-21",
+  "members": [
+   "A15-21"
+  ],
+  "severity": "Medium",
+  "status": "recommendation",
+  "approval": "owner-visual",
+  "note": "A recommendation to test, not a fault: the bar works. Not accepted as a straight replacement; try it only with before-and-after screenshots.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-085",
+  "theme": "Visual design",
+  "title": "Footer text touches the left edge of the screen on phones and tablets on all 168 pages",
+  "primary": "A04-05",
+  "members": [
+   "A04-05",
+   "A03-20"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Two specialists measured the same missing side padding; a one-rule fix.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-086",
+  "theme": "Visual design",
+  "title": "Text laid over the banner photographs falls below readable contrast on many pages, and a small blue label cannot be read on 40",
+  "primary": "A04-03",
+  "members": [
+   "A04-03",
+   "A04-02"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Merged: both are text colour against the banner photo. The label is a one-line colour fix that can go first. Downgraded from High: the dark tint is strong on the left of each banner, where most text starts, and the home page is already answered by M-026; the new banner template is a design change to approve, not an emergency.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-087",
+  "theme": "Visual design",
+  "title": "Twelve stock photos carry 168 pages and some show the wrong place: Paris on the Umrah-visa guide, Istanbul on the Baku pages",
+  "primary": "A08-12",
+  "members": [
+   "A08-12",
+   "A04-06"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Search and design specialists counted the same 12 files. Rated Medium and High: ruled Medium overall, with the wrong-place pictures to be corrected first. A 40-image library is a direction, not a requirement; licensed or the business's own photographs only.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-088",
+  "theme": "Visual design",
+  "title": "The only photo of the real business is washed out, with the office sign cut in half on five pages; the founder has no photograph",
+  "primary": "A04-07",
+  "members": [
+   "A04-07",
+   "A02-12"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "The defect and the brand opportunity ask for the same thing: a short, planned set of real photographs supplied by the owner, with consent from anyone shown.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-089",
+  "theme": "Visual design",
+  "title": "One logo drawing serves every size: its second line is 5 px tall on phones and the browser-tab icon is a fragment of the plane",
+  "primary": "A02-04",
+  "members": [
+   "A02-04"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Accepted as producing sizes from the existing artwork, not a redesign of the logo. Needs the original vector file from the owner.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-090",
+  "theme": "Visual design",
+  "title": "Package page: one photograph for the whole page, itinerary lines cut off with '...', and the price shown five times",
+  "primary": "A04-12",
+  "members": [
+   "A04-12",
+   "A04-17"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "The finding and the designer's proposed layout are one item. Accepted now: full itinerary sentences and one price block. The photo gallery waits for real photographs (M-087); the page's structure works and is kept.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-091",
+  "theme": "Visual design",
+  "title": "Styling is not on a system: 20 text sizes on a phone and 4,667 inline style attributes in 191 variations across 168 pages",
+  "primary": "A04-09",
+  "members": [
+   "A04-09",
+   "A04-08",
+   "A04-14",
+   "A02-10"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Two measured findings, the proposed design system and the mis-named colour variables are one piece of work. Accepted as tidying what exists into named styles with the same navy, blue and typefaces; not accepted as a restyle. Any pixel that moves needs before-and-after screenshots.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-092",
+  "theme": "Analytics and tracking",
+  "title": "Lead source is captured on only 26 of 168 pages and never on bookings, so the console cannot say which channel sells",
+  "primary": "A18-05",
+  "members": [
+   "A18-05",
+   "A01-20",
+   "A18-08"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Merged: capture on every page and stamping the source on bookings are done together, as the analytics specialist asks. Rated High twice and Medium once: ruled Medium because the audit could not establish that any advert is running and M-027 comes first. Loading the script everywhere is invisible; stamping bookings is flagged in the code as the owner's decision.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-093",
+  "theme": "Analytics and tracking",
+  "title": "The new site's lead-source rules differ from the original: tagged Facebook or Google ads are filed as 'Another website'",
+  "primary": "A18-06",
+  "members": [
+   "A18-06"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "A different defect in the same script as M-092; fix in the same change.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-094",
+  "theme": "Analytics and tracking",
+  "title": "The same Tag Manager container and the old Google Analytics stream run on the staff console and two old hosts",
+  "primary": "A18-09",
+  "members": [
+   "A18-09"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-account",
+  "note": "Matters once tags are published (M-027): staff activity would be counted as visitors. Removing the old hosts is M-100.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-095",
+  "theme": "Analytics and tracking",
+  "title": "Free visitor and real-visitor speed figures already exist in Cloudflare and nobody has read them; the server's location is unknown",
+  "primary": "A18-11",
+  "members": [
+   "A18-11",
+   "A06-15"
+  ],
+  "severity": "Medium",
+  "status": "needs-owner-data",
+  "approval": "owner-account",
+  "note": "Analytics and speed specialists ask the owner to open the same Cloudflare screen. Every speed figure in this audit is a lab figure until this is read.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-096",
+  "theme": "Analytics and tracking",
+  "title": "Nine accounts could not be inspected (Analytics, Tag Manager, Ads, Search Console, Business Profile and others): what to check in each",
+  "primary": "A18-16",
+  "members": [
+   "A18-16"
+  ],
+  "severity": "Medium",
+  "status": "needs-owner-data",
+  "approval": "owner-account",
+  "note": "A checklist for the owner. The two that matter most have their own findings: M-020 and M-021.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-097",
+  "theme": "Security and reliability",
+  "title": "The public website sends none of the six standard browser-protection headers",
+  "primary": "A17-01",
+  "members": [
+   "A17-01"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Downgraded from High: this is hardening, not an open door. Fixed for the public site only; the staff console is M-098.",
+  "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
+ },
+ {
+  "mid": "M-098",
+  "theme": "Security and reliability",
+  "title": "The staff console's own pages are served with no security headers, while other pages on that server get them",
+  "primary": "A17-02",
+  "members": [
+   "A17-02"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Not part of batch 1. Downgraded from High for the same reason as M-097; a few lines in the console's server file.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-099",
+  "theme": "Security and reliability",
+  "title": "Everything in the site repository is published: the server config file and the staging settings can be downloaded",
+  "primary": "A05-13",
+  "members": [
+   "A05-13"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "The fix branch stops /nginx.conf being downloaded. The structural remedy (serve only a 'public' folder; stop sending staging settings) is not in batch 1.",
+  "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
+ },
+ {
+  "mid": "M-100",
+  "theme": "Security and reliability",
+  "title": "Three old copies of the website are still online: on the staff address and on two Google addresses where an old staff console still works",
+  "primary": "A05-12",
+  "members": [
+   "A05-12",
+   "A07-07",
+   "A07-08",
+   "A17-09"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-account",
+  "note": "Architecture, search and security specialists found the same leftovers. The staff-address part is a server change needing no account; the two Google addresses need the owner's Firebase login.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-101",
+  "theme": "Security and reliability",
+  "title": "The API server runs on an out-of-support Node version and has 18 known weaknesses in its building blocks",
+  "primary": "A17-07",
+  "members": [
+   "A17-07"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Single report from the package audit tool; run the existing server tests after upgrading.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-102",
+  "theme": "Security and reliability",
+  "title": "Anyone can send email that appears to come from @mavensflytravel.com: the domain has no DMARC record",
+  "primary": "A17-08",
+  "members": [
+   "A17-08"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-account",
+  "note": "Start in report-only mode, as the specialist says, so real mail is not blocked.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-103",
+  "theme": "Security and reliability",
+  "title": "Staff access: accounts with no saved permissions can do everything, and two Google logins are master keys",
+  "primary": "A17-11",
+  "members": [
+   "A17-11"
+  ],
+  "severity": "Medium",
+  "status": "needs-owner-data",
+  "approval": "owner-account",
+  "note": "The rule is read from code; which accounts are affected only the owner can see. About 30 minutes in the Staff screen.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-104",
+  "theme": "Security and reliability",
+  "title": "The customer's browser picks the booking reference and the time: references can clash, and a wrong phone clock can hide a booking",
+  "primary": "A05-07",
+  "members": [
+   "A05-07"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Accepted in its interim form (longer random part, server-stamped time). The full remedy depends on the intake service (M-143), which is not accepted yet.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-105",
+  "theme": "Security and reliability",
+  "title": "Nobody is alerted if the public website or its booking form stops working; the only monitor checks the API a few times a day",
+  "primary": "A05-17",
+  "members": [
+   "A05-17"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-account",
+  "note": "An outside uptime service in the owner's name; the daily test booking waits for staging (M-032).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-106",
+  "theme": "Architecture and operations",
+  "title": "One WhatsApp number carries the whole business: 1,098 WhatsApp links and 388 call links, with no second line, email or stated hours",
+  "primary": "A01-16",
+  "members": [
+   "A01-16"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "A business-continuity point, not a website fault: the single number is consistent everywhere, which is a strength. Hours are M-072 and the map link is M-071.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-107",
+  "theme": "Architecture and operations",
+  "title": "Passport scans and payment receipts are stored as text inside database records",
+  "primary": "A05-08",
+  "members": [
+   "A05-08"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Related to the 600 KB upload limit (M-006). Accepted first step: stop putting the receipt inside the booking record. Moving to file storage changes where identity documents are kept and is the owner's decision.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-108",
+  "theme": "Architecture and operations",
+  "title": "The public website has no automated checks: every change goes live untested",
+  "primary": "A05-09",
+  "members": [
+   "A05-09",
+   "A07-22",
+   "AQC-07"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Three specialists propose the same guard from three sides (forbidden words and prices, links and sitemap, the form tests). Downgraded from High: it prevents the next regression but repairs nothing a customer meets today. The 18 QC scripts from this audit are a ready start.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-109",
+  "theme": "Competitors and positioning",
+  "title": "MavensFLY's headline promises are the same ones at least six Lahore rivals make; choose one position and build the proof for it",
+  "primary": "A19-09",
+  "members": [
+   "A19-09"
+  ],
+  "severity": "Medium",
+  "status": "recommendation",
+  "approval": "owner-decision",
+  "note": "The specialist marks the advice as judgement, not a finding. Worth deciding only after the proof exists (M-013, M-014).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-110",
+  "theme": "Lead capture and forms",
+  "title": "Keyboard and screen-reader gaps: closed pop-up panels are still reachable, open panels do not hold focus, errors are not announced",
+  "primary": "A03-22",
+  "members": [
+   "A03-22"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "none",
+  "note": "Downgraded from Medium: the lab accessibility scores are 98 to 100 and these are refinements. Announcing errors comes free with M-009.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-111",
+  "theme": "Lead capture and forms",
+  "title": "A dozen small clarity and interaction defects: unlabelled Ramadan prices, a 'tap to copy' that does not copy, a menu that stays open",
+  "primary": "A03-26",
+  "members": [
+   "A03-26",
+   "AQC-08"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Two specialists' lists of minor defects (seven and five) are kept as one polish item; none blocks an enquiry.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-112",
+  "theme": "Lead capture and forms",
+  "title": "Track result uses hotel-desk wording ('tentative rate... confirming this with the supplier') that will confuse someone who booked a package",
+  "primary": "A03-27",
+  "members": [
+   "A03-27"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-content",
+  "note": "Tested with a simulated answer, not the real service. Do after M-045 is settled.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-113",
+  "theme": "Lead capture and forms",
+  "title": "If the page script does not load, the menu button and every form go dead with no message",
+  "primary": "AQC-09",
+  "members": [
+   "AQC-09"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "The content and phone links still show, which is a strength. One fallback line per form is enough.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-114",
+  "theme": "Lead capture and forms",
+  "title": "25 of 29 phone-number boxes do not offer the visitor's saved number, and no form sets the keyboard's action key",
+  "primary": "A16-13",
+  "members": [
+   "A16-13"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "none",
+  "note": "Nothing is broken; an invisible convenience.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-115",
+  "theme": "Trust and accuracy",
+  "title": "The empty Reviews and News pages are public and open to Google; hide them until there is real content",
+  "primary": "A03-24",
+  "members": [
+   "A03-24",
+   "A07-16"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Merged. Batch 1 already takes /reviews out of the sitemap; hiding or keeping the two pages is the owner's choice. Never fill them with invented content; the route to real reviews is M-014.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-116",
+  "theme": "Trust and accuracy",
+  "title": "No email address or social links are shown on the site, although the contact description promises Facebook, Instagram and TikTok",
+  "primary": "A13-13",
+  "members": [
+   "A13-13",
+   "A02-07"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Merged with the brand report that documents use two email addresses and the social profiles have three different names. The single phone number is consistent everywhere and should stay so.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-117",
+  "theme": "Trust and accuracy",
+  "title": "The address is written six ways; the footer on 168 pages uses a shortened form",
+  "primary": "A13-08",
+  "members": [
+   "A13-08"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "The same address every time, differently punctuated. Settle after M-055.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-118",
+  "theme": "Navigation and findability",
+  "title": "FAQ page: 24 questions in one ungrouped list, and 15 answers point to a page or guide without linking to it",
+  "primary": "A03-25",
+  "members": [
+   "A03-25"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Single report.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-119",
+  "theme": "Search: technical",
+  "title": "The six old-address redirects pass through an insecure http:// address first, and with a trailing slash they drop campaign tags",
+  "primary": "A07-04",
+  "members": [
+   "A07-04",
+   "A06-13",
+   "A05-16",
+   "A18-17"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "none",
+  "note": "Four specialists met the same six redirects; rated Medium once and Low three times, ruled Low. The tested fix returns one https redirect, accepts a trailing slash and keeps the query string.",
+  "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
+ },
+ {
+  "mid": "M-120",
+  "theme": "Search: technical",
+  "title": "The Bing/Yandex fast-indexing key file (IndexNow) was not carried over to the new site",
+  "primary": "A07-19",
+  "members": [
+   "A07-19"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "none",
+  "note": "The key file is restored on the fix branch. Sending the notification on each publish is not automated.",
+  "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
+ },
+ {
+  "mid": "M-121",
+  "theme": "Search: technical",
+  "title": "FAQ data for search engines on 16 pages describes 44 questions that do not appear anywhere on the page",
+  "primary": "A07-10",
+  "members": [
+   "A07-10"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Preferred remedy: show the questions on the page, which also answers part of M-019.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-122",
+  "theme": "Search: technical",
+  "title": "Every page also answers at three extra addresses (trailing slash, /index.html, double slash) instead of redirecting to the clean one",
+  "primary": "A07-15",
+  "members": [
+   "A07-15"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "none",
+  "note": "Not a fault: each page's canonical tag already tells search engines which address counts. Optional tidy-up; no need to do it now.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-123",
+  "theme": "Search: technical",
+  "title": "Head-tag tidy-up: one identical keywords line on all 167 pages, a 32-pixel favicon, one share image for every page",
+  "primary": "A07-20",
+  "members": [
+   "A07-20"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-content",
+  "note": "The specialist says nothing here is broken. Do it only alongside other work on the page heads.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-124",
+  "theme": "Search: technical",
+  "title": "Hidden data for search engines is valid but minimal: guides lack an image and a visible date, prices lack a validity date",
+  "primary": "A07-21",
+  "members": [
+   "A07-21"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-content",
+  "note": "Optional. A price validity date is a promise: add one only if the owner is willing to honour it.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-125",
+  "theme": "Search: content and keywords",
+  "title": "Home page and Umrah packages page chase the same phrase; the home title does not say 'Lahore' or 'travel agency'",
+  "primary": "A08-15",
+  "members": [
+   "A08-15"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-content",
+  "note": "Downgraded from Medium and held: the home page title should not be changed on the strength of searches run from a US-based tool. Decide when Search Console data exists (M-020).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-126",
+  "theme": "Speed",
+  "title": "No page is cached at Cloudflare: every page view makes a round trip to the origin server",
+  "primary": "A06-09",
+  "members": [
+   "A06-09"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-account",
+  "note": "Downgraded from Medium and not accepted for now: it adds a purge step to every publish, and today's set-up was chosen so changes show at once. Revisit if real-visitor data (M-095) shows a slow first response.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-127",
+  "theme": "Speed",
+  "title": "CSS and JavaScript are compressed at the weakest setting (gzip level 1) and never with Brotli",
+  "primary": "A06-12",
+  "members": [
+   "A06-12"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "none",
+  "note": "One line in the server file.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-128",
+  "theme": "Speed",
+  "title": "Scripts load as 4 to 12 separate non-deferred files; Tag Manager (115 KB) is the largest script on every page",
+  "primary": "A06-14",
+  "members": [
+   "A06-14"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "none",
+  "note": "Adding 'defer' is accepted after testing the forms. Delaying Tag Manager is not accepted: it would undercount short visits just as counting starts (M-027).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-129",
+  "theme": "Mobile",
+  "title": "Phone held sideways: the open menu cannot be scrolled, and the header and bottom bar cover 39-48% of the screen",
+  "primary": "A16-02",
+  "members": [
+   "A16-02",
+   "A16-03"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Two landscape defects fixed by one small set of rules. Downgraded from Medium: few visitors read or fill a form with the phone sideways.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-130",
+  "theme": "Mobile",
+  "title": "15 destination pages squeeze 'Nearby destinations' into two columns on phones: place names are cut off",
+  "primary": "A16-05",
+  "members": [
+   "A16-05"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Downgraded from Medium: destination pages are not on a booking path. One search-and-replace.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-131",
+  "theme": "Mobile",
+  "title": "About 310 buttons, including 'Check options', 'Continue' and 'Submit', show in the phone's default font, not the site font",
+  "primary": "A16-10",
+  "members": [
+   "A16-10"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "One line in the stylesheet.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-132",
+  "theme": "Mobile",
+  "title": "Smallest phones (320 px): the News headline is cut off at the edge and inner-page headlines run to four or five lines",
+  "primary": "A16-11",
+  "members": [
+   "A16-11"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-visual",
+  "note": "Single measured report; affects only the narrowest phones.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-133",
+  "theme": "Mobile",
+  "title": "iPhones with a notch: only the bottom bar keeps clear of the hardware; the top bar and sides do not",
+  "primary": "A16-12",
+  "members": [
+   "A16-12"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-visual",
+  "note": "Expected from the code, not seen on a device; include in the real-phone check (M-083).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-134",
+  "theme": "Mobile",
+  "title": "Tablets (768 px) get a working two-column layout with the phone menu and bottom bar; optional polish only",
+  "primary": "A16-14",
+  "members": [
+   "A16-14"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-visual",
+  "note": "The specialist's own verdict is 'it works; it is not broken' and 'keep the layout'. Recorded for completeness; no change is recommended.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-135",
+  "theme": "Mobile",
+  "title": "'Get the MavensFLY app' gives only a home-screen shortcut: no install button, nothing works offline, and it promises a 'finder'",
+  "primary": "A16-07",
+  "members": [
+   "A16-07",
+   "A16-15"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Merged with the opportunity to build a real offline app. Ruling: take the 30-minute honest rename ('Add MavensFLY to your home screen'). Building an offline app is not accepted now; nothing in the audit shows demand for it. Downgraded from Medium.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-136",
+  "theme": "Visual design",
+  "title": "Home page is 15 phone screens long: the three package cards alone take about three screens",
+  "primary": "A04-15",
+  "members": [
+   "A04-15"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-visual",
+  "note": "The designer's full home-page layout. The specialist says the page 'has the right ingredients in a sensible order', so a full rebuild is not accepted. Its first screen (M-026) and tours (M-082) have their own proposals; the proof strip and package cards are proposal B3.",
+  "fix_status": "Design proposal B3 in the approval pack; awaiting the owner's approval"
+ },
+ {
+  "mid": "M-137",
+  "theme": "Visual design",
+  "title": "No WhatsApp button looks like WhatsApp: all use the same navy or outline style with no WhatsApp mark",
+  "primary": "A04-13",
+  "members": [
+   "A04-13"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-visual",
+  "note": "Downgraded from Medium: a preference, not a fault. Option B of the home-page proposal (M-026) already shows a green WhatsApp button; decide there.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-138",
+  "theme": "Visual design",
+  "title": "The palette is one cool hue: every colour is navy or blue",
+  "primary": "A04-19",
+  "members": [
+   "A04-19"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-visual",
+  "note": "Not accepted as a need. The specialist calls the present palette calm, trustworthy and matched to the logo; a warm accent is a matter of taste and only an optional mock-up.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-139",
+  "theme": "Analytics and tracking",
+  "title": "The two analytics events that exist are thin: bookings and visa applications share one name and carry no value",
+  "primary": "A18-10",
+  "members": [
+   "A18-10"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "none",
+  "note": "Downgraded from Medium: nothing receives the events until M-027 is done. Refine them in the same change.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-140",
+  "theme": "Security and reliability",
+  "title": "Outside code on every page: Tag Manager can run anything its users publish, including on the page that shows the bank accounts",
+  "primary": "A17-10",
+  "members": [
+   "A17-10"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-account",
+  "note": "Downgraded from Medium: Tag Manager is a standard tool and is not being replaced. The action accepted is the access review and two-step verification on the Google accounts that can publish.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-141",
+  "theme": "Security and reliability",
+  "title": "No plan for a security problem: the security page has two unfinished owner tasks and no monitored contact",
+  "primary": "A17-12",
+  "members": [
+   "A17-12"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-decision",
+  "note": "A one-page sheet; small.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-142",
+  "theme": "Security and reliability",
+  "title": "The API's per-visitor limits may be counting Cloudflare's address instead of the visitor's; needs one check",
+  "primary": "A17-13",
+  "members": [
+   "A17-13"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "none",
+  "note": "A suspicion the specialist could not confirm; a 15-minute check for a developer.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-143",
+  "theme": "Architecture and operations",
+  "title": "Recommended: a small intake service between the public forms and the database",
+  "primary": "A05-20",
+  "members": [
+   "A05-20"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-decision",
+  "note": "Downgraded from Medium and not accepted for now: it would replace a save path that works and changes a backend contract. Tightened database rules (M-029) and the save-then-confirm fix (M-002) come first; revisit if those prove insufficient.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-144",
+  "theme": "Architecture and operations",
+  "title": "Recommended: build images away from the server that serves customers, and pin the nginx version",
+  "primary": "A05-21",
+  "members": [
+   "A05-21"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-account",
+  "note": "Based on the repository's documents; the specialist asks that the present set-up be confirmed with whoever manages Coolify first.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-145",
+  "theme": "Lead capture and forms",
+  "title": "Opportunity: keep the visitor's number from the first step of each form and add a one-box 'WhatsApp me back' to follow up drop-offs",
+  "primary": "A15-24",
+  "members": [
+   "A15-24"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-decision",
+  "note": "Only after M-002 and M-003. The form must say that staff will message the number; whether to follow up unfinished forms is the owner's choice.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-146",
+  "theme": "Search: content and keywords",
+  "title": "Opportunity: new pages customers search for (21-day Umrah, group departure dates, Umrah on instalments), each only if really offered",
+  "primary": "A08-18",
+  "members": [
+   "A08-18"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-decision",
+  "note": "Accepted only as a list for the owner to choose from. No page for a service that is not sold, and none until the existing overlaps (M-067, M-022) are resolved.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-147",
+  "theme": "Local search",
+  "title": "Opportunity: make /travel-agency-in-lahore the real local landing page and link it from the home page, contact page and footer",
+  "primary": "A13-16",
+  "members": [
+   "A13-16"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-visual",
+  "note": "The one truthful city page; it should carry the map (M-071) and hours (M-072) once they exist.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-148",
+  "theme": "Local search",
+  "title": "Opportunity: list the business on Bing Places, Apple Maps and a few real Pakistani directories with the identical name, address and phone",
+  "primary": "A13-17",
+  "members": [
+   "A13-17"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-account",
+  "note": "After the name (M-054) and address are settled. Real listings only; no paid bulk submissions.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-149",
+  "theme": "Speed",
+  "title": "Opportunity: make the next page open instantly by prefetching links when the visitor touches them",
+  "primary": "A06-16",
+  "members": [
+   "A06-16"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "none",
+  "note": "The small prefetch step is accepted. The second step, an offline cache for the 'installed app', is not: it adds a way for old content to be shown and nothing in the audit shows a need (M-135).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-150",
+  "theme": "Analytics and tracking",
+  "title": "Opportunity, later and only if adverts are run: send 'won' leads back to the advertising platforms",
+  "primary": "A18-15",
+  "members": [
+   "A18-15"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-decision",
+  "note": "Not for now: nothing is counted yet (M-027) and no advertising is confirmed.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-151",
+  "theme": "Business and offers",
+  "title": "Opportunity: the seven tours have prices but no dates, no booking page and no route except a WhatsApp chat",
+  "primary": "A01-18",
+  "members": [
+   "A01-18",
+   "A05-23"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-decision",
+  "note": "Merged: business and architecture specialists both propose booking pages for the tours. Only after the booking save is fixed (M-002); it also settles M-041.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-152",
+  "theme": "Business and offers",
+  "title": "Opportunity: sell to the season calendar: Ramadan now, last Umrah entry 23 March 2027, then tours, then post-Hajj Umrah",
+  "primary": "A01-17",
+  "members": [
+   "A01-17"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-decision",
+  "note": "The calendar dates are forecasts from public sources; the owner confirms before any date is published.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-153",
+  "theme": "Business and offers",
+  "title": "Opportunity: publish double and triple room prices, priced add-ons, and a route for groups and companies",
+  "primary": "A01-19",
+  "members": [
+   "A01-19"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-decision",
+  "note": "Prices are the owner's to supply; none may be invented. Overlaps with the room-type prices asked for in M-036.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-154",
+  "theme": "Business and offers",
+  "title": "Opportunity: publish dated group departures with seats left; two rivals do",
+  "primary": "A19-11",
+  "members": [
+   "A19-11"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-content",
+  "note": "Only if the groups are real; if they are not, the sentence that says groups leave every month should go (M-056).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-155",
+  "theme": "Business and offers",
+  "title": "Opportunity: offer five key pages in Urdu; one rival has a full Urdu site",
+  "primary": "A19-12",
+  "members": [
+   "A19-12",
+   "A03-30"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-decision",
+  "note": "Two specialists propose the same five-page trial. Written by a native speaker, not machine-translated, and kept only if enquiries justify it.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-156",
+  "theme": "Business and offers",
+  "title": "Opportunity: sell Umrah with a Turkey or Dubai stopover; rivals with the same product mix already package it",
+  "primary": "A19-13",
+  "members": [
+   "A19-13"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-decision",
+  "note": "Only if the service is really offered and can be priced reliably.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-157",
+  "theme": "Competitors and positioning",
+  "title": "Opportunity: a 'how to check an Umrah agent before you pay' guide, answered with MavensFLY's own details",
+  "primary": "A19-14",
+  "members": [
+   "A19-14"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-content",
+  "note": "Publish only after the registration details exist to answer it (M-013).",
+  "fix_status": "Not started"
+ }
+]

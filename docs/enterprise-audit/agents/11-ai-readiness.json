@@ -36,7 +36,7 @@
   },
   {
    "what": "FAQ answers are in the HTML even though they are folded shut on screen, so machines can read all of them.",
-   "evidence": "/faqs: 1,394 words in the HTML against 811 visible when loaded; the difference is the 24 closed answer panels (details elements), not hidden keyword text."
+   "evidence": "faqs/index.html: 24 answer panels (details elements) hold about 790 words of answers in the HTML while folded shut on screen. inventory.json counts 1,394 words in the HTML; sweep.json counts 811 visible on load. It is ordinary folded content, not hidden keyword text."
   },
   {
    "what": "Every typed price in the hidden data matches a price shown on the same page.",
@@ -56,7 +56,7 @@
   },
   {
    "what": "No page restricts snippets or previews, so nothing stops a search engine quoting the text.",
-   "evidence": "inventory.json: no page carries nosnippet or max-snippet in its robots tag."
+   "evidence": "inventory.json: 167 pages have no robots tag at all and one (the 404 page) has noindex; none carries nosnippet or max-snippet."
   }
  ],
  "owner_questions": [
@@ -202,7 +202,7 @@
    "id": "A11-01",
    "title": "The staff address serves a second, older copy of the site that AI crawlers are invited to read, with different visa fees",
    "affected": "admin.mavensflytravel.com/<any public path> (old storefront pages); its robots.txt",
-   "evidence": "Adds the AI-crawler view to A07-08, which documents the copy and its fix. Fetched on 3 Dec 2026 (files admin_visas_uae.html and admin_umrah-packages.html in my scratch folder): https://admin.mavensflytravel.com/visas/uae and /umrah-packages both answer 200 with full text in the HTML, so a crawler that does not run scripts can read them. 1) That host serves the same robots.txt as the real site (LIVE.md line 370: 1,547 bytes), so GPTBot, OAI-SearchBot, ChatGPT-User, PerplexityBot, ClaudeBot and Claude-User are allowed there by name. 2) 49 of the 50 links in the copied Dubai visa page are relative, so a crawler that lands on one copied page stays on the staff address and can walk the whole old site. 3) The facts differ: the real Dubai visa page has a fee table starting at PKR 27,000 (30 days) and PKR 40,000 (60 days); neither figure is anywhere in the copy, which gives only the range 'approx PKR 20,000-32,000'. The copy has 659 words against 947 on the real page. 4) The copy looks newer to a machine: its Last-Modified header said 2 Dec 2026, the real page says 28 Nov 2026. 5) Each copied page carries a canonical tag naming the real site and no 'noindex'. Google treats a canonical tag as a strong hint (A12-05). The crawler pages of OpenAI, Anthropic and Perplexity, read on 3 Dec 2026, say nothing about canonical tags, so I cannot assume their crawlers follow it. Whether any AI crawler has actually fetched the copy was not measured (no server logs).",
+   "evidence": "Adds the AI-crawler view to A07-08, which documents the copy and its fix. Fetched on 3 Dec 2026 (files admin_visas_uae.html and admin_umrah-packages.html in my scratch folder): https://admin.mavensflytravel.com/visas/uae and /umrah-packages both answer 200 with full text in the HTML, so a crawler that does not run scripts can read them. 1) That host serves the same robots.txt as the real site (LIVE.md line 370: 1,547 bytes; I fetched it on 3 Dec 2026 and it is identical to the public file), so GPTBot, OAI-SearchBot, ChatGPT-User, PerplexityBot, ClaudeBot and Claude-User are allowed there by name. 2) 49 of the 50 links in the copied Dubai visa page are relative, so a crawler that lands on one copied page stays on the staff address and can walk the whole old site. 3) The facts differ: the real Dubai visa page has a fee table starting at PKR 27,000 (30 days) and PKR 40,000 (60 days); neither figure is anywhere in the copy, which gives only the range 'approx PKR 20,000-32,000'. The copy has 659 words against 947 on the real page. 4) The copy looks newer to a machine: its Last-Modified header said 2 Dec 2026, the real page says 28 Nov 2026. 5) Each copied page carries a canonical tag naming the real site and no 'noindex'. Google treats a canonical tag as a strong hint (A12-05). The crawler pages of OpenAI, Anthropic and Perplexity, read on 3 Dec 2026, say nothing about canonical tags, so I cannot assume their crawlers follow it. Whether any AI crawler has actually fetched the copy was not measured (no server logs).",
    "quotes": [
     {
      "root": "evidence",
@@ -454,6 +454,49 @@
    "effort": "M",
    "approval": "owner-content",
    "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A11-08",
+   "title": "robots.txt sorts crawlers into 'answer engines' and 'training', but files GPTBot and ClaudeBot on the wrong side by their owners' own words",
+   "affected": "robots.txt lines 12-76 (public site; the same file is served on the staff address)",
+   "evidence": "Read rule by rule against the crawler pages of the providers on 3 Dec 2026. The file has two groups. Group one, 'AI answer engines (explicitly allowed)', lists GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, Perplexity-User, ClaudeBot, Claude-User, Google-Extended and Bingbot. Group two, 'Pure-training crawlers ... blocked', lists CCBot, Bytespider, Applebot-Extended, Amazonbot, Diffbot, cohere-ai, meta-externalagent, MistralAI-Training and GoogleOther. The providers describe three kinds, not two. Search index: OAI-SearchBot ('OAI-SearchBot is for search'), Claude-SearchBot, PerplexityBot, Bingbot. Fetch on a user's request: ChatGPT-User, Claude-User, Perplexity-User. Training: OpenAI's page says 'Disallowing GPTBot indicates a site's content should not be used in training generative AI foundation models'; Anthropic's article describes ClaudeBot as collecting web content that could contribute to training; Google-Extended is Google's switch for use in its Gemini models (not re-read today). The file's own comment (line 50) calls the first group 'retrieval/dual-use', and OpenAI does say one crawl may serve both uses when both of its crawlers are allowed; even so, the provider's stated purpose for GPTBot and ClaudeBot is training. So three training crawlers sit in the 'allowed answer engines' group while other companies' training crawlers are blocked as 'contributing nothing'. Anthropic's search crawler, Claude-SearchBot, is not named at all; it is still allowed by the general rule on line 8. Nothing is broken for visibility: every search and user-request crawler is allowed, and my live requests under those names got the full page (A11-03). The fault is that the file does not do what its own headings say, so the training decision A10-07 puts to the owner is today half applied.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "robots.txt",
+     "line": 12,
+     "text": "# --- AI answer engines (explicitly allowed for GEO/AIO visibility) ---"
+    },
+    {
+     "root": "site",
+     "file": "robots.txt",
+     "line": 13,
+     "text": "User-agent: GPTBot"
+    },
+    {
+     "root": "site",
+     "file": "robots.txt",
+     "line": 48,
+     "text": "# --- Pure-training crawlers (no retrieval/citation role — blocked) ---"
+    },
+    {
+     "root": "site",
+     "file": "robots.txt",
+     "line": 50,
+     "text": "They contribute nothing to AI answers."
+    }
+   ],
+   "current": "OpenAI, Anthropic and Google may use the pages for training; Meta, Apple, Amazon and Common Crawl may not. The file presents this as 'answers allowed, training blocked', which is not what it does.",
+   "why": "The owner cannot make the training choice (A10-07) from a file that mislabels it. Whoever edits the file next will trust the headings and may block or allow the wrong crawler.",
+   "solution": "Keep every current 'Allow'. Re-group the file under three plain headings that use the providers' own descriptions: 1) Search indexes (OAI-SearchBot, Claude-SearchBot, PerplexityBot, Bingbot): always allow. 2) Fetch on a user's request (ChatGPT-User, Claude-User, Perplexity-User): always allow. 3) Training (GPTBot, ClaudeBot, Google-Extended, CCBot, meta-externalagent, Applebot-Extended, Amazonbot, Bytespider and the rest): one decision by the owner for the whole group, allow all or block all. My advice for a small agency that wants to be known: allow all; blocking training does not protect any secret here, since every fact is a public price. Add Claude-SearchBot by name. Remove the pointer to the missing note on line 5 or restore the note (A11-03). Blocking GPTBot would not remove the site from ChatGPT search; OpenAI's page says each setting is independent.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "One clear, deliberate decision on AI training instead of an accidental half-and-half, and a file the next person can edit safely.",
+   "technical_benefit": "robots.txt grouped by documented crawler purpose; Claude-SearchBot named; comments match behaviour.",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "technical",
    "fix_repo": "MavensflyHTML"
   }
  ]

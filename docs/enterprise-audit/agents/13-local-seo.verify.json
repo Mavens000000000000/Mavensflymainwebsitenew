@@ -16,7 +16,7 @@
   {
    "id": "A13-02",
    "verdict": "corrected",
-   "note": "Re-ran the specialist's three scripts (sibling.py, uniq2.py, whole_site.py) over evidence/main_text.json and got the same numbers: on the 11 non-Lahore agency pages 76.0-85.7% of the 5-word runs are on another city's agency page, 7.9-11.7% on the same city's Umrah page, 6.3-12.4% on neither (mean 9.1%); all 55 non-Lahore pairs score 0.59-0.731; the 11 pairs with Lahore score 0.381-0.41; 1 of 66 Umrah city pairs reaches 0.5. Small wording slip: those 6.3-12.4% are measured against the other agency pages plus the paired Umrah page; against every page of the site the figure is 5.1-12.4% (mean 8.4%). The title's '88-94% repeated' holds either way. Inbound links confirmed with grep over all 174 HTML files: the only pages linking to any /travel-agency-in-<city> are the 12 /umrah-packages/<city> pages, and the reverse; sitemap.xml lines 112-135 hold the 24 addresses. The statement that Google's spam policy lists city-targeted funnel pages as a doorway example is accurate; the specialist correctly says Google's actual treatment is not measured. One gap in the fix: every /umrah-packages/<city> page carries a link 'See our <City> travel agency' to the page being retired (umrah-packages/karachi/index.html line 207 area); after the redirect those 11 links would lead back to the page the visitor is already on. Also the existing rewrite rules in nginx.conf answer with an http:// address first (reported as A07-04), so the new redirects should be written as absolute https:// returns. Merge with A08-07 when consolidating. High, verified and owner-decision are right.",
+   "note": "Re-ran the specialist's three scripts (sibling.py, uniq2.py, whole_site.py) over evidence/main_text.json and got the same numbers: on the 11 non-Lahore agency pages 76.0-85.7% of the 5-word runs are on another city's agency page, 7.9-11.7% on the same city's Umrah page, 6.3-12.4% on neither (mean 9.1%); all 55 non-Lahore pairs score 0.59-0.731; the 11 pairs with Lahore score 0.381-0.41; 1 of 66 Umrah city pairs reaches 0.5. Small wording slip: those 6.3-12.4% are measured against the other agency pages plus the paired Umrah page; against every page of the site the figure is 5.1-12.4% (mean 8.4%). The title's '88-94% repeated' holds either way. Inbound links confirmed with grep over all 174 HTML files: the only pages linking to any /travel-agency-in-<city> are the 12 /umrah-packages/<city> pages, and the reverse; sitemap.xml lines 112-135 hold the 24 addresses. The statement that Google's spam policy lists city-targeted funnel pages as a doorway example is accurate; the specialist correctly says Google's actual treatment is not measured. One gap in the fix: every /umrah-packages/<city> page carries a link 'See our <City> travel agency' to the page being retired (umrah-packages/karachi/index.html line 238); after the redirect those 11 links would lead back to the page the visitor is already on. Also the existing rewrite rules in nginx.conf answer with an http:// address first (reported as A07-04), so the new redirects should be written as absolute https:// returns. Merge with A08-07 when consolidating. High, verified and owner-decision are right.",
    "final_severity": "High",
    "final_status": "verified",
    "final_approval": "owner-decision",
@@ -62,8 +62,205 @@
    "final_status": "verified",
    "final_approval": "none",
    "corrections": {}
+  },
+  {
+   "id": "A13-07",
+   "verdict": "confirmed",
+   "note": "Re-counted with grep over the 174 HTML files: 'MavensFLY Travel & Tours' 1,008 uses on 168 pages; 'MavensFly Travel And Tours Pvt Ltd' 206 on 167; '(Pvt) Ltd' once (travel-agency-in-lahore line 168); 'MavensFly Travel & Tours — <City>' on 24 pages; the title ending 'MavensFly Travel' on 12 pages; both bank account titles on 19 pages each. 'MavensFly Travel & Tours' comes to 377 by my count against the stated 376, which changes nothing. The logo does read 'Mavens FLY — TRAVEL AND TOURS' as two words (seen in my rendered screenshot of /contact). docs/OWNER-TODO.md line 133 and docs/BACKLINKS.md line 10 read as quoted. I fetched the job-board profile on 3 Dec 2026: it shows 'Mavensfly Travel and Tours'. The fix invents no name and asks the owner for the registered name before anything changes; the warning not to rename a verified profile casually is sound. One caution on wording: the bank account titles show what the bank holds, which is not proof of the registered company name. Overlaps A02-02 and A02-03; merge when consolidating.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A13-08",
+   "verdict": "confirmed",
+   "note": "Re-counted with grep: the 'Road, Township, Block 1, Sector B1' form 169 times on 167 pages (structured data); the 'Rd, Township Block 1 Sector B1, Lahore 54770' form 179 times on 168 pages (footer and contact rows, contact/index.html lines 140 and 188); the short 'City Star Centre, Township, Lahore' 43 times on 24 pages; the bracketed and comma variants on the Lahore page. lib/core/constants/app_constants.dart line 52 and docs/BACKLINKS.md line 22 read as quoted. The phone figures in the same issue also check out: '+92 325 7359610' 502 times on 168 pages, 388 tel: links, 1,098 wa.me links, one number only. The specialist rightly calls the effect small. Low and owner-content are right.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A13-09",
+   "verdict": "confirmed",
+   "note": "reviews/index.html line 137 reads 'No reviews published yet.' and both 'Share Your Review' buttons (lines 140 and 149) are wa.me links with a pre-filled message. grep over all HTML finds no href to /reviews, and no script on the site reads reviews, so the page is the same on the live host. No aggregateRating, ratingValue or Review markup exists in any file. /about line 150 shows '10K+ Happy Travelers'. docs/OWNER-TODO.md line 144 reads as quoted and the specialist correctly labels the '4 reviews' as an unverified note. I did not repeat the web searches. The review routine breaks no rule: every customer is asked, nothing is offered in return, no staff or family reviews, permission before quoting, no rating markup. Google's own help says review count and score factor into local ranking, so High is defensible. What the specialist missed is that the staff console still has a Reviews editor and a moderation queue that the static page ignores: see added issue A13-91. Overlaps A03-24, A07-16 and A19-02.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A13-10",
+   "verdict": "corrected",
+   "note": "This is correctly filed as needs-owner-data and worded as 'not found in search', never 'does not exist'. I did not repeat the name searches; another specialist's three brand searches the same day (A02-08) also found only a job advert, which is consistent. docs/OWNER-TODO.md line 133 reads as quoted ('Your profile already exists (5★, verified)'), and it is rightly treated as an unverified note. No ranking, review count or profile detail is asserted. One item of the checklist is wrong against Google's own rule. The solution says 'the cities served added as a service area' and the report says 'Service area: add the cities or provinces you serve. This is the honest way to say we serve Karachi'. Google's guidelines for representing a business (support.google.com/business/answer/3038177, fetched 3 Dec 2026) say a service area 'shouldn't extend farther than about 2 hours of driving time from where your business is based', and service areas are for businesses that visit or deliver to customers. The same page allows that 'for some businesses, larger service areas may be appropriate', but Karachi, Quetta and Peshawar are a day's travel away, and MavensFLY serves them by WhatsApp and courier, not by visiting. Listing them risks an edit being rejected or the profile being flagged. High, needs-owner-data and owner-account stand.",
+   "final_severity": "High",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-account",
+   "corrections": {
+    "solution": "The owner opens the profile and works through the checklist in my report (section 'Google Business Profile checklist'). In short: confirm it is verified and who owns it; the name exactly as on the signboard, with no city or keywords; first category 'Travel agency'; the exact address with the pin on the building; real hours (none if visits are strictly by appointment); phone +92 325 7359610; the website link; services with the same prices as the site; a truthful description; ten or more real photos including the building and signboard; a weekly post; the review routine from A13-09; and a check for duplicate profiles. Do NOT add Karachi, Quetta, Peshawar or other distant cities as a service area: Google's guideline is that a service area should not extend farther than about two hours' drive from where the business is based, and it is meant for businesses that travel to their customers. Say 'we serve customers across Pakistan by WhatsApp and courier' in the description and in posts instead, and never add an address for a city without an office. Then send screenshots, or add a manager, so the website can be matched to it."
+   }
+  },
+  {
+   "id": "A13-11",
+   "verdict": "confirmed",
+   "note": "docs/OWNER-TODO.md line 136 gives the paste-in description and it does begin 'MavensFly Travel & Tours is a licensed Lahore-based travel agency' and say 'visit-visa assistance for 15+ countries'. lib/core/constants/app_constants.dart lines 7-10 do record the owner's confirmation as status only: 'no licence number, no department, no \"licensed\" claim'. On the public site '19 countries' appears 235 times and the word 'licensed' is never used about the company (only about Hajj organisers and partners). The specialist is careful to say the live profile was not seen. What is verified is the instruction text, not what is published, and the issue says so; an unsupported 'licensed' claim on a public listing is a real exposure and the fix is a two-word edit, so Medium is fair. The other figures in that paste-in text that I checked (Economy from PKR 285,000, Baku from PKR 240,000) match the site.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A13-12",
+   "verdict": "confirmed",
+   "note": "Read the cited lines. umrah-packages/karachi/index.html lines 186-187: 'We operate monthly group departures from Karachi with a group leader' and 'with local document collection and airport transfer arranged for you'. Islamabad line 186, Multan line 186 and Peshawar line 186 make the matching monthly-departure statements; peshawar line 224 'Can you help in Pashto? Yes.'; quetta line 137 gives PKR 285,000 including 'return airfare from Quetta International Airport (UET)' while the same page says most Quetta travellers connect through Karachi; karachi has 'A large share of our travelers have never been to our office.' None of this can be checked from outside and the specialist does not pretend otherwise. needs-owner-data, Medium and owner-content are right. The fix asks the owner to confirm each claim before any rewording, and suggests no price.",
+   "final_severity": "Medium",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A13-13",
+   "verdict": "confirmed",
+   "note": "contact/index.html line 21 ends '… Lahore office, inquiry form, Facebook, Instagram and TikTok. Pakistan-wide.' grep over all HTML: no href to facebook, instagram, tiktok, youtube or linkedin; the three profile addresses exist only in the structured data. No mailto: link and no company email; the only email-like strings are the form placeholders 'youremail@gmail.com' and 'you@example.com'. Rendered at 390x844 on the local copy, /contact, /, /about, /travel-agency-in-lahore and /reviews each show 0 social links and 0 email links. Low and owner-visual are right. Overlaps A02-07 and A01-16.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A13-14",
+   "verdict": "corrected",
+   "note": "What I could reproduce on 3 Dec 2026 with curl: https://mavensflytravel.com/umrah-packagesdetails returns 404, /donate-and-apply-umrah-for-free returns 404, /mavensfly returns 301 to /tours (nginx.conf line 60) and /about-mavensfly returns 301 to /about. What I could not reproduce is the claim in the title that 'searching the business name still shows old-site pages': it rests on the specialist's own searches in a general web index; I did not repeat them, and another specialist's three brand searches the same day (A02-08) did not show the website at all. The specialist does say the tool is not Google, but the title and the 'why' read as if customers see this on Google. Neither 404 address appears in the source of either repository (only in the audit's own files), so their past existence is also known only from that index. One part of the fix should not go ahead as written: /mavensfly → /about. The only evidence that /mavensfly was an About page is a result title in that index, while two successive server configurations map it deliberately to /tours (docker/nginx.conf line 403 in this repository and nginx.conf line 60 on the site). Changing a working redirect on that basis is a guess. The two missing redirects are safe and cheap. Same family as A07-05; merge when consolidating. Medium is acceptable for parity with A07-05.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "title": "Two old-site addresses that a web index still lists return 'Page not found' on the live site",
+    "evidence": "Live check with curl (2 and 3 Dec 2026): https://mavensflytravel.com/umrah-packagesdetails → 404; https://mavensflytravel.com/donate-and-apply-umrah-for-free → 404; https://mavensflytravel.com/mavensfly → 301 to /tours (nginx.conf line 60); /about-mavensfly → 301 to /about. The specialist's web searches on 2 Dec 2026 for the business name and phone number, in a general web index that is not Google, returned mavensflytravel.com pages with old titles and addresses, including the two that now give 404 and /mavensfly titled 'About MavensFly'. This was not reproduced by the reviewer, and another specialist's brand searches the same day (A02-08) did not show the website at all. Neither 404 address is mentioned in the source of either repository. What Google itself still lists is not measured: that needs Search Console.",
+    "current": "Two addresses from the previous website return 'Page not found'. If a search engine still lists them, a person who clicks one lands on a dead page. How often that happens is not measured.",
+    "solution": "Add two permanent redirects in nginx.conf, written as absolute https:// returns: /umrah-packagesdetails → /umrah-packages, and /donate-and-apply-umrah-for-free → /umrah-packages unless the owner says the free-Umrah programme still runs, in which case it needs its own page. Leave /mavensfly → /tours as it is until Search Console or the owner shows what the old page was: both the old and the new server configuration send it to /tours on purpose, and the only sign that it was an About page is one search-result title. Then check the 'Not found' report in Search Console for other old addresses."
+   }
+  },
+  {
+   "id": "A13-15",
+   "verdict": "confirmed",
+   "note": "about/index.html line 138 reads 'Trusted since 2014' and line 149 '10+ … Years of Expertise'. I fetched the job-board profile on 3 Dec 2026: it shows 'Mavensfly Travel and Tours', Lahore, website mavensflytravel.com, 'Founded Jan 2022', no street address. I fetched wall.pk on 3 Dec 2026: 'City Star Shopping Center is located at Model Town Link Road in Lahore', updated 14 October 2026, with no mention of Maulana Shaukat Ali Road or Township. I did not re-open the zameen.com page or the Punjab DTS list. The specialist does not claim the buildings differ, only that the match could not be confirmed, and does not say which year is right. needs-owner-data is the correct label and no licence or founding fact is invented. The 2014 claim is also covered by A01-11.",
+   "final_severity": "Medium",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A13-16",
+   "verdict": "corrected",
+   "note": "The facts hold: grep finds exactly one page linking to /travel-agency-in-lahore (/umrah-packages/lahore); the home title at index.html line 20 is 'MavensFly — Umrah Packages, Tours & Visas from Pakistan' with no 'Lahore'; the Lahore page alone carries the legal-name block, a line of directions and the visit note (lines 168-170); my re-run of uniq2.py gives 48.1% of its text unique among the city agency pages. Correctly labelled an opportunity. One line of the fix would lose something that works today: 'Point the Google profile's website link at the home page or at this page'. The lead-source script mf-attribution.js is loaded on 26 pages; the home page is one of them (index.html line 531) and /travel-agency-in-lahore is not (its only scripts are main.js and group-c/g/e at lines 321-324). A visitor sent from the profile to the Lahore page would have no source recorded. See added issue A13-92. The suggested neighbourhood directions are fine only as real route directions on this one page, not as a list of area names. The home-title point is already A08-15.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "solution": "Link the Lahore page from the home page 'Visit us' block, from /contact and from the footer ('Our Lahore office'). Give it the map, directions, landmarks, parking, hours and photos from A13-04 and A13-05, plus 'Read our Google reviews'. Add real route directions from nearby areas only where they are true and useful (for example which road to take from Model Town or Johar Town); do not add a list of neighbourhood names. Consider adding 'Lahore' to the home page title (A08-15). Point the Google profile's website link at the home page for now, with a campaign tag (see A13-92): the home page loads the lead-source script and the Lahore page does not. Switch the profile link to the Lahore page only after that page loads the same script, then keep the choice."
+   }
+  },
+  {
+   "id": "A13-17",
+   "verdict": "corrected",
+   "note": "Correctly labelled an opportunity, and the advice follows the hard rules: a handful of real listings, identical details, no bulk submissions, no paid packages. docs/BACKLINKS.md line 33 onward lists the targets as stated and already warns against directory blasts. I did not repeat the searches. One sentence in the evidence overstates: 'OpenStreetMap has no entry for the building'. The research log shows three name searches in OpenStreetMap's search tool returning nothing; that is 'not found by name search', and a building can be mapped without a name or under another one (the public pages in A13-15 call it City Star Shopping Centre). The 'current' field already hedges with 'as far as web search shows'. Note also that docs/BACKLINKS.md line 79 itself says Tripadvisor does not list plain travel agencies, so that target only applies if the business registers as a tour operator.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-account",
+   "corrections": {
+    "evidence": "Web searches on 2 Dec 2026 for the business name and for its phone number returned no directory, map or review-site listing — only the company's own pages and one job-board profile. Three name searches in OpenStreetMap's search tool ('City Star Centre, Township, Lahore' and two variants) returned nothing; the building may still be mapped unnamed or under another name. docs/BACKLINKS.md already lists sensible targets (from line 33: Bing Places, Apple Business Connect, Trustpilot, Tripadvisor, BusinessList.pk and others), warns against bulk submissions, and notes that Tripadvisor does not list plain travel agencies. Whether any listing was ever created: unknown."
+   }
   }
  ],
- "added_issues": [],
- "overall": "IN PROGRESS — partial save; remaining verdicts follow."
+ "added_issues": [
+  {
+   "id": "A13-91",
+   "title": "The staff console still collects and approves customer reviews, but the public Reviews page is fixed text and can never show one",
+   "affected": "/reviews and the 'Reviews' box on /faqs (public site); the 'Reviews' tab of the console's website content screen; the 'reviews' collection in the database",
+   "evidence": "Console code: lib/features/admin/admin_content_cms.dart has a 'Reviews' tab (line 31) that edits the 'reviews' collection (line 442: name, detail, quote, stars, enabled). The old storefront let a customer send a review that was stored switched off until staff approved it (lib/features/home/share_journey.dart line 72; firestore.rules line 158). Public site: reviews/index.html line 137 is hard-coded 'No reviews published yet.' and line 138 promises reviews 'will appear here once published'; faqs/index.html line 170 repeats the promise. $ grep -n 'getDoc\\|getDocs\\|onSnapshot' assets/js/*.js finds only the helper in mf-firebase.js and no script that reads reviews; the /reviews page loads only main.js and group-c/g/e. So nothing staff approve in the console can reach the page. Whether the collection holds any reviews today is NOT measured: I did not read the database. The old storefront copy of the page (GET https://admin.mavensflytravel.com/reviews, 3 Dec 2026) also shows none in its prepared HTML.",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "lib/features/admin/admin_content_cms.dart",
+     "line": 442,
+     "text": "collection: 'reviews',"
+    },
+    {
+     "root": "console",
+     "file": "lib/features/home/share_journey.dart",
+     "line": 72,
+     "text": "'enabled': false, // approved by the team before display"
+    },
+    {
+     "root": "console",
+     "file": "firestore.rules",
+     "line": 158,
+     "text": "// Reviews: anyone may SUBMIT one, but it always lands disabled"
+    },
+    {
+     "root": "site",
+     "file": "reviews/index.html",
+     "line": 138,
+     "text": "Reviews shared by our pilgrims and travellers will appear here once published."
+    }
+   ],
+   "current": "Staff can open the console, add or approve a customer review and press Save. The public page keeps saying 'No reviews published yet', and the sentence 'will appear here once published' is a promise the site cannot keep. If customers sent reviews through the old website, they sit in the console unseen.",
+   "why": "The local-search report asks where real reviews live and answers 'a WhatsApp chat'. There may be a second place: the console's own review list. If it holds real customer words, they are the fastest honest content for the empty Reviews page. If staff believe that approving a review there publishes it, they are wrong and nobody has told them.",
+   "solution": "Three small steps, no database change. (1) The owner or a staff member opens the console's Reviews tab and counts what is stored (I could not look). (2) If real reviews are there: with each customer's permission, add their words to /reviews as ordinary page text with first name and city, unedited, with no star-rating structured data; keep the Google review link from A13-09 as the main route for new reviews. (3) Put a plain note on the console tab that it no longer changes mavensflytravel.com (the same note A05-04 asks for on the price and bank editors), and remove 'will appear here once published' from /reviews and /faqs until something does. Do not invent, edit or re-date any review.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Real customer words the business may already hold get used, and staff stop approving reviews into a place nobody can see.",
+   "technical_benefit": "Removes a dead editing path and a promise on two public pages that the static site cannot fulfil.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A13-92",
+   "title": "Enquiries that come from the Google profile cannot be told apart from ordinary Google visits, and the Lahore page records no source at all",
+   "affected": "The website link on the Google Business Profile; assets/js/mf-attribution.js; /travel-agency-in-lahore and /contact",
+   "evidence": "assets/js/mf-attribution.js decides a visitor's source once, on landing: a paid click id first, then utm_source, then the referring host — any google.* host becomes 'google-organic' (line 102), and no referrer becomes 'website'. A tap on the 'Website' button of a Google profile arrives from a google.* host, or with no referrer at all from the Maps app, so without a campaign tag it is filed as ordinary Google search or as a direct visit. A utm_source that is not on the script's fixed list is filed as 'referral' (line 101) but the campaign name is still kept. $ grep -rl 'mf-attribution.js' --include=*.html . lists 26 pages: the home page is one (index.html line 531); /travel-agency-in-lahore and /contact are not (their only scripts are main.js and group-c/g/e, lines 321-324 and 266-269). The local-search report tells the owner the profile is 'the single biggest lever' and offers the Lahore page as a possible profile landing page (A13-16), but gives no way to count what the profile brings. Whether the profile's link carries a tag today is not seen: no account access. The general 26-of-168 gap is already A18-05; this issue is only the profile link and its landing page.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-attribution.js",
+     "line": 102,
+     "text": "} else if (host && host.indexOf('google.') >= 0) { source = 'google-organic'; }"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-attribution.js",
+     "line": 101,
+     "text": "if (SOURCES.indexOf(source) < 0) { source = 'referral'; }"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 531,
+     "text": "<script src=\"/assets/js/mf-attribution.js\"></script>"
+    },
+    {
+     "root": "site",
+     "file": "travel-agency-in-lahore/index.html",
+     "line": 321,
+     "text": "<script src=\"/assets/js/main.js\"></script>"
+    }
+   ],
+   "current": "When the owner improves the profile, collects reviews and posts every week, nothing on the website or in the console can show whether enquiries from the profile went up. If the profile link is pointed at the Lahore page, those visitors get no source recorded at all.",
+   "why": "The profile work is unpaid owner time every week. Without a count, the owner cannot tell whether it is working, and the audit's own advice cannot be checked a month later.",
+   "solution": "A recommendation, not a defect. (1) In the Google profile, set the website link to the home page with a campaign tag, for example https://mavensflytravel.com/?utm_source=google&utm_medium=organic&utm_campaign=gbp-listing, and use the same tag style on profile posts. Google Analytics, where it is collecting, will then show these visits as their own campaign. In the site's own lead record the source will read 'referral' with campaign 'gbp-listing', because 'google' is not on the script's fixed source list; that is enough to count them and needs no change to the console or the database. (2) If the owner later prefers the Lahore page as the profile landing page (A13-16), first load the same lead-source script on that page and on /contact, as A18-05 already recommends for the whole site. (3) The tagged address is only for the profile; the address shown to customers and in the structured data stays https://mavensflytravel.com/.",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "The owner can see how many visits and enquiries the free Google profile brings and judge whether the weekly effort pays.",
+   "technical_benefit": "Profile traffic becomes a distinct campaign in Analytics and in the lead record instead of being mixed into Google search or direct visits.",
+   "effort": "S",
+   "approval": "owner-account",
+   "change_type": "external-account",
+   "fix_repo": "Google"
+  }
+ ],
+ "overall": "This is a careful, honest report: every count I re-ran (name, address and phone variants, city-page similarity, inbound links, the broken logo address, the missing map, hours and social links) came out as stated, nothing about Google's index, rankings, reviews or licences is asserted as fact, and no advice involves fake reviews, fake addresses or new doorway pages. Its weak points are few: the 'no map' finding was rated High on an undocumented claim about how Google proves a location (now Medium), the old-address finding leans on web-index searches I could not reproduce and proposes changing a redirect on that evidence alone, and the profile checklist tells the owner to add distant cities as a service area, which Google's own guideline (about two hours' drive) does not support. The main thing to fix is that service-area advice, together with the two fixes that would lose working behaviour if applied as written (the city-page redirects that leave 11 self-pointing links, and sending profile visitors to a page with no lead-source script). Several findings repeat colleagues' work (A07-09, A07-11, A08-07, A03-18, A02-03) and should be merged, and the report missed that the staff console still holds a review queue the public page cannot show (A13-91)."
 }

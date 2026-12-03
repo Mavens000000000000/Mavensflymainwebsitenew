@@ -362,13 +362,16 @@ SEARCH_SECTIONS = [
               "The specialist reports that Google no longer gives FAQ or how-to markup a special display, so the effort belongs in visible, dated "
               "answers under question headings, not in more markup."],
      "refs": ["A09-01", "A09-02", "A09-05", "A09-09", "A09-10"]},
-    {"title": "AI assistants (GEO)",
+    {"title": "AI assistants (GEO and AIO)",
      "text": ["An AI tool can open and read every page. It cannot learn who MavensFLY is with confidence: the company is described four different "
               "ways, no register backs “Government Registered”, the guides show no author, date or source, and outside the website a search found "
               "one job advert.",
-              "The fact sheet for AI tools (`llms.txt`) was lost in the move to the new site. Restoring it is cheap, but nobody has shown that it "
-              "changes what assistants say, so it ranks low and should carry only the approved company facts."],
-     "refs": ["A10-01", "A10-02", "A10-03", "A10-06", "A10-08"]},
+              "Access is not the problem: every AI crawler tested receives the full page. Trust in the facts is. An older copy of the site with a "
+              "different Dubai visa fee is still served on the staff address, every page carries the same “last changed” date, and visa fees exist "
+              "only in sentences that disagree with the page’s own table.",
+              "Two specialists looked at `llms.txt`, the fact sheet some sites publish for AI tools. The site’s old one was lost in the move. "
+              "Neither found an AI provider that says it reads such a file. My ruling: last in the queue, and only with the approved company facts in it."],
+     "refs": ["A10-01", "A10-02", "A10-03", "A10-06", "A11-01", "A11-02", "A10-08", "A11-04"]},
     {"title": "Google Maps and local search",
      "text": ["The Business Profile could not be found or checked from outside. On the site, 24 city pages tell Google there is a separate agency in "
               "each city, 11 pages present MavensFLY as a local agency where it has no office, and no page shows a map, directions or opening hours."],
@@ -442,7 +445,10 @@ STATUS = [
      "text": ["Audited, nothing changed yet. The first step is one approved statement of who the company is, which only you can give."],
      "refs": ["A10-01", "A10-02", "A10-06"]},
     {"n": 12, "title": "AIO improvements (AI readiness)", "status": "Not started",
-     "text": ["TODO_AIO"]},
+     "text": ["Audited, nothing changed yet. The basics are right and are kept: every AI crawler tested receives the full page, and pages read the "
+              "same with scripts switched off. The first repair is the older copy of the site on the staff address, which invites AI crawlers and "
+              "shows a different Dubai visa fee. `llms.txt` and similar files are ranked last: the specialist found no AI provider that says it reads them."],
+     "refs": ["A11-01", "A11-02", "A11-04"]},
     {"n": 13, "title": "Pre-rendering improvements", "status": "Tested",
      "text": ["The site is already fully pre-rendered: every one of the 168 pages is complete HTML before any script runs. The improvement was to "
               "stop scripts rewriting finished pages. The lists shown twice ({{A07-12}}) and the deleted “Book now” button ({{A06-06}}) are repaired "
@@ -516,6 +522,11 @@ DECISIONS = [
     {"title": "Should “Book” ask for a bank receipt first?", "refs": ["A15-07", "AQC-04"],
      "text": "Book, Enquire and Request a quote all open a form that will not submit without a bank receipt, before any price is confirmed. And should "
              "the seven tours be bookable online at all? Today they are offered in the booking form with no booking page."},
+    {"title": "The words the booking form shows while it sends", "refs": ["A05-02"],
+     "text": "Today the form says “Booking received!” before anything is saved. I propose three states. While sending: “Sending your booking… "
+             "Please keep this page open.” Once saved: “Booking received!” with the reference, as now. If it has not saved after 30 seconds: "
+             "“We could not send your booking. Your details are still on this page. Try again, or send them to us on WhatsApp.” Approve or reword "
+             "these and I will build and test the change on a branch."},
     {"title": "The mahram rule, and the other rules stated as current", "refs": ["A09-02", "A09-08"],
      "text": "The visa page asks whether women under 45 need a mahram and does not answer; two guides say the opposite of each other. Tell me the rule "
              "you want stated and its official source."},

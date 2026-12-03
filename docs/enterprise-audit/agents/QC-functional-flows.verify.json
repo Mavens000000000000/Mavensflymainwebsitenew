@@ -1,0 +1,166 @@
+{
+ "agent": "QC",
+ "verdicts": [
+  {
+   "id": "AQC-01",
+   "verdict": "reclassified",
+   "note": "Reproduced every part on the local copy with my own script (QCv/v1.cjs, v2.cjs; save simulated with the test hook at mf-firebase.js line 40). .exe, .heic and .docx each got a tick ('✓ wrong-type-program.exe (30 KB)'); with those three as documents and a good receipt only 1 record was written (the booking, 0 of 3 documents) and the screen said 'Booking received!' and 'Your payment and documents are with our verification team'. A .docx receipt: no write, form back at the top (scroll position 0) with 'Could not submit — please try WhatsApp.' 3,155 px down at 390 px and 2,768 px down at 1440 px (the specialist's 3,118 and 2,737 were measured with web fonts loaded; same finding). A .heic receipt on /apply-visa/uae: step 4 'Application received!' with a reference, 'Could not submit — please try WhatsApp.' and 0 writes. A 0-byte .jpg receipt was saved as 'data:image/jpeg;base64,'. Code read confirms the cause: fileOK (main.js 238-244) and geFileOK (group-e.js 5-11) check size only; mf-booking.js 163 and mf-visa.js 148 swallow a failed document. The facts are right. The severity is not shown: how often a customer picks a refused file type was not measured (the specialist says so), the three booking pages already filter the picker to .png/.jpg/.jpeg/.webp/.pdf, and the 19 visa pages that accept any image have no link to them today. The common upload failure (files over 600 KB) is a separate issue, A03-08 / A15-08. Medium, not High. Before changing the visa boxes' accept list (solution step 2), test the pickers on a real iPhone and Android phone; step 1 (check at the moment of choosing) is the safe part and can go first.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "AQC-02",
+   "verdict": "confirmed",
+   "note": "Reproduced on the local copy (QCv/v2.cjs): with the save made to never finish, 1 second after Submit the phone showed 'Booking received!', a reference and 'Your payment and documents are with our verification team'; 15 seconds later the screen was identical, 0 records written, and no 'saving' or 'please wait' wording. Code read: main.js 404-415 builds the reference in the browser and calls showDone() before mf-booking.js starts the save; mf-booking.js 141-200 and mf-visa.js 103-181 contain no timer; mf-track.js 69 has API_TIMEOUT_MS = 12000. Limits the specialist states honestly and I repeat: this is a simulation through the site's test hook, the real database library was not exercised, so how long a real stalled write waits is inferred from the library's documented behaviour, not observed. The missing time limit itself is a fact of the code. Correctly presented as an addition to A05-02 / A15-02 / A03-02, and the point that fixing those without a time limit creates an endless wait is sound. Severity, status and approval stand (the fix adds new on-screen wording).",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "AQC-03",
+   "verdict": "confirmed",
+   "note": "Reproduced with clipboard permission granted (QCv/v2.cjs): on /apply-visa/uae and /apply-visa/turkey the Copy button beside account number 0107… left the clipboard unchanged and the label stayed 'Copy'; on /book/umrah-executive-10 the same tap put the number on the clipboard and the label became 'Copied'. grep -o 'class=\"copy\"' over apply-visa/*/index.html gives 228 in 19 files (12 each); the only click handler is main.js 317 and it matches '.copy-btn' only; no other script handles '.copy'. No other element on the site carries the class 'copy', so the proposed selector change cannot touch anything else. Note for the fix: the green 'copied' style in site.css line 487 is written for .copy-btn only, so renaming the class in the 19 pages (the specialist's second option) would also change the button's look slightly (.bank .copy at line 381 versus .copy-btn at 486); extending the handler is the option with no visual change.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "AQC-04",
+   "verdict": "confirmed",
+   "note": "Reproduced (QCv/v2.cjs): the Package list on /book/umrah-economy-15 has 10 options (3 Umrah, 7 tours); choosing 'baku-tour' changed the address to /book/baku-tour while the title stayed 'Book Economy Umrah Package' and the canonical stayed /book/umrah-economy-15; reload returned 404 'Page not found.'. curl on the local copy: all 7 /book/<tour> addresses return 404, /book/umrah-economy-15 returns 200. main.js 424 is the replaceState line. mf-booking.js 62 holds 'baku-tour' at PKR 240,000, kind 'tour', so the form would save a tour booking as stated. Owner decision is the right approval: it is a choice between removing the tours from the list and building the pages.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "AQC-05",
+   "verdict": "confirmed",
+   "note": "Reproduced on the booking form (QCv/v2.cjs): travellers '1.5' moved to step 2 priced as 1 (PKR 285,000); '1000' gave 'Total payable PKR 285,000,000'; numbers '0000000000', '1234567890' and '03001234567 call after 6pm' and email 'not-an-email' were all accepted; '12345' and 'abc' were refused with 'Valid WhatsApp number required' and travellers '0' with 'Enter how many travelers (1 or more)'. Visa form: travellers '0', '-3' and blank showed 'Total for 1 traveler', '250' showed 'Total for 99 travelers: PKR 2,673,000', no message; 'not-an-email' was refused with 'Enter a valid email'; '0000000000' passed to step 2. Code matches: main.js 236 (ten digits anywhere), group-e.js 151 (silent clamp), mf-booking.js 96 (number saved as the name). The claim that stray text in the number breaks track-by-phone is an inference from mf-config.js (last nine digits) and was not tested against the live lookup; it does not change the finding.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "AQC-06",
+   "verdict": "reclassified",
+   "note": "Facts checked and right: /track?ref=MF-REQ-261202-1234 loaded with the reference box empty and no lookup (QCv/v2.cjs; mf-track.js 185 reads only the typed value and nothing in the file reads the address); apply-visa/uae/index.html 239 links to plain /track; the booking result screen (book/umrah-economy-15/index.html 222) has WhatsApp, PDF and 'Back to home' and no Track link; the reference is 18 characters; functions/booking-track-mirror.js and server/triggers.js 452 exist as quoted. Correctly labelled a recommendation and correctly made conditional on A03-28. The severity is too high: nothing is broken, a link that carries the reference is a convenience that was never built (the specialist's own test matrix says 'Not built'), no failure caused by retyping was observed or measured, and the change is worth making only after A03-28 is answered. Low. Any new button on the result screens is visible, so owner-visual stands.",
+   "final_severity": "Low",
+   "final_status": "recommendation",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "AQC-07",
+   "verdict": "corrected",
+   "note": "The counts are right: 18 scripts (t01 to t14 with b and c variants), 62 rows in the test matrix, 125 files in the specialist's shots folder; the test hook is at mf-firebase.js 40 and I used it successfully for my own re-checks, so the 'saved path without a database' method works. Two things in the solution need correcting. (1) 'a tests/ folder that nginx does not serve' is not what would happen by default: the site's Dockerfile line 7 is 'COPY . /usr/share/nginx/html', so any new folder in the repository is published unless it is added to .dockerignore, as verify/ already is. The scripts also contain absolute paths into this session's scratch folder and would need those replaced. (2) Step 3 allows a test submit on the live site under conditions; that writes a real record into the production database and the server acts on every new booking record (server/triggers.js around line 450), so it cannot sit under approval 'none'. It should be removed from this recommendation and left as an explicit owner decision. '20-minute' in the title is the specialist's estimate, not a timed run. With those corrections the recommendation is sound; it overlaps A05-09 and A05-11 and should be merged with them.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "none",
+   "corrections": {
+    "solution": "1) Move the 18 scripts into the site repository in a tests/ folder AND add 'tests/' to .dockerignore in the same change (the Dockerfile copies the whole repository into the web root, so without that line the scripts and test files would be published); replace the absolute scratch-folder paths in the scripts with relative ones. Run them against a local copy before every release; they need only Node and Playwright. After the first deploy, confirm https://mavensflytravel.com/tests/ returns 404. 2) When the staging site from A05-11 exists, run the short manual list there on a real Android phone and a real iPhone: book Economy Umrah with three phone photos and a receipt; apply for a UAE visa choosing 'decide with our team'; check the record and files in the staging console; type the reference into Track; switch the phone to aeroplane mode at Submit; press Back at each step. 3) Do not test by submitting on the live site. A live test writes a real record and the server acts on it; if the owner ever wants one, that is a separate owner decision, not part of this change.",
+    "title": "Turn this test run into a repeatable release check, and test the real save on staging before each change to the forms"
+   }
+  },
+  {
+   "id": "AQC-08",
+   "verdict": "confirmed",
+   "note": "All five reproduced at 390 px (QCv/v2.cjs, v3.cjs). 1) Menu open (panel from 117 to 544 px), tap at y=574: still open. 2) After 'Install the app': menu closed, install panel open, aria-expanded 'false' but aria-label still 'Close menu' (main.js 48 does not reset the label; lines 9 and 24 do). 3) Home form: submitted with 'Umrah package', then changed the service to 'Air ticket': the summary and the WhatsApp link still said 'Umrah package · 15 days'; main.js 56-65 never hides the result. 4) Planner: step headings sat at -219, -219 and -140 px for steps 3 to 5 and 'Plan received' at -161 px, above the screen (the specialist measured -162 and -184 on a slightly different scroll path); at 1440 px every heading stayed on screen (286-307 px). group-g.js gpShow has no scroll call. 5) /track empty submit: the 'Please enter a booking reference' line stayed hidden (mf-track.js returns on an empty value before main.js can show it). Low is right; the fixes are visible, so owner-visual is right.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "AQC-09",
+   "verdict": "confirmed",
+   "note": "Reproduced with JavaScript off at 390 px (QCv/v2.cjs, v3.cjs): home, /umrah-packages, /plan, /track, /apply-visa/uae, /package/umrah-economy-15 and /contact all showed their heading, 5 to 9 WhatsApp links and 2 to 3 phone links; /umrah-packages listed 10 package links and the package page kept its Book link. The menu button did nothing; the home form reloaded as /?service=Umrah+package&duration=15+days&city=Lahore; the booking page showed 0 bank cards. grep: every current page has exactly one <noscript> block, the Tag Manager frame (six old pages have none); the planner's Continue buttons are 'disabled' in the HTML (plan/index.html 159). Low severity with the stated reasoning (few visitors, realistic case is the script failing to arrive) is fair; new wording needs owner-content.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  }
+ ],
+ "added_issues": [
+  {
+   "id": "AQC-91",
+   "title": "Visa form discards an attached receipt if the payment option is switched, then says 'Your receipt… with our verification team'",
+   "affected": "All 19 /apply-visa/<country> pages: step 3 (payment) and the result screen",
+   "evidence": "Local copy http://127.0.0.1:8188, 390 px and 1440 px, script v4.cjs in the QCv scratch folder, save simulated with the site's test hook (mf-firebase.js line 40; nothing left the browser). Steps on /apply-visa/uae: number 0300 1234567, Continue; tick 'send documents on WhatsApp', Continue; tap 'Bank transfer now'; attach a 90 KB JPG receipt (tick shown: '✓ ok-receipt-90kb.jpg (90 KB)'); tap 'Decide with our team (recommended)' (the bank box and the receipt box disappear); Submit. Result at both widths: 'Application received!' and 'Your receipt and documents are with our verification team — you will get a WhatsApp confirmation shortly.' The record written held receiptUrl 'Payment: decide with team after quote' and no receipt image; 2 writes in total (the application and the 'Documents via WhatsApp' note). Cause: the result text is chosen by whether a file sits in the hidden receipt box (group-e.js line 272), while the save step ignores that file whenever 'decide with our team' or 'cash' is selected (mf-visa.js lines 115-119). With 'Cash at our Lahore office' selected the receipt is dropped in the same way, but the result text speaks of cash, so only the 'decide with our team' case tells the customer something untrue. Not measured: how often a visitor switches option after attaching.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 272,
+     "text": ":(avPayLater&&!geFileOK(ge$('avReceipt'),'eAvReceipt','pAvReceipt'))"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-visa.js",
+     "line": 117,
+     "text": "? Promise.resolve('Payment: decide with team after quote')"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 234,
+     "text": "ge$('avBanks').style.display=(avPayLater||avPayCash)?'none':'block';"
+    }
+   ],
+   "current": "A customer who attaches a transfer receipt and then taps 'Decide with our team' (it is labelled 'recommended') is told the receipt is with the verification team. The receipt was never sent; the record says the payment is still to be decided.",
+   "why": "The customer has paid and believes the office holds the proof. Staff see an application with no receipt. That is an argument about money at the start of the relationship. The exposure is small today because the 19 pages have no links to them, but colleagues recommend linking them.",
+   "solution": "Make the screen and the save agree, without changing what is saved for the normal cases: when the visitor leaves 'Bank transfer now', clear the chosen receipt and its tick, and choose the result sentence from the selected option only (the existing sentence 'Our visa team is reviewing your application…' for 'decide with our team'). If the owner would rather keep a receipt that was attached, that is a change to what the record holds and needs the owner's decision and a staging test first. Re-run v4.cjs: the result text must match what the record holds in all three options.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "No customer is told a receipt was received when it was not.",
+   "technical_benefit": "Result text is derived from the same state the save step uses.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "AQC-92",
+   "title": "Pressing Enter in the booking and visa forms does nothing: no step change and no message",
+   "affected": "Step 1 of the 3 /book pages and of the 19 /apply-visa pages (travellers, email, WhatsApp number fields)",
+   "evidence": "Local copy http://127.0.0.1:8188, 390 px and 1440 px, script v4.cjs in the QCv scratch folder. On /book/umrah-economy-15: typed 2 travellers and 0300 1234567, pressed Enter in the number field: the form stayed on step 1 with no message. Same on /apply-visa/uae. On /track, Enter in the reference box ran the lookup, so the site is not consistent. Cause: every Continue button is type=\"button\" (book/umrah-economy-15/index.html line 164, apply-visa/uae/index.html line 168) and the forms' own submit handlers only cancel the submit (main.js line 425, group-e.js line 285). Not tested: real phone keyboards; number pads on many phones have no Enter key, so this mainly affects laptop and desktop visitors and phones with a 'Go' key.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 164,
+     "text": "<button class=\"btn btn-primary\" type=\"button\" data-next=\"1\">Continue →</button>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 285,
+     "text": "if(avForm) avForm.addEventListener('submit',function(e){ e.preventDefault(); });"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 425,
+     "text": "bookFormEl.addEventListener('submit',function(e){ e.preventDefault(); });"
+    }
+   ],
+   "current": "A visitor who types the WhatsApp number and presses Enter sees nothing happen. They must find and click Continue.",
+   "why": "Enter is the normal way to move on after the last field on a keyboard. A form that ignores it looks stuck. Small, but it is at the first step of the two forms that take bookings.",
+   "solution": "In the two submit handlers, after cancelling the submit, trigger the Continue button of the step that is showing, so Enter runs exactly the same checks and messages as a click. Do not let Enter trigger the final Submit on step 3; there it should do nothing. No change to layout or wording.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "The booking and visa forms respond to the keyboard the way visitors expect.",
+   "technical_benefit": "One code path for click and keyboard; validation cannot be bypassed.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  }
+ ],
+ "overall": "This is a reliable report: I re-ran every failure myself on the local copy and all nine issues reproduced, with citations that match the source and no invented figures, no claims about Google, and no advice that breaks a hard rule. Its limits are stated honestly: the saved path was simulated through the site's own test hook, never the real database. Two labels were too strong (the wrong-file-type issue is Medium, not High, because how often it happens was not measured and the pickers already filter; the Track link idea is Low), and the test-pack recommendation must add its tests folder to .dockerignore or the scripts would be published, and must not offer a live test submit under approval 'none'. Two small failures were missed and are added: the visa form confirms a receipt it discarded, and Enter does nothing in the booking and visa forms."
+}

@@ -1,0 +1,66 @@
+{
+ "agent": "12",
+ "verdicts": [
+  {
+   "id": "A12-01",
+   "verdict": "corrected",
+   "note": "Checked every cited source on 3 Dec 2026. docker/nginx.conf line 417 reads 'GSC 2026-11-16: two more legacy slugs' and the matching commit 03221b3 is dated 16 Nov; a search of both repositories for 'GSC' and 'Search Console' finds no later dated reading (the only other dated one is tool/seo/routes.mjs line 74, 9 Nov). docs/SEO-PLAN.md line 18 reads as quoted. My own lookup at dns.google returned exactly two TXT records for the domain: one google-site-verification record and the mail (SPF) record. 0 of 174 HTML files contain google-site-verification or msvalidate. The site repository's log has 136 commits, first on 21 Nov, the cut-over commits on 28 Nov. The specialist states no page as indexed or not indexed and labels the five web searches as weak, non-Google evidence; I did not repeat them and nothing in the issue depends on them. The 12-step checklist uses real Search Console screens, and inspecting an admin.mavensflytravel.com address inside a domain property is valid (Google's help: a Domain property 'aggregates data for all subdomains'). One thing is overstated: the title says Search Console 'was last read on 16 Nov'. What the evidence shows is the last reading anybody wrote down; the owner may have opened it since. Correctly filed as needs-owner-data. It repeats A08-16 (same request, same account) and should be merged with it in the register.",
+   "final_severity": "High",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-account",
+   "corrections": {
+    "title": "Which pages Google holds is unknown: the last Search Console reading recorded in the project is 16 Nov, before the site was replaced on 21-28 Nov",
+    "evidence": "Add: the 16 November comment is the last reading written down in either repository, not proof of when the owner last opened Search Console. The dates 21 and 28 November are commit dates in the site repository; the hour the new site went live is not recorded there."
+   }
+  },
+  {
+   "id": "A12-02",
+   "verdict": "corrected",
+   "note": "Recounted from evidence/inventory.json: 167 real pages, all with a self-naming canonical tag and no robots tag (the only 7 robots tags are on the 6 redirect files and 404.html). Families: 19 apply-visa + 3 book + /account + /track = 24; /reviews (79 words) and /news (126) = 2; /services and 8 sub-pages (172-259 words, 0 header or footer links, linked only from each other, none in the sitemap) = 9; 11 non-Lahore agency pages, all in the sitemap; 1 five-day page. Total 47, as stated. SWEEP.md confirms the visible word counts (apply-visa 125-254, book 290, /track 38). sitemap.xml lines 7, 105 and 131 and reviews/index.html line 137 read as quoted; index.html lines 429 and 438 are the two footer 'Track' links. Re-ran the 5-word-run measure: apply-visa median 82%, agency pages median 65%, five-day and seven-day pages 91% each against the other 'days' pages. On the branch claude/homepage-travel-redesign-lceb3b, nginx.conf lines 45-49 set 'noindex, follow' on /apply-visa/, /book/ and /account only, and sitemap.xml has 132 addresses without /reviews, so the '24 pages left open' is right. Both Google spam-policy sentences are quoted word for word (fetched 3 Dec 2026). Two things need correcting. (1) The 'why' states as fact that the 47 pages 'dilute the real ones' and that the pattern 'can pull a whole site down'. Nothing measured on this site shows either; the specialist says elsewhere that there is no evidence Google has acted. It is a risk, to be worded as one. (2) The specialist's own figures put the agency pages (median 65%) only seven points above the Umrah city pages it says to keep (median 58%). Repetition alone does not separate the two families; what does is that the agency pages present a local agency, 'desk' and 'team' in cities where the office FAQ on the same page says there is none (A13-01, A08-07). That, not the percentage, is the reason to merge them. Extra support the specialist did not cite: the old site already kept /news out of search (tool/seo/routes.mjs line 1789) and /services (docker/nginx.conf line 218), so steps 2 and 3 partly restore rules that were lost in the move, like A07-03. Keeping /track out of Google is a business choice (the specialist asks it as an owner question) and must not be applied without the owner's yes. The advice not to block these pages in robots.txt is correct. No doorway pages are proposed; the advice removes them.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {
+    "why": "Forty-seven of the 167 addresses offered to Google are forms, empty shells or near-repeats. Eleven of them present MavensFLY as a local agency in a city where it has no office, which is the kind of page Google's spam policy describes as a doorway. No effect on this site has been measured and there is no evidence that Google has acted; Search Console (A12-01) is the only place that would show it. The reason to act now is that the fix is cheap and the risk sits on a site that asks people for passports and bank transfers.",
+    "business_benefit": "Google is shown about 120 pages that can each win an enquiry, and the eleven pages that claim a local office the company does not have are gone before they cause a problem.",
+    "evidence": "Add: the old site already excluded /news (tool/seo/routes.mjs line 1789) and /services (docker/nginx.conf line 218) from search; both rules were lost in the move to static pages. Add: by the specialist's own measure the agency pages (median 65%) and the Umrah city pages that are to be kept (median 58%) are close; the case for merging the agency pages rests on the false local-office wording (A13-01), not on the percentage.",
+    "solution": "Step 2 should read: add 'noindex, follow' to /reviews and /news now (the old site did this for /news); add it to /track only if the owner agrees that 'Track your booking' need not appear in Google. The other steps stand."
+   }
+  },
+  {
+   "id": "A12-03",
+   "verdict": "confirmed",
+   "note": "A search of all 174 HTML files finds href=\"/about\" in one file only, the redirect file about-mavensfly/index.html (line 11 as quoted), and no script in assets/js writes a link to /about or /info. nginx.conf line 58 and LIVE.md line 20 read as quoted, so visitors never see that file. href=\"/info/ occurs only in the four policy pages themselves. inventory.json gives /about 0 header or footer links and each /info page 0, with 3 content links from its three sisters. The footer in index.html lines 426-438 has the nine links listed, with /track twice and /umrah-packages twice. My own link walk from the home page leaves 88 pages unreached, /about and the four /info pages among them. 'Mukhtar Ali, Founder & CEO' appears in the main text of /about and on no other page. All four Google sentences are quoted word for word from 'Creating helpful, reliable, people-first content' (fetched 3 Dec 2026). The fix adds links only, keeps one Track link, and rightly waits for the placeholder wording on the policy pages to be replaced first (A01-08). It overlaps A07-01 and A01-08 but adds the footer detail. A footer change is visible, so owner-visual is the right approval. Medium is fair: nothing is broken, the pages are in the sitemap.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A12-04",
+   "verdict": "confirmed",
+   "note": "inventory.json: 6,775 links = 4,949 internal + 1,098 WhatsApp + 388 phone + 340 in-page, none to another website. A direct search of the HTML agrees: the only outside addresses in any href are wa.me, the font servers and the site's own absolute address. All 26 guides carry '\"datePublished\":\"2026-07-04\",\"dateModified\":\"2026-11-18\"' and an Organization author; no guide shows a date in its visible text. Guide length 198-380 words. 'official' appears on 5 guides and 'embassy' on 9 of the 20 visa pages; 14 visa files contain '(live SEO copy)'. The three quoted lines are at the cited lines, and the three Google questions are word for word. The specialist says plainly that the accuracy of the rules was not checked, and names only real official bodies as sources to link (the Saudi Ministry of Hajj and Umrah, Nusuk, embassies). One caution for whoever applies it: the same 'modified' date on all 26 guides may simply be the day the pages were regenerated; the evidence does not show an attempt to look fresh, and the issue should not be read as saying so. The fix invents no author: it asks the owner to name a real person. Wording changes, so owner-content is right.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A12-05",
+   "verdict": "corrected",
+   "note": "LIVE.md lines 20, 367 and 373-379 read as quoted: the staff host serves old storefront pages with a canonical tag naming the real site, and mavensfly.web.app returns the same 18,302 bytes and the same title for every path. The specialist's saved copy (webapp-umrah.html, 18,302 bytes, Last-Modified 2 Oct 2026) contains an empty '<link rel=\"canonical\">' and no robots tag; its sitemap lists 125 addresses, all on mavensflytravel.com, dated 5-12 Aug 2026; its robots.txt allows everything except /admin. Google's page on duplicate URLs calls both redirects and rel=canonical 'A strong signal'; the Removals help page says 'A successful request lasts only about six months' and 'You must own the property in Search Console to use this tool' (both fetched 3 Dec 2026). Nothing on the real site links to the Firebase hosts (the only mention is a sign-in setting inside assets/js/mf-production-config.js). Redirects rather than removals is the right advice. Three statements go further than the evidence. (1) 'Shows two-month-old prices and offers': what is two months old is the app file. That app draws its content with a script after loading, the specialist did not open it in a browser (listed under not covered), and nobody checked which prices it displays; it may read today's prices from the database. (2) 'Gives Google no signal at all' is true of the HTML as served; whether the script fills the empty canonical tag when the page runs was not checked, and Google runs scripts. (3) 'For the Firebase addresses no Search Console property exists' is an assumption; nobody has looked. The owner should check the property list in step 1 of the checklist. Medium stands; owner-account is right because the redirect needs a Firebase deploy from the owner's account.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-account",
+   "corrections": {
+    "title": "Four hosts answer for the same pages; the Firebase copy's HTML names no official address, and it answers 200 for any address",
+    "current": "The real site states its own address correctly on every page. The staff-address copy points back to it. The two Firebase addresses serve an app file last changed on 2 October 2026 whose HTML carries an empty canonical tag; what that app shows once its script has run (prices, offers, the canonical tag) was not checked.",
+    "why": "An old copy of the storefront under the company's name on a Google-owned address can be found and shared, and it still accepts sign-ups (A17-09). For indexing the risk is moderate rather than severe, because nothing links Google to those addresses from the real site; the certain cost is confusion for customers and for whoever reads the reports.",
+    "business_benefit": "No customer can land on an out-of-date copy of the site; one address for the business everywhere.",
+    "solution": "Replace the last sentence with: no Search Console property for the Firebase addresses is recorded in the project; check the property list in step 1 of the checklist. After the redirect none is needed."
+   }
+  }
+ ],
+ "added_issues": [],
+ "overall": "DRAFT - verdicts for A12-06 to A12-09 and the missed findings are still being written."
+}

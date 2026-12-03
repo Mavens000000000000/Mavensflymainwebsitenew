@@ -1,0 +1,296 @@
+{
+ "agent": "17",
+ "verdicts": [
+  {
+   "id": "A17-01",
+   "verdict": "reclassified",
+   "note": "Facts hold. I re-read the live headers on 3 December 2026 (curl GET https://mavensflytravel.com/book/umrah-economy-15): none of the six headers is sent, matching evidence/LIVE.md lines 195-200, and the site's nginx.conf has only Cache-Control lines (43, 47, 66, 71). I served the specialist's recommended-nginx.conf on a private port for a few seconds and read 14 responses (page, CSS, JS, image, 404, /nginx.conf, /umrah, /umrah/, dot-file, /admin, sitemap): every one carried all six headers, cache times were unchanged (no-cache / 3600 / 86400), /nginx.conf and dot-files answered 404 and the /umrah redirect became a path. My own scan of the 174 HTML files matched the policy: all script tags are local, the only outside stylesheet hosts are fonts.googleapis.com and fonts.gstatic.com, the only frame is googletagmanager.com, 0 inline handlers, 0 javascript: links, 4,667 style attributes, no data: or outside images, and the Tag Manager snippet hashes to the sha256 value in the policy. One count is wrong: there are seven distinct inline scripts, not one. The six redirect stub pages (umrah/index.html line 12 and five like it) each carry a one-line inline location.replace(...) that the policy would block; they still work because each stub also has a meta refresh (line 8), but report-only mode will log them. Severity lowered: these headers are defence in depth on a public site with no login. No attack was shown, only that the booking page can be framed, and a scam site can copy a static page with or without framing. That is Medium by the brief's scale, still a cheap fix worth doing this week.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "evidence": "Change 'one inline script (the Tag Manager snippet, identical on 168 pages)' to: seven distinct inline scripts: the Tag Manager snippet (identical on 168 pages) and a one-line location.replace(...) on each of the six redirect stub pages (4-countries-tour, about-mavensfly, baku-tour-azerbaijan-travel, mavensfly, umrah, visa-assistancewith-mavensfly, line 12 of each index.html). The policy blocks those six; the stubs still redirect through their meta refresh tag.",
+    "solution": "Add after the roll-out sentence: the six redirect stub pages each hold a one-line inline script that the policy will block. They keep working through their meta refresh tag, but they will appear in the report-only log. Either delete that script line from the six stubs or accept the log entries; do not add 'unsafe-inline' to script-src for them.",
+    "why": "Replace the second sentence with: Without these headers nothing limits where scripts may be loaded from if a script or the Tag Manager container is ever tampered with, nothing tells browsers to always use the secure address, and another website can show the real pages inside its own. No attack was demonstrated; these are standard low-cost protections that browsers enforce for free."
+   }
+  },
+  {
+   "id": "A17-02",
+   "verdict": "reclassified",
+   "note": "Facts hold and I reproduced them. curl GET on 3 December 2026: https://admin.mavensflytravel.com/admin returns no strict-transport-security, x-frame-options, x-content-type-options, referrer-policy or cache-control, while /umrah-packages on the same host returns all five. Cause read in docker/nginx.conf: the headers are set at server level (lines 305-313) and 'location @mf_fallback' has its own add_header X-Robots-Tag (line 518), which in nginx cancels the inherited ones; the comment at lines 498-500 claims the opposite. The file already repeats the headers by hand in /404.html, /logo.png and the second logo block. The fix (repeat the five lines in @mf_fallback) is correct and tool/build/check_spa_fallback.sh exists to hold the regression check. Severity lowered to Medium: the framing risk is real in principle but limited in practice, because current Chrome, Firefox and Safari partition storage for a page shown inside another site's frame, so a framed console would show the sign-in screen, not a signed-in session; Cloudflare already redirects http to https; no attack was shown. The missing cache rule on the app shell is a genuine reliability point. It is a one-line-class regression of an intended control and should still be fixed promptly.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "why": "The console holds every customer's phone number, passport scan and payment record, so its sign-in page should carry the same protections the old public pages on that server already get. The practical framing risk is limited (current browsers do not share a signed-in session with a page shown inside another site's frame), but the headers were intended and were lost by accident. A missing cache rule on the app shell also means a browser may keep an old copy of the console after a release."
+   }
+  },
+  {
+   "id": "A17-03",
+   "verdict": "corrected",
+   "note": "Central claims confirmed at source. firestore.rules has 'allow create: if true' at lines 283, 293, 849, 860, 880 and 968 with no field checks. server/triggers.js lines 339-355: any record in a listened collection that carries fanoutRetry: true is re-sent with { manual: true }, and the comment says that releases requests held by autoFanout=false; nothing checks who set the flag. Lines 475-494: notifyCustomerRetry: true on a hotelRequests record runs notifyCustomer and notifyCustomerWhatsApp; functions/customer-email.js lines 93-121 take the address and the price (sellingPkr, confirmedRatePkr, tentativeRatePkr) from the record and stop only if settings.emailCustomers is not true, as the specialist says. mf-booking.js lines 101 and 106 send status and totalPkr from the browser. counters: lines 261-262 let anyone create a counter at 1 or add 1 to any counter, and functions/doc-number.js line 65 and quotation-native.js line 172 keep the voucher, quotation and booking number series in that same collection under the same field 'n'. No App Check, CAPTCHA or trap field in assets/js (my grep: no match). Two things need correcting. (1) The example rule would break working flows if applied as written: staff create enquiries from the console (lib/features/admin/admin_providers.dart line 807) and hotel requests from the desk, and the Flutter booking model sends an 18th optional key, taxPkr (lib/data/models/booking.dart line 125). The 17-key list does match both mf-booking.js and mf-visa.js. (2) 'using up the free daily database allowance' assumes the free plan, which the repository contradicts: server/index.js line 8 says 'free Spark plan', functions/read-meter.js line 15 says 'The plan moved to Blaze'. On a paid plan the same abuse is a bill, not an outage. The sheet-formula point is untested, as the specialist says; note that functions/central-leads.js builds requirement cells as 'key: value', which cannot start with '='. Two further details from the source. The server's invoice allocator (server/app.js line 1228) is not called by the console code, so the series a stranger can actually burn today are vouchers and quotations (server/app.js lines 957 and 1051, functions/quotation-number.js line 80), not invoices. And the same open create lets a stranger obtain an official quotation PDF: /quote-pdf/:id (server/app.js lines 842-858) checks only that the key in the link equals the pdfKey field on the hotelRequests record, a record and a field the stranger can write. Neither changes the verdict.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "solution": "Keep the three steps, with these changes to step (a). Write each public create as two branches: a staff branch (the existing permission, for example hasPerm('crm.edit') on inquiries and hasPerm('procurement.manage') on hotelRequests) that stays unrestricted, OR the public branch with the field list and value checks. Build each public field list from every legitimate writer, not only the static site: mf-booking.js and mf-visa.js (the same 17 keys), the Flutter booking model (adds an optional taxPkr), mf-enquiry.js and mf-plan.js with the attribution block, and the campaign form on hotelRequests. Add rule tests in tool/rules for each real form payload and for a staff create before publishing, so no working form is refused. Limit public counter writes to the request-number ids and make every other counter staff or server only. Steps (b) and (c) as written.",
+    "why": "Replace 'using up the free daily database allowance so real customers cannot book (see A17-04)' with: running up database usage (an outage for every visitor if the project is still on the free plan, a bill if it is on the paid plan; the repository says both, so the owner must confirm which).",
+    "evidence": "In point (4) replace 'the same collection holds the invoice and quotation number series (server/app.js line 1203, functions/quotation-native.js line 30), so a stranger can burn invoice numbers and leave gaps' with: the same collection holds the voucher and quotation number series (functions/doc-number.js line 65, used at server/app.js lines 957 and 1051 and functions/quotation-number.js line 80), so a stranger can burn voucher and quotation numbers and leave gaps. The invoice allocator at server/app.js line 1228 exists but the console does not call it yet. Add to point (2): a stranger-created hotelRequests record can also carry its own pdfKey and price, and /quote-pdf/:id (server/app.js lines 842-858) will then render a company quotation PDF for it."
+   }
+  },
+  {
+   "id": "A17-04",
+   "verdict": "corrected",
+   "note": "Reproduced on the local copy on 3 December 2026 with the specialist's script copied to my own folder (scratchpad/agents/17v/failure_test.cjs, all outside hosts aborted, nothing written). S2, write never answers: six seconds after Submit the booking page shows 'Booking received!', a reference and 'Your payment and documents are with our verification team', with only 'PENDING bookings' in the stand-in's log. S4, write refused: the visa page keeps 'Application received!' and the reference and shows 'Could not submit — please try WhatsApp.'; the booking page correctly returns to the form. S3, booking saved and all three document writes refused: the booking page still says documents are with the verification team (mf-booking.js line 163 swallows the error). S1: booking returns to the form, visa shows 'Application received!'. mf-firebase.js line 107 has no time limit. All as reported. One thing is asserted that nobody verified: that the project is on the free plan with a daily allowance. The repository contradicts itself (server/index.js line 8: 'free Spark plan'; functions/read-meter.js line 15: 'The plan moved to Blaze') and the specialist's own owner question asks which it is. The refused-write behaviour is real whatever the cause (rules refusal, quota, outage), so the issue stands; the title and text should not state the quota as fact. Overlaps A05-02 and A15-02 (same cause, 'received' shown before the save); the new part is the never-answering save, the visa refusal screen and the silent document failures.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "title": "On a weak phone signal or when the database refuses a save, the booking is lost while the page says 'received'",
+    "evidence": "Replace '(what happens to every visitor once the free daily allowance is used up, see A05-06)' with: (what happens whenever the database refuses a write: a rules refusal, an outage, or a used-up daily allowance if the project is still on the free plan. The plan is not confirmed: server/index.js line 8 says 'free Spark plan', functions/read-meter.js line 15 says 'The plan moved to Blaze'.)",
+    "why": "Replace the last sentence with: If the project is still on Firebase's free plan, the same failure would hit every visitor at once on a day the daily allowance is used up; the owner needs to confirm the plan. No alert exists for a failing form either way (A05-17)."
+   }
+  },
+  {
+   "id": "A17-05",
+   "verdict": "reclassified",
+   "note": "Code facts confirmed. The upload boxes accept PDF (book/umrah-economy-15/index.html lines 171-200; mf-config.js lines 49-50). In lib/features/admin/admin_leads.dart the Receipt button (lines 1234-1246) passes the stored file straight to Image.memory, which cannot draw a PDF, and in the Documents list (lines 1557-1586) a non-image row has onTap null. receiptUrl is shown nowhere else in lib/features/admin (my grep: line 1079 only). booking_documents_panel.dart lines 278-327 shows a PDF as an icon and a Close button. A download helper exists (lib/core/utils/export/csv_download_web.dart, downloadBytesFile). My local re-run of scenario S5 reached 'Booking received!' with a PDF receipt. Not observed in the signed-in console, as the specialist says. Two reasons to lower it: the data is not lost (the file is stored and the fix is small), and the statement that Pakistani banking apps commonly export receipts as PDF is offered without evidence. It affects only customers who upload a PDF and costs a WhatsApp follow-up, which is Medium on the brief's scale.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "why": "Payment is by bank transfer and the receipt is the proof. When a customer uploads a PDF, staff cannot open it and have to ask for it again on WhatsApp, which looks careless and delays the booking. How many customers upload PDFs is not known; the form invites them."
+   }
+  },
+  {
+   "id": "A17-06",
+   "verdict": "corrected",
+   "note": "The quoted wording is on the page (info/privacy-policy/index.html lines 137-141) and the code facts hold: the receipt is written inside the booking record (mf-booking.js line 103), which firestore.rules line 861 opens to every staff account with bookings.view and to the customer's own verified login; documents are on bookings.view (line 881); the unconfigured-account fallback is at lines 115-117; server/crons.js has no deletion of old bookings or documents; functions/document-extract.js line 340 posts supplier documents to an outside AI service. But the title overstates two of its three points. The page says nothing about where data is kept, so that is an omission, not a broken promise. And deletion on request is possible today: the owner account can delete bookings and documents (rules lines 863 and 882); what is missing is a retention period and a routine, which the page never promised. The one promise the system does not enforce is 'visible only to our verification team', and whether that differs from practice depends on which staff hold booking view rights, which nobody outside can see. Real issue, worth fixing with the policy rewrite already asked for in A01-08, but Medium: no harm shown and part of it needs owner data.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "title": "Privacy page says receipts are seen 'only by our verification team'; the system shows them to every staff account with booking access, and the page names no storage, retention or processors",
+    "current": "The site takes the most sensitive documents a person has (passport, CNIC, bank receipt) and keeps them in database records with no retention period. The privacy page promises a narrower audience for receipts than the access rules enforce, and does not say that data is stored on Google's cloud service, copied to a Google Sheet, or how long it is kept. Deletion on request is possible by hand (the owner account can delete), but there is no routine for it."
+   }
+  },
+  {
+   "id": "A17-07",
+   "verdict": "confirmed",
+   "note": "Checked against the saved npm audit output (scratchpad/agents/17/npm-audit-server/audit.json; the package.json and package-lock.json it was run on are byte-identical to server/, my cmp): 18 vulnerable packages, 2 critical, 5 high, 11 moderate, 138 production packages. Direct: nodemailer 9.0.5 (high), firebase-admin 12.7.0 and node-cron 3.0.3 (moderate). Ten are marked fixable without a breaking change; the rest need firebase-admin 14 or node-cron 4. server/Dockerfile lines 12 and 17 build from node:20-alpine with --no-audit; .github holds only workflows/deploy.yml and uptime.yml. Node 20 went out of support on 30 April 2026. The specialist is careful to say most findings are denial-of-service class and that none was tested against the live service. Medium is right.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A17-08",
+   "verdict": "corrected",
+   "note": "DNS re-read on 3 December 2026 through DNS-over-HTTPS: _dmarc.mavensflytravel.com returns status 3 (no such name); the domain's SPF record ends in ~all and names one mailing service; there is no MX record. The finding stands. Two corrections. (1) 'the most common fraud against agencies that work this way' is a claim with no source; remove it. (2) The proposed sentence 'Our bank details are only on mavensflytravel.com/info/payment-methods' would be untrue: that page lists no account ('Account details are shared at checkout', evidence/main_text.json). The accounts are shown on the booking payment step, which already carries the warning 'We never change bank details over a call or message' (assets/js/main.js line 313). Also note the server is built to send customer email from a company mailbox (functions/customer-email.js lines 93-97), so the 'p=reject and -all at once' shortcut should not be used until the owner confirms nothing sends mail as the domain.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-account",
+   "corrections": {
+    "why": "Customers pay by bank transfer to account numbers they are given. A forged email that shows the business's own domain and a different account number is a known way such payments are stolen, and money sent to the wrong account is hard to recover. The fix costs nothing.",
+    "solution": "In Cloudflare DNS add a TXT record named _dmarc with 'v=DMARC1; p=none; rua=mailto:<a mailbox the owner reads>' for two weeks to see who sends mail as the domain, then change p to quarantine and later reject. First confirm with whoever set up the mailing service that it signs mail with DKIM for this domain, otherwise real mail (including the console's customer emails, if switched on) would be caught. Only if the owner confirms that nothing sends email from this domain, go straight to 'v=DMARC1; p=reject' and 'v=spf1 -all'. The booking payment step already says 'We never change bank details over a call or message' (assets/js/main.js line 313); the same sentence can be added to /info/payment-methods, which today lists no accounts, and to the WhatsApp greeting (owner's wording)."
+   }
+  },
+  {
+   "id": "A17-09",
+   "verdict": "corrected",
+   "note": "Re-read on 3 December 2026 (curl GET): https://mavensfly.web.app/admin, /account and https://mavensfly.firebaseapp.com/admin all answer 200 with last-modified Fri, 02 Oct 2026, matching evidence/LIVE.md line 373. So an October build is still served there; 'still works' was not tested by anyone (correctly, nobody signed in), so the title should say 'is still served'. The fix needs three corrections, because parts of it would break the console. (1) The console signs staff in with email and password only (lib/features/admin/admin_screen.dart line 230; no Google sign-in exists in lib/). Switching off Email/Password under Sign-in method would lock every member of staff out; the console even has an error message for that exact state (admin_screen.dart lines 206-210). (2) The Staff screen creates new logins with a client-side sign-up (lib/features/admin/admin_staff.dart line 40), so blocking sign-up alone would break 'add staff'. (3) The console's sign-in domain is the firebaseapp.com host (lib/data/firebase/firebase_bootstrap.dart line 26), which is where password-reset and verification links are handled; disabling Hosting outright may break those links. Publishing a redirect is the safe form of the fix.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-account",
+   "corrections": {
+    "title": "A two-month-old copy of the staff console and the customer sign-up is still served at two Google web addresses",
+    "solution": "In the Firebase console replace the Hosting content with a single redirect of every path to https://mavensflytravel.com (as A05-12 recommends). Do not use 'disable': the console's sign-in domain is the firebaseapp.com address, and password-reset and email-verification links are handled there (Firebase keeps its own /__/ paths working beside a redirect). After the change, send one password-reset email to a staff address and confirm the link still opens. Do NOT switch off Email/Password under Sign-in method: staff sign in to the console with email and password, and the Staff screen creates new logins that way. If customer accounts are no longer wanted, first move staff-account creation to the server, then block public sign-up. Remove from Authorised domains only hosts nobody uses, and never the firebaseapp.com one. Tell staff the one address to bookmark."
+   }
+  },
+  {
+   "id": "A17-10",
+   "verdict": "corrected",
+   "note": "Source facts confirmed by my own scan: every script tag on the 174 HTML files is local; the only outside code sources are the Tag Manager snippet and frame on 168 pages, the Firebase import from www.gstatic.com (mf-firebase.js lines 35 and 63-64, version pinned at 10.14.1) and the Google Fonts stylesheet. It is rightly labelled a recommendation. One step of the fix would break every form save as written. Step (3) says to copy firebase-app.js and firebase-firestore.js into /assets/js and take www.gstatic.com off the allow-list. I fetched the CDN file: firebase-firestore.js begins with an import of firebase-app.js from the full gstatic address. A plain copy would therefore still load a second copy of the app module from Google (so the two halves do not recognise each other), and with gstatic removed from the policy the import fails and nothing saves. The console repository already holds a vendored copy whose import was rewritten to './firebase-app.js' (web/vendor/firebase/firebase-auth.js), which is the pattern to follow. Smaller point: the content policy narrows what a rogue tag can do but does not make it harmless; it still allows requests to Google-owned hosts and cannot stop a script from an allowed host changing what is on screen.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-account",
+   "corrections": {
+    "solution": "(1) Owner: in Tag Manager, Admin, User Management, list who has access; keep Publish for one or two people; turn on 2-step verification for those Google accounts. (2) Ship the content policy in A17-01; it blocks inline and unknown-host scripts, which removes most of what a rogue tag could do, though not everything. (3) Optional and only with a test: to self-host Firebase 10.14.1, copy firebase-app.js and firebase-firestore.js into /assets/js AND change the import line at the top of firebase-firestore.js from the full gstatic address to './firebase-app.js' (the console repository's web/vendor/firebase/ copies show the pattern). Make one real save on a staging project before removing www.gstatic.com from the policy; a plain copy without that edit breaks every form save. (4) Optional: self-host the two fonts. Keep the versions pinned as they are."
+   }
+  },
+  {
+   "id": "A17-11",
+   "verdict": "corrected",
+   "note": "Rules facts confirmed: hasPerm (firestore.rules lines 105-118) passes for any enabled staff account with no permission map and no permsConfigured marker, and the comment above calls that deliberate and temporary; two named addresses are super admin everywhere (lines 30-35); a verified email is required (lines 26-29). The same fallback exists on the API (server/app.js line 754, legacyStaff). How many accounts are unconfigured is owner data, so needs-owner-data is the right label. What is wrong is the sign-in model the advice assumes. The console has no Google sign-in: staff, including the two owner addresses, sign in with an email and a password held by Firebase (lib/features/admin/admin_screen.dart line 230; no Google provider anywhere in lib/). Google 2-step verification therefore does not sit in front of the console; it protects the mailbox, and so the password-reset route, which is still worth doing. The console password itself has no second factor. See added issue A17-91.",
+   "final_severity": "Medium",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-account",
+   "corrections": {
+    "title": "Staff access: accounts with no saved permissions can do everything, and two owner logins are master keys protected by a password only",
+    "solution": "Owner, about 30 minutes: (1) open the Staff screen and press Save on the permissions of every account, even if nothing changes; that marks it as configured and ends the fallback for that person. Disable accounts of people who have left. (2) The console is entered with an email and a password, not with Google sign-in. Give the two owner logins long, unique passwords kept in a password manager, and turn on 2-step verification on the two Gmail mailboxes, because a password-reset link sent there opens the console. (3) Tell me the answers to the four unknowns above. Developer, after step 1: delete the fallback from hasPerm and from the API's matching check (server/app.js line 754) so an unconfigured account gets nothing, add a rule test, and consider Firebase's multi-factor sign-in or Google sign-in for the console (A17-91)."
+   }
+  },
+  {
+   "id": "A17-12",
+   "verdict": "confirmed",
+   "note": "SECURITY.md line 19 ('TODO(owner): add a monitored security email here') and line 38 (acknowledgement and fix times) are unfinished; the only contact given is the sales WhatsApp number. docs/ holds ROLLBACK-RUNBOOK.md and no incident or data-exposure document (my listing), and the runbook says at lines 30-35 that it does not restore data. The site repository has no .well-known folder. No MX record (re-read today), so a security@ address could not receive mail. A sensible Low recommendation, correctly labelled.",
+   "final_severity": "Low",
+   "final_status": "recommendation",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A17-13",
+   "verdict": "confirmed",
+   "note": "server/app.js line 227 sets 'trust proxy' to 1 and its comment names one proxy; the tracker limit is 30 a minute keyed on req.ip (lines 622-628). DNS re-read today shows api.mavensflytravel.com on Cloudflare addresses, so two hops sit in front of the app. With one trusted hop Express takes the last address the Coolify proxy recorded, which in the usual set-ups is a Cloudflare server, not the visitor. Nobody tested it (rightly: that would mean repeated calls to the live API), so 'recommendation, needs one check' is the honest label. Low is right: the effect is a weaker or shared limit, not an opening. It matters more once read together with added issue A17-92, because this limit is the only thing between a phone number and a customer's travel details.",
+   "final_severity": "Low",
+   "final_status": "recommendation",
+   "final_approval": "none",
+   "corrections": {}
+  }
+ ],
+ "added_issues": [
+  {
+   "id": "A17-91",
+   "title": "The rules, the API and the deploy notes say staff sign in with Google; the console offers only email and password",
+   "affected": "Staff console sign-in (lib/features/admin/admin_screen.dart), staff account creation (admin_staff.dart), firestore.rules verifiedEmail(), server/app.js staff checks, docs/COOLIFY-DEPLOY.md",
+   "evidence": "Read from code; I did not sign in. The console's sign-in calls signInWithEmailAndPassword (admin_screen.dart line 230). A search of lib/ for GoogleAuthProvider, signInWithPopup, signInWithRedirect and google_sign_in finds nothing, and pubspec.yaml lists firebase_auth only. New staff logins are created from the Staff screen with createUserWithEmailAndPassword and a generated temporary password (admin_staff.dart lines 33-62). The database rules and the API accept a staff identity only when the email is verified (firestore.rules lines 26-29; server/app.js lines 726 and 740-743), and both explain it with 'Staff sign in with Google, which sets it true on every token' (rules lines 22-24; app.js line 739). The API's refusal message is 'email not verified — sign in with Google' (lines 742, 1152 and 1398). docs/COOLIFY-DEPLOY.md line 177 also says sign-in uses a Google-style popup. An account created with a password is not verified. No code under lib/features/admin sends a verification email; the only call is on the customer /account page (lib/features/account/account_screen.dart lines 118 and 240). The likely route by which staff become verified today is the 'Send password-reset email' button (admin_staff.dart lines 257-269), because completing a reset link verifies the address in Firebase; I could not test that.",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "lib/features/admin/admin_screen.dart",
+     "line": 230,
+     "text": "await FirebaseAuth.instance.signInWithEmailAndPassword("
+    },
+    {
+     "root": "console",
+     "file": "firestore.rules",
+     "line": 23,
+     "text": "by a client. Staff sign in with Google, which sets it true on"
+    },
+    {
+     "root": "console",
+     "file": "server/app.js",
+     "line": 742,
+     "text": "error: \"email not verified — sign in with Google\" };"
+    },
+    {
+     "root": "console",
+     "file": "lib/features/admin/admin_staff.dart",
+     "line": 40,
+     "text": "await auth.createUserWithEmailAndPassword("
+    },
+    {
+     "root": "console",
+     "file": "docs/COOLIFY-DEPLOY.md",
+     "line": 177,
+     "text": "Sign-in uses `signInWithPopup`/redirect, which only works from **authorized domains**."
+    }
+   ],
+   "current": "Staff enter the console with an email and a password. The security checks behind it were written on the belief that they use Google sign-in. A new staff login created from the Staff screen is refused by the database and the API until its email is verified, the console has no button for that, and the message staff would see tells them to do something the console cannot do.",
+   "why": "Three practical effects. A newly added member of staff may be unable to work until someone discovers the password-reset trick. The master logins and every staff login are protected by a password alone, with no second step, while the written security notes (and A17-11's advice to use Google 2-step verification) assume otherwise. And any change made on the Google assumption, such as switching off Email/Password sign-in as A17-09 suggested, would lock every member of staff out.",
+   "solution": "Owner decision, then a small developer job. Either (a) add 'Sign in with Google' to the console and keep email and password as a fallback, which makes the existing rules and messages true; or (b) keep email and password, and make it work properly: after creating a staff login, send the verification or password-set email automatically, show an unverified user a clear 'check your inbox' screen with a resend button, and change the three API messages. In both cases correct the comments in firestore.rules and server/app.js and line 177 of docs/COOLIFY-DEPLOY.md, and ask the owner whether any staff member is currently unable to sign in. Consider Firebase multi-factor sign-in for the two owner logins.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "New staff can start work on day one, and the owner knows what really protects the console.",
+   "technical_benefit": "Sign-in code, rules, API messages and documentation agree; later security changes are made on the true model.",
+   "effort": "M",
+   "approval": "owner-decision",
+   "change_type": "technical",
+   "fix_repo": "Mavensflymainwebsitenew"
+  },
+  {
+   "id": "A17-92",
+   "title": "Typing any customer's mobile number into Track shows their hotel, city, price and flight dates; the owner decision is still open",
+   "affected": "/track on the public site (assets/js/mf-track.js); GET /trackRequest on the API (server/app.js); functions/track.js; SECURITY.md",
+   "evidence": "Read from code; I did not call the live endpoint. The Track page sends either ?ref= or ?phone= (mf-track.js lines 105-106). With a phone number alone, trackByPhone returns the most recent request for those last nine digits (functions/track.js lines 139-153). The reply is an allow-list with no name, phone or email, as the specialist says, but it does contain the reference, the hotel, the city, the tentative and confirmed price and the approved flight (publicView, lines 113-130): airline, flight number, airports, departure and return dates and times (functions/ticket-extract.js lines 28-35). The server's own comment states the risk: 'A hit returns the destination city, the hotel, the sanitised flight, the price and the booking reference' and 'This RAISES THE COST; it does not make the endpoint private' (server/app.js lines 602-620). The only brake is 30 lookups a minute per address (line 628), and that address may be Cloudflare's rather than the visitor's (A17-13). SECURITY.md lines 57-60 record this as an open owner decision with a written proposal (docs/PROPOSALS/TRACKER-PROPOSAL.md). The specialist's report lists the Track page as a strength and says it 'gives away nothing personal'; that is true of names and numbers, not of travel plans.",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "server/app.js",
+     "line": 602,
+     "text": "And the answer is not nothing. A hit returns the destination"
+    },
+    {
+     "root": "console",
+     "file": "server/app.js",
+     "line": 616,
+     "text": "This RAISES THE COST; it does not make the endpoint private. A"
+    },
+    {
+     "root": "console",
+     "file": "functions/track.js",
+     "line": 152,
+     "text": "return { ref: best.ref, ...publicView(best) };"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-track.js",
+     "line": 106,
+     "text": "(r.kind === 'ref' ? 'ref=' + encodeURIComponent(r.ref) : 'phone=' + r.phone);"
+    },
+    {
+     "root": "console",
+     "file": "SECURITY.md",
+     "line": 57,
+     "text": "**The public booking tracker answers by phone number today.**"
+    }
+   ],
+   "current": "Anyone who knows a customer's mobile number (a relative, a neighbour, a rival agent, someone holding a marketing list) can type it into the Track page and read where that customer is going, which hotel, what they were quoted and on which dates and flights they leave and return. No second fact is asked for.",
+   "why": "For an Umrah or family trip this tells an outsider exactly when a home will be empty and what the family paid. It also sits badly beside the privacy page's promise that information is shared only with the partners needed to deliver the booking (A17-06). The developers saw this and left it for the owner; the audit should put the question in front of him rather than record the page as finished.",
+   "solution": "Owner decision, using docs/PROPOSALS/TRACKER-PROPOSAL.md. The lightest option that keeps 'I lost my reference' working: a phone-only lookup returns the progress stage and the reference only ('Booking confirmed', MF-REQ-...), and the hotel, price and flight are shown only when the reference and the phone number are entered together. The reply's shape stays the same with fewer fields filled, so the page keeps working; the Track page wording needs one line explaining it. Add a Cloudflare rate-limit rule on /trackRequest (A17-13) either way.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Customers' travel dates and prices are no longer readable by anyone who has their number; the privacy promise becomes true.",
+   "technical_benefit": "The per-address limit stops being the only protection for personal travel data.",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "technical",
+   "fix_repo": "Mavensflymainwebsitenew"
+  },
+  {
+   "id": "A17-93",
+   "title": "A stranger can make Track tell any customer 'This request was cancelled', or show a made-up confirmed booking for any number",
+   "affected": "firestore.rules (hotelRequestStatus create); functions/track.js (trackByPhone); the /track page",
+   "evidence": "Read from code and run locally; nothing was sent to the live database. The Track page reads a mirror collection, hotelRequestStatus. Anyone may create a record in it: the rule checks only that the field names are among status, hotel, city, updatedAt and phoneKey (firestore.rules lines 337-338). It does not check the values, the record's id or that a real request exists. A17-03 cites this rule as the good pattern; the name list is not enough. A phone lookup takes up to five records with that phone key and returns the one with the latest updatedAt (functions/track.js lines 139-152), a text field the creator sets. I ran the real trackByPhone function against an in-memory stand-in holding one genuine record (PAYMENT_PENDING) and one record of the kind the rule admits (status CANCELLED, updatedAt in 2099, the same phone key): it returned the forged one, with 'customerStatus: Cancelled, cancelled: true' (scratchpad/agents/17v/track_forged_mirror.cjs). The Track page then shows 'This request was cancelled. Nothing is booked and no payment is due.' (mf-track.js lines 145-147). With status CONFIRMED it would show the stranger's hotel text and 'Booking Confirmed' for a number that never booked. Text is escaped, so no script can be injected, and prices cannot be forged (those field names are refused). The server already repairs a forged record that sits on a real request's own number (functions/request-fanout.js lines 1346-1394); a record under any other id is never looked at.",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "firestore.rules",
+     "line": 337,
+     "text": "allow create: if request.resource.data.keys().hasOnly("
+    },
+    {
+     "root": "console",
+     "file": "firestore.rules",
+     "line": 338,
+     "text": "['status', 'hotel', 'city', 'updatedAt', 'phoneKey']);"
+    },
+    {
+     "root": "console",
+     "file": "functions/track.js",
+     "line": 152,
+     "text": "return { ref: best.ref, ...publicView(best) };"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-track.js",
+     "line": 146,
+     "text": "This request was cancelled"
+    }
+   ],
+   "current": "The page customers are sent to after every booking ('track your request') will repeat whatever status a stranger has written for a phone number, on the company's own website.",
+   "why": "A customer who has paid and then reads 'cancelled, nothing is booked' on the official site will panic or dispute the payment. The opposite case helps a fraudster: 'check the official MavensFLY site with your number, your booking is confirmed, now pay the balance into this account'. It needs a deliberate, targeted act, so the likelihood is low, but the cost is one database write and the fix is small.",
+   "solution": "Two small changes in the console repository, no visible change. (1) In functions/track.js return a mirror record only if the server or staff have marked it, for example a field such as 'server: true'; the public create rule already refuses any field name outside its list, so a stranger cannot set the mark. Do it in this order or genuine lookups will stop working: first make reconcileMirror stamp the mark on every request it checks (today it writes only when something differs), stamp it in the booking mirror and the staff desk's writes, and run a one-off job that marks the existing records; only then make the tracker require it. (2) In firestore.rules tighten the public create: the id must match the request-number pattern, status must be one of the values the form itself writes, and each field must be a short string. The new static site does not write this collection at all (only the old storefront form and the staff desk do), and the server creates a missing mirror on first touch, so once the old storefront is retired the public create can be removed. Add a case to tool/rules/track.test.mjs. Publishing the rules depends on A05-10.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "The Track page can be trusted: it only ever repeats what staff or the server recorded.",
+   "technical_benefit": "Closes the remaining write path into the public tracking mirror; the tracker no longer trusts client-written records.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "Mavensflymainwebsitenew"
+  }
+ ],
+ "overall": "A careful, honest report: every factual claim I re-checked at source held, including the live headers, the nginx inheritance fault, the failure scenarios (re-run locally) and the dependency audit, and the specialist says plainly what was not tested. Its weaknesses are severity and fixes. Four of six Highs are Medium on the brief's scale (missing headers on both hosts, PDF receipts, the privacy page), and several recommended fixes would break working behaviour as written: switching off Email/Password sign-in would lock all staff out because the console has no Google sign-in, a plain copy of the Firebase files would stop every form saving, the example database rule would refuse staff-created records, and one proposed customer sentence is untrue. The free-plan quota is stated as fact although the repository contradicts itself. The main thing to fix is the sign-in assumption, and the report missed two tracker problems: a phone number alone reveals a customer's hotel, price and flight dates, and a stranger can write a false 'cancelled' status that the Track page will show."
+}

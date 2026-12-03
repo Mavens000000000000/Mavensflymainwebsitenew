@@ -3,35 +3,249 @@
  "verdicts": [
   {
    "id": "A01-01",
-   "verdict": "confirmed",
-   "note": "Re-checked at source and re-ran on the local copy (3 Dec 2026). visas/saudi-arabia-umrah/index.html lines 318-321 load only main.js, group-c.js, group-g.js and group-e.js; grep of those four files for fetch(, XMLHttpRequest, sendBeacon, import( and firebase returns 0 matches. main.js lines 471 and 475 set the reference from demoRef(). Local run at http://127.0.0.1:8188/visas/saudi-arabia-umrah: typed a number, attached a passport image and a receipt image, pressed 'Submit application' - the screen showed 'MF-REQ-261203-3450 ... Your application is with our team', window.MF was undefined, window.open was never called and the only off-site requests were the font stylesheet and the tag-manager loader. inventory.json gives 48 content links and 167 header/footer links to the page. The stopgap is sound: /apply-visa/saudi-arabia-umrah does load mf-visa.js, which writes the booking. One caution for the fixer: the 'best fix' is not a no-change drop-in, because mf-visa.js is written against the apply-visa form's element ids (#avPayOpts etc.), not this form's (#vWa, #vPass, #vReceipt); it needs adapting and testing. Critical is right: a visitor can pay PKR 32,000-55,000 and the office never hears of it.",
+   "verdict": "corrected",
+   "note": "Re-checked at source and re-ran on the local copy (3 Dec 2026, scratch agents/01v/repro.js). visas/saudi-arabia-umrah/index.html lines 318-321 load only main.js, group-c.js, group-g.js and group-e.js; a search of those four files for fetch(, XMLHttpRequest, sendBeacon, import( and firebase returns 0 matches. main.js lines 471 and 475 fill the reference from demoRef(). Local run: typed a number, attached a passport image and a receipt image, pressed 'Submit application' - the screen showed 'MF-REQ-261203-3450 ... Your application is with our team', window.MF was undefined, window.open was never called, and the only off-site requests were the font stylesheet and the tag-manager loader. inventory.json: 48 content links and 167 header/footer links to the page. Critical stands. Three things corrected. (1) 'No WhatsApp message' is too strong: the payment step's bank box (main.js line 314) carries an optional button 'WhatsApp +92 325 7359610' prefilled 'I have made the bank transfer and I am sending my payment receipt', so a customer who taps it does reach the office; the form itself sends nothing. (2) The 'best fix' is not a drop-in: mf-visa.js is written against the apply-visa form's ids (#avWa, #avPayOpts, #avReceipt), not this form's (#vWa, #vPass, #vReceipt), so it must be adapted and tested. (3) Approval is not 'none': the fix opens a new route that writes customers' passports and receipts into the production bookings collection, and the owner must choose between wiring this form and replacing it with the apply page (a visible change).",
    "final_severity": "Critical",
    "final_status": "verified",
-   "final_approval": "none",
-   "corrections": {}
+   "final_approval": "owner-decision",
+   "corrections": {
+    "current": "A visitor chooses a visa (PKR 32,000, 38,000 or 55,000), uploads a passport copy, is shown the bank accounts, pays, attaches the receipt and presses 'Submit application'. The page then shows a reference number and says the application is with the team. The form has stored nothing and sent nothing: no record in the staff console, no file. The reference exists only on the visitor's screen, so the Track page cannot find it. The office hears about it only if the customer separately taps the optional 'WhatsApp +92 325 7359610' button inside the bank-details box on the payment step.",
+    "solution": "Owner chooses one of two fixes. A) Quickest and safest: replace the on-page form with a button to /apply-visa/saudi-arabia-umrah, which already saves the application, the documents and the receipt (visible change - approve a screenshot first). B) Keep the form and wire it to the database: the saving code in mf-visa.js is written for the apply page's field names, so it has to be adapted to this form and tested on the local copy before going live; keep the 600 KB file limit, because files are stored inside database records. Either way: ask the team today whether anyone has said 'I applied on the website and nobody replied', check the bank statements for unexplained transfers of PKR 32,000 / 38,000 / 55,000 since the new site went live, and afterwards keep one Umrah visa form, not two."
+   }
   },
   {
    "id": "A01-02",
-   "verdict": "confirmed",
-   "note": "Recounted scripts across all 174 HTML files: 148 load no mf-*.js; mf-enquiry.js is on 26 files (/, 404, /plan, /track, 3 /book, 19 /apply-visa), none of which contains gcFlightForm, gcHotelForm, gcTransportForm or gcGroupForm. mf-config.js line 97 sets enquiryWriteEnabled = false. MF.leadCapture.record (the WhatsApp-tap lead writer in mf-attribution.js) is defined but never called anywhere. Local run: the contact form called window.open with a wa.me link carrying name, phone and message, showed no MF-REQ reference and window.MF was undefined; the home form has three selects only and logged 'payload built, write gated off'; the flights form took a WhatsApp number, showed 'Check fares' result text and made no request. inventory.json recount: 1,098 WhatsApp links, 875 with no text= message, 388 tel: links. Contact page lines 131 and 150 do promise a reference for every enquiry. All as stated.",
+   "verdict": "corrected",
+   "note": "Recounted scripts across all 174 HTML files: 148 load no mf-*.js; mf-enquiry.js is on 26 files (/, 404, /plan, /track, 3 /book, 19 /apply-visa), none of which contains gcFlightForm, gcHotelForm, gcTransportForm or gcGroupForm. mf-config.js line 97 sets enquiryWriteEnabled = false, and MF.leadCapture.record (the WhatsApp-tap lead writer in mf-attribution.js) is defined but never called. Local run: the contact form called window.open with a wa.me link carrying name, phone and message, showed no MF-REQ reference, and window.MF was undefined; the home form has three drop-downs only and logged 'payload built, write gated off'; the flights form took a WhatsApp number, showed its result text and made no request. One figure is wrong: 875 of the 1,098 WhatsApp links have no message in the HTML, but 197 of those are form-result buttons that a script fills with a message before they are shown (ids sheetResultWa x168, avDoneWa x19, bkDoneWa x3, and seven single ones). The number that opens an empty chat is 678: four on every page (top bar, header 'Enquire', mobile menu, footer) plus six in page content. Fixer's note: switching the home and sheet saves on is marked in the code as an owner decision, and it starts new writes into the production leads list.",
    "final_severity": "High",
    "final_status": "verified",
    "final_approval": "owner-visual",
-   "corrections": {}
+   "corrections": {
+    "evidence": "Replace the last sentence with: evidence/inventory.json: 1,098 WhatsApp links. 223 carry a pre-written message in the HTML and 197 more are form-result buttons that a script fills in before they appear; the remaining 678 open an empty chat - four on every page (top bar 'WhatsApp', header 'Enquire', mobile menu 'WhatsApp Enquiry', footer 'WhatsApp') plus six in page content, including the home page's main 'WhatsApp Enquiry' button - so those chats arrive with no clue which page the person was on."
+   }
   },
   {
    "id": "A01-03",
    "verdict": "corrected",
-   "note": "Re-ran the command on 3 Dec 2026: curl of gtm.js?id=GTM-55QKTLFW returned 200, 332,485 bytes, and the resource block reads \"tags\":[], \"predicates\":[], \"rules\":[] with no G-, AW- or UA- id anywhere in the file. 0 of 174 HTML files call gtag(; mf-analytics.js only defines booking_submit and generate_lead. OWNER-TODO.md lines 119 and 614 do say tracking is live. The finding stands, but the title overstates it: the specialist's own evidence shows Cloudflare's visit-counter script loading, so 'no visitor data' is not established - what is established is that nothing reaches Google Analytics or Google Ads. What the GA4 property itself holds was not checked by anyone (no account connected).",
+   "note": "Re-ran the command on 3 Dec 2026: curl of gtm.js?id=GTM-55QKTLFW returned 200 and 332,485 bytes, and the container's resource block reads \"tags\":[], \"predicates\":[], \"rules\":[] with no G-, AW- or UA- id anywhere in the file. 0 of 174 HTML files call gtag(; mf-analytics.js defines only booking_submit and generate_lead. OWNER-TODO.md lines 119 and 614 do say tracking is live. The finding stands; the title overstates it. The specialist's own evidence shows Cloudflare's visit counter loading, so 'no visitor data is being collected' is not established - what is established is that nothing reaches Google Analytics or Google Ads. What the GA4 property holds was not checked by anyone (no account connected).",
    "final_severity": "High",
    "final_status": "verified",
    "final_approval": "owner-account",
    "corrections": {
     "title": "Nothing reaches Google Analytics or Google Ads: the Tag Manager container on every page is published empty",
-    "current": "The tag manager loads on every page but the published container has no tags, triggers or rules, so no visit and no action reaches Google Analytics or Google Ads. Cloudflare's own visit counter does load, so basic visit counts may exist in the Cloudflare dashboard (not checked - no account connected). The owner's to-do list says tracking is live and that four conversion signals only need switching on; that described the old site, and the new site's code sends only two of them."
+    "current": "The tag manager loads on every page but the published container has no tags, triggers or rules, so no visit and no action reaches Google Analytics or Google Ads. Cloudflare's own visit counter does load, so basic visit counts may exist in the Cloudflare dashboard (not checked - no account connected). The owner's to-do list says tracking is live and that four conversion signals only need switching on; that described the old site. The new site's code reports only two of them, and with an empty container neither arrives."
+   }
+  },
+  {
+   "id": "A01-04",
+   "verdict": "confirmed",
+   "note": "Read ramadan-offer/index.html and its text in main_text.json: '40% now', '6 equal monthly installments', 'Each installment PKR 55,000 monthly - schedule confirmed on enrolment', three hotel classes each at PKR 550,000, and step 02 'upload the receipt in the enrolment form'. The only form on the page is the three-drop-down sheetForm (inventory.json), and all four 'Enrol' buttons are wa.me links. inventory.json: one inbound link, from /ramadan-umrah-packages-2027. Calendar re-checked by web search on 3 Dec 2026: the UAE astronomy forecast of Monday 8 February 2027 is reported by Khaleej Times, The National and Gulf News, and 2 December to 8 February is 68 days. Six monthly payments from an enrolment now run to about June 2027, after a trip that ends in late February, so the arithmetic (four payments, PKR 220,000, after return) holds unless the schedule is compressed. The same page also quotes the standard Ramadan range as PKR 450,000-1,200,000+, which makes a 5-star at 550,000 stand out further. Labels are right: the page facts are verified and the terms are the owner's decision.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A01-05",
+   "verdict": "corrected",
+   "note": "Reproduced on the local copy at /book/umrah-economy-15: with 4 travellers the summary reads 'Total payable PKR 1,140,000'; step 3 offers two choices only (Bank transfer, selected; Cash at our Lahore office); submitting without a receipt shows 'Please attach your bank transfer receipt.' and stays on the step; nothing is written or requested at steps 1 and 2. mf-booking.js line 206 hooks the save to the step-3 button only. /apply-visa/uae has the third choice 'Decide with our team (recommended)' pressed by default. Package page line 175 says 'free, no obligation' beside 'Request a quote' (line 177), which links to the booking form. No /book page links to /info/*. Fair context the issue omits: the summary box also says 'Final quote confirmed by our team based on dates, hotels and availability', and the cash route submits with no receipt. One fix would break saving: 'accept larger photos'. Files are stored as text inside database records (mf-booking.js writes data URIs into bookings and bookings/<id>/documents) and a record cannot exceed about 1 MB, so the 600 KB cap (mf-config.js line 48, copied from the staff console's rule) must stay; shrinking in the browser is the workable half. The '600 KB is smaller than many phone photos' remark is general knowledge, not measured.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "solution": "1) Add a third choice, selected by default: 'Send my request - confirm the price with me first' (the visa pages already work this way). 2) Save the visitor's number, package and traveller count as an enquiry at step 1, so the team can call back anyone who stops. 3) Rename 'Total payable' to 'Estimate at the starting price'. 4) Put links to the terms and refund policy beside the submit button (after their placeholder notice is gone - A01-08). 5) Keep the 600 KB limit, because files are stored inside database records, and shrink photos in the browser before upload so ordinary phone photos fit."
+   }
+  },
+  {
+   "id": "A01-06",
+   "verdict": "corrected",
+   "note": "Re-ran the crawl on the local copy (3 Dec 2026): starting at / and following every same-site link present after scripts run, 79 of the 167 real pages were reached and 88 were not - the same 88 the issue lists (8 service and company pages, 4 policies, 9 /services, 19 /visas/<country>, 19 /apply-visa, 12 city agency pages, 12 Umrah city pages, 5 others). Header, mobile menu, footer and bottom bar link only to /, /umrah-packages, /visas, /visas/saudi-arabia-umrah, /track, /faqs and /contact. inventory.json agrees on the single inbound links (/hotels from /services/hotels, /plan from /about, /hajj-packages from /404.html, policies from each other). index.html line 350: the 'Flights' link under 'Air ticketing' is a wa.me link. The facts are right; the fix needs an order. Adding Reviews, the four policies, Hajj and the planner to the menu today would put in front of every visitor an empty reviews page (A01-11), four policies that announce they are placeholders (A01-08), a Hajj page urging a deadline that has passed (A01-12) and a planner that says nothing was saved (A01-09).",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "solution": "Add to the menu and footer now: Tours, Flights & group tickets, Hotels & transport, Ramadan 2027 and About. Add Plan my trip once its 'Preview' note is removed (A01-09), the four policy pages once their placeholder notice is gone (A01-08), Hajj once its dates are corrected (A01-12), and Reviews only when there are real reviews to show (A01-11). Point the home page's service cards at their own pages (keep WhatsApp as the second button). Link the city pages from the Umrah listing and the visa country pages from the visa hub. Decide whether the nine /services pages are needed at all, since they repeat the main pages. Approve screenshots of the new menu on a phone before it goes live."
+   }
+  },
+  {
+   "id": "A01-07",
+   "verdict": "confirmed",
+   "note": "Local run of /visas: 40 cards in #visaGrid, 20 distinct names each shown twice; only the two Saudi cards link inside the site, every other card is a wa.me link with 'fees ... confirmed on enquiry' (main.js line 224). visas/uae/index.html line 155 lists '30 days - single entry (adult) PKR 27,000', line 138 shows 'From PKR 10,000' (the child rate) and line 156 prints a second range labelled '(live SEO copy)'. All 20 /visas/<country> pages contain a fee table; group-e.js lines 130-144 hold fees for 15 of the 19 apply-visa destinations (Oman, Vietnam, Cambodia and Sri Lanka have none). No HTML file and no script links to any /apply-visa page; INVENTORY.md lists 13 /visas/<country> pages and all 19 apply pages as orphans. Hub names include France, Germany, Greece, Italy and Spain but not Cambodia, Oman, Sri Lanka or Vietnam. The fix keeps the owner's check of every fee before it is promoted, which is the right gate.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A01-08",
+   "verdict": "confirmed",
+   "note": "Line 137 of all four info/*/index.html files carries the identical 'placeholder wording for the owner to review with counsel' notice. Local run at 390 px on /info/refund-policy: the box is displayed and measures 342 x 164 px. A search of every HTML file and every script for '/info/' finds links only inside the four policy pages; the footer has no policy link, and faqs/index.html line 149 says 'see our refund policy page' with no link. The refund policy text contains no mention of instalments. docs/COMPLIANCE.md line 157 marks the complaint route 'not stated' (and line 155 wrongly ticks the policies as shown before payment). High is fair for a business taking 40% advances and visa fees by transfer.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A01-09",
+   "verdict": "confirmed",
+   "note": "plan/index.html line 258: the note sits inside the final step; on the local copy at 390 px it is displayed and measures 300 x 134 px, exactly as reported. Its wording is also untrue on the live site, where mf-plan.js does save the plan. main.js line 327 writes 'Preview copy - not a live booking.' as the last line of the booking PDF (read in source; I did not open a downloaded PDF). group-e.js line 308 shows 'Preview: sign-in is not connected in this preview' when the /account form is submitted with a valid email and password (read in source). 'Live URL' is in 166 HTML files and renders visibly in the breadcrumb (348 x 37 px on /package/umrah-economy-15); '(live SEO copy)' is in 14 files; visas/index.html line 138 says 'The list above is the live /visas list'. Removing /account is a visible change and is correctly gated on the owner.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A01-10",
+   "verdict": "reclassified",
+   "note": "Counts reproduced: 285,000 / 285000 appears 204 times in 45 files (42 HTML plus main.js, mf-booking.js and group-e.js); '32,000' is in 19 files; the bank accounts are in main.js and in all 19 apply-visa pages; getDoc appears only as an unused helper in mf-firebase.js; 0 files contain 'priceValidUntil' or 'Last updated'. OWNER-TODO.md line 279 still tells the owner to change prices in Admin > Packages, and lib/features/admin/admin_packages.dart exists. OWNER-TODO.md line 272 records the Baku 185,000 / 240,000 mismatch (on the old site). The facts are right; the approval is not. The fix includes showing 'prices checked on <date>' on price pages, which visitors see, so it cannot be 'none'; only the single data file and the stamping script are invisible. One caution on the later step: before the website reads prices from the console's Packages list, the owner must confirm that list holds today's prices - another specialist reports the old copy still showing different visa fees - or the change would publish stale prices.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A01-11",
+   "verdict": "confirmed",
+   "note": "Correctly labelled as claims the site makes, not facts. about/index.html lines 138-150: 'Trusted since 2014', '10+ Years of Expertise', '10K+ Happy Travelers', '25+ Global Destinations', '24/7 Personal Support'. 'Government Registered' is in 168 HTML files, '24/7 human support' in 22, 'As a registered travel company' in 5. A whole-word search for DTS, IATA, SECP and CUIN finds nothing on the site. reviews/index.html line 137 'No reviews published yet.'; faqs/index.html lines 169-170 carry a 'Reviews' block saying reviews 'will appear here once published'. README.md line 93 and docs/COMPLIANCE.md line 151 read as quoted. The fix asks for real numbers and real reviews with permission, nothing invented. needs-owner-data is the right status.",
+   "final_severity": "High",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A01-12",
+   "verdict": "confirmed",
+   "note": "hajj-packages/index.html gives 'Monday 30 November 2026' four times in the visible text (six in the file, counting the question-and-answer data) and still says to register 'now rather than after that window closes'. Web search on 3 Dec 2026: Arab News, ProPakistani (5 Sep 2026) and Radio Pakistan all report 20 November 2026 as the private-scheme deadline; the quota figures 179,210 and 71,684 match those reports. Either date has passed. about/index.html line 144 says 'We specialize in Umrah & Hajj packages'; the Hajj page line 135 says none are sold. Medium is reasonable: the page is reachable only from the error page and from search.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A01-13",
+   "verdict": "reclassified",
+   "note": "The counts are right: inventory.json shows 37 real pages with '2026' in the title, 20 with it in a heading and 2 titles with '2027'; ramadan-umrah-packages-2027/index.html line 197 advises 'October to December 2026'; the season dates (visas until 9 March, entry until 23 March, exit by 7 April 2027) are confirmed by Saudi Gazette and Gulf News reports of the ministry's calendar; and no page contains '23 March 2027' or '7 April 2027'. But on 3 December 2026 nothing here is wrong yet: the titles carry the current year and the booking window named is the current one. This is a dated job to do before 1 January, not a fault that can be shown today, so the status is recommendation. Two cautions for whoever does it: do not search-and-replace '2026' across the site, because many true statements contain it (Hajj Policy announced 29 July 2026, press dates, the December booking window); and the suggested line 'a few rooms left for the first ten days' may be used only if it is true on the day.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A01-14",
+   "verdict": "confirmed",
+   "note": "All six quotations are in the files at the cited lines. umrah-cost-from-pakistan line 154 says breakfast, half-board and board are included by tier; the Economy and VIP package pages list 'Meals, unless stated in your quote' under Not included. umrah-packages/5-days-umrah line 86 promises 'five-star Haram-view hotels ... and a dedicated coordinator'; the VIP page says 'No hotel name is promised on this page'. /umrah-packages says 11 cities; the package page names 12. /flights says '9-10+ passengers'; /group-tickets says '10+' and 'Below 10? Individual tickets are often cheaper'.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A01-15",
+   "verdict": "confirmed",
+   "note": "main.js line 312 builds the bank box with the headings 'COMPANY ACCOUNTS' and 'OWNER'S ACCOUNTS'. Local run of the booking form and of the Umrah visa form: two accounts titled with the company name, then two under 'OWNER'S ACCOUNTS' titled with an individual's name, under 'Transfer to any account below'. The same four are written into the 19 apply-visa pages. info/payment-methods/index.html line 138 says 'Transfer to our official company account'; docs/COMPLIANCE.md line 158 expects 'Payments to the company bank account'. Whether to keep the personal accounts is the owner's call, as labelled.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A01-16",
+   "verdict": "confirmed",
+   "note": "inventory.json recount: 1,098 wa.me links and 388 tel: links, every one to +92 325 7359610. A search of all HTML and scripts finds no email address other than the placeholders youremail@gmail.com and you@example.com, no mailto: link, no Google Maps link and no opening hours. index.html line 281 'A Lahore office you can walk into.' against travel-agency-in-lahore line 170 'Visits are by appointment'. The WhatsApp sender approval the fix mentions is real: docs/OWNER-TODO.md lines 651-655. How the number is staffed is unknown and the issue says so.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A01-17",
+   "verdict": "confirmed",
+   "note": "Calendar re-checked by web search on 3 Dec 2026. Ramadan forecast to begin Monday 8 February 2027 and Eid al-Fitr on 9 or 10 March (Khaleej Times, The National, Gulf News, all reporting the UAE astronomy forecast). Umrah season 1448: last visa issue 9 March 2027, last entry 23 March, exit by 7 April (Saudi Gazette and Gulf News reporting the ministry's calendar). These are forecasts and press reports, as the issue states. On the site: no page carries the season-end dates, and umrah-packages/lahore line 186 claims monthly group departures with no date anywhere. Correctly labelled an opportunity. Any 'seats left' figure published must be the real number.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A01-18",
+   "verdict": "confirmed",
+   "note": "The seven tour pages and /tours contain no link to /book or /plan; their buttons are wa.me links. The booking form's package list does include all seven tours and has a date-range field for them (book/umrah-economy-15 line 160; mf-booking.js line 65), but only three /book pages exist and they are linked only from the Umrah pages. package/dubai-tour line 173 says tours are 'arranged as custom departures'. /tours is in no header, footer or bottom-bar link. Note for the fixer: the 'pay-after-quote option' the fix relies on does not exist on the booking form yet (A01-05), and dated departures can be published only if the business really runs them.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A01-19",
+   "verdict": "confirmed",
+   "note": "The four quotations are in the files: quad-sharing 'from' rates (package/umrah-economy-15 line 164), family sizes priced 'per person on WhatsApp' (family-umrah line 149), the 15-day corporate credit line (about line 176) and 'Travel insurance, unless arranged' (line 157). docs/COMPLIANCE.md lines 172-173 do record a competitor's double / triple / quad prices; the issue states plainly that this is the owner's research and was not re-checked. No figure is invented and the owner supplies every price. Correctly an opportunity.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A01-20",
+   "verdict": "corrected",
+   "note": "mf-attribution.js is loaded on 26 files (recounted). Lines 97-103: the source is taken from click id, then utm_source, then referrer host, with no test for the site's own host, so a visitor who lands on a page without the script and then opens one with it is stored as 'referral' and the advert's tags are lost. Lines 19-25 state that bookings are written with no source. The console files exist (marketing_perf.dart, admin_crm_insights.dart), and ATTRIBUTION-PROPOSAL.md lists the booking change as pending. Two points for the fix. Stamping a source on bookings changes what the website writes into the production bookings records; it is correctly left to the owner. And the order matters: the source record the new site saves holds its time as a number, while the console's lead panel reads every field as text (lib/core/marketing/attribution_labels.dart line 121), which the analytics specialist reports as an error on screen (A18-07). Loading the script on every page before that is mended would attach the faulty record to more leads.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {
+    "solution": "First mend the source record so the staff console can read it (time saved as a date string, source and campaign inside the record - see A18-07), and make the script ignore the site's own address as a referrer. Then load the source-capture script on every page. Then, as an owner decision, approve the pending proposal to stamp the same source on bookings. Finally set up the weekly scorecard: enquiries by channel and service, replies within the hour, quotes sent, bookings, money collected and outstanding, reviews."
    }
   }
  ],
- "added_issues": [],
- "overall": "Check in progress: verdicts so far cover A01-01 to A01-03 only; the remaining issues are still being re-checked at source."
+ "added_issues": [
+  {
+   "id": "A01-91",
+   "title": "Umrah 'visa only' is sold for a flat fee with no mention of the hotel booking the site's own guide says must come first",
+   "affected": "/visas/saudi-arabia-umrah (linked from the footer of every page), /apply-visa/saudi-arabia-umrah, /umrah-visa-assistance, and the 'Umrah visa only' choice in the home and 'Enquire' forms",
+   "evidence": "Read on 3 Dec 2026. The product page sells a 'Visa-only service if you already have flights' at PKR 32,000 / 38,000 / 55,000 and says 'No other fee is charged at the application stage'. Its 'What you need' list (line 158) names passport, photograph, CNIC, vaccinations and mahram details - no hotel. The apply page's list in assets/js/group-e.js line 130 is the same. A search of evidence/main_text.json finds no Umrah visa page that mentions a hotel booking. But the site's own guide /guides/umrah-visa-requirements-pakistan lists 'confirmed hotel and return flight bookings' among the requirements, and the owner's docs/COMPLIANCE.md records that accommodation must be contracted on Nusuk Masar before a visa is issued, with the checklist row for saying so on the site still open. Public reports agree: Saudi Gazette ('Saudi Arabia mandates hotel bookings via Nusuk Masar for Umrah visa', https://saudigazette.com.sa/article/652796) and Gulf News ('No Umrah visa without approved hotel booking on Nusuk Masar') reported the rule from 10 June 2025; a travel-trade summary for the 2026-27 season (Wego, not an official source) says it continues and adds transport. Not confirmed with the Saudi ministry, and I do not know how MavensFLY fulfils a visa-only order today. The specialist's report mentions the rule in passing as 'a point to confirm' but raises no issue.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/saudi-arabia-umrah/index.html",
+     "line": 137,
+     "text": "Visa-only service if you already have flights."
+    },
+    {
+     "root": "site",
+     "file": "visas/saudi-arabia-umrah/index.html",
+     "line": 156,
+     "text": "No other fee is charged at the application stage."
+    },
+    {
+     "root": "site",
+     "file": "guides/umrah-visa-requirements-pakistan/index.html",
+     "line": 141,
+     "text": "confirmed hotel and return flight bookings"
+    },
+    {
+     "root": "console",
+     "file": "docs/COMPLIANCE.md",
+     "line": 119,
+     "text": "Ministry-of-Tourism-licensed hotels, contracted electronically on Nusuk"
+    },
+    {
+     "root": "console",
+     "file": "docs/COMPLIANCE.md",
+     "line": 154,
+     "text": "Note that Umrah visas require Nusuk Masar hotel contracting"
+    }
+   ],
+   "current": "A visitor is offered an Umrah visa on its own for a fixed fee, is told no other fee applies at this stage, and is asked to pay by transfer and attach the receipt. Nothing on the page says that a hotel booked through the approved Saudi system is needed before the visa can be issued, or whether the fee covers it. Another page on the same site says it is required.",
+   "why": "If the rule applies, every visa-only buyer must also buy an approved hotel stay before the visa can be filed. A customer who paid PKR 32,000 for 'visa only' and is then told to buy hotel nights as well will feel misled, and may ask for the money back - while the refund policy says visa fees are not refunded. It also means the visa desk is quietly a hotel sale: priced and explained, it is extra income; hidden, it is an argument at the counter in the busiest weeks before Ramadan.",
+   "solution": "Owner (or whoever files the visas) confirms how a visa-only order is fulfilled today: is a hotel contract required, who arranges it, and what does it cost. Then say it on the page in one plain paragraph: what the fee covers, what else the customer must have or buy before the visa can be filed, and that MavensFLY can arrange the hotel and transport - with a link to those pages. Use the same wording on the apply page, the assistance page and the guide. If visa-only is no longer practical, rename the product 'Umrah visa with hotel' and price it honestly.",
+   "severity": "Medium",
+   "status": "needs-owner-data",
+   "business_benefit": "No refund arguments over a visa that could not be filed, and a hotel and transport sale attached to every visa-only enquiry.",
+   "technical_benefit": "One consistent statement of the Umrah visa requirements across the product page, the apply page and the guide.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  }
+ ],
+ "overall": "This is a reliable report. Every count I re-ran reproduced (148 pages with no saving script, 79 of 167 pages reachable from the home page, 40 visa cards, 204 copies of one price in 45 files, the empty Tag Manager container, the Umrah visa form that saves nothing), the calendar dates match public reports, and I found no invented figure, no claim about what Google has indexed and no licence or review stated as fact. Nothing was refuted. The corrections are overstatements and fix details rather than wrong facts: the Umrah visa payment step does carry an optional WhatsApp button, 678 (not 875) WhatsApp links open an empty chat, and 'no visitor data' should read 'nothing reaches Google'. The main things to fix are in the remedies: do not raise the 600 KB upload limit (files are stored inside database records), do not put the empty reviews page and the placeholder policies in the menu before they are mended, mend the lead source record before loading it on every page, and treat wiring the Umrah visa form to the database and the visible 'prices checked on' line as owner-approved changes rather than silent technical ones; the 2026-in-titles item is a job to do before 1 January, not a fault that exists today."
 }

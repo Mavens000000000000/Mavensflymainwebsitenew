@@ -1,0 +1,92 @@
+{
+ "agent": "19",
+ "verdicts": [
+  {
+   "id": "A19-01",
+   "verdict": "corrected",
+   "note": "Site side re-read in /home/user/mavensflyhtml: all three package files carry 'No hotel name is promised on this page.' (line 160), 'Meals, unless stated in your quote' (157) and 'quad-sharing basis' (164); the VIP file has 'no rushing, no sharing.' (162); /umrah-cost-from-pakistan line 154 says breakfast, half-board and board are included. Rival side re-read in the specialist's saved page text (agents/19/notes): named hotels with distances and quad/triple/double prices are there for Hisar, Muhammad Travels ('Kudai Towers or similar', 'Prices checked October 2026'), Trips.pk, Sastaticket and Pak Tours; D'Travel cards carry 9 or 10 Dec 2026; D'Travel PKR 260,000, Muhammad Travels 270,000-280,000 and Trips.pk 295,000 for 15 days are as stated. Two statements are wrong. (1) 'MavensFLY VIP is the highest price in the survey' is false as written: the same saved pages show Trips.pk 5-star packages at PKR 801,500, 667,950 and 655,450 (quad) and Muhammad Travels 15-day 5-star at 665,000 (double) and Ramadan at 720,000-850,000. It is true only for short trips: among 7-9 day quad-sharing packages MavensFLY's 695,000 is the highest displayed, 23% above Hisar's 9-day 563,815 and about 70-76% above the 7-day 5-star quad prices of Trips.pk (407,850) and Muhammad Travels (395,000, hotel 0-100 m). (2) Pak Tours' PKR 285,000 for 14 days is its 'Standard' package with a 4-star hotel '50 metres from Masjid al-Haram', not an economy package, so it is not a like-for-like match for MavensFLY Economy at the same price. Also: the specialist's '5 of 9' counts were not rebuilt cell by cell; the five named hotel-showing rivals check out. 'no sharing' on the VIP page sits in a sentence about private transport and pace, so it may not be about rooms; the wording still needs settling (A01-14). Severity High and status verified stand: the missing detail is observable and it is the charter's central comparison.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "evidence": "Replace 'MavensFLY VIP (8 days, PKR 695,000) is the highest price in the survey, 23% above the next highest (Hisar ...)' with: 'Among 7-9 day quad-sharing packages MavensFLY VIP (8 days, PKR 695,000) is the highest displayed price: 23% above Hisar's 9-day package with two named 5-star hotels 150 m from the mosques (PKR 563,815), and about 70-76% above the 7-day 5-star quad prices shown by Trips.pk (PKR 407,850) and Muhammad Travels (PKR 395,000, hotel 0-100 m). Longer rival packages cost more (Trips.pk 5-star up to PKR 801,500; Muhammad Travels 15-day 5-star double PKR 665,000).' Replace 'Pak Tours 285,000 (14 days)' with 'Pak Tours 285,000 (14 days, its Standard package with a 4-star hotel shown as 50 m from the Haram - a higher class than MavensFLY Economy at the same price)'.",
+    "why": "Replace 'the highest VIP price in the market with nothing named' with 'the highest price displayed for a trip of about a week, with nothing named'."
+   }
+  },
+  {
+   "id": "A19-02",
+   "verdict": "corrected",
+   "note": "Site side confirmed: reviews/index.html line 137 'No reviews published yet.'; about/index.html has 'Trusted since 2014' (138) and '10K+ ... Happy Travelers' (150); inventory.json gives /reviews inbound_content_count 0 and inbound_chrome_count 0, and grep finds no href to /reviews in any HTML file. Rival side confirmed in the saved page text for all ten: Trips.pk '300+ Reviews' with Google and Trustpilot links; Sastaticket customer quotes; Muhammad Travels 'Reviewed on ApkaVisa 5.0 (7)'; Hisar three initialled testimonials; D'Travel '4.9 Customer Rating'; Basma named quotes marked 'Google review'; Pak Tours '4.9/5 (64 Luxury Reviews)'; Travels Scope '4.6/5 from almost 213 customer reviews'; Babaaz Trustindex widget 'original source of the review is Google'; Rayan three star-rated named testimonials. Two details are wrong but the count of 10 stands: the proof cited for Rayan ('10K+ clients') is a customer count, not a review - its reviews are the three home-page testimonials; and Pak Tours' text is '64 Luxury Reviews'. All of these are displayed claims nobody verified, as the specialist says. The site work (showing reviews, removing or backing '10K+' and 'since 2014') also needs owner-content approval; owner-account is right for the first step (collecting reviews on the Google profile). The fix does not invite fake reviews - it forbids them. This is the market view of A13-09 and A01-11; count the defect once.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-account",
+   "corrections": {
+    "evidence": "Replace \"Rayan ('10K+ clients')\" with \"Rayan (three named, five-star testimonials on its home page)\" and \"Pak Tours ('4.9/5 (64 reviews)')\" with \"Pak Tours ('4.9/5 (64 Luxury Reviews)')\"."
+   }
+  },
+  {
+   "id": "A19-03",
+   "verdict": "confirmed",
+   "note": "Re-checked: visas/index.html has 20 visa cards, 19 of them with 'fees and processing time confirmed on enquiry' and only /visas/saudi-arabia-umrah linked; inventory.json shows exactly 13 /visas/<country> pages with zero inbound links (uae, malaysia, turkey, united-kingdom, indonesia, egypt, canada, qatar, china, azerbaijan, singapore, thailand, united-states); visas/uae/index.html line 155 has the fee table with 30 days single entry PKR 27,000 and the page says 3-5 working days. Rival figures match the saved pages: Sastaticket 'Starting from PKR 26,400', 5 working days; Trips.pk 'Dubai Visa 30 Days ... PKR 50000', 7 working days; Travels Scope 'PKR 40,000+' and '40,000 - 50,000'; Rayan PKR 12,000 on a page with a 2025 footer; Babaaz's Dubai page says fees vary and gives none. Caveats the owner should read with it: the title is selective (Sastaticket is slightly cheaper and Rayan displays far less); Trips.pk's PKR 50,000 row requires a bank statement above PKR 1 million and may be a different service level; and MavensFLY's own page shows a second, different range for the same visa (A19-07), so the 'advantage' exists only if PKR 27,000 is the current fee. The fix (print the fee, link the card, keep WhatsApp) changes what visitors see and needs the owner to confirm fees first, which the specialist states. Same defect as A01-07, A07-02 and A08-02; count once.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A19-04",
+   "verdict": "corrected",
+   "note": "Read the page text in evidence/main_text.json and the three quotes: the ranges (PKR 450,000-650,000; 550,000-750,000; 750,000-1,200,000+) are there, and the words star, quad, sharing, triple, double and any distance in metres do not appear anywhere on the page. One detail is overstated: the page does give each slot as a dated ten-day window ('First 10 days (1-10 Ramadan) ~8-17 Feb 2027', and so on), so 'no number of days' is not quite right; what is missing is the trip length in nights, nights per city, hotel class and distance, room basis and meals. Rival side matches the saved pages: Trips.pk 'around PKR 284,500 per person for a 7-day economy package (quad sharing)' with Sehri and Iftari; Muhammad Travels 'Full Ramadan 30 Days 20 + 9 nights 3-Star Makkah 450-700 m PKR 560,000' quad; Hisar's Ramadan 2027 page lists five tiers with named hotels, stars and distances but no Ramadan prices; Pak Tours 'Ramadan ... 4 Star near Haram from PKR 320,000'. So 'three rivals publish all three' holds for Trips.pk and Muhammad Travels with prices, and for Hisar without a Ramadan price. The '58% above Trips.pk' line compares a ten-day slot with a seven-day package and should not be quoted on its own; MavensFLY's lowest figure (450,000) is also below Muhammad Travels' lowest Ramadan price (560,000). Ramadan 1448 is expected about 8 February 2027, 68 days after the audit date, so the timing argument is sound. High stands because of the season.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "title": "Ramadan 2027 page gives price ranges per ten-day slot with no trip length in nights, hotel class or room type; two rivals publish all three with a price",
+    "evidence": "Replace 'with no number of days or nights' with 'each slot is given as a dated ten-day window, but with no trip length in nights and no nights per city'. Replace 'Hisar has a Ramadan 2027 page by tier' with 'Hisar has a Ramadan 2027 page that names the hotel, star class and distance for five tiers but shows no Ramadan price'. Add after the 58% sentence: 'That compares a ten-day slot with a seven-day package; MavensFLY's lowest figure is below Muhammad Travels' lowest Ramadan price of PKR 560,000 (30 days).'"
+   }
+  },
+  {
+   "id": "A19-05",
+   "verdict": "reclassified",
+   "note": "Facts check out. ramadan-offer page text: 21 days, PKR 550,000, 40% now (PKR 220,000) and 6 x PKR 55,000, 'Three hotel tiers, each PKR 550,000 per person' (line 151), '6 equal monthly installments' (146). In the saved rival pages the only instalment wording is Pak Tours ('deposit-and-balance payment structure ... Contact us for current instalment terms') and Trips.pk's article about the Meezan Bank scheme (a bank product from PKR 16,100 a month); no monthly agency plan appears on any page read. Limits the owner should know: this rests on about 47 pages read once and one search from a US-based tool, so 'no rival publishes one' means 'none on the pages read', and search demand was not measured (the specialist says so). The label is the problem: the defect in the offer is already a High issue under A01-04 and A08-14; what this lane adds is a growth idea that depends on the owner's answers, not a second High defect. With Ramadan about ten weeks away, six monthly payments cannot finish before travel, so the offer cannot be promoted this season until A01-04 is settled. Final: Medium, still needs-owner-data and an owner decision.",
+   "final_severity": "Medium",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A19-06",
+   "verdict": "confirmed",
+   "note": "grep -rl 'Government Registered' over the site's HTML returns 168 of 174 files; quotes at index.html lines 97 and 190 are exact; a search of every HTML file for a licence, registration, DTS, IATA, SECP or NTN number finds none (the only NTN hits are document checklists for visa applicants). Rival side matches the saved pages: Trips.pk 'valid trade license # 11128 which can be verified via Tourism Dept. Govt of Punjab'; Pak Tours 'Govt Licence #9883'; Travels Scope names SECP, FBR and DTS without a number; D'Travel 'IATA accredited'. In the saved text of the Punjab tourism department's renewed-licence list (388 rows) row 349 is licence 9883, Pak Tours Services, Gulberg III; 'Maven' does not appear, and of the ten rivals only Pak Tours and a 'Rayan Travel & Tours' in Johar Town do, so the specialist is right that the list's silence proves nothing. The specialist does not claim MavensFLY is or is not licensed and invents no number. Note for the owner: Wego's guide says to check the Ministry of Religious Affairs list, which is a different register from the Punjab tourism list. Same defect as A01-11 (logged there as needs-owner-data); count once. Removing or rewording the claim is visible, so owner-content is right.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A19-07",
+   "verdict": "corrected",
+   "note": "The UAE example is exact (table PKR 27,000 and 40,000; next sentence 'approx PKR 20,000-32,000' and '32,000-52,000'), and 14 files do contain 'live SEO copy'. But the title overstates the count. I compared the fee table with the leftover sentence on all 14 pages. Three repeat the same figures and show no conflict (Azerbaijan 18,000/26,000; Singapore 28,000; United Kingdom 55,000/195,000). Ten show one fixed fee and then a range that contains it (UAE, Canada 72,000 vs 65,000-90,000; China 38,000 vs 25,000-45,000; Egypt; Indonesia; Malaysia; Qatar; Thailand; Turkey; United States). One is an outright contradiction the specialist missed: Schengen's table says PKR 42,000 while the sentence says 'total approx PKR 45,000-70,000', so the table price is below the range beside it. The fix (delete the sentence, keep one confirmed price) is sound for all 14, but on the Schengen page the owner must say which figure is right before anything is published, and the sentence's useful part (consular fee in euros, dollars or pounds) can be kept without the builder's note.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "title": "11 of 14 visa pages show a second, different price beside the fee table in a leftover 'live SEO copy' note; on the Schengen page the two do not overlap",
+    "evidence": "Add: 'Of the 14 pages with the note, 3 repeat the table figures (Azerbaijan, Singapore, United Kingdom), 10 give a range that contains the table fee (UAE, Canada, China, Egypt, Indonesia, Malaysia, Qatar, Thailand, Turkey, United States) and 1 contradicts it: /visas/schengen shows PKR 42,000 in the table and \"total approx PKR 45,000-70,000\" in the note.'",
+    "affected": "14 /visas/<country> pages carry the note; 11 show a different figure from the table (worst: /visas/schengen, then /visas/uae)",
+    "solution": "Delete the words 'Indicative fee (live SEO copy)' and the duplicate price on all 14 pages and keep the fee table as the only price, after the owner confirms each table (question 10). On /visas/schengen the owner first decides whether PKR 42,000 or PKR 45,000-70,000 is right."
+   }
+  },
+  {
+   "id": "A19-08",
+   "verdict": "confirmed",
+   "note": "Recounted every <title> in the 174 HTML files: 37 contain 2026 and not 2027, 2 contain 2027; both quoted titles are exact. Rival titles match the saved pages: Trips.pk 'Umrah Packages from Lahore 2026-27 | Prices & Hotels' and 'Ramadan Umrah Packages from Lahore 2027'; Hisar 'Ramadan Umrah Package 2027'; Travels Scope 'Starting prices - 2026-27'; and Hisar and Pak Tours listing titles still say 2026, as the specialist admits. One wording point: 'what sat beside them in the results' should not be read as MavensFLY appearing in those results - it appeared in none of the 15 searches (A08-16), so this is a comparison of titles, not of a results page. Same defect as A08-03 and A01-13; count once.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  }
+ ],
+ "added_issues": [],
+ "overall": "PLACEHOLDER"
+}

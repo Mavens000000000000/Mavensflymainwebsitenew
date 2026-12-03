@@ -31,8 +31,14 @@ def main():
         d = json.load(open(path, encoding="utf-8"))
         slug = os.path.basename(path)[:-5]
         vpath = path[:-5] + ".verify.json"
-        v = json.load(open(vpath, encoding="utf-8")) if os.path.isfile(vpath) else None
-        verdicts = {x["id"]: x for x in (v or {}).get("verdicts", [])}
+        v = None
+        if os.path.isfile(vpath):
+            try:
+                v = json.load(open(vpath, encoding="utf-8"))
+            except ValueError:
+                print(f"  (skipping {os.path.basename(vpath)}: not readable yet, a skeptic is still writing it)")
+        verdicts = {x["id"]: x for x in (v or {}).get("verdicts", []) if x.get("id") and x.get("verdict") in ("confirmed", "corrected", "reclassified", "refuted")}
+        complete = v is not None and all(it["id"] in verdicts for it in d["issues"])
         tally = {"confirmed": 0, "corrected": 0, "reclassified": 0, "refuted": 0, "unverified": 0, "added": 0}
         for it in d["issues"]:
             it = dict(it)
@@ -57,7 +63,13 @@ def main():
                 if k in it and k not in ("id",):
                     it[k] = val
             issues.append(it)
-        for it in (v or {}).get("added_issues", []):
+        # issues a skeptic adds are taken only from a finished re-check, and only when they carry every field the report prints
+        NEED = ("id", "title", "affected", "evidence", "current", "why", "solution", "severity", "status", "business_benefit",
+                "technical_benefit", "effort", "approval", "change_type", "fix_repo")
+        for it in ((v or {}).get("added_issues", []) if complete else []):
+            if any(k not in it for k in NEED) or it["severity"] not in SEV:
+                print(f"  (skipping an added issue in {os.path.basename(vpath)}: incomplete)")
+                continue
             it = dict(it)
             it["agent"], it["agent_name"], it["agent_slug"] = d["agent"], d["agent_name"], slug
             it["verdict"], it["verify_note"] = "added by skeptic", ""
@@ -68,7 +80,7 @@ def main():
                        "strengths": d.get("strengths", []), "owner_questions": d.get("owner_questions", []),
                        "issues_reported": len(d["issues"]),
                        # a skeptic that was cut off leaves a partial file: its verdicts count, the report is not "re-checked" until all are in
-                       "verified_by_skeptic": v is not None and all(it["id"] in verdicts for it in d["issues"]), "tally": tally,
+                       "verified_by_skeptic": complete, "tally": tally,
                        "skeptic_overall": (v or {}).get("overall", "")})
     issues.sort(key=lambda i: (SEV.index(i["severity"]) if i["severity"] in SEV else 9, i["id"]))
     json.dump(issues, open(os.path.join(OUT, "raw.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)

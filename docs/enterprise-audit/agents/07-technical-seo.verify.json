@@ -1,0 +1,141 @@
+{
+ "agent": "07",
+ "verdicts": [
+  {
+   "id": "A07-01",
+   "verdict": "confirmed",
+   "note": "Rebuilt the link graph myself from the raw HTML of all 173 index.html files in /home/user/mavensflyhtml (not from inventory.json): 167 real pages after removing the 6 meta-refresh stubs; breadth-first from the home page gives 1 / 22 / 45 / 2 / 9 pages at depth 0-4 and 88 unreachable, 40 with no inbound link from any real page, 58 of the 133 sitemap URLs among the unreachable, and the same 7 chrome links on every page - every figure in the issue reproduces exactly. I also simulated the proposed footer, city rows and visa-hub links on that graph: 133 sitemap URLs plus /services land at depth 1 (38-39) or 2 (94); only /reviews, /news, /account and the 19 /apply-visa forms stay unlinked, which is intended. High is right (more than half the pages, including Hajj, About and the policy pages, have no path from the home page) and a new footer is a visible change, so owner-visual is right. No claim about Google's index is made.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A07-02",
+   "verdict": "confirmed",
+   "note": "visas/index.html line 137 holds 20 visa-card articles; 19 hrefs go to wa.me and exactly one (/visas/saudi-arabia-umrah) is internal. assets/js/main.js lines 217-227 rebuilds the same cards and line 219 computes a slug that is never used. My own graph shows 13 /visas/<country> pages with zero inbound links and the Schengen group of 6 linked only among themselves; no file outside /apply-visa/ links to /apply-visa/ (the only other mention is assets/js/group-e.js, which prints a label). The 20 /visas pages hold 452-730 words (inventory.json). https://mavensflytravel.com/visas/oman returned 404 on my own GET. The 19 application slugs against the 20 information slugs differ exactly as stated (Cambodia, Oman, Sri Lanka, Vietnam form-only; France, Germany, Greece, Italy, Spain info-only). Fix is sound and keeps the WhatsApp button; visible change, owner-visual is right.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A07-03",
+   "verdict": "confirmed",
+   "note": "Old rules exist as cited: firebase.json lines 133-153 set X-Robots-Tag 'noindex, nofollow' for /apply-visa/**, /account, /services and /book/**; docker/nginx.conf lines 216-222 map the same four families, with the comment about application forms above it. The site's nginx.conf (83 lines) has no X-Robots-Tag anywhere. live.json: 0 of 174 routes carry an x-robots-tag header. grep of the site: only 404.html and the 6 redirect stubs have a robots meta tag. INVENTORY.md lines 430-440 show the booking pages at 0.943 and apply-visa pairs up to 0.754. I ran the proposed map and add_header lines in my own short-lived nginx against the real site folder: /apply-visa/turkey, /book/umrah-economy-15 and /account return 'X-Robots-Tag: noindex, follow', /visas/turkey and /umrah-packages return none, the staging host name gets 'noindex, nofollow', unknown apply-visa paths still return 404. The issue correctly says it has not measured whether Google holds these pages. Header-only change, nothing a visitor sees: approval none is right.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A07-04",
+   "verdict": "confirmed",
+   "note": "Re-ran it live: GET https://mavensflytravel.com/umrah?x=1 gives 301 to http://mavensflytravel.com/umrah-packages?x=1, then 301 to https, then 200 (2 hops); http://www.mavensflytravel.com/umrah takes 4 redirects; https://mavensflytravel.com/umrah/ returns 200 with the 449-byte stub that has both a canonical to /umrah-packages and noindex. LIVE.md lines 17, 20, 41, 103, 144, 168 show the six http:// Location values. The local copy returns Location http://127.0.0.1:8188/..., confirming nginx builds the absolute address from the scheme it sees (nginx.conf lines 57-62 use 'rewrite ... permanent'). live.json shows no strict-transport-security header on any of the 174 apex routes, so the plain-http hop is real. I ran the proposed map plus 'if ($mf_legacy_target) return 301 https://...' rule in a private nginx: one 301 to the https address for /umrah, /umrah/ and /umrah/?a=b with the query kept; real pages unaffected. The staging-host caveat in the solution is correct (on my rig the staging host name was sent to the live domain by the absolute form).",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A07-05",
+   "verdict": "confirmed",
+   "note": "docker/nginx.conf lines 401-421 hold ten exact-match 301 rules; the site's nginx.conf holds six. The four missing ones are /saudi-airline-promo-2026, /ramadan-umrah-package, /mavensfly-umrah-packages and /28-days-umrah-packages. My own GETs today: all four plus /promo/saudi-promo-tickets return 404 on https://mavensflytravel.com. The 'GSC 2026-11-16' wording is a comment in the old config (line 417), and the issue reports it as the project's own note, not as Search Console data it saw - correct handling. Two cautions the fixer should keep: the old config's own comment says /ramadan-umrah-package had 'no evidence it receives traffic' (hygiene only), and the destination for the two promo addresses and the proposed change of /mavensfly from /tours to /about are owner choices, which the solution already says. The three clear redirects are invisible technical fixes, so approval none stands for them.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A07-06",
+   "verdict": "confirmed",
+   "note": "diff -q of sitemap.xml in the site repository against web/sitemap.xml in this repository: identical. 133 <loc> entries; lastmod values are 2026-10-29 (10), 11-09 (74), 11-13 (6), 11-16 (15), 11-18 (28). git log in the site repository: first commit 2026-11-21; for the 133 sitemap pages the last commit touching index.html is 2026-11-22 for 130 and 2026-11-28 for 3 - the stated figures. My own crawl gives the same 34 real pages outside the sitemap (19 apply-visa, 3 book, /account, /track, /news, /services and its 8 sub-pages). /reviews is on line 105 and its page says 'No reviews published yet.'. The Google wording quoted about lastmod is the wording in Google's sitemap documentation. No script in the site repository writes the file. Practical harm today is small (dates are 3-30 days behind) but the file can never update itself, so Medium is fair.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A07-07",
+   "verdict": "confirmed",
+   "note": "LIVE.md lines 374-387 show both Firebase hosts returning 200 and the same 18,302 bytes and title for every path. My own GET of https://mavensfly.web.app/zz-verify-07v today: 200, 18,302 bytes, Last-Modified Fri 02 Oct 2026, '<link rel=\"canonical\">' with no address, no robots tag, Tag Manager present. The saved robots.txt allows everything except /admin and the saved sitemap lists 125 URLs dated August 2026. docs/ROLLBACK-RUNBOOK.md line 154 and docs/DOMAIN-REDIRECT-FIX.md line 170 read as quoted. The regex redirect with ':1' capture and the priority of the reserved /__/ namespace are as Firebase documents them. The issue states that Google's index was not measured. One addition for the fixer: the staff console uses the same sign-in domain (lib/data/firebase/firebase_bootstrap.dart line 26, authDomain mavensfly.firebaseapp.com), so staff sign-in at admin.mavensflytravel.com/admin must be tested after the deploy as well as customer sign-in. Needs the owner's Firebase login: owner-account is right.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-account",
+   "corrections": {}
+  },
+  {
+   "id": "A07-08",
+   "verdict": "confirmed",
+   "note": "LIVE.md lines 367-373 and live.json 'duplicates' show admin.mavensflytravel.com returning 200 for /umrah-packages (36,643 bytes), /visas, /contact and /package/umrah-economy-15 with a canonical to the apex, no robots tag and no X-Robots-Tag, while / redirects to /admin. The specialist's saved responses show the unknown path returning 404 and /admin returning the public home title with canonical https://mavensflytravel.com/. docker/nginx.conf lines 461-463 carry the 'serves ONLY the admin console' comment. The canonical limits the search risk, as the issue says; Medium is acceptable because the stale pages still take enquiries. The proposed nginx rules are openly marked untested. When they are written, keep /healthz and the container's 127.0.0.1 server block out of the redirect (docker/nginx.conf lines 132 and 316) so the health check cannot be turned into a 301. No change on the public site, so approval none stands.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A07-09",
+   "verdict": "confirmed",
+   "note": "grep: 167 HTML files contain '\"logo\": \"https://mavensflytravel.com/logo.png\"'. There is no logo.png in the site root (assets/logo.png exists, 568 x 225). My own GET of https://mavensflytravel.com/logo.png today returned 404, and so does the local copy. web/logo.png in this repository is 1200 x 443 and the old docker/nginx.conf has a dedicated 'location = /logo.png' (line 442), so the address worked on the old site. Copying the file to the root changes nothing visible. Same defect as A13-06; the two should be merged in the register.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A07-10",
+   "verdict": "corrected",
+   "note": "Recounted from the raw HTML: 83 pages carry an FAQPage block with 300 questions; on 16 pages none of the marked-up questions occurs in the page text (44 questions: /umrah-packages 6, three package pages 2 each, /visas/saudi-arabia-umrah 4, 11 guides 28), plus 1 of 18 on /faqs - as stated. Google's Search Central update log confirms the FAQ rich result stopped showing from 7 May 2026 and its documentation was removed on 15 June 2026 (I read the log today), so Low is right. What is wrong is the 'answers differ on 32 pages (53 answers)' figure: the specialist's own data file counts the 16 pages whose questions are missing altogether a second time. Where the question IS on the page but the answer text differs, the count is 16 pages and 16 answers (/faqs, /package/dubai-tour, /package/malaysia-tour, /ramadan-umrah-packages-2027, /tours and 11 /visas/<country> pages).",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "affected": "/umrah-packages (6 questions), /package/umrah-economy-15, /package/umrah-executive-10, /package/umrah-vip-7 (2 each), /visas/saudi-arabia-umrah (4), 11 guides (28 in total), plus 1 of 18 on /faqs; separately, one marked-up answer differs from the visible answer on 16 further pages (/faqs, /package/dubai-tour, /package/malaysia-tour, /ramadan-umrah-packages-2027, /tours and 11 /visas/<country> pages)",
+    "evidence": "83 pages carry an FAQPage block with 300 questions in total. Compared with each page's own text (HTML and rendered, including collapsed parts): 249 questions appear word for word, 6 reworded, 45 not at all. On 16 pages none of the marked-up questions is on the page (44 questions); the 45th is on /faqs. Where the question is visible, the marked-up answer differs from the visible answer on 16 pages (16 answers), for example the document list on /visas/uae. (The earlier figure of 32 pages and 53 answers counted the 16 pages with missing questions twice.) Google's structured data guidelines say 'Don't mark up content that is not visible to readers of the page'. Google's Search Central update log records that the FAQ rich result stopped appearing from 7 May 2026 and its documentation was removed on 15 June 2026, so this markup earns nothing in Google today.",
+    "solution": "Preferred: show the questions and answers on those 16 pages as a normal 'Questions, answered' section, using the exact wording in the markup (the three package pages and /umrah-packages gain useful content). Otherwise delete the FAQPage block from those pages. On the 16 other pages where one answer differs, make the markup and the visible answer the same text. Keep the FAQ blocks that already match."
+   }
+  },
+  {
+   "id": "A07-11",
+   "verdict": "confirmed",
+   "note": "All 24 city pages (12 /travel-agency-in-<city>, 12 /umrah-packages/<city>) contain a second TravelAgency block with @id ...#localbusiness, name 'MavensFly Travel & Tours — <City>', telephone, areaServed, parentOrganization; only the two Lahore pages have an address, the other 22 have none. travel-agency-in-karachi/index.html line 188 says 'Our registered office is in Lahore. Karachi travellers are served remotely', and the /umrah-packages/<city> pages say 'the office is in Lahore, the service is not'. The proposed Service block with provider and areaServed is valid schema.org and invents nothing. Hidden data only, so approval none is right. This is the same finding as A13-03 (24 city pages declare a separate agency per city); the register should carry it once.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A07-12",
+   "verdict": "confirmed",
+   "note": "Reproduced in a browser on the local copy (same main.js as the checkout, byte for byte): /visas has 20 .visa-card elements with scripts off and 40 with scripts on; /faqs has 26 .guide-row elements with scripts off and 52 with scripts on. assets/js/main.js lines 216-235 appends to #visaGrid and #guideList without clearing them. SWEEP.md line 275 reads as quoted (409 words in HTML, 780 rendered). The script-built cards are identical in wording to the HTML ones, so deleting the two forEach blocks (or the empty-container guard) removes only the duplicates. A real behaviour, not a screenshot artefact. Visible change, owner-visual is right.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A07-13",
+   "verdict": "confirmed",
+   "note": "main_text.json: both pages are 446 words and differ in exactly 9 tokens, each a 5 against a 7. Both index.html files are 19,605 bytes; the tag-stripped diff shows only the digit and the address changing. Both ledes say 'Our shortest standard Umrah package is 8 days / 7 nights (VIP, from PKR 695,000 per person)'. INVENTORY.md line 433 gives 0.830. Both are in sitemap.xml and both are linked from the home page. The Product block on the 5-day page has @id https://mavensflytravel.com/package/umrah-vip-7. The advice (merge or give each page real content) reduces doorway-style duplication rather than adding any. Content and redirect choice belongs to the owner: owner-content is right.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A07-14",
+   "verdict": "corrected",
+   "note": "index.html line 26 has '&amp;amp;' in og:title while the <title> on line 20 has the correct '&amp;'. Counted across the site: 64 pages have a double-escaped entity in their share tags, but only 63 of them contain '&amp;amp;' (title only 30, description only 30, both 3). The 64th, /guides/makkah-hotel-distance-explained, has '&amp;quot;' in og:title and twitter:title, which the proposed search-and-replace for '&amp;amp;' would leave broken. One further instance is outside the meta tags and is visible on the page: the breadcrumb of /umrah-packages/short-umrah-packages reads '5, 7 &amp; 10 Days' to visitors. The share preview was not viewed in WhatsApp or Facebook (the issue says so); what is verified is the value an HTML parser yields after one decode.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "title": "On 64 pages, including the home page, the share-preview tags are escaped twice and print '&amp;' (or '&quot;') as code",
+    "affected": "Open Graph and Twitter tags on 64 pages: '&amp;amp;' on 63 (title on 30, description on 30, both on 3: home, /hotels, /package/thailand-tour) and '&amp;quot;' in the title tags of /guides/makkah-hotel-distance-explained; list in INVENTORY.md lines 301-364. Also the visible breadcrumb line of /umrah-packages/short-umrah-packages",
+    "solution": "In the og:title, og:description, twitter:title and twitter:description tags of the 64 listed pages replace every '&amp;amp;' with '&amp;', and on /guides/makkah-hotel-distance-explained replace '&amp;quot;' with '&quot;' in og:title and twitter:title. Fix the same '&amp;amp;' in the breadcrumb line of /umrah-packages/short-umrah-packages, where visitors see it. Then check that no '&amp;' followed by a letter or '#' and a semicolon remains in any meta tag (grep for '&amp;[a-z#0-9]+;'), and re-check one page with Facebook's Sharing Debugger."
+   }
+  }
+ ],
+ "added_issues": [],
+ "overall": "IN PROGRESS - interim save; verdicts for the remaining issues are still being checked at the source."
+}
