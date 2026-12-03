@@ -1,0 +1,1488 @@
+{
+  "group": "G14",
+  "title": "Staff, settings, email/AI setup and Google Sheets",
+  "files": [
+    {
+      "path": "lib/features/admin/admin_staff.dart",
+      "lines": 943,
+      "range": "1-943"
+    },
+    {
+      "path": "lib/features/admin/admin_settings.dart",
+      "lines": 880,
+      "range": "1-880"
+    },
+    {
+      "path": "lib/features/admin/admin_email_ai.dart",
+      "lines": 434,
+      "range": "1-434"
+    },
+    {
+      "path": "lib/features/admin/admin_sheets.dart",
+      "lines": 756,
+      "range": "1-756"
+    }
+  ],
+  "screens": [
+    {
+      "id": "G14-S1",
+      "name": "User Management",
+      "kind": "section",
+      "nav_section": "User Management",
+      "where": "lib/features/admin/admin_staff.dart:64",
+      "reached_from": "Sidebar item 'User Management' (lib/features/admin/admin_dashboard.dart:232)",
+      "permission": "_userAdmins: Super Admin or users.view (admin_dashboard.dart:104); 'Create User' needs users.create; Department Admins see only their own department (admin_staff.dart:88)",
+      "purpose": "List every staff login, search it, create accounts and reach each person's editor and row actions.",
+      "primary_action": "Create User",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Standard people list: page header with count and one primary 'Add staff member', search + department/status filters, a responsive table (cards on phone) with a status column and a row overflow menu; separate 'no staff yet' from 'no match for this search'. Same Firestore staff writes and Auth calls."
+    },
+    {
+      "id": "G14-S2",
+      "name": "User row (name, department, role, status pills, row icons)",
+      "kind": "widget",
+      "nav_section": "User Management",
+      "where": "lib/features/admin/admin_staff.dart:200",
+      "reached_from": "Rendered once per staff member in the User Management list",
+      "permission": "Tap opens editor only with users.edit; reset icon needs users.resetPassword; suspend icon needs users.suspend; delete icon is Super Admin only (admin_staff.dart:303)",
+      "purpose": "Show one staff member at a glance and give quick account actions.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "snackbar",
+      "confirms_destructive": "partial",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Table row / phone card with name, email, department, role and one status badge (Active / Suspended / Test); actions in a labelled overflow menu ('Send password reset', 'Suspend login', 'Delete'), suspend confirmed and toasted. Same writes."
+    },
+    {
+      "id": "G14-S3",
+      "name": "Apply department defaults",
+      "kind": "dialog",
+      "nav_section": "User Management",
+      "where": "lib/features/admin/admin_staff.dart:361",
+      "reached_from": "Toolbar button 'Apply department defaults (N)' (admin_staff.dart:135), shown to Super Admin only when some account has no permission map",
+      "permission": "Super Admin",
+      "purpose": "Stamp each never-configured account with its department's standard permission set.",
+      "primary_action": "Apply to N",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "none",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Keep as a confirmation dialog, but surface the underlying state as a visible warning banner on the list ('3 accounts have unrestricted access') with this as its action. Same staff writes."
+    },
+    {
+      "id": "G14-S4",
+      "name": "Delete <email>?",
+      "kind": "dialog",
+      "nav_section": "User Management",
+      "where": "lib/features/admin/admin_staff.dart:309",
+      "reached_from": "Row icon with tooltip 'Delete' (admin_staff.dart:305)",
+      "permission": "Super Admin",
+      "purpose": "Confirm removing a staff record.",
+      "primary_action": "Delete",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared destructive-confirm dialog naming the person, what happens to their login, and no Firebase-console instructions. Same deleteStaff call."
+    },
+    {
+      "id": "G14-S5",
+      "name": "Create development test users?",
+      "kind": "dialog",
+      "nav_section": "User Management",
+      "where": "lib/features/admin/admin_staff.dart:441",
+      "reached_from": "Toolbar button 'Create test users (dev)' (admin_staff.dart:158), only in debug builds (kDebugMode) and only for Super Admin",
+      "permission": "Super Admin, debug build only",
+      "purpose": "Mint one TEST login per department for developers.",
+      "primary_action": "Create test users",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Not a staff-facing screen; keep out of release builds as today. No redesign needed beyond shared confirm dialog."
+    },
+    {
+      "id": "G14-S6",
+      "name": "Create User / Edit <email>",
+      "kind": "dialog",
+      "nav_section": "User Management",
+      "where": "lib/features/admin/admin_staff.dart:494",
+      "reached_from": "Toolbar 'Create User' (admin_staff.dart:164) or tapping a user row (admin_staff.dart:206)",
+      "permission": "users.create / users.edit; Department Admins locked to own department and to permissions they hold (admin_staff.dart:536-539)",
+      "purpose": "Create a staff login or change a person's details, department, role, status and permissions.",
+      "primary_action": "Create user / Save changes",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "mixed",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Full-height side sheet (full-screen on phone) with sections Profile, Contact & WhatsApp, Role & access, Permissions; one-column fields under 600px; inline validation; preset picker that asks before replacing ticks; sticky footer with Cancel / Save. Same saveStaff + createAuthAccount calls."
+    },
+    {
+      "id": "G14-S7",
+      "name": "User created",
+      "kind": "dialog",
+      "nav_section": "User Management",
+      "where": "lib/features/admin/admin_staff.dart:915",
+      "reached_from": "Shown automatically after 'Create user' succeeds (admin_staff.dart:914)",
+      "permission": "users.create",
+      "purpose": "Show the new login's email and temporary password so it can be handed over.",
+      "primary_action": "Done",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Success panel with copy-to-clipboard chips that confirm 'Copied', and an honest message when the login already existed. No backend change."
+    },
+    {
+      "id": "G14-S8",
+      "name": "Settings",
+      "kind": "section",
+      "nav_section": "Settings",
+      "where": "lib/features/admin/admin_settings.dart:243",
+      "reached_from": "Sidebar item 'Settings' (lib/features/admin/admin_dashboard.dart:249)",
+      "permission": "Super Admin only (_superOnly, admin_dashboard.dart:87)",
+      "purpose": "One long page of six unrelated cards: logo, bank details, currency rates, notifications, tracking, and a 'Coming next' note.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "mixed",
+      "confirms_destructive": "no",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Settings shell with a left (or top on phone) sub-navigation: Branding, Payment details, Notifications, Website tracking, Currency; each sub-page has its own header, one Save in a sticky footer and an unsaved-changes guard. Same Firestore settings docs."
+    },
+    {
+      "id": "G14-S9",
+      "name": "Brand Logo",
+      "kind": "panel",
+      "nav_section": "Settings",
+      "where": "lib/features/admin/admin_settings.dart:324",
+      "reached_from": "Card on the Settings page",
+      "permission": "Super Admin",
+      "purpose": "Upload or reset the logo override stored in settings/branding.",
+      "primary_action": "Upload new logo",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "inline",
+      "confirms_destructive": "no",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Branding sub-page: preview on light and dark in a wrapping grid, 'Upload logo' primary, 'Use default logo' secondary with confirm, inline success/error. Same saveBranding call."
+    },
+    {
+      "id": "G14-S10",
+      "name": "Bank Transfer Details",
+      "kind": "panel",
+      "nav_section": "Settings",
+      "where": "lib/features/admin/admin_settings.dart:123",
+      "reached_from": "Card on the Settings page",
+      "permission": "Super Admin",
+      "purpose": "Edit the bank name, account title and IBAN written to settings/payment, plus the card-payments switch.",
+      "primary_action": "Save payment details",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Payment details sub-page that says plainly these details print on every quotation PDF and email; fields disabled with a skeleton until loaded; card switch saved with the form (or toasted). Same savePayment calls."
+    },
+    {
+      "id": "G14-S11",
+      "name": "Currency Rates",
+      "kind": "panel",
+      "nav_section": "Settings",
+      "where": "lib/features/admin/admin_settings.dart:24",
+      "reached_from": "Card on the Settings page",
+      "permission": "Super Admin",
+      "purpose": "Edit the PKR-per-unit display rates in settings/currency (USD, SAR, GBP, AED).",
+      "primary_action": "Save rates",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Currency sub-page renamed to make clear it is the storefront display table, with a link to the procurement 'Margins & currency' table; numeric inputs with inline errors. Same saveCurrency call."
+    },
+    {
+      "id": "G14-S12",
+      "name": "WhatsApp & Push Notifications",
+      "kind": "panel",
+      "nav_section": "Settings",
+      "where": "lib/features/admin/admin_settings.dart:416",
+      "reached_from": "Card on the Settings page",
+      "permission": "Super Admin",
+      "purpose": "Turn WhatsApp/push/email delivery on or off, set the CEO WhatsApp number, mute event types and open the event & channel matrix.",
+      "primary_action": "Save notification settings",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Notifications sub-page: channel switches as a labelled list, CEO number with inline phone validation, muted events as a clear checklist with the status banner pinned above, one sticky Save with unsaved-changes guard. Same saveSettings('notifications') payload."
+    },
+    {
+      "id": "G14-S13",
+      "name": "Muted-events warning banner",
+      "kind": "banner",
+      "nav_section": "Settings",
+      "where": "lib/features/admin/admin_settings.dart:448",
+      "reached_from": "Appears inside 'WhatsApp & Push Notifications' when any event type is muted",
+      "permission": "Super Admin",
+      "purpose": "Warn that muted events are not delivered on any channel.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared warning/critical banner component with one consistent message about what a mute does (in-app record kept or not). No backend change."
+    },
+    {
+      "id": "G14-S14",
+      "name": "Marketing & Tracking",
+      "kind": "panel",
+      "nav_section": "Settings",
+      "where": "lib/features/admin/admin_settings.dart:725",
+      "reached_from": "Card on the Settings page",
+      "permission": "Super Admin",
+      "purpose": "Save the Meta Pixel ID and Google Tag Manager container ID to settings/marketing, verified by reading back from the server.",
+      "primary_action": "Save tracking settings",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Website-tracking sub-page with fields disabled until the current values load (and a retry if the load fails), inline format errors, and the existing read-back confirmation. Same saveSettings('marketing') call."
+    },
+    {
+      "id": "G14-S15",
+      "name": "Coming next",
+      "kind": "panel",
+      "nav_section": "Settings",
+      "where": "lib/features/admin/admin_settings.dart:390",
+      "reached_from": "Last card on the Settings page",
+      "permission": "Super Admin",
+      "purpose": "Static note of upcoming features.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Remove (both listed features already exist on the same page). No backend."
+    },
+    {
+      "id": "G14-S16",
+      "name": "Email & AI Setup",
+      "kind": "section",
+      "nav_section": "Email & AI Setup",
+      "where": "lib/features/admin/admin_email_ai.dart:28",
+      "reached_from": "Sidebar item 'Email & AI Setup' (lib/features/admin/admin_dashboard.dart:243)",
+      "permission": "Super Admin only (_superOnly)",
+      "purpose": "Store the company mailbox and the AI key in the write-only vault and show whether the server is using them.",
+      "primary_action": "Save to secure vault (twice, one per panel)",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "mixed",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Integrations page with a status header (Email: Connected via company mailbox / Fallback; AI reading: On / Off), then two setup cards each with its own clear Save and a Test button, technical fields behind 'Advanced'. Same saveSecret/saveSettings/testEmail/healthz calls."
+    },
+    {
+      "id": "G14-S17",
+      "name": "Live server status",
+      "kind": "panel",
+      "nav_section": "Email & AI Setup",
+      "where": "lib/features/admin/admin_email_ai.dart:231",
+      "reached_from": "Top panel of Email & AI Setup",
+      "permission": "Super Admin",
+      "purpose": "Show what the server's /healthz says about email channel and AI extraction.",
+      "primary_action": "Refresh",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "inline",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Status strip with three states (Checking…, Connected, Cannot reach server) and plain-words channel names. Same GET /healthz."
+    },
+    {
+      "id": "G14-S18",
+      "name": "COMPANY MAILBOX (SMTP)",
+      "kind": "panel",
+      "nav_section": "Email & AI Setup",
+      "where": "lib/features/admin/admin_email_ai.dart:264",
+      "reached_from": "Panel on Email & AI Setup",
+      "permission": "Super Admin",
+      "purpose": "Enter the mailbox host, port, address, password and sender name and save them to secrets/smtp; send a test email.",
+      "primary_action": "Save to secure vault",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "mixed",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Mailbox card: show the saved address from settings, put host/port under 'Advanced (pre-filled for Hostinger)', inline validation, Save primary and 'Send test email' secondary with inline result. Same calls."
+    },
+    {
+      "id": "G14-S19",
+      "name": "AI TICKET EXTRACTION",
+      "kind": "panel",
+      "nav_section": "Email & AI Setup",
+      "where": "lib/features/admin/admin_email_ai.dart:353",
+      "reached_from": "Panel on Email & AI Setup",
+      "permission": "Super Admin",
+      "purpose": "Save the Anthropic API key and model name to secrets/anthropic.",
+      "primary_action": "Save to secure vault",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "AI reading card titled in plain words ('Read ticket screenshots automatically'), status badge on its own line on phone, model field under 'Advanced'. Same saveSecret('anthropic') call."
+    },
+    {
+      "id": "G14-S20",
+      "name": "HOW DELIVERY CHOOSES A CHANNEL",
+      "kind": "panel",
+      "nav_section": "Email & AI Setup",
+      "where": "lib/features/admin/admin_email_ai.dart:407",
+      "reached_from": "Last panel on Email & AI Setup",
+      "permission": "Super Admin",
+      "purpose": "Explain the order in which email channels are tried.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Collapse into a help disclosure under the status header with plain-language channel names and a link to System Logs. No backend."
+    },
+    {
+      "id": "G14-S21",
+      "name": "Google Sheets Integration",
+      "kind": "section",
+      "nav_section": "Google Sheets",
+      "where": "lib/features/admin/admin_sheets.dart:26",
+      "reached_from": "Sidebar item 'Google Sheets' (lib/features/admin/admin_dashboard.dart:136)",
+      "permission": "sheets.view (sidebar); Sync needs sheets.sync, sheets.manage or crm.edit; Connect/Edit/Mapping/Remove need sheets.manage; 'Add API key' Super Admin only",
+      "purpose": "List the campaign Google Sheets that feed Leads & CRM, sync them and manage each connection.",
+      "primary_action": "Connect Sheet",
+      "loading": "skeleton",
+      "empty": "designed",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "partial",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Integration list page: header with count and one primary 'Connect a sheet', secondary 'Sync all' with a progress state, the legacy API key moved into an Advanced/overflow menu; rows as table on desktop and cards on phone with a status badge and a labelled overflow menu. Same gateway and Firestore calls."
+    },
+    {
+      "id": "G14-S22",
+      "name": "Sheet connection row",
+      "kind": "widget",
+      "nav_section": "Google Sheets",
+      "where": "lib/features/admin/admin_sheets.dart:279",
+      "reached_from": "Rendered once per connection in Google Sheets Integration",
+      "permission": "per action, see S21",
+      "purpose": "Show one connection's status and last run, with six icon actions.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "mixed",
+      "confirms_destructive": "partial",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Row/card with name, campaign, department, one status badge, last-sync line that can expand to the full error; primary 'Sync now' text button plus overflow menu (Test connection, Column mapping, Edit, Pause/Resume with toast, Remove). Same calls."
+    },
+    {
+      "id": "G14-S23",
+      "name": "Connection OK / Connection test failed — <name>",
+      "kind": "dialog",
+      "nav_section": "Google Sheets",
+      "where": "lib/features/admin/admin_sheets.dart:133",
+      "reached_from": "Row icon with tooltip 'Test connection (reads, writes nothing)' (admin_sheets.dart:349)",
+      "permission": "sheets.sync, sheets.manage or crm.edit",
+      "purpose": "Show the dry-run result: tab, row counts, duplicates and column mapping in effect.",
+      "primary_action": "Close",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "dialog",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Result sheet with a success/failure header, counts as small stat tiles, mapping as a two-column list using field labels, and a plain-words failure reason with the technical detail collapsed. Same syncLeadSheet dryRun call."
+    },
+    {
+      "id": "G14-S24",
+      "name": "Google Sheets API key",
+      "kind": "dialog",
+      "nav_section": "Google Sheets",
+      "where": "lib/features/admin/admin_sheets.dart:422",
+      "reached_from": "Toolbar button 'Add API key' / 'API key set' (admin_sheets.dart:217)",
+      "permission": "Super Admin",
+      "purpose": "Save the legacy Google Sheets API key to settings/integrations.",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Move under an 'Advanced' menu as 'Legacy sheet access key'; masked field with show/hide. Same saveSettings('integrations') call."
+    },
+    {
+      "id": "G14-S25",
+      "name": "Connect Google Sheet / Edit \"<name>\"",
+      "kind": "dialog",
+      "nav_section": "Google Sheets",
+      "where": "lib/features/admin/admin_sheets.dart:485",
+      "reached_from": "Toolbar 'Connect Sheet' (admin_sheets.dart:241), empty-state 'Connect your first sheet' (admin_sheets.dart:259) or row icon 'Edit' (admin_sheets.dart:373)",
+      "permission": "sheets.manage",
+      "purpose": "Create or edit a sheet connection: name, link, tab, campaign, default department, auto-sync.",
+      "primary_action": "Save connection",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Form dialog (full-screen on phone) with inline validation of the link, single-column fields under 600px, and edits that keep the current on/off state. Same saveDoc('sheetConnections') call."
+    },
+    {
+      "id": "G14-S26",
+      "name": "Column mapping — <name>",
+      "kind": "dialog",
+      "nav_section": "Google Sheets",
+      "where": "lib/features/admin/admin_sheets.dart:623",
+      "reached_from": "Row icon with tooltip 'Column mapping' (admin_sheets.dart:367)",
+      "permission": "sheets.manage",
+      "purpose": "Bind each CRM field to a column of the sheet's header row.",
+      "primary_action": "Save mapping",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Open immediately with a loading state while headers are read; one row per CRM field stacked label-over-dropdown on phone; show which headers were guessed. Same readLeadsSheet + saveDoc calls."
+    },
+    {
+      "id": "G14-S27",
+      "name": "Remove sheet connection?",
+      "kind": "dialog",
+      "nav_section": "Google Sheets",
+      "where": "lib/features/admin/admin_sheets.dart:401",
+      "reached_from": "Row icon with tooltip 'Remove' (admin_sheets.dart:399)",
+      "permission": "sheets.manage",
+      "purpose": "Confirm deleting a connection (imported leads stay).",
+      "primary_action": "Delete",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared destructive-confirm dialog with confirm label 'Remove connection'. Same deleteDoc call."
+    }
+  ],
+  "problems": [
+    {
+      "id": "G14-P1",
+      "severity": "blocker",
+      "category": "other",
+      "screen": "G14-S7",
+      "where": "lib/features/admin/admin_staff.dart:46",
+      "quote": "if (e.code == 'email-already-in-use') return null;",
+      "experience": "An admin deletes a staff member (the delete leaves the Firebase login behind, admin_staff.dart:312) and later re-creates them, or creates an account for an email that already has a login. createAuthAccount treats 'already in use' as success, the staff record is saved, and the 'User created' dialog shows a brand-new 'Temporary password' that was never set on the login. The new person cannot sign in with the credentials they were handed.",
+      "fix": "When the login already exists, say so in the success dialog ('This email already had a login — send a password-reset email instead') with a one-click reset, instead of showing a password that does not work."
+    },
+    {
+      "id": "G14-P2",
+      "severity": "blocker",
+      "category": "error-state",
+      "screen": "G14-S6",
+      "where": "lib/features/admin/admin_staff.dart:869",
+      "quote": "await ref.read(adminRepoProvider).saveStaff(StaffMember(",
+      "experience": "If saving the staff record fails (permission, network), _save has only try/finally (admin_staff.dart:851-941), so nothing is shown: the button flips back from 'Creating…' to the label and the dialog stays open. On create, the Firebase login has already been made by then, so the person exists in Auth but not in staff.",
+      "fix": "Wrap the save in the shared guarded-write helper and show an inline error banner in the dialog that names what failed and what was already done."
+    },
+    {
+      "id": "G14-P3",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G14-S2",
+      "where": "lib/features/admin/admin_staff.dart:298",
+      "quote": "onPressed: () => repo.saveDoc(",
+      "experience": "The green/grey toggle icon (tooltip 'Suspend' / 'Activate') locks a colleague out of the console on a single click. There is no confirmation, no snackbar, and the write is not awaited or guarded, so a failure just leaves the icon unchanged with no message.",
+      "fix": "Make it a labelled menu action 'Suspend login…' with a confirm naming the person, then a toast; reactivation can be one click with a toast."
+    },
+    {
+      "id": "G14-P4",
+      "severity": "major",
+      "category": "empty-state",
+      "screen": "G14-S1",
+      "where": "lib/features/admin/admin_staff.dart:179",
+      "quote": "title: 'No users yet',",
+      "experience": "Typing a search that matches nobody shows 'No users yet' and 'Create accounts for every staff member — each with a department, role and its own permission set.', as if the staff list were empty. (A Department Admin always sees at least their own row, so for them it only happens on a search.)",
+      "fix": "Separate 'No staff match \"<search>\"' (with a Clear search button) from the true first-run empty state."
+    },
+    {
+      "id": "G14-P5",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G14-S6",
+      "where": "lib/features/admin/admin_staff.dart:751",
+      "quote": "_perms.clear();",
+      "experience": "Choosing an option in 'Apply a preset, then fine-tune below' silently erases every permission chip already ticked for that person (including on Edit of an existing user). There is no warning and no undo short of Cancel.",
+      "fix": "Ask before replacing ('Replace the 14 permissions currently ticked with the Sales Agent preset?') or offer 'Add preset' vs 'Replace with preset'."
+    },
+    {
+      "id": "G14-P6",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G14-S1",
+      "where": "lib/features/admin/admin_staff.dart:139",
+      "quote": "'Accounts with no permission map are treated '",
+      "experience": "Accounts that are effectively unrestricted are only revealed by a small outlined button 'Apply department defaults (N)' and a hover-only info icon whose text uses 'permission map'. Rows themselves do not mark which people currently have unlimited access.",
+      "fix": "Show a warning banner above the list ('N accounts have no permissions set and can do anything') and a row badge 'Unrestricted', with the banner's action opening the existing dialog."
+    },
+    {
+      "id": "G14-P7",
+      "severity": "major",
+      "category": "navigation-dead-end",
+      "screen": "G14-S4",
+      "where": "lib/features/admin/admin_staff.dart:312",
+      "quote": "'The Firebase Auth login should also be '",
+      "experience": "The delete confirmation tells the admin the login 'should also be removed from the Firebase console' — a tool office staff do not have or understand. The login stays alive, which is what later causes the wrong-password problem in G14-P1.",
+      "fix": "Say in plain words what remains ('Their sign-in stays but they can no longer open the console') and stop sending staff to the Firebase console."
+    },
+    {
+      "id": "G14-P8",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G14-S2",
+      "where": "lib/features/admin/admin_staff.dart:221",
+      "quote": "title: Row(children: [",
+      "experience": "Each user row puts the name plus up to four pills (department, role, 'suspended', 'TEST — dev only') in one non-wrapping Row, beside three trailing icon buttons. At ~390px the name collapses to a few characters and the pills overflow.",
+      "fix": "Phone card layout: name and email on top, badges in a Wrap below, actions in an overflow menu."
+    },
+    {
+      "id": "G14-P9",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G14-S6",
+      "where": "lib/features/admin/admin_staff.dart:699",
+      "quote": "width: 120,",
+      "experience": "The user editor lays fields out two-up (and Department + Role + a fixed 120px 'Active' switch three-up). On a phone the dialog is ~340px wide, so the dropdowns are a few dozen pixels wide and their labels are cut.",
+      "fix": "Single-column form under 600px, with the 'Active' switch on its own row."
+    },
+    {
+      "id": "G14-P10",
+      "severity": "minor",
+      "category": "feedback",
+      "screen": "G14-S6",
+      "where": "lib/features/admin/admin_staff.dart:836",
+      "quote": "? 'Creating…'",
+      "experience": "While saving an existing user, the button says 'Creating…' instead of 'Saving…'.",
+      "fix": "Use 'Saving…' for edits and 'Creating…' only for new users."
+    },
+    {
+      "id": "G14-P11",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G14-S6",
+      "where": "lib/features/admin/admin_staff.dart:847",
+      "quote": "'Enter a full name and a valid email.'",
+      "experience": "Name, email and password-length errors appear only after pressing Save, as a snackbar at the bottom of the page behind the dialog's dim barrier, not under the field. (The mobile number does validate inline.)",
+      "fix": "Inline errors under 'Full name *', 'Email *' and the password field as the user leaves each field."
+    },
+    {
+      "id": "G14-P12",
+      "severity": "minor",
+      "category": "feedback",
+      "screen": "G14-S7",
+      "where": "lib/features/admin/admin_staff.dart:926",
+      "quote": "onPressed: () => Clipboard.setData(ClipboardData(",
+      "experience": "The 'Copy' button in 'User created' (and the copy icon beside the temporary password) copies silently; the admin cannot tell whether it worked.",
+      "fix": "Show 'Copied' feedback on the button or a toast."
+    },
+    {
+      "id": "G14-P13",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G14-S6",
+      "where": "lib/features/admin/admin_staff.dart:627",
+      "quote": "'A verified flag with no number tells every '",
+      "experience": "Under the WhatsApp switch staff read: 'Needs a deliverable mobile number above. A verified flag with no number tells every report this person is reachable when nobody can reach them.' — developer reasoning, not an instruction.",
+      "fix": "Short helper: 'Enter a valid mobile number first.'"
+    },
+    {
+      "id": "G14-P14",
+      "severity": "minor",
+      "category": "accessibility-contrast",
+      "screen": "G14-S6",
+      "where": "lib/features/admin/admin_staff.dart:766",
+      "quote": ".copyWith(fontSize: 9)),",
+      "experience": "Permission module headings render at 9px and the permission chips at 11px (admin_staff.dart:778) in tertiary grey, hard to read on a laptop and worse on a phone.",
+      "fix": "Use the standard small-label size (12px+) and the shared checkbox-group component for permissions."
+    },
+    {
+      "id": "G14-P15",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G14-S11",
+      "where": "lib/features/admin/admin_settings.dart:52",
+      "quote": "await ref.read(adminRepoProvider).saveCurrency({",
+      "experience": "'Save rates' has only try/finally (admin_settings.dart:51-64). If the write throws, the button goes back from 'Saving…' to 'Save rates' and nothing is said; if the write never completes, the button stays on 'Saving…' with no timeout. Either way the owner is not told the rates are not live. Settings is Super-Admin-only, so the permission-denied case cannot arise, which makes this rare.",
+      "fix": "Show an error toast or inline message on failure, success toast only on success."
+    },
+    {
+      "id": "G14-P16",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G14-S11",
+      "where": "lib/features/admin/admin_settings.dart:53",
+      "quote": "'usd': double.tryParse(_usd.text.trim()),",
+      "experience": "Typing '280 PKR' or '280,5' makes tryParse return null and the value is quietly dropped from the save; the snackbar still says 'Currency rates saved — live on the site.'",
+      "fix": "Numeric-only inputs with an inline error for anything that is not a positive number."
+    },
+    {
+      "id": "G14-P17",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G14-S11",
+      "where": "lib/features/admin/admin_settings.dart:90",
+      "quote": "Text('Currency Rates',",
+      "experience": "This card edits settings/currency, the storefront's display-price table. The procurement desk converts vendor quotes with a different table (settings/currencyRates, edited in the Hotel desk's 'Margins & currency' dialog, see lib/data/models/fx.dart:41-51). A staff member who updates SAR here to fix a quote conversion changes nothing on quotes.",
+      "fix": "Rename to 'Website display currency' with a line and link pointing to where procurement conversion rates are set."
+    },
+    {
+      "id": "G14-P18",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G14-S12",
+      "where": "lib/features/admin/admin_settings.dart:689",
+      "quote": ".saveSettings('notifications', {",
+      "experience": "'Save notification settings' has try/finally only (admin_settings.dart:686-704). If the write throws, the button just returns to its label with no message; if it hangs, it stays on 'Saving…' with no timeout. The owner can believe WhatsApp/mute changes are live when they are not. Rare (Super-Admin-only page), but the consequence is missed alerts.",
+      "fix": "Guarded save with an error toast; success toast only after the write resolves."
+    },
+    {
+      "id": "G14-P19",
+      "severity": "major",
+      "category": "consistency",
+      "screen": "G14-S13",
+      "where": "lib/features/admin/admin_settings.dart:474",
+      "quote": "'delivered — not WhatsApp, not push, not the '",
+      "experience": "When everything is muted the red banner says nothing is delivered 'not the in-app centre', while the paragraph just below says 'The in-app centre still records it' (admin_settings.dart:608-610). The owner cannot tell which is true.",
+      "fix": "One consistent sentence about what a mute does, used in both places."
+    },
+    {
+      "id": "G14-P20",
+      "severity": "major",
+      "category": "consistency",
+      "screen": "G14-S8",
+      "where": "lib/features/admin/admin_settings.dart:227",
+      "quote": ".savePayment({'cardEnabled': v}),",
+      "experience": "On the Settings page some controls save the moment they are touched ('Card payments' switch writes immediately with no message and no error handling; 'Upload new logo' and 'Reset to default' also save on click) while every other switch and field waits for one of four different Save buttons ('Save payment details', 'Save rates', 'Save notification settings', 'Save tracking settings'). Switching sidebar section rebuilds the content area (admin_dashboard.dart:569, visible[index].builder()) and discards unsaved edits with no warning.",
+      "fix": "One save model per sub-page: a sticky Save bar that appears when something changed, and a leave-without-saving guard."
+    },
+    {
+      "id": "G14-P21",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G14-S10",
+      "where": "lib/features/admin/admin_settings.dart:188",
+      "quote": "'Shown to customers on the booking page. Leave empty to '",
+      "experience": "The description says these bank details are for the website booking page. They are also the payment block on every quotation PDF (lib/core/utils/export/quotation_pdf.dart:403) and on server-rendered quotation emails (server/app.js:876, :2026). An admin clearing them 'because the website moved' removes bank details from all quotations.",
+      "fix": "Say plainly: 'Printed on every quotation PDF and quotation email.'"
+    },
+    {
+      "id": "G14-P22",
+      "severity": "major",
+      "category": "loading-state",
+      "screen": "G14-S10",
+      "where": "lib/features/admin/admin_settings.dart:172",
+      "quote": "if (!_loaded && settings != null) {",
+      "experience": "The bank fields show empty until settings/payment arrives, with no loading indicator. Pressing 'Save payment details' before then writes empty strings over the real bank name, title and IBAN.",
+      "fix": "Disable the form behind a skeleton until the current values load."
+    },
+    {
+      "id": "G14-P23",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G14-S14",
+      "where": "lib/features/admin/admin_settings.dart:748",
+      "quote": "}).catchError((_) {});",
+      "experience": "If reading settings/marketing fails, the error is swallowed: the 'Meta Pixel ID' and 'Google Tag Manager container ID' fields look empty, as if nothing were configured. Pressing 'Save tracking settings' then writes blanks, switching ad tracking off. Typing before the read returns is also overwritten when it lands.",
+      "fix": "Show a loading state, then either the values or an error with Retry; keep Save disabled until loaded."
+    },
+    {
+      "id": "G14-P24",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G14-S14",
+      "where": "lib/features/admin/admin_settings.dart:766",
+      "quote": "'A GTM container ID looks like GTM-XXXXXXX — copy '",
+      "experience": "Format problems with the Pixel or GTM ID appear only after Save, as a red snackbar, not under the field.",
+      "fix": "Inline field errors as the user types or leaves the field."
+    },
+    {
+      "id": "G14-P25",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G14-S9",
+      "where": "lib/features/admin/admin_settings.dart:302",
+      "quote": ".saveBranding({'logoData': null});",
+      "experience": "'Reset to default' throws away the uploaded logo on one click with no confirmation; if the write fails there is no catch (admin_settings.dart:300-306), so the button just re-enables with no message.",
+      "fix": "Confirm before resetting and show success/error inline."
+    },
+    {
+      "id": "G14-P26",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G14-S9",
+      "where": "lib/features/admin/admin_settings.dart:342",
+      "quote": "child: const BrandLogo(height: 56),",
+      "experience": "The two logo previews (light and dark) sit in a plain Row (admin_settings.dart:333) that cannot wrap. With the bundled logo (assets/images/logo.png, 1200×443) at height 56 each preview is about 152px + 32px padding, so the pair plus gap is about 384px, more than the roughly 326px of card content at a 390px screen: the Row overflows.",
+      "fix": "Wrap the previews so they stack on phones."
+    },
+    {
+      "id": "G14-P27",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G14-S12",
+      "where": "lib/features/admin/admin_settings.dart:526",
+      "quote": "'Delivery runs on the API server (the outbox listener '",
+      "experience": "The notifications card opens with 'the outbox listener and its three-minute sweep', 'Twilio' and 'push' — terms the office cannot act on.",
+      "fix": "Plain intro: 'Choose how staff and the CEO are alerted about bookings and leads.'"
+    },
+    {
+      "id": "G14-P28",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G14-S12",
+      "where": "lib/features/admin/admin_settings.dart:548",
+      "quote": "'Needs the mobile app — not live yet.'",
+      "experience": "'Mobile push notifications' defaults to ON (admin_settings.dart:427) while its own subtitle says the mobile app is not live, so the switch looks like a working channel.",
+      "fix": "Show it disabled with a 'Coming soon' badge until the app exists."
+    },
+    {
+      "id": "G14-P29",
+      "severity": "minor",
+      "category": "hierarchy",
+      "screen": "G14-S12",
+      "where": "lib/features/admin/admin_settings.dart:672",
+      "quote": "'\"Everything else\" is one type, not a catch-all: it '",
+      "experience": "A seven-line paragraph under the chips explains that muting 'Everything else' silences booking alerts; the trap is real but the warning is buried in grey small print and hard-codes 'the nineteen above'.",
+      "fix": "Put a short inline warning on the 'Everything else' chip itself and drop the hard-coded count."
+    },
+    {
+      "id": "G14-P30",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G14-S13",
+      "where": "lib/features/admin/admin_settings.dart:452",
+      "quote": "final channelsOn = _whatsappEnabled || _pushEnabled;",
+      "experience": "The mute banner's 'the switches above say … on' line ignores the Email switch, though muted events are not emailed either.",
+      "fix": "Include email in the channel list."
+    },
+    {
+      "id": "G14-P31",
+      "severity": "minor",
+      "category": "other",
+      "screen": "G14-S15",
+      "where": "lib/features/admin/admin_settings.dart:396",
+      "quote": "Text('Coming next',",
+      "experience": "The last card promises 'Currency rates & multi-language content' and 'Payment gateway settings (PayFast card payments)' as coming next. Currency rates already have their own card on this page and the PayFast 'Card payments' switch is in Bank Transfer Details; only multi-language content does not exist. The card reads as stale.",
+      "fix": "Remove the card."
+    },
+    {
+      "id": "G14-P32",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G14-S17",
+      "where": "lib/features/admin/admin_email_ai.dart:246",
+      "quote": "'Server unreachable — the live status could not '",
+      "experience": "On opening Email & AI Setup the health check is still running (_health is null), but the panel already shows a red cloud and 'Server unreachable — the live status could not be read.' until /healthz answers (up to the 12 s timeout); only the Refresh button says 'Checking…'. Usually a brief false alarm, longer on a slow server.",
+      "fix": "Three states: 'Checking the server…', the live answer, or 'Cannot reach the server' after the check fails."
+    },
+    {
+      "id": "G14-P33",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G14-S18",
+      "where": "lib/features/admin/admin_email_ai.dart:37",
+      "quote": "final _host = TextEditingController(text: 'smtp.hostinger.com');",
+      "experience": "Host, port, mailbox address, sender name and AI model are pre-filled with hard-coded defaults, not with what was saved (the vault is write-only). The toolbar pill 'mailbox saved · <user>' and the AI pill 'key saved · <model>' do show the saved values, but the form below can show 'ticketing@mavensflytravel.com' and 'claude-sonnet-5' while something else is saved, and the two disagree on the same screen.",
+      "fix": "Show the saved mailbox/model from settings as read-only status, and label the fields 'Change mailbox' with defaults as placeholders."
+    },
+    {
+      "id": "G14-P34",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G14-S18",
+      "where": "lib/features/admin/admin_email_ai.dart:286",
+      "quote": "labelText: 'SMTP host'),",
+      "experience": "Labels and status use technical terms: 'SMTP host', 'Port' with '465 = SSL', 'Save to secure vault', 'AI extraction ARMED', 'Anthropic API key (sk-ant-…)', 'Google Gateway — the Apps Script fallback', 'Legacy master-sheet webhook'.",
+      "fix": "Plain names ('Mailbox server', 'Email sending: company mailbox', 'Automatic ticket reading: On'), technical fields under 'Advanced'."
+    },
+    {
+      "id": "G14-P35",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G14-S17",
+      "where": "lib/features/admin/admin_email_ai.dart:249",
+      "quote": "'the Google Gateway fallback'",
+      "experience": "Any /healthz email value other than 'smtp' (including a missing or error value) is reported as 'email sends via the Google Gateway fallback'.",
+      "fix": "Map each server value explicitly and show 'Unknown' for anything unrecognised."
+    },
+    {
+      "id": "G14-P36",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G14-S19",
+      "where": "lib/features/admin/admin_email_ai.dart:390",
+      "quote": "labelText: 'Model',",
+      "experience": "The AI model is a free-text field; a typo is saved to the vault without any check and ticket reading then fails later on the Procurement Desk.",
+      "fix": "Offer a short list of supported models (Advanced) or validate before saving."
+    },
+    {
+      "id": "G14-P37",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G14-S18",
+      "where": "lib/features/admin/admin_email_ai.dart:90",
+      "quote": "int.tryParse(_port.text.trim()) ?? 465",
+      "experience": "A non-numeric port is silently replaced with 465 when saving.",
+      "fix": "Numeric field with an inline error."
+    },
+    {
+      "id": "G14-P38",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G14-S19",
+      "where": "lib/features/admin/admin_email_ai.dart:362",
+      "quote": "const Spacer(),",
+      "experience": "The 'AI TICKET EXTRACTION' heading, a Spacer and the status pill ('key saved · claude-sonnet-5') share one Row; at ~390px the two texts together are wider than the panel.",
+      "fix": "Put the status badge on its own line under the heading on narrow widths (Wrap)."
+    },
+    {
+      "id": "G14-P39",
+      "severity": "minor",
+      "category": "error-state",
+      "screen": "G14-S16",
+      "where": "lib/features/admin/admin_email_ai.dart:130",
+      "quote": "_snack('Save failed: $e');",
+      "experience": "A failed vault save shows the raw exception text after 'Save failed:'.",
+      "fix": "Plain message ('Could not save — check your connection and try again') with details collapsed."
+    },
+    {
+      "id": "G14-P40",
+      "severity": "blocker",
+      "category": "other",
+      "screen": "G14-S25",
+      "where": "lib/features/admin/admin_sheets.dart:586",
+      "quote": "final data = SheetConnection(",
+      "experience": "Saving the 'Edit \"<name>\"' dialog builds a SheetConnection without the current 'enabled' value; the model defaults it to true (lib/data/models/sheet_connection.dart:54) and toMap writes it (sheet_connection.dart:121). A connection someone paused because it was importing rubbish is silently switched back on by editing its name or tab.",
+      "fix": "Carry the existing on/off state through the edit (UI-side), and show the state in the dialog."
+    },
+    {
+      "id": "G14-P41",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G14-S22",
+      "where": "lib/features/admin/admin_sheets.dart:344",
+      "quote": "trailing: Row(mainAxisSize: MainAxisSize.min, children: [",
+      "experience": "Each connection row ends with six unlabeled icon buttons (test, sync, mapping, edit, on/off toggle, delete) — about 240px — beside a title Row with two pills. At ~390px the title has almost no room and the row overflows; on desktop the meaning of each icon is hover-only.",
+      "fix": "One labelled primary row action ('Sync now') plus an overflow menu with the rest; card layout on phones."
+    },
+    {
+      "id": "G14-P42",
+      "severity": "major",
+      "category": "perceived-performance",
+      "screen": "G14-S26",
+      "where": "lib/features/admin/admin_sheets.dart:627",
+      "quote": "final rows = await ref.read(sheetsSyncProvider).fetchRows(c);",
+      "experience": "Clicking the 'Column mapping' icon reads the sheet's header row through the Gateway (and up to two fallbacks) before any dialog appears. Nothing shows meanwhile, so staff click again or assume it is broken. If the read fails but old headers exist, the dialog opens on stale headers without saying so.",
+      "fix": "Open the dialog at once with a loading state, and show a notice when it falls back to saved headers."
+    },
+    {
+      "id": "G14-P43",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G14-S23",
+      "where": "lib/features/admin/admin_sheets.dart:143",
+      "quote": "? Text('$error', style: AppType.bodySmall())",
+      "experience": "A failed 'Test connection' shows the error text as-is in the dialog body (Text('$error')), e.g. 'Exception: API answered 502 with no JSON.' or whatever error string the server's syncLeadSheet returned (lib/data/admin_api.dart:163-173). The Apps Script 'Manage deployments' paragraph from sheets_sync.dart:195-199 is not what this dialog shows; it surfaces in the Column mapping snackbar 'Could not read the sheet headers: <raw>' (admin_sheets.dart:635) and in the browser-fallback 'Sync failed: …' toast.",
+      "fix": "Plain failure reason and next step, with the technical text in a collapsible 'Details'."
+    },
+    {
+      "id": "G14-P44",
+      "severity": "major",
+      "category": "feedback",
+      "screen": "G14-S22",
+      "where": "lib/features/admin/admin_sheets.dart:385",
+      "quote": ": () => ref.read(adminRepoProvider).saveDoc(",
+      "experience": "The on/off toggle icon (tooltip 'Disable'/'Enable') writes immediately with no confirmation, no toast and no error handling; a failed write leaves the icon unchanged with no message.",
+      "fix": "Labelled 'Pause importing' / 'Resume importing' menu action with a toast and guarded write."
+    },
+    {
+      "id": "G14-P45",
+      "severity": "minor",
+      "category": "hierarchy",
+      "screen": "G14-S21",
+      "where": "lib/features/admin/admin_sheets.dart:222",
+      "quote": "? 'API key set'",
+      "experience": "A legacy-only 'Add API key' / 'API key set' button sits in the main toolbar beside 'Sync all now' and 'Connect Sheet', although the dialog itself says Gateway sheets never need it.",
+      "fix": "Move it into an 'Advanced' overflow menu."
+    },
+    {
+      "id": "G14-P46",
+      "severity": "minor",
+      "category": "feedback",
+      "screen": "G14-S21",
+      "where": "lib/features/admin/admin_sheets.dart:234",
+      "quote": "label: const Text('Sync all now'),",
+      "experience": "'Sync all now' has no busy state; it runs connections one by one and then queues one snackbar per sheet, which play one after another for tens of seconds.",
+      "fix": "Button shows progress ('Syncing 2 of 5…') and ends with one summary toast."
+    },
+    {
+      "id": "G14-P47",
+      "severity": "minor",
+      "category": "error-state",
+      "screen": "G14-S22",
+      "where": "lib/features/admin/admin_sheets.dart:340",
+      "quote": "maxLines: 2,",
+      "experience": "The row subtitle (11.5px) joins campaign, department, counts, last sync and the error into two lines with ellipsis, so the actual sync error is usually cut off.",
+      "fix": "Show the error on its own line with 'Show details'."
+    },
+    {
+      "id": "G14-P48",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G14-S22",
+      "where": "lib/features/admin/admin_sheets.dart:102",
+      "quote": "'API said: $serverError).'",
+      "experience": "When the server sync fails and the browser importer is used instead, the success toast includes '(browser fallback — API said: <raw exception>)'.",
+      "fix": "Toast the result plainly; log the fallback detail to System Logs."
+    },
+    {
+      "id": "G14-P49",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G14-S23",
+      "where": "lib/features/admin/admin_sheets.dart:173",
+      "quote": "${e.key}  ‹",
+      "experience": "The test result lists the mapping with internal field keys ('createdAt', 'phone', 'service') instead of the labels staff see in the mapping dialog.",
+      "fix": "Use the field labels from kSheetMappableFields."
+    },
+    {
+      "id": "G14-P50",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G14-S25",
+      "where": "lib/features/admin/admin_sheets.dart:582",
+      "quote": "'Enter a name and a valid Google Sheet '",
+      "experience": "A bad sheet link or missing name is reported only after 'Save connection', as a snackbar under the dialog barrier, not under the field.",
+      "fix": "Inline error under 'Google Sheet link *' as soon as the link cannot be parsed."
+    },
+    {
+      "id": "G14-P51",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G14-S26",
+      "where": "lib/features/admin/admin_sheets.dart:692",
+      "quote": "width: 160,",
+      "experience": "Each mapping row has a fixed 160px label column; on a phone the dropdown beside it is very narrow and long header names are cut.",
+      "fix": "Stack label above dropdown under 600px."
+    },
+    {
+      "id": "G14-P52",
+      "severity": "minor",
+      "category": "other",
+      "screen": "G14-S22",
+      "where": "lib/features/admin/admin_sheets.dart:367",
+      "quote": "tooltip: 'Column mapping',",
+      "experience": "For users without sheets.manage, 'Column mapping', 'Edit' and 'Remove' are greyed out but their tooltips do not say why (Test and Sync do explain the missing permission).",
+      "fix": "Hide actions the user cannot use, or give every disabled one the same 'Needs … permission' tooltip."
+    },
+    {
+      "id": "G14-P54",
+      "severity": "minor",
+      "category": "other",
+      "screen": "G14-S24",
+      "where": "lib/features/admin/admin_sheets.dart:450",
+      "quote": "labelText: 'API key'),",
+      "experience": "The Google Sheets API key is shown in clear text in the dialog, pre-filled from settings.",
+      "fix": "Mask it with a show/hide toggle."
+    },
+    {
+      "id": "G14-P55",
+      "severity": "major",
+      "category": "loading-state",
+      "screen": "G14-S12",
+      "where": "lib/features/admin/admin_settings.dart:505",
+      "quote": "if (!_loaded && settings != null) {",
+      "experience": "'WhatsApp & Push Notifications' has no loading state: until settings/notifications arrives (or forever, if the stream fails or the document is missing) the switches show their defaults (all on), the 'CEO WhatsApp number (always notified)' field is empty and no event is muted. Pressing 'Save notification settings' then writes ceoWhatsApp '' and mutedTypes [] over the real values (admin_settings.dart:689-695), so CEO alerts stop and the owner's mute choices are lost. Same class as G14-P22.",
+      "fix": "Skeleton until the document loads, Save disabled until then; on a failed load, an error with Retry instead of default values."
+    },
+    {
+      "id": "G14-P56",
+      "severity": "minor",
+      "category": "destructive-confirm",
+      "screen": "G14-S7",
+      "where": "lib/features/admin/admin_staff.dart:918",
+      "quote": "title: const Text('User created'),",
+      "experience": "The 'User created' dialog is the only place the temporary password is ever shown, and it is opened with showDialog's default barrierDismissible (admin_staff.dart:915), so a click outside it closes it. The password is then gone; the admin has to send a password-reset email instead.",
+      "fix": "Make the credentials panel non-dismissible except by 'Done', with a visible 'Copied' state on Copy."
+    },
+    {
+      "id": "G14-P57",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G14-S12",
+      "where": "lib/features/admin/admin_settings.dart:567",
+      "quote": "'CEO WhatsApp number (always notified)',",
+      "experience": "The CEO number is free text saved exactly as typed (admin_settings.dart:693). The staff editor checks and normalises mobile numbers inline ('Will be saved as +92…'); this field, which every alert depends on, does not, so a typo silently stops CEO WhatsApp alerts (the server drops a number it cannot normalise).",
+      "fix": "Use the same phone check and 'Will be saved as …' helper as the staff editor."
+    },
+    {
+      "id": "G14-P58",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G14-S18",
+      "where": "lib/features/admin/admin_email_ai.dart:101",
+      "quote": "'Enter the mailbox password (Hostinger hPanel › Emails › '",
+      "experience": "Every save of the mailbox panel requires the mailbox password, even to change only the 'Sender display name', and the host, port and address fields are saved from the hard-coded defaults if left untouched. An admin who does not know the password cannot change the sender name.",
+      "fix": "Show what is saved; let each field be changed on its own, asking for the password only when the mailbox itself changes."
+    }
+  ],
+  "business_flags": [
+    {
+      "where": "lib/features/admin/admin_staff.dart:46",
+      "what": "createAuthAccount returns success when the email already has a Firebase login, so the staff doc is saved and the new temp password is displayed although it was never applied.",
+      "why_odd": "Intended so that existing logins can be (re)granted access by a staff doc, but combined with delete-leaves-login it hands out wrong credentials."
+    },
+    {
+      "where": "lib/features/admin/admin_staff.dart:88",
+      "what": "Non-super, non-System-Admin viewers see only users of their own department.",
+      "why_odd": "Looks like missing users; it is the delegated-administration rule described at admin_staff.dart:3-7."
+    },
+    {
+      "where": "lib/features/admin/admin_staff.dart:450",
+      "what": "'Create test users (dev)' uses a shared hard-coded password and is compiled only into debug builds (kDebugMode, admin_staff.dart:153).",
+      "why_odd": "A password in source looks like a leak; the button is deliberately unreachable in release builds."
+    },
+    {
+      "where": "lib/features/admin/admin_staff.dart:887",
+      "what": "Saving a user adds permission prerequisites (withPermPrerequisites) and sets permsConfigured: true even for an empty map.",
+      "why_odd": "Ticking one box can save more than was ticked; intended so a right is never held without the screen it needs, and so an emptied account is not treated as unrestricted (pinned by test/permission_prereq_test.dart and test/permissions_test.dart:202)."
+    },
+    {
+      "where": "lib/features/admin/admin_settings.dart:23",
+      "what": "'Currency Rates' writes settings/currency (lower-case keys, storefront display); procurement uses settings/currencyRates (upper-case keys) edited elsewhere.",
+      "why_odd": "Two tables with different numbers for the same currency look like a bug; lib/data/models/fx.dart:41-51 documents they must stay separate."
+    },
+    {
+      "where": "lib/features/admin/admin_settings.dart:93",
+      "what": "Currency rates feed the public storefront's '≈' prices via currencyRatesProvider (used by lib/core/widgets/package_card.dart and lib/features/shortlist/shortlist.dart).",
+      "why_odd": "The public website has moved to static HTML; these Flutter storefront widgets may no longer be seen by customers, so the card may have no live effect. Needs owner confirmation."
+    },
+    {
+      "where": "lib/features/admin/admin_settings.dart:149",
+      "what": "Bank details saved here feed the payment block of quotation PDFs (lib/core/utils/export/quotation_pdf.dart:403) and server-rendered quotation emails (server/app.js:876, :2026).",
+      "why_odd": "The card is described as website checkout settings; it actually changes customer documents (hard constraint: document content, not design)."
+    },
+    {
+      "where": "lib/features/admin/admin_settings.dart:225",
+      "what": "'Card payments' switch writes settings/payment.cardEnabled immediately, toggling 'Coming soon' at checkout.",
+      "why_odd": "Checkout was part of the public website, now static HTML; whether anything still reads cardEnabled is unclear."
+    },
+    {
+      "where": "lib/features/admin/admin_settings.dart:743",
+      "what": "Meta Pixel / GTM IDs in settings/marketing are only loaded by the Flutter app (lib/main.dart:84-90); no other reader was found in the repo outside build output.",
+      "why_odd": "The Flutter app is now the admin console only, so the pixel may now fire on staff page views and not on the static public site where ads land. Needs owner confirmation."
+    },
+    {
+      "where": "lib/features/admin/admin_settings.dart:427",
+      "what": "Push notifications default to enabled although the mobile app is not live.",
+      "why_odd": "Harmless default today, but the switch suggests a working channel."
+    },
+    {
+      "where": "lib/features/admin/admin_email_ai.dart:249",
+      "what": "Health text treats every email value other than 'smtp' as 'the Google Gateway fallback'.",
+      "why_odd": "May be intentional (only two live channels) but misreports unknown/error states."
+    },
+    {
+      "where": "lib/features/admin/admin_email_ai.dart:43",
+      "what": "AI model defaults to 'claude-sonnet-5' and any free text is accepted.",
+      "why_odd": "Model choice affects cost and extraction quality; a business decision, not a UX one."
+    },
+    {
+      "where": "lib/features/admin/admin_sheets.dart:60",
+      "what": "While the Google Sheets screen is open, the browser also triggers a quiet sync of every auto-sync connection every 5 minutes, on top of the server cron; if the server call fails it falls back to the in-browser importer which writes inquiries directly (lib/data/sheets/sheets_sync.dart:289).",
+      "why_odd": "Looks like duplicate syncing; the subtitle says the server already imports every 5 minutes. Kept possibly as a safety net."
+    },
+    {
+      "where": "lib/features/admin/admin_sheets.dart:545",
+      "what": "'Default department' for a sheet excludes HR and Super Admin.",
+      "why_odd": "Intentional: leads are not routed to HR."
+    },
+    {
+      "where": "lib/features/admin/admin_sheets.dart:44",
+      "what": "Sync and Test are allowed for sheets.sync, sheets.manage or crm.edit; connect/edit/mapping/remove need sheets.manage; the on/off toggle is allowed to sync holders.",
+      "why_odd": "Pausing an importer with only sync rights looks like a privilege leak; comment at admin_sheets.dart:379-381 says it is deliberate and rules agree (pinned by tool/rules/apigates.test.mjs:84-93)."
+    }
+  ],
+  "must_keep": [
+    {
+      "behaviour": "Permission prerequisites ticked automatically in the editor and enforced again at save (withPermPrerequisites); pinned by test/permission_prereq_test.dart",
+      "where": "lib/features/admin/admin_staff.dart:887"
+    },
+    {
+      "behaviour": "permsConfigured: true written on every save so an emptied account is not treated as unrestricted; pinned by test/permissions_test.dart:202",
+      "where": "lib/features/admin/admin_staff.dart:896"
+    },
+    {
+      "behaviour": "Delegated administration: Department Admins locked to their department and to permissions they hold",
+      "where": "lib/features/admin/admin_staff.dart:536-539"
+    },
+    {
+      "behaviour": "Mobile number normalised to E.164 and the WhatsApp-verified flag forced off without a valid number",
+      "where": "lib/features/admin/admin_staff.dart:902"
+    },
+    {
+      "behaviour": "'Apply department defaults' skips accounts an admin deliberately emptied; button count matches the dialog list",
+      "where": "lib/features/admin/admin_staff.dart:122"
+    },
+    {
+      "behaviour": "Password-reset success only claimed on success, with specific 'has no login yet' message",
+      "where": "lib/features/admin/admin_staff.dart:267-284"
+    },
+    {
+      "behaviour": "Delete user confirms before deleting",
+      "where": "lib/features/admin/admin_staff.dart:309"
+    },
+    {
+      "behaviour": "'Event & channel matrix' button opening showNotifyMatrix(context); pinned by test/notify_events_test.dart:173",
+      "where": "lib/features/admin/admin_settings.dart:578"
+    },
+    {
+      "behaviour": "Muted-events banner and 'MUTED'/'on' chip labels that say what each chip is",
+      "where": "lib/features/admin/admin_settings.dart:448"
+    },
+    {
+      "behaviour": "Marketing & Tracking save is reported only after reading the values back from the server, with timeout",
+      "where": "lib/features/admin/admin_settings.dart:786-806"
+    },
+    {
+      "behaviour": "Credentials go to write-only vault documents (secrets/smtp, secrets/anthropic) and the password/key fields are cleared after save",
+      "where": "lib/features/admin/admin_email_ai.dart:110-125"
+    },
+    {
+      "behaviour": "'Send test email' with inline success/failure result",
+      "where": "lib/features/admin/admin_email_ai.dart:169-189"
+    },
+    {
+      "behaviour": "Sync now asks the server first, browser importer only as fallback; pinned by tool/rules/leadsync.test.mjs:256-260",
+      "where": "lib/features/admin/admin_sheets.dart:90-98"
+    },
+    {
+      "behaviour": "Row 'Test connection' dry-run action; pinned by tool/rules/leadsync.test.mjs:261-262",
+      "where": "lib/features/admin/admin_sheets.dart:351"
+    },
+    {
+      "behaviour": "Health pills 'connected' / 'never synced' / 'sync error' and the 'VERIFIED fact, not a saved form' comment; pinned by tool/rules/leadsync.test.mjs:263-267",
+      "where": "lib/features/admin/admin_sheets.dart:318-325"
+    },
+    {
+      "behaviour": "_canSync on sheets.sync / sheets.manage / crm.edit and _canManage on sheets.manage; pinned by tool/rules/apigates.test.mjs:84-93",
+      "where": "lib/features/admin/admin_sheets.dart:44-54"
+    },
+    {
+      "behaviour": "Edit keeps server-owned lastError/status/lastSyncAt instead of blanking them",
+      "where": "lib/features/admin/admin_sheets.dart:598-601"
+    },
+    {
+      "behaviour": "Remove sheet connection confirms and states imported leads stay",
+      "where": "lib/features/admin/admin_sheets.dart:401"
+    }
+  ],
+  "backend": [
+    {
+      "kind": "firestore-read",
+      "name": "staff (staffListProvider stream)",
+      "where": "lib/features/admin/admin_staff.dart:77"
+    },
+    {
+      "kind": "auth",
+      "name": "Firebase Auth createUserWithEmailAndPassword on a secondary app instance",
+      "where": "lib/features/admin/admin_staff.dart:40"
+    },
+    {
+      "kind": "auth",
+      "name": "Firebase Auth sendPasswordResetEmail",
+      "where": "lib/features/admin/admin_staff.dart:268"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "staff/{email} {enabled} merge (saveDoc) + activity log",
+      "where": "lib/features/admin/admin_staff.dart:298"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "delete staff/{email} (deleteStaff) + activity log",
+      "where": "lib/features/admin/admin_staff.dart:317"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "staff/{email} {perms, permsConfigured} merge (department defaults)",
+      "where": "lib/features/admin/admin_staff.dart:418"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "staff/{email} full set() (saveStaff, test users)",
+      "where": "lib/features/admin/admin_staff.dart:462"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "staff/{email} full set() (saveStaff, editor)",
+      "where": "lib/features/admin/admin_staff.dart:869"
+    },
+    {
+      "kind": "other",
+      "name": "activity log written by every AdminRepo save/delete (_log)",
+      "where": "lib/features/admin/admin_providers.dart:633"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "settings/currency (currencyRatesProvider)",
+      "where": "lib/features/admin/admin_settings.dart:69"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/currency (saveCurrency merge)",
+      "where": "lib/features/admin/admin_settings.dart:52"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "settings/payment (paymentSettingsProvider)",
+      "where": "lib/features/admin/admin_settings.dart:171"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/payment {bankName, accountTitle, iban}",
+      "where": "lib/features/admin/admin_settings.dart:149"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/payment {cardEnabled}",
+      "where": "lib/features/admin/admin_settings.dart:227"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/branding {logoData, updatedAt}",
+      "where": "lib/features/admin/admin_settings.dart:290"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/branding {logoData: null}",
+      "where": "lib/features/admin/admin_settings.dart:302"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "settings/notifications (notificationSettingsProvider)",
+      "where": "lib/features/admin/admin_settings.dart:504"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/notifications {whatsappEnabled, pushEnabled, emailEnabled, ceoWhatsApp, mutedTypes}",
+      "where": "lib/features/admin/admin_settings.dart:689"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "settings/marketing (initial load, cache or server)",
+      "where": "lib/features/admin/admin_settings.dart:743"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/marketing {metaPixelId, gtmId}",
+      "where": "lib/features/admin/admin_settings.dart:788"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "settings/marketing read-back with Source.server",
+      "where": "lib/features/admin/admin_settings.dart:790"
+    },
+    {
+      "kind": "http",
+      "name": "GET {kApiBase}/healthz",
+      "where": "lib/features/admin/admin_email_ai.dart:73"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "secrets/smtp {host, port, user, pass, fromName, updatedAt} (saveSecret)",
+      "where": "lib/features/admin/admin_email_ai.dart:110"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/notifications {smtpConfigured, smtpUserDisplay}",
+      "where": "lib/features/admin/admin_email_ai.dart:121"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "secrets/anthropic {apiKey, model, updatedAt}",
+      "where": "lib/features/admin/admin_email_ai.dart:146"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/notifications {aiConfigured, aiModelDisplay}",
+      "where": "lib/features/admin/admin_email_ai.dart:153"
+    },
+    {
+      "kind": "gateway",
+      "name": "testEmail",
+      "where": "lib/features/admin/admin_email_ai.dart:175"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "settings/notifications (status pills)",
+      "where": "lib/features/admin/admin_email_ai.dart:201"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "sheetConnections (sheetConnectionsProvider)",
+      "where": "lib/features/admin/admin_sheets.dart:194"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "settings/integrations (integrationSettingsProvider)",
+      "where": "lib/features/admin/admin_sheets.dart:195"
+    },
+    {
+      "kind": "gateway",
+      "name": "syncLeadSheet {connectionId} (serverSyncConnection, lib/data/sheets/sheets_sync.dart:215)",
+      "where": "lib/features/admin/admin_sheets.dart:91"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "inquiries + sheetConnections stamps (browser fallback syncConnection, lib/data/sheets/sheets_sync.dart:289)",
+      "where": "lib/features/admin/admin_sheets.dart:98"
+    },
+    {
+      "kind": "gateway",
+      "name": "syncLeadSheet {connectionId, dryRun: true} (Test connection)",
+      "where": "lib/features/admin/admin_sheets.dart:124"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "sheetConnections/{id} {enabled} merge",
+      "where": "lib/features/admin/admin_sheets.dart:385"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "delete sheetConnections/{id}",
+      "where": "lib/features/admin/admin_sheets.dart:409"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/integrations {googleSheetsApiKey}",
+      "where": "lib/features/admin/admin_sheets.dart:463"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "sheetConnections add / merge (connection form)",
+      "where": "lib/features/admin/admin_sheets.dart:606"
+    },
+    {
+      "kind": "gateway",
+      "name": "readLeadsSheet {sheetId, tab, gid} via fetchRows (then Sheets API / public CSV fallbacks, lib/data/sheets/sheets_sync.dart:160-209)",
+      "where": "lib/features/admin/admin_sheets.dart:627"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "sheetConnections/{id} {mapping, headers} merge",
+      "where": "lib/features/admin/admin_sheets.dart:738"
+    }
+  ],
+  "refuted": [
+    {
+      "id": "G14-R1-staff-iconbuttons-no-tooltip",
+      "claim": "Icon buttons in these files lack tooltips",
+      "why": "Every IconButton in the four files has a tooltip (5 in admin_staff.dart, 6 in admin_sheets.dart); the only gap is that disabled sheet actions do not say why (G14-P52)."
+    },
+    {
+      "id": "G14-R2-email-toolbar-guard",
+      "claim": "Email & AI save/test buttons overflow on a phone",
+      "why": "They sit in a Wrap (admin_email_ai.dart:324) and wrap correctly; only the AI heading/pill Row (G14-P38) is risky."
+    },
+    {
+      "id": "G14-R3-sheet-edit-blanks-status",
+      "claim": "Editing a sheet connection blanks its error status",
+      "why": "lastError, status and lastSyncAt are carried over (admin_sheets.dart:598-601); lastImported/lastSkipped/lastUnusable are not in toMap so the merge keeps them. Only 'enabled' is lost (G14-P40)."
+    },
+    {
+      "id": "G14-R4-settings-permission-denial",
+      "claim": "Settings saves fail silently on permission denial for non-owners",
+      "why": "Settings and Email & AI Setup are Super-Admin-only in the sidebar (admin_dashboard.dart:243-250) and saveSettings turns permission-denied into a sentence (admin_providers.dart:1887-1902); silence comes from missing catch blocks, reported separately."
+    },
+    {
+      "id": "G14-P53",
+      "claim": "Blank header cell duplicates the '' value of '— not mapped —' in the mapping dropdown",
+      "why": "The only failure is a debug-mode assert; staff use release builds, where the duplicate-value assert is stripped and the dropdown still works (it shows one extra empty item). Not something staff trip over."
+    }
+  ]
+}

@@ -1,0 +1,1529 @@
+{
+  "group": "G11",
+  "title": "Accounting — invoices, statements, journal, reconciliation, finance admin",
+  "files": [
+    {
+      "path": "lib/features/admin/admin_invoices.dart",
+      "lines": 1246,
+      "range": "1-1246"
+    },
+    {
+      "path": "lib/features/admin/admin_finance_saas.dart",
+      "lines": 1511,
+      "range": "1-1511"
+    },
+    {
+      "path": "lib/features/admin/finance_statement.dart",
+      "lines": 704,
+      "range": "1-704"
+    },
+    {
+      "path": "lib/features/admin/admin_journal.dart",
+      "lines": 364,
+      "range": "1-364"
+    },
+    {
+      "path": "lib/features/admin/admin_reconcile.dart",
+      "lines": 228,
+      "range": "1-228"
+    }
+  ],
+  "screens": [
+    {
+      "id": "G11-S1",
+      "name": "Invoices & Receipts",
+      "kind": "section",
+      "nav_section": "Invoices & Receipts",
+      "where": "lib/features/admin/admin_invoices.dart:51",
+      "reached_from": "Sidebar item 'Invoices & Receipts' (admin_dashboard.dart:148)",
+      "permission": "invoices.view (admin_dashboard.dart:149); list then filtered to own department unless Super Admin or Accounts (admin_invoices.dart:117)",
+      "purpose": "List every customer invoice and receipt with what is still owed, and start a new invoice.",
+      "primary_action": "New Invoice",
+      "loading": "skeleton",
+      "empty": "designed",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "A list page with one 'New invoice' button top right, a KPI strip that follows the department scope and filters, one search and one Export menu, and a table that becomes stacked cards on a phone. Same invoicesProvider window, deleteInvoiceDoc and PDF calls."
+    },
+    {
+      "id": "G11-S2",
+      "name": "Delete invoice <number>? / Delete receipt <number>?",
+      "kind": "dialog",
+      "nav_section": "Invoices & Receipts",
+      "where": "lib/features/admin/admin_invoices.dart:337",
+      "reached_from": "Row action icon with tooltip 'Delete' on any row of the Invoices & Receipts table",
+      "permission": "Shown to everyone who can see the list; the write succeeds only for the Super Admin (comment admin_invoices.dart:389)",
+      "purpose": "Confirm permanent deletion of a document and the ledger entries it auto-posted.",
+      "primary_action": "Delete",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Keep the explanatory text; use the shared destructive-confirm dialog with the record name in the title and 'Keep it' / 'Delete permanently'. Offer it only to the Super Admin."
+    },
+    {
+      "id": "G11-S3",
+      "name": "Invoice quick view (peek)",
+      "kind": "panel",
+      "nav_section": "Invoices & Receipts",
+      "where": "lib/features/admin/admin_invoices.dart:402",
+      "reached_from": "Clicking the peek control on a table row (AppTable quickView); beside the table on wide screens, a sheet on narrow ones",
+      "permission": "invoices.view",
+      "purpose": "Show number, customer, status, totals and the first six line items without opening the document.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A side drawer with the status pill, formatted money and an 'Open invoice' button; same data."
+    },
+    {
+      "id": "G11-S4",
+      "name": "Invoice / Official Receipt",
+      "kind": "dialog",
+      "nav_section": "Invoices & Receipts",
+      "where": "lib/features/admin/admin_invoices.dart:579",
+      "reached_from": "Clicking a row in the Invoices & Receipts table (AppTable onOpen, admin_invoices.dart:282)",
+      "permission": "invoices.view; 'Cancel invoice' needs finance 'void' (admin_invoices.dart:739); 'Delete' only for Super Admin (admin_invoices.dart:778)",
+      "purpose": "Read one invoice or receipt in full and act on it: print, export, edit, mark paid, cancel or delete.",
+      "primary_action": "Mark paid › receipt",
+      "loading": "blank",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "mixed",
+      "confirms_destructive": "yes",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "A full document page or wide side panel with a header (number, status, customer), a single primary action ('Record payment'), secondary actions in a menu, and Cancel/Delete in a danger zone. Same printInvoicePdf, markInvoicePaid, cancelInvoiceDoc, deleteInvoiceDoc calls."
+    },
+    {
+      "id": "G11-S5",
+      "name": "Payment received via",
+      "kind": "dialog",
+      "nav_section": "Invoices & Receipts",
+      "where": "lib/features/admin/admin_invoices.dart:831",
+      "reached_from": "Button 'Mark paid › receipt' in the Invoice dialog",
+      "permission": "invoices.view (and ledger rights for the receipt voucher to post)",
+      "purpose": "Choose how the remaining balance was paid before a receipt is posted and printed.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A small confirm sheet that shows the amount that will be received, the method as a segmented choice, and 'Record payment and print receipt'."
+    },
+    {
+      "id": "G11-S6",
+      "name": "Cancel <number>?",
+      "kind": "dialog",
+      "nav_section": "Invoices & Receipts",
+      "where": "lib/features/admin/admin_invoices.dart:747",
+      "reached_from": "Text button 'Cancel invoice' in the Invoice dialog",
+      "permission": "finance 'void' permission (finPermsProvider)",
+      "purpose": "Confirm voiding an invoice's ledger vouchers and, if money was received, posting a refund.",
+      "primary_action": "Cancel invoice",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared destructive-confirm dialog titled 'Void invoice <number>?' with 'Keep invoice' / 'Void and refund Rs X', same cancelInvoiceDoc call."
+    },
+    {
+      "id": "G11-S7",
+      "name": "Delete <number>?",
+      "kind": "dialog",
+      "nav_section": "Invoices & Receipts",
+      "where": "lib/features/admin/admin_invoices.dart:781",
+      "reached_from": "Text button 'Delete' in the Invoice dialog (Super Admin only)",
+      "permission": "Department Super Admin",
+      "purpose": "Confirm deleting the document and its auto-posted vouchers from inside the detail view.",
+      "primary_action": "Delete",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Reuse the list's delete confirmation (S2) so both paths say the same thing and both report success or failure."
+    },
+    {
+      "id": "G11-S8",
+      "name": "New B2C Invoice / Edit <number>",
+      "kind": "dialog",
+      "nav_section": "Shared",
+      "where": "lib/features/admin/admin_invoices.dart:916",
+      "reached_from": "'New Invoice' on Invoices & Receipts (admin_invoices.dart:183); 'Edit' icon in the Invoice dialog; 'Create invoice' on a lead (admin_leads.dart:1219); booking detail (booking_detail.dart:291)",
+      "permission": "invoices.view to reach it from this section; Leads and Booking CRM have their own gates",
+      "purpose": "Create or edit a customer invoice with line items, discount, margin, tax and advance paid.",
+      "primary_action": "Save invoice",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "no",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "A full-height form (sheet on phone) with sections Customer, Items, Adjustments, Payment; a live totals panel that shows Subtotal, Total and Balance as you type; inline required-field errors; single 'Save invoice' button. Same saveInvoice call and number minted once per form."
+    },
+    {
+      "id": "G11-S9",
+      "name": "Posting Center",
+      "kind": "section",
+      "nav_section": "Posting Center",
+      "where": "lib/features/admin/admin_finance_saas.dart:59",
+      "reached_from": "Sidebar item 'Posting Center' (admin_dashboard.dart:193)",
+      "permission": "_accountsDept: Super Admin, or department Accounts with accounts.view (admin_dashboard.dart:111); then finance 'post' permission (admin_finance_saas.dart:65)",
+      "purpose": "Pick the kind of business transaction to record; each tile opens the voucher form preset to it.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A launcher grid of transaction types grouped as today, using the shared page header and card component; each tile opens the same showVoucherDialog presets."
+    },
+    {
+      "id": "G11-S10",
+      "name": "Accounts Admin only",
+      "kind": "widget",
+      "nav_section": "Shared",
+      "where": "lib/features/admin/admin_finance_saas.dart:25",
+      "reached_from": "Shown in place of Posting Center, Service Costing, Tax & Charges, Document Branding and Finance Users when the permission check fails",
+      "permission": "",
+      "purpose": "Tell the user they cannot use this screen.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "One shared 'No access' state that names the exact permission or role needed and who can grant it."
+    },
+    {
+      "id": "G11-S11",
+      "name": "Service Costing",
+      "kind": "section",
+      "nav_section": "Service Costing",
+      "where": "lib/features/admin/admin_finance_saas.dart:264",
+      "reached_from": "Sidebar item 'Service Costing' (admin_dashboard.dart:210)",
+      "permission": "_accountsDept: Super Admin, or department Accounts with accounts.view (admin_dashboard.dart:111); then finance 'costing' permission (admin_finance_saas.dart:279)",
+      "purpose": "Record the private back-end cost of each package and service rate so margins can be reported.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "A searchable table (Item, Type, Sell, Cost, Margin, Margin %) with a costed/uncosted filter and a correct summary; row opens the costing editor. Same providers and saveDoc('serviceCosts')."
+    },
+    {
+      "id": "G11-S12",
+      "name": "Costing — <item>",
+      "kind": "dialog",
+      "nav_section": "Service Costing",
+      "where": "lib/features/admin/admin_finance_saas.dart:482",
+      "reached_from": "Tapping any row in Service Costing",
+      "permission": "finance 'costing'",
+      "purpose": "Enter a cost breakdown (item, supplier, amount) for one package or rate and see its margin.",
+      "primary_action": "Save Costing",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "no",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "A side sheet with a line-item editor that stacks on phone, live margin in the header, numeric validation and 'Save costing'."
+    },
+    {
+      "id": "G11-S13",
+      "name": "Tax & Charges",
+      "kind": "section",
+      "nav_section": "Tax & Charges",
+      "where": "lib/features/admin/admin_finance_saas.dart:631",
+      "reached_from": "Sidebar item 'Tax & Charges' (admin_dashboard.dart:216)",
+      "permission": "_accountsDept: Super Admin, or department Accounts with accounts.view (admin_dashboard.dart:111); then finance admin AND department Super Admin (admin_finance_saas.dart:658)",
+      "purpose": "Set the live tax and discount percentages and named extra charges used by the booking calculator.",
+      "primary_action": "Save",
+      "loading": "none",
+      "empty": "plain",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A settings page with one form card (Tax %, Discount %, charges table) and one save model with inline number validation; the tax-repair card moves to a separate 'Maintenance' panel. Same saveSettings('pricing')."
+    },
+    {
+      "id": "G11-S14",
+      "name": "New Charge / Edit Charge",
+      "kind": "dialog",
+      "nav_section": "Tax & Charges",
+      "where": "lib/features/admin/admin_finance_saas.dart:820",
+      "reached_from": "'Add charge' button or a charge row's edit icon on Tax & Charges",
+      "permission": "Super Admin",
+      "purpose": "Add or change one named percentage charge.",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Inline row editing in the charges table with validation of name and percentage."
+    },
+    {
+      "id": "G11-S15",
+      "name": "Remove charge?",
+      "kind": "dialog",
+      "nav_section": "Tax & Charges",
+      "where": "lib/features/admin/admin_finance_saas.dart:747",
+      "reached_from": "Red delete icon on a charge row",
+      "permission": "Super Admin",
+      "purpose": "Confirm removing a live pricing charge.",
+      "primary_action": "Remove",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared destructive-confirm dialog, same saveSettings call."
+    },
+    {
+      "id": "G11-S16",
+      "name": "Tax posting repair",
+      "kind": "panel",
+      "nav_section": "Tax & Charges",
+      "where": "lib/features/admin/admin_finance_saas.dart:1102",
+      "reached_from": "Card at the bottom of Tax & Charges",
+      "permission": "Super Admin",
+      "purpose": "One-time repair that moves tax charged on pre-August-2026 invoices out of Sales into Taxes Payable, with a dry run first.",
+      "primary_action": "Check what would change",
+      "loading": "spinner",
+      "empty": "plain",
+      "error": "raw",
+      "feedback": "inline",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Keep as a maintenance card with the dry-run-then-confirm flow; show department names, not codes; hide once nothing is left to repair."
+    },
+    {
+      "id": "G11-S17",
+      "name": "Move Rs <amount> out of Sales?",
+      "kind": "dialog",
+      "nav_section": "Tax & Charges",
+      "where": "lib/features/admin/admin_finance_saas.dart:1135",
+      "reached_from": "'Re-post them' on the Tax posting repair card after a dry run",
+      "permission": "Super Admin",
+      "purpose": "Confirm the re-posting of the listed invoices.",
+      "primary_action": "Re-post <n>",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "inline",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared confirm dialog (non-destructive styling), same applyTaxSplitMigration call."
+    },
+    {
+      "id": "G11-S18",
+      "name": "Document Branding",
+      "kind": "section",
+      "nav_section": "Document Branding",
+      "where": "lib/features/admin/admin_finance_saas.dart:878",
+      "reached_from": "Sidebar item 'Document Branding' (admin_dashboard.dart:219)",
+      "permission": "_accountsDept: Super Admin, or department Accounts with accounts.view (admin_dashboard.dart:111); then finance admin AND department Super Admin (admin_finance_saas.dart:923)",
+      "purpose": "Set the wording printed on invoices, receipts, statements and quotations (terms, footers, signature label, validity).",
+      "primary_action": "Save",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A settings page split into three cards (Invoices & receipts, Quotations, Footer on every PDF) with a sticky save bar and an unsaved-changes guard. Same saveSettings('docs'); PDF layouts untouched."
+    },
+    {
+      "id": "G11-S19",
+      "name": "Finance Users & Permissions",
+      "kind": "section",
+      "nav_section": "Finance Users",
+      "where": "lib/features/admin/admin_finance_saas.dart:1275",
+      "reached_from": "Sidebar item 'Finance Users' (admin_dashboard.dart:222)",
+      "permission": "_accountsDept: Super Admin, or department Accounts with accounts.view (admin_dashboard.dart:111); then finance admin (admin_finance_saas.dart:1281)",
+      "purpose": "List accounts-department staff who have finance roles and permissions, and add or change them.",
+      "primary_action": "Add Finance User",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "A people table (email, role, permissions count, status) with 'Add finance user' as the one primary button and the two-step explanation as an inline help panel. Same saveDoc('financeUsers')."
+    },
+    {
+      "id": "G11-S20",
+      "name": "Add Finance User / <email>",
+      "kind": "dialog",
+      "nav_section": "Finance Users",
+      "where": "lib/features/admin/admin_finance_saas.dart:1382",
+      "reached_from": "'Add Finance User' button or tapping a user row",
+      "permission": "finance admin",
+      "purpose": "Choose the staff member, a role preset, enabled state and individual finance permissions.",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A side sheet with role cards and a grouped permission checklist; required staff field with inline error. Same saveDoc call."
+    },
+    {
+      "id": "G11-S21",
+      "name": "Account Statements",
+      "kind": "section",
+      "nav_section": "Statements",
+      "where": "lib/features/admin/finance_statement.dart:23",
+      "reached_from": "Sidebar item 'Statements' (admin_dashboard.dart:190)",
+      "permission": "_accountsDept: Super Admin, or department Accounts with accounts.view (admin_dashboard.dart:111)",
+      "purpose": "Build a customer's (or historical agent's) account statement for a period and download or open it as PDF; import visa sales in bulk.",
+      "primary_action": "Download statement",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "dialog",
+      "confirms_destructive": "n/a",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "A report page: party picker, period and scope in a filter bar, a KPI strip (Opening, Invoiced, Received, Closing), a real table with column headers that becomes cards on phone, and one 'Download statement' primary with 'Open PDF' and 'Export' in a menu. Same statement math and PDF functions."
+    },
+    {
+      "id": "G11-S22",
+      "name": "Statement — <party name>",
+      "kind": "dialog",
+      "nav_section": "Shared",
+      "where": "lib/features/admin/finance_statement.dart:37",
+      "reached_from": "Icon button 'Account statement (PDF)' on a Customers or Vendors row (admin_finance.dart:1666)",
+      "permission": "_accountsDept: Super Admin, or department Accounts with accounts.view (admin_dashboard.dart:111)",
+      "purpose": "The same statement builder locked to one party.",
+      "primary_action": "Download statement",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "dialog",
+      "confirms_destructive": "n/a",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Open the statement as a full page or right-hand sheet with a visible close control; reuse the S21 layout."
+    },
+    {
+      "id": "G11-S23",
+      "name": "Import Visa Entries (bulk)",
+      "kind": "dialog",
+      "nav_section": "Statements",
+      "where": "lib/features/admin/finance_statement.dart:481",
+      "reached_from": "Outlined button 'Import Visa Entries' on Account Statements (shown with finance 'post')",
+      "permission": "finance 'post' (finance_statement.dart:192)",
+      "purpose": "Explain the CSV format, download a template, or choose a CSV that posts one visa Sale voucher per row.",
+      "primary_action": "Choose CSV",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "dialog",
+      "confirms_destructive": "no",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A three-step import wizard: upload, preview rows with errors and duplicates marked, then 'Post <n> vouchers' with a progress bar. Same parsing, dedupe and saveDoc('finTxns')."
+    },
+    {
+      "id": "G11-S24",
+      "name": "Import finished — <summary>",
+      "kind": "dialog",
+      "nav_section": "Statements",
+      "where": "lib/features/admin/finance_statement.dart:639",
+      "reached_from": "Shown automatically when a visa CSV import completes",
+      "permission": "finance 'post'",
+      "purpose": "Report how many rows posted, were already in, or failed, with per-row errors.",
+      "primary_action": "Done",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "dialog",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "The final step of the import wizard showing posted/skipped/failed counts and whether entries await approval, always both."
+    },
+    {
+      "id": "G11-S25",
+      "name": "Compound Journal Entry",
+      "kind": "section",
+      "nav_section": "Journal Entry",
+      "where": "lib/features/admin/admin_journal.dart:33",
+      "reached_from": "Sidebar item 'Journal Entry' (admin_dashboard.dart:173)",
+      "permission": "_accountsDept: Super Admin, or department Accounts with accounts.view (admin_dashboard.dart:111); then finance 'journal' or 'post' (admin_journal.dart:155)",
+      "purpose": "Post a multi-line double-entry journal that only saves when debits equal credits.",
+      "primary_action": "Post journal",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "inline",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A form page with a lines table (Account, Debit, Credit columns rather than a toggle), running totals in a sticky footer with the reason Post is disabled, and a draft kept while you navigate. Same WriteBatch to finTxns."
+    },
+    {
+      "id": "G11-S26",
+      "name": "Journal <ref> posted",
+      "kind": "panel",
+      "nav_section": "Journal Entry",
+      "where": "lib/features/admin/admin_journal.dart:174",
+      "reached_from": "Replaces the form after 'Post journal' succeeds",
+      "permission": "finance 'journal' or 'post'",
+      "purpose": "Confirm the journal posted and offer a new one.",
+      "primary_action": "New journal entry",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "inline",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A success state with the reference, 'View voucher' and 'New journal entry'."
+    },
+    {
+      "id": "G11-S27",
+      "name": "Journal posting is restricted",
+      "kind": "widget",
+      "nav_section": "Journal Entry",
+      "where": "lib/features/admin/admin_journal.dart:155",
+      "reached_from": "Shown instead of the form when the user has neither 'journal' nor 'post'",
+      "permission": "_accountsDept: Super Admin, or department Accounts with accounts.view (admin_dashboard.dart:111)",
+      "purpose": "Explain why the journal form is not available.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "The shared 'No access' state (same as S10)."
+    },
+    {
+      "id": "G11-S28",
+      "name": "Bank Reconciliation",
+      "kind": "section",
+      "nav_section": "Bank Reconciliation",
+      "where": "lib/features/admin/admin_reconcile.dart:20",
+      "reached_from": "Sidebar item 'Bank Reconciliation' (admin_dashboard.dart:176)",
+      "permission": "_accountsDept: Super Admin, or department Accounts with accounts.view (admin_dashboard.dart:111)",
+      "purpose": "Tick each ledger entry on a cash or bank account that appears on the bank statement until the difference is zero.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A two-pane workspace: account, statement date and closing balance in a header with a signed difference; the entries as a table with date filter and tick column; save feedback per tick. Same saveDoc('finTxns', reconciled)."
+    }
+  ],
+  "problems": [
+    {
+      "id": "G11-P1",
+      "severity": "blocker",
+      "category": "form-validation",
+      "screen": "G11-S13",
+      "where": "lib/features/admin/admin_finance_saas.dart:780",
+      "quote": "double.tryParse(_tax.text.trim()) ?? 0",
+      "experience": "Typing '5 %', '5,5' or a stray letter in 'Tax %' or 'Discount %' and pressing 'Save' silently stores 0 and shows 'Saved — live now.' — the live booking calculator stops charging tax with nobody told.",
+      "fix": "Validate both fields inline as numbers between 0 and 100 and disable Save until they are valid."
+    },
+    {
+      "id": "G11-P2",
+      "severity": "blocker",
+      "category": "error-state",
+      "screen": "G11-S28",
+      "where": "lib/features/admin/admin_reconcile.dart:168",
+      "quote": "onChanged: (v) => ref",
+      "experience": "Ticking an entry calls saveDoc with no error handling. If the write fails (offline, refused) the tick simply does not appear and nothing says why; the accountant ticks again or assumes the line is reconciled.",
+      "fix": "Wrap each tick in the shared guarded write, show the row as saving, and report a failure on that row."
+    },
+    {
+      "id": "G11-P3",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G11-S28",
+      "where": "lib/features/admin/admin_reconcile.dart:135",
+      "quote": "_rs(diff.abs())",
+      "experience": "'DIFFERENCE' shows the absolute value only, so 'PKR 12,000' does not say whether the bank shows more or less than the ticked entries — the accountant cannot tell which way to look.",
+      "fix": "Show a signed difference with words: 'Bank is PKR 12,000 higher than cleared entries'."
+    },
+    {
+      "id": "G11-P4",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G11-S28",
+      "where": "lib/features/admin/admin_reconcile.dart:74",
+      "quote": "_statement.text.replaceAll(RegExp(r'[^0-9-]'), '')",
+      "experience": "Every non-digit is stripped, so a closing balance typed as '1,250,000.50' becomes 125,000,050 and the difference is nonsense; no message says the decimal was dropped.",
+      "fix": "Parse the amount with the shared money parser, reject decimals or round explicitly, and show the parsed value under the field."
+    },
+    {
+      "id": "G11-P5",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G11-S28",
+      "where": "lib/features/admin/admin_reconcile.dart:43",
+      "quote": "final accounts = (ref.watch(finAccountsProvider).value ?? const [])",
+      "experience": "While accounts or vouchers load, or if they fail, the screen shows an empty 'Cash / bank account' dropdown and 'Pick a cash or bank account to begin.' — no spinner, no error.",
+      "fix": "Gate the page on both streams with the shared skeleton and error state."
+    },
+    {
+      "id": "G11-P6",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G11-S11",
+      "where": "lib/features/admin/admin_finance_saas.dart:281",
+      "quote": "final packages = ref.watch(adminPackagesProvider).value ?? const [];",
+      "experience": "While packages, rates or costs load, or if the cost read is refused, Service Costing shows 'No packages or rates found.' or every row as 'no cost set' — staff may re-enter costs that already exist.",
+      "fix": "Show the shared skeleton while loading and an explained error when any of the three streams fails."
+    },
+    {
+      "id": "G11-P7",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G11-S11",
+      "where": "lib/features/admin/admin_finance_saas.dart:327",
+      "quote": "totalSell += i.sellPkr;",
+      "experience": "The header 'x/y costed · margin Rs ...' adds the selling price of every item but the cost of only costed items, so uncosted items count as 100% margin and the margin figure is inflated.",
+      "fix": "Compute the summary over costed items only and show uncosted items as a separate count."
+    },
+    {
+      "id": "G11-P8",
+      "severity": "major",
+      "category": "navigation-dead-end",
+      "screen": "G11-S10",
+      "where": "lib/features/admin/admin_finance_saas.dart:39",
+      "quote": "'Accounts Admin only'",
+      "experience": "Tax & Charges and Document Branding are listed in every Accounts user's sidebar but open only for the Super Admin. An Accounts Admin opens them and is told 'Ask your Accounts Admin for access' — they are the Accounts Admin.",
+      "fix": "Hide sections the user cannot open, or name the real requirement ('Only the owner account can change live pricing')."
+    },
+    {
+      "id": "G11-P9",
+      "severity": "major",
+      "category": "consistency",
+      "screen": "G11-S1",
+      "where": "lib/features/admin/admin_invoices.dart:220",
+      "quote": "hint: 'Search number / name / phone…',",
+      "experience": "Invoices & Receipts shows two search boxes ('Search number / name / phone…' in the toolbar and 'Number, customer, phone…' in the table) and three export buttons ('Excel', 'PDF', and the table's 'Export'). Staff do not know which search filters what or which export is 'the' export.",
+      "fix": "One search field and one Export menu (Excel, PDF) for the whole list."
+    },
+    {
+      "id": "G11-P10",
+      "severity": "major",
+      "category": "hierarchy",
+      "screen": "G11-S1",
+      "where": "lib/features/admin/admin_invoices.dart:288",
+      "quote": "tooltip: 'Delete',",
+      "experience": "Every user who can see the list gets a Delete icon on every row. A sales agent who presses it reads the full warning, confirms, and then gets 'Delete failed: ... deleting financial documents needs the Super Admin account.'",
+      "fix": "Show the row Delete only to the Super Admin (note: tool/rules/b2cspeed.test.mjs:330 pins the row button and must be updated with it)."
+    },
+    {
+      "id": "G11-P11",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G11-S1",
+      "where": "lib/features/admin/admin_invoices.dart:151",
+      "quote": ".fold(0, (s, d) => s + (d.balancePkr > 0 ? d.balancePkr : 0));",
+      "experience": "The 'Outstanding' and 'Collected (receipts)' tiles are summed over all loaded documents, not the department-scoped list below them and not the active filters. A sales agent sees company-wide totals that do not match their own list; filtering to 'Paid' leaves Outstanding unchanged.",
+      "fix": "Compute the KPI strip from the same scoped (and, if wanted, filtered) rows the table shows, and label the scope."
+    },
+    {
+      "id": "G11-P12",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G11-S1",
+      "where": "lib/features/admin/admin_invoices.dart:205",
+      "quote": "'within the loaded window'",
+      "experience": "Only the newest 250 documents are loaded; the 'Invoices' tile says 'within the loaded window' but 'Outstanding' and 'Collected' say nothing, so older unpaid invoices silently drop out of the outstanding total.",
+      "fix": "Label every tile with the period it covers, or compute totals server-side across all documents."
+    },
+    {
+      "id": "G11-P13",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G11-S8",
+      "where": "lib/features/admin/admin_invoices.dart:1170",
+      "quote": "if (name.text.trim().isEmpty || parsedItems.isEmpty) {",
+      "experience": "Pressing 'Save invoice' with no customer name or no line description does nothing at all — no message, no highlighted field. Staff press again and assume the app is frozen.",
+      "fix": "Show inline errors on 'Customer name *' and the first item line, and scroll to them."
+    },
+    {
+      "id": "G11-P14",
+      "severity": "major",
+      "category": "feedback",
+      "screen": "G11-S8",
+      "where": "lib/features/admin/admin_invoices.dart:1095",
+      "quote": "labelText: 'Discount %', isDense: true)),",
+      "experience": "The invoice form has Discount %, Discount PKR, Margin / charges, Tax / fees and Paid amount fields, but never shows the resulting Total or Balance; the agent only finds out after saving and opening the document.",
+      "fix": "Add a live totals panel (Subtotal, Discount, Charges, Tax, Total, Paid, Balance) beside or below the fields."
+    },
+    {
+      "id": "G11-P15",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G11-S8",
+      "where": "lib/features/admin/admin_invoices.dart:1056",
+      "quote": "width: 62,",
+      "experience": "At ~390px the dialog content is about 260px wide; each item line spends 62px (Qty) + 120px (Price PKR) + a 48px remove button, leaving the item description roughly 16px. The four adjustment fields in one Row get about 55px each with their labels cut off.",
+      "fix": "Stack each item line (description full width, qty and price below) and wrap the adjustment fields in two columns on narrow screens."
+    },
+    {
+      "id": "G11-P16",
+      "severity": "major",
+      "category": "hierarchy",
+      "screen": "G11-S4",
+      "where": "lib/features/admin/admin_invoices.dart:703",
+      "quote": "label: const Text('Mark paid › receipt'),",
+      "experience": "The only payment action is 'Mark paid › receipt', which always receives the full remaining balance. To record a part payment staff must open 'Edit' and change 'Paid amount (advance)' — not discoverable, and no receipt document is produced for it.",
+      "fix": "Offer 'Record payment' with an amount field defaulting to the balance (the backend path for part payments to be decided; the existing full-payment call stays as is)."
+    },
+    {
+      "id": "G11-P17",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G11-S6",
+      "where": "lib/features/admin/admin_invoices.dart:767",
+      "quote": "confirmLabel: 'Cancel invoice');",
+      "experience": "The confirmation for cancelling an invoice has two buttons: 'Cancel' (meaning do nothing) and 'Cancel invoice' (meaning void it and maybe refund). A staff member wanting to back out can easily press the wrong one.",
+      "fix": "Use 'Void invoice' for the action and 'Keep invoice' for the dismiss button."
+    },
+    {
+      "id": "G11-P18",
+      "severity": "blocker",
+      "category": "error-state",
+      "screen": "G11-S7",
+      "where": "lib/features/admin/admin_invoices.dart:790",
+      "quote": "await repo.deleteInvoiceDoc(doc);",
+      "experience": "The detail dialog's 'Delete' has no error handling and no success message: on failure the dialog just stays open, on success it closes silently. The list's Delete path reports both.",
+      "fix": "Route both delete paths through one guarded call that reports 'Deleted INV... and n ledger entries' or the reason it failed."
+    },
+    {
+      "id": "G11-P19",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G11-S4",
+      "where": "lib/features/admin/admin_invoices.dart:572",
+      "quote": "if (matches.isEmpty) return const SizedBox.shrink();",
+      "experience": "If the document is not in the loaded list (still loading, outside the 250 window, or just deleted elsewhere), the dialog renders nothing: the screen dims with no content and no close button.",
+      "fix": "Show a loading state, then 'This document is no longer available' with a Close button."
+    },
+    {
+      "id": "G11-P20",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G11-S1",
+      "where": "lib/features/admin/admin_invoices.dart:241",
+      "quote": "display: (v) => v == 'all' ? 'Any' : v,",
+      "experience": "The Status filter lists raw lowercase codes: 'unpaid', 'partial', 'paid', 'cancelled', while the table pills show 'UNPAID', 'PARTIAL'.",
+      "fix": "Show 'Unpaid', 'Part paid', 'Paid', 'Cancelled' everywhere."
+    },
+    {
+      "id": "G11-P21",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G11-S1",
+      "where": "lib/features/admin/admin_invoices.dart:249",
+      "quote": "'b2c' => 'B2C — Customers',",
+      "experience": "The Party filter offers 'B2C — Customers' and 'B2B — Agents'; the business is B2C only and staff do not use these terms.",
+      "fix": "Hide the filter unless historical agent documents exist, and label it 'Customer / Travel agent (old)'."
+    },
+    {
+      "id": "G11-P22",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G11-S1",
+      "where": "lib/features/admin/admin_invoices.dart:500",
+      "quote": "text: (d) => '${d.totalPkr}',",
+      "experience": "Money in the table and the quick view is printed raw ('485000', 'PKR 485000') while the detail and KPIs use formatted 'Rs 485,000'.",
+      "fix": "Format every money cell with the shared rupee formatter."
+    },
+    {
+      "id": "G11-P23",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G11-S8",
+      "where": "lib/features/admin/admin_invoices.dart:1111",
+      "quote": "labelText: 'Margin / charges',",
+      "experience": "'Margin / charges' on a customer invoice is internal language; agents are unsure whether it is shown to the customer.",
+      "fix": "Rename to 'Service charges' with a hint saying it is added to the customer's total."
+    },
+    {
+      "id": "G11-P24",
+      "severity": "minor",
+      "category": "destructive-confirm",
+      "screen": "G11-S8",
+      "where": "lib/features/admin/admin_invoices.dart:1158",
+      "quote": "child: const Text('Cancel')),",
+      "experience": "'Cancel' (or tapping outside) closes the invoice form and throws away everything typed, with no warning and no draft to restore — unlike quotations.",
+      "fix": "Ask before discarding a changed form, and keep a restorable draft like the quotation builder."
+    },
+    {
+      "id": "G11-P25",
+      "severity": "minor",
+      "category": "accessibility-contrast",
+      "screen": "G11-S8",
+      "where": "lib/features/admin/admin_invoices.dart:1072",
+      "quote": "IconButton(",
+      "experience": "The remove-line X on each invoice line has no tooltip or label; screen readers announce an unnamed button.",
+      "fix": "Give it the tooltip 'Remove line'."
+    },
+    {
+      "id": "G11-P26",
+      "severity": "minor",
+      "category": "feedback",
+      "screen": "G11-S5",
+      "where": "lib/features/admin/admin_invoices.dart:832",
+      "quote": "title: const Text('Payment received via'),",
+      "experience": "Choosing a method immediately posts a receipt; the dialog never says how much will be received (the remaining balance).",
+      "fix": "Show 'Receive Rs X from <customer>' in the dialog title before the method choice."
+    },
+    {
+      "id": "G11-P27",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G11-S2",
+      "where": "lib/features/admin/admin_invoices.dart:368",
+      "quote": "child: const Text('Keep it')),",
+      "experience": "The list's delete confirm uses 'Keep it' / 'Delete'; the detail dialog's delete confirm says 'Cancel' / 'Delete' with a shorter, different warning for the same action.",
+      "fix": "One shared delete confirmation for invoices."
+    },
+    {
+      "id": "G11-P28",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G11-S21",
+      "where": "lib/features/admin/finance_statement.dart:183",
+      "quote": "Row(",
+      "experience": "With a party selected, the title row holds the title plus 'Import Visa Entries', the 'Export CSV' icon, 'PDF in new tab' and 'Download statement' in a Row that cannot wrap; at phone width it overflows.",
+      "fix": "Put actions in a Wrap or an overflow menu, with 'Download statement' as the single primary."
+    },
+    {
+      "id": "G11-P29",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G11-S21",
+      "where": "lib/features/admin/finance_statement.dart:403",
+      "quote": "width: 64,",
+      "experience": "Each statement line is a fixed Row of 64+110+84+84+92px plus the details column (434px before details); at 390px it overflows.",
+      "fix": "Render lines as a table on desktop and as stacked cards (date, voucher, amount, balance) on phone."
+    },
+    {
+      "id": "G11-P30",
+      "severity": "major",
+      "category": "hierarchy",
+      "screen": "G11-S21",
+      "where": "lib/features/admin/finance_statement.dart:400",
+      "quote": "child: Row(",
+      "experience": "The on-screen statement has no column headings: three unlabelled number columns sit side by side, and only the colour of the middle one hints it is a credit. Headings exist only in the CSV.",
+      "fix": "Add a header row: Date, Voucher, Reference / details, Debit, Credit, Balance."
+    },
+    {
+      "id": "G11-P31",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G11-S21",
+      "where": "lib/features/admin/finance_statement.dart:69",
+      "quote": "bool _visasOnly = true;",
+      "experience": "The statement opens scoped to 'Visas only'. Choosing an Umrah or ticketing customer shows 'No visa vouchers for <name> in this period.' and the Closing figure excludes their other sales, although the page is titled 'Account Statements'.",
+      "fix": "Make the scope a visible, labelled choice ('All services' / 'Visas only') and state it in the KPI strip; default is a business decision."
+    },
+    {
+      "id": "G11-P32",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G11-S23",
+      "where": "lib/features/admin/finance_statement.dart:536",
+      "quote": "final rows = await pickCsvRows();",
+      "experience": "After choosing a CSV, every valid row is posted to the ledger immediately — no preview of what will be posted, no count, no confirmation.",
+      "fix": "Show a preview (rows to post, duplicates, errors) and require 'Post <n> vouchers' before writing."
+    },
+    {
+      "id": "G11-P33",
+      "severity": "major",
+      "category": "perceived-performance",
+      "screen": "G11-S23",
+      "where": "lib/features/admin/finance_statement.dart:572",
+      "quote": "for (var i = start; i < rows.length; i++) {",
+      "experience": "A large import runs two network calls per row with no progress indicator; the screen looks idle for a long time and staff may start the import again.",
+      "fix": "Show a progress bar ('Posting 120 of 400') and disable the import button while it runs."
+    },
+    {
+      "id": "G11-P34",
+      "severity": "major",
+      "category": "navigation-dead-end",
+      "screen": "G11-S22",
+      "where": "lib/features/admin/finance_statement.dart:41",
+      "quote": "insetPadding: const EdgeInsets.all(24),",
+      "experience": "The per-party statement dialog has no Close button or X; the only way out is tapping the thin dimmed margin around it, which on a phone is 24px.",
+      "fix": "Add a header with a close control (or open it as a page with Back)."
+    },
+    {
+      "id": "G11-P35",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G11-S21",
+      "where": "lib/features/admin/finance_statement.dart:201",
+      "quote": "tooltip: 'Export CSV',",
+      "experience": "The icon says 'Export CSV' but the shared exporter produces an Excel (.xlsx) file.",
+      "fix": "Label it 'Export to Excel'."
+    },
+    {
+      "id": "G11-P36",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G11-S21",
+      "where": "lib/features/admin/finance_statement.dart:293",
+      "quote": "value: 'agent', label: Text('B2B Agents')),",
+      "experience": "A 'B2B Agents' segment sits next to 'Customers' in a B2C-only business; new staff wonder whether they should use it.",
+      "fix": "Move historical agent statements behind a 'Show old agent accounts' option."
+    },
+    {
+      "id": "G11-P37",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G11-S25",
+      "where": "lib/features/admin/admin_journal.dart:336",
+      "quote": "'OUT BY ${_rs((_drTotal - _crTotal).abs())}'",
+      "experience": "If debits equal credits but a line has no account chosen, the badge reads 'OUT BY PKR 0' and 'Post journal' stays disabled — the user sees a zero difference and no reason.",
+      "fix": "Show the specific blocker ('Line 2 needs an account') next to the disabled button."
+    },
+    {
+      "id": "G11-P38",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G11-S25",
+      "where": "lib/features/admin/admin_journal.dart:170",
+      "quote": "final accounts = (ref.watch(finAccountsProvider).value ?? const [])",
+      "experience": "While the chart of accounts loads, or if it fails, every 'Account' dropdown is empty with no explanation.",
+      "fix": "Gate the form on the accounts stream with the shared loading and error states."
+    },
+    {
+      "id": "G11-P39",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G11-S25",
+      "where": "lib/features/admin/admin_journal.dart:207",
+      "quote": "'entry balances. Lines settle through the system Journal '",
+      "experience": "The page subtitle explains the internal 'Journal Clearing account' mechanism, which means nothing to most staff.",
+      "fix": "Say 'Posts only when total debits equal total credits.' and move the technical note to help."
+    },
+    {
+      "id": "G11-P40",
+      "severity": "minor",
+      "category": "perceived-performance",
+      "screen": "G11-S25",
+      "where": "lib/features/admin/admin_journal.dart:343",
+      "quote": "if (_saving)",
+      "experience": "While posting, the 'Post journal' button is replaced by a bare 22px spinner and the form stays editable.",
+      "fix": "Keep the button with a 'Posting…' label and lock the lines while saving."
+    },
+    {
+      "id": "G11-P41",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G11-S19",
+      "where": "lib/features/admin/admin_finance_saas.dart:1293",
+      "quote": "Text('Finance Users & Permissions', style: AppType.h3()),",
+      "experience": "The header is a Row of the title, a Spacer and the 'Add Finance User' button; at ~390px the two do not fit and the row overflows.",
+      "fix": "Use the shared page header that wraps the action under the title on narrow screens."
+    },
+    {
+      "id": "G11-P42",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G11-S20",
+      "where": "lib/features/admin/admin_finance_saas.dart:1453",
+      "quote": "title: Text('Account enabled',",
+      "experience": "Switching 'Account enabled' off marks the user 'DISABLED' in the list, but neither finPermsProvider nor the finance rules read the flag: the user keeps every permission ticked.",
+      "fix": "Either enforce the flag or remove the switch; until then the redesign must not present it as access control (business decision)."
+    },
+    {
+      "id": "G11-P43",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G11-S19",
+      "where": "lib/features/admin/admin_finance_saas.dart:1282",
+      "quote": "final users = ref.watch(financeUsersProvider).value ?? const [];",
+      "experience": "While loading, or on a refused read, the page says 'No finance sub-users configured yet.' — an admin may re-create users who already exist.",
+      "fix": "Shared skeleton and error state."
+    },
+    {
+      "id": "G11-P44",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G11-S19",
+      "where": "lib/features/admin/admin_finance_saas.dart:1303",
+      "quote": "'Step 1: add the person under Staff with department '",
+      "experience": "The help text says 'Accounts Department' and '/admin'; the dropdown says 'Accounts & Finance staff member'; the sidebar has no section called 'Staff' (it is 'User Management').",
+      "fix": "Use the department's real name and link to User Management."
+    },
+    {
+      "id": "G11-P45",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G11-S20",
+      "where": "lib/features/admin/admin_finance_saas.dart:1487",
+      "quote": "if (e.isEmpty) return;",
+      "experience": "Pressing 'Save' without choosing a staff member does nothing and shows nothing.",
+      "fix": "Inline 'Choose a staff member' error on the field."
+    },
+    {
+      "id": "G11-P46",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G11-S20",
+      "where": "lib/features/admin/admin_finance_saas.dart:1373",
+      "quote": "role == 'financeManager' || role == 'accountsAdmin';",
+      "experience": "The Role list offers 'Finance Manager' and 'Accounts Admin', which grant exactly the same full authority; staff ask what the difference is.",
+      "fix": "Describe each role's rights under its name, or merge the two presets (business decision)."
+    },
+    {
+      "id": "G11-P47",
+      "severity": "major",
+      "category": "consistency",
+      "screen": "G11-S13",
+      "where": "lib/features/admin/admin_finance_saas.dart:804",
+      "quote": "label: Text(_saving ? 'Saving…' : 'Save'),",
+      "experience": "On Tax & Charges, Tax % and Discount % wait for the 'Save' button, but adding, editing or removing a charge saves to live pricing instantly; staff cannot tell which edits are live.",
+      "fix": "One save model per page: either everything saves on 'Save', or every field saves on change with visible 'Saved' marks."
+    },
+    {
+      "id": "G11-P48",
+      "severity": "minor",
+      "category": "error-state",
+      "screen": "G11-S13",
+      "where": "lib/features/admin/admin_finance_saas.dart:797",
+      "quote": "Text('Nothing was saved: $e')));",
+      "experience": "A failed save on Tax & Charges or Document Branding prints the raw exception after 'Nothing was saved:'.",
+      "fix": "Translate permission and network errors into plain sentences via the shared guarded write."
+    },
+    {
+      "id": "G11-P49",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G11-S14",
+      "where": "lib/features/admin/admin_finance_saas.dart:845",
+      "quote": "if (name.text.trim().isEmpty) return;",
+      "experience": "Saving a charge without a name does nothing visible; a non-numeric percentage is silently saved as 0%.",
+      "fix": "Inline validation on both fields."
+    },
+    {
+      "id": "G11-P50",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G11-S16",
+      "where": "lib/features/admin/admin_finance_saas.dart:1225",
+      "quote": "Text('  ${e.key} — ${_rs(e.value)}',",
+      "experience": "The repair preview lists departments by internal code ('umrah', 'visas', 'ticketing').",
+      "fix": "Show the department's display name."
+    },
+    {
+      "id": "G11-P51",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G11-S9",
+      "where": "lib/features/admin/admin_finance_saas.dart:184",
+      "quote": "Text('Posting Center', style: AppType.h3()),",
+      "experience": "Page titles in this group use four different styles: SectionToolbar on Invoices, AppType.h3 on Posting Center / Tax & Charges / Document Branding / Finance Users, AppType.h2 at 24px on Journal and Reconciliation, AppType.h2Page on Statements.",
+      "fix": "One shared page header component for every section."
+    },
+    {
+      "id": "G11-P52",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G11-S9",
+      "where": "lib/features/admin/admin_finance_saas.dart:65",
+      "quote": "if (!perms.can('post')) return const _AdminOnly();",
+      "experience": "An accountant without the posting permission opening Posting Center is told 'Accounts Admin only', not that they lack posting rights.",
+      "fix": "Name the missing permission in the no-access state."
+    },
+    {
+      "id": "G11-P53",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G11-S11",
+      "where": "lib/features/admin/admin_finance_saas.dart:400",
+      "quote": "trailing: Row(",
+      "experience": "Each costing row's trailing text ('Sell Rs ... · Cost Rs ... (3 lines)' and the margin) takes most of a phone's width and squeezes the item name to a few characters.",
+      "fix": "Stack sell/cost/margin under the name on narrow screens."
+    },
+    {
+      "id": "G11-P54",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G11-S12",
+      "where": "lib/features/admin/admin_finance_saas.dart:592",
+      "quote": "amountPkr: int.tryParse(amount.text",
+      "experience": "A cost typed as '12,500.50' or with letters is saved as 0 without warning; the margin then looks better than it is.",
+      "fix": "Validate each amount inline as a whole rupee number."
+    },
+    {
+      "id": "G11-P55",
+      "severity": "minor",
+      "category": "accessibility-contrast",
+      "screen": "G11-S13",
+      "where": "lib/features/admin/admin_finance_saas.dart:733",
+      "quote": "IconButton(",
+      "experience": "The edit and delete icons on each charge row, and the remove-line X in the costing editor (admin_finance_saas.dart:560), have no tooltip or label.",
+      "fix": "Add tooltips 'Edit charge', 'Remove charge', 'Remove line'."
+    },
+    {
+      "id": "G11-P56",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G11-S28",
+      "where": "lib/features/admin/admin_reconcile.dart:138",
+      "quote": "if (diff == 0 && statement != 0)",
+      "experience": "The 'RECONCILED' badge never appears for an account whose statement closing balance is genuinely zero.",
+      "fix": "Show 'Reconciled' when a statement balance has been entered and the difference is zero, including zero balances."
+    },
+    {
+      "id": "G11-P57",
+      "severity": "minor",
+      "category": "other",
+      "screen": "G11-S28",
+      "where": "lib/features/admin/admin_reconcile.dart:54",
+      "quote": "// Ledger rows touching this account, newest first.",
+      "experience": "The list shows every entry ever posted to the account, with no statement date or period; on a busy bank account staff scroll through years of entries to find this month's.",
+      "fix": "Add a statement date and a 'Hide reconciled' filter; ticks keep working as today."
+    },
+    {
+      "id": "G11-P58",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G11-S25",
+      "where": "lib/features/admin/admin_journal.dart:329",
+      "quote": "? const Color(0x221E8E5A)",
+      "experience": "The BALANCED / OUT BY badge (and RECONCILED in admin_reconcile.dart:143) use raw colour literals instead of status tokens.",
+      "fix": "Use the shared status pill."
+    },
+    {
+      "id": "G11-P59",
+      "severity": "minor",
+      "category": "feedback",
+      "screen": "G11-S18",
+      "where": "lib/features/admin/admin_finance_saas.dart:1063",
+      "quote": "'Saved — applies to all new '",
+      "experience": "Document Branding is a long form with a single Save at the bottom; switching section before saving discards all edits without warning.",
+      "fix": "Sticky save bar with an unsaved-changes guard."
+    }
+  ],
+  "business_flags": [
+    {
+      "where": "lib/features/admin/admin_invoices.dart:38",
+      "what": "Invoice numbers are minted by docNumber('MF-INV') (seconds-of-day plus a random digit); historic B2B ones carry 'MF-INV-B2B'.",
+      "why_odd": "Not a sequence, so gaps and ordering look odd to accountants, but it is a hard constraint: numbering must not change."
+    },
+    {
+      "where": "lib/features/admin/admin_invoices.dart:147",
+      "what": "The Outstanding and Collected KPI tiles sum `all` loaded documents, while the table shows only the user's department for non-Accounts staff.",
+      "why_odd": "Leaks company-wide totals to department staff and disagrees with the list; could be intentional (agents see company progress), needs an owner decision."
+    },
+    {
+      "where": "lib/features/admin/admin_invoices.dart:117",
+      "what": "Department scoping of the invoice list is a client-side filter on a stream that loads every department's documents.",
+      "why_odd": "The UI hides other departments' invoices but the data is already on the device; access is governed by firestore rules, not this filter."
+    },
+    {
+      "where": "lib/features/admin/admin_invoices.dart:1191",
+      "what": "Saving an edit of an invoice whose status is 'paid' keeps status 'paid' even if 'Paid amount (advance)' is lowered.",
+      "why_odd": "A paid invoice could show PAID with a balance due; may be deliberate so edits never un-pay a receipted invoice."
+    },
+    {
+      "where": "lib/features/admin/admin_invoices.dart:1198",
+      "what": "Editing an invoice overwrites createdBy with the editor's email.",
+      "why_odd": "The original author is lost on every edit; possibly intended as 'last edited by'."
+    },
+    {
+      "where": "lib/features/admin/admin_invoices.dart:357",
+      "what": "Deleting a receipt document deletes its AUTO receipt voucher, but the invoice it paid stays status 'paid' with paidPkr = total.",
+      "why_odd": "Ledger and invoice then disagree about whether the customer paid; the confirm text only warns in the other direction (invoice delete leaves the receipt)."
+    },
+    {
+      "where": "lib/features/admin/admin_invoices.dart:606",
+      "what": "The detail dialog shows 'Created' as today's date when createdAt is missing.",
+      "why_odd": "A missing date is shown as a real date rather than blank."
+    },
+    {
+      "where": "lib/features/admin/admin_invoices.dart:713",
+      "what": "'Mark paid › receipt' posts a receipt voucher for the remaining balance only, creates a receipt document numbered by replacing INV with RCP, and sets the invoice paidPkr to the full total (admin_providers.dart:1780).",
+      "why_odd": "Receipt document shows the full total as paid while the voucher is only the remainder; intended (advance already posted as -ADV) and pinned by test/invoice_ledger_test.dart."
+    },
+    {
+      "where": "lib/features/admin/admin_invoices.dart:1204",
+      "what": "An invoice saved with a paid amount that covers the balance is stored as 'paid' immediately, without a receipt document.",
+      "why_odd": "Two routes to PAID: one produces a receipt document, this one does not."
+    },
+    {
+      "where": "lib/features/admin/admin_invoices.dart:758",
+      "what": "Cancelling a partly paid invoice refunds the full paid amount (refundPkr: doc.paidPkr) dated today.",
+      "why_odd": "No option for a partial refund or credit note; may be policy."
+    },
+    {
+      "where": "lib/features/admin/admin_finance_saas.dart:327",
+      "what": "Service Costing summary adds selling price of every shown item but cost only of costed items.",
+      "why_odd": "Inflates the displayed margin; may be meant as 'margin if uncosted items cost nothing'."
+    },
+    {
+      "where": "lib/features/admin/admin_finance_saas.dart:1306",
+      "what": "Help text states accounts-department staff without a financeUsers record get full finance access; finPermsProvider returns admin when no record or while the list loads (admin_providers.dart:120).",
+      "why_odd": "Fail-open access; documented as the deliberate first-hire bridge in firestore.rules, but a security-relevant default."
+    },
+    {
+      "where": "lib/features/admin/admin_finance_saas.dart:1453",
+      "what": "The 'Account enabled' switch is saved on the financeUsers record but FinanceUser.can() and the firestore rules never read it.",
+      "why_odd": "A 'DISABLED' finance user keeps their permissions; may rely on disabling the staff account instead."
+    },
+    {
+      "where": "lib/features/admin/admin_finance_saas.dart:750",
+      "what": "Removing a charge warns it 'will stop being applied to new invoices immediately', and the page says charges are 'available for invoices', but the invoice editor never reads pricing settings.",
+      "why_odd": "Charges affect the booking calculator only; the wording promises an invoice effect that does not exist."
+    },
+    {
+      "where": "lib/features/admin/admin_finance_saas.dart:658",
+      "what": "Tax & Charges and Document Branding require department Super Admin, though the sidebar shows them to every Accounts user.",
+      "why_odd": "Matches firestore rules reserving /settings for the owner; the sidebar gate disagrees."
+    },
+    {
+      "where": "lib/features/admin/admin_finance_saas.dart:1373",
+      "what": "Role presets 'Finance Manager' and 'Accounts Admin' both map to full admin.",
+      "why_odd": "Two names for one authority level; may be kept for titles only."
+    },
+    {
+      "where": "lib/features/admin/finance_statement.dart:69",
+      "what": "Statements default to visa-department scope ('Visas only' on).",
+      "why_odd": "Documented as the owner's directive (file header), but a customer's full statement needs the chip turned off."
+    },
+    {
+      "where": "lib/features/admin/finance_statement.dart:86",
+      "what": "In 'Visas only' scope, receipts, payments and journals with no department are still included.",
+      "why_odd": "Payments for non-visa sales can appear on a visa statement and push the balance negative; deliberate per the InfoHint."
+    },
+    {
+      "where": "lib/features/admin/finance_statement.dart:619",
+      "what": "Imported visa vouchers are approved only if the importer has 'approve'; otherwise they post as pending.",
+      "why_odd": "Intentional segregation of duties; pending ones do not appear on statements until approved."
+    },
+    {
+      "where": "lib/features/admin/finance_statement.dart:73",
+      "what": "Negative balances print in parentheses, e.g. '(12,000)'.",
+      "why_odd": "Accounting convention; sales staff may read it as a positive amount."
+    },
+    {
+      "where": "lib/features/admin/admin_journal.dart:107",
+      "what": "Compound journal FinTxn lines are written without createdBy (defaults to '').",
+      "why_odd": "Visa import sets createdBy; journals do not, so an approver cannot see who posted a pending journal."
+    },
+    {
+      "where": "lib/features/admin/admin_journal.dart:226",
+      "what": "Journal date can be up to 30 days in the future and no earlier than 1 Jan 2023.",
+      "why_odd": "Possibly arbitrary limits; may be intended to block back-dating into closed years."
+    },
+    {
+      "where": "lib/features/admin/admin_reconcile.dart:47",
+      "what": "Reconciliation lists only approved, non-voided vouchers; book balance = opening + approved entries.",
+      "why_odd": "Pending vouchers that already hit the bank cannot be ticked; probably intended."
+    }
+  ],
+  "must_keep": [
+    {
+      "behaviour": "List KPI strip on Invoices & Receipts: 'Outstanding', 'Collected (receipts)', 'Invoices'",
+      "where": "lib/features/admin/admin_invoices.dart:192"
+    },
+    {
+      "behaviour": "Per-row Open (row click opens the document) and quick-view peek on the invoice table",
+      "where": "lib/features/admin/admin_invoices.dart:282"
+    },
+    {
+      "behaviour": "Per-row 'Delete' with the ledger-consequence confirmation, pinned by tool/rules/b2cspeed.test.mjs (every row carries the delete button; 'receivables and revenue go back'; 'its receipt is a separate'; 'needs the Super Admin account'; 'you are signed in as $who')",
+      "where": "lib/features/admin/admin_invoices.dart:288"
+    },
+    {
+      "behaviour": "Pinned by tool/rules/b2cspeed.test.mjs",
+      "where": "tool/rules/b2cspeed.test.mjs:327"
+    },
+    {
+      "behaviour": "Invoice Print / download PDF (printInvoicePdf) — document design and theme unchanged",
+      "where": "lib/features/admin/admin_invoices.dart:660"
+    },
+    {
+      "behaviour": "Per-document Excel export, Edit, 'Mark paid › receipt' (prints the receipt PDF after posting), 'Cancel invoice' (void + refund)",
+      "where": "lib/features/admin/admin_invoices.dart:663"
+    },
+    {
+      "behaviour": "'Mark paid' hidden for receipts, paid, cancelled or nothing-outstanding invoices; pinned by test/invoice_ledger_test.dart",
+      "where": "test/invoice_ledger_test.dart:37"
+    },
+    {
+      "behaviour": "Invoice number minted once per editor and double-submit guard (one invoice per Save, however many taps)",
+      "where": "lib/features/admin/admin_invoices.dart:866"
+    },
+    {
+      "behaviour": "New invoices go straight to B2C with no chooser; historical B2B documents still render ('B2B — Travel Agent'), pinned by b2cspeed test",
+      "where": "lib/features/admin/admin_invoices.dart:444"
+    },
+    {
+      "behaviour": "invoiceColumns(): numeric sort keys, Outstanding from balancePkr, receipt labelled RECEIPT, unique column ids; pinned by test/invoice_table_test.dart",
+      "where": "lib/features/admin/admin_invoices.dart:461"
+    },
+    {
+      "behaviour": "'Load older (showing newest N)' window widening",
+      "where": "lib/features/admin/admin_invoices.dart:312"
+    },
+    {
+      "behaviour": "Save result snackbar distinguishes 'saved and posted to the ledger' from 'SAVED, but NOT posted to the ledger'",
+      "where": "lib/features/admin/admin_invoices.dart:1222"
+    },
+    {
+      "behaviour": "Posting Center: six sale tiles each scope the party picker to customers; pinned by tool/rules/partymatch.test.mjs",
+      "where": "lib/features/admin/admin_finance_saas.dart:75"
+    },
+    {
+      "behaviour": "Tax posting repair: dry run ('Check what would change') before a confirmed re-post, names skipped invoices",
+      "where": "lib/features/admin/admin_finance_saas.dart:1115"
+    },
+    {
+      "behaviour": "Document Branding fields feed every PDF (invoice, receipt, statement, quotation, server-sent quotation); PDF layouts and Premium/Simple themes must not change",
+      "where": "lib/features/admin/admin_finance_saas.dart:1045"
+    },
+    {
+      "behaviour": "Statement PDF: 'PDF in new tab' and 'Download statement' (openPartyStatementPdfInTab / downloadPartyStatementPdf) with scope label, opening, lines and aging",
+      "where": "lib/features/admin/finance_statement.dart:243"
+    },
+    {
+      "behaviour": "Statement aging computed as of the period's last instant so lines and buckets agree",
+      "where": "lib/features/admin/finance_statement.dart:173"
+    },
+    {
+      "behaviour": "Visa import skips rows whose reference is already in the ledger (no double posting on re-import) and derives a stable reference per row",
+      "where": "lib/features/admin/finance_statement.dart:625"
+    },
+    {
+      "behaviour": "Compound journal posts all lines in one WriteBatch and only when balanced; poster without 'approve' files it as pending",
+      "where": "lib/features/admin/admin_journal.dart:103"
+    },
+    {
+      "behaviour": "Reconciliation ticks persist on each voucher (resume any time)",
+      "where": "lib/features/admin/admin_reconcile.dart:168"
+    }
+  ],
+  "backend": [
+    {
+      "kind": "firestore-read",
+      "name": "invoices (invoicesProvider, orderBy createdAt desc, limit window 250+)",
+      "where": "lib/features/admin/admin_invoices.dart:109"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "staff/<uid> (staffSelfProvider)",
+      "where": "lib/features/admin/admin_invoices.dart:108"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "deleteInvoiceDoc: batch delete finTxns AUTO vouchers by refNo range + invoices/<id>; activity log",
+      "where": "lib/features/admin/admin_invoices.dart:382"
+    },
+    {
+      "kind": "auth",
+      "name": "FirebaseAuth.instance.currentUser email (named in delete failure)",
+      "where": "lib/features/admin/admin_invoices.dart:391"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "settings payment (paymentSettingsProvider) and settings/docs (docSettingsProvider) for the PDF",
+      "where": "lib/features/admin/admin_invoices.dart:576"
+    },
+    {
+      "kind": "other",
+      "name": "printInvoicePdf (client PDF build)",
+      "where": "lib/features/admin/admin_invoices.dart:660"
+    },
+    {
+      "kind": "other",
+      "name": "exportSheet / exportPdf (client .xlsx / PDF export)",
+      "where": "lib/features/admin/admin_invoices.dart:102"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "markInvoicePaid: autoPost receipt voucher to finTxns, set invoices/<RCP number>, update invoices/<id>, activity log, push notification",
+      "where": "lib/features/admin/admin_invoices.dart:713"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "cancelInvoiceDoc: refund voucher, void AUTO finTxns, invoices/<id> status cancelled",
+      "where": "lib/features/admin/admin_invoices.dart:771"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "finance permissions (finPermsProvider over financeUsers)",
+      "where": "lib/features/admin/admin_invoices.dart:739"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "parties (partiesProvider) for the B2B agent quick-fill",
+      "where": "lib/features/admin/admin_invoices.dart:939"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "saveInvoice: invoices add/set, _postInvoiceLedger finTxns, ledgerPending flag, announce notification",
+      "where": "lib/features/admin/admin_invoices.dart:1212"
+    },
+    {
+      "kind": "other",
+      "name": "showVoucherDialog presets (finTxns write lives in admin_finance.dart)",
+      "where": "lib/features/admin/admin_finance_saas.dart:75"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "packages (adminPackagesProvider), rateOptions (rateOptionsProvider), serviceCosts (serviceCostsProvider)",
+      "where": "lib/features/admin/admin_finance_saas.dart:281"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "serviceCosts/<type>_<id> via saveDoc",
+      "where": "lib/features/admin/admin_finance_saas.dart:600"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "settings/pricing (pricingSettingsProvider)",
+      "where": "lib/features/admin/admin_finance_saas.dart:663"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/pricing charges via saveSettings",
+      "where": "lib/features/admin/admin_finance_saas.dart:759"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/pricing taxPct, discountPct via saveSettings",
+      "where": "lib/features/admin/admin_finance_saas.dart:778"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "planTaxSplitMigration: reads all invoices and finTxns",
+      "where": "lib/features/admin/admin_finance_saas.dart:1123"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "applyTaxSplitMigration: re-posts finTxns sale and -TAX vouchers",
+      "where": "lib/features/admin/admin_finance_saas.dart:1152"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "settings/docs (docSettingsProvider)",
+      "where": "lib/features/admin/admin_finance_saas.dart:928"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/docs via saveSettings",
+      "where": "lib/features/admin/admin_finance_saas.dart:1045"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "financeUsers (financeUsersProvider) and staff (staffListProvider)",
+      "where": "lib/features/admin/admin_finance_saas.dart:1282"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "financeUsers/<email> via saveDoc",
+      "where": "lib/features/admin/admin_finance_saas.dart:1490"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "finTxns (finTxnsProvider) and parties (partiesProvider)",
+      "where": "lib/features/admin/finance_statement.dart:107"
+    },
+    {
+      "kind": "other",
+      "name": "openPartyStatementPdfInTab / downloadPartyStatementPdf (client statement PDF)",
+      "where": "lib/features/admin/finance_statement.dart:243"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "seedDefaultAccounts (finAccounts) before import",
+      "where": "lib/features/admin/finance_statement.dart:569"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "ledgerRefExists: finTxns query by refNo + voucher",
+      "where": "lib/features/admin/finance_statement.dart:625"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "finTxns add (visa Sale voucher per CSV row) via saveDoc",
+      "where": "lib/features/admin/finance_statement.dart:629"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "finAccounts add 'Journal Clearing' if missing",
+      "where": "lib/features/admin/admin_journal.dart:71"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "finTxns WriteBatch, one journal voucher per line",
+      "where": "lib/features/admin/admin_journal.dart:106"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "activity log via logChange",
+      "where": "lib/features/admin/admin_journal.dart:120"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "finAccounts (finAccountsProvider) and finTxns (finTxnsProvider)",
+      "where": "lib/features/admin/admin_reconcile.dart:43"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "finTxns/<id> reconciled flag via saveDoc (merge)",
+      "where": "lib/features/admin/admin_reconcile.dart:170"
+    }
+  ],
+  "refuted": []
+}

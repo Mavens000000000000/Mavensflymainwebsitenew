@@ -10,7 +10,8 @@ inner banner (section.page-hero). Every edit is small, asserted and reversible:
      directly below the banner. One copy, nothing clamped, nothing hidden.
   3. Fact chips: a chip that repeats the small label above the headline is marked (hidden by CSS);
      a chip much longer than the others is marked so that phones show it last.
-  4. Breadcrumb: the current-page item is wrapped so phones can end the trail at the parent page.
+  4. Breadcrumb: where the item before the current page links to a parent page, the current-page item is
+     wrapped so phones can end the trail at that parent page.
   5. Headlines: the space before a dash or an ampersand becomes a non-breaking space.
   6. /contact: the phone-number chip becomes the tel: link the page already uses.
   7. One CSS block in assets/css/site.css between the C1 markers.
@@ -177,7 +178,9 @@ def choose_action(route, rest):
         return ('form', link_button('#' + fid, label), label)
     if route.startswith('/apply-visa/'):
         need('<div class="progress" id="avProgress"' in rest and '<form id="avForm"' in rest, 'application form not found')
-        return ('form', link_button('#avProgress', 'Start your application'), 'Start your application')
+        # where the page shows a short note above the form, the jump lands on that note
+        target = '#avNotes' if '<p style="display:block" id="avNotes">' in rest else '#avProgress'
+        return ('form', link_button(target, 'Start your application'), 'Start your application')
     if route == '/plan':
         # the planner is the page; the label is the one the About page already uses for its link to it
         need('<div class="container wizard" id="gpWizard">' in rest, 'planner not found')
@@ -290,8 +293,10 @@ def process(route, s):
     trail = body[:live.start()] if live else body.rstrip()
     cut = trail.rfind(' / ')
     need(cut > 0 and '<a' not in trail[cut:] and text_of(trail[cut + 3:]), 'unexpected breadcrumb: %s' % body[:80])
-    # only where a parent page sits between Home and this page; "Home / Contact" stays whole
-    if ' / ' in trail[:cut]:
+    # only where the item before this page is a link to a parent page: "Home / Contact" stays whole, and so
+    # does "Home / Travel agency / Lahore" (no breadcrumb may end on a word that is not a page)
+    prev = trail[:cut].rsplit(' / ', 1)
+    if len(prev) == 2 and re.fullmatch(r'<a href="[^"]+">[^<]+</a>', prev[1].strip()):
         body = trail[:cut] + '<span class="c1-here">' + trail[cut:] + '</span>' + body[len(trail):]
         hero = hero[:c.start(1)] + body + hero[c.end(1):]
 
@@ -327,8 +332,10 @@ CSS = r'''
 /* the approved home banner language on every inner banner */
 .page-hero .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(10,27,51,.82) 46%,rgba(16,39,72,.42) 100%)}
 .page-hero .hero-in{padding:56px 24px 62px}
-.page-hero .crumb{color:rgba(255,255,255,.88);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:12px 0;margin:-12px 0}
-.page-hero .crumb a{display:inline-block;padding:12px 0;margin:-12px 0}
+.page-hero .crumb{color:rgba(255,255,255,.88)}
+/* breadcrumb links: a 44 px finger area round the word; the focus ring stays round the word */
+.page-hero .crumb a{position:relative;-webkit-tap-highlight-color:transparent}
+.page-hero .crumb a::after{content:"";position:absolute;inset:-14px -5px}
 .page-hero .eyebrow{color:var(--gold300)}
 .page-hero h1{font-size:clamp(32px,3.6vw,48px);line-height:1.06;max-width:28ch;text-wrap:balance;overflow-wrap:break-word}
 .page-hero .lede{max-width:34rem;font-size:18px;line-height:1.6;color:rgba(255,255,255,.95)}
@@ -352,7 +359,7 @@ CSS = r'''
 .c1-intro p{max-width:34rem;font-size:17px;line-height:1.7;text-wrap:pretty}
 .c1-intro+section{padding-top:36px}
 .c1-intro+section .summary,.c1-intro+section>.container>.list-grid:first-child{margin-top:0!important}
-#avProgress,#gpWizard{scroll-margin-top:96px}
+#avProgress,#avNotes,#gpWizard{scroll-margin-top:96px}
 #gcFlightForm,#gcHotelForm,#gcTransportForm,#gcGroupForm{scroll-margin-top:190px}
 @media (min-width:641px) and (max-width:1020px){
   .page-hero .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(10,27,51,.86) 60%,rgba(16,39,72,.66) 100%)}

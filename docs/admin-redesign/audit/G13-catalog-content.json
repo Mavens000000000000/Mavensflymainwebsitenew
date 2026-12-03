@@ -1,0 +1,1555 @@
+{
+  "group": "G13",
+  "title": "Packages, services, visas, group tickets, site content and CSV import",
+  "files": [
+    {
+      "path": "lib/features/admin/admin_packages.dart",
+      "lines": 834,
+      "range": "1-834"
+    },
+    {
+      "path": "lib/features/admin/admin_content_cms.dart",
+      "lines": 1147,
+      "range": "1-1147"
+    },
+    {
+      "path": "lib/features/admin/admin_services_cms.dart",
+      "lines": 616,
+      "range": "1-616"
+    },
+    {
+      "path": "lib/features/admin/admin_visas.dart",
+      "lines": 330,
+      "range": "1-330"
+    },
+    {
+      "path": "lib/features/admin/admin_group_tickets.dart",
+      "lines": 894,
+      "range": "1-894"
+    },
+    {
+      "path": "lib/core/utils/export/import_preview.dart",
+      "lines": 343,
+      "range": "1-343"
+    }
+  ],
+  "screens": [
+    {
+      "id": "G13-S1",
+      "name": "Packages & Services",
+      "kind": "section",
+      "nav_section": "Packages & Services",
+      "where": "lib/features/admin/admin_packages.dart:40",
+      "reached_from": "Sidebar item 'Packages & Services' (lib/features/admin/admin_dashboard.dart:151)",
+      "permission": "packages.view (sidebar); row 'Show on website'/'Hide from website' needs packages.publish, row 'Delete' needs packages.delete; New/Edit/Import/Move are shown to every viewer although writes need packages.edit or packages.create (firestore.rules:136)",
+      "purpose": "List every sellable package or service on the website, filter it, reorder it, publish/hide it, and open it to edit.",
+      "primary_action": "New Package / Service",
+      "loading": "skeleton",
+      "empty": "designed",
+      "error": "explained",
+      "feedback": "mixed",
+      "confirms_destructive": "yes",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Standard catalogue list page: title + count, one primary 'New package', an overflow menu holding Import and Export, a search + type filter bar, and a responsive table/card list whose row actions collapse into a menu on phones. Separate 'no packages at all' from 'no results for this filter'. Same Firestore writes."
+    },
+    {
+      "id": "G13-S2",
+      "name": "Package row (title, type pill, price, Move up / Move down / Download PDF / Hide from website / Delete)",
+      "kind": "widget",
+      "nav_section": "Packages & Services",
+      "where": "lib/features/admin/admin_packages.dart:189",
+      "reached_from": "One per package in the Packages & Services list",
+      "permission": "eye toggle: packages.publish; Delete: packages.delete; Move up/down: none in UI (rules need packages.edit/create)",
+      "purpose": "Show one package's status and price and give its quick actions.",
+      "primary_action": "Tap the row (opens the editor)",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "mixed",
+      "confirms_destructive": "yes",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Row with title, type, status badge (Live / Hidden / Featured) and price; actions in a kebab menu (Edit, Download PDF, Show/Hide, Move, Delete) with a toast after each write and a readable error on failure. Replace arrow reordering with drag or an explicit position, using the same order field."
+    },
+    {
+      "id": "G13-S3",
+      "name": "New Package / Service  (edit: Edit \"<title>\")",
+      "kind": "dialog",
+      "nav_section": "Packages & Services",
+      "where": "lib/features/admin/admin_packages.dart:417",
+      "reached_from": "'New Package / Service' button, or tapping a package row",
+      "permission": "none in UI; Save needs packages.edit or packages.create",
+      "purpose": "Create or edit every field of a package: type, storefront section, featured, title, price, hotels, images, inclusions, itinerary, documents, terms, FAQs and custom fields.",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "no",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Full-height side sheet (full screen on phones) split into labelled sections (Basics, Price & duration, Hotels, Photos, What's included, Itinerary, Documents, Terms, FAQs, Extra fields) with inline validation, a sticky footer with Cancel / Save, a saving state that blocks double submit, and a toast on success. Same TravelPackage fields and savePackage call."
+    },
+    {
+      "id": "G13-S4",
+      "name": "Delete \"<title>\"?",
+      "kind": "dialog",
+      "nav_section": "Packages & Services",
+      "where": "lib/features/admin/admin_packages.dart:287",
+      "reached_from": "Row trash icon (tooltip 'Delete')",
+      "permission": "packages.delete",
+      "purpose": "Confirm permanent removal of a package from the database and website.",
+      "primary_action": "Delete",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared destructive-confirm dialog naming the package, saying it disappears from the website now, with a red 'Delete package' button. Same deletePackage call."
+    },
+    {
+      "id": "G13-S5",
+      "name": "Save with no price?",
+      "kind": "dialog",
+      "nav_section": "Packages & Services",
+      "where": "lib/features/admin/admin_packages.dart:699",
+      "reached_from": "Pressing 'Save' in the package editor with a blank or 0 price",
+      "permission": "",
+      "purpose": "Stop a package from going public at PKR 0 by accident.",
+      "primary_action": "Save at PKR 0",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Keep as an inline warning under the Price field plus this confirm; reuse the shared confirm component."
+    },
+    {
+      "id": "G13-S6",
+      "name": "Group Tickets",
+      "kind": "section",
+      "nav_section": "Group Tickets",
+      "where": "lib/features/admin/admin_group_tickets.dart:36",
+      "reached_from": "Sidebar item 'Group Tickets' (lib/features/admin/admin_dashboard.dart:154)",
+      "permission": "groupTickets.view (sidebar); Delete needs groupTickets.delete; cost price shown only to Super Admin and Accounts departments; New/Edit/Import/Show-Hide shown to every viewer although create needs groupTickets.create/edit and update needs groupTickets.edit (firestore.rules:212-214)",
+      "purpose": "Manage blocked-seat group fares: seats left, status, selling price, and what the website shows.",
+      "primary_action": "New Group Ticket",
+      "loading": "skeleton",
+      "empty": "designed",
+      "error": "explained",
+      "feedback": "mixed",
+      "confirms_destructive": "yes",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "List page with header + one primary 'New group ticket', overflow menu for Import / Export Excel / Export PDF, the KPI strip kept (Active groups, Seats available, Filling fast, Sold out) and clickable as filters, search + type + status filters, and a filtered-empty state distinct from first-use empty. Same Firestore calls."
+    },
+    {
+      "id": "G13-S7",
+      "name": "Group ticket row (airline · route, status pill, trip-type pill, seats, price, Fare sheet PDF / Show-Hide / Delete)",
+      "kind": "widget",
+      "nav_section": "Group Tickets",
+      "where": "lib/features/admin/admin_group_tickets.dart:208",
+      "reached_from": "One per group ticket in the list",
+      "permission": "Delete: groupTickets.delete; eye toggle: no UI gate",
+      "purpose": "Show a group's route, dates, seats and fare, with quick actions.",
+      "primary_action": "Tap the row (opens the editor)",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "mixed",
+      "confirms_destructive": "yes",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Table row on desktop / card on phone: route, dates, seats bar (available of total), status badge, price (cost for permitted users), actions in a menu with toast and error feedback. Fare sheet PDF unchanged."
+    },
+    {
+      "id": "G13-S8",
+      "name": "New Group Ticket  (edit: Edit Group Ticket)",
+      "kind": "dialog",
+      "nav_section": "Group Tickets",
+      "where": "lib/features/admin/admin_group_tickets.dart:489",
+      "reached_from": "'New Group Ticket' button, 'Add first group' on the empty state, or tapping a row",
+      "permission": "Save needs groupTickets.create/edit (explained on denial); cost field only for Super Admin / Accounts departments",
+      "purpose": "Create or edit a group fare: trip type, class, status, flight segments, baggage, seats, cost/selling price, notes and PDF terms.",
+      "primary_action": "Save group ticket",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "no",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Side sheet / full-screen on phone with sections Trip, Flights (segment cards that stack on phones), Seats & price, Notes; inline number validation that accepts commas, a visible explanation that status follows seats, and a saving state. Same GroupTicket map and saveDoc call."
+    },
+    {
+      "id": "G13-S9",
+      "name": "Delete group ticket?",
+      "kind": "dialog",
+      "nav_section": "Group Tickets",
+      "where": "lib/features/admin/admin_group_tickets.dart:303",
+      "reached_from": "Row trash icon (tooltip 'Delete')",
+      "permission": "groupTickets.delete",
+      "purpose": "Confirm removal of a group fare from the database and website.",
+      "primary_action": "Delete",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared destructive-confirm dialog; same deleteDoc call."
+    },
+    {
+      "id": "G13-S10",
+      "name": "Services & Rates",
+      "kind": "section",
+      "nav_section": "Services & Rates",
+      "where": "lib/features/admin/admin_services_cms.dart:18",
+      "reached_from": "Sidebar item 'Services & Rates' (lib/features/admin/admin_dashboard.dart:157)",
+      "permission": "Department gate: Super Admin, Visas, Hotels, Ticketing or Transport (_serviceDepts, admin_dashboard.dart:91); same as firestore.rules isServiceDept",
+      "purpose": "Manage the three-level price list shown on the website: category, then service, then rate options with prices.",
+      "primary_action": "none — unclear",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "mixed",
+      "confirms_destructive": "partial",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Master-detail page: header with Import/Export in a menu, then three panels side by side on desktop that become a drill-down (Categories, then Services, then Rates with a back link) on phones; proper loading and error states; one '+ Add' per panel. Same collections and writes."
+    },
+    {
+      "id": "G13-S11",
+      "name": "Categories / Services / Rate options panel",
+      "kind": "panel",
+      "nav_section": "Services & Rates",
+      "where": "lib/features/admin/admin_services_cms.dart:481",
+      "reached_from": "Columns of the Services & Rates screen; Services shows after picking a category, Rate options after picking a service",
+      "permission": "same as section",
+      "purpose": "List one level with add, move up, show/hide, edit and delete per row.",
+      "primary_action": "Add (icon only, tooltip 'Add')",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "yes",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "List panel with a labelled '+ Add category/service/rate' button, rows showing name, price and a Live/Hidden badge, and actions in a row menu with toasts. Same setOrder/setEnabled/deleteDoc calls."
+    },
+    {
+      "id": "G13-S12",
+      "name": "New Category  (edit: Edit Category)",
+      "kind": "dialog",
+      "nav_section": "Services & Rates",
+      "where": "lib/features/admin/admin_services_cms.dart:290",
+      "reached_from": "'Add' icon on the Categories panel, or its edit icon",
+      "permission": "same as section",
+      "purpose": "Name a category, give it a subtitle and an owning department.",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared small form dialog with a required Title and inline error. Same saveDoc call."
+    },
+    {
+      "id": "G13-S13",
+      "name": "New Service  (edit: Edit Service)",
+      "kind": "dialog",
+      "nav_section": "Services & Rates",
+      "where": "lib/features/admin/admin_services_cms.dart:357",
+      "reached_from": "'Add' icon on the Services panel, or its edit icon",
+      "permission": "same as section",
+      "purpose": "Name a service in the selected category with description and photo URL.",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared small form dialog with required Title. Same saveDoc call."
+    },
+    {
+      "id": "G13-S14",
+      "name": "New Rate  (edit: Edit Rate)",
+      "kind": "dialog",
+      "nav_section": "Services & Rates",
+      "where": "lib/features/admin/admin_services_cms.dart:418",
+      "reached_from": "'Add' icon on the Rate options panel, or its edit icon",
+      "permission": "same as section",
+      "purpose": "Set a rate option's label, PKR price and detail line.",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared small form with a money input that accepts '32,000' and shows the formatted value; required label and price. Same saveDoc call."
+    },
+    {
+      "id": "G13-S15",
+      "name": "Delete \"<label>\"?  (Services & Rates)",
+      "kind": "dialog",
+      "nav_section": "Services & Rates",
+      "where": "lib/features/admin/admin_services_cms.dart:588",
+      "reached_from": "Row trash icon (tooltip 'Delete') on any of the three panels",
+      "permission": "same as section",
+      "purpose": "Confirm deleting a category, service or rate.",
+      "primary_action": "Delete",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared destructive confirm that names the level and, for a category or service, says how many services/rates sit under it. Same deleteDoc call, with a toast."
+    },
+    {
+      "id": "G13-S16",
+      "name": "Visas",
+      "kind": "section",
+      "nav_section": "Visas",
+      "where": "lib/features/admin/admin_visas.dart:17",
+      "reached_from": "Sidebar item 'Visas' (lib/features/admin/admin_dashboard.dart:160)",
+      "permission": "Department gate: Super Admin or Visas department (admin_dashboard.dart:96); same as firestore.rules /visas",
+      "purpose": "List every visa country (built-in plus saved overrides) with its day-rate tiers, and open one to edit.",
+      "primary_action": "New Visa",
+      "loading": "skeleton",
+      "empty": "designed",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "List page with search, a 'Live / Hidden' badge per visa and a marker for 'customised' vs 'built-in default', one primary 'New visa'. Same visaProductsProvider."
+    },
+    {
+      "id": "G13-S17",
+      "name": "New Visa  (edit: Edit <country>)",
+      "kind": "dialog",
+      "nav_section": "Visas",
+      "where": "lib/features/admin/admin_visas.dart:129",
+      "reached_from": "'New Visa' button, a visa row, or its pencil icon (tooltip 'Edit')",
+      "permission": "same as section",
+      "purpose": "Edit a visa's visibility, popular flag, country, URL slug, type, processing time, stay, cover photo, day-rate tiers, documents, overview and note.",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "none",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Side sheet with a real tier editor (rows of Days label + Price with add/remove) instead of 'label | price' text, slug checked against existing visas, success toast, and the reset action moved into a clearly separated danger area. Same VisaCountry map and saveDoc/deleteDoc calls."
+    },
+    {
+      "id": "G13-S18",
+      "name": "Reset <country> to defaults?",
+      "kind": "dialog",
+      "nav_section": "Visas",
+      "where": "lib/features/admin/admin_visas.dart:231",
+      "reached_from": "'Reset to defaults' (red text button) in the visa editor of an existing visa",
+      "permission": "same as section",
+      "purpose": "Confirm deleting the saved override so the built-in visa values return.",
+      "primary_action": "Reset",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared destructive confirm whose wording depends on whether a built-in exists ('Reset to built-in values' vs 'Delete this visa'). Same deleteDoc call."
+    },
+    {
+      "id": "G13-S19",
+      "name": "Website Content",
+      "kind": "section",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:17",
+      "reached_from": "Sidebar item 'Website Content' (lib/features/admin/admin_dashboard.dart:230)",
+      "permission": "content.edit (sidebar). Pricing, AI Bot texts/switch, Hero and Contact & Footer write settings/*, which firestore.rules:834 allows only for the Super Admin",
+      "purpose": "Edit customer-facing website content in ten tabs: Reviews, FAQs, Offers, News/Blog, Airlines, Booking Docs, Pricing, AI Bot, Hero, Contact & Footer.",
+      "primary_action": "none — unclear",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Split into a 'Website lists' area (Reviews, FAQs, Offers, News, Airlines, Booking documents) sharing one list pattern, and a 'Website settings' area (Homepage headline, Contact & footer, Booking calculator, Assistant) shown read-only with a note to non-Super-Admins. Same collections and settings documents."
+    },
+    {
+      "id": "G13-S20",
+      "name": "Reviews (tab)",
+      "kind": "tab",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:438",
+      "reached_from": "Website Content tab 'Reviews'",
+      "permission": "content.edit (create allowed for any staff by rules; update/delete need content.edit)",
+      "purpose": "Approve, hide, edit, add or delete customer reviews shown on the website.",
+      "primary_action": "Add",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "mixed",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared content list with a 'Waiting for approval' filter and badge for customer-submitted reviews, an 'Approve' action, star rating shown as stars, photo/video as icons not emoji. Same reviews collection."
+    },
+    {
+      "id": "G13-S21",
+      "name": "New Review  (edit: Edit Review)",
+      "kind": "dialog",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:455",
+      "reached_from": "'Add' on the Reviews tab, or a review's pencil icon",
+      "permission": "content.edit",
+      "purpose": "Enter a review's customer name, detail, quote, stars, optional video URL and optional photo.",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared form with a 1-5 star picker, required name and quote, photo preview thumbnail. Same Review map and saveDoc call."
+    },
+    {
+      "id": "G13-S22",
+      "name": "FAQs (tab) and New FAQ / Edit FAQ dialog",
+      "kind": "tab",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:903",
+      "reached_from": "Website Content tab 'FAQs'; 'Add' or pencil icon opens the dialog",
+      "permission": "content.edit",
+      "purpose": "Maintain website FAQ questions, answers and categories.",
+      "primary_action": "Add",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "mixed",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared content list grouped by category with reorder; form with required question and answer and a category picker. Same faqs collection."
+    },
+    {
+      "id": "G13-S23",
+      "name": "Offers (tab) and New Offer / Edit Offer dialog",
+      "kind": "tab",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:943",
+      "reached_from": "Website Content tab 'Offers'; 'Add' or pencil icon opens the dialog",
+      "permission": "content.edit",
+      "purpose": "Maintain promotional offer strips: title, detail, badge and link.",
+      "primary_action": "Add",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "mixed",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared content list; the form offers a badge picker (Offer / Hot / New) and a 'Links to' page picker instead of a typed path. Same offers collection."
+    },
+    {
+      "id": "G13-S24",
+      "name": "News/Blog (tab) and New Post / Announcement dialog",
+      "kind": "tab",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:987",
+      "reached_from": "Website Content tab 'News/Blog'; 'Add' or pencil icon opens the dialog (edit title 'Edit Post')",
+      "permission": "content.edit",
+      "purpose": "Write news posts and announcements with title, body and image URL.",
+      "primary_action": "Add",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "mixed",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared content list showing publish date; a larger editor page for the body. Same posts collection."
+    },
+    {
+      "id": "G13-S25",
+      "name": "Airlines (tab)",
+      "kind": "tab",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:577",
+      "reached_from": "Website Content tab 'Airlines'",
+      "permission": "content.edit",
+      "purpose": "Maintain the airline logos shown on the homepage.",
+      "primary_action": "Add",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "mixed",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared content list with a logo thumbnail in place of the emoji marker. Same airlines collection."
+    },
+    {
+      "id": "G13-S26",
+      "name": "New Airline  (edit: Edit Airline)",
+      "kind": "dialog",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:593",
+      "reached_from": "'Add' on the Airlines tab, or an airline's pencil icon",
+      "permission": "content.edit",
+      "purpose": "Enter an airline name and upload its logo (max 600 KB).",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared form with an image drop zone and preview. Same Airline map and saveDoc call."
+    },
+    {
+      "id": "G13-S27",
+      "name": "Booking Docs (tab) and New Required Document / Edit Required Document dialog",
+      "kind": "tab",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:704",
+      "reached_from": "Website Content tab 'Booking Docs'; 'Add' or pencil icon opens the dialog",
+      "permission": "content.edit",
+      "purpose": "List the documents customers must provide, and for which bookings (All bookings / Umrah packages only / Tours only).",
+      "primary_action": "Add",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "mixed",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared content list with an 'Applies to' badge per row. Same docRequirements collection."
+    },
+    {
+      "id": "G13-S28",
+      "name": "Pricing (tab) — Booking price calculator",
+      "kind": "tab",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:792",
+      "reached_from": "Website Content tab 'Pricing'",
+      "permission": "content.edit to open; Save needs Super Admin (settings/pricing)",
+      "purpose": "Set the tax % and discount % used by the website booking summary.",
+      "primary_action": "Save",
+      "loading": "blank",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Settings card with two percentage inputs validated 0-100 inline, read-only for non-Super-Admins with a plain note; consider moving beside Tax & Charges. Same settings/pricing write."
+    },
+    {
+      "id": "G13-S29",
+      "name": "AI Bot (tab) — Assistant on the website / Automation rules",
+      "kind": "tab",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:88",
+      "reached_from": "Website Content tab 'AI Bot'",
+      "permission": "content.edit to open; on/off switch and 'Save texts' need Super Admin (settings/bot); rules need content.edit",
+      "purpose": "Turn the website assistant on/off, set its greeting and fallback texts, and manage keyword-to-reply rules.",
+      "primary_action": "Save texts",
+      "loading": "blank",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "mixed",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Two cards: 'Assistant settings' (labelled On/Off switch with confirmation toast, texts, Save) and 'Automatic replies' using the shared content list without a fixed-height box. Same settings/bot and botRules writes."
+    },
+    {
+      "id": "G13-S30",
+      "name": "New Rule  (edit: Edit Rule)",
+      "kind": "dialog",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:223",
+      "reached_from": "'Add' or a rule's pencil icon under 'Automation rules'",
+      "permission": "content.edit",
+      "purpose": "Enter comma-separated keywords and the bot's reply.",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared form with a keyword chip input and required reply. Same BotRule map and saveDoc call."
+    },
+    {
+      "id": "G13-S31",
+      "name": "Hero (tab) — Homepage hero text",
+      "kind": "tab",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:54",
+      "reached_from": "Website Content tab 'Hero'",
+      "permission": "content.edit to open; Save needs Super Admin (settings/hero)",
+      "purpose": "Override the homepage headline and sub-headline in English and Urdu.",
+      "primary_action": "Save",
+      "loading": "blank",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Settings card titled 'Homepage headline' with a live preview, real multi-line input instead of typing \\n, loading state, read-only for non-Super-Admins. Same settings/hero write."
+    },
+    {
+      "id": "G13-S32",
+      "name": "Contact & Footer (tab) — Contact, footer & socials",
+      "kind": "tab",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:64",
+      "reached_from": "Website Content tab 'Contact & Footer'",
+      "permission": "content.edit to open; Save needs Super Admin (settings/site)",
+      "purpose": "Override the website WhatsApp number, phone, footer blurb, social links and office address.",
+      "primary_action": "Save",
+      "loading": "blank",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Settings card with inline phone/URL validation, loading state, read-only for non-Super-Admins. Same settings/site write."
+    },
+    {
+      "id": "G13-S33",
+      "name": "Content list (generic: Add button, rows with Hide from site / edit / delete icons)",
+      "kind": "widget",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:257",
+      "reached_from": "Body of Reviews, FAQs, Offers, News/Blog, Airlines, Booking Docs tabs and the bot rules list",
+      "permission": "content.edit",
+      "purpose": "Shared list for every website-content collection.",
+      "primary_action": "Add",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "none",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Becomes the shared ContentList component: labelled primary 'Add <thing>', status badge, reorder, row menu with toasts and readable errors, designed empty state."
+    },
+    {
+      "id": "G13-S34",
+      "name": "Delete this item?",
+      "kind": "dialog",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:355",
+      "reached_from": "Red trash icon (no tooltip) on any content list row",
+      "permission": "content.edit",
+      "purpose": "Confirm deleting a review, FAQ, offer, post, airline, booking document or bot rule.",
+      "primary_action": "Delete",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared destructive confirm that names the item; awaited delete with toast or readable error. Same deleteDoc call."
+    },
+    {
+      "id": "G13-S35",
+      "name": "Generic form dialog (New FAQ, New Offer, New Post / Announcement, New Rule)",
+      "kind": "dialog",
+      "nav_section": "Website Content",
+      "where": "lib/features/admin/admin_content_cms.dart:386",
+      "reached_from": "'Add' or pencil icon on FAQs, Offers, News/Blog and bot rules",
+      "permission": "content.edit",
+      "purpose": "Shared text-field form that closes on a successful save and stays open with the reason on failure.",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared FormDialog with required markers, inline validation and a saving state; keep 'stays open on failure'."
+    },
+    {
+      "id": "G13-S36",
+      "name": "Import <module> (step 1: Sample template / Choose file)",
+      "kind": "dialog",
+      "nav_section": "Shared",
+      "where": "lib/core/utils/export/import_preview.dart:70",
+      "reached_from": "'Import Excel' on Packages & Services, Group Tickets and Services & Rates (and Leads & CRM, admin_leads.dart:798)",
+      "permission": "none in UI",
+      "purpose": "Explain the expected columns, offer the sample template and pick the file to import.",
+      "primary_action": "Choose file",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Step 1 of a shared import wizard: plain explanation of required vs optional columns, a template that the picker actually accepts, drag-and-drop zone. Same onImport callbacks."
+    },
+    {
+      "id": "G13-S37",
+      "name": "Preview — <module title>",
+      "kind": "dialog",
+      "nav_section": "Shared",
+      "where": "lib/core/utils/export/import_preview.dart:135",
+      "reached_from": "After choosing a file in the import step 1 dialog",
+      "permission": "none in UI",
+      "purpose": "Show how many rows are valid, list row errors, preview the first 12 valid rows and import them.",
+      "primary_action": "Import N row(s)",
+      "loading": "spinner",
+      "empty": "plain",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Step 2 of the shared import wizard: summary chips (valid / with problems / will be created / already exist), error list with row numbers, preview table, progress while importing and a result screen saying exactly how many were written before any failure. Same onImport callbacks."
+    },
+    {
+      "id": "G13-S38",
+      "name": "Service type suggestions (autocomplete list under 'Service type (any — e.g. Honeymoon Tour)')",
+      "kind": "menu",
+      "nav_section": "Packages & Services",
+      "where": "lib/features/admin/admin_packages.dart:771",
+      "reached_from": "Typing in or focusing the 'Service type' field of the New Package / Service editor",
+      "permission": "none in UI",
+      "purpose": "Suggest the nine kPackageTypes ('Umrah Package', 'International Tour', 'Honeymoon Tour', 'Family Tour', 'Visa Service', 'Transport Service', 'Ticketing Service', 'Group Ticket', 'Hotel Package') while keeping the field free text.",
+      "primary_action": "Pick a suggestion",
+      "loading": "n/a",
+      "empty": "blank",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Combobox with the same suggestions plus 'Use \"<typed text>\"' as the last option, so free text stays possible; full-width on phones."
+    }
+  ],
+  "problems": [
+    {
+      "id": "G13-P1",
+      "severity": "blocker",
+      "category": "form-validation",
+      "screen": "G13-S36",
+      "where": "lib/core/utils/export/import_preview.dart:109",
+      "quote": "label: const Text('Sample template'),",
+      "experience": "The 'Sample template' button downloads a real .xlsx (exportSheet calls exportXlsx, exporter.dart:37), but 'Choose file' only accepts .csv/.txt (csv_import.dart:52). The step-1 text says 'Upload an Excel-compatible CSV file. Start from the sample template so the columns match' without saying how to turn the .xlsx template into a CSV. A new staff member fills the template exactly as told, presses 'Choose file' and cannot select it. The same happens with the file the 'Excel' export button produces.",
+      "fix": "Make the template and the picker agree (read the .xlsx the template produces, or download a CSV template) and say the accepted file type in plain words next to the button."
+    },
+    {
+      "id": "G13-P2",
+      "severity": "blocker",
+      "category": "form-validation",
+      "screen": "G13-S14",
+      "where": "lib/features/admin/admin_services_cms.dart:462",
+      "quote": "pricePkr: int.tryParse(price.text.trim()) ?? 0,",
+      "experience": "Typing '32,000' (or '32 000', or 'Rs 32000') in 'Price PKR' saves PKR 0 with the message 'Rate saved.', and the website price list shows 0 at once. The package editor (admin_packages.dart:691) and all three CSV imports strip commas; this field does not, and neither do the group-ticket editor fields (G13-P3).",
+      "fix": "Shared money input that accepts commas, shows the formatted amount and refuses to save anything that is not a number, with an inline message."
+    },
+    {
+      "id": "G13-P3",
+      "severity": "blocker",
+      "category": "form-validation",
+      "screen": "G13-S8",
+      "where": "lib/features/admin/admin_group_tickets.dart:869",
+      "quote": "sellingPrice: int.tryParse(_sell.text) ?? 0,",
+      "experience": "'Selling price *', 'Cost price (internal)', 'Seats total' and 'Seats available' (lines 852 and 866-869) are parsed with plain int.tryParse: no comma stripping and no message. '118,000' saves a fare of 0; '40 seats' or '4O' (letter O) for seats available saves 0, and because 0 seats forces the status to Sold Out (line 857) the group silently shows as sold out on the website. The snackbar still says 'Group ticket saved.' (Surrounding spaces are fine: int.tryParse('40 ') is 40.)",
+      "fix": "Inline-validated number fields (commas accepted, seats available not above total, price above 0) that block Save with a reason."
+    },
+    {
+      "id": "G13-P4",
+      "severity": "blocker",
+      "category": "error-state",
+      "screen": "G13-S3",
+      "where": "lib/features/admin/admin_packages.dart:761",
+      "quote": ".savePackage(pkg, existingId: e?.id);",
+      "experience": "The package Save is not wrapped in runGuarded: when the write is refused (the editor is offered to every packages.view holder, but rules need packages.edit or packages.create) or the network drops, the exception escapes the async onPressed, the dialog just stays open and nothing is said. There is no success message either; the dialog simply closes.",
+      "fix": "Await the save through the shared guarded-save helper: saving state on the button, success toast, readable error kept inside the form."
+    },
+    {
+      "id": "G13-P5",
+      "severity": "major",
+      "category": "perceived-performance",
+      "screen": "G13-S3",
+      "where": "lib/features/admin/admin_packages.dart:764",
+      "quote": "child: const Text('Save'),",
+      "experience": "Save has no busy state and stays enabled during the write. On a slow connection a second tap on a NEW package writes a second document (savePackage uses col.doc() each time, admin_providers.dart:666), so the website shows the package twice. The group ticket editor's 'Save group ticket' (admin_group_tickets.dart:889) and the content form dialogs have the same gap.",
+      "fix": "Disable the primary button and show 'Saving…' until the write resolves, in the shared form footer."
+    },
+    {
+      "id": "G13-P6",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G13-S2",
+      "where": "lib/features/admin/admin_packages.dart:276",
+      "quote": "onPressed: () => repo.saveDoc( 'packages', p.id, {'enabled': !p.enabled},",
+      "experience": "'Hide from website' / 'Show on website' fires an un-awaited saveDoc. On success the icon flips with no message; on failure nothing is said. A refusal needs packages.publish without packages.edit/create (firestore.rules:140), which no built-in profile or department default has (every one that holds publish also holds edit, permissions.dart:271, 367, 375), so in practice the silent case is a dropped connection: the icon can flip from the local cache and then flip back, and staff may believe a package is hidden when it is still live.",
+      "fix": "Await the write, show 'Hidden from the website' / 'Now live on the website' toast, and a readable error on refusal."
+    },
+    {
+      "id": "G13-P7",
+      "severity": "major",
+      "category": "other",
+      "screen": "G13-S2",
+      "where": "lib/features/admin/admin_packages.dart:307",
+      "quote": "final ai = a.order == b.order ? b.order + 1 : a.order;",
+      "experience": "New and imported packages are all saved with order 0 (line 757; TravelPackage default order = 0, travel_package.dart:72), so orders collide. With equal orders, 'Move down' leaves the row where it was, and 'Move up' pushes the neighbour below every other package with the same order (with all at 0, to the bottom of the list). _swapOrder awaits its two writes (lines 308-309) but is called from onPressed with no error handling, so a failed move is silent. The website order changes in ways staff did not ask for.",
+      "fix": "Renumber the visible list on every move (or use drag-to-reorder that writes distinct positions) and confirm with a toast."
+    },
+    {
+      "id": "G13-P8",
+      "severity": "blocker",
+      "category": "error-state",
+      "screen": "G13-S7",
+      "where": "lib/features/admin/admin_group_tickets.dart:291",
+      "quote": "'groupTickets', t.id, {'enabled': !t.enabled},",
+      "experience": "The 'Hide from website' / 'Show on website' eye has no permission check (line 281), but updates need groupTickets.edit (firestore.rules:214), and the Standard Agent and View Only profiles and the Sales department default hold only groupTickets.view (permissions.dart:285, 301, 360). A view-only user clicks it, the change does not stick, and no message appears; they may believe a group is hidden while it keeps selling. Even on success there is no confirmation.",
+      "fix": "Show the toggle only to users who can edit, await the write and confirm with a toast or a readable error."
+    },
+    {
+      "id": "G13-P9",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G13-S34",
+      "where": "lib/features/admin/admin_content_cms.dart:364",
+      "quote": "repo.deleteDoc(",
+      "experience": "After 'Delete this item?' is confirmed the delete is fired without await: no 'Deleted' message, and a failed delete vanishes silently. The eye toggle on the same row (line 334, repo.setEnabled) is also un-awaited and silent. The screen gate (content.edit) matches the rules (canEditContent), so the silent case is a connection failure rather than a refusal.",
+      "fix": "Await both writes through the guarded helper with a toast on success and a readable error on failure."
+    },
+    {
+      "id": "G13-P10",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G13-S11",
+      "where": "lib/features/admin/admin_services_cms.dart:598",
+      "quote": "repo.deleteDoc(collection, id,",
+      "experience": "Every write on the Services & Rates panels is fire-and-forget: Delete (598), 'Move up' (562, repo.setOrder) and 'Disable (hide from site)' / 'Enable' (572, repo.setEnabled). No success message, and failures are silent. The screen gate (_serviceDepts, admin_dashboard.dart:91) matches the rules (isServiceDept), so the silent case is a connection failure rather than a refusal.",
+      "fix": "Await each write with toast and readable error, as the dialogs on the same screen already do."
+    },
+    {
+      "id": "G13-P11",
+      "severity": "major",
+      "category": "loading-state",
+      "screen": "G13-S10",
+      "where": "lib/features/admin/admin_services_cms.dart:33",
+      "quote": "ref.watch(categoriesProvider).value ?? const <ServiceCategory>[];",
+      "experience": "Categories, services and rates are read as '.value ?? []' (Riverpod 3 returns null on error). While loading, and when the read fails, the Categories column says 'Nothing yet — add one.' and the header shows 'Import website content' (line 79), so a slow or failed read looks like an empty price list and invites duplicate entries. A load error is never shown. (The seed itself checks the server and writes nothing when categories exist, so pressing it is harmless.)",
+      "fix": "Use the shared AsyncSection pattern: skeleton while loading, plain error with Try again, and only then the empty state."
+    },
+    {
+      "id": "G13-P12",
+      "severity": "major",
+      "category": "empty-state",
+      "screen": "G13-S1",
+      "where": "lib/features/admin/admin_packages.dart:152",
+      "quote": "title: 'No packages in the backend yet',",
+      "experience": "The empty state is driven by the FILTERED list (line 147). Searching for a word with no match, or picking a Type with nothing in it, tells staff there are no packages at all and offers 'Import website content'.",
+      "fix": "Two empty states: first use ('No packages yet' + New package) and no results ('No packages match' + Clear filters)."
+    },
+    {
+      "id": "G13-P13",
+      "severity": "major",
+      "category": "empty-state",
+      "screen": "G13-S6",
+      "where": "lib/features/admin/admin_group_tickets.dart:183",
+      "quote": "title: 'No group tickets yet',",
+      "experience": "Same as packages: a search or Type/Status filter with no match shows 'No group tickets yet' and 'Add first group' while the KPI strip above shows groups exist.",
+      "fix": "Separate filtered-empty state with 'Clear filters'."
+    },
+    {
+      "id": "G13-P14",
+      "severity": "major",
+      "category": "other",
+      "screen": "G13-S1",
+      "where": "lib/features/admin/admin_packages.dart:171",
+      "quote": "const Text('Import website content'),",
+      "experience": "'Import website content' (also on Services & Rates, admin_services_cms.dart:92) runs seedFrontendData, which fills EVERY empty collection: packages, categories/services/rates, sample group tickets and booking documents (seed_frontend_data.dart:25-164). Pressing it on Packages can publish sample group fares ('Sample group — update dates, seats and fare…', 40 seats) on the website. When nothing is empty it reports '0 records imported from the website content.' The button's handler (admin_packages.dart:158, admin_services_cms.dart:82) has no error handling: a refused or failed seed shows nothing and may leave some collections seeded and others not. The packages empty state, and so this button, is shown to every packages.view holder.",
+      "fix": "Scope the action to the screen it is on, say exactly what will be added before doing it, and confirm."
+    },
+    {
+      "id": "G13-P15",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G13-S1",
+      "where": "lib/features/admin/admin_packages.dart:290",
+      "quote": "'The package is removed from the backend and '",
+      "experience": "'backend' appears in the empty state ('No packages in the backend yet'), the delete confirm and the group ticket delete confirm ('will be removed from the backend and the website', admin_group_tickets.dart:307). Travel agents do not know what the backend is.",
+      "fix": "Say 'deleted for good and removed from the website'."
+    },
+    {
+      "id": "G13-P16",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G13-S6",
+      "where": "lib/features/admin/admin_group_tickets.dart:105",
+      "quote": "label: const Text('Excel'),",
+      "experience": "Toolbars show 'Import Excel', 'Excel' and 'PDF' side by side (also Packages lines 107-118 and Services lines 70-77). 'Excel' and 'PDF' do not say they download a file, and 'Import Excel' does not accept Excel files (see G13-P1).",
+      "fix": "One 'Import' and one 'Export' menu with items 'Download as Excel' and 'Download as PDF'."
+    },
+    {
+      "id": "G13-P17",
+      "severity": "major",
+      "category": "other",
+      "screen": "G13-S1",
+      "where": "lib/features/admin/admin_packages.dart:388",
+      "quote": "id: '',",
+      "experience": "Package import always creates new documents: re-importing an edited export duplicates every package. The export has an 'Enabled' column (line 318) that the import ignores, so hidden packages come back live; description, photos, FAQs and custom fields are not in the sheet at all.",
+      "fix": "Preview should say how many rows will be created vs. match existing titles, and offer update-or-skip; keep the column sets of export and import identical."
+    },
+    {
+      "id": "G13-P18",
+      "severity": "major",
+      "category": "other",
+      "screen": "G13-S6",
+      "where": "lib/features/admin/admin_group_tickets.dart:325",
+      "quote": "'Departure date', 'Return date', 'Flight numbers', 'Class',",
+      "experience": "Group-ticket export and import do not round-trip: export writes 'Flight numbers' but import reads 'Flight number' (line 397) so flight numbers are dropped; export writes status labels ('Sold Out', 'Filling Fast') but import only accepts ids ('soldOut') so every re-imported group becomes 'available' (line 467-470); every row is a new document.",
+      "fix": "Use one column definition for both directions and accept the labels the export writes."
+    },
+    {
+      "id": "G13-P19",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G13-S20",
+      "where": "lib/features/admin/admin_content_cms.dart:318",
+      "quote": "color: enabledOf(item)",
+      "experience": "Reviews submitted by customers arrive hidden (firestore.rules:167 forces enabled == false). The list shows them only as greyed-out text with a crossed eye; nothing says 'Waiting for approval' and the eye tooltip says 'Show on site'. New staff do not know reviews are waiting.",
+      "fix": "A 'Waiting for approval' badge and filter, and an 'Approve' action that performs the same setEnabled write."
+    },
+    {
+      "id": "G13-P20",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G13-S28",
+      "where": "lib/features/admin/admin_content_cms.dart:887",
+      "quote": "content: Text('Nothing was saved: $e')));",
+      "experience": "Pricing, AI Bot texts, Hero and Contact & Footer write settings/*, which only the Super Admin may write (firestore.rules:834), yet the section is opened by content.edit. A content editor fills the form, presses Save and always gets a red bar beginning 'Nothing was saved: Bad state: permission-denied: system settings can only be changed by the Super Admin account…' — the reason is there but wrapped in programmer text, and only after the work is done.",
+      "fix": "Show these four forms read-only to non-Super-Admins with a plain note up front; strip 'Bad state:' from the message."
+    },
+    {
+      "id": "G13-P21",
+      "severity": "blocker",
+      "category": "error-state",
+      "screen": "G13-S29",
+      "where": "lib/features/admin/admin_content_cms.dart:137",
+      "quote": "repo.saveSettings('bot', {'enabled': v}),",
+      "experience": "The website-assistant on/off switch is un-awaited. A content editor (not Super Admin) flips it, the write is refused (settings are Super Admin only, firestore.rules:834), the switch returns to its old position and no message appears. A Super Admin who turns it off gets no confirmation either. While the settings load the switch shows On (line 111 defaults to true). The switch also has no On/Off label.",
+      "fix": "Labelled switch ('Assistant is On/Off') with an awaited write, toast, and readable error; read-only for non-Super-Admins."
+    },
+    {
+      "id": "G13-P22",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G13-S28",
+      "where": "lib/features/admin/admin_content_cms.dart:858",
+      "quote": "double.tryParse(_tax.text.trim()) ?? 0,",
+      "experience": "'Tax %' and 'Discount %' accept anything: 'five' or '5%' saves 0 and the bar says 'Saved — live now.'; 150 is accepted as a discount.",
+      "fix": "Inline validation: numbers 0-100 only, with the message under the field."
+    },
+    {
+      "id": "G13-P23",
+      "severity": "major",
+      "category": "loading-state",
+      "screen": "G13-S31",
+      "where": "lib/features/admin/admin_content_cms.dart:1069",
+      "quote": "if (!_loaded && settings != null) {",
+      "experience": "Hero, Contact & Footer, Pricing and AI Bot show empty fields while the settings load, with no indicator. If staff start typing, the arriving values overwrite what they typed; if the read fails the fields stay blank and pressing Save writes blanks over the live text ('Leave a field empty to use the built-in default').",
+      "fix": "Skeleton until loaded, error with Try again, Save disabled until the current values are in."
+    },
+    {
+      "id": "G13-P24",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G13-S17",
+      "where": "lib/features/admin/admin_visas.dart:306",
+      "quote": "if (line.contains('|'))",
+      "experience": "Rates are typed as text in 'Rates by days — one per line as: 30 days | 32000'. A line without '|' (e.g. '30 days 32000' or '30 days - 32000') is silently dropped; a price with letters keeps only its digits ('32k' saves 32). The visa saves with missing or wrong tiers and no message.",
+      "fix": "Replace the text box with a small table of Days label + Price rows, each validated inline."
+    },
+    {
+      "id": "G13-P25",
+      "severity": "blocker",
+      "category": "other",
+      "screen": "G13-S17",
+      "where": "lib/features/admin/admin_visas.dart:318",
+      "quote": "'visas', slug, visa.toMap(),",
+      "experience": "A 'New Visa' whose 'URL slug' matches an existing visa (built-in or saved, e.g. 'uae') is merged over that visa with no warning: its prices, documents and overview are replaced. Nothing checks whether the slug is taken.",
+      "fix": "Check the slug against the loaded list inline ('A visa with this address already exists — edit it instead')."
+    },
+    {
+      "id": "G13-P26",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G13-S18",
+      "where": "lib/features/admin/admin_visas.dart:234",
+      "quote": "message: 'Every price tier, processing time and '",
+      "experience": "'Reset to defaults' promises 'the built-in defaults come back'. For a visa that was added with 'New Visa' (no built-in), the same action deletes the visa from the website entirely.",
+      "fix": "Word the action by case: 'Reset to built-in values' when a built-in exists, otherwise 'Delete this visa' with its own confirm."
+    },
+    {
+      "id": "G13-P27",
+      "severity": "minor",
+      "category": "feedback",
+      "screen": "G13-S17",
+      "where": "lib/features/admin/admin_visas.dart:324",
+      "quote": "SnackBar(content: Text('Save failed: $e')));",
+      "experience": "A good visa save closes the dialog with no message (the row updates, which is the only sign); a failed one shows 'Save failed:' followed by the raw exception. The screen gate (_visaDept) matches the rules, so this is a connection-failure path, not a refusal path.",
+      "fix": "Use the guarded-save helper: 'Visa saved' toast and a plain-words error."
+    },
+    {
+      "id": "G13-P28",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G13-S3",
+      "where": "lib/features/admin/admin_packages.dart:723",
+      "quote": "nights: int.tryParse(_nights.text) ?? 0,",
+      "experience": "'Nights (0 = n/a)' accepts any text; '14 nights' or '14n' saves 0 and the duration silently disappears from the website card (surrounding spaces are fine). Title and price are the only checks, and both are shown as snackbars behind the dialog rather than under the field.",
+      "fix": "Inline validation under each field (title required, price and nights numbers) instead of snackbars."
+    },
+    {
+      "id": "G13-P29",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G13-S3",
+      "where": "lib/features/admin/admin_packages.dart:528",
+      "quote": "width: 130,",
+      "experience": "On a ~390px phone the dialog is ~342px wide. The first row holds the type field, the 'Storefront section' dropdown and a fixed 130px 'Featured' switch; the price row holds Price, a fixed 90px Currency, Nights and Destination (lines 556-588). Fields shrink to a few dozen pixels and the dropdown can overflow.",
+      "fix": "Single-column form on phones; rows only above ~600px."
+    },
+    {
+      "id": "G13-P30",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G13-S10",
+      "where": "lib/features/admin/admin_services_cms.dart:122",
+      "quote": "const VerticalDivider(width: AppSpace.lg * 2),",
+      "experience": "Categories, Services and Rate options are three Expanded columns in one Row with 48px dividers; each row has four 48px icon buttons (192px). On a phone each column is about 90px, so rows overflow. The header Row (lines 52-95) with title plus two or three outlined buttons also cannot wrap.",
+      "fix": "Drill-down on phones (one level at a time with a back link) and a wrapping header."
+    },
+    {
+      "id": "G13-P31",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G13-S2",
+      "where": "lib/features/admin/admin_packages.dart:242",
+      "quote": "trailing: Row(mainAxisSize: MainAxisSize.min, children: [",
+      "experience": "Each package row's trailing area holds the price plus up to five icon buttons (about 330px); on a phone the title gets almost no room and the row overflows. The title Row (217-232) also puts up to three pills next to the title with no wrap. Group ticket rows (admin_group_tickets.dart:261) have the same shape.",
+      "fix": "Phone layout: card with title and pills wrapping, price below, actions in one overflow menu."
+    },
+    {
+      "id": "G13-P32",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G13-S8",
+      "where": "lib/features/admin/admin_group_tickets.dart:704",
+      "quote": "labelText: 'Flight #', isDense: true)),",
+      "experience": "The editor puts Trip type, Class and Status dropdowns in one Row (599-660) and Airline, 'Flight #', 'From *', 'To *' in another (691-722). At ~390px each field is 40-80px wide: labels are cut, 'Premium Economy' cannot fit, and the dropdowns can overflow.",
+      "fix": "Stack segment fields two per line on phones and put the three dropdowns one under another."
+    },
+    {
+      "id": "G13-P33",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G13-S8",
+      "where": "lib/features/admin/admin_group_tickets.dart:855",
+      "quote": "final status = _status == 'closed'",
+      "experience": "The Status dropdown is overridden on save without telling anyone: picking 'Sold Out' while seats are above 0 saves 'Available'; a new ticket saved with the default '0' seats saves as 'Sold Out'. Staff see a different status in the list than the one they picked.",
+      "fix": "Show under the Status field 'Status follows seats: 0 seats = Sold Out' and reflect the computed status live before saving."
+    },
+    {
+      "id": "G13-P34",
+      "severity": "minor",
+      "category": "destructive-confirm",
+      "screen": "G13-S8",
+      "where": "lib/features/admin/admin_group_tickets.dart:614",
+      "quote": "_segments.removeRange(1, _segments.length);",
+      "experience": "Switching 'Trip type' to One Way deletes every typed segment after the first with no warning; switching back gives empty boxes. The segment remove 'X' (line 685) and the FAQ/custom-field remove 'X' in the package editor (admin_packages.dart:819) also remove typed rows without undo.",
+      "fix": "Keep the hidden segments until save, or ask before discarding typed flights."
+    },
+    {
+      "id": "G13-P35",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G13-S15",
+      "where": "lib/features/admin/admin_services_cms.dart:593",
+      "quote": "'This service/rate disappears '",
+      "experience": "Deleting a CATEGORY or SERVICE shows the same text ('This service/rate disappears from the public website immediately') and deletes only that document; every service and rate under it stays in the database with no parent and can no longer be reached from this screen.",
+      "fix": "Confirm names the level and the number of services/rates beneath it, and either blocks deletion while children exist or deletes them together."
+    },
+    {
+      "id": "G13-P36",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G13-S35",
+      "where": "lib/features/admin/admin_content_cms.dart:427",
+      "quote": "final saved = await runGuarded(context, onSave,",
+      "experience": "No content form checks anything: an FAQ with no question, an offer with no title, a review with no name or a rule with no keywords is saved and goes live immediately ('Saved.'). Category/Service/Rate dialogs (admin_services_cms.dart) and the airline dialog are the same.",
+      "fix": "Required markers and inline 'Please enter…' messages; Save disabled until required fields are filled."
+    },
+    {
+      "id": "G13-P37",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G13-S21",
+      "where": "lib/features/admin/admin_content_cms.dart:555",
+      "quote": "stars: (int.tryParse(stars.text) ?? 5).clamp(1, 5),",
+      "experience": "'Stars (1–5)' is a free text box: 'four' or '' saves 5 stars, '9' saves 5, with no message.",
+      "fix": "Five-star picker."
+    },
+    {
+      "id": "G13-P38",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G13-S31",
+      "where": "lib/features/admin/admin_content_cms.dart:58",
+      "quote": "('title', 'Headline (use \\\\n for line break)', 2),",
+      "experience": "Labels ask staff to type programmer syntax or know site internals: 'Headline (use \\n for line break)', 'Target path (/umrah-packages)' (line 966), 'URL slug * (e.g. uae — cannot change later)' (admin_visas.dart:194), tab names 'Hero', 'AI Bot', 'Booking Docs', 'News/Blog'.",
+      "fix": "Plain labels ('Homepage headline', 'Line 2', 'Opens page' picker, 'Web address name') and multi-line inputs."
+    },
+    {
+      "id": "G13-P39",
+      "severity": "minor",
+      "category": "accessibility-contrast",
+      "screen": "G13-S33",
+      "where": "lib/features/admin/admin_content_cms.dart:342",
+      "quote": "IconButton(",
+      "experience": "The edit (342) and red delete (349) icons on every content row have no tooltip or label, so screen readers and new staff get no name for them. Also unlabelled: the FAQ/custom-field remove 'X' (admin_packages.dart:819) and the segment remove 'X' (admin_group_tickets.dart:685).",
+      "fix": "Every icon button gets a tooltip and semantic label ('Edit', 'Delete', 'Remove row')."
+    },
+    {
+      "id": "G13-P40",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G13-S11",
+      "where": "lib/features/admin/admin_services_cms.dart:110",
+      "quote": "'${c.enabled ? '' : ' · hidden'}',",
+      "experience": "'Not on the website' looks different on every screen: a red 'hidden' pill (packages, group tickets), ' · hidden' text (Services & Rates), greyed title (content lists), an eye-off icon (visas), a 'Visible' switch (visa editor). Tooltips vary too: 'Hide from website', 'Hide from site', 'Disable (hide from site)', 'Enable'.",
+      "fix": "One Live / Hidden badge and one 'Show on website' / 'Hide from website' action everywhere."
+    },
+    {
+      "id": "G13-P41",
+      "severity": "major",
+      "category": "other",
+      "screen": "G13-S37",
+      "where": "lib/core/utils/export/import_preview.dart:335",
+      "quote": "content: Text('Import failed: $e')));",
+      "experience": "onImport writes rows one by one (packages, group tickets, services). If row 30 of 80 fails, rows 1-29 are already saved but the message is only 'Import failed:' plus the raw exception; retrying the import duplicates the first 29.",
+      "fix": "Report 'Imported 29 of 80 — stopped at row 31 because …' and offer to import the remaining rows only."
+    },
+    {
+      "id": "G13-P42",
+      "severity": "major",
+      "category": "hierarchy",
+      "screen": "G13-S1",
+      "where": "lib/features/admin/admin_packages.dart:123",
+      "quote": "label: const Text('New Package / Service'),",
+      "experience": "'New Package / Service', 'Import Excel', tapping a row to edit and the Move arrows are shown to every packages.view holder, though only packages.edit/create may write. A view-only user can fill in the whole 60-field editor before finding out (silently, see G13-P4) that it cannot be saved. Group Tickets shows 'New Group Ticket' and 'Import Excel' the same way.",
+      "fix": "Hide or disable write actions for view-only users, with a tooltip saying which permission is needed; open rows read-only."
+    },
+    {
+      "id": "G13-P43",
+      "severity": "minor",
+      "category": "feedback",
+      "screen": "G13-S1",
+      "where": "lib/features/admin/admin_packages.dart:263",
+      "quote": "onPressed: () => printPackagePdf(p),",
+      "experience": "'Download PDF', 'Fare sheet PDF' (admin_group_tickets.dart:279) and the toolbar 'Excel'/'PDF' exports give no 'Preparing…' state and no message if the build fails; a slow PDF looks like a dead button.",
+      "fix": "Busy state on the action and an error toast if the document cannot be built."
+    },
+    {
+      "id": "G13-P44",
+      "severity": "minor",
+      "category": "other",
+      "screen": "G13-S29",
+      "where": "lib/features/admin/admin_content_cms.dart:210",
+      "quote": "height: 420,",
+      "experience": "Bot automation rules live in a fixed 420px box inside a scrolling page, so the list scrolls inside the page scroll; on a phone the box can take most of the screen.",
+      "fix": "Let the rules list grow with the page."
+    },
+    {
+      "id": "G13-P45",
+      "severity": "minor",
+      "category": "other",
+      "screen": "G13-S33",
+      "where": "lib/features/admin/admin_content_cms.dart:301",
+      "quote": "'Nothing yet — the site shows its built-in '",
+      "experience": "Content lists cannot be reordered (no move action; order is the creation time), and the empty state is a single grey sentence with the Add button far away at the top right.",
+      "fix": "Designed empty state with its own 'Add' button and drag-to-reorder writing the existing order field."
+    },
+    {
+      "id": "G13-P47",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G13-S16",
+      "where": "lib/features/admin/admin_visas.dart:43",
+      "quote": "'Visa rates, requirements and covers — customers '",
+      "experience": "The Visas page has no title, only a grey sentence that quotes '\"Visa is charged as per number of days\" — manage the day tiers per visa.' There is no search, and built-in visas and customised ones look identical.",
+      "fix": "Page title 'Visas', a one-line help text, search, and a 'Customised' badge."
+    },
+    {
+      "id": "G13-P48",
+      "severity": "minor",
+      "category": "error-state",
+      "screen": "G13-S33",
+      "where": "lib/features/admin/admin_content_cms.dart:297",
+      "quote": "what: 'the $collection list',",
+      "experience": "When a content list fails to load, staff read the database collection id: 'Could not load the docRequirements list', 'the botRules list', 'the faqs list'. _CrudList passes no onRetry to AsyncSection (lines 295-297), so there is no 'Try again' button either; the only way out is reloading the whole console.",
+      "fix": "Plain names per list ('the booking documents', 'the automatic replies') and a Try again button, as Packages and Group Tickets already have."
+    },
+    {
+      "id": "G13-P49",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G13-S8",
+      "where": "lib/features/admin/admin_group_tickets.dart:482",
+      "quote": "showDialog<void>(",
+      "experience": "The New/Edit Group Ticket editor (segments, seats, prices, terms) and the New Visa / Edit editor (admin_visas.dart:122: rate tiers, documents, overview) close on any click outside the dialog, throwing away everything typed with no warning. The package editor blocks exactly this on purpose ('A 60-field editor must not be dismissed by a stray click', admin_packages.dart:420-422); these two long forms never got it. The review dialog with an attached photo is the same.",
+      "fix": "All long editors: no outside-click dismiss, and 'Discard changes?' when Cancel is pressed on a changed form."
+    },
+    {
+      "id": "G13-P50",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G13-S8",
+      "where": "lib/features/admin/admin_group_tickets.dart:730",
+      "quote": "labelText: 'Date (15 Sep 2026)',",
+      "experience": "Segment 'Date (15 Sep 2026)', 'Departs' and 'Arrives' are free text with no picker and no check, so one agent types '15 Sep 2026', another '15/09/26', and the website card and fare sheet show whatever was typed. 'From *' and 'To *' carry a required star, but a segment with only one of them filled is saved (line 840 uses OR), and a group with no date at all saves with 'Group ticket saved.'.",
+      "fix": "Date picker that stores one format, time fields with a pattern, and enforce the starred fields inline."
+    }
+  ],
+  "business_flags": [
+    {
+      "where": "lib/features/admin/admin_group_tickets.dart:54",
+      "what": "Cost price (screen, editor, Excel and PDF export) is shown by DEPARTMENT: Super Admin or Accounts only, not by a permission key.",
+      "why_odd": "Everything else in this group is permission-gated; the cost rule may be a deliberate commercial secret rule, but it ignores a sales manager given a cost permission and the import template still offers a 'Cost price' column to everyone (line 406)."
+    },
+    {
+      "where": "lib/features/admin/admin_group_tickets.dart:855",
+      "what": "Status is recomputed on save: 0 seats available forces 'soldOut'; seats above 0 turn a chosen 'soldOut' back into 'available'; only 'closed' stays manual.",
+      "why_odd": "Looks like the dropdown is ignored, but it is a stated rule in the code comment ('Seats gone › sold out automatically'). The redesign must keep the rule and only explain it."
+    },
+    {
+      "where": "lib/features/admin/admin_packages.dart:756",
+      "what": "A NEW package is saved with enabled: true, and the create rule (firestore.rules:136) does not check packages.publish.",
+      "why_odd": "A user with packages.create but not packages.publish can put a new package live on the website, although publishing is a separate permission for existing packages."
+    },
+    {
+      "where": "lib/features/admin/admin_packages.dart:243",
+      "what": "The list always shows formatPkr(p.pricePkr) even though the editor has a free 'Currency' field (line 568) saved with the package.",
+      "why_odd": "A package priced in USD or SAR would show as PKR in the console list; may be intended if all prices are PKR in practice."
+    },
+    {
+      "where": "lib/features/admin/admin_visas.dart:242",
+      "what": "'Reset to defaults' deletes the visas/{slug} document; for a slug that has no built-in entry this removes the visa completely.",
+      "why_odd": "Override-by-slug is a deliberate design (cms_providers.dart:103), but the same button means 'restore' or 'delete' depending on the slug."
+    },
+    {
+      "where": "lib/features/admin/admin_services_cms.dart:598",
+      "what": "Deleting a category or service deletes only that document; children (services, rates) are left with a dangling categoryId/serviceId.",
+      "why_odd": "Could be intended to allow re-parenting, but nothing in the UI can re-parent; the orphans stay in Firestore and in any public read that does not join on parent."
+    },
+    {
+      "where": "lib/features/admin/admin_content_cms.dart:792",
+      "what": "A 'Pricing' tab inside Website Content writes settings/pricing taxPct and discountPct for the booking summary calculator.",
+      "why_odd": "Tax lives in a content section, separate from the finance 'Tax & Charges' section; the two may disagree. Also confirm whether the static public site still reads settings/pricing, settings/hero, settings/site, settings/bot and the content collections — the success message says 'Saved — live now.'"
+    },
+    {
+      "where": "lib/data/seed_frontend_data.dart:120",
+      "what": "'Import website content' (Packages and Services & Rates) seeds sample group tickets with 40 seats and a placeholder note when Group Tickets is empty.",
+      "why_odd": "Idempotent by design, but it can publish placeholder fares on the live site from an unrelated screen."
+    },
+    {
+      "where": "lib/features/admin/admin_group_tickets.dart:422",
+      "what": "Import maps any unrecognised 'Trip type' (including 'One Way' and blanks) to one-way, and a Return row without a 'Return date' gets only the outbound segment.",
+      "why_odd": "Lenient on purpose so imports do not fail, but a typo turns a return group into one-way silently."
+    }
+  ],
+  "must_keep": [
+    {
+      "behaviour": "Per-row 'Download PDF' of the branded package brochure (package_pdf.dart design must not change)",
+      "where": "lib/features/admin/admin_packages.dart:261"
+    },
+    {
+      "behaviour": "Per-row 'Fare sheet PDF' for a group ticket (group_ticket_pdf.dart design must not change)",
+      "where": "lib/features/admin/admin_group_tickets.dart:277"
+    },
+    {
+      "behaviour": "Group Tickets KPI strip: Active groups, Seats available, Filling fast, Sold out",
+      "where": "lib/features/admin/admin_group_tickets.dart:126"
+    },
+    {
+      "behaviour": "Cost price hidden from non-cost users in list, editor, Excel export and PDF export (export column sets mirror each other)",
+      "where": "lib/features/admin/admin_group_tickets.dart:359"
+    },
+    {
+      "behaviour": "Group status auto-follows seats (0 seats = Sold Out; Closed stays manual)",
+      "where": "lib/features/admin/admin_group_tickets.dart:855"
+    },
+    {
+      "behaviour": "'Save with no price?' guard before a package goes public at PKR 0, and the 'not a number' price check",
+      "where": "lib/features/admin/admin_packages.dart:698"
+    },
+    {
+      "behaviour": "Package editor cannot be dismissed by clicking outside (barrierDismissible: false)",
+      "where": "lib/features/admin/admin_packages.dart:422"
+    },
+    {
+      "behaviour": "Confirm before deleting packages, group tickets, services/rates, content items, and before resetting a visa",
+      "where": "lib/features/admin/admin_visas.dart:231"
+    },
+    {
+      "behaviour": "Content and service dialogs stay open with the reason when a save is refused, and close only on success",
+      "where": "lib/features/admin/admin_content_cms.dart:427"
+    },
+    {
+      "behaviour": "Import flow: sample template, required-column check, per-row error list with row numbers, preview before writing, only valid rows imported",
+      "where": "lib/core/utils/export/import_preview.dart:168"
+    },
+    {
+      "behaviour": "Visa slug cannot change after creation; visas override built-ins per slug",
+      "where": "lib/features/admin/admin_visas.dart:194"
+    },
+    {
+      "behaviour": "Row action gates follow the rules keys: packages.publish for Show/Hide, packages.delete and groupTickets.delete for Delete",
+      "where": "lib/features/admin/admin_packages.dart:265"
+    },
+    {
+      "behaviour": "Package type field is free text with suggestions (kPackageTypes) so new service types need no code change",
+      "where": "lib/features/admin/admin_packages.dart:28"
+    },
+    {
+      "behaviour": "Import website content is idempotent: each collection is seeded only while it is empty on the server, so real data is never overwritten (keep this if the button is rescoped)",
+      "where": "lib/data/seed_frontend_data.dart:21"
+    },
+    {
+      "behaviour": "Group Tickets KPI strip counts ALL tickets, not the filtered list, while the list count follows the filters",
+      "where": "lib/features/admin/admin_group_tickets.dart:81"
+    }
+  ],
+  "backend": [
+    {
+      "kind": "firestore-read",
+      "name": "packages (stream, adminPackagesProvider)",
+      "where": "lib/features/admin/admin_providers.dart:150"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "packages/{id} set (savePackage, full overwrite)",
+      "where": "lib/features/admin/admin_packages.dart:761"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "packages/{id} merge {enabled} (saveDoc)",
+      "where": "lib/features/admin/admin_packages.dart:276"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "packages/{id} merge {order} x2 (saveDoc)",
+      "where": "lib/features/admin/admin_packages.dart:308"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "packages/{id} delete (deletePackage)",
+      "where": "lib/features/admin/admin_packages.dart:295"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "packages add per imported row (savePackage)",
+      "where": "lib/features/admin/admin_packages.dart:387"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "seedFrontendData: packages, categories, services, rates, groupTickets, docRequirements (batch, only empty collections)",
+      "where": "lib/features/admin/admin_packages.dart:159"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "activity add (AdminRepo._log after every saveDoc/addDoc/deleteDoc/savePackage/saveSettings)",
+      "where": "lib/features/admin/admin_providers.dart:612"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "groupTickets (stream, groupTicketsProvider)",
+      "where": "lib/data/group_tickets_providers.dart:8"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "groupTickets add/merge (saveDoc) from editor",
+      "where": "lib/features/admin/admin_group_tickets.dart:882"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "groupTickets/{id} merge {enabled}",
+      "where": "lib/features/admin/admin_group_tickets.dart:291"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "groupTickets/{id} delete",
+      "where": "lib/features/admin/admin_group_tickets.dart:311"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "groupTickets add per imported row",
+      "where": "lib/features/admin/admin_group_tickets.dart:447"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "categories, services, rates (streams sorted by order in app)",
+      "where": "lib/data/cms_providers.dart:36"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "categories / services / rates add-or-merge (saveDoc)",
+      "where": "lib/features/admin/admin_services_cms.dart:336"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "categories / services / rates update {order} (setOrder) and {enabled} (setEnabled)",
+      "where": "lib/features/admin/admin_services_cms.dart:562"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "categories / services / rates delete (deleteDoc)",
+      "where": "lib/features/admin/admin_services_cms.dart:598"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "categories, services, rates add per imported row (addDoc)",
+      "where": "lib/features/admin/admin_services_cms.dart:245"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "visas (stream merged over built-in visaCountries)",
+      "where": "lib/data/cms_providers.dart:103"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "visas/{slug} set merge (saveDoc)",
+      "where": "lib/features/admin/admin_visas.dart:317"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "visas/{slug} delete (Reset to defaults)",
+      "where": "lib/features/admin/admin_visas.dart:244"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "reviews, faqs, offers, posts, airlines, docRequirements, botRules (streams)",
+      "where": "lib/data/cms_providers.dart:45"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "reviews / faqs / offers / posts / airlines / docRequirements / botRules add-or-merge (saveDoc)",
+      "where": "lib/features/admin/admin_content_cms.dart:548"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "content collections update {enabled} (setEnabled)",
+      "where": "lib/features/admin/admin_content_cms.dart:334"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "content collections delete (deleteDoc)",
+      "where": "lib/features/admin/admin_content_cms.dart:364"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "settings/site, settings/hero, settings/pricing, settings/bot (streams)",
+      "where": "lib/data/cms_providers.dart:62"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/bot merge {enabled} and {greeting, fallback} (saveSettings)",
+      "where": "lib/features/admin/admin_content_cms.dart:137"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/pricing merge {taxPct, discountPct} (saveSettings)",
+      "where": "lib/features/admin/admin_content_cms.dart:856"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "settings/hero and settings/site merge (saveSettings)",
+      "where": "lib/features/admin/admin_content_cms.dart:1102"
+    },
+    {
+      "kind": "auth",
+      "name": "staffSelfProvider (staffCan packages.publish / packages.delete / groupTickets.delete; department for cost visibility)",
+      "where": "lib/features/admin/admin_packages.dart:51"
+    },
+    {
+      "kind": "other",
+      "name": "Local file picker (file_selector openFile, csv/txt) for imports",
+      "where": "lib/core/utils/export/import_preview.dart:122"
+    },
+    {
+      "kind": "other",
+      "name": "Local file picker for review photo / airline logo (png, jpg, jpeg, webp; stored as base64 data URL in the document, max 600 KB)",
+      "where": "lib/features/admin/admin_content_cms.dart:499"
+    },
+    {
+      "kind": "other",
+      "name": "Client-side .xlsx and PDF generation (exportSheet, exportPdf, printPackagePdf, printGroupTicketPdf); no server call",
+      "where": "lib/features/admin/admin_packages.dart:331"
+    }
+  ],
+  "refuted": [
+    {
+      "id": "G13-R1-import-dialog-width",
+      "claim": "Import dialogs are wider than a phone and overflow",
+      "why": "Import dialogs wider than a phone: both use fixed SizedBox widths (420 at import_preview.dart:80, 760 at :208) instead of dialogWidth, but AlertDialog's IntrinsicWidth and the inset padding clamp them to the screen, so they do not overflow; only the preview table scrolls sideways."
+    },
+    {
+      "id": "G13-R2-emoji-glyph-guard",
+      "claim": "Emoji in review/airline labels break the glyph build guard",
+      "why": "Emoji in review/airline labels fail check_glyphs.mjs: the guard exempts codepoints >= U+1F000 on purpose (tool/build/check_glyphs.mjs, 'delegated'), so they pass; recorded only as a minor consistency issue."
+    },
+    {
+      "id": "G13-R3-package-set-overwrite",
+      "claim": "Editing a package loses fields because savePackage overwrites the document",
+      "why": "Package edit loses fields because savePackage uses set() without merge: the editor rebuilds every field TravelPackage.toMap writes (travel_package.dart:167-189), so nothing is dropped."
+    },
+    {
+      "id": "G13-R4-gateway",
+      "claim": "These screens call POST /admin/gateway actions",
+      "why": "No gateway actions: none of these six files calls POST /admin/gateway; every write is a direct Firestore write through AdminRepo."
+    },
+    {
+      "id": "G13-P46",
+      "claim": "Review and airline rows mark attachments with emoji in the title ('📷', '🎬', and '🖼' at line 583). They depend on a runtime font download (check_glyphs.mjs exempts emoji for that reason) and read oddly beside the console icons.",
+      "why": "Style opinion, not a trip-over: the emoji carry meaning (photo, video, logo attached), render through Flutter's fallback emoji font, and check_glyphs.mjs exempts codepoints >= U+1F000 on purpose. Nothing in the code shows staff misreading them."
+    }
+  ]
+}

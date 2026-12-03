@@ -1,0 +1,1550 @@
+{
+  "group": "G12",
+  "title": "Leads, CRM and marketing pages",
+  "files": [
+    {
+      "path": "lib/features/admin/admin_leads.dart",
+      "lines": 1734,
+      "range": "1-1734"
+    },
+    {
+      "path": "lib/features/admin/admin_marketing.dart",
+      "lines": 1544,
+      "range": "1-1544"
+    },
+    {
+      "path": "lib/features/admin/campaign_form_panel.dart",
+      "lines": 431,
+      "range": "1-431"
+    },
+    {
+      "path": "lib/features/admin/campaign_routing_panel.dart",
+      "lines": 516,
+      "range": "1-516"
+    },
+    {
+      "path": "lib/features/admin/marketing_perf.dart",
+      "lines": 154,
+      "range": "1-154"
+    }
+  ],
+  "screens": [
+    {
+      "id": "G12-S1",
+      "name": "Leads & CRM",
+      "kind": "section",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:258",
+      "reached_from": "Sidebar item 'Leads & CRM' (admin_dashboard.dart:119)",
+      "permission": "crm.view; buttons gated on crm.import / crm.export / crm.create; bulk selection only for overseers (Super Admin and Accounts departments, admin_leads.dart:51-54)",
+      "purpose": "The working list of every inquiry and booking lead, with KPIs, filters, export, import and manual entry.",
+      "primary_action": "New Lead",
+      "loading": "skeleton",
+      "empty": "designed",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "One scrolling page: compact header with 'New lead' as the single primary button and Import/Export in an overflow menu, a horizontally scrollable KPI strip, one search box and a filter drawer, then the table (card list under 600px). Same providers, same repo calls."
+    },
+    {
+      "id": "G12-S2",
+      "name": "Leads KPI strip (Today's leads, New / untouched, Follow-ups due, Converted, Lost, Payment pending)",
+      "kind": "widget",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:634",
+      "reached_from": "Top of the Leads & CRM section",
+      "permission": "crm.view",
+      "purpose": "Six counts over the user's own scope of leads.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Shared KPI strip component (compact tiles, horizontal scroll on phones); clicking a tile applies the matching filter. Counts computed exactly as today."
+    },
+    {
+      "id": "G12-S3",
+      "name": "Leads filter bar and 'Select all in view' row",
+      "kind": "widget",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:683",
+      "reached_from": "Below the KPI strip",
+      "permission": "crm.view; 'Dept' filter and select-all row only for overseers",
+      "purpose": "Search plus Status, Dept, Source, Campaign, Payment and Type dropdown filters, and a select-all checkbox.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Merge into the table's own toolbar: one search box, filters as chips with a 'Filters' sheet on phones, and drop the disconnected select-all row (the table header checkbox already selects all)."
+    },
+    {
+      "id": "G12-S4",
+      "name": "Leads table (with quick-view peek)",
+      "kind": "panel",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:376",
+      "reached_from": "Leads & CRM section body",
+      "permission": "crm.view",
+      "purpose": "Sortable, searchable table of leads; a row click peeks, Open shows the full lead.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "designed",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Shared data table with a card layout under 600px, a right-side drawer for the peek on desktop and a bottom sheet on phones, and plain-English status chips."
+    },
+    {
+      "id": "G12-S5",
+      "name": "Bulk action bar (Assign department, Assign staff, Set status, Delete)",
+      "kind": "menu",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:528",
+      "reached_from": "Ticking one or more row checkboxes in the leads table (overseers only)",
+      "permission": "Super Admin or Accounts department; Delete needs Super Admin in the rules",
+      "purpose": "Apply one change to many selected leads.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Sticky selection bar (bottom on phones) with the same four actions; hide Delete from accounts that cannot delete; plain-language result messages without permission keys."
+    },
+    {
+      "id": "G12-S6",
+      "name": "Assign selection to department",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:1687",
+      "reached_from": "Bulk action 'Assign department'",
+      "permission": "overseer",
+      "purpose": "Pick the department that the selected leads move to.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared picker sheet with a search box and the count of leads being moved in the title."
+    },
+    {
+      "id": "G12-S7",
+      "name": "Assign selection to staff member",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:1705",
+      "reached_from": "Bulk action 'Assign staff'",
+      "permission": "overseer",
+      "purpose": "Pick the staff member the selected leads are assigned to, or unassign them.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "none",
+      "error": "n/a",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared people picker (name, department, search); an empty staff list says so instead of showing only '— Unassign —'."
+    },
+    {
+      "id": "G12-S8",
+      "name": "Set status for selection",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:561",
+      "reached_from": "Bulk action 'Set status'",
+      "permission": "crm.edit for inquiries, bookings.update for booking leads (rows without it are skipped)",
+      "purpose": "Pick one status for every selected lead.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared picker sheet listing statuses with their colour chip; say up front how many selected rows this account can change."
+    },
+    {
+      "id": "G12-S9",
+      "name": "Delete N leads?",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:437",
+      "reached_from": "Bulk action 'Delete'",
+      "permission": "overseer (rules: Super Admin only)",
+      "purpose": "Confirm a permanent bulk delete, counting inquiries and bookings and warning about passport/CNIC documents.",
+      "primary_action": "Delete N",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared destructive-confirm dialog; keep the counts and the documents warning verbatim; show a progress state while deleting."
+    },
+    {
+      "id": "G12-S10",
+      "name": "New Lead",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:833",
+      "reached_from": "Toolbar button 'New Lead'",
+      "permission": "crm.create",
+      "purpose": "Enter a walk-in, phone or ad lead by hand.",
+      "primary_action": "Add Lead",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Side drawer on desktop, full-screen sheet on phones, single-column fields, inline errors under Name and Phone, a busy state on 'Add lead'. Same createManualLead call."
+    },
+    {
+      "id": "G12-S11",
+      "name": "Import Leads",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:797",
+      "reached_from": "Toolbar button 'Import Excel'",
+      "permission": "crm.import",
+      "purpose": "Upload a CSV of leads, preview the rows and import them into inquiries.",
+      "primary_action": "Choose file",
+      "loading": "none",
+      "empty": "plain",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Shared import wizard (choose file, preview, result) whose button and copy say CSV; template download kept."
+    },
+    {
+      "id": "G12-S12",
+      "name": "Lead detail (customer name as title, 'booking'/'inquiry' pill)",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:1054",
+      "reached_from": "Leads table row Open (onOpen)",
+      "permission": "crm.view; status gated by canChangeStatus; Delete shown only to Super Admin department",
+      "purpose": "Work one lead: contact, attribution, form answers, status, department, assignee, follow-up, payment/docs flags, deal value, notes; convert to booking or invoice.",
+      "primary_action": "none",
+      "loading": "spinner",
+      "empty": "none",
+      "error": "silent",
+      "feedback": "mixed",
+      "confirms_destructive": "partial",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "A full lead page or wide right drawer: header with status chip and one primary action ('Convert to booking' when won, else 'Log follow-up'), a property panel of labelled fields that save with a visible saved/failed state, and the notes timeline. Same repo calls."
+    },
+    {
+      "id": "G12-S13",
+      "name": "Receipt image viewer",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:1239",
+      "reached_from": "Lead detail button 'Receipt' (only when receiptUrl is a data: URL)",
+      "permission": "crm.view",
+      "purpose": "Zoomable view of an uploaded payment receipt image.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "none",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared file viewer with a title, Close and Download buttons."
+    },
+    {
+      "id": "G12-S14",
+      "name": "Customer documents",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:1526",
+      "reached_from": "Lead detail button 'Documents' (booking leads only)",
+      "permission": "crm.view / bookings read",
+      "purpose": "List passport/CNIC files a customer uploaded with a booking and zoom into images.",
+      "primary_action": "none",
+      "loading": "spinner",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared document list with a viewer for images and PDFs, a Download action, and an explained error with Try again."
+    },
+    {
+      "id": "G12-S15",
+      "name": "Convert to booking (opens the New Booking form prefilled)",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:1614",
+      "reached_from": "Lead detail button 'Convert to booking'",
+      "permission": "bookings.update",
+      "purpose": "Turn a lead into a confirmed booking without retyping, then mark the lead Won and open the booking.",
+      "primary_action": "Convert to booking",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "unknown",
+      "design_system": "old",
+      "redesign": "Keep the flow and the duplicate check; show a busy state while bookingForLead runs and guard the Won status write with a visible result."
+    },
+    {
+      "id": "G12-S16",
+      "name": "CUSTOMER REQUIREMENTS / DEAL VALUE (PKR) / FINAL RESULT inline fields",
+      "kind": "widget",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:1463",
+      "reached_from": "Lead detail, below the action buttons",
+      "permission": "rules: crm.edit for inquiry leads, bookings.update for booking leads (firestore.rules inquiries/bookings update)",
+      "purpose": "Free-text fields with their own Save button.",
+      "primary_action": "Save",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Shared inline-edit field: Save shows saving, then 'Saved' or a plain error; Deal value uses a money input that shows the parsed number before saving."
+    },
+    {
+      "id": "G12-S17",
+      "name": "Delete lead?",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:1438",
+      "reached_from": "Lead detail action 'Delete' (Super Admin department only)",
+      "permission": "Super Admin",
+      "purpose": "Confirm deleting one lead and its history.",
+      "primary_action": "Delete",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Same shared destructive-confirm as the bulk delete, including the passport/CNIC warning for booking leads."
+    },
+    {
+      "id": "G12-S18",
+      "name": "Marketing Pages",
+      "kind": "section",
+      "nav_section": "Marketing Pages",
+      "where": "lib/features/admin/admin_marketing.dart:93",
+      "reached_from": "Sidebar item 'Marketing Pages' (admin_dashboard.dart:131)",
+      "permission": "marketing.view; every write gated on marketing.manage",
+      "purpose": "List of /promo campaign landing pages with status, routing and form health, and their actions.",
+      "primary_action": "New campaign",
+      "loading": "skeleton",
+      "empty": "designed",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "partial",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Table/list of campaigns with plain status chips, a filter segmented control with counts, 'New campaign' as the single primary button, and row actions in an overflow menu. Same Firestore reads and writes."
+    },
+    {
+      "id": "G12-S19",
+      "name": "Campaign card (name, status pill, routing pill, form pill, stats line, icon actions)",
+      "kind": "widget",
+      "nav_section": "Marketing Pages",
+      "where": "lib/features/admin/admin_marketing.dart:296",
+      "reached_from": "Each campaign in the Marketing Pages list",
+      "permission": "marketing.view; Edit/Publish/Pause/Duplicate/Archive need marketing.manage",
+      "purpose": "One campaign's state and actions: preview, edit, publish, pause, duplicate, archive/restore.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "partial",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Row with name, one status chip in words ('Live', 'Scheduled', 'Ended', 'Paused', 'Draft', 'Archived'), a health line, an 'Open' click target and an overflow menu; Publish available whenever the draft differs from the live page; Pause and Archive confirm."
+    },
+    {
+      "id": "G12-S20",
+      "name": "No campaigns yet",
+      "kind": "banner",
+      "nav_section": "Marketing Pages",
+      "where": "lib/features/admin/admin_marketing.dart:154",
+      "reached_from": "Marketing Pages when the selected filter chip matches no campaign",
+      "permission": "marketing.view; seed button needs marketing.manage",
+      "purpose": "Empty state offering to create the Saudi Promo campaign from its built-in content.",
+      "primary_action": "Create Saudi Promo campaign",
+      "loading": "none",
+      "empty": "designed",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "no",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Two different states: 'No campaigns yet' only when there are none at all, and 'No campaigns match this filter' with a 'Clear filter' button otherwise; the seed action only appears when saudi-promo-tickets does not exist and confirms before writing."
+    },
+    {
+      "id": "G12-S21",
+      "name": "Publish /promo/<slug>?",
+      "kind": "dialog",
+      "nav_section": "Marketing Pages",
+      "where": "lib/features/admin/admin_marketing.dart:349",
+      "reached_from": "Campaign card icon with tooltip 'Publish (copies draft to the live page)'",
+      "permission": "marketing.manage",
+      "purpose": "Confirm that the draft goes live, naming the campaign and its dates.",
+      "primary_action": "Publish",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared confirm dialog with a short summary of what changes (fare, booking window) and a busy state while the server check runs."
+    },
+    {
+      "id": "G12-S22",
+      "name": "Duplicate campaign",
+      "kind": "dialog",
+      "nav_section": "Marketing Pages",
+      "where": "lib/features/admin/admin_marketing.dart:436",
+      "reached_from": "Campaign card icon with tooltip 'Duplicate as a new campaign'",
+      "permission": "marketing.manage",
+      "purpose": "Ask for the new page address, then copy the campaign and its routing as a draft.",
+      "primary_action": "Duplicate",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Dialog with inline validation of the address as it is typed (format and already-taken), a busy state, and an explained error if the copy fails."
+    },
+    {
+      "id": "G12-S23",
+      "name": "New campaign / Edit — <slug>",
+      "kind": "dialog",
+      "nav_section": "Marketing Pages",
+      "where": "lib/features/admin/admin_marketing.dart:1093",
+      "reached_from": "'New campaign' toolbar button, or the card icon 'Edit content & settings'",
+      "permission": "marketing.manage",
+      "purpose": "Edit every part of a campaign page (schedule, routing, form questions, page copy, campaign sections, tiers, FAQ, SEO) and save it as a draft.",
+      "primary_action": "Save draft",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "no",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "A full-page campaign editor with a left section list (Basics, Schedule, Who gets the leads, Suppliers, Form questions, Page text, Offer and fares, FAQ, Search & sharing), a sticky footer with 'Save draft', unsaved-changes guard, date pickers instead of typed dates, and inline errors. Same campaignDocuments batch and server read-back."
+    },
+    {
+      "id": "G12-S24",
+      "name": "Campaign routing",
+      "kind": "panel",
+      "nav_section": "Marketing Pages",
+      "where": "lib/features/admin/campaign_routing_panel.dart:33",
+      "reached_from": "Inside the campaign editor, first block after the dates",
+      "permission": "marketing.manage; supplier list needs procurement.view; sheet creation needs procurement.manage",
+      "purpose": "Choose campaign type, which team works the leads, who is notified, and which suppliers (if any) are asked to quote.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "plain",
+      "error": "n/a",
+      "feedback": "inline",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Two editor steps, 'Who works the leads' and 'Suppliers', with radio cards, a people picker showing names, and number fields with inline validation; the red/green status banner stays at the top."
+    },
+    {
+      "id": "G12-S25",
+      "name": "Campaign Google Sheet",
+      "kind": "panel",
+      "nav_section": "Marketing Pages",
+      "where": "lib/features/admin/campaign_routing_panel.dart:416",
+      "reached_from": "Campaign routing, when 'Campaign-specific vendors' is chosen",
+      "permission": "procurement.manage for 'Create campaign sheet'",
+      "purpose": "Create, paste, open or disconnect the campaign's own Google Sheet.",
+      "primary_action": "Create campaign sheet",
+      "loading": "spinner",
+      "empty": "plain",
+      "error": "raw",
+      "feedback": "inline",
+      "confirms_destructive": "no",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Connected-resource card (Not connected / Connecting / Connected with Open and Disconnect), plain error text, and a reminder that the change saves with the campaign."
+    },
+    {
+      "id": "G12-S26",
+      "name": "The questions this page asks",
+      "kind": "panel",
+      "nav_section": "Marketing Pages",
+      "where": "lib/features/admin/campaign_form_panel.dart:54",
+      "reached_from": "Inside the campaign editor, below Campaign routing",
+      "permission": "marketing.manage",
+      "purpose": "Edit, reorder, remove or re-add the questions on the public form for this campaign.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "plain",
+      "error": "n/a",
+      "feedback": "inline",
+      "confirms_destructive": "no",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "A question list with drag handles, each question expanding into a small card (question, example, required, show-only-when); 'Back to the default' confirms."
+    },
+    {
+      "id": "G12-S27",
+      "name": "Question row (Question, Example answer, field key, Required, move up/down, remove, 'Only ask when')",
+      "kind": "widget",
+      "nav_section": "Marketing Pages",
+      "where": "lib/features/admin/campaign_form_panel.dart:213",
+      "reached_from": "Each question in 'The questions this page asks'",
+      "permission": "marketing.manage",
+      "purpose": "Edit one question's wording, example, required flag, order and condition.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "none",
+      "confirms_destructive": "no",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "Stacked card layout under 600px; the technical field key moved to a small 'Sent to supplier as' caption."
+    },
+    {
+      "id": "G12-S28",
+      "name": "Add back: (question chips)",
+      "kind": "widget",
+      "nav_section": "Marketing Pages",
+      "where": "lib/features/admin/campaign_form_panel.dart:364",
+      "reached_from": "Below the question list",
+      "permission": "marketing.manage",
+      "purpose": "Re-add a built-in question that was removed.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "plain",
+      "error": "n/a",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "An 'Add question' menu listing the removed built-in questions."
+    },
+    {
+      "id": "G12-S29",
+      "name": "Set follow-up date picker",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:1184",
+      "reached_from": "Lead detail button 'Set follow-up' / 'Follow-up: <date>'",
+      "permission": "crm.edit (inquiries) or bookings.update (bookings) by rules",
+      "purpose": "Pick the day to follow the lead up",
+      "primary_action": "OK (stock Material date picker)",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Date only, from yesterday to a year ahead (lines 1186-1191), no time of day and no way to clear a follow-up. On success: 'Follow-up set for <day>.' and the lead dialog closes. Redesign: inline date field in the lead property panel with quick picks (Tomorrow, Next week) and a Clear option."
+    },
+    {
+      "id": "G12-S30",
+      "name": "Document image zoom view",
+      "kind": "dialog",
+      "nav_section": "Leads & CRM",
+      "where": "lib/features/admin/admin_leads.dart:1576",
+      "reached_from": "Tapping an image row in 'Customer documents'",
+      "permission": "bookings.view (rules on bookings/{id}/documents)",
+      "purpose": "Look at an uploaded passport/CNIC image",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "none",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A bare Dialog(InteractiveViewer(Image.memory)) like the Receipt viewer: no title, no close button, no download. Use the shared file viewer with the document title, Close and Download."
+    }
+  ],
+  "problems": [
+    {
+      "id": "G12-P1",
+      "severity": "blocker",
+      "category": "empty-state",
+      "screen": "G12-S20",
+      "where": "lib/features/admin/admin_marketing.dart:163",
+      "quote": "'Create Saudi Promo campaign'",
+      "experience": "The empty state is driven by the FILTERED list (visible.isEmpty, line 153), so picking a chip like 'paused' or 'archived' with no matches shows 'No campaigns yet' and this button even though campaigns exist. Pressing it merge-writes the seed over the live saudi-promo-tickets document: status 'published', seed draft/published/campaign content, views/waClicks/leads reset to 0, and the routing document reset to unconfigured (mode none, no vendors) — with no confirmation.",
+      "fix": "Show 'No campaigns match this filter' with 'Clear filter' when campaigns exist; offer the seed only when saudi-promo-tickets does not exist, and confirm before writing."
+    },
+    {
+      "id": "G12-P2",
+      "severity": "blocker",
+      "category": "error-state",
+      "screen": "G12-S12",
+      "where": "lib/features/admin/admin_leads.dart:1174",
+      "quote": "if (d != null) repo.setLeadDept(lead, d);",
+      "experience": "Changing Dept, Assign, 'Payment pending/received' or 'Docs pending/received' fires the write without awaiting or catching it (also lines 1279, 1300, 1321) and closes the dialog at once. If the rules refuse or the network drops, nothing is shown; the agent believes the lead moved or was assigned when it was not.",
+      "fix": "Run every lead-detail write through the guarded path, keep the panel open until it lands, and show 'Saved' or a plain error next to the field."
+    },
+    {
+      "id": "G12-P3",
+      "severity": "major",
+      "category": "feedback",
+      "screen": "G12-S12",
+      "where": "lib/features/admin/admin_leads.dart:1154",
+      "quote": "() => repo.setLeadStatus(lead, s),",
+      "experience": "Picking a new status starts the write and immediately pops the dialog (line 1160). There is no success message, and the error snackbar depends on the popped dialog's context still being mounted, so a failure can vanish.",
+      "fix": "Await the status write, show a visible saved state, and only then close or refresh the panel."
+    },
+    {
+      "id": "G12-P4",
+      "severity": "major",
+      "category": "navigation-dead-end",
+      "screen": "G12-S19",
+      "where": "lib/features/admin/admin_marketing.dart:339",
+      "quote": "if (_canManage && p.status != 'published')",
+      "experience": "Publish is hidden while a campaign is published. After editing a live campaign the save message says 'Publish from the card when ready' (line 1068) but the card has no Publish button; the only route is Pause (which takes the paid-ads page off, showing 'promotion ended') and then Publish.",
+      "fix": "Offer 'Publish changes' on a live campaign whenever its draft differs from the published content."
+    },
+    {
+      "id": "G12-P5",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G12-S19",
+      "where": "lib/features/admin/admin_marketing.dart:365",
+      "quote": "'Pause (page shows \"promotion ended\")'",
+      "experience": "Pause and Archive (line 377) act on one click with no confirmation, taking a live paid-ads landing page offline. 'Restore' returns the campaign to draft (line 384), not to live; the only message is '<slug> › draft.'",
+      "fix": "Confirm Pause and Archive naming the live page, and say on Restore that it returns as a draft that needs publishing."
+    },
+    {
+      "id": "G12-P6",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G12-S23",
+      "where": "lib/features/admin/admin_marketing.dart:1537",
+      "quote": "child: const Text('Cancel')),",
+      "experience": "Cancel closes a ~60-field editor with no unsaved-changes check, although the comment at line 620 says 'the editor itself asks about unsaved changes'. There is no PopScope or dirty check anywhere in the file. Ten minutes of copy is lost on one click.",
+      "fix": "Track dirty state and ask 'Discard your changes?' before closing."
+    },
+    {
+      "id": "G12-P7",
+      "severity": "major",
+      "category": "consistency",
+      "screen": "G12-S3",
+      "where": "lib/features/admin/admin_leads.dart:696",
+      "quote": "hint: 'Search name / phone / campaign…',",
+      "experience": "There are two search boxes with the identical hint: this one (filters name, reference, phone, email, city, campaign, details) and the table's own (line 381, searches the table columns). They combine invisibly, and Excel/PDF export ignores the table's box, so a searched-then-exported file contains rows the agent could not see.",
+      "fix": "One search box, applied to the table and to the export alike."
+    },
+    {
+      "id": "G12-P8",
+      "severity": "major",
+      "category": "other",
+      "screen": "G12-S3",
+      "where": "lib/features/admin/admin_leads.dart:786",
+      "quote": "'Select all in view'",
+      "experience": "This checkbox fills a private _selected set that nothing uses; the bulk bar only reacts to the table's own checkboxes. An overseer ticks it, sees 'All N selected', and no bulk actions appear.",
+      "fix": "Remove this row; the table header checkbox is the one select-all."
+    },
+    {
+      "id": "G12-P9",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G12-S8",
+      "where": "lib/features/admin/admin_leads.dart:586",
+      "quote": "'bookings.update permission.'",
+      "experience": "Agents are told about permission keys: 'booking leads need the bookings.update permission', 'skipped — bookings.update needed.' (596), 'needs the bookings.update / crm.edit permission' (1157), 'Creating a booking needs the \"bookings.update\" permission.' (1620).",
+      "fix": "Say it in words: 'You can't change booking leads — ask an admin for booking edit access.'"
+    },
+    {
+      "id": "G12-P10",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G12-S18",
+      "where": "lib/features/admin/admin_marketing.dart:136",
+      "quote": "'\"marketing.manage\" permission.'",
+      "experience": "A read-only user sees 'View only — campaign changes need the \"marketing.manage\" permission.' in place of the primary button, and the routing tooltip names 'marketing.manage' or 'procurement.view' (line 185).",
+      "fix": "'View only — ask an admin if you need to edit campaigns.'"
+    },
+    {
+      "id": "G12-P11",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G12-S24",
+      "where": "lib/features/admin/campaign_routing_panel.dart:120",
+      "quote": "'The supplier list needs the procurement.view permission — '",
+      "experience": "The routing panel names procurement.view and procurement.manage (line 128) in warning text; a marketing hire has no idea what to ask for.",
+      "fix": "'You can't see suppliers with your access. An admin can pick them for you.'"
+    },
+    {
+      "id": "G12-P12",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G12-S1",
+      "where": "lib/features/admin/admin_leads.dart:309",
+      "quote": "final headerChildren = <Widget>[",
+      "experience": "Toolbar, six 190px-wide StatCards (one per row at 390px), a search box with up to six filter dropdowns, and the select-all row sit OUTSIDE the scroll view, above an Expanded table. On a phone the header alone is taller than the screen, so the table gets no height (Column overflow). The comment at line 305 claims the header is 'item 0 of one virtualized list'; it is not.",
+      "fix": "Put header, KPIs and filters inside the same scroll as the list, with a horizontal KPI strip and a Filters sheet on phones."
+    },
+    {
+      "id": "G12-P13",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G12-S19",
+      "where": "lib/features/admin/admin_marketing.dart:324",
+      "quote": "trailing: Wrap(spacing: 0, children: [",
+      "experience": "Each card's ListTile trailing holds up to five 48px icon buttons beside a title row of name plus up to three pills; at 390px the trailing icons take most of the width and the title squeezes to nothing or overflows.",
+      "fix": "Row actions in an overflow menu, pills on their own line under the name."
+    },
+    {
+      "id": "G12-P14",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G12-S27",
+      "where": "lib/features/admin/campaign_form_panel.dart:292",
+      "quote": "tooltip: 'Move up',",
+      "experience": "Each question is one Row: two Expanded text fields, the key text, a Required checkbox with label, and three icon buttons (about 290px fixed). In a phone-width dialog the two text fields get almost no width.",
+      "fix": "Stack the question card under 600px and move reorder/remove into a handle and a menu."
+    },
+    {
+      "id": "G12-P15",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G12-S23",
+      "where": "lib/features/admin/admin_marketing.dart:1220",
+      "quote": "'Booking OPENS at (ISO date-time)'",
+      "experience": "The editor is written for developers: 'Slug (/promo/...)', 'Hero title (huge headline)', 'Main heading (H1)', 'Primary CTA (scrolls to the form)', 'ISO date-time', 'SEO', 'No-index (hide from search engines)', 'Social share image URL'.",
+      "fix": "Plain labels: 'Page address', 'Big headline', 'Main button text', 'Booking opens on' (date picker), 'Search & sharing', 'Hide from Google'."
+    },
+    {
+      "id": "G12-P16",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G12-S23",
+      "where": "lib/features/admin/admin_marketing.dart:1126",
+      "quote": "'Page visible from (YYYY-MM-DD HH:MM, blank '",
+      "experience": "Dates are typed as text in two different formats: page visibility as 'YYYY-MM-DD HH:MM' (checked only on Save, via snackbar) and booking open/close as ISO '2026-08-18T12:00:00+05:00' (lines 1222, 1230), which are never checked. A typo in the booking dates saves without a word, and the public renderer reads them with DateTime.tryParse (campaign_screen.dart:502), so the countdown and booking-window states silently disappear.",
+      "fix": "Date-and-time pickers in Pakistan time for all four fields, with inline errors."
+    },
+    {
+      "id": "G12-P17",
+      "severity": "major",
+      "category": "hierarchy",
+      "screen": "G12-S23",
+      "where": "lib/features/admin/admin_marketing.dart:1190",
+      "quote": "'FAQs (one per line: Question || Answer)'",
+      "experience": "Two FAQ inputs on the same page (this pipe-separated box and the 'Campaign FAQ' rows with 'Add FAQ', line 1450), three fare small-print fields ('Fare small print', 'Indicative fare note', 'Fare disclaimer (small print)'), and two terms fields. Staff cannot tell which one appears on the page.",
+      "fix": "One field per thing on the page, grouped under the page section it drives, with the legacy duplicates hidden."
+    },
+    {
+      "id": "G12-P18",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G12-S22",
+      "where": "lib/features/admin/admin_marketing.dart:546",
+      "quote": "await batch.commit();",
+      "experience": "Duplicate's existence check (line 480) and its batch commit have no try/catch. If either fails the operator sees nothing at all; no copy appears and no message says why.",
+      "fix": "Guard the duplicate with a busy state and an explained error."
+    },
+    {
+      "id": "G12-P19",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G12-S20",
+      "where": "lib/features/admin/admin_marketing.dart:564",
+      "quote": "await (db.batch()",
+      "experience": "'Create Saudi Promo campaign' has no success message, no busy state and no error handling: a refused or dropped write leaves the empty state unchanged with no explanation.",
+      "fix": "Busy state on the button, then 'Saudi Promo campaign created' or a plain error."
+    },
+    {
+      "id": "G12-P20",
+      "severity": "blocker",
+      "category": "error-state",
+      "screen": "G12-S16",
+      "where": "lib/features/admin/admin_leads.dart:1513",
+      "quote": "await widget.onSave(_controller.text.trim());",
+      "experience": "Save on CUSTOMER REQUIREMENTS, DEAL VALUE (PKR) and FINAL RESULT has no try/catch and no success message. A refused write is silent; a successful one only greys the button out.",
+      "fix": "Show saving, then 'Saved' or the error beside the field."
+    },
+    {
+      "id": "G12-P21",
+      "severity": "major",
+      "category": "consistency",
+      "screen": "G12-S5",
+      "where": "lib/features/admin/admin_leads.dart:624",
+      "quote": "'Delete failed: $e — you are signed in '",
+      "experience": "Accounts users are overseers, so they are offered bulk 'Delete', which the rules refuse to anyone but Super Admin; they get a raw error naming the account. The single-lead Delete (line 1435) is correctly hidden from them.",
+      "fix": "Show bulk Delete only to the account that can delete, and keep errors in plain words."
+    },
+    {
+      "id": "G12-P22",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G12-S23",
+      "where": "lib/features/admin/admin_marketing.dart:1086",
+      "quote": "'Save failed: $e'",
+      "experience": "Non-timeout save failures print the raw exception (e.g. 'Bad state: a campaign with the url ...', '[cloud_firestore/permission-denied] ...'). Status changes do the same: '${p.slug} › $status FAILED — the live page is unchanged. $e' (line 422).",
+      "fix": "Map known errors (address taken, no permission, offline) to sentences; keep the raw text behind 'Details'."
+    },
+    {
+      "id": "G12-P23",
+      "severity": "minor",
+      "category": "error-state",
+      "screen": "G12-S25",
+      "where": "lib/features/admin/campaign_routing_panel.dart:96",
+      "quote": "_sheetResult = '$e';",
+      "experience": "A failed 'Create campaign sheet' shows the raw exception text in red under the buttons.",
+      "fix": "Plain message ('Could not create the sheet — try again or ask an admin') with details collapsed."
+    },
+    {
+      "id": "G12-P24",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G12-S4",
+      "where": "lib/features/admin/admin_leads.dart:115",
+      "quote": "StatusPill('due', cc.error)",
+      "experience": "Lower-case raw values reach the screen: the 'due' pill, the Type column printing l.kind.name ('inquiry'/'booking', line 182), the detail header pill 'booking'/'inquiry' (line 1086), and the Payment filter options 'pending'/'received' (line 747).",
+      "fix": "Proper labels: 'Overdue', 'Inquiry', 'Booking', 'Pending', 'Received'."
+    },
+    {
+      "id": "G12-P25",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G12-S18",
+      "where": "lib/features/admin/admin_marketing.dart:143",
+      "quote": "for (final f in ['all', 'live', 'draft', 'published', 'paused',",
+      "experience": "Filter chips show the raw lower-case status keys ('all', 'live', 'draft', 'published', 'paused', 'archived'), and 'published' and 'live' overlap without explanation.",
+      "fix": "Capitalised chips with counts: All, Live now, Scheduled, Draft, Paused, Archived."
+    },
+    {
+      "id": "G12-P26",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G12-S2",
+      "where": "lib/features/admin/admin_leads.dart:663",
+      "quote": "label: 'Converted',",
+      "experience": "The KPI says 'Converted' while the status everywhere else is 'Won'.",
+      "fix": "Use one word ('Won') across KPI, filter and pill."
+    },
+    {
+      "id": "G12-P27",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G12-S12",
+      "where": "lib/features/admin/admin_leads.dart:1171",
+      "quote": "child: Text('Dept: ${d.label}')),",
+      "experience": "The detail Dept dropdown lists HR (only Super Admin is excluded, line 1168) while New Lead (line 902) and bulk 'Assign department' (line 1694) exclude HR, so a lead can be moved to a department that cannot be chosen anywhere else.",
+      "fix": "One shared department list for lead assignment."
+    },
+    {
+      "id": "G12-P28",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G12-S12",
+      "where": "lib/features/admin/admin_leads.dart:1138",
+      "quote": "underline: const SizedBox(),",
+      "experience": "Status, Dept and Assign are dropdowns with the underline removed, reading as plain text ('Status: New', 'Dept: Sales Department', 'Assign: nobody') among up to seven outlined buttons in one Wrap. There is no primary action, and moving the lead to another department makes it vanish from a department user's own queue with no message.",
+      "fix": "A labelled property panel (Status, Department, Assigned to, Follow-up, Payment, Documents) with clear controls, and one primary button."
+    },
+    {
+      "id": "G12-P29",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G12-S19",
+      "where": "lib/features/admin/admin_marketing.dart:110",
+      "quote": "_routingBySlug = routingAsync.value ?? const {};",
+      "experience": "While the routing stream is still loading, every campaign card flashes a red 'NO ROUTING' pill.",
+      "fix": "Show a neutral loading chip until routing has loaded."
+    },
+    {
+      "id": "G12-P30",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G12-S19",
+      "where": "lib/features/admin/admin_marketing.dart:279",
+      "quote": "'SCHEDULED / WINDOW'",
+      "experience": "A published campaign outside its dates says 'SCHEDULED / WINDOW', which does not tell staff whether it has not started yet or has already ended.",
+      "fix": "'Starts 18 Aug' or 'Ended 31 Aug'."
+    },
+    {
+      "id": "G12-P31",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G12-S19",
+      "where": "lib/features/admin/admin_marketing.dart:204",
+      "quote": "Text(ok ? 'ROUTED' : 'NO ROUTING',",
+      "experience": "Card pills read 'ROUTED' / 'NO ROUTING' / 'routing hidden' / 'SHOWS air ticket FORM — RE-SAVE', and the stats line ends '% conv'; the toolbar subtitle mentions '/promo/<slug>' and 'UTM'.",
+      "fix": "'Suppliers set' / 'No suppliers', 'Form out of date — open and save', 'conversion'."
+    },
+    {
+      "id": "G12-P32",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G12-S10",
+      "where": "lib/features/admin/admin_leads.dart:972",
+      "quote": "'Enter a real phone number — '",
+      "experience": "Name and phone are checked only on 'Add Lead' and reported in a snackbar at the bottom of the page, not under the field; there is no busy state on the button while the write runs.",
+      "fix": "Inline errors under the fields and a busy state on 'Add lead'."
+    },
+    {
+      "id": "G12-P33",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G12-S10",
+      "where": "lib/features/admin/admin_leads.dart:924",
+      "quote": "child: Text('Campaign form')),",
+      "experience": "Fields are laid out two per Row (name/phone, email/city, department/source). At 390px each field is about 130px and the non-expanded dropdowns can overflow with longer labels.",
+      "fix": "Single column under 600px."
+    },
+    {
+      "id": "G12-P34",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G12-S11",
+      "where": "lib/features/admin/admin_leads.dart:327",
+      "quote": "label: const Text('Import Excel'),",
+      "experience": "The button says 'Import Excel' but the dialog asks for 'an Excel-compatible CSV file' and the picker accepts only .csv/.txt (csv_import.dart:52). An agent with an .xlsx file is stuck, and the file the 'Excel' export button produces (.xlsx) cannot be imported back.",
+      "fix": "'Import from CSV' (or accept .xlsx)."
+    },
+    {
+      "id": "G12-P35",
+      "severity": "minor",
+      "category": "feedback",
+      "screen": "G12-S1",
+      "where": "lib/features/admin/admin_leads.dart:331",
+      "quote": "onPressed: () => _export(leads, pdf: false),",
+      "experience": "Excel and PDF export run with no busy state and no error handling; a PDF that takes seconds to build looks like a dead button, and a failure is unreported.",
+      "fix": "Busy state on the export button and a result message."
+    },
+    {
+      "id": "G12-P36",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G12-S26",
+      "where": "lib/features/admin/campaign_form_panel.dart:93",
+      "quote": "if (old.serviceKey != widget.serviceKey && _custom != null) {",
+      "experience": "Changing 'Campaign type' in the routing panel silently throws away every customised question, and 'Back to the default' (line 152) does the same without asking.",
+      "fix": "Confirm before resetting custom questions, naming how many edits will be lost."
+    },
+    {
+      "id": "G12-P37",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G12-S27",
+      "where": "lib/features/admin/campaign_form_panel.dart:275",
+      "quote": "child: Text(field.key,",
+      "experience": "Each question shows its internal key (e.g. 'makkahNights', 'roomType') in the middle of the row with only a tooltip to explain it.",
+      "fix": "Move it to a small 'Supplier column' caption or hide it behind an info icon."
+    },
+    {
+      "id": "G12-P38",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G12-S24",
+      "where": "lib/features/admin/campaign_routing_panel.dart:285",
+      "quote": "_set(_r.copyWith(maxVendors: int.tryParse(v.trim()) ?? 0)),",
+      "experience": "'Max vendors per request' and 'Reply deadline (hours)' accept any text; '3 vendors' or '48h' silently become 0, meaning 'use the global limit'.",
+      "fix": "Number-only inputs with an inline error."
+    },
+    {
+      "id": "G12-P39",
+      "severity": "minor",
+      "category": "other",
+      "screen": "G12-S24",
+      "where": "lib/features/admin/campaign_routing_panel.dart:350",
+      "quote": "label: Text(m.email, style: const TextStyle(fontSize: 11.5)),",
+      "experience": "The 'Assign to' picker is a wall of email-address chips sorted by email, with no names or departments. The first one ticked becomes the owner; the label above says so ('Assign to · <email> owns it'), but un-ticking and re-ticking changes who owns the lead with no other cue.",
+      "fix": "People picker with name and department, the owner marked explicitly."
+    },
+    {
+      "id": "G12-P40",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G12-S14",
+      "where": "lib/features/admin/admin_leads.dart:1540",
+      "quote": "if (!snap.hasData) {",
+      "experience": "If loading the booking's documents fails (no permission, offline), snapshot has an error and no data, so the dialog spins forever with no message.",
+      "fix": "Explained error with 'Try again'."
+    },
+    {
+      "id": "G12-P41",
+      "severity": "major",
+      "category": "navigation-dead-end",
+      "screen": "G12-S14",
+      "where": "lib/features/admin/admin_leads.dart:1575",
+      "quote": "onTap: isImage",
+      "experience": "PDF documents (e.g. a scanned passport PDF) are listed but cannot be opened or downloaded; only images respond to a tap.",
+      "fix": "Open/download for every document type."
+    },
+    {
+      "id": "G12-P42",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G12-S15",
+      "where": "lib/features/admin/admin_leads.dart:1657",
+      "quote": "await ref.read(adminRepoProvider).setLeadStatus(lead, LeadStatus.won);",
+      "experience": "After the booking is created, marking the lead Won is unguarded; if it fails the booking exists, the lead stays open, and the error is uncaught. The duplicate check (bookingForLead) also runs with no busy indicator.",
+      "fix": "Guard the Won write and report 'Booking created, but the lead could not be marked Won' with a retry."
+    },
+    {
+      "id": "G12-P43",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G12-S23",
+      "where": "lib/features/admin/admin_marketing.dart:1101",
+      "quote": "height: 560,",
+      "experience": "The editor body is a fixed 560px high inside an AlertDialog; on a phone with the keyboard open, title + 560px + actions exceeds the screen.",
+      "fix": "Full-screen editor on phones with a sticky footer."
+    },
+    {
+      "id": "G12-P44",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G12-S19",
+      "where": "lib/features/admin/admin_marketing.dart:326",
+      "quote": "tooltip: 'Preview / open live page',",
+      "experience": "'Preview' opens the public production URL, which shows the PUBLISHED content (or 'promotion ended'), not the draft just edited. Staff think they previewed their changes.",
+      "fix": "Label it 'Open live page' and add a real draft preview inside the editor."
+    },
+    {
+      "id": "G12-P45",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G12-S12",
+      "where": "lib/features/admin/admin_leads.dart:1148",
+      "quote": "onChanged: !canChangeStatus(",
+      "experience": "For a booking lead without booking edit access the Status dropdown is simply disabled; nothing on screen says why.",
+      "fix": "Show a short reason under the disabled control."
+    },
+    {
+      "id": "G12-P46",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G12-S17",
+      "where": "lib/features/admin/admin_leads.dart:1440",
+      "quote": "'This permanently removes \"${lead.name}\" and its '",
+      "experience": "Deleting one booking lead from Lead detail also deletes the customer's uploaded passport / CNIC documents (deleteLead calls bulkDeleteLeads([lead]), admin_providers.dart:967), but this confirm only says 'This permanently removes \"<name>\" and its history.' The bulk confirm (S9) warns about the documents; the single one does not.",
+      "fix": "Use the same confirm as bulk delete: name the documents that go with a booking."
+    },
+    {
+      "id": "G12-P47",
+      "severity": "minor",
+      "category": "feedback",
+      "screen": "G12-S7",
+      "where": "lib/features/admin/admin_leads.dart:554",
+      "quote": "'${leads.length == 1 ? '' : 's'} assigned to $email.'",
+      "experience": "Choosing '— Unassign —' in 'Assign selection to staff member' passes an empty email, so the success message reads 'N leads assigned to .' The note on each lead correctly says 'Staff assignment cleared'.",
+      "fix": "Say 'Assignment cleared on N leads.' when unassigning, and name the person (not the email) otherwise."
+    },
+    {
+      "id": "G12-P48",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G12-S6",
+      "where": "lib/features/admin/admin_leads.dart:540",
+      "quote": "'${leads.length == 1 ? '' : 's'} moved to $dept.'",
+      "experience": "After 'Assign department' the message prints the internal department id: 'N leads moved to visas.', 'moved to groupTickets.', 'moved to digitalMarketing.' (ids from cms_models.dart:5-21).",
+      "fix": "Use the department label ('Visa Department')."
+    },
+    {
+      "id": "G12-P49",
+      "severity": "major",
+      "category": "feedback",
+      "screen": "G12-S10",
+      "where": "lib/features/admin/admin_leads.dart:995",
+      "quote": "child: const Text('Add Lead'),",
+      "experience": "'Add Lead' stays enabled while createManualLead runs (it only closes after the write and the notification complete). A second press during that wait adds the same lead twice, with two 'New lead' notifications, because createManualLead uses add() with a fresh id each time.",
+      "fix": "Disable the button and show 'Adding…' while the write runs."
+    },
+    {
+      "id": "G12-P50",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G12-S12",
+      "where": "lib/features/admin/admin_leads.dart:1265",
+      "quote": "child: Text('Assign: nobody')),",
+      "experience": "The Assign dropdown shows 'Assign: nobody' whenever the lead's assignee is not in the loaded list of enabled staff: before the staff list has loaded, or when the assignee's account is disabled. The 'Assigned staff' row above names the real person, so the two disagree. Options are bare email addresses ('Assign: <email>').",
+      "fix": "Show the current assignee even if disabled (marked 'inactive'), a loading state for the list, and names with departments."
+    },
+    {
+      "id": "G12-P51",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G12-S4",
+      "where": "lib/features/admin/admin_leads.dart:163",
+      "quote": "text: (l) => l.source,",
+      "experience": "The hidden 'Source' column and the Excel/PDF export print the raw source slug ('excel-import', 'walk-in', 'microsoft-ads'), while the Source filter and the Lead detail show words through sourceLabel.",
+      "fix": "Use sourceLabel in the column and the export."
+    },
+    {
+      "id": "G12-P52",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G12-S1",
+      "where": "lib/features/admin/admin_leads.dart:260",
+      "quote": "final leadsAsync = ref.watch(leadsProvider);",
+      "experience": "An account with crm.view but without bookings.view silently gets no booking leads: leadsProvider turns the refused bookings stream into an empty list (admin_providers.dart:330-346). 'Type: Bookings' then shows 'No leads match the filters', and nothing says booking leads are hidden by access.",
+      "fix": "A quiet note above the table: 'Booking leads are not shown — your account has no booking access.'"
+    },
+    {
+      "id": "G12-P53",
+      "severity": "minor",
+      "category": "empty-state",
+      "screen": "G12-S4",
+      "where": "lib/features/admin/admin_leads.dart:401",
+      "quote": "emptyTitle: 'No leads match the filters',",
+      "experience": "The same title shows when there are no leads at all and when the toolbar filters hide everything. The empty state offers 'Clear the search' only for the table's own search box (app_table.dart:964-975); the six toolbar dropdowns and the toolbar search have no reset.",
+      "fix": "Separate 'No leads yet' from 'Nothing matches', with a 'Clear filters' button that resets every filter."
+    },
+    {
+      "id": "G12-P54",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G12-S23",
+      "where": "lib/features/admin/admin_marketing.dart:915",
+      "quote": "RegExp(r'[^a-z0-9-]'), '-');",
+      "experience": "The editor's 'Slug (/promo/...)' is silently rewritten on Save: 'Umrah Offer!' becomes 'umrah-offer-'. There is no length or format check, unlike Duplicate (line 471). The operator only learns the real ad address from the success message.",
+      "fix": "Check the address as it is typed and show the final /promo/ link under the field."
+    },
+    {
+      "id": "G12-P55",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G12-S23",
+      "where": "lib/features/admin/admin_marketing.dart:862",
+      "quote": "tickets: int.tryParse(t.text.trim()) ?? 0,",
+      "experience": "A reward tier typed as '10+' or '10 tickets' saves as 0 tickets, and a tier whose 'Benefit' is blank is dropped on Save (line 860), both without a word.",
+      "fix": "Number-only 'Tickets' input with an inline error; warn before dropping an incomplete tier."
+    },
+    {
+      "id": "G12-P56",
+      "severity": "minor",
+      "category": "other",
+      "screen": "G12-S25",
+      "where": "lib/features/admin/campaign_routing_panel.dart:451",
+      "quote": "key: ValueKey('campaign-sheet-${_r.sheetId}'),",
+      "experience": "The 'Sheet ID' field's key is built from the sheet id itself, and every keystroke updates the id, so the field is rebuilt as a new widget on each character and loses focus. Typing an id by hand stops after one character; only pasting works.",
+      "fix": "Key the field on something stable and update the id on change."
+    },
+    {
+      "id": "G12-P57",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G12-S26",
+      "where": "lib/features/admin/campaign_form_panel.dart:141",
+      "quote": "'The questions this page asks',",
+      "experience": "The panel header is one Row: the eyebrow text, a pill ('EDITED FOR THIS CAMPAIGN'), a Spacer and 'Back to the default'. None is flexible, so in a phone-width dialog (about 294px of content) it overflows once the campaign has its own questions.",
+      "fix": "Wrap the header; put the pill and the reset button on their own line on phones."
+    },
+    {
+      "id": "G12-P58",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G12-S26",
+      "where": "lib/features/admin/campaign_form_panel.dart:131",
+      "quote": "'Adding one is an entry in kMarketingForms — in code, where the '",
+      "experience": "When the campaign type has no form, marketing staff read 'Adding one is an entry in kMarketingForms — in code…'.",
+      "fix": "'This service has no form yet — ask the web team to add one.'"
+    },
+    {
+      "id": "G12-P59",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G12-S27",
+      "where": "lib/features/admin/campaign_form_panel.dart:185",
+      "quote": "_edit([...fields]..removeAt(i)),",
+      "experience": "'Remove this question' (and 'Move down') give no warning when a later question's 'Only ask when' points at it. The dependent condition is left pointing at a question that is no longer asked above it; the file's own comment (lines 393-396) says such a condition 'hides this one for ever' on the public form.",
+      "fix": "Warn and offer to clear dependent conditions before removing or moving a question."
+    },
+    {
+      "id": "G12-P60",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G12-S24",
+      "where": "lib/features/admin/campaign_routing_panel.dart:264",
+      "quote": "v.serviceKeys.join(', '),",
+      "experience": "Each supplier in 'Vendors for this campaign' is described by raw service keys ('flight, groupTicket') plus 'INACTIVE' and 'no sheet'.",
+      "fix": "Service names in words, and 'No quote sheet yet' as a warning chip."
+    }
+  ],
+  "business_flags": [
+    {
+      "where": "lib/features/admin/admin_marketing.dart:570",
+      "what": "The Saudi seed writes status 'published' straight away (draft and published both = saudiPromoSeed), plus views/waClicks/leads = 0 and an unconfigured routing document, all with merge:true.",
+      "why_odd": "Creating a campaign normally starts as draft and needs a confirmed Publish; the seed goes live in one unconfirmed click. Re-running it over an existing doc resets counters and routing despite the comment saying merge never overwrites configured routing. May be intended for first-run only."
+    },
+    {
+      "where": "lib/features/admin/admin_marketing.dart:405",
+      "what": "Publishing saudi-promo-tickets with an empty draft publishes the built-in saudiPromoSeed instead.",
+      "why_odd": "A special case for one slug; intended as a fallback for the original live campaign."
+    },
+    {
+      "where": "lib/features/admin/admin_marketing.dart:384",
+      "what": "Restore from archive sets status 'draft', not the status the campaign had before archiving.",
+      "why_odd": "A restored live campaign stays offline until someone republishes; probably deliberate safety."
+    },
+    {
+      "where": "lib/features/admin/admin_marketing.dart:339",
+      "what": "Publish is offered only when status != 'published'.",
+      "why_odd": "Edits to a live campaign's draft cannot be pushed without pausing first; may be an oversight or a deliberate 'pause before change' rule."
+    },
+    {
+      "where": "lib/features/admin/admin_marketing.dart:1056",
+      "what": "The server read-back after Save compares only bookingWindowText, countdownAtIso, bookingEndsAtIso, fareFrom and fareTo.",
+      "why_odd": "Other fields are trusted without echo; intentional scope from the 14 Aug incident."
+    },
+    {
+      "where": "lib/features/admin/admin_leads.dart:1354",
+      "what": "Deal value strips every non-digit before parsing: '1.5 lakh' saves 15, 'Rs 450,000.50' saves 45000050.",
+      "why_odd": "Designed to accept '450,000' or 'Rs 450,000'; decimals and words corrupt the number that feeds marketing ROI."
+    },
+    {
+      "where": "lib/features/admin/admin_leads.dart:640",
+      "what": "KPI 'Follow-ups due' counts open leads with a follow-up before now + 24h (overdue AND due tomorrow); the table's 'due' pill only marks overdue (line 74).",
+      "why_odd": "Two definitions of 'due' on one screen; may be intended as 'due within a day'."
+    },
+    {
+      "where": "lib/features/admin/admin_leads.dart:1168",
+      "what": "The lead detail Dept dropdown includes HR; New Lead (902) and bulk assign (1694) exclude HR.",
+      "why_odd": "Could be deliberate (HR never receives new leads) or a missed exclusion."
+    },
+    {
+      "where": "lib/features/admin/admin_leads.dart:842",
+      "what": "An overseer's New Lead defaults to department 'sales'; a department user's to their own department.",
+      "why_odd": "Default routing of manual leads is a business rule."
+    },
+    {
+      "where": "lib/features/admin/admin_leads.dart:297",
+      "what": "Leads load the newest 250 across ALL departments and filter by department in Dart; a starved department user is auto-widened in steps of 250 up to 1000.",
+      "why_odd": "Documented trade-off (no composite index deployed); older leads beyond 1000 need 'Load older leads'."
+    },
+    {
+      "where": "lib/features/admin/admin_leads.dart:599",
+      "what": "Bulk Delete is offered to every overseer (Super Admin and Accounts) while the rules allow only Super Admin.",
+      "why_odd": "Accounts sees a button that always fails; may be intentional to let the rules be the single gate."
+    },
+    {
+      "where": "lib/features/admin/admin_leads.dart:1656",
+      "what": "Convert to booking marks the lead Won only after the booking is saved, through setLeadStatus (note, activity log, notification).",
+      "why_odd": "If that second write fails the booking exists while the lead is still open; the order is deliberate (no Won without a booking)."
+    },
+    {
+      "where": "lib/features/admin/admin_leads.dart:822",
+      "what": "Imported rows without a Source get 'excel-import'; the repo stamps every imported row fanout done so suppliers are not messaged (admin_providers.dart importLeads).",
+      "why_odd": "Imported leads never reach suppliers by design."
+    },
+    {
+      "where": "lib/features/admin/marketing_perf.dart:62",
+      "what": "Conversion % = won / total, where total includes still-open (new, contacted, quoted) leads.",
+      "why_odd": "A young campaign looks worse than it is; standard but worth stating in CRM Insights."
+    },
+    {
+      "where": "lib/features/admin/campaign_routing_panel.dart:78",
+      "what": "createVendorSheet for a campaign uses vendorName 'CAMPAIGN <slug>' and falls back to the 'Air Tickets' tab when the service key has no tab name.",
+      "why_odd": "A hotel/visa campaign without a mapped tab gets an air-ticket sheet."
+    },
+    {
+      "where": "lib/features/admin/admin_leads.dart:826",
+      "what": "Imported rows go through Department.byId, which returns Umrah Packages for a blank or unknown id (cms_models.dart:28-29). A CSV row with an empty or misspelled Department ('Sales', 'visa') lands in the Umrah desk.",
+      "why_odd": "Silent default to one department; probably meant to be 'sales' or to be refused in the preview."
+    },
+    {
+      "where": "lib/features/admin/admin_marketing.dart:1150",
+      "what": "For a NEW campaign the routing panel gets the slug as typed (_slug.text.trim()), and 'Create campaign sheet' names the sheet 'CAMPAIGN <typed slug>'. Save later lowercases the slug and replaces other characters with '-' (line 914).",
+      "why_odd": "The campaign sheet's name can differ from the page address it belongs to."
+    },
+    {
+      "where": "lib/features/admin/admin_marketing.dart:583",
+      "what": "The Saudi seed also writes startAt and endAt as null (MarketingPage.toMap always writes both keys, marketing_page.dart:200-201), so re-running it clears the live campaign's visibility window.",
+      "why_odd": "Same merge:true assumption as the routing reset (flag 1)."
+    }
+  ],
+  "must_keep": [
+    {
+      "behaviour": "List KPI strip on Leads & CRM (Today's leads, New / untouched, Follow-ups due, Converted, Lost, Payment pending)",
+      "where": "lib/features/admin/admin_leads.dart:634"
+    },
+    {
+      "behaviour": "Per-row Open (full lead) and quick-view peek in the leads table",
+      "where": "lib/features/admin/admin_leads.dart:391"
+    },
+    {
+      "behaviour": "Leads Excel and PDF export with 19 columns including Reference and Value; PDF goes through exportPdf with the house document theme (do not restyle the PDF)",
+      "where": "lib/features/admin/admin_leads.dart:1038"
+    },
+    {
+      "behaviour": "Convert to booking: refuses a second booking for the same lead (bookingForLead) and opens the full form prefilled (BookingPrefill.fromLead); pinned by test/booking_lens_test.dart",
+      "where": "lib/features/admin/admin_leads.dart:1627"
+    },
+    {
+      "behaviour": "Attribution panel 'WHERE THIS LEAD CAME FROM' and Source shown as words via sourceLabel; pinned by test/attribution_labels_test.dart",
+      "where": "lib/features/admin/admin_leads.dart:1101"
+    },
+    {
+      "behaviour": "Bulk delete confirm that counts inquiries and bookings and warns about passport/CNIC documents",
+      "where": "lib/features/admin/admin_leads.dart:437"
+    },
+    {
+      "behaviour": "Notes box clears only after the note is saved; New Lead dialog stays open on a failed save",
+      "where": "lib/features/admin/admin_leads.dart:1395"
+    },
+    {
+      "behaviour": "Bulk Set status skips booking leads the account cannot change and reports the count",
+      "where": "lib/features/admin/admin_leads.dart:580"
+    },
+    {
+      "behaviour": "Campaign draft/publish separation and publish confirmation naming the campaign and dates",
+      "where": "lib/features/admin/admin_marketing.dart:349"
+    },
+    {
+      "behaviour": "Server-acknowledged campaign Save (bounded write, server read-back, dialog stays open on failure)",
+      "where": "lib/features/admin/admin_marketing.dart:1049"
+    },
+    {
+      "behaviour": "Campaign page and routing written in ONE batch through campaignDocuments at Save and Duplicate; pinned by test/campaign_service_key_test.dart",
+      "where": "lib/features/admin/admin_marketing.dart:1028"
+    },
+    {
+      "behaviour": "Save merges over the existing draft and carries countdownTitle forward; pinned by test/campaign_content_keys_test.dart",
+      "where": "lib/features/admin/admin_marketing.dart:930"
+    },
+    {
+      "behaviour": "Editor is not barrier-dismissible",
+      "where": "lib/features/admin/admin_marketing.dart:623"
+    },
+    {
+      "behaviour": "New campaigns default to No-index",
+      "where": "lib/features/admin/admin_marketing.dart:673"
+    },
+    {
+      "behaviour": "Fare mismatch hint under fare text fields (warn, never block)",
+      "where": "lib/features/admin/admin_marketing.dart:743"
+    },
+    {
+      "behaviour": "Duplicate asks for the new address first, refuses an existing one, copies routing, drops SEO title/description",
+      "where": "lib/features/admin/admin_marketing.dart:442"
+    },
+    {
+      "behaviour": "Form question keys cannot be renamed; Add back only offers built-in keys",
+      "where": "lib/features/admin/campaign_form_panel.dart:364"
+    },
+    {
+      "behaviour": "Routing status banner (configured vs 'Vendor routing is not configured') at the top of the routing panel",
+      "where": "lib/features/admin/campaign_routing_panel.dart:379"
+    },
+    {
+      "behaviour": "Lead performance arithmetic (pipeline/won/lost PKR, ranking by money) pinned by test/marketing_perf_test.dart",
+      "where": "lib/features/admin/marketing_perf.dart:140"
+    },
+    {
+      "behaviour": "Source pins in tool/rules/b2cspeed.test.mjs read admin_leads.dart: 'Load older leads' with all.length >= ref.watch(leadsWindowProvider), the 250ms search debounce and its dispose, label: 'Delete', _confirmDeleteLeads(context, leads), confirms: false, the inquiry/inquiries plural, 'passport / CNIC', 'needs the Super Admin account' and 'you are signed in as $who'. A plain-words rewrite of P21 must keep these or update the guard deliberately.",
+      "where": "lib/features/admin/admin_leads.dart:599"
+    },
+    {
+      "behaviour": "Source pins in tool/rules/b2cspeed.test.mjs read admin_marketing.dart: doc('_index') with FieldValue.arrayUnion([slug]) on save, and d.id != '_index' in the list stream",
+      "where": "lib/features/admin/admin_marketing.dart:60"
+    },
+    {
+      "behaviour": "tool/rules/campaignlead.test.mjs requires the Saudi seed to write campaignRouting/saudi-promo-tickets with SetOptions(merge: true) next to the page; any P1 fix must keep the routing document in the seed",
+      "where": "lib/features/admin/admin_marketing.dart:601"
+    }
+  ],
+  "backend": [
+    {
+      "kind": "firestore-read",
+      "name": "inquiries + bookings (newest N via leadsProvider, window 250+)",
+      "where": "lib/features/admin/admin_leads.dart:260"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "{inquiries|bookings}/{id}/notes (leadNotesProvider)",
+      "where": "lib/features/admin/admin_leads.dart:1078"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "bookings/{id}/documents",
+      "where": "lib/features/admin/admin_leads.dart:1534"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "inquiries/bookings dept + assignedTo + notes (bulkAssignLeads)",
+      "where": "lib/features/admin/admin_leads.dart:538"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "inquiries/bookings status|crmStatus + notes (bulkSetLeadStatus)",
+      "where": "lib/features/admin/admin_leads.dart:590"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "delete inquiries/bookings + notes + documents (bulkDeleteLeads)",
+      "where": "lib/features/admin/admin_leads.dart:613"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "inquiries (importLeads, deterministic excel_ ids, fanout stamped done)",
+      "where": "lib/features/admin/admin_leads.dart:813"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "inquiries add (createManualLead) + notification",
+      "where": "lib/features/admin/admin_leads.dart:980"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "{collection}/{id} status|crmStatus, handled, wonAt (setLeadStatus) + note + notification",
+      "where": "lib/features/admin/admin_leads.dart:1154"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "{collection}/{id} dept (setLeadDept)",
+      "where": "lib/features/admin/admin_leads.dart:1174"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "{collection}/{id} followUpAt (setFollowUp)",
+      "where": "lib/features/admin/admin_leads.dart:1195"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "{collection}/{id} assignedTo (assignLead) + notification",
+      "where": "lib/features/admin/admin_leads.dart:1279"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "{collection}/{id} paymentStatus / docsStatus / requirements / valuePkr / finalResult (setLeadFields)",
+      "where": "lib/features/admin/admin_leads.dart:1300"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "{collection}/{id}/notes add (addNote)",
+      "where": "lib/features/admin/admin_leads.dart:1394"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "delete one lead (deleteLead)",
+      "where": "lib/features/admin/admin_leads.dart:1447"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "bookings where leadId (BookingRepo.bookingForLead)",
+      "where": "lib/features/admin/admin_leads.dart:1627"
+    },
+    {
+      "kind": "other",
+      "name": "showNewBooking (booking create, other module) and showInvoiceEditor (invoice create, other module)",
+      "where": "lib/features/admin/admin_leads.dart:1645"
+    },
+    {
+      "kind": "auth",
+      "name": "FirebaseAuth.currentUser email in delete error",
+      "where": "lib/features/admin/admin_leads.dart:621"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "campaignRouting (stream)",
+      "where": "lib/features/admin/admin_marketing.dart:43"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "marketingPages (stream, _index skipped)",
+      "where": "lib/features/admin/admin_marketing.dart:54"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "marketingPages/{slug} status (+ published on publish), then server read-back",
+      "where": "lib/features/admin/admin_marketing.dart:402"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "marketingPages/{newSlug} existence + campaignRouting/{slug} (Duplicate)",
+      "where": "lib/features/admin/admin_marketing.dart:480"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "batch: marketingPages/{slug}, campaignRouting/{slug}, marketingPages/_index slugs (Duplicate)",
+      "where": "lib/features/admin/admin_marketing.dart:540"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "batch: marketingPages/saudi-promo-tickets, campaignRouting/saudi-promo-tickets, marketingPages/_index (seed)",
+      "where": "lib/features/admin/admin_marketing.dart:564"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "batch: marketingPages/{slug} (merge), campaignRouting/{slug} (merge), marketingPages/_index; then server read-back (Save draft)",
+      "where": "lib/features/admin/admin_marketing.dart:1035"
+    },
+    {
+      "kind": "http",
+      "name": "open https://mavensflytravel.com/promo/{slug}",
+      "where": "lib/features/admin/admin_marketing.dart:328"
+    },
+    {
+      "kind": "gateway",
+      "name": "createVendorSheet {vendorName: 'CAMPAIGN <slug>', services: [tab]}",
+      "where": "lib/features/admin/campaign_routing_panel.dart:79"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "vendors (vendorsProvider) and staff list (staffListProvider)",
+      "where": "lib/features/admin/campaign_routing_panel.dart:105"
+    },
+    {
+      "kind": "http",
+      "name": "open campaign sheet URL",
+      "where": "lib/features/admin/campaign_routing_panel.dart:480"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "hotelRequests where campaignId == slug, limit 200 (campaignRequestsStream; no caller in lib/)",
+      "where": "lib/features/admin/campaign_routing_panel.dart:508"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "notifications + activity log written by the lead repo methods (pushNotification, _log in admin_providers.dart) on status, assign, manual add, bulk actions",
+      "where": "lib/features/admin/admin_leads.dart:980"
+    },
+    {
+      "kind": "other",
+      "name": "Leads Excel (.xlsx via exportSheet) and PDF (exportPdf, house theme) built in the browser; no server call",
+      "where": "lib/features/admin/admin_leads.dart:1038"
+    }
+  ],
+  "refuted": []
+}
