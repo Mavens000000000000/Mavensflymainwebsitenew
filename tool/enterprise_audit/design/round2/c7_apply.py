@@ -17,8 +17,14 @@ What it changes (and nothing else):
        plan      (Umrah pages) the itinerary is an ordered list with every sentence in full; the route strip
                  moves up under the plan's introduction.
        closing   the second pair of buttons under "Next steps" goes; the words of the sentence that described
-                 them become the links ("Request a quote", "message us on WhatsApp"; tours: "Message us on
-                 WhatsApp"). "Other Umrah tiers" becomes the home page's row list after the booking card.
+                 them become ordinary text links ("Request a quote", "message us on WhatsApp"; tours: "Message
+                 us on WhatsApp"). "Other Umrah tiers" becomes the home page's row list after the text column;
+                 the tier the page is about is plain text (not a link to itself), marked aria-current.
+       card      the booking card moves to straight after the banner in the page, so the keyboard reaches it
+                 where it is seen: from 1021 px the banner and the text are two rows of one grid and the card
+                 spans both beside the headline (no negative margin); on tablets and phones it sits under the
+                 banner with its reassurances (its price and buttons are in the banner or the price strip).
+                 On tour pages the guide link closes the card.
        strip     the price strip's content only (price, "from · per person", the button named for what it
                  does): "Book now" (+ a WhatsApp button marked data-r2-generic, which C3 hides where its bar
                  shows) on Umrah pages, "Enquire on WhatsApp" on tour pages. The strip's own tag, position and
@@ -131,7 +137,7 @@ CSS_PAGE = r"""/* Round 2 C7: package page (the ten /package/ pages only). The b
 /* the banner's entrance: what C7 adds after the fourth line arrives with the fourth, in reading order */
 .c7-hero .hero-in>*:nth-child(n+5){animation-delay:.24s}
 /* a control reached with the keyboard is not left under the fixed header or the bars */
-.c7-hero a,.c7-body a{scroll-margin:132px 0 104px}
+[data-r2="c7"] a{scroll-margin:132px 0 104px}
 
 /* ---------- 2. the page below the banner ------------------------------- */
 .c7-body{padding-top:40px}
@@ -140,8 +146,6 @@ CSS_PAGE = r"""/* Round 2 C7: package page (the ten /package/ pages only). The b
 .c7-body p+p{margin-top:12px}
 /* a long banner paragraph, moved whole: the page's opening paragraph, on the page background */
 .c7-text .c7-intro{margin-bottom:28px;font-size:16px;line-height:1.65;color:var(--text);text-wrap:pretty}
-/* the words of a sentence that name an action are the link to it; 44 px finger height by padding */
-.c7-in{padding:12px 0}
 /* the plan: the route at a glance, then every day in full */
 .c7-body .c7-sub{margin:22px 0 8px;padding:0;border:0;font-size:15px;letter-spacing:0}
 .c7-body .route{flex-wrap:nowrap;align-items:flex-start;justify-content:space-between;margin:0;padding:14px 18px;background:#fff;border:1px solid var(--line);border-radius:16px}
@@ -171,7 +175,7 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
 .c7-body .no li::before{background:var(--mist)}
 .c7-body .no li::after{content:"";position:absolute;left:6px;top:10px;width:8px;height:2px;border-radius:1px;background:var(--text3)}
 .c7-more a,.c7-link{display:inline-flex;align-items:center;min-height:44px;font-size:15.5px;font-weight:700;color:var(--ink500);text-underline-offset:3px}
-/* other tiers: the home page's row (name, length under it, price in blue on the right); this page plain */
+/* other tiers: the home page's row (name, length under it, price in blue on the right); this page is plain text */
 .c7-tiers{min-width:0}
 .c7-body .c7-tiers h3{margin-top:0}
 .c7-tiers ul{list-style:none;display:grid;gap:8px;padding:0}
@@ -183,18 +187,17 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
 .c7-row .p b{font-size:17px;font-weight:800;color:var(--ink500);white-space:nowrap}
 .c7-row[aria-current]{background:none;border-color:transparent;box-shadow:none}
 .c7-row[aria-current] .t,.c7-row[aria-current] .p b{color:var(--text2)}
-.c7-row:active{background:rgba(14,123,218,.14)}
+a.c7-row:active{background:rgba(14,123,218,.14)}
 .c7-row:focus-visible{border-radius:14px}
-@media (hover:hover){.c7-row:not([aria-current]):hover{transform:translateY(-2px);box-shadow:var(--shadow-e2)}}
+@media (hover:hover){a.c7-row:hover{transform:translateY(-2px);box-shadow:var(--shadow-e2)}}
 @media (prefers-reduced-motion:reduce){.c7-row:hover{transform:none}}
 
 /* ---------- 3. the booking card: the price at the action ---------------- */
 .c7-buy{display:grid;gap:10px}
 .c7-buy .price-row{margin:0 0 8px}
 .c7-buy .btn{margin-top:0}
-.c7-link{justify-self:start}
 .c7-card .fine{color:var(--text2)}
-.c7-card .fine a{display:inline-block;padding:12px 0;margin:-12px 0}
+.c7-card .c7-link{margin-top:6px}
 
 /* ---------- 4. the price strip on phones: what it says, not where it sits */
 :where([data-r2="c7"] .sticky-price) .sp{min-width:0;white-space:nowrap;line-height:1.2}
@@ -205,8 +208,13 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
 
 /* ---------- reading column: one measure from tablets up (34rem) -------- */
 @media (min-width:641px){.c7-text p,.c7-text li{max-width:34rem}}
-/* ---------- desktop: the card rides up over the picture ----------------- */
+/* ---------- desktop: the card comes straight after the banner in the page and sits beside the headline:
+   the banner and the page below are the two rows of one grid, the card spans both from the top ---------- */
 @media (min-width:1021px){
+  main[data-r2="c7"] .page.page-active{display:grid;grid-template-columns:minmax(0,1fr)}
+  .c7-hero{grid-area:1/1}
+  .c7-body{grid-area:2/1}
+  .c7-card{grid-area:1/1/3;align-self:start;justify-self:end;z-index:5;width:calc((min(100%,var(--wrap)) - 88px)*5/12);margin:74px max(24px,calc((100% - var(--wrap))/2 + 24px)) 0 0;box-shadow:var(--shadow-e2)}
   .page-hero.c7-hero .hero-in{min-height:330px}
   .page-hero.c7-hero .hero-in>*{max-width:calc(58.33% - 32px)}
   .page-hero.c7-hero .hero-in>.lede{max-width:min(34rem,58.33% - 32px)}
@@ -215,18 +223,17 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
   /* the booking card beside the headline carries the price, the action and the name */
   .c7-price,.c7-cta{display:none}
   .c7-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .c7-body .detail-grid{grid-template-rows:auto 1fr}
-  .c7-body .c7-card{grid-column:2;grid-row:1/span 2;z-index:5;margin-top:-300px;box-shadow:var(--shadow-e2)}
   .c7-tiers{grid-column:1}
   .c7-text p,.c7-text li,.c7-text .c7-intro{font-size:17px}
   .c7-text .c7-intro{line-height:1.7}
 }
-/* ---------- tablet: one column, the card closes the page ---------------- */
-@media (min-width:641px) and (max-width:1020px){
-  .c7-buy{grid-template-columns:minmax(0,1fr) minmax(0,300px);column-gap:32px}
-  .c7-buy>*{grid-column:2;grid-row:2;align-self:start}
-  .c7-buy>p,.c7-buy .price-row{grid-column:1}
-  .c7-buy>p,.c7-buy .btn-primary{grid-row:1;align-self:end}
+/* ---------- tablet and phone: the price and its buttons are in the banner (tablet) or the price strip
+   (phone); straight after the banner the card keeps its reassurances and, on tour pages, the guide link -- */
+@media (max-width:1020px){
+  .c7-buy{display:none}
+  .c7-card{margin:20px auto 0;padding:0 24px;max-width:var(--wrap);background:none;border:0;border-radius:0;box-shadow:none}
+  .c7-card .fine{max-width:34rem;font-size:14px}
+  .c7-card .fine:first-of-type{margin-top:0}
 }
 /* ---------- phone ------------------------------------------------------- */
 @media (max-width:640px){
@@ -246,14 +253,10 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
   .c7-body .leg:nth-child(6){display:none}
   .c7-body .incl{padding:18px}
   .c7-body .incl+.incl{border-left:0;border-top:1px solid var(--line)}
-  /* the price and the buttons are in the price strip: the card keeps its two reassurances */
-  .c7-body .c7-card{margin-top:-14px;padding:0;background:none;border:0;box-shadow:none}
-  .c7-buy{display:none}
-  .c7-card .fine{font-size:14px}
-  .c7-card .fine:first-of-type{margin-top:0}
+  .c7-card{padding:0 20px}
   .c7-row{padding:12px 16px}
 }
-@media (max-width:360px){.c7-body .container{padding:0 16px}}
+@media (max-width:360px){.c7-body .container,.c7-card{padding:0 16px}}
 /* narrower phones: the strip's WhatsApp button keeps its mark and drops its word, and the tour button drops
    "Enquire on" (the link's name for screen readers is in its aria-label) */
 @media (max-width:384px){
@@ -421,6 +424,16 @@ def place_intro(main, page, lede_attrs, lede):
     return main.replace(GRID_OPEN_NEW, GRID_OPEN_NEW + p, 1)
 
 
+HERO_END = '  </section>\n  <section class="c7-body"'
+
+
+def card_after_banner(main, page, card):
+    """The booking card goes straight after the banner, before the page's text, so the keyboard reaches it where
+    it is seen (beside the headline from 1021 px; just under the banner on tablets and phones)."""
+    one(re.escape(HERO_END), main, "end of the banner", page)
+    return main.replace(HERO_END, '  </section>\n' + card + '  <section class="c7-body"', 1)
+
+
 def transform_umrah(page, main):
     pid = page
     main = open_page(main, page)
@@ -491,8 +504,8 @@ def transform_umrah(page, main):
             r'            <a class="btn btn-primary" id="dQuote" href="/book/' + re.escape(pid) + r'">Request a quote →</a>\n'
             r'            <a class="btn btn-outline" id="dWa2" href="(?P<wa>' + WA_RE + r')" target="_blank" rel="noopener">WhatsApp with package name →</a>\n'
             r'          </div>\n', main, "Next steps sentence and buttons", page)
-    new_nxt = (nxt.replace("<p>Request a quote ", '<p><a class="c7-in" id="dQuote" href="/book/%s" %s>Request a quote</a> ' % (pid, LINK_STYLE), 1)
-               .replace(" Or message us on WhatsApp ", ' Or <a class="c7-in" id="dWa2" href="%s" target="_blank" rel="noopener" %s>message us on WhatsApp</a> '
+    new_nxt = (nxt.replace("<p>Request a quote ", '<p><a id="dQuote" href="/book/%s" %s>Request a quote</a> ' % (pid, LINK_STYLE), 1)
+               .replace(" Or message us on WhatsApp ", ' Or <a id="dWa2" href="%s" target="_blank" rel="noopener" %s>message us on WhatsApp</a> '
                         % (m.group("wa"), LINK_STYLE), 1))
     if text_of(new_nxt) != text_of(nxt) or new_nxt.count("<a ") != 2:
         die("%s: the Next steps sentence would change" % page)
@@ -511,9 +524,13 @@ def transform_umrah(page, main):
         if not m2:
             die("%s: a tier link is not 'name length — from price': %r" % (page, label))
         name, length, tprice = m2.groups()
-        row = ('<a class="c7-row" href="%s"%s><span class="t">%s</span> <span class="d">%s</span>'
-               '<span class="c7-sr"> — </span><span class="p"><small>from</small> <b>%s</b></span></a>'
-               % (href, ' aria-current="page"' if href == "/package/" + pid else "", name, length, tprice))
+        inner = ('<span class="t">%s</span> <span class="d">%s</span>'
+                 '<span class="c7-sr"> — </span><span class="p"><small>from</small> <b>%s</b></span>' % (name, length, tprice))
+        if href == "/package/" + pid:
+            # the tier you are on: plain text (no link to this same page), marked as the current one
+            row = '<span class="c7-row" aria-current="page">%s</span>' % inner
+        else:
+            row = '<a class="c7-row" href="%s">%s</a>' % (href, inner)
         if text_of(row) != label:
             die("%s: a tier row's words would change: %r" % (page, label))
         rows.append("<li>%s</li>" % row)
@@ -521,18 +538,22 @@ def transform_umrah(page, main):
              + "".join(rows) + '</ul>\n        </div>\n')
     main = main[:m.start()] + main[m.end():]
 
-    # --- booking card: buttons before the small print, then the tiers
+    # --- booking card: buttons before the small print; it moves to straight after the banner, the tiers take
+    # its old place after the text column
+    cards = []
+
     def card(a):
-        return ('        <aside class="side-card c7-card" aria-label="Book this package">\n'
-                '          <div class="c7-buy">\n'
-                '            <p class="c7-name" ' + NAME_STYLE + ' id="dSideName">%s</p>\n' % a.group("name")
-                + '            <div class="price-row"><span class="price num" id="dSidePrice">%s</span><span class="price-note">from · per person</span></div>\n' % a.group("price")
-                + '            <a class="btn btn-primary" id="dSideBook" href="/book/%s">Book now</a>\n' % pid
-                + '            <a class="btn btn-outline" id="dSideWa" href="%s" target="_blank" rel="noopener">WhatsApp enquiry</a>\n' % a.group("wa")
-                + '          </div>\n'
-                + '          <p class="fine">%s</p>\n' % a.group("fine")
-                + CALL
-                + '        </aside>\n' + tiers)
+        cards.append('  <aside class="side-card c7-card" aria-label="Book this package">\n'
+                     '    <div class="c7-buy">\n'
+                     '      <p class="c7-name" ' + NAME_STYLE + ' id="dSideName">%s</p>\n' % a.group("name")
+                     + '      <div class="price-row"><span class="price num" id="dSidePrice">%s</span><span class="price-note">from · per person</span></div>\n' % a.group("price")
+                     + '      <a class="btn btn-primary" id="dSideBook" href="/book/%s">Book now</a>\n' % pid
+                     + '      <a class="btn btn-outline" id="dSideWa" href="%s" target="_blank" rel="noopener">WhatsApp enquiry</a>\n' % a.group("wa")
+                     + '    </div>\n'
+                     + '    <p class="fine">%s</p>\n' % a.group("fine")
+                     + CALL[6:]
+                     + '  </aside>\n')
+        return tiers
     main = sub_one(r'        <aside class="side-card" aria-label="Book this package">\n'
                    r'          <p ' + re.escape(NAME_STYLE) + r' id="dSideName">(?P<name>[^<]+)</p>\n'
                    r'          <div class="price-row" style="margin-top:10px"><span class="price num" id="dSidePrice">(?P<price>' + PRICE_RE + r')</span><span class="price-note">from · per person</span></div>\n'
@@ -540,6 +561,7 @@ def transform_umrah(page, main):
                    r'          <a class="btn btn-primary" id="dSideBook" href="/book/' + re.escape(pid) + r'">Book this package →</a>\n'
                    r'          <a class="btn btn-outline" id="dSideWa" href="(?P<wa>' + WA_RE + r')" target="_blank" rel="noopener">WhatsApp enquiry</a>\n'
                    + re.escape(CALL) + r'        </aside>\n', card, main, "booking card", page)
+    main = card_after_banner(main, page, cards[0])
 
     return strip(main, page, "umrah", pid)
 
@@ -588,21 +610,25 @@ def transform_tour(page, main):
             r'            <a class="btn btn-outline" href="/tours">All tours →</a>\n'
             r'          </div>\n', main, "Next steps sentence and buttons", page)
     main = (main[:m.start()]
-            + '          <p><a class="c7-in" href="%s" target="_blank" rel="noopener" %s>Message us on WhatsApp</a> %s</p>\n'
+            + '          <p><a href="%s" target="_blank" rel="noopener" %s>Message us on WhatsApp</a> %s</p>\n'
             % (m.group("wa"), LINK_STYLE, m.group("rest"))
             + '          <p class="c7-more"><a href="/tours">All tours ›</a></p>\n' + main[m.end():])
 
+    # --- booking card: moves to straight after the banner; the guide link closes it (seen at every width)
+    cards = []
+
     def card(a):
-        return ('        <aside class="side-card c7-card" aria-label="%s">\n' % a.group("label")
-                + '          <div class="c7-buy">\n'
-                + '            <p class="c7-name" ' + NAME_STYLE + '>%s</p>\n' % a.group("name")
-                + '            <div class="price-row"><span class="price num">%s</span><span class="price-note">from · per person</span></div>\n' % a.group("price")
-                + '            <a class="btn btn-primary" href="%s" target="_blank" rel="noopener">Enquire on WhatsApp</a>\n' % a.group("wa")
-                + '            <a class="c7-link" href="%s">%s ›</a>\n' % (a.group("ghref"), a.group("gtext"))
-                + '          </div>\n'
-                + '          <p class="fine">%s</p>\n' % a.group("fine")
-                + CALL
-                + '        </aside>\n')
+        cards.append('  <aside class="side-card c7-card" aria-label="%s">\n' % a.group("label")
+                     + '    <div class="c7-buy">\n'
+                     + '      <p class="c7-name" ' + NAME_STYLE + '>%s</p>\n' % a.group("name")
+                     + '      <div class="price-row"><span class="price num">%s</span><span class="price-note">from · per person</span></div>\n' % a.group("price")
+                     + '      <a class="btn btn-primary" href="%s" target="_blank" rel="noopener">Enquire on WhatsApp</a>\n' % a.group("wa")
+                     + '    </div>\n'
+                     + '    <p class="fine">%s</p>\n' % a.group("fine")
+                     + CALL[6:]
+                     + '    <a class="c7-link" href="%s">%s ›</a>\n' % (a.group("ghref"), a.group("gtext"))
+                     + '  </aside>\n')
+        return ""
     main = sub_one(r'        <aside class="side-card" aria-label="(?P<label>[^"]+)">\n'
                    r'          <p ' + re.escape(NAME_STYLE) + r'>(?P<name>[^<]+)</p>\n'
                    r'          <div class="price-row" style="margin-top:10px"><span class="price num">(?P<price>' + PRICE_RE + r')</span><span class="price-note">from · per person</span></div>\n'
@@ -610,6 +636,7 @@ def transform_tour(page, main):
                    r'          <a class="btn btn-primary" href="(?P<wa>' + WA_RE + r')" target="_blank" rel="noopener">Enquire on WhatsApp →</a>\n'
                    r'          <a class="btn btn-outline" href="(?P<ghref>/destinations/[a-z-]+)" style="margin-top:10px">(?P<gtext>[^<]+) →</a>\n'
                    + re.escape(CALL) + r'        </aside>\n', card, main, "booking card", page)
+    main = card_after_banner(main, page, cards[0])
 
     return strip(main, page, "tour", page)
 

@@ -333,7 +333,7 @@ CSS = r'''
 .page-hero .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(10,27,51,.82) 46%,rgba(16,39,72,.42) 100%)}
 .page-hero .hero-in{padding:56px 24px 62px}
 .page-hero .crumb{color:rgba(255,255,255,.88)}
-/* breadcrumb links: a 44 px finger area round the word; the focus ring stays round the word */
+/* breadcrumb: 44 px finger area, focus ring round the word */
 .page-hero .crumb a{position:relative;-webkit-tap-highlight-color:transparent}
 .page-hero .crumb a::after{content:"";position:absolute;inset:-14px -5px}
 .page-hero .eyebrow{color:var(--gold300)}
@@ -389,6 +389,7 @@ CSS = r'''
   .page-hero .lede{font-size:15px;line-height:1.45}
   .page-hero .hero-cta{order:1}
   .page-hero .hero-facts{order:2}
+  .page-hero .hero-facts:has(.c1-tel){order:0}
 }
 @media (max-width:360px){
   .page-hero .hero-in,.c1-intro{padding-left:16px;padding-right:16px}

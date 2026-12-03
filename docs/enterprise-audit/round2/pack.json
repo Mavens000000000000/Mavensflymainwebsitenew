@@ -16,7 +16,19 @@
   "c1": {
    "tag": "Design",
    "short": "inner-page banners",
-   "search_and_speed": "Search: every page keeps its title, its description and its search data, and every sentence stays on the page. Speed: no new picture, script or file. The site's shared style file grows by about 1 KB once compressed; a phone downloads it once and then remembers it."
+   "search_and_speed": "Search: every page keeps its title, its description and its search data, and every sentence stays on the page. Speed: no new picture, script or file. The site's shared style file grows by about 1 KB once compressed; a phone downloads it once and then remembers it.",
+   "good_to_know": [
+    "146 inner pages get one button in the banner. It has one of three names, depending on the kind of page.",
+    "On 92 pages a long introduction moves, whole, from the photograph to just below it, so the content starts about one paragraph lower.",
+    "The visa hub changes too: it gets a ‘WhatsApp us’ button and its introduction moves below the banner.",
+    "If you also approve C3, the plain ‘WhatsApp us’ banner buttons are hidden on phones, because the bottom bar has the same chat one thumb away.",
+    "The home page does not change."
+   ],
+   "questions": [
+    "Are you happy with ‘Get a quote on WhatsApp’ on the 48 pages where it is new (destinations, city agency pages, Umrah lengths, services)?",
+    "Are you happy with ‘Start your application’ on the 19 visa application pages? It is the label the Saudi Umrah visa page already uses.",
+    "Should the home banner also show its photo credit on phones, under the button, as the inner pages now do?"
+   ]
   },
   "c2": {
    "tag": "Design",
@@ -72,7 +84,16 @@
   "c5": {
    "tag": "Design",
    "short": "price tables on phones",
-   "search_and_speed": "Search: titles, descriptions and search data unchanged; the prices and words in the tables stay exactly as they are. Speed: no new file or picture. The shared style file grows by about 1 KB once compressed, and each of the 46 table pages by a few dozen bytes."
+   "search_and_speed": "Search: titles, descriptions and search data unchanged; the prices and words in the tables stay exactly as they are. Speed: no new file or picture. The shared style file grows by about 1 KB once compressed, and each of the 46 table pages by a few dozen bytes.",
+   "good_to_know": [
+    "Only phones change layout: price tables become cards or a tidy list, and nothing slides sideways. Tablets and laptops keep today's tables, but the package names become easier to tap.",
+    "On /services the seven tour names become links to their tour pages, as they already are on the home page (question 1).",
+    "On the tappable cards a visitor can no longer select a price to copy it, because the whole card is the button.",
+    "Two older wording points were noticed while testing and are not changed here: an arrow character in the flights table, and a caption on the Umrah cost page that reads like an internal note."
+   ],
+   "questions": [
+    "May the seven tour names on /services open their tour pages, as they already do on the home page?"
+   ]
   },
   "c6": {
    "tag": "Design",
@@ -89,7 +110,19 @@
   "c7": {
    "tag": "Design",
    "short": "package pages",
-   "search_and_speed": "Search: titles, descriptions and search data unchanged; the headline words stay. Speed: the ten package pages load one small style file of their own (3.5 KB compressed), so other pages do not carry it. Measured in the lab it costs those pages at most 0.07 s, while putting it in the shared file would delay the home page's first text by about 0.12 s."
+   "search_and_speed": "Search: titles, descriptions and search data unchanged; the headline words stay. Speed: the ten package pages load one small style file of their own (3.5 KB compressed), so other pages do not carry it. Measured in the lab it costs those pages at most 0.07 s, while putting it in the shared file would delay the home page's first text by about 0.12 s.",
+   "good_to_know": [
+    "Only the ten package pages change (the 3 Umrah packages and the 7 tours).",
+    "On phones the banner photograph is darker so the white text is easy to read. It is the same tint as the home page banner you approved on 3 December (question 1).",
+    "On tours the price shows in the banner and again in the description just below it (question 2).",
+    "These ten pages load one small style file of their own, so the other pages do not carry it. Measured, it costs these pages at most 0.07 s.",
+    "Three headlines now keep a dash or ‘&’ on the same line as the word before it. The words do not change."
+   ],
+   "questions": [
+    "On phones the banner photograph is darkened (as on the approved home page) so the white text is easy to read. The Madinah, Kaaba and Istanbul photographs show less. Is that acceptable, or should more of the photograph show?",
+    "On tour pages the price appears in the banner and again in the description just below it. Keep both for now?",
+    "On phones the note ‘From rate, confirmed in writing, no payment online’ now sits right under the banner price. Is that the right place?"
+   ]
   },
   "s1": {
    "tag": "Speed",

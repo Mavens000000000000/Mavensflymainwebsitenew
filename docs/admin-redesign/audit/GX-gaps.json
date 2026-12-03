@@ -1,0 +1,375 @@
+{
+ "group": "GX",
+ "title": "Completeness check: screens the group audits missed",
+ "files": [
+  "lib/features/admin/design/admin_tokens.dart"
+ ],
+ "screens": [],
+ "problems": [],
+ "business_flags": [],
+ "must_keep": [],
+ "backend": [],
+ "refuted": [
+  {
+   "id": "GX-R1",
+   "claim": "lib/features/admin/admin_finance.dart:1614 (showDialog) has no inventory entry",
+   "why": "covered: _PartyStatementDialog (title '<party name> — Ledger', admin_finance.dart:2004), opened by tapping a row on Customers or Vendors. Covered by G10-S13."
+  },
+  {
+   "id": "GX-R2",
+   "claim": "lib/features/admin/admin_finance.dart:2415 (showDialog) has no inventory entry",
+   "why": "covered: _FileDialog(existing: f) (title 'File <file no>', build at admin_finance.dart:2533), opened by tapping a file row on File Costing. Covered by G10-S16."
+  },
+  {
+   "id": "GX-R3",
+   "claim": "lib/features/admin/admin_hotel_desk.dart:1462 (showDialog) has no inventory entry",
+   "why": "covered: The 'Diagnostics' dialog with 'Copy report' (title at :1482), the display step of _showDiagnostics (:1080). Covered by G05-S10."
+  },
+  {
+   "id": "GX-R4",
+   "claim": "lib/features/admin/admin_hotel_desk.dart:1850 (showDialog) has no inventory entry",
+   "why": "covered: The 'Margins & currency' dialog (title at :1884), body of _editMargins (:1724). Covered by G05-S12."
+  },
+  {
+   "id": "GX-R5",
+   "claim": "lib/features/admin/admin_hotel_desk.dart:2483 (showDialog) has no inventory entry",
+   "why": "covered: _RequestDialog(requestId) (class at :3849), the 'Open' action of the REQUESTS table. Covered by G05-S16."
+  },
+  {
+   "id": "GX-R6",
+   "claim": "lib/features/admin/admin_hotel_desk.dart:3632 (showDialog) has no inventory entry",
+   "why": "covered: '<request number> — complete submission' (title at :3644), body of _showFullSubmission (:3566). Covered by G05-S17."
+  },
+  {
+   "id": "GX-R7",
+   "claim": "lib/features/admin/admin_hotel_desk.dart:5674 (showDialog) has no inventory entry",
+   "why": "covered: _VendorDialog() from the 'Add vendor' button on the VENDORS tab (class at :6275). Covered by G06-S18."
+  },
+  {
+   "id": "GX-R8",
+   "claim": "lib/features/admin/admin_hotel_desk.dart:5780 (showDialog) has no inventory entry",
+   "why": "covered: _VendorDetailDialog from the row icon 'View details' (class at :6063). Covered by G06-S16."
+  },
+  {
+   "id": "GX-R9",
+   "claim": "lib/features/admin/admin_hotel_desk.dart:5790 (showDialog) has no inventory entry",
+   "why": "covered: _VendorDialog(existing: v) from the row icon 'Edit'. Covered by G06-S18."
+  },
+  {
+   "id": "GX-R10",
+   "claim": "lib/features/admin/admin_marketing.dart:621 (showDialog) has no inventory entry",
+   "why": "covered: _CampaignEditor (build at :1093, title 'New campaign' / 'Edit — <slug>'), opened by _edit with barrierDismissible: false. Covered by G12-S23."
+  },
+  {
+   "id": "GX-R11",
+   "claim": "lib/features/admin/booking_detail.dart:1009 (showDatePicker) has no inventory entry",
+   "why": "covered: Material date picker, then time picker (:1020), behind the 15px calendar icon of the start/end date rows (_dateRow, :992) in the service dialog. Covered by G08-S18 (the dialog), G08-P43 (icon at :1007), G08-P55 (dismissed time picker saves 00:00)."
+  },
+  {
+   "id": "GX-R12",
+   "claim": "lib/features/admin/booking_quick_add.dart:114 (showDialog) has no inventory entry",
+   "why": "covered: _QuickAddDialog ('Add booking', build at :211), opened by showNewBooking after the bookings.update check. Covered by G08-S20."
+  },
+  {
+   "id": "GX-R13",
+   "claim": "lib/features/admin/vendor_pipeline_dialogs.dart:96 (showDialog) has no inventory entry",
+   "why": "covered: 'Services registry' (title at :100), body of showServiceRegistryDialog (:33). Covered by G07-S5."
+  },
+  {
+   "id": "GX-R14",
+   "claim": "lib/features/admin/vendor_pipeline_dialogs.dart:347 (showDialog) has no inventory entry",
+   "why": "covered: 'Vendor pipeline' (title at :351), body of showVendorPipelineDialog (:282). Covered by G07-S3."
+  },
+  {
+   "id": "GX-R15",
+   "claim": "lib/features/admin/vendor_pipeline_dialogs.dart:939 (showDialog) has no inventory entry",
+   "why": "covered: 'Vendor notification pipelines' (title at :943), body of showNotificationPipelinesDialog (:869). Covered by G07-S6."
+  },
+  {
+   "id": "GX-R16",
+   "claim": "lib/features/admin/quotation/quotation_new_flow.dart:489 (showDatePicker) has no inventory entry",
+   "why": "covered: Material date picker behind 'Travel from' / 'Travel to' (_dateField, used at :370-371) in the second popup. Covered by G03-S4 (purpose names travel dates), G03-P18 (cites :370)."
+  },
+  {
+   "id": "GX-R17",
+   "claim": "lib/features/admin/widgets/admin_ui.dart:720 (showDialog) has no inventory entry",
+   "why": "covered: The shared confirmDialog component (admin_ui.dart:715-740). 20 call sites in 16 files; every one has its own inventory entry at its call site. Covered by DS1 (component, its line 590) and the 20 call-site entries: G12-S17, G05-S20/G06-S2, G10-S17, G13-S18, G13-S15, G14-S27, G13-S4, G13-S5, G11-S6, G11-S7, G13-S9, G13-S34, G07-S15, G11-S15, G11-S17, G12-S21, G07-S13, G14-S4, G14-S5, G08-S16."
+  },
+  {
+   "id": "GX-R18",
+   "claim": "lib/features/admin/widgets/app_table.dart:704 (showDialog) has no inventory entry",
+   "why": "covered (unreachable today): AppTable's generic bulk confirm '<action> N rows?' / 'This applies to every selected row, including any the current filter is not showing.' Shown only for a bulk action with destructive: true and confirms: true. Covered by DS1 (its line 544). The only table with bulk actions is Leads & CRM (admin_leads.dart:399); its one destructive action, 'Delete', sets confirms: false (admin_leads.dart:599-608) and uses its own dialog G12-S9. No staff member can see this dialog in today's build.."
+  },
+  {
+   "id": "GX-R19",
+   "claim": "lib/features/admin/widgets/app_table.dart:985 (showModalBottomSheet) has no inventory entry",
+   "why": "covered: AppTable's 'Quick view' as a bottom sheet (82% height) on windows narrower than 1180px; the same body is a side panel at 1180px and wider. Covered by G05-S5 (names the bottom sheet), G08-S5, G11-S3, G12-S4."
+  },
+  {
+   "id": "GX-R20",
+   "claim": "lib/features/admin/widgets/app_table.dart:580 (PopupMenuButton, the 'Columns' chooser) has no inventory entry (found by this check's own wider scan, not in the script's list)",
+   "why": "covered: a shared table control, described in DS1 (its line 542: 'a \"Columns\" chip that opens a tick list and reads \"Columns · 2 hidden\"') and named in G08-S4; G08-P13 and the G05 must-keep 'Table state key desk-requests (saved search, sort, hidden columns)' refer to it."
+  },
+  {
+   "id": "GX-R21",
+   "claim": "lib/features/admin/design/admin_tokens.dart is outside every group and unaudited",
+   "why": "covered by DS1 (§1.5 'AdminColors — defined, unused (admin_tokens.dart:20-82)', §2.4, §3.5, and finding 19). Re-checked here: no file in lib/ or test/ imports it (grep finds only a comment, test/flutter_test_config.dart:19); textTertiary 0xFF98A2B6 (admin_tokens.dart:46) on white recomputed at 2.57:1, matching DS1. It draws nothing on screen, so it has no screen entry."
+  }
+ ],
+ "checks": {
+  "candidates": [
+   {
+    "where": "lib/features/admin/admin_finance.dart:1614",
+    "call": "showDialog",
+    "shows": "_PartyStatementDialog (title '<party name> — Ledger', admin_finance.dart:2004), opened by tapping a row on Customers or Vendors",
+    "verdict": "covered",
+    "covered_by": "G10-S13"
+   },
+   {
+    "where": "lib/features/admin/admin_finance.dart:2415",
+    "call": "showDialog",
+    "shows": "_FileDialog(existing: f) (title 'File <file no>', build at admin_finance.dart:2533), opened by tapping a file row on File Costing",
+    "verdict": "covered",
+    "covered_by": "G10-S16"
+   },
+   {
+    "where": "lib/features/admin/admin_hotel_desk.dart:1462",
+    "call": "showDialog",
+    "shows": "The 'Diagnostics' dialog with 'Copy report' (title at :1482), the display step of _showDiagnostics (:1080)",
+    "verdict": "covered",
+    "covered_by": "G05-S10"
+   },
+   {
+    "where": "lib/features/admin/admin_hotel_desk.dart:1850",
+    "call": "showDialog",
+    "shows": "The 'Margins & currency' dialog (title at :1884), body of _editMargins (:1724)",
+    "verdict": "covered",
+    "covered_by": "G05-S12"
+   },
+   {
+    "where": "lib/features/admin/admin_hotel_desk.dart:2483",
+    "call": "showDialog",
+    "shows": "_RequestDialog(requestId) (class at :3849), the 'Open' action of the REQUESTS table",
+    "verdict": "covered",
+    "covered_by": "G05-S16"
+   },
+   {
+    "where": "lib/features/admin/admin_hotel_desk.dart:3632",
+    "call": "showDialog",
+    "shows": "'<request number> — complete submission' (title at :3644), body of _showFullSubmission (:3566)",
+    "verdict": "covered",
+    "covered_by": "G05-S17"
+   },
+   {
+    "where": "lib/features/admin/admin_hotel_desk.dart:5674",
+    "call": "showDialog",
+    "shows": "_VendorDialog() from the 'Add vendor' button on the VENDORS tab (class at :6275)",
+    "verdict": "covered",
+    "covered_by": "G06-S18"
+   },
+   {
+    "where": "lib/features/admin/admin_hotel_desk.dart:5780",
+    "call": "showDialog",
+    "shows": "_VendorDetailDialog from the row icon 'View details' (class at :6063)",
+    "verdict": "covered",
+    "covered_by": "G06-S16"
+   },
+   {
+    "where": "lib/features/admin/admin_hotel_desk.dart:5790",
+    "call": "showDialog",
+    "shows": "_VendorDialog(existing: v) from the row icon 'Edit'",
+    "verdict": "covered",
+    "covered_by": "G06-S18"
+   },
+   {
+    "where": "lib/features/admin/admin_marketing.dart:621",
+    "call": "showDialog",
+    "shows": "_CampaignEditor (build at :1093, title 'New campaign' / 'Edit — <slug>'), opened by _edit with barrierDismissible: false",
+    "verdict": "covered",
+    "covered_by": "G12-S23"
+   },
+   {
+    "where": "lib/features/admin/booking_detail.dart:1009",
+    "call": "showDatePicker",
+    "shows": "Material date picker, then time picker (:1020), behind the 15px calendar icon of the start/end date rows (_dateRow, :992) in the service dialog",
+    "verdict": "covered",
+    "covered_by": "G08-S18 (the dialog), G08-P43 (icon at :1007), G08-P55 (dismissed time picker saves 00:00)"
+   },
+   {
+    "where": "lib/features/admin/booking_quick_add.dart:114",
+    "call": "showDialog",
+    "shows": "_QuickAddDialog ('Add booking', build at :211), opened by showNewBooking after the bookings.update check",
+    "verdict": "covered",
+    "covered_by": "G08-S20"
+   },
+   {
+    "where": "lib/features/admin/vendor_pipeline_dialogs.dart:96",
+    "call": "showDialog",
+    "shows": "'Services registry' (title at :100), body of showServiceRegistryDialog (:33)",
+    "verdict": "covered",
+    "covered_by": "G07-S5"
+   },
+   {
+    "where": "lib/features/admin/vendor_pipeline_dialogs.dart:347",
+    "call": "showDialog",
+    "shows": "'Vendor pipeline' (title at :351), body of showVendorPipelineDialog (:282)",
+    "verdict": "covered",
+    "covered_by": "G07-S3"
+   },
+   {
+    "where": "lib/features/admin/vendor_pipeline_dialogs.dart:939",
+    "call": "showDialog",
+    "shows": "'Vendor notification pipelines' (title at :943), body of showNotificationPipelinesDialog (:869)",
+    "verdict": "covered",
+    "covered_by": "G07-S6"
+   },
+   {
+    "where": "lib/features/admin/quotation/quotation_new_flow.dart:489",
+    "call": "showDatePicker",
+    "shows": "Material date picker behind 'Travel from' / 'Travel to' (_dateField, used at :370-371) in the second popup",
+    "verdict": "covered",
+    "covered_by": "G03-S4 (purpose names travel dates), G03-P18 (cites :370)"
+   },
+   {
+    "where": "lib/features/admin/widgets/admin_ui.dart:720",
+    "call": "showDialog",
+    "shows": "The shared confirmDialog component (admin_ui.dart:715-740). 20 call sites in 16 files; every one has its own inventory entry at its call site",
+    "verdict": "covered",
+    "covered_by": "DS1 (component, its line 590) and the 20 call-site entries: G12-S17, G05-S20/G06-S2, G10-S17, G13-S18, G13-S15, G14-S27, G13-S4, G13-S5, G11-S6, G11-S7, G13-S9, G13-S34, G07-S15, G11-S15, G11-S17, G12-S21, G07-S13, G14-S4, G14-S5, G08-S16"
+   },
+   {
+    "where": "lib/features/admin/widgets/app_table.dart:704",
+    "call": "showDialog",
+    "shows": "AppTable's generic bulk confirm '<action> N rows?' / 'This applies to every selected row, including any the current filter is not showing.' Shown only for a bulk action with destructive: true and confirms: true",
+    "verdict": "covered (unreachable today)",
+    "covered_by": "DS1 (its line 544). The only table with bulk actions is Leads & CRM (admin_leads.dart:399); its one destructive action, 'Delete', sets confirms: false (admin_leads.dart:599-608) and uses its own dialog G12-S9. No staff member can see this dialog in today's build."
+   },
+   {
+    "where": "lib/features/admin/widgets/app_table.dart:985",
+    "call": "showModalBottomSheet",
+    "shows": "AppTable's 'Quick view' as a bottom sheet (82% height) on windows narrower than 1180px; the same body is a side panel at 1180px and wider",
+    "verdict": "covered",
+    "covered_by": "G05-S5 (names the bottom sheet), G08-S5, G11-S3, G12-S4"
+   }
+  ],
+  "sidebar": {
+   "sections_in_code": 37,
+   "source": "lib/features/admin/admin_dashboard.dart:115-251 (36 _Section entries) plus 'Quotations' inserted at :479",
+   "sections_in_G01_nav_gates": 37,
+   "landing_screens": {
+    "Dashboard": "G02-S1",
+    "Quotations": "G03-S1",
+    "Leads & CRM": "G12-S1",
+    "CRM Insights": "G02-S16",
+    "Booking CRM": "G08-S1",
+    "Marketing Pages": "G12-S18",
+    "Google Sheets": "G14-S21",
+    "Invoices & Receipts": "G11-S1",
+    "Packages & Services": "G13-S1",
+    "Group Tickets": "G13-S6",
+    "Services & Rates": "G13-S10",
+    "Visas": "G13-S16",
+    "Procurement Desk": "G05-S1",
+    "Finance Dashboard": "G10-S1",
+    "Chart of Accounts": "G10-S18",
+    "Journal Entry": "G11-S25",
+    "Bank Reconciliation": "G11-S28",
+    "Customers": "G10-S9",
+    "Vendors": "G10-S10",
+    "Statements": "G11-S21",
+    "Posting Center": "G11-S9",
+    "Vouchers": "G10-S3",
+    "Bank & Cash": "G10-S2",
+    "File Costing": "G10-S14",
+    "Service Costing": "G11-S11",
+    "Reports & Statements": "G10-S21",
+    "Tax & Charges": "G11-S13",
+    "Document Branding": "G11-S18",
+    "Finance Users": "G11-S19",
+    "Website Content": "G13-S19",
+    "User Management": "G14-S1",
+    "WhatsApp Templates": "G07-S14",
+    "Vendor WA Templates": "G07-S10",
+    "Twilio / WhatsApp Setup": "G07-S16",
+    "Email & AI Setup": "G14-S16",
+    "System Logs": "G02-S21",
+    "Settings": "G14-S8"
+   },
+   "missing": []
+  },
+  "tabs": {
+   "Quotations (admin_quotation_button.dart:47-54)": {
+    "QUOTATIONS": "G04-S1",
+    "BOOKINGS & VOUCHERS": "G04-S7",
+    "MASTERS": "G04-S12"
+   },
+   "Bookings & vouchers (admin_quotation_bookings.dart:148-156)": {
+    "CONFIRMED BOOKINGS": "G04-S8",
+    "VOUCHERS": "G04-S9"
+   },
+   "Rate masters (admin_quotation_masters.dart:143-155)": {
+    "HOTEL / VISA / TRANSPORT + ZIYARAT / SERVICE CATALOG": "G04-S13",
+    "QUOTATION TYPES": "G04-S14",
+    "RATE CHANGE LOG": "G04-S15"
+   },
+   "Procurement Desk (admin_hotel_desk.dart:2380-2389)": {
+    "REQUESTS": "G05-S4",
+    "VENDORS": "G06-S13",
+    "DELIVERY": "G02-S26",
+    "HOTELS": "G06-S23"
+   },
+   "Procurement settings (procurement_settings.dart:195-198)": {
+    "Where things live": "G07-S1",
+    "What the words mean": "G07-S2"
+   },
+   "Website Content (admin_content_cms.dart:26-40)": {
+    "Reviews": "G13-S20",
+    "FAQs": "G13-S22",
+    "Offers": "G13-S23",
+    "News/Blog": "G13-S24",
+    "Airlines": "G13-S25",
+    "Booking Docs": "G13-S27",
+    "Pricing": "G13-S28",
+    "AI Bot": "G13-S29",
+    "Hero": "G13-S31",
+    "Contact & Footer": "G13-S32"
+   },
+   "System Logs (admin_logs.dart:102-115)": {
+    "EMAIL": "G02-S22",
+    "GATEWAY JOBS": "G02-S23",
+    "NOTIFICATIONS": "G02-S24",
+    "INTERNAL QUEUE": "G02-S25"
+   },
+   "Booking CRM view switch (admin_booking_crm.dart:298-309)": {
+    "List": "G08-S1 / G08-S4",
+    "Calendar": "G09-S6"
+   },
+   "missing": []
+  },
+  "routes": {
+   "console_routes": [
+    "/admin (lib/core/routing/app_router.dart:83-114)"
+   ],
+   "entries": {
+    "loading 'Opening the MavensFly console…'": "G01-S1",
+    "'The console failed to load'": "G01-S2",
+    "'The console failed to render'": "G01-S3",
+    "sections not in the address bar": "G01-P6"
+   },
+   "missing": []
+  },
+  "files": {
+   "dart_files_under_lib_features_admin": 84,
+   "outside_every_group_files_list": [
+    "lib/features/admin/design/admin_tokens.dart"
+   ],
+   "verdict": "covered by DS1; no screen",
+   "files_with_ui_but_no_screen_entry": {
+    "lib/features/admin/widgets/admin_ui.dart": "shared kit; every component described in DS1 (its line 26 and §5), confirmDialog call sites all inventoried",
+    "lib/features/admin/widgets/app_table.dart": "shared table; described in DS1 (its lines 29, 540-546); its quick view, Columns chooser and bulk bar are inventoried on the screens that use it"
+   }
+  },
+  "aggregator_note": "tool/enterprise_audit/admin/aggregate_audit.py reads only files matching 'G[0-9][0-9]-*.json' (its line 36), so GX-gaps.json is not picked up. GX has no screens or problems, so the counts are the same either way; only groups[] would gain one row. See GX-gaps.md."
+ },
+ "notes": "Every candidate dialog, every sidebar section, every tab, the one console route and every Dart file under lib/features/admin was matched to an existing entry. Nothing is missing, so screens and problems are empty. Each 'missing' claim is recorded in refuted with the entry that covers it. Two small observations on covered screens, which the group files do not state in these words, are written up in GX-gaps.md (section 'Observations on covered screens') for the owners of G03 and the design-system plan; they are not new screens."
+}

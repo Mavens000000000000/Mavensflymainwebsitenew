@@ -111,10 +111,10 @@ CSS = r"""
   [data-rows] td:first-child a:focus-visible::before{outline:3px solid var(--gold500);outline-offset:2px}
   [data-rows] td:first-child a:active::before{background:rgba(0,69,119,.12)}
 }
-/* wider screens: a linked name fills its whole cell, so it is at least 44px tall (row height unchanged) */
+/* above 640px a linked name fills its cell: at least 44px tall, row height unchanged */
 @media (min-width:641px){
-  [data-tap] td:first-child a{display:block;margin:-12px -14px;padding:12px 14px;-webkit-tap-highlight-color:transparent}
-  [data-tap] td:first-child a:active{background:rgba(0,69,119,.12)}
+  .fee-table[data-tap] td:first-child a{display:block;margin:-12px -14px;padding:12px 14px;-webkit-tap-highlight-color:transparent}
+  .fee-table[data-tap] td:first-child a:active{background:rgba(0,69,119,.12)}
 }
 @media (max-width:640px) and (hover:hover){
   [data-rows] td:first-child a:hover::before{box-shadow:var(--shadow-e2)}

@@ -18,7 +18,7 @@ Nothing here runs until the owner has answered the round-2 pack. It collects eve
 
 - Every route at 320, 360, 390, 412, 768, 1024, 1366 and 1440 px: no sideways scrolling, no clipped text, no script error, every image loads.
 - Forms: `sending_state.cjs` and `sending_state_faults.cjs` (22 faults, 0 failures), planner states.
-- Pictures (S1 with C2 and C7): no photograph fetched in two formats on any page; filter and sort taps on `/umrah-packages` fetch nothing new.
+- Pictures (S1 with C2 and C7): no photograph fetched in two formats on any page; filter and sort taps on `/umrah-packages` fetch nothing new. Pre-checked on 3 December with all eight combined (before the C1, C5 and C7 fix rounds): 336 page views, 0 photographs fetched twice, 0 pictures fetched that today's page does not fetch, picture data 52% of today's.
 - Keyboard: Tab order on the package pages from 1021 px (C7 booking card), the breadcrumb focus ring on every banner (C1), one WhatsApp mark per button (C1 with C3), touch targets of 44 px on the table links (C5).
 - Speed: Lighthouse before and after on the home page, `/umrah-packages`, `/hajj-packages`, two booking pages and two package pages.
 - Search: `<head>` byte-identical on every page except the one stylesheet line on `/umrah-packages` (C2) and the ten package pages (C7).
