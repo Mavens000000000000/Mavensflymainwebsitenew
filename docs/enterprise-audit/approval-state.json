@@ -4,86 +4,118 @@
  "items": {
   "batch1": {
    "decision": "Put them live",
-   "status": "approved",
-   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
+   "status": "live",
+   "since": "3 December 2026, 11:37 in Lahore"
   },
   "repairs": {
-   "decision": "",
-   "status": "open"
+   "decision": "Put them live",
+   "status": "built",
+   "note": "Approved on 3 December. Built and tested as the third release; it goes live after the design, once its independent check has reported."
   },
   "repairs2": {
-   "decision": "",
-   "status": "open"
+   "decision": "Put them live",
+   "status": "built",
+   "note": "Approved on 3 December. Built and tested as the third release; it goes live after the design, once its independent check has reported."
   },
   "hajj": {
-   "decision": "",
-   "status": "open"
+   "decision": "Put it live",
+   "status": "built",
+   "note": "Approved on 3 December. Built and tested as the third release; it goes live after the design, once its independent check has reported."
   },
   "a1": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
+   "status": "live",
+   "since": "3 December 2026, 11:37 in Lahore"
   },
   "a2": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
+   "status": "live",
+   "since": "3 December 2026, 11:37 in Lahore"
   },
   "a3": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
+   "status": "live",
+   "since": "3 December 2026, 11:37 in Lahore"
   },
   "a4": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
+   "status": "live",
+   "since": "3 December 2026, 11:37 in Lahore"
   },
   "a5": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
+   "status": "live",
+   "since": "3 December 2026, 11:37 in Lahore"
   },
   "a6": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
+   "status": "live",
+   "since": "3 December 2026, 11:37 in Lahore"
   },
   "b1": {
    "decision": "Approve Option A",
    "status": "built",
    "built_note": "The independent checks found slips in my prototype on screens I had not tried, now corrected: on short phone screens the spacing is tighter so both buttons stay above the bottom bar (tested on 26 phone sizes down to 320 by 520); on the narrowest phones the three facts are slightly smaller so they stay inside the screen; and on a short laptop window, such as a 1366 by 768 screen, the first screen is more compact so both buttons are visible without scrolling. On the four screen sizes in the approved pictures nothing differs: an independent reviewer compared them pixel by pixel.",
-   "note": "Built on every page and checked by independent reviewers in three rounds. The pictures marked Built are the final screenshots. Goes live right after the fixes, once you allow the change to the live branch."
+   "note": "Built on every page and checked by independent reviewers. The pictures marked Built are the final screenshots. It goes live next, after one last independent check."
   },
   "b2": {
    "decision": "Approve",
    "status": "built",
    "built_note": "The independent checks found a real fault in my prototype: on short phone screens the longer menu ran off the bottom and its last links, including WhatsApp and Call, could not be reached. The approved picture was taken on a tall screen, where it did not show. The built menu scrolls inside itself; all 18 links were tested reachable on 22 screen sizes, including a phone turned sideways. Also corrected: footer text keeps clear of the screen edge, tablets get two tidy columns, footer links are a finger tall on touch screens, “Track my booking” and “FAQ” stay in the top bar until the phone menu takes over, “Install the app” is in the footer as well so it can be opened on a desktop, and the phone menu shows in bold which page you are on. An earlier version of this page said the footer has 27 links; the picture you approved has 24, and the built footer has those 24 plus “Install the app”.",
-   "note": "Built on every page and checked by independent reviewers in three rounds. The pictures marked Built are the final screenshots. Goes live right after the fixes, once you allow the change to the live branch."
+   "note": "Built on every page and checked by independent reviewers. The pictures marked Built are the final screenshots. It goes live next, after one last independent check."
   },
   "b3": {
    "decision": "Approve",
    "status": "built",
-   "note": "Built on every page and checked by independent reviewers in three rounds. The pictures marked Built are the final screenshots. Goes live right after the fixes, once you allow the change to the live branch."
+   "note": "Built on every page and checked by independent reviewers. The pictures marked Built are the final screenshots. It goes live next, after one last independent check."
   },
   "b4": {
    "decision": "Approve",
    "status": "built",
-   "note": "Built on every page and checked by independent reviewers in three rounds. The pictures marked Built are the final screenshots. Goes live right after the fixes, once you allow the change to the live branch."
+   "note": "Built on every page and checked by independent reviewers. The pictures marked Built are the final screenshots. It goes live next, after one last independent check."
   },
   "b5": {
    "decision": "Approve",
    "status": "built",
-   "note": "Built on every page and checked by independent reviewers in three rounds. The pictures marked Built are the final screenshots. Goes live right after the fixes, once you allow the change to the live branch."
+   "note": "Built on every page and checked by independent reviewers. The pictures marked Built are the final screenshots. It goes live next, after one last independent check."
   },
   "email": {
-   "decision": "",
-   "status": "open"
+   "decision": "Put it live",
+   "status": "built",
+   "note": "Approved on 3 December. Built and tested as the third release; it goes live after the design, once its independent check has reported."
   },
   "golive": {
-   "decision": "",
-   "status": "open"
+   "decision": "Yes, push to main",
+   "status": "approved",
+   "note": "Given on 3 December. The releases are going out in order, each checked on the live site before the next."
   }
  },
- "part_b_note": "Built on every page exactly as approved, with your navy, blue, Montserrat and Nunito. No price, policy or claim is changed. Independent reviewers compared the built pages with the approved pictures pixel by pixel and found them identical, apart from the corrections listed under each item. The pictures marked Built are the final screenshots. Not live yet."
+ "part_b_note": "Built on every page exactly as approved, with your navy, blue, Montserrat and Nunito. No price, policy or claim is changed. Independent reviewers compared the built pages with the approved pictures pixel by pixel and found them identical, apart from the corrections listed under each item. The pictures marked Built are the final screenshots. Not live yet.",
+ "note_html": "<h2>Where things stand</h2><p><b>Release 1 is live</b> since 11:37 in Lahore on 3 December 2026: the invisible fixes and the six bug fixes A1 to A6. The live site was compared with the reviewed release file by file and matches. The design goes live next, then the repairs you approved today.</p><p><b>One thing only you can do:</b> make one real test booking at <code>mavensflytravel.com/book/umrah-economy-15</code> (one traveller, your own WhatsApp number, “Send documents on WhatsApp instead”, “Cash at our Lahore office”, Submit). You should see “Sending your booking…” and then “Booking received!” with a reference. Check it is in your staff console and tell me the reference. Every save in my tests was simulated; the real database was never written to.</p>",
+ "releases": [
+  {
+   "step": "0",
+   "what": "A server rule that changes no page: a deploy can no longer leave an old stylesheet stored for a day",
+   "state": "live",
+   "label": "Live 11:33"
+  },
+  {
+   "step": "1",
+   "what": "The invisible fixes and the bug fixes A1 to A6",
+   "state": "live",
+   "label": "Live 11:37"
+  },
+  {
+   "step": "2",
+   "what": "The approved design, B1 to B5",
+   "state": "built",
+   "label": "Next"
+  },
+  {
+   "step": "3",
+   "what": "The repairs you approved on 3 December: two buttons, three small repairs, the email field, the Hajj note",
+   "state": "built",
+   "label": "After the design"
+  }
+ ]
 }

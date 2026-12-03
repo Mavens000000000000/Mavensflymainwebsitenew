@@ -282,7 +282,7 @@ def yes_no(i, what):
 
 
 BLOCKS = {
- "golive": ("Your go-ahead to change the live site", f'''<section class="block" id="golive">
+ "golive": ("Your go-ahead to change the live site", (f'''<section class="block" id="golive">
   <div class="heads"><span class="tag crit">Needed first</span>{pill("golive")}</div>
   <h2>Your go-ahead to change the live site</h2>
   <p>Everything you approved is built and tested, and <b>nothing is live yet</b>. When I tried to put the first step live, a safety rule of this workspace stopped me: I may not change the live branch of the website (it is called <code>main</code>) without your explicit word. “Put them live” was not explicit enough for it. The site is exactly as it was.</p>
@@ -293,12 +293,17 @@ BLOCKS = {
     <li>The design, B1 to B5.</li>
   </ol>
   <p>Each step can be undone with one command, and I will watch the site while each one deploys.</p>
-  {decided("golive", "going live") or (
-   '<fieldset class="decide"><legend>Your decision on going live</legend>'
-   '<label><input type="radio" name="d-golive" id="d-golive-y" value="Yes, push to main"> Yes, push to main</label>'
-   '<label><input type="radio" name="d-golive" id="d-golive-p" value="open pull requests and I will press Merge"> Open pull requests, I will press Merge</label>'
-   '<label><input type="radio" name="d-golive" id="d-golive-n" value="not yet"> Not yet</label></fieldset>')}
-</section>'''),
+  <fieldset class="decide"><legend>Your decision on going live</legend>
+   <label><input type="radio" name="d-golive" id="d-golive-y" value="Yes, push to main"> Yes, push to main</label>
+   <label><input type="radio" name="d-golive" id="d-golive-p" value="open pull requests and I will press Merge"> Open pull requests, I will press Merge</label>
+   <label><input type="radio" name="d-golive" id="d-golive-n" value="not yet"> Not yet</label></fieldset>
+</section>''') if st("golive")["status"] == "open" else (f'''<section class="block" id="golive">
+  <h2>Going live: the release log</h2>
+  <p>You gave the go-ahead on {STATE["decided_on"]} (“Yes, push to main”). Each step is checked on the live site, file by file, before the next one goes out, and each can be undone with one command.</p>
+  <div class="scroll"><table class="index"><thead><tr><th>Step</th><th>What</th><th>State</th></tr></thead><tbody>''' +
+  "".join(f'<tr><td>{r["step"]}</td><td>{r["what"]}</td><td><span class="state {r["state"]}">{html.escape(r["label"])}</span></td></tr>' for r in STATE.get("releases", [])) +
+  '''</tbody></table></div>
+</section>''')),
  "batch1": ("The invisible fixes", f'''<section class="block" id="batch1">
   <div class="heads">{pill("batch1")}</div>
   <h2>The invisible fixes</h2>
