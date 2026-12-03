@@ -12,7 +12,7 @@ round-2 proposals can still find their own anchors.
   3. One CSS block in assets/css/site.css between the C1 markers.
 
 Idempotent: earlier C1 insertions are removed first, then written again; a second run changes nothing.
-Fails loudly when a page does not look as expected.
+Fails loudly when a page does not look as expected, and then writes nothing at all.
 
 Usage: c1_apply.py <site_root> [--dry] [--list]
 """
@@ -214,15 +214,17 @@ CSS = r'''
 .page-hero .hero-facts{gap:8px;margin-top:20px}
 .page-hero .hero-facts span{background:rgba(5,16,31,.42);border:1px solid rgba(255,255,255,.26);border-radius:12px;padding:8px 14px;font-size:14px;line-height:1.4;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .page-hero .hero-cta{margin-top:24px}
-.c1-btn{background:#fff;color:var(--ink800);border-color:#fff;gap:10px;white-space:nowrap}
+/* the action joins the banner's existing entrance after the chips, not before them */
+.hero-in>.c1-cta{animation-delay:.24s}
+.c1-btn{background:#fff;color:var(--ink800);border-color:#fff;gap:10px;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:rgba(14,123,218,.18)}
 .c1-btn svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--wa);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .c1-btn:hover{background:var(--gold100);border-color:var(--gold100)}
 .page-hero .hero-credit{top:auto;bottom:14px;right:24px;font-size:11px;color:rgba(255,255,255,.92);background:rgba(5,16,31,.78)}
 .hero-more{background:var(--surface);border-bottom:1px solid var(--line)}
-.hero-more p{max-width:70ch;padding:22px 0;font-size:17px;line-height:1.7;color:var(--text2)}
-/* a banner action that jumps to the page's own form lands below the fixed header */
-main :target{scroll-margin-top:96px}
-main form:target{scroll-margin-top:190px}
+.hero-more p{max-width:70ch;padding:22px 0;font-size:17px;line-height:1.7;color:var(--text2);text-wrap:pretty}
+/* a banner action that jumps to the page's own form lands below the fixed header, with the form's title in view */
+#avProgress,#gpWizard{scroll-margin-top:96px}
+#gcFlightForm,#gcHotelForm,#gcTransportForm,#gcGroupForm{scroll-margin-top:190px}
 /* tablets: text reaches further across the photograph, so the scrim stays dark further right */
 @media (min-width:641px) and (max-width:1020px){
   .page-hero .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(10,27,51,.86) 60%,rgba(16,39,72,.66) 100%)}
@@ -232,7 +234,7 @@ main form:target{scroll-margin-top:190px}
   .page-hero .hero-scrim{background:linear-gradient(180deg,rgba(5,16,31,.78) 0%,rgba(5,16,31,.84) 55%,rgba(10,27,51,.92) 100%)}
   .page-hero .hero-in{padding:18px 20px 28px}
   .page-hero h1{font-size:clamp(26px,7.4vw,28px);line-height:1.1;max-width:none}
-  .page-hero .lede{font-size:15.5px;line-height:1.5;max-width:22em;margin-top:10px}
+  .page-hero .lede{font-size:16px;line-height:1.5;max-width:22em;margin-top:10px}
   .page-hero:has(+ .hero-more) .lede{-webkit-line-clamp:3;line-clamp:3}
   .page-hero .eyebrow{font-size:11px;letter-spacing:2.4px}
   .page-hero .hero-facts{gap:6px;margin-top:14px}
@@ -248,6 +250,7 @@ main form:target{scroll-margin-top:190px}
 /* very short phones (320 by 568): the action moves above the chips so it stays in the first screen */
 @media (max-width:640px) and (max-height:600px){
   .page-hero .hero-in{display:flex;flex-direction:column;padding-top:14px;padding-bottom:20px}
+  .page-hero .lede{font-size:15px;line-height:1.45}
   .page-hero .hero-cta{order:1}
   .page-hero .hero-facts{order:2}
 }
@@ -293,6 +296,7 @@ def main():
                 pages.append(os.path.join(d, f))
     pages.sort()
     changed = 0
+    writes = []
     stats = {'banners': 0, 'actions': 0, 'more': 0}
     kinds = {}
     for p in pages:
@@ -313,9 +317,12 @@ def main():
             print('%-44s %-9s %-34s intro %3d%s' % (route, kind or '-', label, lede_len, ' +full text below' if more else ''))
         if new != s:
             changed += 1
-            if not dry:
-                open(p, 'w', encoding='utf-8').write(new)
+            writes.append((p, new))
+    # nothing is written until every page has passed its checks
     css_changed, css_bytes = write_css(root, dry)
+    if not dry:
+        for p, new in writes:
+            open(p, 'w', encoding='utf-8').write(new)
     print('C1: %d banners, %d with an action %s, %d with the full paragraph below; %d pages %s; site.css %s (C1 block %d bytes)'
           % (stats['banners'], stats['actions'], kinds, stats['more'], changed,
              'would change' if dry else 'changed', 'changed' if css_changed else 'unchanged', css_bytes))

@@ -1,27 +1,32 @@
 # G02 Dashboard home, CRM insights, system health, logs and delivery — audit
 
+Verified 2026-12-03 by an independent re-read: 0 refuted, 12 corrected, 1 screens added, 6 problems added.
+
 ## Summary for synthesis
 
 - **What these screens are for.** The home screen every login lands on (Dashboard), the owner's lead-performance view (CRM Insights), the red "cannot save" banner that sits above every section, the owner-only record of emails / Google Sheets actions / staff alerts (System Logs), and the DELIVERY tab of the Procurement Desk ("did the request reach the supplier"). All five are **read-only views** apart from two buttons: 'Sync website content' (writes sample content) and 'Reload now' (reloads the page).
-- **Count.** 29 inventory entries: 3 sidebar sections, 5 tabs, 14 panels, 2 banners, 5 shared widgets. **No dialogs, bottom sheets or popup menus exist in these files** (`showDialog|showModalBottomSheet|PopupMenuButton` = 0). No forms, no text inputs.
-- **44 problems: 3 blocker, 19 major, 22 minor. 19 business-logic flags.**
+- **Count.** 30 inventory entries: 3 sidebar sections, 5 tabs, 14 panels, 2 banners, 6 shared widgets. **No dialogs, bottom sheets or popup menus exist in these files** (`showDialog|showModalBottomSheet|showGeneralDialog|Navigator.push|PopupMenuButton|SegmentedButton` = 0, grep repeated on verification; one `TabBar`, admin_logs.dart:102). No forms, no text inputs.
+- **50 problems: 0 blocker, 21 major, 29 minor. 24 business-logic flags.**
+- **What verification changed.** Every one of the auditor's 44 claims was found in the code; none was refuted. The three "blockers" were lowered to major: each is real, but each is a false zero or an unconfirmed write in a view that otherwise works, not something that stops a member of staff doing their job (reasons in the table). Two majors were lowered to minor (P3, P22). Seven entries had a fact or line corrected (P7, P11, P19, P26, P28, P31, P41). Six problems and one widget were added.
 - **The 5 worst**
-  1. **G02-P1 (blocker)** Accounts Pulse prints 'Outstanding Rs 0' and 'Bank & cash Rs 0' while the customer list / bank accounts are still loading or have failed to load (`.value ?? const []`).
-  2. **G02-P39 (blocker)** The DELIVERY tab turns loading, access-refused and failed reads into 'No suppliers yet…', 'Nothing distributed yet…', 'No pulls recorded yet…'. The screen whose only job is to say "is it working" says "nothing happened" when it could not read.
-  3. **G02-P2 (blocker)** 'Sync website content' on the home banner writes sample packages, services, rates, group tickets and document lists into any empty list — one click, no confirmation, no busy state, no error handling.
-  4. **G02-P4 (major)** Dark mode: the dashboard's KPI cards and panels stay white while their text switches to the dark palette, so numbers become near-white on white. **G02-P6 (major)**: in light mode a money value such as 'Rs 250,000' does not fit the tile and is cut with "…".
-  5. **G02-P7 / G02-P23 (major)** Lead totals on the Dashboard and on CRM Insights ('Converted (all)', 'Total leads') are counted from only the newest 250 enquiries + 250 bookings loaded, and nothing says so. **G02-P32 (major)**: System Logs puts a green tick on anything that has not failed — including 'running', 'queued', 'HELD' and 'not processed yet'.
-- **Navigation dead ends.** Nothing on the Dashboard is clickable: 18 tiles, the follow-up list, the activity list (G02-P8, P9). DELIVERY tells staff to "press resend" where there is no resend (G02-P41).
-- **Already good.** System Logs separates loading / denied / empty properly (`AsyncSection`, skeleton, plain-words error, 'Try again'). The KPI grid breaks 5/4/3/2 columns by the real pane width. Supplier health has six honest states, including a neutral "Unknown — connection blip" that never blames the supplier. Staff phone numbers are masked in the logs. Supplier sheet URLs (credentials) are never shown. The CRM table and its two exports are built from one list, so they cannot disagree. The connection banner no longer cries wolf (three strikes).
+  1. **Accounts Pulse cannot be trusted as built. G02-P1 (major)**: it prints 'Outstanding Rs 0' and 'Bank & cash Rs 0' while the customer list / bank accounts are still loading or have failed (`.value ?? const []`). **G02-P45 (major, added)**: it is shown to the System Admin role, whom the database refuses, so that role's home screen carries a permanent 'Could not load the books — open the Finance Dashboard for details.' pointing at a section they do not have.
+  2. **G02-P39 (major)** The DELIVERY tab turns loading and failed reads into 'No suppliers yet…', 'Nothing distributed yet…', 'No pulls recorded yet…'. The screen whose only job is to say "is it working" says "nothing happened" before it has read.
+  3. **G02-P2 (major)** 'Sync website content' on the home banner writes sample packages, services, rates, group tickets and document lists into any empty list — one click, no confirmation, no busy state, no error handling.
+  4. **G02-P4 (major)** Dark mode: the dashboard's KPI cards and panels stay white while their text switches to the dark palette, so numbers become near-white on white. **G02-P6 (major)**: in light mode a money value such as 'Rs 250,000' does not fit the tile — at four tiles per row on a 1280px laptop the text column is about 146px for a 32px figure — and is cut with "…" (arithmetic from the code, not seen in a browser).
+  5. **G02-P7 / G02-P23 (major)** Lead totals on the Dashboard and on CRM Insights ('Converted (all)', 'Total leads') are counted from only the newest 250 enquiries + 250 bookings loaded, and nothing says so; a department user gets only their slice of that window. **G02-P32 / G02-P33 (major)**: System Logs puts a green tick on anything that has not failed — 'running', 'queued', 'HELD', 'not processed yet' — and 'Failures only' hides some rows it draws in red.
+- **Navigation dead ends.** Nothing on the Dashboard is clickable: 18 tiles, the follow-up list, the activity list (G02-P8, P9). DELIVERY tells staff to "press resend" where there is no resend (G02-P41). Two error messages name a section or setting without linking to it (G02-P18, P36).
+- **Already good.** System Logs separates loading / denied / empty properly (`AsyncSection`, skeleton, plain-words error, 'Try again'). The KPI grid breaks 5/4/3/2 columns by the real pane width. Supplier health has six honest states, including a neutral "Unknown — connection blip" that never blames the supplier. Staff phone numbers are masked in the logs. Supplier sheet URLs (credentials) are never shown. The CRM table and its two exports are built from one list, so they cannot disagree. The connection banner no longer cries wolf (three strikes). A login with only half of the lead access (enquiries or bookings) still gets a dashboard (admin_providers.dart:333-345).
 - **Hard constraints touched.**
-  - No POST /admin/gateway action is called from any of these files. `gatewayJobs` is only *read*.
-  - `exportPdf` (admin_crm_insights.dart:229) uses the shared branded report PDF layout — a document design; restyle the button, not the PDF.
+  - No POST /admin/gateway action is called from any of these files (no import of `admin_api.dart`; grep repeated on verification). `gatewayJobs` is only *read*.
+  - `exportPdf` (admin_crm_insights.dart:229) uses the shared branded report PDF layout and reads `settings/docs` for it (lib/core/utils/export/pdf_branding.dart:291) — a document design; restyle the button, not the PDF.
   - Money rules: 'Sales today' / 'Received today' (`isLiveTxn`, date bounds) are pinned by test/dashboard_and_aging_test.dart; `rs()` formatting 'Rs 45,000' / '(Rs 45,000)'.
   - Server error codes rendered here: `pii_in_payload`, `empty_requirement_payload` (admin_delivery.dart:73, :80) — keep the codes, only the wording is UI.
   - Goldens/tests that pin this UI: test/admin_redesign_golden_test.dart ('redesign: dashboard components'), test/console_states_test.dart (AsyncSection), test/marketing_perf_test.dart, test/delivery_test.dart.
   - Glyph guard: these files render '—', '·', '…', '›', '•' and one emoji ('🎉', admin_logs.dart:211; emoji are exempt in check_glyphs.mjs). U+2192 appears once, in a code comment only (dashboard/dashboard_progress_bar.dart:1), never in a rendered string.
+  - A build guard the brief does not list also covers these files: tool/build/check_density.mjs:62 fails on `EdgeInsets.all(AppSpace.lg|xl|xxl)` without `// density: generous` and on a bare `AppType.h2()` anywhere under lib/features/admin. The nine files pass it today.
   - The connection probe writes to `_canary/probe`, a write the rules always refuse — rules and probe are a pair; do not touch.
-- **Design system.** Zero `AdminColors` / `AdminSpacing` / `AdminRadius` / `AdminShadow` references in this group. The "Mavens Live" dashboard widgets (dashboard/*.dart) are painted from fixed `AppColors.*` constants (17 uses) — a third dialect that ignores dark mode. Everything else is the older `cc` + `AppType` + `AppSpace` system (87 `cc.` uses), with 37 `fontSize:` literals from 9 to 34.
+  - G02-P45 is fixed in the UI gate only (admin_dashboard_home.dart:391-395); firestore.rules stays as it is.
+- **Design system.** Zero `AdminColors` / `AdminSpacing` / `AdminRadius` / `AdminShadow` references in this group. The "Mavens Live" dashboard widgets (dashboard/*.dart) are painted from fixed `AppColors.*` constants (20 uses in the group) — a third dialect that ignores dark mode. Everything else is the older `cc` + `AppType` + `AppSpace` system (87 `cc.` uses), with 37 `fontSize:` literals from 9 to 34.
 
 ## Files covered
 
@@ -86,7 +91,7 @@ Also read to follow calls (not audited as screens): widgets/admin_ui.dart (StatC
 - **Design system:** mixed.
 
 ### G02-S6 Accounts Pulse
-- **Where:** admin_dashboard_home.dart:771-867 (`_AccountsPulse`). **Who:** Super Admin, or role systemAdmin, or Accounts department with `accounts.view` (:391-395).
+- **Where:** admin_dashboard_home.dart:771-867 (`_AccountsPulse`). **Who:** Super Admin, or role systemAdmin, or Accounts department with `accounts.view` (:391-395). The systemAdmin branch is wider than the sidebar's finance gate (`_accountsDept`, admin_dashboard.dart:112-114) and than the database rule (firestore.rules:641-653), so a System Admin outside Accounts only ever sees the error line below (G02-P45).
 - **Data:** 'Sales today', 'Received today', 'Outstanding', 'Bank & cash', all through `rs()` ('Rs 45,000', negatives in brackets).
 - **Actions:** none.
 - **Loading:** one grey line 'Loading the books…' under the header (:789) — only while the voucher stream loads. **Error:** 'Could not load the books — open the Finance Dashboard for details.' (:787-788), no link, no retry (G02-P18). Parties and bank accounts have **no** loading or error state: `.value ?? const []` (:795-796) → 'Rs 0' (G02-P1).
@@ -230,23 +235,29 @@ Also read to follow calls (not audited as screens): widgets/admin_ui.dart (StatC
 - **Row:** '<n> supplier(s) checked · <n> new quote(s)' and time; red lines for failing suppliers '<name>: failed: <reason>'.
 - **Empty:** 'No pulls recorded yet. The server pulls on the schedule set in Vendor pipeline › Pull every.'
 
+### G02-S30 KPI row (_KpiWrap) [added on verification]
+- **Where:** admin_dashboard_home.dart:661-700. A shared layout widget, not a screen: wraps a list of KPI tiles into 5, 4, 3 or 2 equal columns by the width of the content pane (:679). Used by S5 and S6.
+- The same rule is written a second time, inline, for S3 and S4 (:312-326) — two copies to keep in step.
+- **No states, no actions.** **Narrow:** two tiles per row under 640px; the risk is the tile's own content (G02-P6).
+- **Design system:** mixed (old `AppSpace` spacing around the "Mavens Live" card).
+
 ## UX problems
 
-Severity: blocker 3, major 19, minor 22. Full `experience` and `fix` text for each is in the JSON; the table gives the essentials.
+Severity: blocker 0, major 21, minor 29. Full `experience` and `fix` text for each is in the JSON; the table gives the essentials. Rows marked "[added on verification]" were not in the auditor's draft.
 
 | ID | Sev | Category | Screen | Where | Quoted code / label | What staff experience | Fix |
 |---|---|---|---|---|---|---|---|
-| G02-P1 | blocker | error-state | S6 | admin_dashboard_home.dart:795 | `final parties = ref.watch(partiesProvider).value ?? const [];` | 'Outstanding' and 'Bank & cash' print 'Rs 0' while their lists load or after a failed read | Per-tile skeleton and 'Could not load' with retry |
-| G02-P2 | blocker | destructive-confirm | S2 | admin_dashboard_home.dart:274 | `final n = await seedFrontendData();` | One click writes sample content into empty live lists; no confirm, no busy state, failure is silent | Move off the home screen; confirm, disable while running, explain errors |
-| G02-P3 | major | label-jargon | S2 | admin_dashboard_home.dart:287 | `label: const Text('Sync website content'),` | "Sync" misdescribes an import of sample content; reply says 'already in the backend' | Rename 'Load starter content'; plain reply |
+| G02-P1 | major | error-state | S6 | admin_dashboard_home.dart:795 | `final parties = ref.watch(partiesProvider).value ?? const [];` | 'Outstanding' and 'Bank & cash' print 'Rs 0' while their lists load or after a failed read. (severity corrected: was blocker — the three lists share one access rule and the tile already waits for the largest, so in normal use it is a flash during loading) | Per-tile skeleton and 'Could not load' with retry |
+| G02-P2 | major | destructive-confirm | S2 | admin_dashboard_home.dart:274 | `final n = await seedFrontendData();` | One click writes sample content into empty live lists; no confirm, no busy state (a second click duplicates services, rates and group tickets), failure is silent. (severity corrected: was blocker — owner logins only, writes only into a completely empty list, overwrites and deletes nothing; the group-ticket list is public, firestore.rules:209) | Move off the home screen; confirm, disable while running, explain errors |
+| G02-P3 | minor | label-jargon | S2 | admin_dashboard_home.dart:287 | `label: const Text('Sync website content'),` | "Sync" misdescribes an import of sample content; reply says 'already in the backend'. (severity corrected: was major — owner-only wording; the risk itself is G02-P2) | Rename 'Load starter content'; plain reply |
 | G02-P4 | major | accessibility-contrast | S11 | dashboard/dashboard_kpi_card.dart:33 | `color: AppColors.surface,` | In dark mode cards stay white, text turns near-white | Theme-aware tokens, dark golden |
 | G02-P5 | minor | accessibility-contrast | S11 | dashboard/dashboard_kpi_card.dart:69 | `color: AppColors.ink300` | 10px pale label at about 3:1 | 12px+, 4.5:1 |
 | G02-P6 | major | responsive | S11 | dashboard/dashboard_kpi_card.dart:78 | `style: AppType.price().copyWith(fontSize: 32),` | 'Rs 250,000' cut to 'Rs 250,…' (text column ≈146px on a 1280 laptop, ≈79px on a phone) | Value scales to fit, never ellipsised |
-| G02-P7 | major | status-clarity | S4 | admin_dashboard_home.dart:367 | `kpi('Converted (all)',` | "All" is the newest 250 + 250 loaded | Label the window or add a period selector |
+| G02-P7 | major | status-clarity | S4 | admin_dashboard_home.dart:367 | `kpi('Converted (all)',` | "All" is the newest 250 + 250 loaded; a department user gets only their slice of it, and the numbers jump after Leads & CRM (which reaches further back, admin_leads.dart:297-303, :416) has been opened | Label the window or add a period selector |
 | G02-P8 | major | navigation-dead-end | S9 | admin_dashboard_home.dart:537 | `'${l.phone} · due ${_fmt.format(l.followUpAt!)}',` | Follow-up rows do nothing; only 8, unsorted, overdue not marked | Rows open the lead; sort; 'View all N' |
 | G02-P9 | major | navigation-dead-end | S3 | admin_dashboard_home.dart:331 | `child: DashboardKpiCard(` | No tile is clickable | Tiles open the filtered list |
 | G02-P10 | major | error-state | S1 | admin_dashboard_home.dart:45 | `what: 'your dashboard',` | A login without lead access lands on an error page | Independent blocks |
-| G02-P11 | minor | error-state | S1 | admin_dashboard_home.dart:46 | `onRetry: () => ref.invalidate(leadsProvider),` | 'Try again' re-reads the same failed result | Re-subscribe the streams; busy state |
+| G02-P11 | minor | error-state | S1 | admin_dashboard_home.dart:46 | `onRetry: () => ref.invalidate(leadsProvider),` | 'Try again' only recalculates the combined value; it never re-opens the two streams under it (admin_providers.dart:213, :226), so the same message returns | Re-subscribe the streams; busy state |
 | G02-P12 | minor | feedback | S2 | admin_dashboard_home.dart:303 | `label: const Text('Refresh'),` | Nothing visibly happens | 'Updated just now' or a real busy state |
 | G02-P13 | major | error-state | S5 | admin_dashboard_home.dart:710 | `final m = ref.watch(deskMetricsProvider);` | Procurement tiles read 0 while loading or failed | Skeleton and inline error |
 | G02-P14 | minor | consistency | S8 | admin_dashboard_home.dart:103 | `: 'organic';` | Dashboard and Insights name and rank the same leads differently | Dashboard shows a top-5 of the Insights tables |
@@ -254,19 +265,19 @@ Severity: blocker 3, major 19, minor 22. Full `experience` and `fix` text for ea
 | G02-P16 | minor | status-clarity | S10 | admin_dashboard_home.dart:581 | `today.isNotEmpty ? today : allItems;` | Older entries appear under 'Daily work report' with no heading | Real empty state + 'Earlier' group |
 | G02-P17 | minor | empty-state | S9 | admin_dashboard_home.dart:524 | `Text('Nothing due — clear desk!',` | Two styles of empty state side by side | One component |
 | G02-P18 | minor | navigation-dead-end | S6 | admin_dashboard_home.dart:787 | `'Could not load the books — open the Finance '` | Told to go elsewhere, no link, no retry | Retry + link |
-| G02-P19 | minor | label-jargon | S2 | admin_dashboard_home.dart:200 | `? 'CEO · SUPER ADMIN'` | Every super admin is "CEO"; greeting 'Good morning, Super'; slogan fills the top | Compact header, real name and role |
+| G02-P19 | minor | label-jargon | S2 | admin_dashboard_home.dart:200 | `? 'CEO · SUPER ADMIN'` | Every super admin is "CEO"; greetings 'Good morning, CEO' / 'Good morning, Super' (admin_providers.dart:58-60); slogan fills the top | Compact header, real name and role |
 | G02-P20 | minor | status-clarity | S4 | admin_dashboard_home.dart:370 | `kpi('Lost', '${count(LeadStatus.lost)}',` | Red icons at zero | Neutral at zero |
 | G02-P21 | minor | accessibility-contrast | S2 | admin_dashboard_home.dart:207 | `fontSize: 9,` | 9–11px text across the group | 12px minimum |
-| G02-P22 | major | error-state | S19 | admin_crm_insights.dart:29 | `final activity = ref.watch(activityProvider).value ?? const [];` | 'Actions today 0' and 'No CRM activity yet today.' when the feed has not loaded | Loading and error states |
+| G02-P22 | minor | error-state | S19 | admin_crm_insights.dart:29 | `final activity = ref.watch(activityProvider).value ?? const [];` | 'Actions today 0' and 'No CRM activity yet today.' when the feed has not loaded. (severity corrected: was major — the Dashboard, where every login lands, has already opened this feed, admin_dashboard_home.dart:32) | Loading and error states |
 | G02-P23 | major | status-clarity | S17 | admin_crm_insights.dart:88 | `label: 'Total leads',` | Totals are caps (500 leads, 80 activity entries, 30 shown) | State the window; period filter |
 | G02-P24 | major | responsive | S18 | admin_crm_insights.dart:242 | `child: DataTable(` | 13 columns scroll sideways, row label scrolls away | Shared table, sticky first column, tabs |
 | G02-P25 | minor | feedback | S18 | admin_crm_insights.dart:221 | `onPressed: () => exportSheet(` | Export gives no feedback; failures unseen | One Export menu with busy/done |
-| G02-P26 | major | status-clarity | S18 | admin_crm_insights.dart:132 | `byDept, (k) => Department.byId(k).label),` | Unknown department shown as 'Umrah Packages' | 'No department' |
+| G02-P26 | major | status-clarity | S18 | admin_crm_insights.dart:132 | `byDept, (k) => Department.byId(k).label),` | Blank or unknown department shown as 'Umrah Packages' — mostly on activity lines (:159), which are stored with a blank department by default (cms_models.dart:1136); leads without one are sent to Sales when read (admin_providers.dart:287-290) | 'No department' |
 | G02-P27 | minor | responsive | S17 | admin_crm_insights.dart:87 | `StatCard(` | One 190px card per row on a phone | Responsive strip |
-| G02-P28 | minor | consistency | S16 | admin_crm_insights.dart:77 | `title: 'CRM Insights',` | Title twice; second KPI design; 'Pending' vs 'Payment pending'; PKR vs Rs | One of each |
+| G02-P28 | minor | consistency | S16 | admin_crm_insights.dart:77 | `title: 'CRM Insights',` | Title twice (top bar, admin_dashboard.dart:543, and page; System Logs too, admin_logs.dart:89); second KPI design; 'Pending' vs 'Payment pending'; PKR vs Rs | One of each |
 | G02-P29 | minor | hierarchy | S16 | admin_crm_insights.dart:76 | `const SectionToolbar(` | No period filter; four stacked tables | Filter + tabs |
 | G02-P30 | major | destructive-confirm | S20 | firestore_health.dart:140 | `child: const Text('Reload now'),` | "Retry" has no button; reload discards typed work without warning | 'Check again'; confirm before reload |
-| G02-P31 | minor | responsive | S20 | firestore_health.dart:122 | `child: Row(children: [` | Seven-line banner on a phone | Short headline; stacked |
+| G02-P31 | minor | responsive | S20 | firestore_health.dart:122 | `child: Row(children: [` | A 152-character bold sentence beside the button: six or seven lines on a phone | Short headline; stacked |
 | G02-P32 | major | status-clarity | S21 | admin_logs.dart:163 | `Icon(bad ? Icons.error_outline : Icons.check_circle_outline,` | Green tick on running / queued / held / not processed | Status pill with tones |
 | G02-P33 | major | status-clarity | S24 | admin_logs.dart:301 | `return wa.any((x) => x is Map && x['ok'] != true);` | 'Failures only' drops red 'GAVE UP' rows; push failures never red | Filter = row rule |
 | G02-P34 | major | status-clarity | S21 | admin_logs.dart:47 | `.limit(120)` | Only the newest 120, unsaid; 'No failed emails on record' may be untrue | Say it; load older; search; dates |
@@ -274,16 +285,24 @@ Severity: blocker 3, major 19, minor 22. Full `experience` and `fix` text for ea
 | G02-P36 | minor | navigation-dead-end | S22 | admin_logs.dart:212 | `'No emails attempted yet. Quotation emails land here the '` | Names a setting, gives no link | Empty state with a button |
 | G02-P37 | minor | responsive | S21 | admin_logs.dart:171 | `Text(meta,` | Title squeezed; ten-line detail blocks | Stacked row; collapsed detail |
 | G02-P38 | minor | consistency | S21 | admin_logs.dart:31 | `DateFormat('d MMM, HH:mm:ss')` | Three time formats in one group | One helper |
-| G02-P39 | blocker | error-state | S26 | admin_delivery.dart:176 | `final vendors = ref.watch(vendorsProvider).value ?? const <Vendor>[];` | Loading and failure read as 'No suppliers yet…' / 'Nothing distributed yet…' | Skeleton, error, retry per block |
+| G02-P39 | major | error-state | S26 | admin_delivery.dart:176 | `final vendors = ref.watch(vendorsProvider).value ?? const <Vendor>[];` | Loading and failure read as 'No suppliers yet…' / 'Nothing distributed yet…'. (severity corrected: was blocker — whoever can open the tab is allowed all three reads, firestore.rules:365, :485, :517, so this is the first moments of a visit or a dropped read, not the normal state) | Skeleton, error, retry per block |
 | G02-P40 | major | label-jargon | S28 | admin_delivery.dart:210 | `'Nothing distributed yet. This fills in once the Cloud '` | 'Cloud Functions', 'endpoint', 'master sheet', 'unconfigured', raw failure bodies | Plain wording + what to do |
-| G02-P41 | major | navigation-dead-end | S28 | admin_delivery.dart:77 | `'phone, email or name, and a supplier must never receive it. '` | "press resend" — no resend here, rows not clickable | Rows open the request / the vendor |
+| G02-P41 | major | navigation-dead-end | S28 | admin_delivery.dart:77 | `'phone, email or name, and a supplier must never receive it. '` | "press resend" — no resend here, rows not clickable; the real button is 'Re-send to vendors' on the REQUESTS tab (admin_hotel_desk.dart:2666) | Rows open the request / the vendor |
 | G02-P42 | minor | consistency | S27 | admin_delivery.dart:195 | `_empty('No suppliers yet. Add them under Vendors.')` | 'suppliers' vs 'Vendors'; 'Pull every' vs the real label 'Pull frequency' | One word; real control names |
 | G02-P43 | minor | responsive | S27 | admin_delivery.dart:310 | `Text(v.serviceKeys.join(' · '),` | Name squeezed or row overflows on a phone | Chips under the name |
 | G02-P44 | minor | hierarchy | S26 | admin_delivery.dart:213 | `for (final f in fanouts.take(50)) _fanoutTile(f),` | Three long lists, no summary, no filter, 50 of 200 unsaid | Summary strip; 'Problems only'; load more |
+| G02-P45 [added on verification] | major | error-state | S6 | admin_dashboard_home.dart:393 | `me.role == StaffRole.systemAdmin.id \|\|` | A System Admin outside Accounts is shown 'Accounts Pulse', the database refuses the read (firestore.rules:641-653), and the home screen says 'Could not load the books — open the Finance Dashboard for details.' for good; that section is not in their sidebar (admin_dashboard.dart:112-114, :167) | Show the block on the sidebar's finance rule only |
+| G02-P46 [added on verification] | minor | label-jargon | S2 | admin_dashboard_home.dart:124 | `? 'Good night'` | 'Good night, <name>' as the greeting from 9 pm to 5 am — a goodbye on arrival | 'Good evening', or no time-of-day greeting |
+| G02-P47 [added on verification] | minor | status-clarity | S7 | admin_dashboard_home.dart:462 | `DashboardProgressBar(` | A bar with no number or heading under each staff row; nothing says it is the win rate | Print the figure with a heading |
+| G02-P48 [added on verification] | minor | error-state | S1 | widgets/admin_ui.dart:374 | `'A connection problem, not lost data. $e'` | The plain sentence is followed by raw exception text on the Dashboard, CRM Insights and all four log tabs (shared component) | Raw text behind 'Technical detail' |
+| G02-P49 [added on verification] | minor | hierarchy | S25 | admin_logs.dart:423 | `title: '${r['body'] ?? '—'}',` | The whole WhatsApp message is the bold row title; 'sent' / 'queued' is small grey text | First line as title, status pill, expand for the rest |
+| G02-P50 [added on verification] | minor | hierarchy | S21 | admin_logs.dart:109 | `Tab(text: 'EMAIL'),` | No failure count anywhere; four tabs must be opened one by one | Count on each tab; summary line |
 
 Notes on confidence:
 - G02-P4 and G02-P6 are read from the code and arithmetic (card width from the column rule at :322, paddings in dashboard_kpi_card.dart:54-55, 44px icon, 32px Montserrat ExtraBold). I did not run the app. The only image available (docs/admin-redesign/screenshots/before/redesign-dashboard.png) shows the card with a '—' value in light mode, so neither is confirmed visually.
-- G02-P11: the claim is about what `ref.invalidate(leadsProvider)` invalidates (the derived provider only). Riverpod 3 (pubspec: flutter_riverpod ^3.0.3) may retry the underlying streams by itself; the button still adds nothing.
+- G02-P11: checked on verification. `leadsProvider` is a plain derived `Provider` (admin_providers.dart:333); `ref.invalidate` on it recomputes from `_rawInquiriesProvider` / `_rawBookingsProvider` and does not restart them. Riverpod 3 (pubspec: flutter_riverpod ^3.0.3, no `retry:` override at lib/main.dart:96) retries a failed provider by itself a limited number of times; the button adds nothing to that.
+- G02-P6 re-done on verification: 1280 window − 248 rail − 32 page padding = 1000 → 4 columns → tile 238 − 40 padding − 44 icon − 8 gap = 146px for the value. Still not run in a browser.
+- Severity rule used on verification, since the three blockers had no peer in the other groups: "blocker" is kept for something that stops staff doing the job or loses their work in normal use. A false zero that shows while a list loads, and an unconfirmed owner-only import into empty lists, are major.
 
 ## Business-logic flags (not UX fixes)
 
@@ -298,7 +317,7 @@ Notes on confidence:
 | admin_dashboard_home.dart:755 | 'Availability rate' shows `responseRate` | Label differs from the field; same label on the Procurement Desk |
 | admin_dashboard_home.dart:822 | 'Outstanding' / 'Bank & cash' skip disabled parties and accounts | A disabled customer who owes money drops out. Money rule — confirm, do not change |
 | admin_dashboard_home.dart:814 | 'Sales today' counts only live vouchers dated today | Test-pinned; unapproved entries invisible by design |
-| admin_providers.dart:205 | Leads stream = newest 250 + 250; 'Load older' on another screen widens it | Makes Dashboard / Insights totals partial |
+| admin_providers.dart:205 | Leads stream = newest 250 + 250; Leads & CRM widens it — by 'Load older leads' (admin_leads.dart:416) and by itself up to 1,000 for a department user with a thin share (admin_leads.dart:297-303) | Makes Dashboard / Insights totals partial, and dependent on another screen |
 | admin_crm_insights.dart:60 | 'Actions today' counts only status, note, assign, update, followup | Other logged actions excluded |
 | admin_crm_insights.dart:48 | Staff table omits unassigned leads; the dashboard shows '(unassigned)' | Two screens disagree |
 | admin_crm_insights.dart:184 | Tables ranked by money won, then pipeline, then count | Deliberate and test-pinned; dashboard ranks by count |
@@ -307,7 +326,12 @@ Notes on confidence:
 | firestore_health.dart:88 | Probe is a write the rules always refuse | Deliberate; rules and probe are a pair |
 | admin_logs.dart:208 | Email row is "failed" whenever `ok` is not exactly true | A record with no `ok` shows red |
 | admin_delivery.dart:367 | A send-out with suppliers and zero deliveries is red even if all are only 'not configured' | May be the intended alarm |
-| lib/data/seed_frontend_data.dart:120 | Seeds sample group tickets (40 seats, 'available') whenever that list is empty | After a season is cleared, one click recreates sample inventory |
+| lib/data/seed_frontend_data.dart:120 | Seeds sample group tickets (40 seats, 'available') whenever that list is empty | After a season is cleared, one click recreates sample inventory in a list anyone can read (firestore.rules:209) |
+| admin_dashboard_home.dart:393 [added on verification] | 'Accounts Pulse' is offered to the System Admin role as well as Super Admins and Accounts staff | Sidebar (admin_dashboard.dart:112-114) and database rule (firestore.rules:641-647) both require the Accounts department, so the role only gets an error. Meant to see company money, or a leftover? (G02-P45) |
+| admin_dashboard_home.dart:53 [added on verification] | A department user's figures are their slice of the newest 250 + 250 company-wide leads, with no reach-back | Leads & CRM treats the same thing as a fault and loads further back (admin_leads.dart:280-303). A proper fix is a query by department — a backend / index decision |
+| admin_dashboard_home.dart:410 [added on verification] | 'Staff performance' (colleagues' lead counts, wins, win-rate bar) is shown to every staff login in the department | The comment calls it "the Main Admin's view" (:400-401). Should ordinary staff see colleagues' win rates? |
+| admin_crm_insights.dart:46 [added on verification] | CRM Insights is never narrowed by department; any holder of crm.insights sees every department's counts and money columns | The Dashboard narrows the same leads for everyone but Super Admin and Accounts. Probably intended — confirm who is given crm.insights |
+| admin_delivery.dart:344 [added on verification] | '<n> suppliers checked' counts every supplier in the pull record, including 'not configured' ones | The number reads higher than the sheets actually read |
 
 ## Must-keep behaviours found here
 
@@ -318,13 +342,20 @@ None of the named quotation behaviours live in these files: no autosave drafts, 
 - **`rs()` money format** 'Rs 45,000' / '(Rs 45,000)' (widgets/admin_ui.dart:994).
 - **Golden** test/admin_redesign_golden_test.dart:165-203 'redesign: dashboard components' renders `DashboardSectionHeader`, `DashboardKpiCard`, `DashboardPanel` → goldens/redesign-dashboard.png. A restyle must regenerate it on purpose.
 - **AsyncSection states** (widgets/admin_ui.dart:339) — test/console_states_test.dart pins the skeleton key 'console-skeleton', the denied wording, the connection wording and 'Try again'.
-- **Pulses gated outside the widget** so no stream is opened that the login cannot read (admin_dashboard_home.dart:381-398).
+- **Pulses gated outside the widget** so no stream is opened that the login cannot read (admin_dashboard_home.dart:381-398). The systemAdmin branch at :393 currently breaks that promise (G02-P45).
 - **CRM arithmetic and ranking** (`LeadPerf`, `groupLeads`, `campaignOf`, `sourceOf`, `rankedByValue`) — test/marketing_perf_test.dart (16 tests). Campaign and Source stay separate tables.
 - **One rows() list feeds the table, the Excel export and the PDF export** (admin_crm_insights.dart:193-210).
 - **Export Excel (.xlsx) and Export PDF** (admin_crm_insights.dart:221, :229). The PDF is the shared branded report layout — do not change the document.
 - **Connection banner logic**: probe every 120 s, three strikes, clears on first success, 'Reload now' (firestore_health.dart:62-113).
 - **System Logs**: read-only; newest-first ordering at the query; loading / denied / empty rendered differently; 'Failures only' filter; **masked phone numbers** (`_maskPhone`, admin_logs.dart:383).
 - **Delivery**: `FanoutRecord` parsing and counts — test/delivery_test.dart (7 tests); supplier URL never rendered (admin_delivery.dart:315-317); six supplier states including the neutral transient one (:249-288); held = amber, failed = red; only failures expanded (:416-424); server error codes `pii_in_payload`, `empty_requirement_payload` unchanged.
+
+Added on verification:
+- **Department narrowing** of the Dashboard lead figures (admin_dashboard_home.dart:49-55) and of the activity feed (:565-574) — a privacy rule, not a layout choice.
+- **Breakpoints measured on the content pane, not the window** (`_paneWidth`, admin_dashboard_home.dart:651; 760 for the banner, 1000 for the two-panel rows), so the tile grid and the panels agree.
+- **'Awaiting payment' is not 'Payment pending'** (admin_dashboard_home.dart:739-749): the procurement tile and the lead tile count different things and must not share a label on one page.
+- **A log tab keeps its rows while the stream refreshes**; the loading / error view is used only when there is no value yet (admin_logs.dart:199, :241, :291, :398).
+- **check_density.mjs** (tool/build/check_density.mjs:62) — see "Hard constraints touched".
 
 Test grep used: `grep -rln "Leads Pulse\|Failures only\|Reload now\|Sync website content\|Supplier health\|...\|DashboardKpiCard\|FanoutRecord\|groupLeads\|console-skeleton" test tool` → test/console_states_test.dart, test/delivery_test.dart, test/marketing_perf_test.dart, test/dashboard_and_aging_test.dart, test/admin_redesign_golden_test.dart. **No test pins any visible label of these five screens** ('Leads Pulse', 'Failures only', 'Reload now', 'Supplier health' etc. appear in no test).
 
@@ -340,7 +371,7 @@ Test grep used: `grep -rln "Leads Pulse\|Failures only\|Reload now\|Sync website
 | firestore-read | `bookings` (newest 250) via leadsProvider | admin_providers.dart:231 |
 | firestore-read | `activity` (orderBy at desc, limit 80) | admin_providers.dart:432 |
 | firestore-read | `staff` (all) for names on CRM Insights | admin_providers.dart:129 |
-| firestore-read | own staff record (staffSelfProvider) | admin_providers.dart:44 |
+| firestore-read | `staff/<own email>` (staffSelfProvider; the two owner emails are answered in code without a read) | admin_providers.dart:44 |
 | firestore-read | `hotelRequests` (limit 400) via deskMetricsProvider | admin_hotel_desk.dart:65 |
 | firestore-read | `hotelQuotes` (limit 2000) via deskMetricsProvider | admin_hotel_desk.dart:192 |
 | firestore-read | exchange rates (procurementFxProvider) | admin_hotel_desk.dart:131 |
@@ -360,6 +391,7 @@ Test grep used: `grep -rln "Leads Pulse\|Failures only\|Reload now\|Sync website
 | firestore-read | `requestFanout` (orderBy at desc, limit 200) | admin_delivery.dart:118 |
 | firestore-read | `vendorPulls` (orderBy at desc, limit 40) | admin_delivery.dart:158 |
 | firestore-read | `vendors` | admin_hotel_desk.dart:78 |
+| firestore-read | `settings/docs` — document settings read by `exportPdf` [added on verification] | lib/core/utils/export/pdf_branding.dart:291 |
 
 ## Design-system usage (numbers from grep over these nine files only)
 
@@ -375,7 +407,7 @@ grep -cE  '<pattern>' $F              # per-file line counts
 | Raw `Color(0x…)` literals | `Color\(0x[0-9A-Fa-f]+\)` | 6 | dashboard_home 3 (:238, :247, :254), logs 1 (:155), delivery 2 (:334, :377) |
 | `Colors.<name>` | `\bColors\.[a-zA-Z]+` | 7 | dashboard_home 6, section_header 1 |
 | `cc.<name>` (older console palette) | `\bcc\.[a-zA-Z0-9]+` | 87 | dashboard_home 26, delivery 27, logs 12, crm_insights 11, firestore_health 5, dashboard/* 0 |
-| `AppColors.*` (fixed, not dark-aware) | `\bAppColors\.[a-zA-Z0-9]+` | 17 | kpi_card 5, panel 4, dashboard_home 3, progress_bar 2, section_header 1 |
+| `AppColors.*` (fixed, not dark-aware) | `\bAppColors\.[a-zA-Z0-9]+` | 17 on one line + 3 split over two lines = **20** (corrected on verification) | kpi_card 5, panel 4, dashboard_home 6 (:158-160, and `AppColors` / `.textPrimary` split at :445, :495, :612), progress_bar 2, section_header 1 |
 | `AdminColors.*` | `\bAdminColors\.` | **0** | — |
 | `AdminSpacing/Radius/Shadow.*` | `\bAdmin(Spacing\|Radius\|Shadow)\.` | **0** | — |
 | `AppSpace.*` | `\bAppSpace\.` | 75 | dashboard_home 30, crm_insights 14, delivery 10, logs 6, kpi_card 3, panel 3, section_header 1 |
@@ -408,12 +440,12 @@ Behaviour and backend calls stay identical in every item below.
 - Layout: page header (title once, short context line, period/window note, at most one primary button), then KPI strip, then cards in a two-column grid that becomes one column under ~760px.
 - One **KPI tile** component for the whole console (replaces `DashboardKpiCard` and `StatCard`): theme-aware, label ≥12px, value that scales to fit, optional tap target, built-in skeleton and error state. Two per row at 390px.
 - One **content card** (replaces `DashboardPanel` and `AdminPanel`): title, optional 'View all' link, body, built-in empty / loading / error slots.
-- **Dashboard:** greeting becomes a compact header (name, role, date). First block is "Needs you today": follow-ups (sorted, overdue badge, rows open the lead) and payments to chase. Then role-based KPI strips (leads; procurement if `procurement.view`; accounts if allowed), each loading and failing independently so a login without lead access still gets a home page. Staff / campaign cards become top-5 summaries of the Insights tables with the same names and ranking. Primary action: none on the page itself; if the shell offers a global "New" button, that is the primary. 'Sync website content' leaves the page (Website Content or Settings, with a confirmation and busy state).
+- **Dashboard:** greeting becomes a compact header (name, role, date). First block is "Needs you today": follow-ups (sorted, overdue badge, rows open the lead) and payments to chase. Then role-based KPI strips (leads; procurement if `procurement.view`; accounts if allowed), each loading and failing independently so a login without lead access still gets a home page; the accounts strip is shown on the sidebar's finance rule and no wider (G02-P45). Staff / campaign cards become top-5 summaries of the Insights tables with the same names and ranking. Primary action: none on the page itself; if the shell offers a global "New" button, that is the primary. 'Sync website content' leaves the page (Website Content or Settings, with a confirmation and busy state).
 - **CRM Insights:** header with the window note ("latest 500 leads") and a single 'Export' menu (Excel / PDF for the current tab) as the primary action. The four tables become tabs: Campaign | Source | Department | Staff, on the shared table with a sticky first column and sortable headers; on a phone each row is a card (name, Won, Won Rs, Pipeline Rs, "more"). Team activity as a side card with "Showing 30 of N".
 
 **Pattern B — "Log / health page" (System Logs four tabs, DELIVERY three blocks).**
 - One **log row** component: title, status pill (Sent / Delivered / Waiting / Held / Failed — never a green tick for "not failed"), time in the console's single format, one plain sentence, and a collapsed 'Technical detail' for raw server text.
-- Header: title, 'Problems only' filter chip (same rule as the row colour), search, date range, and a line "Showing latest 120 · Load older".
+- Header: title, 'Problems only' filter chip (same rule as the row colour), search, date range, a line "Showing latest 120 · Load older", and a failure count on each tab (G02-P50).
 - States: skeleton rows; designed empty state that says what will appear here and links to the relevant setting; explained error with retry — per tab / per block.
 - **System Logs:** tabs renamed 'Emails', 'Google Sheets actions', 'Staff alerts', 'Office WhatsApp queue'. No primary action (read-only). Keep phone masking.
 - **DELIVERY:** summary strip on top (suppliers reachable / failing / not set up; last send-out; last check). 'Supplier health' rows open the vendor's setup; 'Recent distributions' rows open the request (where resend already exists); 'Recent pulls' renamed in plain words. Still no write actions on this tab.
@@ -427,3 +459,12 @@ Behaviour and backend calls stay identical in every item below.
 - One date-time helper (the group currently uses 'd MMM, h:mm a', 'd MMM, HH:mm' and 'd MMM, HH:mm:ss').
 - One vocabulary: "Won" (not also "Converted"), "Open leads" (not "Pending"), "Vendors" or "Suppliers" (pick one), "Rs" (not also "PKR").
 - Dashboard tiles and rows need a way to open another section with a preset filter; today the shell has no per-section URL, so this depends on the navigation work.
+
+## Refuted on verification
+
+None. All 44 of the auditor's problems were opened at the cited line and found in the code, and none is already handled by a shared wrapper, a parent or a confirm step. What changed instead:
+
+- **Severity corrected (5):** G02-P1, G02-P2, G02-P39 (blocker → major); G02-P3, G02-P22 (major → minor).
+- **Facts or lines corrected (7):** G02-P7 (Leads & CRM also widens the window by itself; department users get a slice), G02-P11 (what the button does, stated without the hedge), G02-P19 ('Super Admin' is admin_providers.dart:60, and the other owner is greeted 'CEO'), G02-P26 (which records are affected), G02-P28 (System Logs repeats its title too), G02-P31 (152 characters, not 190), G02-P41 (the real button label and where it is).
+- **Also corrected outside the problem list:** `AppColors.*` count 17 → 20; the 'Load older' business flag; the "pulses gated outside the widget" must-keep; S6's access line.
+- **Added:** widget G02-S30; problems G02-P45 to G02-P50; five business flags; five must-keep items; one backend read (`settings/docs`).

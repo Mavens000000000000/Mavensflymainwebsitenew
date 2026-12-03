@@ -45,7 +45,7 @@
   {
    "path": "lib/features/admin/admin_notify_matrix.dart",
    "lines": 452,
-   "range": "270-452 (the 'My notifications' dialog opened from the bell; the rest belongs to Settings)"
+   "range": "1-452 (the 'My notifications' dialog the bell opens, 292-452, and the owner's 'Notification events' dialog opened from Settings, 36-290, added on verification)"
   },
   {
    "path": "lib/features/admin/firestore_health.dart",
@@ -242,7 +242,7 @@
    "confirms_destructive": "n/a",
    "narrow": "ok",
    "design_system": "mixed",
-   "redesign": "Two honest variants: 'Connection problem' with 'Try again', and 'Confirm your email first' (when the address is not yet verified) with 'Send the link again'; both with 'Sign out'; raw error text only under 'Details'."
+   "redesign": "Two honest variants: 'Connection problem' with 'Try again', and 'Confirm your email first' (when the address is not yet verified) with 'Send the link again'; both with 'Sign out', which the card lacks today; raw error text only under 'Details'."
   },
   {
    "id": "G01-S11",
@@ -280,7 +280,7 @@
    "confirms_destructive": "no",
    "narrow": "risky",
    "design_system": "mixed",
-   "redesign": "One app shell with a real address per section (/admin/<section>), browser Back/Forward working inside the console, a 'you have unsaved changes' check before leaving a form, and section state kept when switching."
+   "redesign": "One app shell with a real address per section (a query or fragment on /admin works with today's server; /admin/<section> needs a server-config change, docker/nginx.conf:171), browser Back/Forward working inside the console, a 'you have unsaved changes' check before leaving a form, and section state kept when switching."
   },
   {
    "id": "G01-S13",
@@ -375,7 +375,7 @@
    "confirms_destructive": "n/a",
    "narrow": "breaks",
    "design_system": "mixed",
-   "redesign": "A top bar whose title always fits: on phones show menu, title and bell only and move dark mode, View website and Sign out into the account menu; on desktop add a real breadcrumb and room for the section's primary button."
+   "redesign": "A top bar whose title always fits at every width (it is cut from 390px up to about 1,180px today): on phones show menu, title and bell only and move dark mode, View website and Sign out into the account menu; on desktop add a real breadcrumb and room for the section's primary button."
   },
   {
    "id": "G01-S18",
@@ -471,6 +471,25 @@
    "narrow": "ok",
    "design_system": "old",
    "redesign": "Keep as the base of the new layout kit; settle on one set of breakpoints for the whole console (today 640, 760, 940 and 980 are all in use in the shell)."
+  },
+  {
+   "id": "G01-S23",
+   "name": "Notification events",
+   "kind": "dialog",
+   "nav_section": "Settings",
+   "where": "lib/features/admin/admin_notify_matrix.dart:41",
+   "reached_from": "Settings › notifications card › 'Event & channel matrix' button (admin_settings.dart:577). Not reachable from the bell.",
+   "permission": "owner only in practice: Settings is _superOnly, and the save is refused for anyone else ('Changing notification policy needs settings permission.')",
+   "purpose": "The owner decides, per event, whether it notifies at all, how loud it is and which channels (WhatsApp, Push, Email) it may use; staff can only narrow this for themselves in 'My notifications'.",
+   "primary_action": "Save",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "generic",
+   "feedback": "snackbar",
+   "confirms_destructive": "no",
+   "narrow": "breaks",
+   "design_system": "old",
+   "redesign": "A full settings page (not a dialog) inside Settings: one sticky heading row (Event / Priority / In-app / WhatsApp / Push / Email / On), grouped rows, a visible 'changed from standard' mark per row, Save and 'Discard changes?' in a footer; cards per event on phones. Added on verification; the Settings group may describe it again."
   }
  ],
  "problems": [
@@ -481,18 +500,18 @@
    "screen": "G01-S10",
    "where": "lib/features/admin/admin_dashboard.dart:412",
    "quote": "'This is a connection problem, not a permission '",
-   "experience": "A new staff member who signs in with the temporary password is told 'Could not check your access … This is a connection problem, not a permission one', followed by a raw '[cloud_firestore/permission-denied]' line. By the code this is a permission refusal: firestore.rules:26-48 lets an account read its staff record only when its email is verified, and accounts made in User Management (admin_staff.dart:40) start unverified. 'Try again' repeats the same refusal for ever. The API gateway turns the same account away and tells it to sign in with Google (server/app.js:740-743), a button the console does not have. Read from code and rules, not run live; confirm once with a freshly created account.",
-   "fix": "Detect an unverified address after sign-in and show a 'Confirm your email' step (send link, 'I have confirmed', sign out); keep the connection wording only for real connection failures."
+   "experience": "A new staff member who signs in with the temporary password is told 'Could not check your access … This is a connection problem, not a permission one', followed by a raw '[cloud_firestore/permission-denied]' line. By the code this is a permission refusal: firestore.rules:26-48 lets an account read its staff record only when its email is verified, and accounts made in User Management (admin_staff.dart:33-40, 860) start unverified; the 'User created' dialog only tells the admin to share the temporary password. 'Try again' repeats the same refusal for ever, and the card has no 'Sign out' (see G01-P38), so the person cannot get back to the sign-in page, which is the only place 'Forgot password?' lives. The one written hint ('If your account was just created, use “Forgot password?” below', admin_screen.dart:194-195) is shown only after a failed sign-in, not after a successful one. The API gateway turns the same account away and tells it to sign in with Google (server/app.js:740-743), a button the console does not have. Read from code and rules, not run live; confirm once with a freshly created account.",
+   "fix": "Detect an unverified address after sign-in and show a 'Confirm your email' step (send link, 'I have confirmed', 'Sign out'); keep the connection wording only for real connection failures."
   },
   {
    "id": "G01-P2",
-   "severity": "blocker",
+   "severity": "major",
    "category": "error-state",
    "screen": "G01-S8",
    "where": "lib/features/admin/admin_screen.dart:666",
    "quote": "} on FirebaseAuthException catch (e) {",
-   "experience": "The new password is saved first, then the staff record is updated. Only sign-in errors are caught: if the staff-record update is refused or the network drops, nothing is shown. The button goes back to 'Save & Continue', the page stays, and the person does not know their password has already changed.",
-   "fix": "Catch every failure, say which half worked ('Password changed. Could not finish setup — try again'), and retry only the staff-record update."
+   "experience": "The new password is saved first, then the staff record is updated (lines 661-665). Only FirebaseAuthException is caught: a refused or failed staff-record write is a different error type, so no message is set and nothing tells the person that the password has already changed. Rated major, not blocker: firestore.rules:1069-1072 explicitly lets a verified account clear its own mustChangePassword, so this needs a dropped connection or a rules change to happen, and pressing the button again repeats both steps.",
+   "fix": "Catch every failure, say which half worked ('Password changed. Could not finish setup. Try again'), and retry only the staff-record update."
   },
   {
    "id": "G01-P3",
@@ -516,12 +535,12 @@
   },
   {
    "id": "G01-P5",
-   "severity": "major",
+   "severity": "minor",
    "category": "error-state",
    "screen": "G01-S19",
    "where": "lib/features/admin/admin_dashboard.dart:637",
    "quote": "markNotificationRead(n.id, me.email);",
-   "experience": "'Mark all read' fires one write per alert without waiting and closes the dialog straight away; a tap on a row does the same. If a write fails nothing is shown and the red count on the bell simply stays.",
+   "experience": "'Mark all read' fires one write per alert without waiting and closes the dialog straight away; a tap on a row does the same. If a write fails nothing is shown and the red count on the bell simply stays. Rated minor: the rules allow every staff member this exact update (firestore.rules:575-577), so a failure needs a lost connection.",
    "fix": "Wait for the writes, dim the rows in place, and show a short message if some could not be marked."
   },
   {
@@ -532,7 +551,7 @@
    "where": "lib/features/admin/admin_dashboard.dart:297",
    "quote": "int _index = 0;",
    "experience": "The open section lives only in memory. The address bar always reads /admin, so refreshing the page, a browser crash or reopening the tab drops the person back on Dashboard; a section cannot be bookmarked or sent to a colleague; the browser's Back button leaves the console altogether. The browser tab title never changes either (main.dart:106).",
-   "fix": "Give each section its own address under /admin and set the tab title to the section name, so refresh, bookmarks, links and browser Back all work."
+   "fix": "Give each section its own address and set the tab title to the section name, so refresh, bookmarks, links and browser Back all work. Constraint: the server hands the app only to the exact path /admin (docker/nginx.conf:168-171, map $mf_spa_fallback, gated by check_spa_fallback.mjs); /admin/vouchers gets the server's 404 today. A sub-path needs a server-config change outside the UI layer; a query or fragment on /admin (for example /admin?s=vouchers) works with today's server."
   },
   {
    "id": "G01-P7",
@@ -541,7 +560,7 @@
    "screen": "G01-S12",
    "where": "lib/features/admin/admin_dashboard.dart:569",
    "quote": "Expanded(child: visible[index].builder()),",
-   "experience": "Clicking any sidebar entry, the breadcrumb group, Back or Forward swaps the section immediately. Whatever was half-typed or opened in the previous section (filters, an open record, an unsaved form) is thrown away with no warning, and the console's own Back button returns to the section's first view, not to where the person was.",
+   "experience": "Clicking any sidebar entry, the breadcrumb group, Back or Forward swaps the section immediately: the frame builds a fresh copy of the section each time (no IndexedStack or keep-alive). Filters, scroll position, an open record or a half-typed form in the previous section are gone with no warning unless that section keeps its own draft (the quotation builder autosaves, lib/features/admin/quotation/quotation_draft_store.dart), and the console's own Back button returns to the section's first view, not to where the person was.",
    "fix": "Keep each section alive while the console is open and ask 'Leave without saving?' when a form has unsaved changes."
   },
   {
@@ -551,7 +570,7 @@
    "screen": "G01-S17",
    "where": "lib/features/admin/widgets/admin_topbar.dart:162",
    "quote": "const Spacer(),",
-   "experience": "On a 390px phone the fixed controls (menu, back, forward, bell, dark mode, View website, account, two dividers, padding) add up to about 380px on a phone browser. The section title shares the last 10px with the Spacer, so it shows as nothing or a lone '…'. The group crumb and date are already hidden below 760px, so with the drawer closed a phone user has no page name at all; at 360px the row overflows and the account chip is cut off.",
+   "experience": "On a 390px phone the fixed controls (padding 24, menu 48, back 40, forward 40, bell 48, dark mode 48, View website 48, account chip 50, two 13px dividers, two 4px gaps) add up to 380px. The section title is a Flexible next to a Spacer, so it can take at most half of what is left: 5px. It shows as nothing or a lone '…'. The group crumb and date are already hidden at 760px and below, so with the drawer closed a phone user has no page name at all; at 360px the row overflows and the account chip is cut off. Arithmetic from the widget sizes; not run on a phone.",
    "fix": "On phones show only menu, title and bell; move back/forward, dark mode and View website into the drawer or account menu."
   },
   {
@@ -631,7 +650,7 @@
    "screen": "G01-S6",
    "where": "lib/features/admin/admin_screen.dart:212",
    "quote": "return e.message ?? e.code;",
-   "experience": "Any sign-in failure outside the eight handled codes (for example pressing 'Sign in' with the password left empty) shows Firebase's own English or a code word in the red box, and any non-Firebase failure shows the raw exception text ('$e' at line 235).",
+   "experience": "Nine Firebase codes are mapped to six written messages (lines 190-210). Any other failure (for example pressing 'Sign in' with the password left empty) shows Firebase's own English or a code word in the red box, and any non-Firebase failure shows the raw exception text ('$e' at line 235).",
    "fix": "Check for empty fields before sending, and end the list with one plain fallback ('Could not sign in. Try again, or contact the CEO office.')."
   },
   {
@@ -701,7 +720,7 @@
    "screen": "G01-S9",
    "where": "lib/features/admin/admin_dashboard.dart:385",
    "quote": "Text('Checking your access…'),",
-   "experience": "A cold start can show up to four different waiting screens one after another, each with its own spinner size and text style: 'Opening the MavensFly console…' (blue spinner), 'Connecting to the backend…', a bare spinner with no words, then 'Checking your access…' in the default font. It reads as the page restarting several times.",
+   "experience": "A cold start can show up to four different waiting screens one after another, each with its own spinner size and text style: 'Opening the MavensFly console…' (blue spinner, plain theme text), 'Connecting to the backend…' (26px spinner, heading style), a bare spinner with no words, then 'Checking your access…' (28px spinner, plain theme text). It reads as the page restarting several times.",
    "fix": "One launch screen for all of them, then the console skeleton."
   },
   {
@@ -781,7 +800,7 @@
    "screen": "G01-S16",
    "where": "lib/features/admin/widgets/admin_sidebar.dart:328",
    "quote": "? 'CEO · SUPER ADMIN'",
-   "experience": "On desktop the person's name and role appear twice, at the foot of the rail and in the top-bar chip, and the owner's role is written two ways: 'CEO · SUPER ADMIN' in the rail, 'CEO / SUPER ADMIN' in the top bar (admin_topbar.dart:360). The rail card looks like a button but does nothing.",
+   "experience": "On desktop the person's name and role appear twice, at the foot of the rail and in the top-bar chip, and the owner's role is written two ways: 'CEO · SUPER ADMIN' in the rail, 'CEO / SUPER ADMIN' in the top bar (admin_topbar.dart:360). The rail card is drawn as a bordered card like a control but is display only (deliberately, per the comment at admin_sidebar.dart:311-314).",
    "fix": "One identity control, one spelling of each role."
   },
   {
@@ -811,8 +830,8 @@
    "screen": "G01-S17",
    "where": "lib/features/admin/widgets/admin_topbar.dart:363",
    "quote": ".copyWith(fontSize: 8, letterSpacing: 1.2)),",
-   "experience": "The shell sets several texts well below a readable size: the role under the name in the top bar at 8px, the bell count at 8.5px, the role in the rail card at 9px, alert details at 10.5px, and the sign-in field labels at 10.5px capitals.",
-   "fix": "A type scale with a 12px floor for anything staff need to read."
+   "experience": "The shell sets many texts well below a readable size. Hand-set: the role under the name in the top bar 8px, the bell count 8.5px, the role in the rail card 9px, alert details 10.5px, sign-in field labels 10.5px capitals. Through AppType.labelSmall, which is 9px (lib/core/design/typography.dart:146-148): the group word in the top bar (admin_topbar.dart:128), the date pill (:156), the email in the account menu (:306) and the word 'Collapse' at the foot of the rail (admin_sidebar.dart:424).",
+   "fix": "A type scale with a 12px floor for anything staff need to read, including labelSmall."
   },
   {
    "id": "G01-P35",
@@ -843,6 +862,86 @@
    "quote": "for (final n in ref.watch(notificationsProvider(me)).value ??",
    "experience": "While the alert list is still loading, and equally when the read fails, the list is treated as empty: the bell shows no red count and the dialog says 'Nothing yet — leads, bookings, deadlines, payments and imports appear here.' A person cannot tell 'no alerts' from 'alerts could not be loaded', so an URGENT booking deadline can be missed without any sign.",
    "fix": "Give the panel real loading and error states ('Could not load notifications — Try again') and a neutral bell while loading."
+  },
+  {
+   "id": "G01-P38",
+   "severity": "major",
+   "category": "navigation-dead-end",
+   "screen": "G01-S10",
+   "where": "lib/features/admin/admin_dashboard.dart:422",
+   "quote": "child: const Text('Try again'),",
+   "experience": "'Could not check your access' offers 'Try again' and nothing else. A person who signed in with the wrong address, or with an account the rules refuse (G01-P1), cannot sign out: reloading the page restores the same session and the same card. 'Awaiting access' and 'Set your own password' both have 'Sign out'; this card, the 'Auth error' line (admin_screen.dart:53) and 'The console failed to render' (app_router.dart:769) do not.",
+   "fix": "Put 'Sign out' on every pre-console and crash screen."
+  },
+  {
+   "id": "G01-P39",
+   "severity": "major",
+   "category": "responsive",
+   "screen": "G01-S17",
+   "where": "lib/features/admin/widgets/admin_topbar.dart:78",
+   "quote": "final wide = MediaQuery.sizeOf(context).width > 760;",
+   "experience": "The squeeze in G01-P8 is not only a phone problem. From 761px the group word, the date pill and the full name-and-role chip all come back, and from 980px the rail takes another 248px, while the title still gets only half of the leftover width (it shares it with the Spacer at line 162). Measured on the 1280px reference render (docs/admin-redesign/screenshots/before/redesign-topbar.png) everything except the title needs about 690px, 738px with the menu button. That leaves the title about 15px at 768px (tablet upright), 20 to 45px between 980 and 1,024px (tablet on its side, rail showing) and never more than about 120px, roughly fourteen letters, for any window from 761px up to about 1,180px wide (a dozen pixels more on a desktop browser, whose buttons are slightly smaller). 'Reports & Statements' or 'Twilio / WhatsApp Setup' is cut to a few letters. A longer staff name makes the chip wider (the name has no width limit, lines 356-357) and the title shorter still. Arithmetic checked against the reference render; not run at these widths.",
+   "fix": "Give the title the space first: let the date pill, group word and name text drop out in that order as the bar narrows, cap the chip's name with an ellipsis, and stop the Spacer competing with the title."
+  },
+  {
+   "id": "G01-P40",
+   "severity": "major",
+   "category": "consistency",
+   "screen": "G01-S17",
+   "where": "lib/features/admin/admin_dashboard.dart:362",
+   "quote": "data: consoleTheme(cc, Theme.of(context)),",
+   "experience": "'Switch to dark' changes more than colours. The dark theme is built from Flutter's stock dark theme (lib/core/design/console_palette.dart:255-314) and carries over none of the console's own settings from lib/core/theme/app_theme.dart:168-330: compact buttons with 8px corners and a focus ring, dense bordered fields, the dialog border and title style, tab, list-row and chip styles, and the Montserrat/Nunito text styles. By the code, in dark mode the Notifications dialog, every 'Try again' / 'Save' / 'Close' button and every text field in the console take Material's default shapes and sizes, so the same screen looks like two products depending on the switch. Read from the theme code, not seen in a browser; the design-system report DS1 (§12) records the same.",
+   "fix": "Build the dark theme from the console theme so only colours change, or remove the switch until dark is finished."
+  },
+  {
+   "id": "G01-P41",
+   "severity": "minor",
+   "category": "responsive",
+   "screen": "G01-S19",
+   "where": "lib/features/admin/admin_dashboard.dart:622",
+   "quote": "const Expanded(child: Text('Notifications')),",
+   "experience": "On a 390px phone the dialog is about 310px wide and its title row has to hold the word 'Notifications' (18px bold), a 48px sliders button and the 'Mark all read' button in about 262px. The word gets roughly 100px and needs about 130px, so it breaks across two lines mid-word. Arithmetic from the widget sizes; not run on a phone.",
+   "fix": "On phones show the panel full-screen with the title on its own line and the two actions in a row beneath it or in a menu."
+  },
+  {
+   "id": "G01-P42",
+   "severity": "minor",
+   "category": "responsive",
+   "screen": "G01-S21",
+   "where": "lib/features/admin/firestore_health.dart:128",
+   "quote": "'Cannot reach the database — this tab has failed to write '",
+   "experience": "The red banner keeps its 170-character sentence beside the 'Reload now' button at every width. On a 390px phone the text column is about 210px, so the bold sentence runs to about seven lines and the banner pushes the top bar and the page down by roughly 190px. Arithmetic from the widget sizes; not run on a phone.",
+   "fix": "On phones stack a short line ('Not connected. Changes may not be saved.') above the button and put the rest behind 'Details'."
+  },
+  {
+   "id": "G01-P43",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G01-S13",
+   "where": "lib/features/admin/widgets/admin_sidebar.dart:81",
+   "quote": "child: ListView(",
+   "experience": "The rail is a plain scrolling list with no code to bring the highlighted row into view. With more rows than fit (the owner has 37 at 46px each), moving by Back, Forward or the group word can leave the highlight scrolled out of sight, and the phone drawer is rebuilt at the top of the list every time it opens, so the row for the open section is often below the fold. The only remaining cue is the top-bar title, which is itself cut on narrow screens (G01-P8, G01-P39).",
+   "fix": "Scroll the active row into view when the section changes and when the drawer opens."
+  },
+  {
+   "id": "G01-P44",
+   "severity": "major",
+   "category": "responsive",
+   "screen": "G01-S23",
+   "where": "lib/features/admin/admin_notify_matrix.dart:235",
+   "quote": "width: 70,",
+   "experience": "Each event row in 'Notification events' has fixed cells: a 108px priority box, four 70px tick-box cells ('In-app', 'WhatsApp', 'Push', 'Email') and a 74px 'On' switch, 470px before the event name gets any room, inside a Row that cannot wrap. On a 390px phone the dialog offers about 286px, so the row overflows and the right-hand boxes and the switch are cut off; the name column only becomes readable from about 700px. The channel words and 'On' are repeated on all 36 rows at 9.5px instead of one heading row. Arithmetic from the widget sizes; not run on a phone.",
+   "fix": "One sticky heading row; on phones one card per event with the channels as labelled switches."
+  },
+  {
+   "id": "G01-P45",
+   "severity": "minor",
+   "category": "label-jargon",
+   "screen": "G01-S23",
+   "where": "lib/features/admin/admin_notify_matrix.dart:151",
+   "quote": "'${_events.length} event(s) overridden. Anything not '",
+   "experience": "The owner's notification dialog speaks in system words: the button that opens it is 'Event & channel matrix' (admin_settings.dart:577) while the dialog is titled 'Notification events'; the footer says 'N event(s) overridden … follows the built-in default'; the priority list shows the raw lower-case words 'urgent', 'high', 'normal', 'low'; the warning says WhatsApp or Push is switched off 'in the settings card above' although the card is behind the dialog. The close cross has no tooltip and discards unsaved changes without asking, and nothing shows while the saved settings are still loading (the rows show defaults until they arrive).",
+   "fix": "One name for the button and the dialog ('Notification rules'), 'N changed from standard', capitalised priority names, 'Discard changes?' on close."
   }
  ],
  "business_flags": [
@@ -920,6 +1019,16 @@
    "where": "lib/data/models/permissions.dart:353",
    "what": "A 'notifications.view' permission exists and is in every department's defaults, but the bell and the Notifications dialog are shown to every enabled staff member without checking it.",
    "why_odd": "Un-ticking 'notifications.view' for a person in User Management changes nothing they can see. May be intended (in-app alerts are 'the record' and can never be switched off) or an unchecked permission like the ones the dashboard comments describe."
+  },
+  {
+   "where": "lib/features/admin/admin_notify_matrix.dart:396",
+   "what": "'My notifications' offers each person only two boxes per event, WhatsApp and Push. The owner's matrix has a fourth channel, Email, that can be switched on per event, and the shared rule supports a person turning it off for themselves (test/notify_events_test.dart 'and a user can still turn it off for themselves'), but there is no Email box for staff.",
+   "why_odd": "Looks like a missing column. The two-channel list is pinned by a test (\"for (final ch in ['whatsapp', 'push'])\"), so it may be deliberate while Email is off by default on every event."
+  },
+  {
+   "where": "lib/features/admin/admin_dashboard.dart:352",
+   "what": "The shell subscribes to the whole lead list for every signed-in person, whatever their permissions, only to fire the follow-up reminders; a person without crm.view or bookings.view gets a permission error that is never shown.",
+   "why_odd": "A read that most departments' rules refuse, started by the navigation frame. It is how the once-a-session reminder is triggered today."
   }
  ],
  "must_keep": [
@@ -944,7 +1053,7 @@
    "where": "lib/features/admin/widgets/admin_sidebar.dart:110"
   },
   {
-   "behaviour": "Golden images test/goldens/redesign-sidebar-expanded.png, redesign-sidebar-collapsed.png and redesign-topbar.png (test/admin_redesign_golden_test.dart:109-163) pin the look and the constructor parameters of AdminSidebar and AdminTopBar and use kAdminNavItems; a restyle must regenerate them on purpose.",
+   "behaviour": "test/admin_redesign_golden_test.dart:109-163 (tag 'golden', excluded in CI, described in its header as 'Not pixel-comparison goldens — read by a human') builds AdminSidebar and AdminTopBar with their current constructor parameters and with kAdminNavItems, and writes redesign-sidebar-expanded.png, redesign-sidebar-collapsed.png and redesign-topbar.png. Those three PNGs are NOT committed under test/goldens (copies are in docs/admin-redesign/screenshots/before/), so nothing compares pixels; what the test pins is the constructors and kAdminNavItems. A restyle must keep the test compiling or update it on purpose.",
    "where": "lib/features/admin/widgets/admin_sidebar.dart:34"
   },
   {
@@ -1006,6 +1115,30 @@
   {
    "behaviour": "Rail contrast contract: nav text, icon and group colours are measured against the gradient's lightest stop (tokens.dart) and must stay AA when restyled.",
    "where": "lib/features/admin/widgets/admin_sidebar.dart:11"
+  },
+  {
+   "behaviour": "test/booking_lens_test.dart:248-251 reads admin_dashboard.dart as text and requires the strings 'AdminBookingCrmSection' and \"_perm('bookings.view')\".",
+   "where": "lib/features/admin/admin_dashboard.dart:129"
+  },
+  {
+   "behaviour": "test/notify_events_test.dart:175-241 reads admin_dashboard.dart as text and requires: 'showMyNotifications(context)', '_unreadOnly', 'Nothing matches that filter.', 'if (loud && unread)', 'showBookingDetail(context, opens)', \"const prefix = 'confirmedBookings/'\", \"if (opens.isNotEmpty) 'tap to open'\", '_ => switch (n.type) {'. Moving the notification centre out of this file, or rewording these, must update the test on purpose.",
+   "where": "lib/features/admin/admin_dashboard.dart:599"
+  },
+  {
+   "behaviour": "test/notify_events_test.dart:141-170 reads admin_notify_matrix.dart as text and requires: at least three 'notifyChannelLive(' calls, no 'resolveChannels', 'onChanged: notifyChannelLive(e.id, ch, matrix: matrix)', \"ch == 'inApp' || !enabled\", \"for (final ch in ['whatsapp', 'push'])\", 'not verified'; and admin_settings.dart must contain 'showNotifyMatrix(context)'.",
+   "where": "lib/features/admin/admin_notify_matrix.dart:396"
+  },
+  {
+   "behaviour": "tool/rules/b2cspeed.test.mjs:261-267 requires that admin_dashboard.dart has no 'Agents' ledger entry (FinPartiesScreen(type: 'agent')) and still carries the comment 'HISTORICAL agent vouchers keep / rendering' that explains why.",
+   "where": "lib/features/admin/admin_dashboard.dart:181"
+  },
+  {
+   "behaviour": "The server serves the Flutter app only for the exact path /admin (map $mf_spa_fallback; gated in CI by check_spa_fallback.mjs) and redirects the admin host's root to /admin. Any per-section address must either stay on /admin (query or fragment) or come with a server-config change, which is outside the UI layer.",
+   "where": "docker/nginx.conf:171"
+  },
+  {
+   "behaviour": "Owner's 'Notification events' matrix: an event the owner has not touched follows the catalogue default (only overrides are stored); In-app is shown ticked and can never be unticked; saved to settings/notifications {events} through saveSettings.",
+   "where": "lib/features/admin/admin_notify_matrix.dart:245"
   }
  ],
  "backend": [
@@ -1138,6 +1271,21 @@
    "kind": "other",
    "name": "full page reload (banner 'Reload now')",
    "where": "lib/features/admin/firestore_health.dart:139"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "settings/notifications set {events} (merge) from the owner's Notification events dialog (saveSettings)",
+   "where": "lib/features/admin/admin_providers.dart:1889"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "lead list (leadsProvider: inquiries + bookings streams), subscribed by the shell for the follow-up reminders",
+   "where": "lib/features/admin/admin_providers.dart:333"
+  },
+  {
+   "kind": "other",
+   "name": "Firebase start-up retry (FirebaseBootstrap.retryUntilUp) from the Connecting screen",
+   "where": "lib/data/firebase/firebase_bootstrap.dart:186"
   }
  ],
  "refuted": [],
@@ -1441,6 +1589,8 @@
  ],
  "notes": {
   "gate_rule": "Every _perm(key) gate resolves through staffCan (lib/data/models/permissions.dart:458): the owner and the System Admin role hold every key; an account with a saved permission map is checked against it; otherwise the department defaults apply. 'departments_by_default' is computed from kDepartmentDefaults (permissions.dart:328-432).",
-  "not_run": "This audit is from reading code, rules and tests. Nothing was run in a browser; width figures for the top bar are arithmetic from the widget sizes in the source."
+  "not_run": "This audit is from reading code, rules and tests. Nothing was run in a browser; width figures for the top bar are arithmetic from the widget sizes in the source.",
+  "verification": "Verified 2026-12-03 by an independent re-read of every assigned line: 0 problems refuted, 11 entries corrected (P1, P2 blocker to major, P5 major to minor, P6, P7, P8, P16, P23, P31, P34, and the golden-image must-keep), 1 screen added (S23), 8 problems added (P38-P45). Also added: 6 must-keep entries, 2 business flags, 3 backend entries.",
+  "nav_config_copy": "lib/features/admin/widgets/admin_nav_config.dart holds a second copy of the navigation (kAdminNavItems, 37 items) that the console does not use (admin_dashboard.dart:503 builds its own items with an empty permissionKey). The copy has drifted (Quotations after Procurement Desk; its header still says 35 sections). Only test/admin_redesign_golden_test.dart reads it."
  }
 }

@@ -1,0 +1,1422 @@
+{
+ "group": "G03",
+ "title": "Quotations — creation flow and builder",
+ "files": [
+  {
+   "path": "lib/features/admin/quotation/admin_quotation_builder.dart",
+   "lines": 3833,
+   "range": "1-3833"
+  },
+  {
+   "path": "lib/features/admin/quotation/quotation_new_flow.dart",
+   "lines": 685,
+   "range": "1-685"
+  },
+  {
+   "path": "lib/features/admin/quotation/quotation_step_validity.dart",
+   "lines": 141,
+   "range": "1-141"
+  },
+  {
+   "path": "lib/features/admin/quotation/quotation_draft_store.dart",
+   "lines": 185,
+   "range": "1-185"
+  },
+  {
+   "path": "lib/features/admin/widgets/admin_quotation_button.dart",
+   "lines": 126,
+   "range": "1-126"
+  },
+  {
+   "path": "lib/features/admin/quotation/admin_quotation_models.dart",
+   "lines": 686,
+   "range": "enums, labels and getters only (lines 18-290, 517-580), for context"
+  },
+  {
+   "path": "lib/features/admin/quotation/document/document_wiring.dart",
+   "lines": 490,
+   "range": "97-175 (priced-line rules, live pricing, the five readiness checks whose labels this screen prints), for context"
+  },
+  {
+   "path": "lib/features/admin/quotation/quotation_adapter.dart",
+   "lines": 1720,
+   "range": "183-365, 780-830, 975-996, 1228-1250, 1395-1645 (draft payload, gateway calls), to learn what each action does"
+  }
+ ],
+ "screens": [
+  {
+   "id": "G03-S1",
+   "name": "Quotations (tabs: QUOTATIONS / BOOKINGS & VOUCHERS / MASTERS)",
+   "kind": "section",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/widgets/admin_quotation_button.dart:30",
+   "reached_from": "Sidebar item 'Quotations' (lib/features/admin/admin_dashboard.dart:479)",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Wrapper that puts the quotation list, the bookings and vouchers tab and the rate masters tab under one sidebar entry.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Keep the three areas but name them in sentence case with plain words ('Quotations', 'Bookings and vouchers', 'Rates'), as the section's standard sub-navigation that scrolls on a phone; the tab contents and their data calls stay as they are."
+  },
+  {
+   "id": "G03-S2",
+   "name": "Quotation (navy shortcut button)",
+   "kind": "widget",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/widgets/admin_quotation_button.dart:79",
+   "reached_from": "Not mounted anywhere in lib/ today; only test/admin_redesign_golden_test.dart:265 builds it",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "A navy 'Quotation' button meant for the top bar that jumps to the Quotations section.",
+   "primary_action": "Quotation",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Either drop it or fold it into the shell's single global 'New' action; if kept it must use the shared primary button, not a private style."
+  },
+  {
+   "id": "G03-S3",
+   "name": "New quotation — what are you quoting?",
+   "kind": "dialog",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/quotation_new_flow.dart:32",
+   "reached_from": "'New quotation' button on the Quotations list (lib/features/admin/quotation/admin_quotation_list.dart:442)",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "First popup of the guided start: pick which of the eight services is being quoted.",
+   "primary_action": "Continue",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "none",
+   "confirms_destructive": "n/a",
+   "narrow": "breaks",
+   "design_system": "old",
+   "redesign": "Keep the popup-guided start. One modal component (full-screen sheet on a phone) with a normal dialog title size, service cards that size to their content, and one way forward: tap a card to select, then 'Continue'."
+  },
+  {
+   "id": "G03-S4",
+   "name": "Who is this quotation for?",
+   "kind": "dialog",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/quotation_new_flow.dart:243",
+   "reached_from": "Tapping a service card, or 'Continue', on the first popup",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Second popup: client type, customer name, WhatsApp, email, travellers, travel dates and notes, then open the builder prefilled.",
+   "primary_action": "Create draft & open builder",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "none",
+   "feedback": "none",
+   "confirms_destructive": "no",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Same modal component; shared form fields with required markers and inline messages, the same labels as the builder's first step, a short reason under the disabled button, and a 'Discard what you typed?' check when closed with data in it."
+  },
+  {
+   "id": "G03-S5",
+   "name": "New quotation — <service>  /  <MFLY number> — <service> (the builder page)",
+   "kind": "page",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1144",
+   "reached_from": "Popup button 'Create draft & open builder'; list row action 'Open / Edit'; continue card 'Continue building'; row action 'Duplicate'; Bookings & vouchers tab 'Open quotation' (lib/features/admin/quotation/admin_quotation_bookings.dart:254)",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Full-screen step-by-step form that builds one quotation: customer, service lines, price, payments, documents, save.",
+   "primary_action": "Next (every step but the last); Save quotation (last step)",
+   "loading": "spinner",
+   "empty": "n/a",
+   "error": "explained",
+   "feedback": "mixed",
+   "confirms_destructive": "no",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "A builder page inside the console frame with a breadcrumb back to Quotations, a header that always shows number, status, saved state and the one Save button, a step list (left rail on desktop, compact stepper on phone), and an 'unsaved changes' check on leave. Every call (quotationSave, quotationPdfStore, quotationStatus, quotationMasters, the quotations read) unchanged."
+  },
+  {
+   "id": "G03-S6",
+   "name": "Quotation actions (three-dot menu in the builder's top bar)",
+   "kind": "menu",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1261",
+   "reached_from": "Three-dot icon, tooltip 'Quotation actions', top right of the builder",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Shortcut menu: save, preview, print and download the quotation PDF, preview and print the voucher.",
+   "primary_action": "none",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "generic",
+   "feedback": "mixed",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Merge with the bottom-bar 'Document' menu into one 'Documents' menu in the page header; items that cannot run are shown disabled with the reason."
+  },
+  {
+   "id": "G03-S7",
+   "name": "Step rail (numbered steps with the validity indicator)",
+   "kind": "widget",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3445",
+   "reached_from": "Always shown under the builder's top bar",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Shows the 4 to 7 steps, which one is open, and whether each step is complete, incomplete (with a reason) or not started.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Keep the validity indicator exactly (same three states, same reasons, display only). Left-hand step list on desktop; on a phone a 'Step 2 of 7 · Hotels' header that opens the full list. Show the reason on the open step too."
+  },
+  {
+   "id": "G03-S8",
+   "name": "You have an autosaved draft for <customer> … (restore banner)",
+   "kind": "banner",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1090",
+   "reached_from": "Appears when a new quotation opens from the popup flow and this browser already holds an autosaved draft for the signed-in staff name. Not shown for 'Continue building' or 'Duplicate' (those open with a draft already loaded).",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Offers to bring back the earlier unfinished draft instead of starting fresh.",
+   "primary_action": "Restore draft",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "none",
+   "confirms_destructive": "no",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Keep restore. Ask the question before the new draft can overwrite the old one (a blocking choice: 'Continue the draft for <customer>' or 'Start new and replace it'), buttons below the text on a phone, and a confirm on discard."
+  },
+  {
+   "id": "G03-S9",
+   "name": "Saved-quotation load banner (loading bar / could not load / saved in the Sheets system)",
+   "kind": "banner",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:524",
+   "reached_from": "Opening an existing quotation ('Open / Edit' or 'Open quotation')",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Tells staff the saved record is loading, failed to load, or holds only a summary because its lines live in the Sheets system.",
+   "primary_action": "none",
+   "loading": "spinner",
+   "empty": "n/a",
+   "error": "explained",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "A proper loading state (skeleton form, inputs locked until the record arrives), an error state with 'Try again' and Save locked, and the Sheets-only case as a read-only notice."
+  },
+  {
+   "id": "G03-S10",
+   "name": "Type & customer (step 1)",
+   "kind": "panel",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1349",
+   "reached_from": "First step of the builder; step rail item 'Type & customer'",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Quotation type, client type, document title, customer contact details, traveller counts, travel dates, remarks and (for agents) agency details.",
+   "primary_action": "Next",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "none",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "A two-column form (one column on phone) built from shared fields with required markers and inline messages; client type as a labelled choice ('Direct customer' / 'Travel agent'); changing the service after lines exist asks first."
+  },
+  {
+   "id": "G03-S11",
+   "name": "Hotels (step: Hotel lines)",
+   "kind": "panel",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1510",
+   "reached_from": "Step rail item 'Hotels' (shown for Umrah Full Package, Hotel, Custom/Other)",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "One card per hotel stay: hotel, city, room, dates, rate, extra beds, with the line total.",
+   "primary_action": "Next",
+   "loading": "spinner",
+   "empty": "plain",
+   "error": "explained",
+   "feedback": "inline",
+   "confirms_destructive": "no",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "One shared 'line item' card for all four line steps: collapsed summary row (name, dates, total), expand to edit, remove with undo, a searchable rate picker that visibly fills the fields, designed empty state with the add button inside it."
+  },
+  {
+   "id": "G03-S12",
+   "name": "Visas (step: Visa lines)",
+   "kind": "panel",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1687",
+   "reached_from": "Step rail item 'Visas' (Umrah Full Package, Umrah Visa, Visit Visa, Custom/Other)",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "One card per traveller group (Adult, Child, Infant): visa type, duration, travellers, rate.",
+   "primary_action": "Next",
+   "loading": "spinner",
+   "empty": "plain",
+   "error": "explained",
+   "feedback": "inline",
+   "confirms_destructive": "no",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Same shared line-item card; one 'Add visa line' button with the group chosen inside the card."
+  },
+  {
+   "id": "G03-S13",
+   "name": "Transport & Ziyarat (step)",
+   "kind": "panel",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1804",
+   "reached_from": "Step rail item 'Transport & Ziyarat' (Umrah Full Package, Transport+Ziyarat, Custom/Other)",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "One card per transfer or ziyarat trip: service, route, vehicle, date, basis, quantity, rate, currency.",
+   "primary_action": "Next",
+   "loading": "spinner",
+   "empty": "plain",
+   "error": "explained",
+   "feedback": "inline",
+   "confirms_destructive": "no",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Same shared line-item card."
+  },
+  {
+   "id": "G03-S14",
+   "name": "Flights / Tours / Other (step)",
+   "kind": "panel",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1979",
+   "reached_from": "Step rail item 'Flights / Tours / Other' (Umrah Full Package, Tour Package, Air Ticket, Custom/Other)",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "One card per flight, tour or other service: service, route, details, class, type, category, date, basis, quantity, rate, currency.",
+   "primary_action": "Next",
+   "loading": "spinner",
+   "empty": "plain",
+   "error": "explained",
+   "feedback": "inline",
+   "confirms_destructive": "no",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Same shared line-item card."
+  },
+  {
+   "id": "G03-S15",
+   "name": "Price summary (step)",
+   "kind": "panel",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2171",
+   "reached_from": "Step rail item 'Price summary'",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Shows the subtotals and totals in SAR and PKR and lets staff set the exchange rate and a discount.",
+   "primary_action": "Next",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "none",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "breaks",
+   "design_system": "old",
+   "redesign": "A summary card with the same figures and the same maths, plain labels ('Exchange rate: 1 SAR = … PKR'), a discount control whose box always shows the value actually applied, and a layout that stacks on a phone."
+  },
+  {
+   "id": "G03-S16",
+   "name": "Payments & review (last step)",
+   "kind": "panel",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2466",
+   "reached_from": "Step rail item 'Payments & review'",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Record payments received, check a summary, choose document style and language, see what is missing, save, and read the save result.",
+   "primary_action": "Save quotation",
+   "loading": "spinner",
+   "empty": "plain",
+   "error": "explained",
+   "feedback": "inline",
+   "confirms_destructive": "no",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Split into clear cards in this order: Review (summary + what is missing), Documents (style, language, preview), Payments; Save in the page header with its result shown as a status line plus a toast on every step. Status change moves to the header."
+  },
+  {
+   "id": "G03-S17",
+   "name": "Proforma theme and Document language (pickers on the last step)",
+   "kind": "panel",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2598",
+   "reached_from": "Scroll down the 'Payments & review' step",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Choose the PDF design (Premium or Simple) and the one language (English or Urdu) every document of this quotation uses.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Keep both choices and the one-language rule. Show them as two labelled radio cards ('Document style', 'Document language') in a Documents card next to Preview."
+  },
+  {
+   "id": "G03-S18",
+   "name": "Readiness check (checklist card on the last step)",
+   "kind": "panel",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3323",
+   "reached_from": "Scroll down the 'Payments & review' step",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Shows the five checks that must pass before Save turns on, with an 'N/5 ready' pill and a progress bar.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "A 'Before you can save' checklist with tick and warning icons (not selectable-looking pills); each missing item links to the step that fixes it. The five checks themselves unchanged."
+  },
+  {
+   "id": "G03-S19",
+   "name": "Change status (on the last step)",
+   "kind": "panel",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2809",
+   "reached_from": "Bottom of the 'Payments & review' step",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Change the quotation's status; a confirmed status creates the booking number.",
+   "primary_action": "Update status",
+   "loading": "spinner",
+   "empty": "n/a",
+   "error": "explained",
+   "feedback": "inline",
+   "confirms_destructive": "no",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "A status control in the page header next to the status badge; choosing Confirmed or Cancelled opens a confirm dialog that says what will happen ('This creates booking MFLY-BKG-…'). Same quotationStatus call."
+  },
+  {
+   "id": "G03-S20",
+   "name": "Save PDF to Drive and stored-PDF actions (on the last step)",
+   "kind": "panel",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2755",
+   "reached_from": "Lower part of the 'Payments & review' step; the stored-PDF buttons appear once the quotation has a number",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Store the quotation PDF in Drive again and preview, print, download or share the stored PDF.",
+   "primary_action": "Save PDF to Drive",
+   "loading": "spinner",
+   "empty": "n/a",
+   "error": "explained",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Part of the single Documents card: one row per document with its state ('PDF stored' / 'No PDF yet') and the actions; links shown as 'Open in Drive', not raw addresses."
+  },
+  {
+   "id": "G03-S21",
+   "name": "Sticky action bar (bottom of the builder)",
+   "kind": "widget",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3608",
+   "reached_from": "Always shown at the bottom of the builder",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Back and Next between steps; on the last step the Document menu, Preview PDF and Save quotation; the 'To save, still needed' line.",
+   "primary_action": "Next / Save quotation",
+   "loading": "spinner",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Keep one sticky bar with Back on the left and exactly one primary on the right; Save available from every step once the checks pass; the missing-items line stays."
+  },
+  {
+   "id": "G03-S22",
+   "name": "Document (drop-down in the action bar, tooltip 'Document actions')",
+   "kind": "menu",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3692",
+   "reached_from": "'Document' button in the bottom bar on the last step",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Preview, print, download the quotation PDF, store it in Drive, and preview or print the price-free voucher.",
+   "primary_action": "none",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "generic",
+   "feedback": "mixed",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "One Documents menu (see the three-dot menu): each item shows a busy state while the PDF is being built and cannot be started twice."
+  },
+  {
+   "id": "G03-S23",
+   "name": "Date picker (Material calendar)",
+   "kind": "dialog",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3093",
+   "reached_from": "Any date button: 'Take-off date', 'Return date', 'Check-in date', 'Check-out date', 'Date', 'Payment date' in the builder; 'Travel from' / 'Travel to' in the popup (lib/features/admin/quotation/quotation_new_flow.dart:489)",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Pick one date.",
+   "primary_action": "OK",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "none",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "One shared date field (typed entry plus calendar) with the same allowed range and the same 'd MMM yyyy' display everywhere, and range rules (return on or after take-off)."
+  },
+  {
+   "id": "G03-S24",
+   "name": "Pick from masters (rate picker on every line card)",
+   "kind": "widget",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3192",
+   "reached_from": "Top of every hotel, visa, transport and service line card",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Choose a saved hotel, visa type, transport service or catalogue service so its name and rate fill the line.",
+   "primary_action": "none",
+   "loading": "spinner",
+   "empty": "plain",
+   "error": "explained",
+   "feedback": "none",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "A searchable 'Choose from saved rates' picker that shows the rate in each option and visibly fills the fields; plain wording for sample data and for a failed load. Same quotationMasters call."
+  },
+  {
+   "id": "G03-S25",
+   "name": "Autosave chip ('Autosave on' / 'Autosaved 14:32')",
+   "kind": "widget",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1054",
+   "reached_from": "Top bar of the builder, new quotations only",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Tells staff the unfinished draft is being kept automatically.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "silent",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Keep autosave and the indicator. Word it truthfully ('Draft kept on this computer · 14:32'), use a device icon, show a warning state when the browser refuses to store the draft, and swap it for the saved state once the quotation is saved (today the chip stays after autosave has stopped)."
+  },
+  {
+   "id": "G03-S26",
+   "name": "Masters could not load (…). You can still type each line by hand. (note above the line cards)",
+   "kind": "banner",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3265",
+   "reached_from": "Top of the Hotels, Visas, Transport & Ziyarat and Flights / Tours / Other steps, when the saved-rates read failed for at least one kind",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "Tells staff the saved rates did not load and that lines can still be typed by hand.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "explained",
+   "feedback": "none",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "One shared warning banner with a 'Try again' button and one sentence (today the sentence can repeat itself, G03-P24). Same quotationMasters call.",
+   "added_on_verification": true
+  },
+  {
+   "id": "G03-S27",
+   "name": "Save result box ('Not saved. …' with 'Retry save with the SAME number' / 'Saved. Quotation number: …')",
+   "kind": "banner",
+   "nav_section": "Quotations",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2684",
+   "reached_from": "Inside the 'Payments & review' step, under the readiness checklist, after any save attempt (button, three-dot menu, Ctrl+S, Ctrl+Enter)",
+   "permission": "none: the Quotations section is open to every signed-in staff member (`_any`, lib/features/admin/admin_dashboard.dart:480)",
+   "purpose": "The only place the outcome of a save is shown: progress stage, failure with the reason and the same-number retry, or success with the issued number, the PDF warning and the PDF address.",
+   "primary_action": "Retry save with the SAME number (only after a failed save that already issued a number)",
+   "loading": "spinner",
+   "empty": "n/a",
+   "error": "explained",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Move the outcome to the page header and a toast so it is seen from every step; keep the exact texts 'Saved. Quotation number: …', 'Not saved. …' and the same-number retry (test-pinned). Same quotationSave call.",
+   "added_on_verification": true
+  }
+ ],
+ "problems": [
+  {
+   "id": "G03-P1",
+   "severity": "blocker",
+   "category": "other",
+   "screen": "G03-S21",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:641",
+   "quote": "retryQuotationNo: retryNo,",
+   "experience": "Save only ever sends an existing number on the 'Retry save with the SAME number' path. A staff member who opens MFLY-UMR-2026-0012 with 'Open / Edit', corrects a rate and presses 'Save quotation' gets 'Saved. Quotation number: MFLY-UMR-2026-0013': a second quotation, while the original stays as it was. Pressing 'Save quotation' again after any successful save (the button stays on) issues yet another number. The banners on the same screen say 'replace the saved quotation' and 'do not save over this quotation', so staff believe they are updating.",
+   "fix": "Owner decision first (see business flags); then the Save button must say what it will do ('Save changes to MFLY-…' or 'Save as a new quotation') and turn into a saved state after success instead of staying live."
+  },
+  {
+   "id": "G03-P2",
+   "severity": "blocker",
+   "category": "feedback",
+   "screen": "G03-S16",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2697",
+   "quote": "'Not saved. ${_saveError!}'",
+   "experience": "The save result ('Not saved. …', 'Saved. Quotation number: …', the retry button, the PDF warning) is drawn only inside the last step's scrolling content, below payments, review, theme, language and the checklist. Save can also be started with Ctrl+S or the three-dot menu from any step: there the staff member sees no progress and no error. A success shows only as the page title changing from 'New quotation — …' to the MFLY number (line 1150); a failure shows nothing at all. On the last step the result is often below the fold while the button simply goes back to 'Save quotation'. A failed save looks like nothing happened.",
+   "fix": "Show save progress and result in the page header on every step, plus a toast; keep the full message and the same-number retry next to the Save button."
+  },
+  {
+   "id": "G03-P3",
+   "severity": "blocker",
+   "category": "other",
+   "screen": "G03-S8",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:174",
+   "quote": "if (_draftStore.save(widget.viewer.name, draft, step: _step)) {",
+   "experience": "There is one draft slot per staff name. When a new quotation opens while an older draft is stored, the banner offers 'Restore draft' or 'Discard', but the 4-second autosave has no check for the open offer (`_autosaveTick`, lines 169-183) and writes the new draft over the old one in the browser. While the banner stays on screen 'Restore draft' still works (the old draft is held in memory), but the moment the staff member closes the builder, reloads the page or saves the new quotation, the earlier draft (possibly 20 minutes of work) is gone without any message; the banner never says that ignoring it means losing it. 'Duplicate' from the list is worse: it opens the builder with a draft already loaded, so no banner is shown at all (line 331 skips the offer) and the copy overwrites the stored draft 4 seconds later.",
+   "fix": "Make the choice blocking before the new draft (or a duplicate) starts autosaving: 'Continue the draft for <customer>' or 'Start new (replaces that draft)'."
+  },
+  {
+   "id": "G03-P4",
+   "severity": "blocker",
+   "category": "destructive-confirm",
+   "screen": "G03-S5",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:159",
+   "quote": "bool get _autosaveEnabled => widget.header.quotationNo.isEmpty;",
+   "experience": "Edits to an already saved quotation are never autosaved, and nothing guards leaving (no leave check anywhere in the file): the back arrow, or Esc on the first step (`Navigator.of(context).maybePop()`, line 1179), closes the builder at once. Esc is caught even while typing in a text box, so a staff member who presses Esc by habit on step 1 loses every change with no warning; on later steps Esc silently jumps back one step.",
+   "fix": "Add a 'You have unsaved changes: Save, Discard, Keep editing' check on every way out, and stop Esc from closing the page."
+  },
+  {
+   "id": "G03-P5",
+   "severity": "minor",
+   "category": "feedback",
+   "screen": "G03-S6",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1281",
+   "quote": "PopupMenuItem(value: 'save', child: Text('Save quotation')),",
+   "experience": "The menu item always looks available. When the checks have not passed, `_save()` returns silently (`if (!_ready || _saving) return;`, line 630): the menu closes and nothing happens. Ctrl+S behaves the same. The only explanation is the standing orange line at the bottom of the page ('To save, still needed: …'), which does not react to the click.",
+   "fix": "Disable the item with the reason shown ('Still needed: customer name, dates'), or jump to the first missing field.",
+   "severity_was": "major"
+  },
+  {
+   "id": "G03-P6",
+   "severity": "major",
+   "category": "destructive-confirm",
+   "screen": "G03-S11",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1561",
+   "quote": "tooltip: 'Remove line',",
+   "experience": "The bin icon on a hotel, visa, transport or service card deletes the whole card (a hotel line has 13 inputs) at once: no question, no undo. The same for 'Remove payment' (line 2505).",
+   "fix": "Remove with an 'Undo' toast for lines; a confirm for a recorded payment."
+  },
+  {
+   "id": "G03-P7",
+   "severity": "major",
+   "category": "destructive-confirm",
+   "screen": "G03-S8",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1123",
+   "quote": "child: const Text('Discard'),",
+   "experience": "One click on 'Discard' in the restore banner erases the stored draft for good; the banner vanishes with no confirmation and no way back.",
+   "fix": "Confirm ('Delete the draft for <customer>? This cannot be undone.') or offer Undo."
+  },
+  {
+   "id": "G03-P8",
+   "severity": "major",
+   "category": "destructive-confirm",
+   "screen": "G03-S19",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2836",
+   "quote": "Text(_statusBusy ? 'Updating…' : 'Update status'),",
+   "experience": "Choosing 'Confirmed', 'Partially Paid' or 'Fully Paid' and pressing 'Update status' creates a booking number (MFLY-BKG-…) immediately (server list BK_CONFIRMED, functions/quotation-native.js:486); 'Cancelled' and 'Expired' mark an existing booking at once. The only warning is a grey note above the dropdown, and it names only 'a confirmed status'. A slip of the mouse in a nine-item dropdown issues a booking.",
+   "fix": "Confirm dialog for statuses with consequences, stating the consequence; same quotationStatus call."
+  },
+  {
+   "id": "G03-P9",
+   "severity": "major",
+   "category": "form-validation",
+   "screen": "G03-S24",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2978",
+   "quote": "initialValue: initialValue,",
+   "experience": "Read from the code and checked against the Flutter SDK source installed for this project (/root/flutter-sdk/packages/flutter/lib/src/material/text_form_field.dart:380-413: `initialValue` is read once in initState and never again); not yet seen in a running console. Line text boxes are `TextFormField`s with a fixed key and an `initialValue`. Picking a row in 'Hotel — pick from masters' updates the line data and the 'Line total (SAR)', but the boxes 'Hotel name', 'City', 'Stars', 'Rate (SAR)' keep showing what they showed before (blank, or 0) until the staff member leaves the step and comes back. The note above says 'the rate fills in'. Staff either retype everything or trust boxes that do not match what will be saved.",
+   "fix": "The shared line card must show the picked values in the fields (controller-backed inputs) and confirm with a short 'Filled from saved rates' note."
+  },
+  {
+   "id": "G03-P10",
+   "severity": "major",
+   "category": "form-validation",
+   "screen": "G03-S11",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3019",
+   "quote": "if (parsed != null) onChanged(parsed);",
+   "experience": "Number boxes ignore anything they cannot read and keep the previous value without saying so. Typing '1,500' in 'Rate (SAR)' leaves the rate at 1; clearing a box that held 350 leaves the rate at 3 (the last readable keystroke) while the box looks empty. The same for 'Rooms', 'Quantity', 'Travellers' and the exchange rate (line 2246). The only clue is the line total.",
+   "fix": "Numeric inputs that accept thousands separators, show an inline 'Enter a number' message, and treat an empty box as empty."
+  },
+  {
+   "id": "G03-P11",
+   "severity": "major",
+   "category": "form-validation",
+   "screen": "G03-S15",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2289",
+   "quote": "_discountValue = null;",
+   "experience": "Switching the discount type to 'None' clears the stored value but not the box; switching back to 'Percentage' shows the old number in an enabled box while no discount is applied ('Discount (PKR)' reads 0). Going straight from 'PKR Amount' 5000 to 'Percentage' keeps 5000 as a percentage and the net total goes negative with no warning.",
+   "fix": "Clear and refocus the value box whenever the type changes; show the discount result next to the box; inline message when the discount exceeds the total."
+  },
+  {
+   "id": "G03-P12",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G03-S10",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1362",
+   "quote": "onSelected: (_) => setState(() => _type = t),",
+   "experience": "The 'Quotation type' chips can be changed at any time. Steps then disappear from the rail, but lines already entered on the hidden steps stay in the quotation: they are still added into the totals, saved and printed, and the staff member can no longer see or remove them.",
+   "fix": "Ask before changing the service when lines exist ('Hotel lines will be removed / kept?'), or show hidden lines as a visible 'other items' list."
+  },
+  {
+   "id": "G03-P13",
+   "severity": "major",
+   "category": "label-jargon",
+   "screen": "G03-S16",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2748",
+   "quote": "'Save sends this quotation to the web app. The web app issues '",
+   "experience": "System words are shown to travel agents throughout: 'Issued on save by the web app' (1371), 'Save sends this quotation to the web app…', 'Defaults to the admin-only backend setting (Premium)' (2601), 'This quotation was saved in the Sheets system' (533), 'A saved quotation FREEZES its rates + ROE — later master changes never re-price old quotes' (2178), 'Terms 1–6 + payment note (company settings)' (2592).",
+   "fix": "Rewrite every helper line in desk language: 'The number is given when you save', 'Saving keeps today's rates for this quotation', and so on."
+  },
+  {
+   "id": "G03-P14",
+   "severity": "major",
+   "category": "label-jargon",
+   "screen": "G03-S24",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3254",
+   "quote": "'Sample rows — not real workbook rates yet. The live '",
+   "experience": "While the server answers in Sheets mode (the picker falls back to built-in sample rows, lib/features/admin/quotation/quotation_adapter.dart:880-906), staff read under every picker 'Sample rows — not real workbook rates yet. The live masters need the approved script update.' and the options are named 'SAMPLE — Mock Hotel (not a real rate)' with a rate of 0. They are told the rates in front of them are not real, in words (workbook, masters, script update, mock) that mean nothing to them, with no instruction on what to do. In every mode 'masters' is the word for saved rates ('Hotel — pick from masters', 'Loading rate masters…', 'No master rows loaded').",
+   "fix": "Say 'Example rates only: type the real rate for each line' in a clear warning, and call the list 'saved rates'."
+  },
+  {
+   "id": "G03-P15",
+   "severity": "minor",
+   "category": "label-jargon",
+   "screen": "G03-S10",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1360",
+   "quote": "label: '${t.label} (${t.code})',",
+   "experience": "Type chips read 'Umrah Full Package (UMR)', 'Transport+Ziyarat (TRN)'. The client-type chips are just 'B2C' and 'B2B' with no label above them (the popup spelled them out as 'Direct customer' and 'Travel agent'). The section is headed 'Header'. The review card labels traveller counts 'Pax' as '2A / 1C / 0I' (2583).",
+   "fix": "Plain names without codes; 'Client type: Direct customer / Travel agent'; 'Travellers: 2 adults, 1 child'."
+  },
+  {
+   "id": "G03-P16",
+   "severity": "minor",
+   "category": "label-jargon",
+   "screen": "G03-S15",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2213",
+   "quote": "'ROE (1 SAR = PKR)'",
+   "experience": "'ROE', 'GROSS TOTAL (SAR)', 'NET (SAR)', 'SAR in PKR', 'PKR items' and the discount type 'Round To Total' are finance shorthand in mixed capitals; a new sales agent cannot tell which figure the customer pays without reading the navy band.",
+   "fix": "'Exchange rate', 'Total before discount', 'Customer pays'; keep the existing one-line help under the discount box and show it for 'Round To Total' before the type is picked, not only after."
+  },
+  {
+   "id": "G03-P17",
+   "severity": "minor",
+   "category": "label-jargon",
+   "screen": "G03-S18",
+   "where": "lib/features/admin/quotation/document/document_wiring.dart:152",
+   "quote": "(label: 'Adults/Children/Infants pax', ok: header.totalPax > 0),",
+   "experience": "The checklist and the orange line under the buttons use these labels: 'To save, still needed: Adults/Children/Infants pax, At least one priced line.' One row, 'Client type B2C', is not a task at all and is always ticked for direct customers; for agents it reads 'Agent / Agency + Agent Code (B2B)'.",
+   "fix": "Checklist wording as actions ('Add at least one traveller', 'Add a line with a price'); drop the always-true row. Display wording only, the five checks stay."
+  },
+  {
+   "id": "G03-P18",
+   "severity": "major",
+   "category": "consistency",
+   "screen": "G03-S4",
+   "where": "lib/features/admin/quotation/quotation_new_flow.dart:370",
+   "quote": "_dateField('Travel from', _from, (d) => setState(() => _from = d)),",
+   "experience": "The popup and the builder's first step ask for the same things under different names: 'Travel from' / 'Travel to' against 'Take-off date' / 'Return date'; 'Notes (optional)' against 'Remarks'; 'WhatsApp number' against 'WhatsApp'; 'B2C — Direct customer' against 'B2C'; empty date buttons say 'Pick a date' in one and 'Choose date' in the other; the calendars allow 2024 to 2032 in one and 2020 to 2100 in the other. Staff then meet their own answers again on step 1 and wonder whether it is a second form.",
+   "fix": "One set of field components and labels used by both; step 1 opens showing the popup answers as already filled."
+  },
+  {
+   "id": "G03-P19",
+   "severity": "major",
+   "category": "hierarchy",
+   "screen": "G03-S16",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2568",
+   "quote": "_blockTitle('Review before save'),",
+   "experience": "The last step is one long scroll of ten blocks: Payments, Add a payment, Review before save, Proforma theme, Document language, Readiness check, save messages, Save PDF to Drive, stored-PDF buttons, Change status. The review sits under the payment form, and the status control is at the very bottom of the last step although the status shows read-only at the top of the first.",
+   "fix": "Three cards (Review, Documents, Payments) and a header that carries status and Save."
+  },
+  {
+   "id": "G03-P20",
+   "severity": "major",
+   "category": "consistency",
+   "screen": "G03-S22",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3716",
+   "quote": "title: Text('Preview PDF'),",
+   "experience": "'Preview PDF' can be started from four places on the last step (three-dot menu, 'Document' menu, the 'Preview PDF' button beside it, and the stored-PDF panel); 'Print PDF' and 'Download PDF' from three; 'Save PDF to Drive' from two; 'Save quotation' from two. The stored-PDF panel acts on the PDF in Drive while the others build a fresh one from the form, so identically named buttons can show different documents.",
+   "fix": "One Documents card and one menu; label which copy is opened ('Preview current draft' / 'Open stored PDF')."
+  },
+  {
+   "id": "G03-P21",
+   "severity": "major",
+   "category": "perceived-performance",
+   "screen": "G03-S22",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:921",
+   "quote": "Future<void> _previewPdf() async {",
+   "experience": "Preview, print and download (quotation and voucher) load settings and fonts and build the PDF with no busy sign and no disabled state. The click appears dead for some seconds; staff click again and get two tabs or two print dialogs. Only a failure speaks: 'Could not build the PDF on this device. Try again.'",
+   "fix": "Busy state on the trigger ('Building PDF…') and block a second start."
+  },
+  {
+   "id": "G03-P22",
+   "severity": "major",
+   "category": "loading-state",
+   "screen": "G03-S9",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:528",
+   "quote": "child: LinearProgressIndicator(),",
+   "experience": "Opening a saved quotation shows only a thin moving line; the whole form is on screen and editable, blank except for the customer name. Nothing is locked: anything typed while it loads is replaced when the record arrives. Save is off only because the blank form fails the checklist, not because the record is still loading.",
+   "fix": "Skeleton form with inputs and Save locked until the record is in."
+  },
+  {
+   "id": "G03-P23",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G03-S9",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:462",
+   "quote": "'Could not load the saved quotation. Check the connection '",
+   "experience": "The failed-load banner says 'reopen it' but offers no button; the staff member must leave and find the row again. It also says 'do not save over it until it loads' while nothing locks Save: once the blank form is filled in, 'Save quotation' is live (and, per G03-P1, makes a new number rather than saving over anything). The not-found case ('The fields below start blank — check the number before saving', line 428) is the same.",
+   "fix": "'Try again' in the banner and Save locked while the record is not loaded."
+  },
+  {
+   "id": "G03-P24",
+   "severity": "minor",
+   "category": "error-state",
+   "screen": "G03-S24",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3278",
+   "quote": "'Masters could not load ($_mastersError). You can still type '",
+   "experience": "When the load fails with the general message the note reads 'Masters could not load (Could not load the rate masters. You can still type each line by hand.). You can still type each line by hand.' The sentence is doubled inside brackets.",
+   "fix": "One sentence, one 'Try again' link."
+  },
+  {
+   "id": "G03-P25",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G03-S25",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1073",
+   "quote": "Icon(Icons.cloud_done_outlined, size: 14, color: cc.success),",
+   "experience": "The green chip with a cloud-and-tick icon reads 'Autosaved 14:32', and the popup promises 'Your draft autosaves as you type. Close anytime — continue from the list, exactly where you left off.' The draft is kept only in this browser's storage, one draft per staff name. On another computer, or after starting a second new quotation, it is not there. When the browser refuses storage the chip stays on 'Autosave on' for ever. After the first successful save autosave stops for good (`_finishAutosave`, line 187) but the chip keeps showing the old 'Autosaved HH:mm' (it is tied to how the page was opened, line 159), so later edits look protected and are not.",
+   "fix": "Truthful wording and icon ('Draft kept on this computer'), a warning state when the draft cannot be stored, and after a save replace the chip with the saved state ('Saved as MFLY-…' / 'Unsaved changes')."
+  },
+  {
+   "id": "G03-P26",
+   "severity": "minor",
+   "category": "responsive",
+   "screen": "G03-S15",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2213",
+   "quote": "'ROE (1 SAR = PKR)'",
+   "experience": "Estimate from the code, not seen on a phone. The exchange-rate row is a fixed Row: label, a 96-pixel box, and 'per quotation', with nothing flexible. Inside the page, panel and card paddings about 285 pixels remain on a 390-pixel phone and the row needs about 340, so the grey 'per quotation' caption runs over the card edge; the box itself stays usable. The discount row keeps a fixed 140-pixel box (line 2297) beside the dropdown.",
+   "fix": "Stack label over input below a breakpoint; no fixed-width rows.",
+   "severity_was": "major"
+  },
+  {
+   "id": "G03-P27",
+   "severity": "major",
+   "category": "responsive",
+   "screen": "G03-S3",
+   "where": "lib/features/admin/quotation/quotation_new_flow.dart:200",
+   "quote": "childAspectRatio: cols == 1 ? 2.6 : 0.88,",
+   "experience": "On a phone the popup is about 262 pixels wide inside, the grid goes to one column and each service card is forced to about 100 pixels high; the icon, name and step count alone need about 100 pixels plus 32 of padding, so the description vanishes and the bottom of every card is cut. The popup title uses the 32-pixel page headline style (`AppType.h2`, line 155) and wraps over four or five lines beside the close button.",
+   "fix": "Cards sized by content (a list on phone), dialog title in the dialog size, full-screen sheet below 600 pixels."
+  },
+  {
+   "id": "G03-P28",
+   "severity": "minor",
+   "category": "responsive",
+   "screen": "G03-S8",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1132",
+   "quote": "child: const Text('Restore draft'),",
+   "experience": "Estimate from the code. The restore banner is one Row: icon, sentence, 'Discard', 'Restore draft'. On a phone the two buttons take about 210 pixels and the three-line sentence is squeezed into about 100 pixels, running to a dozen short lines above the form. Both buttons stay reachable.",
+   "fix": "Text above, buttons below on narrow widths.",
+   "severity_was": "major"
+  },
+  {
+   "id": "G03-P29",
+   "severity": "minor",
+   "category": "responsive",
+   "screen": "G03-S11",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1674",
+   "quote": "label: 'Extra-bed rate / night (SAR)',",
+   "experience": "Paired fields never stack (`_fieldRow`, line 3064, always a Row). The hotel card puts three inputs in one row ('Rate (SAR)', 'Extra beds', 'Extra-bed rate / night (SAR)'): on a phone each is about 85 pixels wide, the long label wraps to three lines and the boxes no longer line up. Label columns are fixed at 170 pixels in the read-only rows and the traveller steppers (lines 3121, 3423).",
+   "fix": "Responsive form grid: two columns on desktop, one on phone."
+  },
+  {
+   "id": "G03-P30",
+   "severity": "minor",
+   "category": "responsive",
+   "screen": "G03-S7",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3473",
+   "quote": "scrollDirection: Axis.horizontal,",
+   "experience": "On a phone the rail shows about two of up to seven steps and scrolls sideways with no arrow or fade to say so; it does not move to keep the open step in view after 'Next'.",
+   "fix": "Compact 'Step N of M' header with a step list on phone."
+  },
+  {
+   "id": "G03-P31",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G03-S7",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3586",
+   "quote": "if (!current && incomplete && state.reason != null)",
+   "experience": "The amber ring and the reason ('travel dates missing') are hidden on the step that is open, so staff only learn what the step lacked after leaving it. On step 1 the orange 'To save, still needed: …' line under the buttons covers the same points; on the line steps the reasons 'duration missing', 'rate missing' and 'stay dates missing' appear nowhere while the step is open.",
+   "fix": "Show the state and reason on the open step as well."
+  },
+  {
+   "id": "G03-P32",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G03-S18",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3378",
+   "quote": "child: ConsoleSelectCard(",
+   "experience": "The checklist rows are the same pill used a few centimetres above for the theme and language choices, where navy means 'selected' and the pill can be tapped. Here navy means 'done' and nothing can be tapped. The shared component (lib/features/admin/widgets/admin_ui.dart:902-909) adds a white tick to a done row and an empty radio circle to an unfinished one, so unfinished rows look even more like options waiting to be chosen.",
+   "fix": "Checklist rows that do not share the selector's shape: a plain list with a tick or a warning icon (not an empty radio circle) and a 'Go to step' link."
+  },
+  {
+   "id": "G03-P33",
+   "severity": "major",
+   "category": "form-validation",
+   "screen": "G03-S4",
+   "where": "lib/features/admin/quotation/quotation_new_flow.dart:418",
+   "quote": "onPressed: _canCreate ? _create : null,",
+   "experience": "'Create draft & open builder' stays grey until a customer name is typed and at least one traveller is set, but nothing says so: no required mark on 'Customer name', no message. 'WhatsApp number' says 'Quotation PDF is sent on this number.' yet may be left empty or hold any text; email is not checked. Tapping outside the popup, or the X, throws away everything typed without asking.",
+   "fix": "Required markers, inline messages, a reason line by the disabled button, phone and email format checks, and a discard check on close."
+  },
+  {
+   "id": "G03-P34",
+   "severity": "minor",
+   "category": "hierarchy",
+   "screen": "G03-S3",
+   "where": "lib/features/admin/quotation/quotation_new_flow.dart:225",
+   "quote": "'Tip: click a card to continue'",
+   "experience": "The first popup has two ways forward that disagree: tapping a card moves on at once, while 'Continue' moves on with 'Umrah Full Package', which is pre-selected. A staff member who presses 'Continue' without choosing gets a full Umrah package builder. The third progress dot, 'Build quotation', never lights in the popup.",
+   "fix": "Nothing pre-selected, 'Continue' off until a card is chosen, or cards only."
+  },
+  {
+   "id": "G03-P35",
+   "severity": "minor",
+   "category": "form-validation",
+   "screen": "G03-S10",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1465",
+   "quote": "label: 'Take-off date',",
+   "experience": "Dates are not checked against each other: a return date before take-off gives a negative 'Trip days'; check-out before check-in is accepted on a hotel line; any date from 2020 to 2100 can be chosen, including years in the past (line 3096).",
+   "fix": "Inline 'Return must be on or after take-off' and a sensible range."
+  },
+  {
+   "id": "G03-P36",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G03-S10",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1479",
+   "quote": "_kv('Valid until', '3 days from the save date'),",
+   "experience": "'Valid until' is a fixed sentence, not a date, and cannot be changed here; before saving staff cannot tell the customer the actual expiry date.",
+   "fix": "Show the computed date ('Valid until 6 Dec 2026') once the rule and save date are known; rule unchanged."
+  },
+  {
+   "id": "G03-P37",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G03-S16",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2565",
+   "quote": "label: const Text('Add payment'),",
+   "experience": "'Add payment' puts the payment in the list on screen and updates 'Remaining Balance (PKR)', which looks final. It is only kept when the whole quotation is saved; nothing says so. On an already saved quotation (the natural case: 'Add each payment as it arrives') it is lost on leaving (see G03-P4), and pressing 'Save quotation' to keep it issues a new quotation number while the original stays unpaid (see G03-P1). A payment with no date chosen is silently dated today (line 2452) although the button still reads 'Choose date'.",
+   "fix": "Mark unsaved payments ('Not saved yet'), default the date visibly to today, and tie into the unsaved-changes check."
+  },
+  {
+   "id": "G03-P38",
+   "severity": "minor",
+   "category": "feedback",
+   "screen": "G03-S20",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2741",
+   "quote": "'PDF: ${_saved!.pdfUrl}'",
+   "experience": "After saving, the stored PDF is shown as a raw Drive web address in selectable text ('PDF: https://drive.google.com/…'), and again under 'PDF saved to Drive.' It cannot be clicked.",
+   "fix": "'Open stored PDF' and 'Copy link' buttons."
+  },
+  {
+   "id": "G03-P39",
+   "severity": "minor",
+   "category": "consistency",
+   "screen": "G03-S12",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1796",
+   "quote": "child: Text('Add $cat line'),",
+   "experience": "The visa step has three add buttons ('Add Adult line', 'Add Child line', 'Add Infant line') and the empty text 'No visa lines yet.'; the other steps have one button and differently worded empty texts ('No hotel lines yet — add the first below.', 'No transport lines yet.', 'No service lines yet.'). All empty states are a grey italic sentence.",
+   "fix": "One designed empty state and one add pattern for all line steps."
+  },
+  {
+   "id": "G03-P40",
+   "severity": "major",
+   "category": "consistency",
+   "screen": "G03-S5",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1145",
+   "quote": "backgroundColor: cc.paper,",
+   "experience": "The builder is pushed as its own full-screen page (lib/features/admin/quotation/admin_quotation_list.dart:261): the console sidebar and top bar disappear, there is no 'Quotations' breadcrumb, only a bare back arrow, and the four keyboard shortcuts (Ctrl+S, Ctrl+Enter, Ctrl+P, Esc) are not mentioned anywhere. It is a third navigation style after the sidebar and the tabs, drawn entirely in the older console palette with stock Material chips, dropdowns and segmented buttons.",
+   "fix": "Builder inside the console frame with a breadcrumb, shared components and the new tokens; a small 'Keyboard shortcuts' hint."
+  },
+  {
+   "id": "G03-P41",
+   "severity": "minor",
+   "category": "label-jargon",
+   "screen": "G03-S1",
+   "where": "lib/features/admin/widgets/admin_quotation_button.dart:54",
+   "quote": "Tab(text: 'MASTERS'),",
+   "experience": "The three tabs are in capitals; the first repeats the sidebar name ('QUOTATIONS' under 'Quotations') and the third, 'MASTERS', does not say it holds hotel, visa and transport rates. On a phone three fixed tabs leave about 130 pixels each and 'BOOKINGS & VOUCHERS' is cut.",
+   "fix": "'Quotations', 'Bookings and vouchers', 'Saved rates' in sentence case, scrollable on phone."
+  },
+  {
+   "id": "G03-P42",
+   "severity": "minor",
+   "category": "other",
+   "screen": "G03-S4",
+   "where": "lib/features/admin/quotation/quotation_new_flow.dart:534",
+   "quote": "icon: const Icon(Icons.remove, size: 16),",
+   "experience": "The traveller plus and minus buttons in the popup are small (16-pixel icons, compact density) and have no tooltip or spoken label; the builder's own steppers are 48 pixels with 'One less' / 'One more'.",
+   "fix": "One shared number stepper with 44-pixel targets and labels."
+  },
+  {
+   "id": "G03-P43",
+   "severity": "minor",
+   "category": "consistency",
+   "screen": "G03-S17",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2600",
+   "quote": "'Which proforma renders on Export PDF. Defaults to the '",
+   "experience": "The note names a button that does not exist ('Export PDF'; the buttons say 'Download PDF') and calls the document a 'proforma' although every other label says 'quotation' or 'PDF'. The language note is five lines long.",
+   "fix": "'Document style' with one line of help that uses the real button names."
+  },
+  {
+   "id": "G03-P44",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G03-S10",
+   "where": "lib/features/admin/quotation/quotation_draft_store.dart:85",
+   "quote": "'headerExtras': {",
+   "experience": "Four things staff type on step 1 are never sent with 'Save quotation': 'Document title', 'Remarks', 'Agent / Agency' and 'Agent code'. The save payload has no place for them (lib/features/admin/quotation/quotation_adapter.dart:235-362; the draft store keeps them only in the browser and says they 'never reach the server', lines 21-25). The title prints on the PDF made in that sitting and the remarks on the Simple PDF; all four are blank when the quotation is reopened. The agent pair is the strangest: the checklist will not let a travel-agent (B2B) quotation be saved without it, yet it is neither stored nor printed on any PDF, and a reopened B2B quotation fails its own checklist ('To save, still needed: Agent / Agency + Agent Code (B2B).') until both are typed again. The 'Document language' choice is not kept either: a quotation saved in Urdu reopens with 'English' selected (quotation_adapter.dart:1250 passes no language), so the next 'Save PDF to Drive' stores an English PDF unless the staff member notices the picker at the bottom of the last step.",
+   "fix": "UI only, no payload change: mark 'Document title' and 'Remarks' as 'Printed on this PDF only — not kept with the saved quotation', and on reopen show a clear notice listing what must be re-entered (agent details, document title, remarks, language) before any PDF is made. Whether the fields should be stored, and what the agent pair is for, are owner decisions (backend contract).",
+   "added_on_verification": true
+  },
+  {
+   "id": "G03-P45",
+   "severity": "major",
+   "category": "other",
+   "screen": "G03-S4",
+   "where": "lib/features/admin/quotation/quotation_new_flow.dart:377",
+   "quote": "hint: 'Anything the desk should remember about this customer…',",
+   "experience": "The popup's 'Notes (optional)' box (hint 'Anything the desk should remember about this customer…') and the builder's 'Remarks' box (helper 'Anything the desk should remember. Optional.', line 1485 of the builder) read as a private office memo. The text is in fact printed on the customer's quotation under 'Remarks' when the 'Simple — 1-page dense' theme is used (lib/features/admin/quotation/document/quotation_pdf_simple.dart:259), and is not printed at all on the Premium theme. A note such as 'bargains hard, do not go below 250k' can reach the customer; a note meant for the customer can silently not print.",
+   "fix": "Label the field for what it does: 'Remarks for the customer (printed on the Simple PDF)'. One name in both places. The document design itself is untouched.",
+   "added_on_verification": true
+  },
+  {
+   "id": "G03-P46",
+   "severity": "minor",
+   "category": "error-state",
+   "screen": "G03-S16",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2735",
+   "quote": "'Saved, but the PDF could not be rendered: '",
+   "experience": "When the PDF cannot be built after a successful save, the warning doubles itself. The adapter's message is 'The PDF could not be rendered on this device. Tap Save PDF to Drive to try again.' (lib/features/admin/quotation/quotation_adapter.dart:1437) and the builder wraps it, so staff read: 'Saved, but the PDF could not be rendered: The PDF could not be rendered on this device. Tap Save PDF to Drive to try again.. Tap Save PDF to Drive to try again.'",
+   "fix": "One sentence, with the 'Save PDF to Drive' action as a button inside the warning.",
+   "added_on_verification": true
+  },
+  {
+   "id": "G03-P47",
+   "severity": "major",
+   "category": "other",
+   "screen": "G03-S15",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2355",
+   "quote": "'PKR ${p.netTotalPkr.toStringAsFixed(0)}',",
+   "experience": "Every amount on the price step, the review card and the payments list is printed as bare digits with no thousands separators (`toStringAsFixed(0)`, lines 2355, 2362, 2428, 2498, 2587): the 34-pixel headline reads 'PKR 1250000', a payment row 'PKR 500000'. A sales agent reading the price to a customer over the phone has to count digits, and a slip of one digit is a factor of ten. The exchange rate shows as 'ROE 77.0'.",
+   "fix": "Display formatting only (the figures and the maths stay): 'PKR 1,250,000', 'SAR 16,234', '1 SAR = 77 PKR'.",
+   "added_on_verification": true
+  },
+  {
+   "id": "G03-P48",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G03-S8",
+   "where": "lib/features/admin/quotation/quotation_draft_store.dart:177",
+   "quote": "return m == 1 ? '1 minute ago' : '$m minutes ago';",
+   "experience": "A draft stored between 45 and 59 seconds ago is described as 'saved 0 minutes ago' in the restore banner (and on the list's continue card): under 45 seconds reads 'just now', and the next branch prints whole minutes, which is still 0.",
+   "fix": "'just now' up to one minute, then '1 minute ago'.",
+   "added_on_verification": true
+  },
+  {
+   "id": "G03-P49",
+   "severity": "minor",
+   "category": "label-jargon",
+   "screen": "G03-S14",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2159",
+   "quote": "_addLineButton('Add service from catalog', () {",
+   "experience": "The add button on the Flights / Tours / Other step reads 'Add service from catalog'. It does not open a catalogue: it adds an empty line card, exactly like 'Add hotel line' and 'Add transport / ziyarat line' on the other steps. Staff expect a list to pick from and get a blank form.",
+   "fix": "'Add service line', the same pattern as the other steps; the picker stays inside the card.",
+   "added_on_verification": true
+  },
+  {
+   "id": "G03-P50",
+   "severity": "minor",
+   "category": "other",
+   "screen": "G03-S10",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3147",
+   "quote": "tooltip: 'One more',",
+   "experience": "Traveller counts can only be changed one at a time with the minus and plus buttons, in the popup (lib/features/admin/quotation/quotation_new_flow.dart:533-545) and on step 1; the number between them is plain text, not a box. A group of 45 pilgrims is 43 taps on plus, and there is no upper limit or way to type the figure.",
+   "fix": "A number stepper whose value can also be typed.",
+   "added_on_verification": true
+  }
+ ],
+ "business_flags": [
+  {
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:641",
+   "what": "Save passes a quotation number to the adapter only on the retry path (`retryQuotationNo: retryNo`); `_save()` from the button, the menu and Ctrl+S sends none, `QuotationDraft.toJson()` carries no number (lib/features/admin/quotation/quotation_adapter.dart:236), and the server issues a new number whenever `quotationNo` is absent (functions/quotation-native.js:1084).",
+   "why_odd": "Editing and saving a reopened quotation, or pressing Save twice, creates a new MFLY number each time instead of updating. This may be intended (each save is a new frozen version) or a bug: the on-screen warnings talk about 'replacing' and 'saving over' the saved quotation, and the server has an UPDATE path that this screen never reaches. Numbering is a hard constraint, so the owner must decide."
+  },
+  {
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:606",
+   "what": "`_draft()` does not pass `status`, so the payload always carries the default 'Draft' (lib/features/admin/quotation/quotation_adapter.dart:199), and `preparedBy` is always the signed-in staff member (line 620).",
+   "why_odd": "A reopened Confirmed or Paid quotation is sent as Draft and re-attributed to whoever pressed Save. Harmless if every save is a new quotation; wrong if saves are ever made to update the original."
+  },
+  {
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:569",
+   "what": "Totals, the saved payload and the PDFs use all four line lists whatever the current type; the type only decides which steps are visible (lines 1315-1330).",
+   "why_odd": "After a type change, lines on hidden steps still count in the price and print. Could be deliberate (nothing is silently deleted) or an oversight."
+  },
+  {
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1742",
+   "what": "A picked master fills the ADULT rate for the quotation's client type (`_masterRate`, line 564) on every line, including visa lines created as 'Child' or 'Infant'; the child and infant rate columns and the child/infant rule on the master row are not used. Rates already picked do not change when the client type is switched between B2C and B2B.",
+   "why_odd": "Looks like under-used master data, but the desk may price children by hand on purpose. Pricing math is a hard constraint: do not 'fix' in the redesign."
+  },
+  {
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2246",
+   "what": "The exchange rate starts at a hard-coded 77 (`QuotationPricing.defaultRoe`, lib/features/admin/quotation/admin_quotation_models.dart:530) and any staff member can change it per quotation; unreadable input keeps the old value; 0 is accepted.",
+   "why_odd": "A fixed default and free editing may be the agreed rule ('per quotation'), or may be waiting for a daily rate from Settings."
+  },
+  {
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2317",
+   "what": "A blank discount value means no discount for every type; the value typed for one type is kept when the type is changed; there is no upper limit, so the net total can go below zero (lib/features/admin/quotation/admin_quotation_models.dart:578).",
+   "why_odd": "Blank-means-none is a documented sheet rule (V-19 D1). The missing limit and the carried value look like gaps but touch pricing math."
+  },
+  {
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1479",
+   "what": "'Valid until' is shown as the fixed text '3 days from the save date'; the builder never sets `validUntil` on the header.",
+   "why_odd": "The 3-day validity is presumably applied elsewhere (server or PDF). Staff cannot change it per customer; may be policy."
+  },
+  {
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:902",
+   "what": "Preview, print and download build the PDF from whatever is on screen at any time: before the first save (no number; file named 'quotation-<customer>'), with the checklist failing, and with unsaved edits on a saved quotation. Ctrl+P does the same from any step.",
+   "why_odd": "Lets staff hand a customer an unnumbered or unsaved price. May be wanted for quick drafts; the voucher preview carries a 'PREVIEW — NOT ISSUED' band but nothing here shows the quotation PDF does."
+  },
+  {
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2821",
+   "what": "The status dropdown lists all nine statuses and sends whichever is chosen (`quotationStatus`); the screen applies no order (Draft straight to Paid Closed, Cancelled back to Confirmed, Expired by hand).",
+   "why_odd": "Transition rules may live on the server, or free movement may be intended. 'Confirmed', 'Partially Paid' and 'Fully Paid' create a booking number (functions/quotation-native.js:486); 'Cancelled' and 'Expired' mark an existing booking."
+  },
+  {
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2443",
+   "what": "Payments are typed into the quotation itself (date, one of 'Bank transfer' / 'Cash at office' / 'Other', reference, PKR amount, recorded by the signed-in name) and saved inside the quotation payload; they can be removed with one click; 'Remaining Balance (PKR)' can go negative.",
+   "why_odd": "This is a second place to record money beside the finance vouchers and receipts. It mirrors the old Sheets form, but may conflict with the voucher money rules."
+  },
+  {
+   "where": "lib/features/admin/quotation/quotation_draft_store.dart:68",
+   "what": "The autosave slot is keyed by the staff member's display name in lower case, one slot per name, in this browser only; an edit of a saved quotation is never autosaved (lines 11-14).",
+   "why_odd": "Two staff with the same display name on a shared computer share a draft; a renamed user loses theirs. Single slot and new-only are documented design choices."
+  },
+  {
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:819",
+   "what": "The builder never shows the 'Print language' dialog used elsewhere. Its 'Document language' picker on the last step is the language gate (default English), and each render stores the choice for other screens (`PrintLanguagePreference.remember`).",
+   "why_odd": "Deliberate ('one language truth', pinned by test/quotation_console_phase1_test.dart:613), but it means a PDF printed with Ctrl+P from step 1 never passes a visible language question. The pre-print language gate is a hard constraint: keep this exact behaviour unless the owner says otherwise."
+  },
+  {
+   "where": "lib/features/admin/quotation/quotation_adapter.dart:235",
+   "what": "`QuotationDraft.toJson()` (the body of quotationSave) carries no `remarks`, `documentTitle`, `agentOrAgency`, `agentCode`, `validUntil` or language. The builder collects all of them, and requires the agent pair before a B2B quotation can be saved (lib/features/admin/quotation/document/document_wiring.dart:165-172). Only the locally built PDF sees the title (both themes) and the remarks (Simple theme); the agent pair is not printed by any PDF file either (no use in lib/features/admin/quotation/document/quotation_pdf_*.dart). The server reads `quotation.agent` for B2B and, finding none, records the customer name as the agent name (functions/quotation-native.js:795).",
+   "why_odd": "Looks like fields that were never wired to the payload, but the payload is a backend contract and must not change in the redesign. Owner decision: store them (contract change, out of scope) or tell staff plainly they are PDF-only.",
+   "added_on_verification": true
+  },
+  {
+   "where": "lib/features/admin/quotation/quotation_adapter.dart:1250",
+   "what": "Reopening a saved quotation rebuilds the draft without a language (`QuotationDraft.fromJson(payload, quotationNo:, theme:, preparedByFallback:)`), so 'Document language' always comes back as English; the theme does come back (builder line 438).",
+   "why_odd": "Touches the Urdu/English language gate (hard constraint). A quotation issued in Urdu is silently re-stored in English by the next 'Save PDF to Drive' unless staff re-pick Urdu. May be accepted ('this overrides it for this quotation only'), but nothing on screen says the choice is not kept.",
+   "added_on_verification": true
+  },
+  {
+   "where": "lib/features/admin/quotation/document/quotation_pdf_simple.dart:259",
+   "what": "'Remarks' is printed on the Simple theme's customer block and not printed at all on the Premium theme, while the two input boxes describe it as something 'the desk should remember'.",
+   "why_odd": "Either the Premium design drops a customer-facing field on purpose, or the field is meant as an internal memo and the Simple design leaks it. Document designs are a hard constraint: only the UI label can change without the owner's decision.",
+   "added_on_verification": true
+  },
+  {
+   "where": "functions/quotation-native.js:486",
+   "what": "The server creates a booking for 'Confirmed', 'Partially Paid' and 'Fully Paid'. The builder's status list offers 'Paid Closed' (lib/features/admin/quotation/admin_quotation_models.dart:72), which is not in the server's list (the workbook word is 'Closed'), so it creates no booking; the Dart model calls all four the 'confirmed family' (line 80) and the on-screen note says only 'A confirmed status creates the booking'.",
+   "why_odd": "Documented on the server as reproducing the live sheet exactly. The mismatch between the note, the Dart list and the server rule is for the owner to settle; the redesign must not change it.",
+   "added_on_verification": true
+  }
+ ],
+ "must_keep": [
+  {
+   "behaviour": "Autosave of new-quotation drafts: 4-second tick that writes only when the draft changed",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:161"
+  },
+  {
+   "behaviour": "Autosave: one last write when the builder closes unsaved",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:352"
+  },
+  {
+   "behaviour": "Autosave: the slot is cleared the moment a save succeeds",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:187"
+  },
+  {
+   "behaviour": "Autosave store: one browser-storage slot per staff name; payload is exactly the save JSON plus local-only extras (pinned by test/quotation_phase2_test.dart:172-218)",
+   "where": "lib/features/admin/quotation/quotation_draft_store.dart:60"
+  },
+  {
+   "behaviour": "Autosave age wording 'just now' / 'N minutes ago' (pinned by test/quotation_phase2_test.dart:218)",
+   "where": "lib/features/admin/quotation/quotation_draft_store.dart:172"
+  },
+  {
+   "behaviour": "Restore offer for an autosaved draft: 'Restore draft' applies it and returns to the saved step; never applied silently (pinned by test/quotation_phase2_test.dart:579-593)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1090"
+  },
+  {
+   "behaviour": "Autosave chip 'Autosave on' / 'Autosaved HH:mm' (test/quotation_phase2_test.dart:573 looks for 'Autosaved')",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1054"
+  },
+  {
+   "behaviour": "Popup-guided creation: service popup, then customer popup, then the builder opens prefilled; cancelling opens nothing",
+   "where": "lib/features/admin/quotation/quotation_new_flow.dart:28"
+  },
+  {
+   "behaviour": "Popup texts pinned by test/quotation_phase2_test.dart:396-410: 'New quotation — what are you quoting?', 'Who is this quotation for?', '7 steps', '4-step builder · number issued on save', 'Create draft & open builder', field label 'Customer name'",
+   "where": "lib/features/admin/quotation/quotation_new_flow.dart:153"
+  },
+  {
+   "behaviour": "Step counts on the cards are computed from the real builder (3 + visible blocks), never typed in (pinned by test/quotation_phase2_test.dart:360)",
+   "where": "lib/features/admin/quotation/quotation_new_flow.dart:67"
+  },
+  {
+   "behaviour": "Validity indicator: step rail with valid / incomplete (reason) / todo per step",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3445"
+  },
+  {
+   "behaviour": "Validity rules and reason texts ('customer name missing', 'travellers missing', 'travel dates missing', 'agent details missing', 'stay dates missing', 'rate missing', 'duration missing', 'no priced lines yet'), display only (pinned by test/quotation_phase2_test.dart:242-358)",
+   "where": "lib/features/admin/quotation/quotation_step_validity.dart:42"
+  },
+  {
+   "behaviour": "Save gate: Save is on only when all five readiness checks pass; shortcuts obey the same gate (pinned by test/phase1_wizard_test.dart:459-510 and test/quotation_phase2_test.dart:598)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:630"
+  },
+  {
+   "behaviour": "'To save, still needed: …' line shown under the buttons on every step",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3821"
+  },
+  {
+   "behaviour": "Numbering: the number is issued by the server on save and only read back here; the builder never makes one",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:652"
+  },
+  {
+   "behaviour": "Same-number retry after an 'upsert_failed' save: button 'Retry save with the SAME number' (error code and label pinned by test/phase1_wizard_test.dart:591-620)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2707"
+  },
+  {
+   "behaviour": "Staged save labels 'Saving quotation…', 'Rendering PDF…', 'Storing in Drive…' with elapsed seconds (pinned by test/quotation_console_phase1_test.dart:658-690)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:202"
+  },
+  {
+   "behaviour": "Save result texts 'Saved. Quotation number: MFLY-…' and 'Not saved. …' (pinned by test/phase1_wizard_test.dart:567, 587)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2726"
+  },
+  {
+   "behaviour": "A PDF failure after a landed save is a warning on a saved quotation, never a failed save",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2733"
+  },
+  {
+   "behaviour": "'Document' menu with Preview PDF, Print PDF, Download PDF, Save PDF to Drive, Preview voucher, Print voucher, plus visible 'Preview PDF' and 'Save quotation' (pinned by test/quotation_console_phase1_test.dart:559-580)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3692"
+  },
+  {
+   "behaviour": "PDF build failure message 'Could not build the PDF on this device. Try again.' with no raw error (pinned by test/quotation_console_phase1_test.dart:632-652)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:911"
+  },
+  {
+   "behaviour": "Urdu/English: the last-step 'Document language' picker ('English' / 'Urdu — اردو') is the one language for preview, print, download and stored PDF; the builder shows no separate 'Print language' dialog (pinned by test/quotation_console_phase1_test.dart:584-613)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2632"
+  },
+  {
+   "behaviour": "The chosen language is remembered for other screens' print-language dialogs",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:819"
+  },
+  {
+   "behaviour": "PDF theme selection per quotation: 'Premium — 4-page magazine' / 'Simple — 1-page dense'",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2604"
+  },
+  {
+   "behaviour": "Voucher preview is price-free and carries no number (renders with the 'PREVIEW — NOT ISSUED' band)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:877"
+  },
+  {
+   "behaviour": "Reopening a saved quotation loads every field; honest banners for not found, failed load and Sheets-only records (pinned by test/phase1_wizard_test.dart:625-758)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:415"
+  },
+  {
+   "behaviour": "Rate masters load in parallel and a failure never blocks typing a line by hand (pinned by test/quotation_console_phase1_test.dart:456-483)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:376"
+  },
+  {
+   "behaviour": "Sample rates are labelled as samples wherever they can be picked",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3250"
+  },
+  {
+   "behaviour": "Stable field keys per line ('visa-<n>-type', '-pax', '-rate', 'hotel-<n>-…', 'trn-<n>-…', 'svc-<n>-…') and ValueKey('discount-value'): tests find fields by these keys (test/phase1_wizard_test.dart:253-270)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1748"
+  },
+  {
+   "behaviour": "Step titles and button labels tests tap: 'Visas', 'Hotels', 'Price summary', 'Payments & review', 'Add Adult line', 'Save quotation'",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1308"
+  },
+  {
+   "behaviour": "Keyboard shortcuts Ctrl+S save, Ctrl+Enter next or save, Ctrl+P print, Esc back (pinned by test/quotation_phase2_test.dart:598-630)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:1163"
+  },
+  {
+   "behaviour": "Pricing on screen comes from the same functions as the PDF and the saved totals (`liveQuotationPricing`); blank discount means no discount",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:569"
+  },
+  {
+   "behaviour": "On every successful save the list is told at once so its row updates without a reload",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:658"
+  },
+  {
+   "behaviour": "Stored-PDF actions panel (Preview, Print, Download, WhatsApp, Copy link, Email) shown once the quotation has a number",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2795"
+  },
+  {
+   "behaviour": "Golden images that pin today's look and will need re-approval after a restyle: goldens/redesign-quotation-builder.png, redesign-quotation-review.png, redesign-quotation-button.png (test/admin_redesign_golden_test.dart:218-269) and goldens/phase1-builder-step7.png (test/phase1_goldens_test.dart:175-212)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:67"
+  },
+  {
+   "behaviour": "Three-tab module entry: one widget, one shared adapter for list, bookings/vouchers and masters",
+   "where": "lib/features/admin/widgets/admin_quotation_button.dart:30"
+  },
+  {
+   "behaviour": "Autosave keeps the fields the save payload does not carry (remarks, agent / agency, agent code, document title) plus theme and language in a browser-only envelope, so 'Restore draft' and 'Continue building' bring them back (pinned by test/quotation_phase2_test.dart:138-192)",
+   "where": "lib/features/admin/quotation/quotation_draft_store.dart:85",
+   "added_on_verification": true
+  },
+  {
+   "behaviour": "Reopening a saved quotation restores its PDF theme and its stored-PDF pointer, so the stored-PDF actions work before any new save",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:436",
+   "added_on_verification": true
+  },
+  {
+   "behaviour": "Action bar buttons sit in a Wrap inside Expanded (not Row + Spacer): this is what keeps tool/build/check_toolbars.mjs green",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:3681",
+   "added_on_verification": true
+  },
+  {
+   "behaviour": "Line cards rebuild their text boxes with fresh keys whenever a draft is applied (restore, reopen, duplicate), so loaded values always show",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:507",
+   "added_on_verification": true
+  },
+  {
+   "behaviour": "A failed rates load for one kind leaves the other kinds' pickers working; the first error is shown once per line step",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:381",
+   "added_on_verification": true
+  }
+ ],
+ "backend": [
+  {
+   "kind": "gateway",
+   "name": "quotationSave (POST /admin/gateway; payload {quotation, theme, quotationNo only on retry}) via adapter.saveQuotation",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:639"
+  },
+  {
+   "kind": "gateway",
+   "name": "quotationSave — adapter side: `_transport.call('quotationSave', params)`",
+   "where": "lib/features/admin/quotation/quotation_adapter.dart:1454"
+  },
+  {
+   "kind": "gateway",
+   "name": "quotationPdfStore (PDF rendered in the browser, stored in Drive) — after every save and from 'Save PDF to Drive' via adapter.savePdfToDrive",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:746"
+  },
+  {
+   "kind": "gateway",
+   "name": "quotationPdfStore — adapter side: {quotationNo, theme, pdfBase64, fileName}",
+   "where": "lib/features/admin/quotation/quotation_adapter.dart:1530"
+  },
+  {
+   "kind": "gateway",
+   "name": "quotationStatus ({quotationNo, status}; a confirmed status returns bookingNo) via adapter.changeStatus",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:699"
+  },
+  {
+   "kind": "gateway",
+   "name": "quotationStatus — adapter side",
+   "where": "lib/features/admin/quotation/quotation_adapter.dart:1630"
+  },
+  {
+   "kind": "gateway",
+   "name": "quotationMasters ({kind}: hotel, visa, transport + ziyarat, service) via adapter.getMasters, four kinds in parallel",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:395"
+  },
+  {
+   "kind": "gateway",
+   "name": "quotationMasters — adapter side",
+   "where": "lib/features/admin/quotation/quotation_adapter.dart:819"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "quotations/{number} (reopen an existing quotation) via adapter.getQuotation",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:422"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "quotations/{number} — adapter side",
+   "where": "lib/features/admin/quotation/quotation_adapter.dart:983"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "gatewayJobs/{id} (error code and issuedNumber re-read after a failed gateway job)",
+   "where": "lib/features/admin/quotation/quotation_adapter.dart:659"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/docs (document settings: terms, included, excluded) via mfDocSettings(), cached 60 seconds, for local PDF builds (lib/core/utils/export/pdf_branding.dart:291)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:820"
+  },
+  {
+   "kind": "other",
+   "name": "Browser localStorage key 'mf.quotation.autosave.<staff name>' (autosaved draft; never sent to the server)",
+   "where": "lib/features/admin/quotation/quotation_draft_store.dart:69"
+  },
+  {
+   "kind": "other",
+   "name": "Local PDF build and hand-off to the browser: renderQuotationPdf / renderVoucherPdf, then deliverPdf (download), previewPdf (new tab), printPdf (print dialog)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:854"
+  },
+  {
+   "kind": "other",
+   "name": "PDF font assets loaded from the app bundle: assets/pdf/<name>",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:792"
+  },
+  {
+   "kind": "other",
+   "name": "PrintLanguagePreference.remember (in-memory, this browser session only): the builder's language choice pre-selects the 'Print language' dialog on other screens (lib/core/utils/export/print_language.dart:29-33)",
+   "where": "lib/features/admin/quotation/admin_quotation_builder.dart:2649",
+   "added_on_verification": true
+  },
+  {
+   "kind": "gateway",
+   "name": "quotationSave payload keys, for the record: typeCode, clientType, customer{name, contact, whatsapp, email, nationality, city}, trip{adults, children, infants, takeOff, return, preparedBy}, lines{hotels, visas, transport, services}, pricing{roe, discountType, discountValue, discBlank, grossTotalSar, grossTotalPkr, netTotalSar, netTotalPkr}, payments[], status. No quotation.agent, remarks, documentTitle or validUntil is sent",
+   "where": "lib/features/admin/quotation/quotation_adapter.dart:235",
+   "added_on_verification": true
+  }
+ ],
+ "refuted": []
+}
