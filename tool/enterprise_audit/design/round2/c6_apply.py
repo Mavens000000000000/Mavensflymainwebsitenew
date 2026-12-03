@@ -81,7 +81,7 @@ button,.btn,input,select,textarea,label,summary{touch-action:manipulation}
   #gpTypes button,#gpBudgets button{border-radius:16px}
   /* finger areas of 44 px. A link on a line of its own: the area grows, nothing moves */
   .topbar .container>a{padding:12px 0;margin:-8px 0}
-  .crumb a{padding:14px 6px;margin:-14px -6px}
+  .crumb a{padding:14px 5px;margin:-14px -5px}
   .svc a.link{padding:8px 0;margin:-2px 0}
   main br+a:not([class]),.guide-row span>a:not([class]),.contact-rows a:not([class]),.office-grid a:not([class]),.tool-note a:not([class]),.fee-table td>a:not([class]),.fine a[href^="tel:"]:only-of-type,main p>a[href*="wa.me"]:not([class]):only-of-type{padding:13px 0}
   /* links side by side in a wrapped line: the line itself opens up */

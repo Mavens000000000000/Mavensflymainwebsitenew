@@ -1,0 +1,757 @@
+{
+ "findings": [
+  {
+   "proposal": "c1",
+   "severity": "should-fix",
+   "where": "All 161 banner buttons, every size (measured on 167 pages at 360, 390 and 1440 px: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c1/all.json)",
+   "problem": "The one new control on every inner page speaks in 36 different labels. Nine of them mean the same thing, 'message us on WhatsApp': Plan on WhatsApp (20 pages), Apply on WhatsApp (20), Enquire on WhatsApp (16), Get a quote on WhatsApp (12), Apply now on WhatsApp (8), WhatsApp us (8), Talk to a travel consultant (2), Ask on WhatsApp (1), Chat with us — +92 325 7359610 (1). A visitor who opens three pages meets three names for one action in the same white button, which reads as assembled, not designed. Three labels are also in Title Case (Plan Your Journey twice, Share Your Review) while the other 158 are sentence case.",
+   "skill": "design-taste-frontend 4.5 NO DUPLICATE CTA INTENT (one label per intent); frontend-design 'an action keeps the same name through the whole flow'; redesign-existing-projects Content: Title Case on every header",
+   "fix": "Keep each page's own WhatsApp message (the link) but choose the visible label from a short fixed list by page type, each label already on the site: visa pages 'Apply on WhatsApp'; package, city, duration, service, flights, hotels and transport pages 'Get a quote on WhatsApp'; guides, hubs and everything else 'WhatsApp us'. Jump buttons keep the form's own label. Set the three Title Case labels in sentence case (capital letters only, no word changes). List the per-page label for the owner.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c1",
+   "severity": "should-fix",
+   "where": "/travel-assistant, /reviews and the four /info policy pages; phones and desktop (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c1/m390-terms.jpg)",
+   "problem": "Three kinds of page get a button that does not serve the visitor on that page. /travel-assistant: 'Chat with us — +92 325 7359610' is 30 characters with a dash and a phone number inside a button; it is the label that forces banner-button type down to 15 px on 360 px phones. /reviews: the first-screen action is 'Share Your Review', a request aimed at past customers on the page a new visitor opens to decide whether to trust the agency. The four policy pages (terms, privacy, refund, payment methods) are reading pages, and a full-width white 'WhatsApp us' button is the loudest thing on them.",
+   "skill": "steve-jobs-design-review 1 'Why is this here? Who asked for it, and does the core user need it?'; impeccable Modes (a Read surface is built for comprehension, not persuasion); design-taste-frontend 4.5 (primary button labels of three words or fewer)",
+   "fix": "/travel-assistant: label 'WhatsApp us' (the site's own label), same link. /reviews and the four policy pages: add them to the existing no-button list; the bottom bar already carries the enquiry action on every page. Five more pages join the no-button list (with the lead's change for the 10 package pages: 146 banners with a button, 21 without).",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c1",
+   "severity": "should-fix",
+   "where": "26 guide pages, 360 and 390 px (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c1/p360-guide.jpg)",
+   "problem": "The guide banner says where you are three times in 120 px: a breadcrumb cut off with an ellipsis that repeats the headline ('Home / Guides / How to Perform Umrah — Step by S…', cut on 25 pages at 360 px and 18 at 390), the small label 'UMRAH GUIDE', then a chip 'Umrah guide' with the identical words (26 of 26 guides). Now that the small label is readable in ice blue the repeat is visible. The banner stacks seven kinds of element: breadcrumb, label, headline, intro, chips, button, photo credit.",
+   "skill": "design-taste-frontend 4.7 HERO STACK DISCIPLINE (at most four text elements) and EYEBROW RESTRAINT; steve-jobs-design-review 1 'remove elements until the screen states one intent'; hallmark discipline 5 (no cut-off clickable text on phones)",
+   "fix": "In the apply script, on pages where the first chip's text equals the small label (assert equality, ignoring case), mark that chip and hide it; the same words stay in the label, so nothing is lost to screen readers. On phones end the breadcrumb at the parent page: wrap the current-page text in a span and hide it at 640 px and under, where the headline directly below says the same words; desktop keeps the full trail.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c1",
+   "severity": "should-fix",
+   "where": "150 of 167 inner pages at 361 to 640 px (measured at 390 px: headline left edge x=20, first content below x=24; screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c1/m390-hajj.jpg)",
+   "problem": "Banner text starts 20 px from the edge, the page content below starts at 24 px. Today nothing sits directly under the headline so it does not show; C1 (and the lead's fix) puts the intro paragraph straight under the banner, so the two left edges are 4 px apart in one glance. At 360 px both are 16 px and line up.",
+   "skill": "design-taste-frontend 9.C 'mathematically perfect padding, no awkward gaps'; redesign-existing-projects Layout (alignment of stacked elements)",
+   "fix": "One left edge per breakpoint: in the phone block give the moved-intro container the banner's side padding (20 px between 361 and 640 px, 16 px at 360 and under), so the paragraph hangs from the same edge as the headline and button above it. One declaration.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c1",
+   "severity": "consider",
+   "where": "92 long-intro pages, all sizes (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c1/d1440-lahore.jpg)",
+   "problem": "The moved intro sits in its own white band with a hairline under it, between the navy banner and the pale blue page: three surfaces in 150 px, and only on 92 pages (the other 75 go straight from banner to page). It reads as a strip added to the template, not as the first paragraph of the page.",
+   "skill": "design-taste-frontend 4.4 (group with space, not with a container, unless elevation carries hierarchy); redesign-existing-projects Component patterns (generic bordered band)",
+   "fix": "Drop the white fill and the border: set the paragraph on the page background as the opening paragraph (same measure, same size, the section's own top spacing). Two declarations removed.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c1",
+   "severity": "consider",
+   "where": "Pages with a photo credit, phones (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c1/p360-visa-uk.jpg)",
+   "problem": "On phones the credit hangs right-aligned at 11 px under a full-width button, aligned to nothing; every other banner element is left-aligned. The approved home banner hides its credit on phones, so inner pages and home now differ.",
+   "skill": "redesign-existing-projects Layout (alignment); design-taste-frontend 4.7 (no stray small line under the button)",
+   "fix": "Left-align the credit to the text column so it reads as a caption of the banner, and keep it visible (the 'Representative photo — not a MavensFLY group' line is an honesty note worth showing). Ask the owner whether the home banner should show its credit on phones the same way.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages, 1440x900 and 768x1024 (screenshots /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c2/d1440-first-full.jpg then /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c2/d1440-cards.jpg)",
+   "problem": "Building on the lead's note that the packages appear twice: on tablet and desktop it is worse than on phones, because the sheet and the cards are both three columns on the same grid lines. One scroll shows Economy, Executive and VIP with price, days and 'View package', and then the same three columns again with the same name, price, days and 'View package'. Nine buttons for three products. The cards add only a photo, one sentence and 'Book now'. I would raise the lead's 'consider' to 'should-fix' for 700 px and wider.",
+   "skill": "steve-jobs-design-review 1 and 2 ('What can we remove and have this still work better?'); design-taste-frontend 4.7 Section-Layout-Repetition Ban (the same layout family twice in a row)",
+   "fix": "Give each block one job: the sheet keeps 'View package' (compare and open); the cards keep the photo, the sentence and 'Book now' only, with the card title linked to the package and no second 'View package' button; from 700 px up show the card price once, small, beside 'Book now'. No sentence leaves the page.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages, all sizes",
+   "problem": "The same action is spelled two ways on one page: 'View package' in the sheet (3 buttons) and 'View package ›' in the cards (3 buttons); the tours use 'View tour ›'.",
+   "skill": "frontend-design 'an action keeps the same name through the whole flow'; design-taste-frontend 4.5 one label per intent",
+   "fix": "One spelling on the page: buttons (outlined boxes) without the mark, text links ('See all tours ›', 'View tour ›') with it. So the card buttons lose the ›, or disappear with the fix above.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages 'International tours.' rows, all sizes (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c2/d1440-tours.jpg)",
+   "problem": "The seven tour rows show only four different photographs at 56 px: the Galata Tower in Istanbul stands beside 'Baku Tour' and again beside 'Turkey Tour'; the same resort photo beside Dubai, Maldives and Thailand. The photos are today's, but as small thumbnails stacked in one list the repeats and the wrong city are obvious where the large scattered cards hid them. The approved home tour rows have no photo.",
+   "skill": "redesign-existing-projects Content (same image for several items); steve-jobs-design-review 6 back of the fence; brief: build on the approved language (home tour rows: name, duration, price)",
+   "fix": "Do not show the thumbnail in the tour rows (hidden lazy images are then not downloaded, which also saves data) and hide the 'representative photo' caption with it, since it only describes those photos. The rows become the approved home tour rows plus one sentence. If the owner wants pictures here, that is a request for seven real photographs, outside this round.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages three Umrah cards, 700 to 1020 px (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c2/t768-cards.jpg)",
+   "problem": "At 768 px the three descriptions wrap to 4, 4 and 5 lines, so the '8 days' line and the price in the VIP card sit about 25 px lower than in the other two cards. The buttons are pinned level, the prices are not, and price is the thing being compared.",
+   "skill": "redesign-existing-projects Layout ('inconsistent vertical rhythm in side-by-side elements; align prices and buttons across cards')",
+   "fix": "Let the description take the free height (flex:1 on the description, or margin-top:auto on the duration line) so duration, price and buttons form level rows across the three cards.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c2",
+   "severity": "consider",
+   "where": "/umrah-packages, 700 px and wider (measured: sheet corner 20 px, cards 24 px, link chips 10, fold button 12, tour rows 14, pills 999)",
+   "problem": "Six corner radii on one page. The one that shows is the sheet: 20 px from 700 px up, directly above cards with 24 px corners on the same grid lines; 20 px is used nowhere else on the site as a full corner.",
+   "skill": "design-taste-frontend 4.4 SHAPE CONSISTENCY LOCK; hallmark discipline 3 locked tokens",
+   "fix": "From 700 px up give the sheet var(--r-card) (24 px) so sheet and cards share a corner; on phones both are already 16 px. Optionally set the city and duration links to 12 px, the approved fact-chip corner.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c2",
+   "severity": "consider",
+   "where": "/umrah-packages 'Departing from' and 'Umrah durations', 390 px and 1440 px (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c2/m390-5-jump.jpg)",
+   "problem": "Each list leaves one link alone on a last row: on phones 'family Umrah' sits by itself under six day links (7 items in 3 columns); at 1440 px 'Sargodha' sits alone under eleven cities. Nineteen outlined boxes in one block also read as a second filter panel, just after the real filters were folded away.",
+   "skill": "design-taste-frontend 4.7 BENTO CELL COUNT RULE (no leftover cell) and 4.9 (long lists need a shaped component)",
+   "fix": "Shape the grids to their counts: cities 3 by 4 on phones (already), 6 by 2 from 700 px up; durations as six day links plus 'Family Umrah' as a full-width last item on phones, seven across from 700 px up. Lighten the boxes (no fill, hairline only) so they read as links, not filters.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c2",
+   "severity": "consider",
+   "where": "/umrah-packages, phones (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c2/m390-2-tools.jpg)",
+   "problem": "Two rough edges on the phone: the 'Every package includes' ticks wrap two on the first line and then one per line, leaving a ragged block; and '10 of 10 packages shown' stands above three cards while the other seven are two screens lower under 'International tours.'.",
+   "skill": "redesign-existing-projects Layout (alignment, rhythm); steve-jobs-design-review 1 'if you must explain it, redesign it'",
+   "fix": "Under 700 px set the ticks one per line (one clean left edge, five lines). Show the count only once a filter or search is active, or move it inside the opened panel; with nothing filtered the page explains itself.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c3",
+   "severity": "should-fix",
+   "where": "The 10 package pages, 360x640 and 390x844 (screenshots /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c3/p360-package.jpg and /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c3/bar-2x-package-390.jpg)",
+   "problem": "With the price strip now sitting on the bar, two controls named 'Enquire' are 60 px apart and do different things: the strip's 'Enquire' opens the booking page (/book/..., the same link as 'Book this package' in the card above), the bar's 'Enquire' opens the enquiry panel. Today the strip hides the bar, so only one shows. On one 360x640 screen the visitor now has six ways to get in touch (Book this package, WhatsApp enquiry, Enquire, WhatsApp, Call, Enquire) and the price twice, 150 px apart.",
+   "skill": "frontend-design 'a control should say exactly what happens when it is used'; design-taste-frontend 4.5 NO DUPLICATE CTA INTENT; steve-jobs-design-review 1 (one primary button per screen)",
+   "fix": "Name the strip's button for what it does: 'Book now' (the label the Umrah cards already use for the same /book/ link), same link, same size. NEW WORDS on these 10 pages for the owner: 'Book now' in place of 'Enquire' in the price strip. Agree this with the C7 builder, who owns the package page.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c3",
+   "severity": "should-fix",
+   "where": "Bottom bar, every page, 360 to 1020 px (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c3/bar-2x-home-390.jpg)",
+   "problem": "Five tabs carry four kinds of emphasis: the blue pill on the current page, the navy disc, and extra-bold (800) labels on 'WhatsApp' and 'Call' beside regular (600) labels on the rest. In a tab bar a bolder label reads as 'you are here', so on the home page three tabs look selected. The Call icon is still drawn in the same thin 1.8 px line as the plain tabs, so its heavy label and light icon do not match.",
+   "skill": "redesign-existing-projects Typography (hierarchy by small weight steps) and Iconography (consistent stroke weight); design-taste-frontend 9.B (control hierarchy with weight and colour, sparingly)",
+   "fix": "One label weight (600) for all five tabs. Rank the two contact actions by colour only: label and icon in navy (--ink800) against the grey of Home, Packages and Enquire; the disc already puts WhatsApp first. Two declarations changed.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c3",
+   "severity": "consider",
+   "where": "The 10 package pages, phones (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c3/bar-2x-package-390.jpg)",
+   "problem": "With the round button tucked into the bar, the blue pill of the current tab ('Packages') and the navy disc sit side by side as two filled shapes of nearly the same size, which is busier than the bar on any other page.",
+   "skill": "frontend-design 'spend your boldness in one place'; steve-jobs-design-review 1 subtraction",
+   "fix": "In the tucked state drop the navy fill: show the green mark alone at about 26 px in line with the other icons (it is the only green in the bar, so it still stands out) and leave the blue pill as the one filled shape.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c3",
+   "severity": "consider",
+   "where": "Phone menu open, 390x844 (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c3/m390-menu.jpg)",
+   "problem": "The open menu ends with 'WhatsApp us' and 'Call us' buttons, and 80 px below them the bar shows 'WhatsApp' and 'Call' again: four contact buttons in the bottom 170 px. The bar also now holds two roads to the same WhatsApp chat (WhatsApp, and Enquire whose panel builds a WhatsApp message) while Track, which existing customers use, left it.",
+   "skill": "steve-jobs-design-review 2 'a kill for every add'; design-taste-frontend 4.5 one label per intent",
+   "fix": "No change needed to ship. Put two questions to the owner: (1) now that the bar carries WhatsApp and Call, may the phone menu's two buttons go (the links stay in the bar, the top strip and the footer)? (2) is the fifth tab better spent on 'Track' than on 'Enquire', with the enquiry panel still opened from the menu?",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c4",
+   "severity": "should-fix",
+   "where": "Two-column pages at 1440x900: 19 visa pages, 10 package pages, Hajj (screenshots /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c4/d1440-visa.jpg and /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c4/d1440-package.jpg)",
+   "problem": "Building on the lead's one-reading-column note, which names tables and notes on full-width pages: on pages that already have a 625 px text column beside a side card, the paragraphs are now cut to about 500 px while the heading, the fee table and the day-by-day cards in the same column still run to 625 px. On the UK visa page the table ends at x=789 and the paragraph under it at x=664: a 125 px step inside one column, twice per screen. Today that column has one right edge.",
+   "skill": "redesign-existing-projects Layout (alignment of stacked elements); design-taste-frontend 9.C 'no floating elements with awkward gaps'",
+   "fix": "Do not cap text inside a column that is already narrower than about 40rem. There, reach the measure with size alone: 17 px in a 625 px column is about 78 characters and keeps one right edge for heading, text, table and cards. Apply the cap only where the text's container is wider than that.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c4",
+   "severity": "should-fix",
+   "where": "/faqs and every FAQ block (services, city pages), 1440x900 (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c4/d1440-faqs.jpg)",
+   "problem": "FAQ answers stop at 480 px inside cards that stay 818 px wide: each open card is about 40% empty on the right, with the plus or minus sign about 290 px away from the end of the text it controls. The question line still runs the card's full width, so question and answer no longer share an edge.",
+   "skill": "redesign-existing-projects Typography (body about 65 characters) together with Layout (alignment); steve-jobs-design-review 3 'design is how it works'",
+   "fix": "Narrow the FAQ cards themselves to the reading column on laptops (card width = the measure plus the card's side padding, about 38rem) so question, answer and the plus sign share one right edge; or keep the card and set answers at 17 px with the wider column the lead asks for. Not text capped inside a wide box.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c4",
+   "severity": "should-fix",
+   "where": "4 policy pages and guides with a note box, 1440x900 (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c4/d1440-policy.jpg)",
+   "problem": "On the reading pages the 'Please read' note now shrinks to 490 px while the section cards directly under it stay 860 px: the first two things on the page have right edges 370 px apart. On these pages the card width is the reading column, so the note belongs to it.",
+   "skill": "redesign-existing-projects Layout (alignment, vertical rhythm); design-taste-frontend 4.4 (containers only where they carry hierarchy)",
+   "fix": "Inside .article-wrap leave note boxes at the article's width (as today) and cap only the text inside them; keep 'notes hug their text' for the full-width pages, where the lead's one-column rule then sets their width.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c4",
+   "severity": "should-fix",
+   "where": "Mixed pages at 1440x900, for example /umrah-packages/lahore (measured: running text 420, 450, 480, 500 and 530 px wide on one page), /about, /services (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c4/d1440-lahore.jpg)",
+   "problem": "The measure is set in em on each element, so every text size gets its own width: 13 px small print 420 px, 14 px 450, 15 px 480, 15.5 px 500, 16.5 px 530, 17 px 540. One page therefore has five different right edges for its text, under headings and tables that run 1,112 px. It reads as text that was squeezed, not as a column that was designed.",
+   "skill": "design-taste-frontend 9.C (consistent spacing, no awkward gaps); redesign-existing-projects Typography (one measure) and Layout (one container width)",
+   "fix": "Define the reading column once in rem (one width for the page, as in the lead's one-column note) and give that same max-width to paragraphs, lists, notes and the simple tables whatever their font size; small print may be narrower only where it stands alone.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c4",
+   "severity": "consider",
+   "where": "26 guides and 4 policy pages, 1024 to 1440 px (screenshots /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c4/d1440-guide.jpg and /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c4/s1024-guide-prop.jpg)",
+   "problem": "The side-by-side row has three columns for one paragraph: number pill, heading, text. On 'How to Perform Umrah' the pill and the heading now sit on one line and say the number twice ('01' then '1. Ihram'); on the policy pages the pill numbers things that are not a sequence. Heading beside text is a pattern two of the skills treat as a templated-editorial tell when it carries a numbered tag; without the pill it is a plain term-and-explanation list, which suits these pages.",
+   "skill": "hallmark Build rules (section numbers off by default; tag-left, heading-right is slop-test gate 54); design-taste-frontend 9.F 'no section-number eyebrows' and 4.7 split header only with a real reason; frontend-design 'numbering only where order carries information'",
+   "fix": "On laptops hide the number pill in the side-by-side row (two columns: heading about 240 px, text), except on guides whose sections are true steps and whose headings carry no number of their own. Phones keep today's look. One selector.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c5",
+   "severity": "should-fix",
+   "where": "5 Schengen visa pages (France, Germany, Greece, Italy, Spain) and the first table on /umrah-cost-from-pakistan, 360 and 390 px (screenshots /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c5/m390-schengen.jpg and /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c5/m390-cost.jpg)",
+   "problem": "Where the 'price' cell holds a sentence, the whole sentence takes the price style: four lines of extra-bold (800) brand-blue 16 px text on the France page ('Consular fee EUR 90 (~PKR 28,000) plus TLScontact centre fee & service charge; total approx…'), two lines on each Umrah-cost row. A paragraph set as a price shouts and is harder to read than the same words today; the figure inside it no longer stands out because everything is emphasised.",
+   "skill": "design-taste-frontend 9.B (hierarchy by weight and colour, used sparingly); redesign-existing-projects Typography (use 500 and 600 steps); hallmark pre-emit critique: Restraint",
+   "fix": "Long values (the cells already marked data-long) read as text: 15 px, weight 600, the normal text colour. Keep blue 800 for short figures only. One rule inside the phone block.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c5",
+   "severity": "should-fix",
+   "where": "The 10 tables whose rows are links, for example /services, /umrah-cost-from-pakistan (second table) and the duration pages, 390 px (screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c5/m390-services-links.jpg beside /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c5/m390-home-tours.jpg)",
+   "problem": "On rows that are links the package name turns link-blue, the same colour and weight as the price beside it, so name and price no longer rank (two bold blue items per row). The approved home tour rows, which are also links, keep the name navy and only the price blue.",
+   "skill": "brief: build on the approved language; design-taste-frontend 4.2 COLOR CONSISTENCY LOCK (one accent, one job)",
+   "fix": "The row link inherits the navy name colour (color:inherit); the › mark after it stays blue as the sign that the row opens a page. One declaration.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c5",
+   "severity": "consider",
+   "where": "Tables with several values per row: /flights, /transport, /hotels, 360 px (screenshots /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c5/p360-flights.jpg and /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-taste/c5/p360-transport.jpg)",
+   "problem": "On /flights three of the four cards open with the same line ('Typical routes  LHE/KHI/ISB → JED & MED') before the two prices, so the eye has to skip a line per card to compare fares. On /transport the two route labels wrap to two lines beside one-line prices.",
+   "skill": "steve-jobs-design-review 1 (subtract until only the essential remains); design-taste-frontend 4.9 content density",
+   "fix": "Order the lines inside a card by what is compared: price lines first, descriptive lines (routes, seats) after them in the smaller grey style the simple rows use for duration. Order only, by CSS; no text changes and the table's reading order for screen readers stays as it is.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c1",
+   "severity": "should-fix",
+   "where": "/contact, 360x640 and 390x844 (also tablet)",
+   "problem": "The Contact banner shows '+92 325 7359610' as a bold outlined chip directly above the white button, but the chip is a plain span (no tel: link, cursor auto, 32 px tall). On the one page whose job is 'Talk to a person', the phone number in the banner looks tappable and does nothing; the page's real tel: links are further down. Screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c1-sheet-s-a.jpg (fourth frame).",
+   "skill": "design-everyday-things: false affordance ('appears to afford action but doesn't'); ux-heuristics quick diagnostic 'Is the main action obvious?'",
+   "fix": "In the apply script, on /contact only, wrap that chip's existing text in the same tel:+923257359610 link the page already uses (no word changes), give it min-height 44 px on phones and the existing focus ring. Leave the other two chips as facts.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c1",
+   "severity": "should-fix",
+   "where": "/reviews, all sizes",
+   "problem": "The banner's one button is 'Share Your Review' (opens WhatsApp with 'I traveled with MavensFly and want to share my review'). A first-time visitor who opens Reviews to look for a reason to trust is asked, in the first screen, to write a review, directly above 'No reviews published yet.' The same button already appears twice in the page body just under the banner, so the banner copy is a third. Screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c1-sheet-s-c.jpg (fourth frame).",
+   "skill": "ux-heuristics Nielsen 8 (one primary action, every element earns its place); travel-marketing-pro principle 5 (trust first for a first-time buyer)",
+   "fix": "Treat /reviews like the six pages that get no banner button: the page's own buttons start right under the banner. No new words needed.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c1",
+   "severity": "consider",
+   "where": "24 pages whose banner button jumps to the page's own form (/flights, /hotels, /transport, /group-tickets, /plan, 19 /apply-visa pages), phones",
+   "problem": "The jump buttons ('Check fares', 'Check hotel options', 'Start your application') look exactly like a link to another page; nothing says the form is further down this page. On /hotels the tap moves the visitor 3,908 px (about six screens) and on /transport 2,700 px; with reduced motion this is an instant change of screen with no cue. The landing itself is correct: the form title sits below the fixed header on all six pages tested (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c1-jumps.jpg).",
+   "skill": "design-everyday-things: signifiers ('show WHERE and HOW'), gulf of evaluation; microinteractions: a trigger must communicate what it does",
+   "fix": "Add a small drawn down-chevron (inline SVG, in the same 20 px slot the WhatsApp mark uses) to the 24 jump buttons only, so the three kinds read differently: WhatsApp mark = opens a chat, chevron down = form on this page, no mark = another page. No label change.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c1",
+   "severity": "consider",
+   "where": "/about and /plan ('Plan Your Journey'), /reviews ('Share Your Review'), all sizes",
+   "problem": "Now that every banner has a button in the same slot, three labels are in Title Case while the other 158 are in sentence case ('Get a quote on WhatsApp', 'Start your application', 'Check fares'). A visitor moving between pages sees the same control change writing style.",
+   "skill": "ux-heuristics Nielsen 4 (consistency and standards)",
+   "fix": "Lower-case the second and third words on those banner buttons only ('Plan your journey'); capitalisation only, listed for the owner as a wording note.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c1",
+   "severity": "consider",
+   "where": "All banners with a photo credit, phones (e.g. /visas/united-kingdom 360x640)",
+   "problem": "The photo credit is 11 px text placed 14 px under the main button, right-aligned (measured: button bottom 470, credit 484 to 499; 31 px tall when it wraps on /tours and /destinations/dubai). It is below the 12 px floor and is the last thing in the banner, next to the primary action.",
+   "skill": "ui-ux-pro-max-2 priority 6 (no text under 12 px); ux-designer (clear visual hierarchy)",
+   "fix": "Set the credit at 12 px on phones and keep it at 92% white; nothing else moves.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages, 360x640 and 390x844, 'Search, filter and sort' open",
+   "problem": "With the panel open it fills the screen. Tapping 'Under PKR 300,000' turns the chip navy, but the count ('5 of 10 packages shown') and every result are below the panel and off screen (measured after the tap: count not in view, first result at y=734 on a 640 px screen with the bar at 571). Typing a search with no match is the same: '0 of 10 packages shown' and 'No packages match those filters.' are both off screen, and the phone keyboard covers more. The visitor cannot tell the tap did anything. Screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c2-sheet-interact.jpg (frames 2 and 4).",
+   "skill": "ux-heuristics Nielsen 1 (visibility of system status); microinteractions: feedback must be immediate and use existing elements; design-everyday-things: gulf of evaluation",
+   "fix": "Keep the count line where it is in the page and, while the panel is open, make it stick to the bottom of the screen just above the bottom bar (position:sticky; bottom = bar height + 8 px; white strip with the existing hairline). It is the existing aria-live line, so every tap visibly changes '5 of 10 packages shown'. CSS only, no new words.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages, all sizes, panel closed while a filter is on",
+   "problem": "After choosing a filter and closing the panel, the button still reads 'Search, filter and sort' with nothing to show a filter is active; only the count changes. The same happens when the visitor comes back from a package page: the filter is restored (good) but hidden, so two of the three Umrah cards are missing with no visible reason, and 'Clear all filters' is a tap and a scroll away. Screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c2-sheet-interact.jpg (frame 3).",
+   "skill": "microinteractions: 'make the current mode highly visible'; ux-heuristics Nielsen 3 (clear emergency exit) and 6 (recognition, not recall)",
+   "fix": "Whenever any filter, search or sort is active, show the existing 'Clear all filters' button on the count line (the words exist twice on the page already), 44 px tall. r2-c2.js already knows the state because it writes the count.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages comparison sheet, 320 to 640 px wide",
+   "problem": "The four row titles ('FROM (PER PERSON)', 'DURATION', 'HOTELS', 'TRANSPORT') are 10.5 px capitals on phones (measured at 320, 360 and 390). They are the only thing that says what each row of the comparison means, and they are the smallest text on the page.",
+   "skill": "ui-ux-pro-max-2 priority 6 (no text under 12 px); ux-designer typography checklist",
+   "fix": "Set the row-title bands at 12 px on phones (reduce letter-spacing a little so 'FROM (PER PERSON)' still fits 288 px at 320). Each band grows by about 2 px.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages, all sizes",
+   "problem": "The banner chip says 'Departures from 11 cities' and the new 'Departing from' block lists 12 city links (Lahore to Sargodha). Today the page shows only three city buttons, so the difference cannot be seen; with C2 a careful, price-sensitive visitor can count it on one page. Screenshots /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c2-lower-360.jpg (frame 2) and /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c2-sheet-first.jpg (frame 2).",
+   "skill": "ux-heuristics Nielsen 4 (consistency); travel-marketing-pro principle 5 (specific, verifiable detail builds trust; a visible mismatch costs it)",
+   "fix": "Do not change either number in the build. Put one question to the owner in the pack: is it 11 or 12 departure cities? Then correct the one wrong figure (a one-character change to existing text, listed for approval).",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages comparison sheet, phones",
+   "problem": "The sheet answers what it is, what it costs and what is included, in that order, but the fourth buying question (how do I reach a person) has no control near it: the small print ends 'confirmed on enquiry' and the banner sentence says 'then enquire on WhatsApp', yet the only WhatsApp or call control is in the bottom bar or the menu. All three buttons in the sheet lead deeper into the site.",
+   "skill": "travel-marketing-pro (answer first, then the path to a person; trust before booking); ux-heuristics quick diagnostic 'Is the main action obvious?'",
+   "fix": "Add the existing plain 'WhatsApp us' link (the same link and words the menu uses, with the approved WhatsApp mark) at the end of the sheet's small-print block, 44 px tall. If C1 is combined, use this link instead of C1's banner button on this page (see cross-proposal note).",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c2",
+   "severity": "consider",
+   "where": "/umrah-packages comparison sheet, 'Hotels' row, all sizes",
+   "problem": "The three cells are not comparable: Economy says 'Hotels in Makkah & Madinah' (also listed under 'Every package includes' just below), Executive 'Better hotel class', VIP 'Closest hotels'. A visitor comparing cannot tell better than what, or how close. The words are the site's own, so the row is honest, but it is the weakest row of the comparison.",
+   "skill": "ux-heuristics Krug 1 (every question mark adds load); travel-marketing-pro (specific verifiable detail)",
+   "fix": "No fact may be invented. Ask the owner in the pack whether one comparable fact per package may be shown (the /hotels page already groups Makkah hotels by distance). Until then keep the row as built.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c2",
+   "severity": "consider",
+   "where": "/umrah-packages, 'Departing from' and 'Umrah durations', phones",
+   "problem": "The 19 city and duration buttons replace a filter and sit under the list they used to filter; nothing says they open another page. 'Umrah durations' (5, 7, 10, 14, 15, 21 days) also sits two screens below a sheet that offers 15, 10 and 8 days, so '7 days' can be read as a filter that will show nothing.",
+   "skill": "design-everyday-things: signifiers and conceptual model; ux-heuristics Krug 1",
+   "fix": "Give those 19 links the small '›' the tour rows already use ('Lahore ›'), which marks them as going somewhere; no other change.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c2",
+   "severity": "consider",
+   "where": "/umrah-packages, no-match state, keyboard and screen-reader users",
+   "problem": "After 'Clear all filters' inside the 'No packages match' message, the button that had focus disappears and focus falls to the page body (measured: activeElement BODY, page scrolled to y=1595).",
+   "skill": "ux-designer accessibility checklist (keyboard navigable, focus visible); ui-ux-pro-max-2 priority 8 (focus management)",
+   "fix": "In r2-c2.js, after that clear, move focus to the search box (#c2Q) or to the 'Search, filter and sort' button.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c3",
+   "severity": "must-fix",
+   "where": "The 10 /package pages, 320 to 640 px wide (e.g. /package/umrah-economy-15 at 360x640)",
+   "problem": "Now that the price strip sits on top of the bar instead of covering it, two controls with the same word are stacked at the right thumb: the strip's 'Enquire' button (x 232 to 344, y 517 to 565) and the bar's 'Enquire' tab (x 285 to 352, y 578 to 634), 13 px apart. They do different things. On the 3 Umrah packages the strip's 'Enquire' opens the booking form (/book/...), the same address the page itself calls 'Book this package'; on the 7 tours it opens WhatsApp with the tour's message, exactly what the round WhatsApp button under it now does; the bar's 'Enquire' opens the guided panel. Counting the page's own 'Book this package' and 'WhatsApp enquiry', the lower third of that screen holds six ways to act, two identical and two sharing one name. The owner will see 'Enquire' twice in the builder's own package screenshots. Screenshots /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c3-sheet-a.jpg (frame 4) and /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c3-sheet-b.jpg (frames 1 and 2).",
+   "skill": "ux-heuristics Nielsen 4 ('one term per concept') and Krug 1; design-everyday-things: 'same action = same result everywhere'; ux-designer Hick's law",
+   "fix": "On the package pages give the strip's button the site's own existing words for that same link: 'Book now' on the 3 Umrah pages (the label /umrah-packages already uses for /book/...) and 'WhatsApp enquiry' on the 7 tour pages (their own button label, with the mark; step the type down to 14 px at 320 px if needed). The bar keeps 'Enquire' for the panel. No new words, links unchanged.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c3",
+   "severity": "should-fix",
+   "where": "Buttons whose link is wa.me but whose label is not about WhatsApp; clearest on the 3 /book pages ('Download PDF brochure'), all sizes",
+   "problem": "The mark is attached by stylesheet rule to every .btn whose link contains wa.me, whatever it says. That is right for 'Ask our travel assistant' or 'Register your interest' (the mark warns that WhatsApp opens). On the booking pages it produces a button that reads 'Download PDF brochure' with a WhatsApp mark: the word promises a file, the mark promises a chat, and the tap opens a chat asking staff to send the brochure. The mismatch exists today; the mark puts it on show. Screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c3-sheet-d.jpg (frame 2).",
+   "skill": "design-everyday-things: the signifier must match the action (gulf of execution); ux-heuristics Nielsen 2 (match with the real world)",
+   "fix": "Keep the mark (it is the honest part). Put the wording to the owner as a NEW WORDS item for that one button on the 3 booking pages, for example 'Get the PDF brochure on WhatsApp'. Until approved, leave as built.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c3",
+   "severity": "consider",
+   "where": "All pages except the 10 package pages, phones",
+   "problem": "The round WhatsApp button rises 18 px above the bar (disc top 553, bar top 571 at 360x640); today's round Enquire button stayed inside the bar (top 574). A strip 56 px wide and 18 px tall at the bottom centre of the content is now always covered and always tappable, and a stray tap there leaves the site for WhatsApp, where today it opened a panel on the same page.",
+   "skill": "design-everyday-things: slips and cost of recovery; microinteractions: match trigger prominence to action importance",
+   "fix": "Keep the raised disc (it is the primary action and should be the biggest target). Limit the tappable area of the WhatsApp tab to the disc and its label (no invisible padding above the disc) and keep the 100 ms press feedback so an accidental touch is seen before the app switches.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c3",
+   "severity": "consider",
+   "where": "Bottom bar, 641 to 1020 px (tablets)",
+   "problem": "The bar, with 'Call', also shows on tablets (measured at 768x1024). Many tablets cannot place a call, so the second most prominent item can do nothing there.",
+   "skill": "design-everyday-things: constraints ('are impossible options hidden?')",
+   "fix": "No change needed for phones; tel: links fail quietly on tablets. Mention to the owner only if tablet traffic matters.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c3",
+   "severity": "consider",
+   "where": "/track and /contact, phones",
+   "problem": "With Track and Contact out of the bar, no tab is lit on those two pages, so the bar no longer says where the visitor is there (today 'Track' and 'Contact' light up).",
+   "skill": "ux-heuristics Krug Trunk Test ('you are here')",
+   "fix": "Acceptable: the page title and breadcrumb say it. Keep 'Track my booking' and 'Contact and office' marked as current in the phone menu's Help group on those pages, as the menu already does for 'Visit visas'.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c4",
+   "severity": "should-fix",
+   "where": "/services 'Common questions', 1024 to 1440 px wide",
+   "problem": "The three question rows stay 1,066 px wide (930 px at 1024) while their answers are now 480 px wide. The plus or minus sign that shows whether a row is open sits at the far right (x about 1,253 at 1440), about 1,000 px from the question it belongs to, and an open answer fills less than half of its own card. On the other 75 pages with questions the rows are 579 to 774 px and read as one unit. Screenshot /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c4-services.jpg (left frame).",
+   "skill": "design-everyday-things: mapping by proximity (control near what it affects); ux-heuristics Nielsen 8 and Krug 1",
+   "fix": "When making the one reading column the lead designer asked for, include this list: cap the /services question list at the same width as /faqs (774 px) or at the reading column plus card padding. One rule, no page edit.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c4",
+   "severity": "should-fix",
+   "where": "/about, /services, /umrah-cost-from-pakistan, /guides hub, 1366 and 1440 px",
+   "problem": "On pages that are mostly text the paragraphs stay 15 to 15.5 px and are capped at 32em, so the text ends at x = 692 to 954 in a 1,160 px column and the right 300 to 580 px of the screen is empty beside every paragraph (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c4-misc.jpg left frame: /about text fills under half the width). The line length is right (median 61 to 73 characters, none over 90, down from 92 to 122), but the page now reads as a narrow strip pinned to the left, and these pages grew 3 to 7% longer at 1440 (/services 3,887 to 4,142 px, /umrah-packages/lahore 4,650 to 4,936 px), so the button at the end of each page is further away.",
+   "skill": "ux-designer key numbers (line length 50 to 75 characters, body 16 px+); ux-heuristics Krug 3 (shorter pages, less scrolling)",
+   "fix": "Agree with the lead designer's note and add the number to hit: 17 px reading text on these pages so the same 64 to 70 characters fill about 545 to 580 px, then report the new page lengths; no page should end up more than a few percent longer than today.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c4",
+   "severity": "consider",
+   "where": "26 guides and 4 policy pages, 1021 px and wider",
+   "problem": "With the heading beside the text the sections scan well, but the guide's closing 'Ask our travel assistant' card and the next-guide cards keep the old centred, stacked layout, so the page changes reading pattern at the end.",
+   "skill": "ux-heuristics Nielsen 4 (consistency within a page)",
+   "fix": "No change required; if time allows, left-align the closing card's text to the same text edge as the sections above it.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c5",
+   "severity": "should-fix",
+   "where": "/visas/germany (and the other 4 Schengen country pages), /umrah-cost-from-pakistan first table, 360x640 and 390x844",
+   "problem": "Where the value in the money column is a sentence, the whole sentence is set in the price style, 16 px extra-bold blue: 'Consular fee EUR 90 (~PKR 28,000) plus VFS Global fee & service charge; total approx PKR 46,000–72,000 (indicative — confirmed before filing).' runs four lines of bold blue, and on the cost page 'Typically PKR 150,000–230,000; one-way from about PKR 75,000' two. Several lines of bold blue is what a link looks like elsewhere on the site (and C5's own tappable rows have blue names), so it reads as something to tap, and it is tiring to read. Screenshots /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c5-sheet-e.jpg (frame 2) and /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c5-sheet-d.jpg (frame 3).",
+   "skill": "design-everyday-things: false affordance; ux-heuristics Nielsen 4 (same style means the same thing) and 8",
+   "fix": "Keep the bold blue price style for short prices only. For money cells shown as a long value under their title (the cells already marked as long), use the dark text colour at 15 px and weight 600, the same as the 'Notes' text beside them. One CSS rule inside the phone media query.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c5",
+   "severity": "should-fix",
+   "where": "/services at 360x640 ('Umrah packages' table directly above 'International tours' table); also every city, visa and cost table",
+   "problem": "Adding to the lead designer's note the evidence that decides it: on the approved home page every raised white row card IS a link (a.tour-item, no mark). C5 uses that exact card for rows that are not links (the 7 tour rows on /services, all fee tables), so the look the home page teaches as 'tap me' does nothing on 38 of the tables. On /services the two kinds sit one above the other: three tappable rows (blue name, ›) and seven identical cards that are dead. Screenshots /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c5-sheet-b.jpg (frames 2 and 3) and /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-usability/shots/c5-home-tours.jpg (frame 1).",
+   "skill": "design-everyday-things: perceived affordance and one conceptual model; ux-heuristics Nielsen 4",
+   "fix": "As the lead designer says: raised separate card only for rows that are links; rows that are not links become one flat grouped list with hairlines. In addition, on /services the seven tour names can link to their existing /package pages (the home page already links tour names such as 'Azerbaijan Tour Package' to them), which makes both lists on that page tappable and alike; that is a link added to existing words, so list it for the owner.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c5",
+   "severity": "consider",
+   "where": "Tappable rows (/services, the Umrah duration pages, /umrah-cost-from-pakistan second table), phones",
+   "problem": "The only sign that a row is a link is a small › straight after the name, which lands in the middle of the card and, when the name wraps ('Economy Umrah / Package ›'), at the end of the second line. The name turns link-blue, but the price on the right is the same blue, so colour does not separate 'link' from 'price'. Press feedback is a 6% tint of the card, hard to see on a phone outdoors.",
+   "skill": "design-everyday-things: signifiers (where to act); microinteractions: feedback that is actually perceivable within 100 ms",
+   "fix": "Keep the whole row as the link. Either keep the name navy like the home rows and let the › alone mark the link, or keep blue and strengthen the press state to about 10 to 12% tint. No words change.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c5",
+   "severity": "consider",
+   "where": "Flights and Transport tables, 320 to 390 px",
+   "problem": "The honest cost of the change: these two tables get taller on phones (Flights 382 to 578 px, Transport 532 to 718 px at 360; 765 and 769 px at 320) because each airline or vehicle becomes a card of three lines. Today's table is shorter but scrolls sideways (a 560 px table in a 328 px box, the Return price off screen). The new version is the better trade, but the form further down the page is now about 190 px further away.",
+   "skill": "ux-heuristics Krug 3 (shorter pages) weighed against ui-ux-pro-max-2 priority 5 (no horizontal scroll)",
+   "fix": "Keep as built. The grouped-list change the lead designer asked for (no gap or shadow per row) will take back about 10 px per row.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c5",
+   "severity": "consider",
+   "where": "Simple tables, phones",
+   "problem": "The small title above each price ('From (per person)', 'Price per person', 'Fee') is 11.5 px, under the 12 px floor, and repeats on every row.",
+   "skill": "ui-ux-pro-max-2 priority 6 (no text under 12 px)",
+   "fix": "When it becomes a single column title on grouped lists (lead designer's note), set it at 12 px; where it stays per row, also 12 px.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c1",
+   "severity": "should-fix",
+   "where": "hajj-packages, flights, destinations/makkah and the other long-intro pages (92 in all), 768 to 1440 px",
+   "problem": "The paragraph under the banner (.hero-more p, max-width:70ch at 17 px) is 714 px wide and holds about 88 to 90 characters on a full line (first line on /hajj-packages at 1440: 'Hajj from Pakistan is allocated under the Ministry of Religious Affairs (MoRA) Hajj Policy' = 89). 'ch' is the width of the digit 0, which in Nunito is wider than an average letter, so 70ch is not 70 characters. The banner intro itself (56ch at 18 px = 605 px) does hold about 70. Screenshot c1/hajj-packages--s1440-c1.png.",
+   "skill": "web-typography: line length 45 to 75 characters, 66 ideal (Quick Diagnostic row 2)",
+   "fix": "Set .hero-more p to max-width:32em (the width C4 measured at 64 to 70 characters; 544 px at 17 px) or reuse 56ch. One value, shared with C4 as --measure. This matters more once the lead's fix makes this paragraph the only copy of the intro.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c1",
+   "severity": "should-fix",
+   "where": "8 banner headlines; 6 at 360 px, 5 at 768 and 1440 px (hajj-packages, package/thailand-tour, package/turkey-tour, umrah-packages/short-umrah-packages, visas/saudi-arabia-umrah, umrah-cost-from-pakistan, guides/halal-travel-tips, guides/ihram-guide)",
+   "problem": "With text-wrap:balance the headline breaks so a line starts with a dash or an ampersand: 'Hajj Packages Pakistan / — scheme & registration.' (1440), 'Saudi Arabia / — Umrah visa.' (360), 'Thailand Tour — Bangkok / & Phuket — 7 days.', 'Umrah Cost from Pakistan / — Full Breakdown'. Measured by the first character of every line on all 167 banners (c1/sweep.json); screenshot c1/hajj-packages--s1440-c1.png.",
+   "skill": "web-typography: headings free of awkward breaks (text-wrap: balance or manual breaks); make-interfaces-feel-better 10 text wrapping",
+   "fix": "In the apply script, replace the ordinary space before ' —' and before ' &' in those eight h1 with a non-breaking space (asserting the exact h1 text first). No word changes; the same two-character repair the lead allowed C4.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c1",
+   "severity": "should-fix",
+   "where": "photo credit under the button, 360 and 390 px, every page that carries a credit (two lines on 34 of them at 360 px, e.g. umrah-packages/family-umrah, visas/schengen, most destination pages)",
+   "problem": "On phones the credit is 11 px and right-aligned in a banner where every other line is left-aligned; when it wraps, the second line hangs alone on the right ('...every Umrah package includes / time in Madinah.'). On visa pages this line is a disclaimer ('Representative photo — not a MavensFLY group.'), so it should read as easily as a caption. On desktop the credit also dropped from 12 px today to 11 px. Screenshots c1/sheet1.png (last tile), c1/visas_united-kingdom--s360-c1.png.",
+   "skill": "web-typography: captions 0.75rem; make-interfaces-feel-better 2 optical alignment; ui-refactor alignment",
+   "fix": "Phones: text-align:left, font-size:12px, line-height 1.4 kept, same left edge as the button. Desktop: keep today's 12 px. No colour change needed (white at .92 on the darkened scrim passes).",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c1",
+   "severity": "consider",
+   "where": "breadcrumb, 360 px, 25 pages (17 guides, 6 Umrah length pages, family-umrah, short-umrah-packages)",
+   "problem": "The one-line breadcrumb is cut with an ellipsis ('Home / Guides / How to Perform Umrah — Step by S…'). The cut part is the current page, which the headline repeats directly below, so nothing is lost, but a cut word under the logo is the first thing read. c1/guides_how-to-perform-umrah--s360-c1.png.",
+   "skill": "web-typography: survives zoom and truncation; ui-refactor: de-emphasise secondary content",
+   "fix": "Keep one line. Wrap the last crumb item in a span by the apply script and let only that span shrink (display:flex on .crumb, links flex:none, last span min-width:0;overflow:hidden;text-overflow:ellipsis), so the cut never falls inside a link; or hide that span visually on phones where the h1 directly repeats it.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c1",
+   "severity": "consider",
+   "where": "banner button, all touch screens",
+   "problem": ".c1-btn:hover (ice-blue background) is not behind a hover media query, so on a phone the button stays tinted after a tap, including when the visitor comes back from WhatsApp. The approved home button has the same rule, so this is inherited, not new.",
+   "skill": "emil-design-eng: gate hover behind @media (hover:hover) and (pointer:fine)",
+   "fix": "@media (hover:hover){.c1-btn:hover{background:var(--gold100);border-color:var(--gold100)}} and .c1-btn:active{background:var(--gold100)} so the press is still seen on touch (scale .97 is already inherited from .btn).",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c1",
+   "severity": "consider",
+   "where": "photo credit pill, 1024 to 1440 px",
+   "problem": "The credit pill sits 24 px from the window edge (x 1173 to 1416 at 1440) while the banner content and the header stop at the 1160 px container (right edge 1276). It is the only banner element outside the content column. Inherited position, but it now sits on the bottom edge beside the button row.",
+   "skill": "make-interfaces-feel-better 2 optical alignment; ui-refactor alignment",
+   "fix": "right:max(24px,calc((100vw - var(--wrap))/2 + 24px)) so its right edge meets the container edge.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages banner, every width (compare with any C1 banner, e.g. /umrah-packages/lahore)",
+   "problem": "C2 styles its own banner and it does not match the C1 banner every other inner page will carry. Measured: chips are pills (radius 999px, fill .46, 12.5 px on phones) where C1 chips are 12 px radius, fill .42, 13 px; intro is 17 px at 62ch on desktop where C1 is 18 px at 56ch; headline at 768 px is 34 px where C1 is 32 px; phone scrim .80/.84/.90 against .78/.84/.92; phone padding 20/24/46 against 18/20/28. The two blocks have the same selector weight, so in a combined build the result depends on which block comes last, property by property; with C1 last the sheet sits 6 px under the last chip (cross/c2+c1--s360.png). Screenshots c2/first--s360-c2.png and c1/umrah-packages_lahore--s360-c1.png.",
+   "skill": "ui-refactor: define systems, no arbitrary values; make-interfaces-feel-better 1 consistent radius; extract-design-system: one token set",
+   "fix": "C2 keeps only what the sheet needs: the bottom padding of .c2-hero .hero-in (46 px phone, 80 px tablet and up), written so it beats C1 (.page-hero.c2-hero .hero-in), and its short-screen steps. Delete C2's own values for chips, scrim, intro size and headline size so the page takes C1's banner. If C2 must also stand alone, copy C1's exact values instead of new ones.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages, search box inside 'Search, filter and sort', 360 px (also 320 and 390)",
+   "problem": "The search field is now 16 px (right: no zoom on iPhone) but the hint no longer fits the 294 px box and is cut mid-word with no ellipsis: 'Try \"Economy\", \"Baku\" or \"Maldive'. Screenshot c2/filter-open--s360.png.",
+   "skill": "web-typography: no truncation without intent; test at real widths",
+   "fix": "No word change: add text-overflow:ellipsis to .c2-find .filters input[type=\"search\"] so the hint ends cleanly.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages, typing in the search box, all widths",
+   "problem": "Every keystroke that changes the result set restarts the c2In keyframe on both lists from 30 % opacity (measured 40 ms after a change: opacity .84 on its way back up, 200 ms). While a visitor types 'bak' the whole list dims and returns up to three times in a second; keyframes restart from the beginning each time and cannot settle.",
+   "skill": "emil-design-eng: no animation on keyboard-initiated, high-frequency actions; keyframes are wrong for rapidly triggered changes. make-interfaces-feel-better 19 motion restraint",
+   "fix": "In assets/js/r2-c2.js pass a flag from the search input handler so render() skips the fade while typing; keep the fade for the chip, sort and clear presses (one deliberate tap each). The count line and its aria-live already say the list changed.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c2",
+   "severity": "should-fix",
+   "where": "/umrah-packages comparison sheet, 768 to 1440 px, rows whose value wraps (Hotels and Transport at 768)",
+   "problem": "Row labels are vertically centred while the values are top-aligned, so on a two-line row the label sits half a line below the first line of its value ('Transport' label at y 653, 'Shared transport' at y 642). Label and value do not share a baseline. Screenshot c2/first--s768-c2.png.",
+   "skill": "make-interfaces-feel-better 2 optical alignment; ui-refactor: align label and value on the baseline",
+   "fix": ".c2-cmp th[scope=\"row\"]{vertical-align:top} with padding-top matched to the value cell (13 px, plus about 2 px for the smaller 13.5 px label), in the min-width:700px block. The price row may keep its own offset so the label meets the baseline of the large figure.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c2",
+   "severity": "consider",
+   "where": "/umrah-packages, 'Search, filter and sort', all widths",
+   "problem": "The panel appears with no transition while its arrow turns over 200 ms; a panel about 300 px tall pushes the three cards down in one frame. Not wrong, but the arrow is eased and the thing it controls is abrupt.",
+   "skill": "emil-design-eng: prevent jarring changes, enter with opacity; modern-web-motion: transform and opacity only",
+   "fix": "Reuse the fade already in the block: under prefers-reduced-motion:no-preference, .c2-find[open] .filters{animation:c2In var(--dur-normal) var(--ease-out)}. No height animation. It is the same moment as the arrow, so the count of small moments stays at two.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c2",
+   "severity": "consider",
+   "where": "/umrah-packages, 700 px and wider",
+   "problem": "The sheet uses a 20 px corner radius. The approved block uses 10 (buttons), 12 (facts), 14 (tour rows), 16 (trust strip) and 24 (cards); 20 exists nowhere else. On phones the same sheet is 16 px, which is in the set.",
+   "skill": "ui-refactor: constrain to a pre-defined scale; make-interfaces-feel-better 1 radius",
+   "fix": "Use 16 px at every width (the approved radius for a white summary strip) or var(--r-card).",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c2",
+   "severity": "consider",
+   "where": "/umrah-packages 'Departing from', 1024 to 1440 px",
+   "problem": "Twelve city links wrap as eleven and one: 'Sargodha' sits alone on a second row at 1440 px (c2/tiles-1440.png).",
+   "skill": "web-typography: no orphans; ui-refactor: grid over ragged wrap",
+   "fix": "From 1021 px use display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) for the city list (two even rows of six); keep the flex wrap for the seven durations.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c2",
+   "severity": "consider",
+   "where": "/umrah-packages banner chip against the list below, all widths",
+   "problem": "The banner chip reads 'Departures from 11 cities' and the new block directly below lists 12 cities. Both are existing words on the site, but C2 now puts them one scroll apart on the same page.",
+   "skill": "brief: no invented facts; nothing a visitor reads should contradict itself",
+   "fix": "Ask the owner which number is right and change neither without that answer. List it as an owner question.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c3",
+   "severity": "must-fix",
+   "where": "C3 combined with C1: the banner button on the 132 inner pages whose button opens WhatsApp, every width (simulated on /umrah-packages/lahore at 360 and 1440)",
+   "problem": "C3 puts its WhatsApp mark on every a.btn[href*=\"wa.me\"]; C1's banner button is such a link and already carries its own chat-bubble drawing. Together the button shows two green icons side by side, the mark is the bright green on white (2.9:1; C3 only switches to the deeper green for .btn-outline and .btn-wa), and C1's side padding is overridden to 12 px. Screenshots cross/c1+c3-btn--s360.png and cross/c1+c3-btn--s1440.png. Neither proposal shows this alone.",
+   "skill": "make-interfaces-feel-better 17 and 18: one icon set, one mark per control; ui-refactor: define systems",
+   "fix": "C1's apply script adds the existing class btn-wa to the banner buttons that open WhatsApp (and only those). C3 already hides the inline drawing inside a.btn-wa, uses the deeper green there and leaves its padding alone, so the combined button shows exactly one mark; C1 alone keeps its drawing. Add one assertion to the combined build: no a.btn[href*=\"wa.me\"] contains a visible svg.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c3",
+   "severity": "should-fix",
+   "where": "bottom bar, keyboard focus on the WhatsApp tab, phones and tablets (visas/uae at 360)",
+   "problem": "The focus ring is drawn round the 76x56 tab box, but the round button rises 18 px above that box, so the ring cuts straight across the disc (c3/sheetB.png, second tile). Call and Enquire ring correctly.",
+   "skill": "brief: visible focus on every control; make-interfaces-feel-better 16: the outline should match the visible shape",
+   "fix": ".tabbar .c3-wa:focus-visible{outline:0} and .tabbar .c3-wa:focus-visible .c3-disc{outline:3px solid var(--gold500);outline-offset:2px} (the disc is round, so the ring is round). On package pages, where the disc is tucked in, keep the tab-box ring.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c3",
+   "severity": "should-fix",
+   "where": "bottom bar, pressing the round WhatsApp button, phones",
+   "problem": "Press scale is .94 (measured matrix(0.94, …)). Every other pressable thing on the site, including the other four tabs, uses .97, and the skill's floor is .95.",
+   "skill": "make-interfaces-feel-better 12: scale on press 0.96, never below 0.95; emil-design-eng: 0.95 to 0.98",
+   "fix": ".tabbar .c3-wa:active .c3-disc{transform:scale(.96)}. Keep the 100 ms ease-out and the reduced-motion fallback (opacity .8) exactly as they are.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c3",
+   "severity": "should-fix",
+   "where": "the 10 package pages, 320x568 and 360x640",
+   "problem": "The price strip (61 to 64 px) now stands on the bar (69 px): 133 px of fixed white at the bottom, where today the strip alone takes 75 to 96 px. With the sticky header (about 76 px) that leaves roughly 360 px of page at 320x568 (63 % of the screen) and 430 px at 360x640. The strip and the bar also both say 'Enquire' and do different things (strip: booking page; bar: the panel). At 320 px the strip's small line wraps and leaves 'person' alone on a second line (c3/sheetB.png, first tile).",
+   "skill": "ui-refactor: hierarchy, one primary action per surface; web-typography: no orphaned word",
+   "fix": "(1) .sticky-price .sp span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} so the strip never grows to two lines; (2) on body.page-detail only, bar padding 2 px top and bottom and tab min-height 48 px (about 14 px back, tabs stay 48 px tall). Report the fixed height before and after at 320x568 and 360x640. The two different 'Enquire' actions on one screen are a wording question for the owner: list it as a question.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c3",
+   "severity": "consider",
+   "where": "bottom bar labels, phones",
+   "problem": "WhatsApp and Call are set at weight 800 in navy; the tab for the page you are on ('Packages' on a package page) is 600. The 'you are here' label is lighter than two action labels, and the bar carries three kinds of emphasis at once (blue pill, round button, bold labels).",
+   "skill": "web-typography: vary one or two levers between levels, not three; ui-refactor hierarchy",
+   "fix": "Call label at 700 (the round button already makes WhatsApp the first action) and the active tab label at 700, so weight means the same thing across the bar.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c3",
+   "severity": "consider",
+   "where": "home first screen, phones: white 'WhatsApp us' button above the bar",
+   "problem": "The same mark is deeper green (#1A7A4C) on the white button and bright green (#1FAD53) on the round button about 150 px below it. Correct for contrast, but the approved home button used the bright green on white, and two greens for one mark show on one screen (c3/sheetC.png, last tile).",
+   "skill": "extract-design-system / ui-refactor: one token per meaning",
+   "fix": "Keep as built if the 3:1 rule for the mark is to hold on white, and say so in the pack as a rule (bright on navy, deeper on white) that C1, C6 and C7 follow too.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c4",
+   "severity": "should-fix",
+   "where": "mixed pages at 1024 to 1440 px: umrah-packages/lahore, services, umrah-cost-from-pakistan, hajj-packages (builds on the lead's 'one reading column' note, and disagrees with its 44 to 48rem figure)",
+   "problem": "The measure is in em, so every text size gets its own column width: measured 384 px (12 px small print), 416 (13), 448 (14), 480 (15), 496 (15.5), 528 (16.5), 544 (17). Note boxes are 'measure + 44px' of their own 14 px type (492 px). On /services five widths stand under one 1112 px card grid (c4/t-services.png); on /umrah-packages/lahore text ends at 496 px, the FAQ list at 760 px, tables and cards at 1112 px (c4/t-lahore.png). A cap of 44 to 48rem for tables and notes (704 to 768 px) would still not meet the 17 px text column, which is 544 px: two right edges again.",
+   "skill": "ui-refactor: define systems, alignment; web-typography: measure 45 to 75 characters",
+   "fix": "One column for boxes, in rem, equal to the reading text: --col:34rem (544 px = 32em of the 17 px reading size). Running text keeps max-width:32em (64 to 70 characters at every size). Boxes with a visible edge take max-width:var(--col): price tables of two or three columns found by the rule C4 already uses (.fee-table:has(td.num:last-child)), note boxes, and .faq (760 px today). Tables with long text, four-column tables, card grids and forms stay full width. Text, table, note and FAQ then share one left and one right edge.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c4",
+   "severity": "consider",
+   "where": "section headings above capped text, 1024 to 1440 px (umrah-cost-from-pakistan, city pages, flights, about)",
+   "problem": "A 40 px section heading runs up to 985 px on one line ('What makes up the cost of Umrah from Pakistan') above a text column 496 to 544 px wide: the heading is about twice as wide as the text it introduces (c4/t-cost.png). Before C4 both ran full width, so the mismatch is new.",
+   "skill": "web-typography: headings belong to their content; text-wrap:balance",
+   "fix": "On the same sections give h2 a max-width of about 28ch at its own size. text-wrap:balance is already set, so long headings fall into two even lines. No word changes; report the page-length change.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c4",
+   "severity": "consider",
+   "where": "26 guides and 4 policy pages, 1021 px and wider",
+   "problem": "Body text rises from 15.5 to 17 px (good) while the section heading drops from 20 px today to 19 px: the heading is now only 1.12 times the text beside it (measured 19px/24.7px against 17px/28.9px). Position and Montserrat 700 still separate them, but the size step is below the 1.2 minimum the skill gives.",
+   "skill": "web-typography: heading scale ratio 1.2 to 1.5 between levels",
+   "fix": "Keep today's 20 px for .article-wrap .read-sec h2, or 21 px (1.24). Check the longest heading words against the 196 px column; overflow-wrap:break-word is already there.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c4",
+   "severity": "consider",
+   "where": "link rows under city, destination and visa pages (.pkg-note: 20 'Plan this trip with…' rows and 12 'Compare…' rows), 1021 px and wider",
+   "problem": "These rows are navigation, not prose, but they take the prose measure at their own 14 px size (448 px), so a row that sat on one line now breaks mid-phrase into two or three ('… · Plan / ahead for Ramadan Umrah 2027 · See our…', c4/t-lahore.png, right tile, at line-height 1.9).",
+   "skill": "web-typography: no awkward breaks; ui-refactor: treat navigation and prose differently",
+   "fix": "Give .pkg-note max-width:var(--col) (the 34rem column above) instead of 32em of its own size, so it fills the same column as the text above it and breaks once at most.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c5",
+   "severity": "should-fix",
+   "where": "simple price tables whose price reads 'from PKR …' (services, umrah-cost-from-pakistan, the 8 Umrah length pages), 320 and 360 px",
+   "problem": "The price takes its full width first (fit-content up to 62 %), so the name is squeezed into what is left: at 360 px 'Economy / Umrah ›' breaks in two by a few pixels (the same name fits on one line in the Lahore table, where the price has no 'from'), rows are 93 px instead of 72; at 320 px the name runs to three lines and the duration to two ('Economy / Umrah / Package ›', '15 days / 14 / nights'), rows 109 to 130 px. In the narrow column the balanced wrap also starts lines with a dash or ampersand ('Turkey Tour / — Istanbul / & Cappadocia'). Screenshots c5/sheetD.png (tiles 1 to 3), c5/sheetA.png (tile 4).",
+   "skill": "web-typography: no awkward breaks, test with real content; ui-refactor: design for the real longest string",
+   "fix": "Inside the phone block only: at 360 px and under give the name the whole first line and put duration (left) and price (right, under its small title) on the second: [data-rows=pair] tr{grid-template-areas:\"n n\" \"d p\"} with the three cells placed by area; above 360 px keep the two-column shape with column-gap 12 px. Names should then stay on one line on 320 px phones. Report row heights before and after.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c5",
+   "severity": "should-fix",
+   "where": "umrah-cost-from-pakistan, first table ('Indicative cost' column), 320 to 640 px",
+   "problem": "The cell is a sentence, not a price ('Typically PKR 150,000–230,000; one-way from about PKR 75,000', 'PKR 32,000 (14 days) / PKR 38,000 (30 days) / PKR 55,000 (90 days)'), but because it carries class num it is set like a price: 16 px, weight 800, blue #004577, over two lines. Blue bold is also how the linked package names are set in the table below it, so two lines of blue bold read as a link (c5/sheetC.png, third tile).",
+   "skill": "web-typography: hierarchy by size, weight and colour, not all three at once; ui-refactor: emphasise by de-emphasising",
+   "fix": "[data-rows] td.num[data-long]{font-weight:700;color:var(--ink800)}: long money text stays strong but navy; the heavy blue is kept for a single figure or range on one line.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c5",
+   "severity": "consider",
+   "where": "linked rows (services first table, umrah-cost second table, the 8 Umrah length pages), phones",
+   "problem": "The linked name is blue #004577 at weight 700, while names in rows that are not links are navy at 800 (measured). The approved home tour row, which this shape copies, has a navy 800 name and a blue price. So the one kind of row that is a link has the lighter name. The blue 700 comes from an inline style on the link (style=\"font-weight:700;color:var(--ink500)\").",
+   "skill": "extract-design-system / ui-refactor: reuse the approved component as it is",
+   "fix": "Inside the phone block: [data-rows] td:first-child a{color:inherit!important;font-weight:inherit!important} (!important only because the page sets the colour inline; desktop keeps its blue link) and colour only the › mark blue (a::after{color:var(--ink500)}).",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c5",
+   "severity": "consider",
+   "where": "ramadan-umrah-packages-2027 table, phones",
+   "problem": "Inside one row card the two values are set two different ways: 'Approx. dates' on one line with the value on the right, then 'Indicative price per person' as a title with the price on the left underneath. The eye goes right, then left (c5/sheetC.png, last tile).",
+   "skill": "ui-refactor alignment; make-interfaces-feel-better 2 optical alignment",
+   "fix": "Mark both value columns of this table data-long (title above value, both on the left edge). One shape per table.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c5",
+   "severity": "consider",
+   "where": "flights and transport tables, 320 px",
+   "problem": "Rows grow to 184 px (flights) and 185 px (transport) because every title wraps beside its value ('One-way / (indicative)', 'Makkah ↔ / Madinah / (~450km)'); the tables are 765 and 769 px tall against 382 and 532 px today (today they scroll sideways, which is worse). At 360 px they are 578 and 718 px.",
+   "skill": "web-typography: tighter line-height for dense data (1.3); ui-refactor density",
+   "fix": "In the 340 px block set line-height 1.3 on the title (::before) and 2 px less row padding, or stack title over value for these two tables at 340 px and under. Otherwise accept the height: no sideways scroll is the better trade.",
+   "critic": "craft"
+  }
+ ],
+ "lead_designer_notes": {
+  "c1": [
+   "MUST. Section B of the combining note is binding and overrides a critic's fix where they differ. For you: B1 (class btn-wa on the banner buttons that open WhatsApp, inline drawing kept), B2 (data-r2-generic on buttons labelled 'WhatsApp us'), B6 (the moved intro: 34rem, 17 px on laptops and 16 px on phones, on the page background, same left edge as the headline), B7 (credit at 12 px), B8 (sentence case). Adopt the taste critic's short label list and the no-button list (reviews, the four policy pages, the ten package pages). List every label that is new on a page in 'new_words' as a table: page type, label, how many pages.",
+   "MUST. Long intros: do not show a cut-off copy of the intro in the banner and the same paragraph again directly below it. A visitor reads the same sentence twice within one screen (see c1-first-screen-umrah-lahore--proposed-small.jpg and c1-banner-hajj--proposed-mobile.jpg). Where the intro is longer than about 155 characters, MOVE the whole paragraph out of the banner to directly below it (dark text on white, the reading column of the combining note (34rem)) and let the banner carry breadcrumb, label, headline, chips and the button only. No clamping, no ellipsis, no second copy, nothing hidden from screen readers, no :has() dependency. Pages whose intro is short keep it in the banner as today. Then re-measure at 360x640 and 390x844 and report: banner height (median), and on how many of those pages the first two lines of the moved intro are visible above the bottom bar.",
+   "MUST. Chips on phones: at 360 px they mostly run one per row (three rows, about 150 px of the first screen; see the Lahore and UK visa screenshots). Bring typical pages to at most two rows: slightly tighter chips on phones (text not under 13 px, contrast kept), wrapping as a row, and where one chip is much longer than the others let the short ones share a row (order the longest last). Report the number of pages by chip rows at 360 px, today, before this fix and after.",
+   "MUST. The 10 package pages (/package/...): no banner button at any width. On desktop the page's own summary card with 'Book this package' and 'WhatsApp enquiry' sits directly under the banner, so your screenshot c1-first-screen-package--proposed-desktop.jpg shows two 'Book this package' buttons 160 px apart; on phones the price bar carries the action. Replace that screenshot pair with a different desktop page (for example a visa page or a city page).",
+   "CONSIDER. With the intro moved below on long-intro pages, check the desktop banner still looks composed (headline, chips, button) at 1024, 1366 and 1440 px and is not taller than it needs to be."
+  ],
+  "c2": [
+   "MUST. Section B of the combining note is binding and overrides a critic's fix where they differ. For you: A3 (you own the page: data-r2=\"c2\" on main, the approved home banner recipe, no banner button; the plain 'WhatsApp us' link sits at the foot of the comparison sheet), B4 (the seven tour rows become the approved home tour row plus their one sentence: no thumbnail, no 'View tour' label, the photo caption hidden with the photographs; the whole row is the link), B5 (no arrow or › inside buttons; text links may end with ›), B7 (row titles at 12 px).",
+   "MUST. Each of the three Umrah cards shows the duration twice ('15 DAYS · MAKKAH + MADINAH' and then '15 days' on its own line). Show it once per card (do not delete text from the page source if today's page has both; hide the repeat from sight and from screen readers consistently, or merge the two lines).",
+   "CONSIDER. The three packages appear twice within two phone screens (the comparison sheet, then the cards), with six 'View package' buttons. Give each block one job and make that visible: the sheet compares and opens a package; the cards carry the one-line description and 'Book now'. If you keep both buttons in the cards, say why in one line.",
+   "CONSIDER. Under 'Umrah durations' the last button reads 'family Umrah' in lower case beside '5 days', '7 days'. Now that it stands alone as a button, capitalise its first letter (no word changes)."
+  ],
+  "c3": [
+   "MUST. Section B of the combining note is binding and overrides a critic's fix where they differ. For you: B1 (keep hiding the inline drawing inside a.btn-wa and using the deeper green there; C1's banner buttons will carry that class), B2 (hide [data-r2-generic] banner buttons at the widths where the bar shows), B3 (the price strip's button: 'Book now' on the 3 Umrah package pages, 'WhatsApp enquiry' with the mark on the 7 tour pages; list them as changed words). Put the two questions the taste critic raises (the phone menu's two contact buttons; Track or Enquire as the fifth tab) in 'owner_questions'."
+  ],
+  "c4": [
+   "MUST. Section B of the combining note is binding and overrides a critic's fix where they differ. For you: A3 (no rule inside [data-r2]), B6 (one reading column of 34rem at 17 px, defined once in rem; simple tables, notes and FAQ cards share it; no cap inside a column already narrower than 40rem), B9 (home page untouched).",
+   "MUST. Leave the home page exactly as the owner approved it on 3 December: scope every C4 rule off the home page (body[data-page-key=\"home\"]). Then drop the owner question about the home page.",
+   "MUST. Mixed pages (city, cost, service, Hajj pages): a narrow text column under a full-width three-column price table reads as unfinished, and after right-aligning the money column the price sits about 1,000 px from the package name (see c4-city-prices-and-text--proposed-desktop.jpg). Give the page ONE reading column on laptops: cap simple price tables (two or three columns) and note boxes to the same column as the text (the 34rem reading column of the combining note), so the price is next to its label and text, table and note share one left and one right edge. Keep tables of four or more columns, card grids and forms at full width. Re-take the Lahore pair and say how many tables were capped and on how many pages.",
+   "SHOULD. Reach the measure by type size, not only by empty space: set reading paragraphs and list items on the text-heavy pages at 17 px on laptops (as you did on guides and policies), so 68 characters fill the column (on the Hajj page today's 15.5 px leaves about 170 px of dead space between the text and the side card). Keep the smaller size inside cards, tables, forms, captions and small print. Report the page-length change.",
+   "CONSIDER. Two headings now break before a dash ('Cancellation by you / — the 15-day rule', 'Passports by courier / — or in person'). A non-breaking space before the dash fixes it without changing a word; your apply script may make that two-character change on those two pages (assert the exact heading text first).",
+   "NOTE for combining: C1 moves long banner intros to a paragraph directly below the banner. Make sure your reading-width and 17 px rules apply to that paragraph as to any other reading paragraph (C1 names it; do not depend on its class if C1 is absent)."
+  ],
+  "c5": [
+   "MUST. Section B of the combining note is binding and overrides a critic's fix where they differ. For you: B4. Rows that are links look exactly like the approved home tour row (navy name, no › mark, price in blue, whole row tappable, press tint at least 10%); remove the › you added. Rows that are not links are one flat grouped list. You may link the seven tour names on /services to their existing package pages, as the usability critic suggests (list it under 'what_changes'). B7: price titles at 12 px.",
+   "SHOULD. Rows that cannot be tapped must not look like buttons. On the visa fee tables (c5-visa-fees--proposed-mobile.jpg) six separate raised cards with nothing behind them read as six things to tap. Give the two kinds different shapes: rows that ARE links keep the separate card and the › mark (the approved home tour rows); tables whose rows are not links become ONE grouped list (one card, rows divided by a hairline, no shadow or gap per row). It is also shorter. Report how many tables are of each kind and the height saved, and re-take the visa fee pair.",
+   "CONSIDER. The small title above each price ('Fee', 'Price per person') repeats on every row. On a grouped list, show it once as the list's column title when the table has a single value column; keep it per row only where a row carries two or more values.",
+   "NOTE for combining: C4 right-aligns money columns and may cap simple tables to the reading column on laptops (1021 px and wider); you own 640 px and under. Keep your rules inside your phone media query so the two never meet."
+  ]
+ },
+ "combining_note": "After the owner's answers the approved proposals are applied to ONE copy of the site, in this fixed order: C3, C2, C7, C1, C5, C6, C4, and last S1 (a speed change by the lead designer: every static <img> of ten photographs and the two logos is wrapped in <picture> with an AVIF or WebP source; one stylesheet rule, picture{display:contents}). The owner may approve only some of them, so every script must stand alone and also sit beside the others.\n\nA. HOW THE SCRIPTS MUST BEHAVE\n1. Your apply script must still give exactly your build when run on the base alone, and must run without error on a copy where any of the EARLIER scripts in that order were applied first. Test it: make a scratch copy of the base, apply the earlier scripts in order (their current versions are in /home/user/Mavensflymainwebsitenew/tool/enterprise_audit/design/round2/), then yours, then yours again (the second run must change nothing). If an earlier script fails by itself, that is its builder's job: skip it, note it, carry on.\n2. Anchor each HTML edit to the smallest piece of markup you need, and tolerate what the others add in the same file: C3 replaces only the bottom bar block and adds the WhatsApp mark by stylesheet; C1 inserts into the banner and moves a long intro paragraph to just below it; C5 adds attributes inside tables; C6 may add attributes to form fields; S1 wraps images (it runs last, so you never see it, but do not write child selectors such as '.x > img' that a <picture> wrapper would break).\n3. Page owners. C2 owns /umrah-packages (its whole main content, banner included). C7 owns the ten /package/ pages (banner included). C2 and C7: put data-r2=\"c2\" or data-r2=\"c7\" on the <main> (or the page's outermost content wrapper) of the pages you own. C1: make NO insertion (no button, no moved intro) on a page whose main carries data-r2; when C2 or C7 is absent you treat those pages as you do today. C1's banner STYLING, however, applies to every inner banner, the page owners' included, so that all inner pages share one banner. C2 and C7: write every banner rule of your own inside :where(), so it has no weight and C1's values win whenever C1 is present, whatever the order of the blocks; with C1 absent your own values make the banner look right alone (use the approved home banner recipe: its tint, its dark fact chips with a 12 px corner, its intro size). The only banner rules you keep at normal weight are the ones your layout needs (for C2 the bottom padding that lets the sheet rise into the photograph, written with enough weight to beat C1). No banner button on the pages you own. C4: do not apply your reading rules inside [data-r2]; the page owner sets the measure there (C2 and C7: keep running text at 72 characters or fewer on laptops yourselves).\n4. Stylesheet: only inside your marked block. No rule may depend on where your block sits among the others: use your own class or attribute names and do not restyle another proposal's classes, except through the three hooks named in B. No !important against another proposal.\n5. Stylesheet weight is shared by every page: the first builds add about 30 KB raw between them. In this pass remove anything your build no longer uses and report your block's size (raw and gzip -6) before and after.\n\nB. DECISIONS OF THE LEAD DESIGNER (they settle the points where critics or proposals disagree; follow them even where a critic's fix says otherwise)\n1. One WhatsApp mark. C3 owns it. C1: add the site's existing class btn-wa to the banner buttons that open WhatsApp (and only those) and keep your inline chat drawing inside them, so they look right without C3. C3 already hides the drawing inside a.btn-wa, draws its own mark there and uses the deeper green on white; C3 keeps exactly that behaviour, so a button never shows two marks.\n2. One WhatsApp control where two would say the same thing. C1: put data-r2-generic on banner buttons whose label is the plain 'WhatsApp us'. C3: at the widths where the bottom bar shows, hide [data-r2-generic] banner buttons (the bar's WhatsApp button carries the same page message one thumb away). Page-specific buttons ('Apply on WhatsApp', 'Get a quote on WhatsApp', jump-to-form buttons) stay.\n3. The word 'Enquire' alone means the enquiry panel and nothing else. On the ten package pages the price strip's button is named for what it does: 'Book now' on the 3 Umrah package pages (it opens the booking form) and 'WhatsApp enquiry' with the mark on the 7 tour pages (their own button label). C3 makes that change (list it as changed words); C7 keeps exactly those labels if it rewrites the strip.\n4. One rule for rows. A raised white row card always IS a link, and looks like the approved home tour row: navy name, smaller line under it, price in blue on the right, whole row tappable, no arrow mark, press tint at least 10%. Rows that are not links are never raised cards: they are one flat grouped list (one container, hairlines between rows). C5 and C2 both follow this; the home page is not touched. C2's seven tour rows become the home row plus their one sentence: no thumbnail (four photographs were shared by seven tours and Baku showed Istanbul), no 'View tour' label, the caption about representative photos hidden with the photographs it described. Say so plainly in 'what_changes' and put the choice to the owner as a question.\n5. Arrows. No arrow or › inside buttons that this round creates or rewrites (the approved home banner buttons have none). Text links may end with ›. Arrows already inside untouched buttons stay; a site-wide clean-up is a separate question for the owner, not part of any proposal.\n6. One reading column on laptops (1021 px and wider): 34rem (544 px), which is 32em of the 17 px reading size and holds 64 to 70 characters in Nunito (the craft critic measured that 'ch' units run about a quarter wider than that, so do not use ch). C4 defines it once in rem and gives the same width to paragraphs, lists, notes, simple two- or three-column tables and FAQ cards (a box with a visible edge may add its own padding); inside a column that is already narrower than 40rem C4 caps nothing and reaches the measure with the 17 px size alone. C1's moved intro paragraph uses the same 34rem and 17 px on laptops (16 px on phones), sits on the page background with no band or rule of its own, and hangs from the same left edge as the banner headline.\n7. Small print is never under 12 px anywhere in this round (photo credits, row titles, price titles).\n8. Capitals. Button labels are sentence case ('Plan your journey', 'Share your review'); a change of capitals only is allowed and is listed for the owner.\n9. The home page stays exactly as approved on 3 December, apart from the bottom bar and the WhatsApp mark on its banner button (both C3) and lighter picture files (S1).\n10. Touch and pointer feedback, one way for the round: hover styles only inside @media (hover:hover); a visible press state on everything tappable (scale .96 to .97, or a tint of at least 10% on rows); -webkit-tap-highlight-color transparent wherever a press state exists; the site's one focus ring (3 px #0E7BDA, 2 px offset) on every control, drawn round the visible shape.\n11. Corner radii come from the approved set only: 10 (buttons), 12 (fact chips), 14 (rows), 16 (strips and sheets), 24 (cards) and the full pill. No 20 px.\n"
+}

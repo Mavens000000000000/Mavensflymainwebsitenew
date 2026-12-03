@@ -115,6 +115,7 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
 .c7-tiers ul{list-style:none;display:grid;gap:8px;padding:0}
 .c7-tiers a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:10px 16px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-e1);font-weight:700;line-height:1.35;color:var(--ink800);text-decoration:none;font-variant-numeric:tabular-nums;transition:transform var(--dur-normal) var(--ease-out),box-shadow var(--dur-normal) var(--ease-out)}
 .c7-tiers a::after{content:"\203A";content:"\203A"/"";font-size:20px;line-height:1;color:var(--gold600)}
+.c7-t .num{white-space:nowrap}
 .c7-tiers a[aria-current]{background:var(--ink50);border-color:var(--ink100);box-shadow:none;color:var(--text2)}
 .c7-tiers a[aria-current]::after{content:none}
 @media (hover:hover){.c7-tiers a:not([aria-current]):hover{transform:translateY(-2px);box-shadow:var(--shadow-e2)}}
@@ -187,6 +188,10 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
   .c7-buy{display:none}
   .c7-card .fine{font-size:14px}
   .c7-card .fine:first-of-type{margin-top:0}
+  /* a tier row: the name, and the price under it */
+  .c7-t{display:grid}
+  .c7-t span{font-size:14.5px;color:var(--text2)}
+  .c7-t :not(.num){display:none}
 }
 /* narrower phones: the bar's WhatsApp button keeps its mark and drops its word, and the tour
    button drops "Enquire on" (the link's name for screen readers is in its aria-label) */
@@ -359,8 +364,12 @@ def transform_umrah(page, main):
         die("%s: the three tier links are not as expected" % page)
     if [h for h, _ in links].count("/package/" + pid) != 1:
         die("%s: this page is not one of the three tiers" % page)
+    if any(t.count(" — ") != 1 for _, t in links):
+        die("%s: a tier link is not 'name — price'" % page)
+    # the same words, in two parts, so that a phone can set the price under the name instead of breaking it
     tiers = ('        <div class="c7-tiers">\n          <h3>Other Umrah tiers</h3>\n          <ul>'
-             + "".join('<li><a href="%s"%s>%s</a></li>' % (h, ' aria-current="page"' if h == "/package/" + pid else "", t) for h, t in links)
+             + "".join('<li><a href="%s"%s><span class="c7-t">%s<span> — </span><span class="num">%s</span></span></a></li>'
+                       % ((h, ' aria-current="page"' if h == "/package/" + pid else "") + tuple(t.split(" — "))) for h, t in links)
              + '</ul>\n        </div>\n')
     main = main[:m.start()] + main[m.end():]
 
