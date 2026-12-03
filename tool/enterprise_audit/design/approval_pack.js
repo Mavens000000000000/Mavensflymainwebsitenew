@@ -7,12 +7,13 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 // Decisions: one line per item, remembered on this device, ready to copy into the chat.
 const KEY = 'mf-approval-pack-v1';
 const out = document.getElementById('decisions');
-const NAMES = { batch1: 'Invisible fixes', repairs: 'Two button repairs', repairs2: 'Three more small repairs' };
+const NAMES = { batch1: 'Invisible fixes', repairs: 'Two button repairs', repairs2: 'Three more small repairs', hajj: 'Hajj page note' };
 const label = (id) => NAMES[id] || id.toUpperCase();
 function read() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
 function write(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private window: keep in memory only */ } }
 const state = read();
 function render() {
+  if (!out) return; // nothing left to decide
   const lines = IDS.map((id) => `${label(id)}: ${state[id] || '(no answer yet)'}`);
   out.value = 'My decisions on the MavensFLY approval pack\n' + lines.join('\n');
 }
@@ -23,7 +24,8 @@ IDS.forEach((id) => {
   });
 });
 render();
-document.getElementById('copy').addEventListener('click', () => {
+const copyBtn = document.getElementById('copy');
+if (copyBtn) copyBtn.addEventListener('click', () => {
   const done = (msg) => { document.getElementById('copied').textContent = msg; };
   const fallback = () => { out.focus(); out.select(); done('Selected. Use Copy in your keyboard or menu.'); };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(out.value).then(() => done('Copied. Paste it into the chat.'), fallback);

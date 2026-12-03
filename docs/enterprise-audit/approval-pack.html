@@ -40,7 +40,7 @@ code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;ove
 .part{margin-top:16px;font-size:26px}
 .part-note{color:var(--muted);margin-top:-14px}
 .scroll{overflow-x:auto}
-table.index{border-collapse:collapse;width:100%;min-width:420px;font-size:15px}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
 table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
@@ -68,6 +68,11 @@ table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;colo
 .decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
 .decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
 .decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
 textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
 .send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
@@ -85,45 +90,23 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 <header class="top">
   <p class="eyebrow">MavensFLY Travel &amp; Tours · updated 3 December 2026</p>
   <h1>Approval pack</h1>
-  <p class="intro">Eleven changes a visitor would see, each shown as it is today and as proposed. <b>Nothing here is live.</b> The live site has not been touched. Tap any picture to open it full size.</p>
-  <ul class="chips">
-    <li><b>6</b> visible bug fixes, ready on a branch</li>
-    <li><b>5</b> design proposals, built as a working prototype</li>
-    <li><b>1</b> batch of invisible fixes, tested, waiting for your go-ahead</li>
-    <li><b>5</b> small repairs, tested</li>
-  </ul>
+  <p class="intro">You sent your decisions on 3 December 2026. This page now shows where each one stands. <b>3 answers are still open</b>, first below. Tap any picture to open it full size.</p>
+  <ul class="chips"><li><b>5</b> built and tested, not live yet</li><li><b>7</b> approved, being prepared</li><li><b>3</b> waiting for your answer</li></ul>
 </header>
 
-<section class="block" id="batch1">
-  <h2>First: the invisible fixes</h2>
-  <p>Eight commits on the fix branch that change nothing a visitor can see. Every page was compared before and after at phone and desktop width: 334 of 336 views identical, and the 2 that differ are one repaired “&amp;amp;” in a breadcrumb.</p>
-  <ul class="plain">
-    <li>Security headers on every response (the site sent none) and the server settings file no longer downloadable.</li>
-    <li>Old addresses redirect in one step instead of two; three lost redirects restored.</li>
-    <li>Fonts served by your own site and photographs below the first screen loaded only when needed. In the lab the first paint went from about 2.6 seconds to 0.8.</li>
-    <li>Share previews no longer print “&amp;amp;”; the logo address given to Google now exists.</li>
-    <li>Application and booking forms kept out of search results again; sitemap dates corrected.</li>
-  </ul>
-  <fieldset class="decide"><legend>Your decision on the invisible fixes</legend>
-    <label><input type="radio" name="d-batch1" id="d-batch1-y" value="put them live"> Put them live</label>
-    <label><input type="radio" name="d-batch1" id="d-batch1-n" value="not yet"> Not yet</label>
-  </fieldset>
-</section>
-
+<h2 class="part">Still open</h2>
 <section class="block" id="repairs">
-  <h2>Also ready: two buttons that did nothing</h2>
+  <div class="heads"><span class="state open">Waiting for your answer</span></div>
+  <h2>Two buttons that did nothing</h2>
   <p>Found by the functional test run, reproduced in a browser, then repaired. Neither changes how a page looks.</p>
   <ul class="plain">
     <li><b>“Copy” beside the bank details, on all 19 visa application pages.</b> Tapping it did nothing: 0 of 228 buttons worked. Now all 228 copy the account detail and show “Copied”, as the same buttons on the booking pages always did.</li>
     <li><b>The Package list in the booking form.</b> Choosing one of the seven tours pointed the address bar at a page that does not exist, so refreshing lost everything the customer had typed. The address now stays on a real page. The booking still records the package chosen. Whether tours should be bookable online at all is a separate decision, in the audit report.</li>
   </ul>
-  <fieldset class="decide"><legend>Your decision on the two repairs</legend>
-    <label><input type="radio" name="d-repairs" id="d-repairs-y" value="put them live"> Put them live</label>
-    <label><input type="radio" name="d-repairs" id="d-repairs-n" value="not yet"> Not yet</label>
-  </fieldset>
+  <fieldset class="decide"><legend>Your decision on the two repairs</legend><label><input type="radio" name="d-repairs" id="d-repairs-y" value="put them live"> Put them live</label><label><input type="radio" name="d-repairs" id="d-repairs-n" value="not yet"> Not yet</label></fieldset>
 </section>
-
 <section class="block" id="repairs2">
+  <div class="heads"><span class="state open">Waiting for your answer</span></div>
   <h2>Three more small repairs</h2>
   <p>Found by the independent re-checks, reproduced in a browser, then repaired. None changes how a page looks: of 336 page views compared, 306 are identical and the other 30 differ only in where one link goes.</p>
   <ul class="plain">
@@ -131,265 +114,275 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
     <li><b>Six old addresses that answered “Page not found”.</b> Two addresses of your previous site and four old country visa pages now forward to a real page. One destination is a default for you to confirm: <code>/donate-and-apply-umrah-for-free</code> forwards to Umrah packages.</li>
     <li><b>Phone numbers on the hotel, flight, group-ticket and transport forms.</b> A number typed as +92 300 1234567, or any overseas number, was refused. These forms now accept the same numbers as your booking form.</li>
   </ul>
-  <fieldset class="decide"><legend>Your decision on the three repairs</legend>
-    <label><input type="radio" name="d-repairs2" id="d-repairs2-y" value="put them live"> Put them live</label>
-    <label><input type="radio" name="d-repairs2" id="d-repairs2-n" value="not yet"> Not yet</label>
-  </fieldset>
+  <fieldset class="decide"><legend>Your decision on the three repairs</legend><label><input type="radio" name="d-repairs2" id="d-repairs2-y" value="put them live"> Put them live</label><label><input type="radio" name="d-repairs2" id="d-repairs2-n" value="not yet"> Not yet</label></fieldset>
+</section>
+<section class="block" id="hajj">
+  <div class="heads"><span class="tag warn">New</span><span class="state open">Waiting for your answer</span></div>
+  <h2>A dated note on the Hajj page</h2>
+  <p>The Hajj page says the private scheme’s selection-and-payment deadline is <b>Monday 30 November 2026</b> and asks visitors to register “now rather than after that window closes”. That date has passed. I do not know what the position is today and I must not guess it, so I have left the page’s own text alone.</p>
+  <p>What I can offer is one dated line above that paragraph. It is written and tested but <b>not live</b>: these are words your customers will read, and you have not seen them.</p>
+  <div class="pair narrow" data-view="mobile" data-group="">
+<figure><figcaption class="today">Today</figcaption><a href="built/c1-hajj-note--current-mobile.jpg" target="_blank" rel="noopener"><img src="built/c1-hajj-note--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="built/c1-hajj-note--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="built/c1-hajj-note--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+  <p>If the deadline was extended, or you are still taking names for 2027, tell me the right words and I will use those instead. The same date also appears in two answers lower on the page and in the page’s description for Google; the lasting fix is new text for the whole page, which needs the facts from you.</p>
+  <fieldset class="decide"><legend>Your decision on the Hajj note</legend><label><input type="radio" name="d-hajj" id="d-hajj-y" value="put it live"> Put it live</label><label><input type="radio" name="d-hajj" id="d-hajj-c" value="change the words (I will say how)"> Change the words</label><label><input type="radio" name="d-hajj" id="d-hajj-n" value="not now"> Not now</label></fieldset>
+</section>
+<section class="block" id="send">
+  <h2>Send me your answers</h2>
+  <p>Choose an answer under each open item. The text below fills in as you go. Copy it and paste it into our chat.</p>
+  <textarea id="decisions" rows="6" readonly aria-label="Your decisions"></textarea>
+  <div class="send-row"><button type="button" id="copy" class="btn">Copy my answers</button><span id="copied" role="status" aria-live="polite"></span></div>
 </section>
 
 <section class="block">
-  <h2>What is on this page</h2>
-  <div class="scroll"><table class="index"><thead><tr><th>ID</th><th>Change</th><th>Kind</th></tr></thead><tbody><tr><td><a href="#a1">A1</a></td><td>The Umrah visa form that saves nothing</td><td><span class="tag crit">Critical bug</span></td></tr><tr><td><a href="#a2">A2</a></td><td>Visa countries and guides are listed twice</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a3">A3</a></td><td>“Live URL” note on 166 pages, breadcrumb that cannot be tapped</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a4">A4</a></td><td>Builder’s notes inside customer text</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a5">A5</a></td><td>“Book now” disappears from the three Umrah packages</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a6">A6</a></td><td>“Booking received!” shown before anything is saved</td><td><span class="tag crit">Serious bug</span></td></tr><tr><td><a href="#b1">B1</a></td><td>Home page: the first screen</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b2">B2</a></td><td>Menus and footer that reach every service</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b3">B3</a></td><td>Proof strip and package cards</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b4">B4</a></td><td>Tours readable on a phone</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b5">B5</a></td><td>Visa cards that open their own page</td><td><span class="tag info">Design</span></td></tr></tbody></table></div>
+  <h2>Where each decision stands</h2>
+  <div class="scroll"><table class="index"><thead><tr><th>Item</th><th>Change</th><th>Your decision</th><th>Where it stands</th></tr></thead><tbody><tr><td><a href="#batch1">Fixes</a></td><td>The invisible fixes</td><td>Put them live</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#repairs">Repairs</a></td><td>Two buttons that did nothing</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr><tr><td><a href="#repairs2">Repairs</a></td><td>Three more small repairs</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr><tr><td><a href="#hajj">Hajj</a></td><td>A dated note on the Hajj page</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr><tr><td><a href="#a1">A1</a></td><td>The Umrah visa form that saves nothing</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a2">A2</a></td><td>Visa countries and guides are listed twice</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a3">A3</a></td><td>“Live URL” note on 166 pages, breadcrumb that cannot be tapped</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a4">A4</a></td><td>Builder’s notes inside customer text</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a5">A5</a></td><td>“Book now” disappears from the three Umrah packages</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a6">A6</a></td><td>“Booking received!” shown before anything is saved</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#b1">B1</a></td><td>Home page: the first screen</td><td>Approve Option A</td><td><span class="state built">Built, not live yet</span></td></tr><tr><td><a href="#b2">B2</a></td><td>Menus and footer that reach every service</td><td>Approve</td><td><span class="state built">Built, not live yet</span></td></tr><tr><td><a href="#b3">B3</a></td><td>Proof strip and package cards</td><td>Approve</td><td><span class="state built">Built, not live yet</span></td></tr><tr><td><a href="#b4">B4</a></td><td>Tours readable on a phone</td><td>Approve</td><td><span class="state built">Built, not live yet</span></td></tr><tr><td><a href="#b5">B5</a></td><td>Visa cards that open their own page</td><td>Approve</td><td><span class="state built">Built, not live yet</span></td></tr></tbody></table></div>
+  
+</section>
+<section class="block" id="batch1">
+  <div class="heads"><span class="state approved">Approved</span></div>
+  <h2>The invisible fixes</h2>
+  <p>Eight changes that alter nothing a visitor can see. Every page was compared before and after at phone and desktop width: 334 of 336 views identical, and the 2 that differ are one repaired “&amp;amp;” in a breadcrumb.</p>
+  <ul class="plain">
+    <li>Security headers on every response (the site sent none) and the server settings file no longer downloadable.</li>
+    <li>Old addresses redirect in one step instead of two; three lost redirects restored.</li>
+    <li>Fonts served by your own site and photographs below the first screen loaded only when needed. In the lab the first paint went from about 2.6 seconds to 0.8.</li>
+    <li>Share previews no longer print “&amp;amp;”; the logo address given to Google now exists.</li>
+    <li>Application and booking forms kept out of search results again; sitemap dates corrected.</li>
+  </ul>
+  <p class="decided approved"><b>Your decision on the invisible fixes, 3 December 2026:</b> Put them live.<br><b>Where it stands:</b> Approved. Being prepared for release.</p>
 </section>
 
 <h2 class="part">Part A · Bugs your visitors can see</h2>
-<p class="part-note">Fixes are written and tested on the branch <code>claude/visible-bug-fixes-lceb3b</code>. After each change every page was checked again at phone and desktop width: only the intended differences, no new errors.</p>
+<p class="part-note">Fixes are written and tested on a branch. After each change every page was checked again at phone and desktop width: only the intended differences, no new errors.</p>
 <article class="item" id="a1">
-<div class="item-head"><span class="tag crit">Critical bug</span><h3><span class="num">A1</span> The Umrah visa form that saves nothing</h3></div>
+<div class="item-head"><div class="heads"><span class="tag crit">Critical bug</span><span class="state approved">Approved</span></div><h3><span class="num">A1</span> The Umrah visa form that saves nothing</h3></div>
 <p class="lead">On the Umrah visa page, the “Apply — 3 steps” card takes a WhatsApp number, a passport copy and a bank receipt, then shows a reference number and “Your application is with our team”. Nothing is sent and nothing is saved. A customer can pay and believe they have applied while your team receives nothing.</p>
 <p class="weak"><b>Weakness today.</b> Today’s card looks like a working application. It is the prototype’s demonstration form: the page loads none of the scripts that save an application.</p>
 <div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="a1" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="a1" data-view="desktop" aria-pressed="false">Desktop</button></div>
 <div class="pair narrow" data-view="mobile" data-group="a1">
 <figure><figcaption class="today">Today</figcaption><a href="shots/a3-umrah-visa-form--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a3-umrah-visa-form--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a3-umrah-visa-form--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a3-umrah-visa-form--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a3-umrah-visa-form--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a3-umrah-visa-form--proposed-mobile.jpg" alt="Approved, phone width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="desktop" data-group="a1" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/a3-umrah-visa-form--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a3-umrah-visa-form--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a3-umrah-visa-form--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a3-umrah-visa-form--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a3-umrah-visa-form--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a3-umrah-visa-form--proposed-desktop.jpg" alt="Approved, desktop width" loading="lazy"></a></figure>
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>The card becomes two buttons: “Start your application”, which opens the application form that does save (/apply-visa/saudi-arabia-umrah), and “Ask on WhatsApp first”. Fees and requirements on the page stay as they are.</dd></div><div><dt>Why</dt><dd>Five specialists reported this independently. I confirmed it in the code: the reference number comes from a demo function and no saving script is on the page.</dd></div><div><dt>What improves</dt><dd>Every Umrah visa application reaches your staff console.</dd></div><div><dt>For the customer</dt><dd>No one is told “your application is with our team” when it is not.</dd></div><div><dt>For the brand</dt><dd>Removes the most serious trust risk on the site.</dd></div><div><dt>Search and speed</dt><dd>No effect.</dd></div><div><dt>Existing functions</dt><dd>Nothing else changes. The old form stays in the page, hidden, so no script breaks.</dd></div></dl>
-<fieldset class="decide"><legend>Your decision on A1</legend><label><input type="radio" name="d-a1" id="d-a1-y" value="approve"> Approve</label><label><input type="radio" name="d-a1" id="d-a1-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-a1" id="d-a1-n" value="not now"> Not now</label></fieldset>
+<p class="decided approved"><b>Your decision on A1, 3 December 2026:</b> Approve.<br><b>Where it stands:</b> Approved. Being prepared for release.</p>
 </article>
 <article class="item" id="a2">
-<div class="item-head"><span class="tag warn">Bug</span><h3><span class="num">A2</span> Visa countries and guides are listed twice</h3></div>
+<div class="item-head"><div class="heads"><span class="tag warn">Bug</span><span class="state approved">Approved</span></div><h3><span class="num">A2</span> Visa countries and guides are listed twice</h3></div>
 <p class="lead">A script adds the 20 visa cards and the 26 guides to lists that already contain them. The visa page shows 40 cards; the FAQ page lists every guide twice, with a raw web address under each.</p>
 <p class="weak"><b>Weakness today.</b> The page is twice as long as it should be and looks unfinished.</p>
 <div class="pair" data-view="desktop" data-group="a2">
 <figure><figcaption class="today">Today</figcaption><a href="shots/a2-visa-list--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a2-visa-list--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a2-visa-list--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a2-visa-list--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a2-visa-list--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a2-visa-list--proposed-desktop.jpg" alt="Approved, desktop width" loading="lazy"></a></figure>
 </div>
 <h4>Guides list on the FAQ page</h4>
 <div class="pair" data-view="desktop" data-group="a2x0">
 <figure><figcaption class="today">Today</figcaption><a href="shots/a2-guide-list--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a2-guide-list--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a2-guide-list--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a2-guide-list--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a2-guide-list--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a2-guide-list--proposed-desktop.jpg" alt="Approved, desktop width" loading="lazy"></a></figure>
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>The script fills a list only when the list is empty. Each country and each guide appears once.</dd></div><div><dt>Why</dt><dd>The duplicates are a leftover from the prototype, where the lists started empty.</dd></div><div><dt>What improves</dt><dd>The visa page is 1,300 px shorter on desktop and 3,800 px shorter on a phone.</dd></div><div><dt>For the customer</dt><dd>Less scrolling, no confusion about why a country appears twice.</dd></div><div><dt>For the brand</dt><dd>Looks finished.</dd></div><div><dt>Search and speed</dt><dd>Slightly lighter pages. No change to addresses.</dd></div><div><dt>Existing functions</dt><dd>No link or button is removed.</dd></div></dl>
-<fieldset class="decide"><legend>Your decision on A2</legend><label><input type="radio" name="d-a2" id="d-a2-y" value="approve"> Approve</label><label><input type="radio" name="d-a2" id="d-a2-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-a2" id="d-a2-n" value="not now"> Not now</label></fieldset>
+<p class="decided approved"><b>Your decision on A2, 3 December 2026:</b> Approve.<br><b>Where it stands:</b> Approved. Being prepared for release.</p>
 </article>
 <article class="item" id="a3">
-<div class="item-head"><span class="tag warn">Bug</span><h3><span class="num">A3</span> “Live URL” note on 166 pages, breadcrumb that cannot be tapped</h3></div>
+<div class="item-head"><div class="heads"><span class="tag warn">Bug</span><span class="state approved">Approved</span></div><h3><span class="num">A3</span> “Live URL” note on 166 pages, breadcrumb that cannot be tapped</h3></div>
 <p class="lead">Beside the breadcrumb on 166 pages the site prints a builder’s note, for example “Live URL: /umrah-packages”. The breadcrumb itself (Home / Umrah packages) is plain text.</p>
 <p class="weak"><b>Weakness today.</b> A note meant for the developer is shown to every visitor, in the banner of almost every page.</p>
 <div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="a3" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="a3" data-view="desktop" aria-pressed="false">Desktop</button></div>
 <div class="pair narrow" data-view="mobile" data-group="a3">
 <figure><figcaption class="today">Today</figcaption><a href="shots/a1-breadcrumb--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a1-breadcrumb--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a1-breadcrumb--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a1-breadcrumb--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a1-breadcrumb--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a1-breadcrumb--proposed-mobile.jpg" alt="Approved, phone width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="desktop" data-group="a3" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/a1-breadcrumb--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a1-breadcrumb--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a1-breadcrumb--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a1-breadcrumb--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a1-breadcrumb--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a1-breadcrumb--proposed-desktop.jpg" alt="Approved, desktop width" loading="lazy"></a></figure>
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>The note is hidden. “Home” and the section name become links.</dd></div><div><dt>Why</dt><dd>It is debug text. And a breadcrumb people cannot tap is a dead end.</dd></div><div><dt>What improves</dt><dd>Visitors can step back to the section they came from.</dd></div><div><dt>For the customer</dt><dd>A cleaner first screen and one more way to move around.</dd></div><div><dt>For the brand</dt><dd>Removes a visible sign that the site was unfinished.</dd></div><div><dt>Search and speed</dt><dd>Adds a real link to the section page from every page inside it, which helps search engines understand the structure.</dd></div><div><dt>Existing functions</dt><dd>None affected. The hidden element stays in the page because scripts write into it.</dd></div></dl>
-<fieldset class="decide"><legend>Your decision on A3</legend><label><input type="radio" name="d-a3" id="d-a3-y" value="approve"> Approve</label><label><input type="radio" name="d-a3" id="d-a3-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-a3" id="d-a3-n" value="not now"> Not now</label></fieldset>
+<p class="decided approved"><b>Your decision on A3, 3 December 2026:</b> Approve.<br><b>Where it stands:</b> Approved. Being prepared for release.</p>
 </article>
 <article class="item" id="a4">
-<div class="item-head"><span class="tag warn">Bug</span><h3><span class="num">A4</span> Builder’s notes inside customer text</h3></div>
+<div class="item-head"><div class="heads"><span class="tag warn">Bug</span><span class="state approved">Approved</span></div><h3><span class="num">A4</span> Builder’s notes inside customer text</h3></div>
 <p class="lead">Fourteen visa pages say “Indicative fee (live SEO copy): …”. The trip planner says “nothing is saved in this preview”, which is untrue on the live site: the plan, name and WhatsApp number are saved. The booking summary PDF ends with “Preview copy - not a live booking.”</p>
 <p class="weak"><b>Weakness today.</b> Internal wording inside sentences customers read while deciding to pay.</p>
 <div class="pair narrow" data-view="mobile" data-group="a4">
 <figure><figcaption class="today">Today</figcaption><a href="shots/a4-fee-note--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a4-fee-note--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a4-fee-note--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a4-fee-note--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a4-fee-note--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a4-fee-note--proposed-mobile.jpg" alt="Approved, phone width" loading="lazy"></a></figure>
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>“(live SEO copy)” is removed from the 14 fee lines. The untrue note on the planner and the last line of the PDF are removed.</dd></div><div><dt>Why</dt><dd>They are leftovers from building the site.</dd></div><div><dt>What improves</dt><dd>The text says only what is true for a customer.</dd></div><div><dt>For the customer</dt><dd>No doubt about whether their plan or booking is real.</dd></div><div><dt>For the brand</dt><dd>Reads as a finished, professional site.</dd></div><div><dt>Search and speed</dt><dd>No effect.</dd></div><div><dt>Existing functions</dt><dd>None affected. No fee, price or policy is changed. Note: those 14 pages still show two different fee figures for the same visa; which one is right is your decision (see the audit report).</dd></div></dl>
-<fieldset class="decide"><legend>Your decision on A4</legend><label><input type="radio" name="d-a4" id="d-a4-y" value="approve"> Approve</label><label><input type="radio" name="d-a4" id="d-a4-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-a4" id="d-a4-n" value="not now"> Not now</label></fieldset>
+<p class="decided approved"><b>Your decision on A4, 3 December 2026:</b> Approve.<br><b>Where it stands:</b> Approved. Being prepared for release.</p>
 </article>
 <article class="item" id="a5">
-<div class="item-head"><span class="tag warn">Bug</span><h3><span class="num">A5</span> “Book now” disappears from the three Umrah packages</h3></div>
+<div class="item-head"><div class="heads"><span class="tag warn">Bug</span><span class="state approved">Approved</span></div><h3><span class="num">A5</span> “Book now” disappears from the three Umrah packages</h3></div>
 <p class="lead">The Umrah packages page is written with two buttons on each Umrah package: “View package” and “Book now”. When the page opens, a script rebuilds the list from an older template that has only one button, so “Book now” is removed before a visitor can use it.</p>
 <p class="weak"><b>Weakness today.</b> The shortest route from the package list to the booking form is missing. The three booking pages exist and work; this page never links to them.</p>
 <div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="a5" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="a5" data-view="tablet" aria-pressed="false">Tablet</button><button type="button" class="tab" data-group="a5" data-view="desktop" aria-pressed="false">Desktop</button></div>
 <div class="pair narrow" data-view="mobile" data-group="a5">
 <figure><figcaption class="today">Today</figcaption><a href="shots/a5-book-now--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a5-book-now--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a5-book-now--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--proposed-mobile.jpg" alt="Approved, phone width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="tablet" data-group="a5" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/a5-book-now--current-tablet.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--current-tablet.jpg" alt="Today, tablet width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a5-book-now--proposed-tablet.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--proposed-tablet.jpg" alt="Proposed, tablet width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a5-book-now--proposed-tablet.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--proposed-tablet.jpg" alt="Approved, tablet width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="desktop" data-group="a5" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/a5-book-now--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a5-book-now--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a5-book-now--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--proposed-desktop.jpg" alt="Approved, desktop width" loading="lazy"></a></figure>
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>The finished list is no longer rebuilt when the page opens, and the script’s template now carries the same “Book now” button, so it also stays when a visitor filters or sorts.</dd></div><div><dt>Why</dt><dd>The speed specialist found it while checking what scripts change after a page has loaded. I reproduced it in a browser before fixing it: 0 “Book now” buttons before, 3 after.</dd></div><div><dt>What improves</dt><dd>One tap from the package list to the booking form for Economy, Executive and VIP Umrah.</dd></div><div><dt>For the customer</dt><dd>Someone who has already decided can book without opening the package page first.</dd></div><div><dt>For the brand</dt><dd>The page shows what it was designed to show.</dd></div><div><dt>Search and speed</dt><dd>Slightly less work for the phone when the page opens. No address changes.</dd></div><div><dt>Existing functions</dt><dd>Filters, sorting, search and the “no packages match” message were re-tested and behave as before. The seven tours keep one button, because tours have no booking page. If you would rather not offer “Book now” here, choose “Not now”.</dd></div></dl>
-<fieldset class="decide"><legend>Your decision on A5</legend><label><input type="radio" name="d-a5" id="d-a5-y" value="approve"> Approve</label><label><input type="radio" name="d-a5" id="d-a5-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-a5" id="d-a5-n" value="not now"> Not now</label></fieldset>
+<p class="decided approved"><b>Your decision on A5, 3 December 2026:</b> Approve.<br><b>Where it stands:</b> Approved. Being prepared for release.</p>
 </article>
 <article class="item" id="a6">
-<div class="item-head"><span class="tag crit">Serious bug</span><h3><span class="num">A6</span> “Booking received!” shown before anything is saved</h3></div>
+<div class="item-head"><div class="heads"><span class="tag crit">Serious bug</span><span class="state approved">Approved</span></div><h3><span class="num">A6</span> “Booking received!” shown before anything is saved</h3></div>
 <p class="lead">The booking form and the 19 visa application forms show “Booking received!” or “Application received!” and a reference number the moment the fields are valid. The record is saved after that. If the connection stalls, the customer keeps that screen while nothing has been saved. If the save is refused, the booking form jumps back to the top of the page with its message far below, and the visa form goes on saying “Application received!”.</p>
 <p class="weak"><b>Weakness today.</b> A customer who has just paid by bank transfer can be told “received”, with a reference that exists nowhere, for a booking your team never gets. In the first pictures the connection has stalled: nothing is saved on either side.</p>
 <div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="a6" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="a6" data-view="tablet" aria-pressed="false">Tablet</button><button type="button" class="tab" data-group="a6" data-view="desktop" aria-pressed="false">Desktop</button></div>
 <div class="pair narrow" data-view="mobile" data-group="a6">
 <figure><figcaption class="today">Today</figcaption><a href="shots/a6-sending--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a6-sending--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a6-sending--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--proposed-mobile.jpg" alt="Approved, phone width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="tablet" data-group="a6" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/a6-sending--current-tablet.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--current-tablet.jpg" alt="Today, tablet width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a6-sending--proposed-tablet.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--proposed-tablet.jpg" alt="Proposed, tablet width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a6-sending--proposed-tablet.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--proposed-tablet.jpg" alt="Approved, tablet width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="desktop" data-group="a6" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/a6-sending--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a6-sending--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a6-sending--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--proposed-desktop.jpg" alt="Approved, desktop width" loading="lazy"></a></figure>
 </div>
 <h4>When the save is refused: booking form</h4>
 <div class="pair narrow" data-view="mobile" data-group="a6x0">
 <figure><figcaption class="today">Today</figcaption><a href="shots/a6-refused--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-refused--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a6-refused--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-refused--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a6-refused--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-refused--proposed-mobile.jpg" alt="Approved, phone width" loading="lazy"></a></figure>
 </div>
 <h4>When the save is refused: visa application</h4>
 <div class="pair narrow" data-view="mobile" data-group="a6x1">
 <figure><figcaption class="today">Today</figcaption><a href="shots/a6-visa-refused--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-visa-refused--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/a6-visa-refused--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-visa-refused--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Approved</figcaption><a href="shots/a6-visa-refused--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-visa-refused--proposed-mobile.jpg" alt="Approved, phone width" loading="lazy"></a></figure>
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>Three states. While sending: “Sending your booking… Please keep this page open until you see your booking reference.” Once saved: “Booking received!” with the reference, exactly as today. After 20 seconds with no save: “This is taking longer than usual. Your booking is not confirmed yet. Keep this page open, or send your details to us on WhatsApp now.” If the save is refused: back to the form, everything still filled in, and beside the Submit button “We could not send your booking. Your details are still on this page. Please try again, or send them to us on WhatsApp.” After a save, any document that could not be attached is named. The visa forms say “application” in place of “booking”.</dd></div><div><dt>Why</dt><dd>Four specialists reported it and two independent re-checks reproduced it. I then tested 16 cases on both forms with the site’s own in-memory test switch: normal save, stalled connection, refused save and wrong kinds of file. Nothing touched your database.</dd></div><div><dt>What improves</dt><dd>Nobody is told “received” for a booking that was not saved, and nobody loses what they typed.</dd></div><div><dt>For the customer</dt><dd>They always know whether the booking reached you, and what to do if it did not.</dd></div><div><dt>For the brand</dt><dd>No customer arrives with a reference your staff cannot find.</dd></div><div><dt>Search and speed</dt><dd>No effect.</dd></div><div><dt>Existing functions</dt><dd>What is saved is unchanged: same records, same fields, same reference format. The form never sends twice by itself, so it cannot create a second booking. Every page was compared before and after at phone and desktop width: all 336 views identical. These words are new and customers will read them: to reword any of them, choose “Change it” and tell me.</dd></div></dl>
-<fieldset class="decide"><legend>Your decision on A6</legend><label><input type="radio" name="d-a6" id="d-a6-y" value="approve"> Approve</label><label><input type="radio" name="d-a6" id="d-a6-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-a6" id="d-a6-n" value="not now"> Not now</label></fieldset>
+<p class="decided approved"><b>Your decision on A6, 3 December 2026:</b> Approve.<br><b>Where it stands:</b> Approved. Being prepared for release.</p>
 </article>
 
-<h2 class="part">Part B · Design proposals</h2>
-<p class="part-note">A working prototype on a private copy, built with your navy, blue, Montserrat and Nunito. No price, policy or claim is changed. Checked at 320, 360, 390, 768 and 1440 px wide: nothing overflows and no script error.</p>
+<h2 class="part">Part B · Design</h2>
+<p class="part-note">Built on every page exactly as approved, with your navy, blue, Montserrat and Nunito. No price, policy or claim is changed. The pictures marked Built are the final screenshots.</p>
 <article class="item" id="b1">
-<div class="item-head"><span class="tag info">Design</span><h3><span class="num">B1</span> Home page: the first screen</h3></div>
+<div class="item-head"><div class="heads"><span class="tag info">Design</span><span class="state built">Built, not live yet</span></div><h3><span class="num">B1</span> Home page: the first screen</h3></div>
 <p class="lead">On the most common Android screen size (360 by 800) today’s first screen shows a headline and a long paragraph. There is no price and no button until the visitor scrolls. The main button is dark navy on a dark photograph.</p>
 <p class="weak"><b>Weakness today.</b> Seven lines of white text over a detailed crowd photograph, nothing to tap, no price.</p>
-<h4>Option A: words on a darker photograph</h4>
+<h4>Option A, the one you chose</h4>
 <div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="b1" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="b1" data-view="small" aria-pressed="false">Small phone</button><button type="button" class="tab" data-group="b1" data-view="tablet" aria-pressed="false">Tablet</button><button type="button" class="tab" data-group="b1" data-view="desktop" aria-pressed="false">Desktop</button></div>
 <div class="pair narrow" data-view="mobile" data-group="b1">
 <figure><figcaption class="today">Today</figcaption><a href="shots/b1-home-first-screen--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-first-screen--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed · Option A</figcaption><a href="shots/b1-home-first-screen--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-first-screen--proposed-mobile.jpg" alt="Proposed · Option A, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b1-home-first-screen--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-first-screen--proposed-mobile.jpg" alt="Built, phone width" loading="lazy"></a></figure>
 </div>
 <div class="pair narrow" data-view="small" data-group="b1" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/b1-home-first-screen--current-small.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-first-screen--current-small.jpg" alt="Today, small phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed · Option A</figcaption><a href="shots/b1-home-first-screen--proposed-small.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-first-screen--proposed-small.jpg" alt="Proposed · Option A, small phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b1-home-first-screen--proposed-small.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-first-screen--proposed-small.jpg" alt="Built, small phone width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="tablet" data-group="b1" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/b1-home-first-screen--current-tablet.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-first-screen--current-tablet.jpg" alt="Today, tablet width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed · Option A</figcaption><a href="shots/b1-home-first-screen--proposed-tablet.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-first-screen--proposed-tablet.jpg" alt="Proposed · Option A, tablet width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b1-home-first-screen--proposed-tablet.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-first-screen--proposed-tablet.jpg" alt="Built, tablet width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="desktop" data-group="b1" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/b1-home-first-screen--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-first-screen--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed · Option A</figcaption><a href="shots/b1-home-first-screen--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-first-screen--proposed-desktop.jpg" alt="Proposed · Option A, desktop width" loading="lazy"></a></figure>
-</div>
-<h4>Option B: photograph above, words on navy, green WhatsApp button</h4>
-<div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="b1b" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="b1b" data-view="small" aria-pressed="false">Small phone</button><button type="button" class="tab" data-group="b1b" data-view="tablet" aria-pressed="false">Tablet</button><button type="button" class="tab" data-group="b1b" data-view="desktop" aria-pressed="false">Desktop</button></div>
-<div class="pair narrow" data-view="mobile" data-group="b1b">
-<figure><figcaption class="new">Proposed · Option B</figcaption><a href="shots/b1-home-option-b--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-option-b--proposed-mobile.jpg" alt="Proposed · Option B, phone width" loading="lazy"></a></figure>
-</div>
-<div class="pair narrow" data-view="small" data-group="b1b" hidden>
-<figure><figcaption class="new">Proposed · Option B</figcaption><a href="shots/b1-home-option-b--proposed-small.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-option-b--proposed-small.jpg" alt="Proposed · Option B, small phone width" loading="lazy"></a></figure>
-</div>
-<div class="pair" data-view="tablet" data-group="b1b" hidden>
-<figure><figcaption class="new">Proposed · Option B</figcaption><a href="shots/b1-home-option-b--proposed-tablet.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-option-b--proposed-tablet.jpg" alt="Proposed · Option B, tablet width" loading="lazy"></a></figure>
-</div>
-<div class="pair" data-view="desktop" data-group="b1b" hidden>
-<figure><figcaption class="new">Proposed · Option B</figcaption><a href="shots/b1-home-option-b--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-option-b--proposed-desktop.jpg" alt="Proposed · Option B, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b1-home-first-screen--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b1-home-first-screen--proposed-desktop.jpg" alt="Built, desktop width" loading="lazy"></a></figure>
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>The same headline, one sentence instead of a paragraph, three facts already on your site (Umrah from PKR 285,000, 5 to 21 days, visit visas for 19 countries), two clear buttons and the line “No payment online. Bank transfer or cash at our Lahore office.” Option A keeps the words on a darker photograph. Option B puts the photograph above and the words on a navy panel, with a WhatsApp-green button.</dd></div><div><dt>Why</dt><dd>A visitor decides in the first screen whether to stay. Today that screen gives no price and nothing to do.</dd></div><div><dt>What improves</dt><dd>Price, the two main actions and the payment reassurance are visible without scrolling on every phone size tested (320 to 430 px wide). The enquiry form starts in the first screen in Option A.</dd></div><div><dt>For the customer</dt><dd>They see what it costs and how to reach you in two seconds.</dd></div><div><dt>For the brand</dt><dd>Confident and uncluttered, closer to the leading travel brands, with your navy and blue unchanged.</dd></div><div><dt>Search and speed</dt><dd>The headline text is unchanged, so search wording is kept. The paragraph that leaves the banner contains the sentence “Pakistan sends about 2 million pilgrims for Umrah every year”, which has no source on the page. Speed: not yet measured; it will be measured before release. Option B allows a much smaller banner photo on phones.</dd></div><div><dt>Existing functions</dt><dd>The WhatsApp button opens the same number. “See packages” goes to the same page. The enquiry form is untouched.</dd></div></dl>
-<fieldset class="decide"><legend>Your decision on B1</legend><label><input type="radio" name="d-b1" id="d-b1-a" value="approve Option A"> Approve Option A</label><label><input type="radio" name="d-b1" id="d-b1-b" value="approve Option B"> Approve Option B</label><label><input type="radio" name="d-b1" id="d-b1-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-b1" id="d-b1-n" value="not now"> Not now</label></fieldset>
+<p class="decided built"><b>Your decision on B1, 3 December 2026:</b> Approve Option A.<br><b>Where it stands:</b> Built on every page and tested. Not live yet.</p>
 </article>
 <article class="item" id="b2">
-<div class="item-head"><span class="tag info">Design</span><h3><span class="num">B2</span> Menus and footer that reach every service</h3></div>
+<div class="item-head"><div class="heads"><span class="tag info">Design</span><span class="state built">Built, not live yet</span></div><h3><span class="num">B2</span> Menus and footer that reach every service</h3></div>
 <p class="lead">The menus link to 7 pages. Eighty-eight of the 167 real pages cannot be reached by tapping from the home page, including Hajj, flights, hotels, transport, group tickets, tours, the trip planner and all four policy pages.</p>
 <p class="weak"><b>Weakness today.</b> Five links: Umrah Packages, Visas, Track, FAQ, Contact. Most of what you sell is not in any menu.</p>
 <div class="pair narrow" data-view="mobile" data-group="b2">
 <figure><figcaption class="today">Today</figcaption><a href="shots/b2-menu--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b2-menu--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b2-menu--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b2-menu--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b2-menu--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b2-menu--proposed-mobile.jpg" alt="Built, phone width" loading="lazy"></a></figure>
 </div>
 <h4>Top of the page on a desktop</h4>
 <div class="pair" data-view="desktop" data-group="b2x0">
 <figure><figcaption class="today">Today</figcaption><a href="shots/b2-header--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b2-header--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b2-header--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b2-header--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b2-header--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b2-header--proposed-desktop.jpg" alt="Built, desktop width" loading="lazy"></a></figure>
 </div>
 <h4>Footer</h4>
 <div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="b2x1" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="b2x1" data-view="desktop" aria-pressed="false">Desktop</button></div>
 <div class="pair narrow" data-view="mobile" data-group="b2x1">
 <figure><figcaption class="today">Today</figcaption><a href="shots/b2-footer--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b2-footer--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b2-footer--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b2-footer--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b2-footer--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b2-footer--proposed-mobile.jpg" alt="Built, phone width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="desktop" data-group="b2x1" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/b2-footer--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b2-footer--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b2-footer--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b2-footer--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b2-footer--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b2-footer--proposed-desktop.jpg" alt="Built, desktop width" loading="lazy"></a></figure>
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>Desktop menu: Umrah, Hajj, Visas, Tours, Flights, Hotels, Guides, Contact, with Track my booking and FAQ in the top bar. Phone menu: 16 links in three groups, plus WhatsApp and Call buttons. Footer: 27 links in four columns, including How to pay, Refund policy, Terms and Privacy.</dd></div><div><dt>Why</dt><dd>People cannot buy what they cannot find. Search engines also follow links to discover and rank pages.</dd></div><div><dt>What improves</dt><dd>Every service and every policy is one tap from any page.</dd></div><div><dt>For the customer</dt><dd>They find flights, hotels or Hajj without asking on WhatsApp first.</dd></div><div><dt>For the brand</dt><dd>Shows the full range of the agency.</dd></div><div><dt>Search and speed</dt><dd>The largest search gain in this pack: dozens of pages that have no link today get one from every page. No address changes.</dd></div><div><dt>Existing functions</dt><dd>All existing links stay. “Install the app” stays in the phone menu.</dd></div></dl>
-<fieldset class="decide"><legend>Your decision on B2</legend><label><input type="radio" name="d-b2" id="d-b2-y" value="approve"> Approve</label><label><input type="radio" name="d-b2" id="d-b2-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-b2" id="d-b2-n" value="not now"> Not now</label></fieldset>
+<p class="decided built"><b>Your decision on B2, 3 December 2026:</b> Approve.<br><b>Where it stands:</b> Built on every page and tested. Not live yet.</p>
 </article>
 <article class="item" id="b3">
-<div class="item-head"><span class="tag info">Design</span><h3><span class="num">B3</span> Proof strip and package cards</h3></div>
+<div class="item-head"><div class="heads"><span class="tag info">Design</span><span class="state built">Built, not live yet</span></div><h3><span class="num">B3</span> Proof strip and package cards</h3></div>
 <p class="lead">The four trust points take a full phone screen as a loose list. Package cards show the price before saying what is included, and the action is an outline button.</p>
 <p class="weak"><b>Weakness today.</b> Good cards, but the reader has to work out what the price covers.</p>
 <div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="b3" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="b3" data-view="tablet" aria-pressed="false">Tablet</button><button type="button" class="tab" data-group="b3" data-view="desktop" aria-pressed="false">Desktop</button></div>
 <div class="pair narrow" data-view="mobile" data-group="b3">
 <figure><figcaption class="today">Today</figcaption><a href="shots/b3-packages--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b3-packages--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b3-packages--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b3-packages--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b3-packages--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b3-packages--proposed-mobile.jpg" alt="Built, phone width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="tablet" data-group="b3" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/b3-packages--current-tablet.jpg" target="_blank" rel="noopener"><img src="shots/b3-packages--current-tablet.jpg" alt="Today, tablet width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b3-packages--proposed-tablet.jpg" target="_blank" rel="noopener"><img src="shots/b3-packages--proposed-tablet.jpg" alt="Proposed, tablet width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b3-packages--proposed-tablet.jpg" target="_blank" rel="noopener"><img src="shots/b3-packages--proposed-tablet.jpg" alt="Built, tablet width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="desktop" data-group="b3" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/b3-packages--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b3-packages--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b3-packages--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b3-packages--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b3-packages--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b3-packages--proposed-desktop.jpg" alt="Built, desktop width" loading="lazy"></a></figure>
 </div>
 <h4>Proof strip</h4>
 <div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="b3x0" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="b3x0" data-view="desktop" aria-pressed="false">Desktop</button></div>
 <div class="pair narrow" data-view="mobile" data-group="b3x0">
 <figure><figcaption class="today">Today</figcaption><a href="shots/b3-trust--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b3-trust--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b3-trust--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b3-trust--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b3-trust--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b3-trust--proposed-mobile.jpg" alt="Built, phone width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="desktop" data-group="b3x0" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/b3-trust--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b3-trust--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b3-trust--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b3-trust--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b3-trust--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b3-trust--proposed-desktop.jpg" alt="Built, desktop width" loading="lazy"></a></figure>
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>The trust points become one compact card. Each package card gains a line of what is included (return flights, Umrah visa, hotels, transport: the same four things the section already states), the price reads “from PKR 285,000 per person”, and the button is solid.</dd></div><div><dt>Why</dt><dd>A price means more once the reader knows what it includes.</dd></div><div><dt>What improves</dt><dd>The three packages can be compared line by line.</dd></div><div><dt>For the customer</dt><dd>Fewer questions before enquiring.</dd></div><div><dt>For the brand</dt><dd>Clear, consistent cards with one strong action each.</dd></div><div><dt>Search and speed</dt><dd>No effect.</dd></div><div><dt>Existing functions</dt><dd>Same links, same prices. No price is changed.</dd></div></dl>
-<fieldset class="decide"><legend>Your decision on B3</legend><label><input type="radio" name="d-b3" id="d-b3-y" value="approve"> Approve</label><label><input type="radio" name="d-b3" id="d-b3-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-b3" id="d-b3-n" value="not now"> Not now</label></fieldset>
+<p class="decided built"><b>Your decision on B3, 3 December 2026:</b> Approve.<br><b>Where it stands:</b> Built on every page and tested. Not live yet.</p>
 </article>
 <article class="item" id="b4">
-<div class="item-head"><span class="tag info">Design</span><h3><span class="num">B4</span> Tours readable on a phone</h3></div>
+<div class="item-head"><div class="heads"><span class="tag info">Design</span><span class="state built">Built, not live yet</span></div><h3><span class="num">B4</span> Tours readable on a phone</h3></div>
 <p class="lead">The seven tours are a table. On a phone the price column is off the screen and the tour names are small links.</p>
 <p class="weak"><b>Weakness today.</b> A phone visitor sees tour names and half a column of durations. The prices are hidden to the right.</p>
 <div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="b4" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="b4" data-view="desktop" aria-pressed="false">Desktop</button></div>
 <div class="pair narrow" data-view="mobile" data-group="b4">
 <figure><figcaption class="today">Today</figcaption><a href="shots/b4-tours--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b4-tours--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b4-tours--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b4-tours--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b4-tours--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b4-tours--proposed-mobile.jpg" alt="Built, phone width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="desktop" data-group="b4" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/b4-tours--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b4-tours--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b4-tours--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b4-tours--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b4-tours--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b4-tours--proposed-desktop.jpg" alt="Built, desktop width" loading="lazy"></a></figure>
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>Each tour becomes one row that shows its name, length and price together and can be tapped anywhere.</dd></div><div><dt>Why</dt><dd>Most of your visitors are on phones.</dd></div><div><dt>What improves</dt><dd>All seven prices are visible without sideways scrolling.</dd></div><div><dt>For the customer</dt><dd>They can compare tours at a glance.</dd></div><div><dt>For the brand</dt><dd>Tours look like products, not a spreadsheet.</dd></div><div><dt>Search and speed</dt><dd>No effect.</dd></div><div><dt>Existing functions</dt><dd>The same seven tours, the same prices, the same links.</dd></div></dl>
-<fieldset class="decide"><legend>Your decision on B4</legend><label><input type="radio" name="d-b4" id="d-b4-y" value="approve"> Approve</label><label><input type="radio" name="d-b4" id="d-b4-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-b4" id="d-b4-n" value="not now"> Not now</label></fieldset>
+<p class="decided built"><b>Your decision on B4, 3 December 2026:</b> Approve.<br><b>Where it stands:</b> Built on every page and tested. Not live yet.</p>
 </article>
 <article class="item" id="b5">
-<div class="item-head"><span class="tag info">Design</span><h3><span class="num">B5</span> Visa cards that open their own page</h3></div>
+<div class="item-head"><div class="heads"><span class="tag info">Design</span><span class="state built">Built, not live yet</span></div><h3><span class="num">B5</span> Visa cards that open their own page</h3></div>
 <p class="lead">Nineteen of the twenty visa cards only say “Enquire on WhatsApp”. The site already has a page of requirements and fees for each country, and no card links to it.</p>
 <p class="weak"><b>Weakness today.</b> The fees you already publish are hidden behind a WhatsApp chat.</p>
 <div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="b5" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="b5" data-view="desktop" aria-pressed="false">Desktop</button></div>
 <div class="pair narrow" data-view="mobile" data-group="b5">
 <figure><figcaption class="today">Today</figcaption><a href="shots/b5-visa-cards--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b5-visa-cards--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b5-visa-cards--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b5-visa-cards--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b5-visa-cards--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/b5-visa-cards--proposed-mobile.jpg" alt="Built, phone width" loading="lazy"></a></figure>
 </div>
 <div class="pair" data-view="desktop" data-group="b5" hidden>
 <figure><figcaption class="today">Today</figcaption><a href="shots/b5-visa-cards--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b5-visa-cards--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
-<figure><figcaption class="new">Proposed</figcaption><a href="shots/b5-visa-cards--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b5-visa-cards--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Built</figcaption><a href="shots/b5-visa-cards--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/b5-visa-cards--proposed-desktop.jpg" alt="Built, desktop width" loading="lazy"></a></figure>
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>Each country card gets “Requirements and fees”, which opens that country’s page, and keeps “Ask on WhatsApp”.</dd></div><div><dt>Why</dt><dd>Customers want the fee and the document list before they message anyone.</dd></div><div><dt>What improves</dt><dd>Nineteen pages that nothing links to today become reachable.</dd></div><div><dt>For the customer</dt><dd>They read the requirements first and enquire with better questions.</dd></div><div><dt>For the brand</dt><dd>Open about fees, which several rivals are not.</dd></div><div><dt>Search and speed</dt><dd>Nineteen visa pages gain a link from the visa hub. This matters for searches such as “Dubai visa price in Pakistan”.</dd></div><div><dt>Existing functions</dt><dd>The WhatsApp links keep their pre-written message.</dd></div></dl>
-<fieldset class="decide"><legend>Your decision on B5</legend><label><input type="radio" name="d-b5" id="d-b5-y" value="approve"> Approve</label><label><input type="radio" name="d-b5" id="d-b5-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-b5" id="d-b5-n" value="not now"> Not now</label></fieldset>
+<p class="decided built"><b>Your decision on B5, 3 December 2026:</b> Approve.<br><b>Where it stands:</b> Built on every page and tested. Not live yet.</p>
 </article>
 
-<section class="block" id="send">
-  <h2>Send me your decisions</h2>
-  <p>Choose an answer under each item. The text below fills in as you go. Copy it and paste it into our chat.</p>
-  <textarea id="decisions" rows="12" readonly aria-label="Your decisions"></textarea>
-  <div class="send-row"><button type="button" id="copy" class="btn">Copy my decisions</button><span id="copied" role="status" aria-live="polite"></span></div>
-</section>
+
 
 <section class="block quiet">
   <h2>Not in this pack, because it needs facts only you have</h2>
@@ -403,7 +396,7 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 </section>
 </div>
 <script>
-const IDS = ["batch1", "repairs", "repairs2", "a1", "a2", "a3", "a4", "a5", "a6", "b1", "b2", "b3", "b4", "b5"];
+const IDS = ["repairs", "repairs2", "hajj"];
 // Screen-width tabs: show the matching pair inside the same group.
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   const g = b.dataset.group;
@@ -413,12 +406,13 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 // Decisions: one line per item, remembered on this device, ready to copy into the chat.
 const KEY = 'mf-approval-pack-v1';
 const out = document.getElementById('decisions');
-const NAMES = { batch1: 'Invisible fixes', repairs: 'Two button repairs', repairs2: 'Three more small repairs' };
+const NAMES = { batch1: 'Invisible fixes', repairs: 'Two button repairs', repairs2: 'Three more small repairs', hajj: 'Hajj page note' };
 const label = (id) => NAMES[id] || id.toUpperCase();
 function read() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
 function write(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private window: keep in memory only */ } }
 const state = read();
 function render() {
+  if (!out) return; // nothing left to decide
   const lines = IDS.map((id) => `${label(id)}: ${state[id] || '(no answer yet)'}`);
   out.value = 'My decisions on the MavensFLY approval pack\n' + lines.join('\n');
 }
@@ -429,7 +423,8 @@ IDS.forEach((id) => {
   });
 });
 render();
-document.getElementById('copy').addEventListener('click', () => {
+const copyBtn = document.getElementById('copy');
+if (copyBtn) copyBtn.addEventListener('click', () => {
   const done = (msg) => { document.getElementById('copied').textContent = msg; };
   const fallback = () => { out.focus(); out.select(); done('Selected. Use Copy in your keyboard or menu.'); };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(out.value).then(() => done('Copied. Paste it into the chat.'), fallback);

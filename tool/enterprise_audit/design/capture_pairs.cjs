@@ -42,8 +42,27 @@ const SETS = {
     { id: 'a5-book-now', route: '/umrah-packages', kind: 'element', sel: '#pkgList article', vps: ['mobile'] },
     { id: 'a5-book-now', route: '/umrah-packages', kind: 'element', sel: '#pkgList', vps: ['tablet', 'desktop'], maxH: 640 },
   ],
+  // final screenshots of the built design (current = the site just before the design release, proposed = the release)
+  final: [
+    { id: 'b1-home-first-screen', route: '/', kind: 'viewport', vps: ['mobile', 'small', 'tablet', 'desktop'] },
+    { id: 'b2-menu', route: '/', kind: 'menu', vps: ['mobile'] },
+    { id: 'b2-header', route: '/', kind: 'clip', clip: { x: 0, y: 0, width: 1440, height: 120 }, vps: ['desktop'] },
+    { id: 'b2-footer', route: '/', kind: 'element', sel: 'footer', vps: ['mobile', 'desktop'] },
+    { id: 'b3-trust', route: '/', kind: 'element', sel: '.trust', vps: ['mobile', 'desktop'] },
+    { id: 'b3-packages', route: '/', kind: 'element', sel: '#packages', vps: ['mobile', 'tablet', 'desktop'] },
+    { id: 'b4-tours', route: '/', kind: 'element', sel: '#tours', vps: ['mobile', 'desktop'] },
+    { id: 'b5-visa-cards', route: '/visas', kind: 'element', sel: '#visaGrid', vps: ['mobile', 'desktop'], maxH: 1500 },
+    { id: 'f-inner-page', route: '/umrah-packages', kind: 'viewport', vps: ['mobile', 'tablet', 'desktop'] },
+    { id: 'f-inner-menu', route: '/visas/uae', kind: 'menu', vps: ['mobile'] },
+    { id: 'f-laptop-header', route: '/', kind: 'clip', clip: { x: 0, y: 0, width: 1280, height: 120 }, vps: ['laptop'] },
+  ],
+  // a proposed line of text: the paragraph that carries a phrase, with what sits just above it
+  hajj: [
+    { id: 'c1-hajj-note', route: '/hajj-packages', kind: 'around', text: 'has allocated Pakistan', above: 210, below: 24, vps: ['mobile'] },
+  ],
 };
 const SHOTS = SETS[process.env.SET || 'design'];
+VPS.laptop = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
 VPS.small = { viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 (async () => {
   const b = await chromium.launch({ args: ['--no-sandbox'] });
@@ -74,6 +93,13 @@ VPS.small = { viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: t
           await p.addStyleTag({ content: '.tabbar,header.site,.topbar,.sheet,.sheet-backdrop{display:none!important}' });
           const el = p.locator(`xpath=//*[self::p or self::div or self::li][contains(normalize-space(.), "${s.text}")][not(.//p) and not(.//div)]`).first();
           if (await el.count()) await el.screenshot(opt); else { await p.screenshot(opt); console.log('  (phrase not on this side; first screen captured)'); }
+        }
+        else if (s.kind === 'around') {
+          await p.addStyleTag({ content: '.tabbar,header.site,.topbar,.sheet,.sheet-backdrop,.sticky-cta{display:none!important}' });
+          const el = p.locator(`xpath=//p[contains(normalize-space(.), "${s.text}")]`).first();
+          const box = await el.boundingBox();
+          const y = Math.max(0, box.y + await p.evaluate(() => window.scrollY) - s.above);
+          await p.screenshot({ ...opt, fullPage: true, clip: { x: 0, y, width: VPS[vp].viewport.width, height: box.height + s.above + s.below } });
         }
         else if (s.kind === 'element') {
           // hide fixed chrome so it is not painted over the section

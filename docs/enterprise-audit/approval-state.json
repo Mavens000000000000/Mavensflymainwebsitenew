@@ -1,0 +1,66 @@
+{
+ "updated": "3 December 2026",
+ "decided_on": "3 December 2026",
+ "items": {
+  "batch1": {
+   "decision": "Put them live",
+   "status": "approved"
+  },
+  "repairs": {
+   "decision": "",
+   "status": "open"
+  },
+  "repairs2": {
+   "decision": "",
+   "status": "open"
+  },
+  "hajj": {
+   "decision": "",
+   "status": "open"
+  },
+  "a1": {
+   "decision": "Approve",
+   "status": "approved"
+  },
+  "a2": {
+   "decision": "Approve",
+   "status": "approved"
+  },
+  "a3": {
+   "decision": "Approve",
+   "status": "approved"
+  },
+  "a4": {
+   "decision": "Approve",
+   "status": "approved"
+  },
+  "a5": {
+   "decision": "Approve",
+   "status": "approved"
+  },
+  "a6": {
+   "decision": "Approve",
+   "status": "approved"
+  },
+  "b1": {
+   "decision": "Approve Option A",
+   "status": "built"
+  },
+  "b2": {
+   "decision": "Approve",
+   "status": "built"
+  },
+  "b3": {
+   "decision": "Approve",
+   "status": "built"
+  },
+  "b4": {
+   "decision": "Approve",
+   "status": "built"
+  },
+  "b5": {
+   "decision": "Approve",
+   "status": "built"
+  }
+ }
+}
