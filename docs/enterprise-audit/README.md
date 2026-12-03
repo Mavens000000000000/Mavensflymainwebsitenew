@@ -11,6 +11,7 @@ The release log, the checks and the undo commands are in `RELEASES.md`.
 |---|---|
 | The audit report, phone-readable (summary, findings, roadmap, status, decisions) | https://claude.ai/artifact/S53fxqSH3RQJYxPDJ4vHoY |
 | The approval pack: every visible change shown today beside proposed | https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um |
+| Design round 2: seven design proposals and one speed proposal, each checked independently, with the owner's questions | https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj (built from `round2/pack.json` by `tool/enterprise_audit/design/build_round2_pack.py`; combining steps in `round2/COMBINE-CHECKLIST.md`) |
 | The one consolidated audit report (every finding with its 12 fields) | `AUDIT-REPORT.md` |
 | The one implementation roadmap (seven days, then 30 days) | `ROADMAP.md` |
 | The status report (the 21 items of the brief) | `STATUS.md` |
