@@ -18,7 +18,7 @@
  "pages_changed": "168 pages: every page carries the logo; 137 of them also carry one or more of the ten photographs. Only wrappers are added around existing images; a four-line block is added to the stylesheet.",
  "checkout": "/home/user/mavensflyhtml-r2-s1",
  "branch": "r2-s1",
- "commit": "8c4e46376de9ac9bd96dbc2ac9e8756245c851a0",
+ "commit": "b175349f6d9ea1f70e150569448c5712e5e57768",
  "base_url": "http://127.0.0.1:8219",
  "apply_script": "/home/user/Mavensflymainwebsitenew/tool/enterprise_audit/design/round2/s1_apply.py",
  "screenshots": [

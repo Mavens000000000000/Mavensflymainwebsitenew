@@ -50,13 +50,13 @@ def need(cond, msg):
 
 
 CSS = r'''
-/* Audit M-078, M-079, M-080, M-131 and the look of M-183. CSS only: with scripts off the forms behave as before. */
-/* 1. one typeface on every control: buttons do not inherit the page font unless told to */
+/* Audit M-078, M-079, M-080, M-131, M-183. Stylesheet only: with scripts off the forms behave as before. */
+/* one typeface on every control */
 button,input,select,textarea{font-family:inherit}
 button,.btn,input,select,textarea,label,summary{touch-action:manipulation}
-/* these controls draw their own press state (scale .97), so the grey Android tap flash is switched off */
+/* B10: these controls have a press state, so no grey tap flash */
 button,.btn,input[type="file"]{-webkit-tap-highlight-color:transparent}
-/* touch screens: a tapped control returns to rest instead of keeping its hover colour (round rule B10) */
+/* B10: on touch screens a tapped control returns to rest */
 @media (hover:none){
   .btn-primary:hover{background:var(--ink800);box-shadow:none}
   .btn-outline:hover{background:transparent;color:var(--ink800)}
@@ -65,23 +65,20 @@ button,.btn,input[type="file"]{-webkit-tap-highlight-color:transparent}
   .svc a.link:hover,.crumb a:hover{text-decoration:none}
   .foot-grid a:hover{color:var(--foot-muted);text-decoration:none}
 }
-/* 2. a forward button that cannot be used yet: the same navy, weaker (white label 4.2:1), and it does not react */
+/* a button that cannot be used yet: the same navy at 60% (white label 4.2:1); it does not react */
 .btn:disabled{opacity:.6;cursor:not-allowed;box-shadow:none;transform:none}
 .btn-primary:disabled:hover{background:var(--ink800);box-shadow:none}
-/* a label that runs to two lines is centred, broken evenly, and keeps air above and below */
+/* two-line labels: centred, broken evenly */
 .btn{text-align:center;text-wrap:balance}
 .wstep .btn{padding-top:8px;padding-bottom:8px;line-height:1.3}
-/* the planner says why its button is waiting, with the step's own sentence, in grey; the space is kept so nothing jumps */
+/* planner: while the button waits, the step's own sentence shows in grey (space kept, nothing jumps) */
 @supports selector(:has(*)){
   #gpWizard .wstep .err{display:block;visibility:hidden}
   #gpWizard .wstep:has(.wnav .btn:disabled) .err{visibility:visible;color:var(--text2);font-weight:600}
 }
-/* planner: option tiles that hold two or three lines are rounded boxes, not ovals, at every width */
 #gpTypes button,#gpBudgets button{border-radius:16px}
-/* planner: the minus and plus signs are as large as the number between them */
 #gpAdultsMinus,#gpAdultsPlus,#gpChildrenMinus,#gpChildrenPlus{font-size:20px;line-height:1}
-/* 3. the booking and visa forms may shrink to the screen. The browser's own file chooser stays (no script, saves
-      untouched); it fills its row and its button matches the outline buttons below it. */
+/* booking and visa forms shrink to the screen; the browser's file chooser stays, drawn like the outline buttons */
 .book-layout>*{min-width:0}
 .upload .fileline{min-width:0}
 .upload input[type="file"]{flex:1 1 100%;width:100%;max-width:100%;min-width:0;color:var(--text2);cursor:pointer;border-radius:10px}
@@ -89,48 +86,42 @@ button,.btn,input[type="file"]{-webkit-tap-highlight-color:transparent}
 .upload input[type="file"]:active::file-selector-button{transform:scale(.97)}
 @media (hover:hover){.upload input[type="file"]:hover::file-selector-button{background:var(--ink800);color:#fff}}
 .upload input[type="file"]:focus-visible{outline:3px solid var(--gold500);outline-offset:2px}
-/* once a file is taken the green line names it; the browser's copy of the name is not repeated */
+/* the green line names the chosen file, so the browser's copy is hidden */
 .upload .fileline:has(.picked:not(:empty)) input[type="file"]{color:transparent}
 .upload .picked{min-width:0;overflow-wrap:anywhere}
 .upload .picked:not(:empty){animation:fadeIn 180ms var(--ease-out) both}
-/* the "larger than 600 KB" line waits until a file really is too large (the scripts show it then) */
+/* the "larger than 600 KB" line waits until a file is too large (the scripts show it then) */
 .upload .err{display:none;font-size:13.5px;font-weight:700;color:var(--err);margin-top:6px}
-/* bank details break between words first, inside a long number only when they must */
 .copy-val{word-break:normal;overflow-wrap:anywhere}
-/* 4. sending (booking, visa, planner): a small ring turns while the save is in flight, hung left of the words;
-      reduced motion leaves it still */
+/* sending: a small ring hung left of the words (still under reduced motion) */
 .mf-send-note>p:first-child{position:relative;padding-left:26px}
 .mf-send-note>p:first-child::before{content:"";position:absolute;left:0;top:.3em;width:16px;height:16px;box-sizing:border-box;border:2.5px solid var(--ink100);border-top-color:var(--gold500);border-radius:50%;animation:c6turn .9s linear infinite}
 @keyframes c6turn{to{transform:rotate(360deg)}}
-/* the planner's "could not send" message reuses the booking form's error box; the WhatsApp button follows it closely */
+/* planner "could not send": the WhatsApp button right under the message */
 .wstep .sub.mf-submit-err{margin-top:8px;color:var(--ink800)}
 .wstep .mf-submit-err+.sheet-result{display:flex;flex-direction:column;margin-top:10px}
 .wstep .mf-submit-err+.sheet-result #gpWaLink{order:1;margin:8px 0 12px}
 .wstep .mf-submit-err+.sheet-result #gpSummaryText{order:2;margin-bottom:0}
 #gpWizard h2[tabindex="-1"]:focus{outline:none}
-/* 5. phones and tablets */
 @media (max-width:900px){
-  /* under 16 px an iPhone zooms the page when a field is tapped; !important because 15 px is also written on the fields */
+  /* 16 px fields so iPhones do not zoom; !important because 15 px is also written on the fields */
   input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),select,textarea{font-size:16px!important}
-  /* boxes keep their height (their line was 1.75 x 15 px); the grey example text keeps its size, so none is cut shorter */
   input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),textarea{line-height:26.25px!important}
   input::placeholder,textarea::placeholder{font-size:15px}
   input:placeholder-shown{text-overflow:ellipsis}
-  /* finger areas of 44 px. A link on a line of its own: the area grows, nothing moves */
+  /* 44 px finger areas on links that stand on their own line: the area grows, nothing moves */
   .topbar .container>a{padding:12px 0;margin:-8px 0}
   :where(.crumb) a{padding:14px 5px;margin:-14px -5px}
   .svc a.link{padding:8px 0;margin:-2px 0}
   main br+a:not([class]),.guide-row span>a:not([class]),.contact-rows a:not([class]),.office-grid a:not([class]),.tool-note a:not([class]),.fee-table td>a:not([class]),.fine:not([data-r2] .fine) a[href^="tel:"]:only-of-type,main p>a[href*="wa.me"]:not([class]):only-of-type{padding:13px 0}
-  /* the row of Umrah lengths (5 days, 7 days...): every line 44 px apart, each link a 44 px finger area; a browser
-     without :has() keeps the row as it was. Links inside running sentences are left as they are. */
+  /* the row of Umrah lengths only (links inside sentences are left alone) */
   .pkg-note:has(>a[data-goto][href$="-days-umrah"]){line-height:44px}
   .pkg-note:has(>a[data-goto][href$="-days-umrah"])>a{display:inline;padding:12px 0;white-space:nowrap}
-  /* the four links under every guide, broken into two even lines */
+  /* the four links under every guide, on two even lines */
   .article-wrap p:has(>a[href="/guides"]:first-child){line-height:46px!important;text-wrap:balance}
   .article-wrap p:has(>a[href="/guides"]:first-child)>a{padding:13px 0}
 }
 @media (max-width:480px){
-  /* Back and the forward button share the row; when the words do not fit they stack at full width */
   .wnav .spacer{display:none}
   .wnav .btn{flex:1 1 auto;padding-left:16px;padding-right:16px}
 }

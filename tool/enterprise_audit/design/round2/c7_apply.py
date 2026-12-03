@@ -262,11 +262,9 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
   .c7-wa span{display:none}
 }
 @media (max-width:389px){.c7-opt{display:none}}
-/* under 360 px the strip keeps one line: "from · per person" is kept for screen readers only */
-@media (max-width:359px){
-  .c7-b{padding:0 12px}
-  :where([data-r2="c7"] .sticky-price) .sp span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-}
+/* under 360 px "from · per person" stays in view: the price is a starting price, and hiding the words would not
+   make the strip lower (its height is the 48 px button) */
+@media (max-width:359px){.c7-b{padding:0 12px}}
 """.replace("__CHECK__", CHECK)
 
 # ---------------------------------------------------------------------------------------------------

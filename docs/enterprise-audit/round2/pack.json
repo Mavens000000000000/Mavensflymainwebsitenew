@@ -9,10 +9,38 @@
   "c7",
   "s1"
  ],
- "intro_html": "<p>Seven proposals for the public website, each shown as the site is today and as proposed. <b>Nothing here is live.</b> The live site is exactly as it was after the three releases of 3 December.</p><p>Each proposal stands on its own: approve, change or decline any of them. Tap a picture to open it full size.</p>",
- "how_html": "<section class=\"block\" id=\"how\"><h2>How this round was made</h2><p>You asked me to use the installed design skills. Each proposal was built as a working prototype by a designer applying those skills, then reviewed by three critics who each used a different set of skills, then corrected, then measured again by a reviewer who did not build it.</p><ul class=\"skill-list\"><li>interface-command</li><li>redesign-existing-projects</li><li>impeccable</li><li>web-design-guidelines</li><li>ui-refactor</li><li>frontend-design</li><li>hallmark</li><li>travel-marketing-pro</li><li>web-typography</li><li>ux-designer</li><li>ui-ux-pro-max-2</li><li>ux-heuristics</li><li>design-everyday-things</li><li>microinteractions</li><li>make-interfaces-feel-better</li><li>design-taste-frontend</li><li>steve-jobs-design-review</li><li>emil-design-eng</li><li>modern-web-motion</li><li>animation-vocabulary</li><li>gsap-master</li><li>motion-framer</li><li>extract-design-system</li><li>theme-factory</li></ul><p>Under each proposal you can open the list of skills used on it and what each one changed. Where a skill’s advice went against your brand (a new font, new photographs, colour gradients, an animation library), your brand won and the proposal says so. Left out on purpose: the skills for app screens, React, Figma and video, which do not apply to this website, and <code>interface-design</code>, which is for the staff console and is being used there.</p><p><b>Rules every proposal kept.</b> Your navy and blue, Montserrat and Nunito. No new photograph. No new price, promise, review or claim. No sentence removed from any page. The part of each page that Google reads for its title and description is untouched.</p></section>",
+ "intro_html": "<p>Seven design proposals and one speed proposal for the public website, each shown as the site is today and as proposed. <b>Nothing here is live.</b> The live site is exactly as it was after the three releases of 3 December.</p><p>Each proposal stands on its own: approve, change or decline any of them. Where two proposals touch the same page, they were built to work together. Tap a picture to open it full size.</p>",
+ "how_html": "<section class=\"block\" id=\"how\"><h2>How this round was made</h2><p>You asked me to use the installed design skills. Each proposal was built as a working prototype by a designer applying those skills, then reviewed by three critics who each used a different set of skills, then corrected, then measured again by a reviewer who did not build it.</p><ul class=\"skill-list\"><li>interface-command</li><li>redesign-existing-projects</li><li>impeccable</li><li>web-design-guidelines</li><li>ui-refactor</li><li>frontend-design</li><li>hallmark</li><li>travel-marketing-pro</li><li>web-typography</li><li>ux-designer</li><li>ui-ux-pro-max-2</li><li>ux-heuristics</li><li>design-everyday-things</li><li>microinteractions</li><li>make-interfaces-feel-better</li><li>design-taste-frontend</li><li>steve-jobs-design-review</li><li>emil-design-eng</li><li>modern-web-motion</li><li>animation-vocabulary</li><li>gsap-master</li><li>motion-framer</li><li>extract-design-system</li><li>theme-factory</li></ul><p>Under each proposal you can open the list of skills used on it and what each one changed. Where a skill’s advice went against your brand (a new font, new photographs, colour gradients, an animation library), your brand won and the proposal says so. Left out on purpose: the skills for app screens, React, Figma and video, which do not apply to this website, and <code>interface-design</code>, which is for the staff console and is being used there.</p><p>The speed proposal, S1, changes picture files, not the design. I built it myself, and two reviewers who did not build it checked it.</p><p><b>Rules every proposal kept.</b> Your navy and blue, Montserrat and Nunito. No new photograph. No new price, promise, review or claim. No sentence removed from any page. The part of each page that Google reads for its title and description is untouched.</p></section>",
  "part_note": "A working prototype of each, on a private copy of the site. Measured on phones first (360 and 390 px wide), then tablets, laptops and desktops.",
  "proposals": {
+  "c1": {
+   "tag": "Design",
+   "short": "inner-page banners"
+  },
+  "c2": {
+   "tag": "Design",
+   "short": "Umrah packages page"
+  },
+  "c3": {
+   "tag": "Design",
+   "short": "phone bottom bar"
+  },
+  "c4": {
+   "tag": "Design",
+   "short": "easier reading on laptops"
+  },
+  "c5": {
+   "tag": "Design",
+   "short": "price tables on phones"
+  },
+  "c6": {
+   "tag": "Design",
+   "short": "forms on phones"
+  },
+  "c7": {
+   "tag": "Design",
+   "short": "package pages"
+  },
   "s1": {
    "tag": "Speed",
    "short": "faster first picture"
@@ -23,9 +51,9 @@
    "id": "f1",
    "name": "Follow-ups",
    "tag": "Small repairs",
-   "title": "Three small follow-ups from the release review",
-   "what": "the three follow-ups",
-   "html": "<p>The reviewer of the third release found three small faults that were not worth holding the release for. They are repaired and tested on a branch, and <b>not live</b>. Nothing a visitor sees changes, except that a Copy button no longer gets stuck.</p><ul class=\"plain\"><li><b>Copy button tapped twice.</b> Tapped twice within two seconds, it kept the label “Copied” until the page was reloaded. Now it returns to “Copy”.</li><li><b>“Copied” when nothing was copied.</b> If the phone’s browser refused to copy, the button still said “Copied”. Now it tries the older way of copying, and if that fails too it leaves the label alone.</li><li><b>Email check on the visa forms and the sign-in page.</b> It still accepted plainly broken addresses: two @ signs, a space, a dot at either end. Those are now refused; ordinary addresses, including a dot before the @, are accepted.</li></ul><p>Tested with 10 Copy cases and 40 email cases; the booking and visa forms pass their 22 fault tests unchanged.</p>",
+   "title": "Four small follow-ups from the release review",
+   "what": "the four follow-ups",
+   "html": "<p>The reviewer of the third release found three small faults that were not worth holding the release for, and a checker in this round found a fourth. All four are repaired and tested on a branch, and <b>not live</b>. A visitor sees no change, except that a Copy button no longer gets stuck and one WhatsApp message reads correctly.</p><ul class=\"plain\"><li><b>Copy button tapped twice.</b> If someone tapped it twice within two seconds, it kept the label “Copied” until the page was reloaded. Now it returns to “Copy”.</li><li><b>“Copied” when nothing was copied.</b> If the phone’s browser refused to copy, the button still said “Copied”. Now it tries the older way of copying, and if that fails too it leaves the label alone.</li><li><b>Email check on the visa forms and the sign-in page.</b> It still accepted plainly broken addresses: two @ signs, a space, a dot at either end. Those are now refused; ordinary addresses, including a dot before the @, are accepted.</li><li><b>A WhatsApp message with “&amp;amp;” in it.</b> The WhatsApp button on the Short Umrah Packages page prepares the message “…from Pakistan — 5, 7 &amp;amp; 10 Days package”, so your chat receives those characters. It now reads “5, 7 &amp; 10 Days”. No other link on the site has this fault.</li></ul><p>Tested with 10 Copy cases and 40 email cases. The booking and visa forms pass their 22 fault tests unchanged. The repaired message was checked by decoding the link.</p>",
    "options": [
     [
      "put them live",
