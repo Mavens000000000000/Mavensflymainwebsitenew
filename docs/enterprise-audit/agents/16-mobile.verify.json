@@ -1,0 +1,19 @@
+{
+ "agent": "16",
+ "verdicts": [
+  {
+   "id": "A16-01",
+   "verdict": "reclassified",
+   "note": "Reproduced on the local copy (my own script v1.cjs, results v1.json, nine screen sizes, real taps on the round Enquire button and on 'Check options'). The numbers match the report exactly: the 'Continue on WhatsApp' button is drawn at y = 714-762 on a 640 px high screen, 718-766 at 672, 722-770 at 700 and 724-772 at 720, so none of it is on screen; at 760 px 31 of its 48 px show; from 780 px it is fully visible. The panel's scroll position stays 0 and focus stays on the 'Check options' button. At 320x568 nothing visible changes (result box starts at y = 573 on a 568 px screen) and the Close button sits at 569-613 before the tap. main.js lines 57-66 only add the class 'show'; nothing scrolls or moves focus. So the fault is real and correctly described. Two labels need changing. (1) Approval: the report says 'none', but the fix it proposes changes what a visitor sees (the panel scrolls by itself, the Close control is pinned at the top, and the preferred version renames the button to 'Send on WhatsApp'). The same fault on the home form (A03-10) is rightly marked owner-visual. (2) 'On most phones' is an inference, not a measurement: it rests on the assumption that a 360x800 phone leaves the browser 720 px or less. That is reasonable for Android Chrome with its address bar showing, and the report says the real heights were not measured, but the owner should read it as 'likely on most phones'. I could not open the StatCounter page from this machine to confirm the 19.84% figure, so treat that number as quoted, not re-checked. Severity High stands: it is the main enquiry control on every phone page and the hidden button is the last tap before WhatsApp; part of the 'Your enquiry is ready' box (83-153 px of it) does show at 640-720 px, so most visitors get a hint to scroll.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "approval": "owner-visual (the panel would scroll by itself, Close would move to the top, and the one-step version renames the button)",
+    "title": "On phones whose browser shows 720 px or less of height, the 'Continue on WhatsApp' button in the Enquire panel opens below the screen; on a 320x568 phone nothing seems to happen"
+   }
+  }
+ ],
+ "added_issues": [],
+ "overall": "Draft in progress."
+}

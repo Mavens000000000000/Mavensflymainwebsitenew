@@ -1,0 +1,43 @@
+{
+ "agent": "06",
+ "verdicts": [
+  {
+   "id": "A06-05",
+   "verdict": "confirmed",
+   "note": "Reproduced on the local copy (Playwright, 390 px, analytics blocked): /visas has 20 .visa-card with scripts off and 40 with scripts on (20 unique titles; card 21 is 'Saudi Arabia — Umrah' again); /faqs #guideList has 26 rows with scripts off and 52 with scripts on, all visible. Page height on /visas 6,101 px without the script copy and 9,886 px with it, exactly as stated. Source matches: assets/js/main.js lines 216-233 append to #visaGrid and #guideList without emptying them, and visas/index.html already holds the 20 cards. The live main.js is byte-identical to the checkout (same SHA-256 from one GET), so this is what visitors see. Deleting the two script blocks is safe: the HTML cards carry the same text and the same WhatsApp links.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A06-06",
+   "verdict": "confirmed",
+   "note": "Reproduced on the local copy: with scripts off the three Umrah cards in #pkgList each have 'View package' and 'Book now -> /book/<id>'; with scripts on each has only 'View package'. umrah-packages/index.html line 171 has the three Book now links; 'Book now' occurs 0 times in assets/js/main.js; renderList() (lines 161-190) empties #pkgList with innerHTML='' and is called unconditionally at line 214. The proposed guard is safe for the counter because the HTML already contains '10 of 10 packages shown' in #fCount. Visitors can still book through the package page, so this is a lost shortcut on the main selling page rather than a blocked journey; High is acceptable and the fix correctly asks the owner to confirm the button is wanted.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A06-12",
+   "verdict": "confirmed",
+   "note": "nginx.conf has 'gzip on;' and no gzip_comp_level (nginx default is 1). I fetched /assets/css/site.css with Accept-Encoding: gzip from the local nginx (same config): 11,274 bytes, identical to the live wire size in LIVE.md line 336 and to my own single GET of the live file with 'Accept-Encoding: br, gzip' (content-encoding: gzip, 11,274 bytes, cf-cache-status HIT). So Cloudflare does pass the origin's level-1 gzip through for CSS. node zlib on the repo files reproduces the stated figures exactly: site.css 11,037 (level 1) / 8,613 (level 6) / 7,538 (Brotli 11); stylesheet plus the 11 home-page scripts 54,400 / 48,512 / 41,298. Low severity and no approval are right.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A06-13",
+   "verdict": "confirmed",
+   "note": "live.json routes: all six legacy addresses answer 301 with Location http://mavensflytravel.com/...; LIVE.md host table shows http:// then 301s to https://. The local nginx with the same config reproduces the cause (curl -I /umrah returns an absolute Location built from the http scheme). LIVE.md line 195 shows strict-transport-security is absent, so browsers really make the plain-http request rather than upgrading it internally. 'absolute_redirect off;' is a correct, safe fix. The 'roughly half a second' cost is an estimate, not a measurement, and should be read as such. Low is right.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  }
+ ],
+ "added_issues": [],
+ "overall": "(in progress)"
+}

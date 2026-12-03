@@ -4,13 +4,158 @@
   {
    "id": "A10-01",
    "verdict": "confirmed",
-   "note": "Opened every cited line in /home/user/mavensflyhtml. index.html line 47 has the structured-data name 'MavensFly Travel And Tours Pvt Ltd', line 129 the label 'MavensFLY Travel & Tours — Lahore', line 131 the sentence 'MavensFly Travel & Tours is a Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas', lines 68-70 three offers only, line 423 the footer sentence. about/index.html line 138 'Trusted since 2014', line 144 'We specialize in Umrah & Hajj packages', line 163 the founder's name, once. hajj-packages/index.html line 135 'Explainer only — no Hajj packages sold here'. My own grep over all 174 HTML files: foundingDate 0, legalName 0, \"founder\" 0, \"Person\" 0; 'since 2014', '10K+' and 'most trusted' in 1 file each (/about); the footer sentence in 168 files; the TravelAgency block in 167. The inconsistency is real and each part is quoted correctly. The 'why' (how assistants treat disagreeing statements) is professional judgement, not something measured, and the issue says so nowhere; the facts themselves stand. High is fair because this bundles the unproven 'Government Registered' and founding-year claims that colleagues also rate High (A02-02, A01-11).",
+   "note": "Opened every cited line in /home/user/mavensflyhtml. index.html line 47 has the structured-data name 'MavensFly Travel And Tours Pvt Ltd', line 129 the label 'MavensFLY Travel & Tours — Lahore', line 131 the sentence 'MavensFly Travel & Tours is a Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas', lines 68-70 three offers only, line 423 the footer sentence. about/index.html line 138 'Trusted since 2014', line 144 'We specialize in Umrah & Hajj packages', line 163 the founder's name, once. hajj-packages/index.html line 135 'Explainer only — no Hajj packages sold here'. My own grep over all 174 HTML files: foundingDate 0, legalName 0, \"founder\" 0, \"Person\" 0; 'since 2014', '10K+' and 'most trusted' in 1 file each (/about); the footer sentence in 168 files; the TravelAgency block in 167. The inconsistency is real and each part is quoted correctly. The 'why' (how assistants treat statements that disagree) is professional judgement, not something measured; the facts themselves stand. High is fair because the issue carries the unproven 'Government Registered' and founding-year claims that colleagues also rate High (A02-02, A01-11). It overlaps A13-07 and A13-15 and should be merged with them in the consolidated report.",
    "final_severity": "High",
    "final_status": "verified",
    "final_approval": "owner-content",
    "corrections": {}
+  },
+  {
+   "id": "A10-02",
+   "verdict": "reclassified",
+   "note": "Facts checked on all 26 guide files with my own script and in a browser on the local copy (http://127.0.0.1:8188, three guides rendered with scripts running: no byline, no date, no <time> element, 0 lists, 0 tables, 0 outside links). Hidden Article data: datePublished 2026-07-04 on 26 of 26, dateModified 2026-11-18 on 26 of 26, author {Organization, 'MavensFly Travel & Tours'} on 26 of 26, publisher '#agency' on 26 of 26. tool/seo/routes.mjs line 1589 does hard-code datePublished '2026-07-04' as quoted. No date or author data on /umrah-cost-from-pakistan, /hajj-packages or /ramadan-umrah-packages-2027 (0 matches each). So the central claim is right. Three details are wrong or incomplete (see corrections): the word counts, the 'representative photo' caption count, and the modified date, which is also machine-written. Severity is inflated: nothing is broken, no enquiry is shown to be lost, and the effect on AI citation is not measured and cannot be from here. The same gap is rated Medium by A12-04 and Low by A07-21. Medium, this month's work, is the defensible level; it stays 'verified' because the shared hard-coded dates are a real inaccuracy in the page data.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "severity": "Medium",
+    "evidence": "Corrections to three details. LENGTH: '198 to 380 words, median 300' is the whole main area of the page, including the banner, the WhatsApp box and the previous/next cards (evidence/main_text.json gives 199 to 386, median 302). The guide text itself, the numbered sections, is 85 to 271 words, median 185. SECTIONS AND LABEL: 22 guides have four sections and 4 have three; 20 first screens read 'Umrah guide' and 6 read 'Travel guide'. PHOTOGRAPHS: five banner photos are shared by the 26 guides; 9 are captioned 'representative photo', 11 are credited 'photo: Konevi / Pexels' and 6 carry only the place name. None is identified as the company's own. DATES: the modified date is not a review date either. tool/seo/routes.mjs line 40 sets TODAY to the day the generator ran and line 1589 writes it into every guide, so 2026-11-18 is the day the pages were last generated, not the day anyone checked the text. Now that the pages are hand-kept files, that date will stay frozen unless someone edits it."
+   }
+  },
+  {
+   "id": "A10-03",
+   "verdict": "corrected",
+   "note": "Central claim reproduced: my own scan of the body of all 174 HTML files finds one outside link host, wa.me (1,098 links); fonts.googleapis.com and fonts.gstatic.com appear only in the page head. No moh.gov.sa, mora.gov.pk, nusuk or haj.gov address anywhere. Quotes confirmed: the vaccination sentence (guides/umrah-health-and-vaccinations line 141), '2 million pilgrims' (index.html line 131, the only file with it), 'as announced by the Ministry of Religious Affairs in August 2026' (hajj-packages line 156). The three mahram wordings exist as described. What is wrong is in the fix: I fetched both official addresses on 3 Dec 2026. The Saudi Ministry of Health address as written (with 'Pilgrims_Health') returned the Ministry's own 404 page twice; the working address has a hyphen ('Pilgrims-Health', 200, a 313 KB PDF headed 'for Umrah - 1447H (2026)'). The Pakistan Hajj Policy PDF opened (200, 16 pages, created 27 July 2026) and contains the 60:40 split and the mahram affidavit rule, but neither the figure 179,210 nor the scheme prices of PKR 1,200,000 and 1,300,000. I also did what the specialist did not: compared the health guide with the Saudi document. The meningitis and polio details on the site match it; a third requirement is missing (added as A10-91). This issue is the same finding as A12-04 and the two should be merged.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "evidence": "Replace the Saudi Ministry of Health address. The one given returns the Ministry's 'Not Found' page (checked twice on 3 Dec 2026). The address that works is https://www.moh.gov.sa/en/HealthAwareness/Pilgrims-Health/Documents/Health-Regulations-Umrah-EN.pdf (hyphen, not underscore). The document served there on 3 Dec 2026 is headed 'Health Requirements and Recommendations for Travelers to Saudi Arabia for Umrah - 1447H (2026)'; I found no 1448H edition. Pakistan's Hajj Policy 2027-30 PDF opens and contains the 60:40 split (section 6) and the rule that a mahram is not required for women on an affidavit, but it does not contain the 179,210 figure or the PKR 1,200,000 and 1,300,000 scheme prices. Compared against the Saudi document, the site's meningitis and polio details are correct; the document's COVID-19 requirement for risk groups is not on the site (A10-91). The font hosts are in the page head, not links a reader can follow.",
+    "solution": "As written, with three changes. (1) Use the hyphenated Saudi Ministry of Health address and print the edition next to the link ('1447H (2026) edition, checked on <date>'), because the Ministry reuses the same file name each year. (2) Cite the Hajj Policy PDF only for what is in it (the 60:40 split, the mahram affidavit); for the 179,210 places and the scheme prices link the Ministry's own announcement, or remove the figure if no official page can be found. (3) Do the check against the source before adding the link: a source link under a sentence that does not match the source is worse than no link (see A10-91). Merge with A12-04, which reports the same gap."
+   }
+  },
+  {
+   "id": "A10-04",
+   "verdict": "corrected",
+   "note": "Counted in the guide text of all 26 files (between the article wrapper and the WhatsApp box): 0 <table>, 0 <ul>, 0 <ol>; confirmed again in a browser on the local copy for three guides, so no script adds a list. guides/umrah-packing-checklist line 144 is the quoted run-on sentence; guides/how-to-perform-umrah has HowTo data with 4 steps and paragraphs on the page; no page on the site contains the word 'glossary'. The label 'Live URL:' is in 166 files. Two counts are off: 22 guides have four sections and 4 have three, not all four; and the hidden summaries are 37 to 87 words, not 60 to 90 (9 of 26 are under 55 words). In no guide is the summary shown as a block on the page (in 4 guides its first sentence is simply the guide's opening sentence). 'Recommendation' is the right label: the pages are not broken. The claim that lists and tables are 'quoted far more readily' is professional judgement, not a measured result, and should be read that way.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {
+    "evidence": "Two counts corrected: 22 of the 26 guides have four sections and 4 have three, each one paragraph long; the hidden summaries are 37 to 87 words (9 of 26 under 55 words), not 60 to 90. Everything else stands: 0 tables, 0 bulleted lists, 0 numbered lists in the guide text of all 26."
+   }
+  },
+  {
+   "id": "A10-05",
+   "verdict": "reclassified",
+   "note": "Counts reproduced with my own script: 50 <table> elements on 47 pages (20 under /umrah-packages, 20 under /visas, plus /, /services, /flights, /hotels, /transport, /ramadan-umrah-packages-2027 and /umrah-cost-from-pakistan), 10 captions on 9 pages, and no 'as of', 'updated', 'checked on', 'valid until' or month-and-year stamp within 400 characters of any table. priceValidUntil: 0 files. Quotes confirmed (umrah-cost-from-pakistan line 145, index.html line 404). City prices confirmed in the files: Lahore 285,000, Multan and Peshawar 295,000, Faisalabad 298,000. The facts are right; the label is not. Prices marked 'indicative' with no date are not a fault, they are a missing improvement, and the specialist labels the matching gap in the guides (A10-04) a recommendation. A07-21 files the missing price-validity date as a recommendation too. Effort is also understated: one line under 50 tables in 47 hand-written files, plus a date 'kept in one place' on a site with no build step, is not under two hours until A05-03 exists.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {
+    "status": "recommendation",
+    "effort": "M",
+    "solution": "As written, with one caution: 'keep the date in one place so it changes everywhere together' is not possible today, because the site has no build step and each table is typed into its own file. Either do this after the single price source in A05-03, or accept 47 hand edits each time and start with the three pages people quote from: /umrah-cost-from-pakistan, /umrah-packages and the home page. Do not fill the date in with a script that writes today's date; that would repeat the fault found in A10-02."
+   }
+  },
+  {
+   "id": "A10-06",
+   "verdict": "corrected",
+   "note": "Reproduced on 3 Dec 2026 with two searches of my own in the same kind of tool (US-based, not Google): '\"MavensFly\" Travel Tours Lahore' returned 14 unrelated tour sites and the tool's summary said it 'can't confirm whether it exists'; a search for the domain, the name and the phone number in two formats returned 14 unrelated results. I fetched the job-board page (200): it is a company profile headed 'Mavensfly Travel and Tours', 'Lahore, Pakistan', 'Private Limited Company', 'Founded Jan 2022', website mavensflytravel.com, 'posted 1 job on Mustakbil, in May 2026. It has closed.' I fetched the Punjab list (200, 12 pages) and read the specialist's text extract: no line contains 'Maven', the phone number or the office address; the specialist is right that this proves nothing and it must not be repeated anywhere as a finding about the company's licence. No claim is made about what Google has indexed, which is correct. Two wordings go further than the evidence: 'nearly invisible' is a conclusion about the whole web drawn from one US search tool, and the page found is a company profile, not a job advert. Severity High with 'needs-owner-data' is consistent with A08-16 and A13-10, which this largely repeats; merge the three. The off-site steps are legitimate and the 'do not' list is correct. Two line references are off by a few lines (docs/OWNER-TODO.md: Task 4 is at line 169, Bing Places at line 158).",
+   "final_severity": "High",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-account",
+   "corrections": {
+    "title": "Seven searches with a US-based tool on 3 Dec 2026 found one job-board profile and nothing else about the company; what customers in Pakistan see is not known",
+    "current": "A search-fed assistant using an index like the one I could test has one third-party page to go on: a company profile on the job board Mustakbil, spelled 'Mavensfly Travel and Tours', giving 'Founded Jan 2022' and one closed vacancy from May 2026 (A13-15). In two separate tests the tool's own summary said it could not confirm the company exists. Whether Google in Pakistan, the Google Business Profile or the three social profiles tell a better story is not known and only the owner can check (A08-16, A13-10)."
+   }
+  },
+  {
+   "id": "A10-07",
+   "verdict": "corrected",
+   "note": "robots.txt read line by line (the live file is byte-identical to the repository file, evidence/LIVE.md line 294): lines 48-76 block nine crawlers including CCBot (line 51) and meta-externalagent (line 69), and line 50 carries the quoted comment. I fetched Meta's crawler page on 3 Dec 2026 and the quoted sentence is there word for word. So the citation and the central point hold, and 'recommendation / Low / owner-decision' is right. But the issue sorts the allowed crawlers wrongly and then gives the owner a false assurance. It lists GPTBot, ClaudeBot and Google-Extended among 'the crawlers that fetch pages for live answers'. OpenAI's own page, which I read the same day, says 'GPTBot is used to make our generative AI foundation models more useful and safe' and 'OAI-SearchBot is used to surface websites in search results in ChatGPT's search features'. GPTBot is a training crawler and the file allows it (lines 13-15), as it does ClaudeBot and Google-Extended (A11-08 documents all three). The sentence 'If the aim is to keep the site's text out of AI training, leave the file as it is; it is consistent with that aim' is therefore wrong. The same slip is in the first strength. Also note the 200 responses to crawler names in LIVE.md came from a data-centre address using the name only; they do not show how Cloudflare treats the real crawlers (A11-03).",
+   "final_severity": "Low",
+   "final_status": "recommendation",
+   "final_approval": "owner-decision",
+   "corrections": {
+    "evidence": "Correct the sorting of the allowed list. Fetch-for-answers and search crawlers: ChatGPT-User, OAI-SearchBot, PerplexityBot, Perplexity-User, Claude-User, Bingbot. Training crawlers that the file also allows: GPTBot ('used to make our generative AI foundation models more useful and safe', OpenAI's crawler page, read 3 Dec 2026), ClaudeBot and Google-Extended (A11-08). So today the file allows three training crawlers and blocks nine others; it follows no single policy.",
+    "solution": "Owner makes one decision for the whole training group (the same decision as A11-08; merge the two issues). Option A, 'be known to AI assistants', which is the goal written in docs/SEO-PLAN.md: remove the Disallow blocks for meta-externalagent and CCBot and consider the same for Applebot-Extended and Amazonbot. Option B, 'keep our text out of AI training': the file does NOT do this today; it would also have to disallow GPTBot, ClaudeBot and Google-Extended, while keeping OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-User and Bingbot allowed. Either way correct the comment on line 50 and keep /admin disallowed. Expect no quick or measurable result from this change alone."
+   }
+  },
+  {
+   "id": "A10-08",
+   "verdict": "corrected",
+   "note": "Reproduced: one GET of https://mavensflytravel.com/llms.txt on 3 Dec 2026 returned 404, the local copy returns 404, and the public repository has no llms.txt. web/llms.txt exists in this repository (41 lines) and docs/SEO-PLAN.md line 14 still says 'both served live'. Line 14 of the file reads as quoted. So the loss and the stale plan line are verified, and Low is right. What is wrong is the description of the file as 'a careful, honest company fact sheet' and 'approved'. I read it against the site: lines 16-17 give Ramadan as 'about 18 February to 19 March 2027' while the website says '8 February to 9 March 2027' in every place it gives the dates (7 occurrences); line 25 repeats instalment prices (PKR 220,000 and PKR 55,000); and it states 'Government Registered' three times, the claim A02-02 says is unproven. Nothing shows the owner approved the file; it records only that he confirmed registration status on 9 Nov 2026. The listed fix (name, founding year, registration, what is sold, page list) would leave the wrong Ramadan dates and the prices in. A11-04 found the same two faults and advises doing this last or not at all; the two issues should be one.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "why": "The loss itself is small, because no major answer engine has confirmed it reads this file. A draft statement of the company's facts exists, but it is not approved and not accurate as it stands: its Ramadan dates are ten days later than the website's, it repeats two prices, and it says 'Government Registered' with no register named.",
+    "solution": "Correct the 'served live' line in docs/SEO-PLAN.md now; that part needs no approval. Republish the file only as the last step of the company-facts work (A10-01), and only after: the Ramadan dates are changed to match the website (8 February to 9 March 2027, subject to the moon); every price and instalment figure is removed and replaced by a link to the price page; 'Government Registered' is either backed by the register and number or left out (A02-02); the page list matches the current site. Use the same wording as the visible 'Company facts' block. Treat it as optional (A11-04)."
+   }
+  },
+  {
+   "id": "A10-09",
+   "verdict": "corrected",
+   "note": "Recounted from evidence/inventory.json: 83 pages carry FAQ data, 300 questions, 262 different; /about 0, /contact 0, /faqs 18. The registration question appears on exactly the 12 /travel-agency-in-<city> pages; travel-agency-in-lahore/index.html line 200 reads as quoted, 'Yes — MavensFly Travel And Tours Pvt Ltd is a Pakistani travel company...', with no register or number. The home page has no link to any of those pages and only one file links to the Lahore one. Small slips: /faqs does hold one company-level question ('Do you serve customers outside Lahore/Karachi/Islamabad?'), and the Lahore page's office question is worded 'Where is the MavensFly office in Lahore?'. The fix needs two changes. It tells the owner to show the same block on /about and /faqs and mark both up; the same questions and answers should be marked up once, not twice. And it leaves the 12 existing 'Yes' answers in place while saying a 'Yes' without proof should not be published.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {
+    "solution": "Add the section 'About MavensFLY: questions people ask' to /about, with the questions listed, every answer checkable. On /faqs add a short link to it instead of a second copy. Mark the questions up once, on /about only, with wording identical to the visible text; do not mark the same questions and answers up on two pages (the registration answer is already repeated in the data of 12 city pages). A07-10 records that Google no longer shows FAQ results, so the visible block is what matters, not the markup. In the same change, correct the existing answer on the 12 /travel-agency-in-<city> pages: either give the register and number or reword it so it no longer opens with 'Yes'. Publish the registration question only after the owner has supplied the details (A02-02)."
+   }
+  },
+  {
+   "id": "A10-10",
+   "verdict": "confirmed",
+   "note": "An opportunity, labelled as one. The raw material it lists is in the files: the three package prices and the caption 'Umrah packages — indicative per-person prices' (umrah-cost-from-pakistan line 147), 12 city tables under /umrah-packages with different Economy prices by city (285,000 / 295,000 / 298,000 confirmed), Umrah visa fees of PKR 32,000, 38,000 and 55,000 on /visas/saudi-arabia-umrah, and tables on /transport and /hotels. It states plainly that demand was not measured. It asks for no change to prices, numbering or the database, proposes one page built on an existing one (not a set of near-copies), and says 'never fill a gap with an estimate'. Two cautions for whoever builds it: the Hajj quota and scheme prices are not in the Hajj Policy PDF (see A10-03), and a monthly 'checked on' date is a promise the owner has to keep, so it should not be published until someone has agreed to do it.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A10-11",
+   "verdict": "confirmed",
+   "note": "Honestly labelled 'Not measured'. docs/SEO-PLAN.md line 4 reads as quoted. The only data point offered, the search tool's summary, I reproduced myself on 3 Dec 2026 (the tool said it 'can't confirm whether it exists'). The eight questions are reading only, involve no customer data and no sending or posting, and the issue invents no baseline. 'needs-owner-data' and 'owner-account' fit because only the owner's own phone and accounts show what customers in Pakistan see. It overlaps A11-06, which adds the three free reports (Bing Webmaster, Cloudflare, Analytics referrers); the two should be presented together. One caution: assistants give different answers each time and by account, so a monthly screenshot shows a direction, not a score.",
+   "final_severity": "Medium",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-account",
+   "corrections": {}
   }
  ],
- "added_issues": [],
- "overall": "IN PROGRESS - verification not finished; verdicts below are complete, the rest are pending."
+ "added_issues": [
+  {
+   "id": "A10-91",
+   "title": "Health guide names 'the two required jabs'; the official Saudi document also requires COVID-19 proof for over-65s and other risk groups",
+   "affected": "/guides/umrah-health-and-vaccinations (text and hidden summary); the vaccination lines on /visas/saudi-arabia-umrah and /umrah-visa-assistance",
+   "evidence": "The specialist confirmed that an official Saudi source exists but did not compare the site with it (A10-03). I did, on 3 Dec 2026. Source: the Saudi Ministry of Health PDF at https://www.moh.gov.sa/en/HealthAwareness/Pilgrims-Health/Documents/Health-Regulations-Umrah-EN.pdf (status 200, 313,737 bytes, headed 'Health Requirements and Recommendations for Travelers to Saudi Arabia for Umrah - 1447H (2026)'; text extracted with pdftotext, saved as moh.txt in my scratch folder). What matches the site: section 1.1, meningococcal ACYW vaccine 'received within the last 5 years and at least 10 days prior to arrival' (conjugate) or 'within the last 3 years' (polysaccharide); section 1.2, Pakistan is on the polio list and needs 'At least one dose of bivalent oral polio vaccine (bOPV) or inactivated polio vaccine (IPV)', recommended 'within the previous 12 months and administered not less than 4 weeks prior to arrival'. The guide repeats all of this correctly. What is missing: section 1.4, 'Coronavirus (COVID-19)', under the heading 'Required vaccines', says people intending to perform Umrah who are 'age over 65 years, pregnant women', or have chronic heart, lung or kidney disease, blood disorders, immune deficiency, cancer or chronic neurological disease are 'required to have proof of vaccine/immunity against COVID-19 before travelling to Saudi Arabia', by one updated dose for the 2025-2026 season, a completed primary series from 2021 to 2024, or laboratory-confirmed recovery in 2025. A search of all 174 HTML files for 'covid' or 'corona' finds 0 files. The guide's sub-heading is 'The two required jabs', and 12 pages mention vaccination, none with a third requirement. Limits: the edition served is 1447H; I found no 1448H edition by search and cannot say whether the rule is unchanged for this season or how airlines in Pakistan apply it. I am not proposing wording for the rule, only that the page and its source disagree today.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "guides/umrah-health-and-vaccinations/index.html",
+     "line": 135,
+     "text": "The two required jabs, and the things that actually go wrong"
+    },
+    {
+     "root": "site",
+     "file": "guides/umrah-health-and-vaccinations/index.html",
+     "line": 141,
+     "text": "Travellers from Pakistan must also show a polio vaccination certificate"
+    }
+   ],
+   "current": "The guide tells every reader that two vaccinations are required. The Saudi health ministry's own Umrah document, as served on 3 Dec 2026, lists a third requirement, proof of COVID-19 vaccination or immunity, for older pilgrims, pregnant women and people with long-term illness. Many Umrah customers are in exactly those groups.",
+   "why": "An elderly parent is the typical Umrah traveller. If the rule is enforced and the family relied on this page, the problem appears at the airport. For AI answers the risk is the reverse of what the owner wants: an assistant that compares the page with the official document finds a gap and prefers the official one, or repeats the incomplete version with the company's name on it. It also shows why a 'Sources' link (A10-03) must come with a real check, not just a link.",
+   "solution": "Before changing any text, the person who files Umrah visas opens the Ministry's current document (and asks the airline desk what is checked at Lahore today) and confirms whether the COVID-19 proof for risk groups still applies this season. If it does: change 'The two required jabs' to wording that does not count them, add one short paragraph for over-65s, pregnant women and people with long-term illness that links to the Ministry's document, and make the same correction in the hidden summary and in the vaccination lines on /visas/saudi-arabia-umrah and /umrah-visa-assistance. If it no longer applies, leave the text and add the source and the date checked. Either way show 'Checked against the Saudi Ministry of Health Umrah requirements, <edition>, on <date>'. Do not copy my reading of the rule onto the site; copy the Ministry's.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Older customers and their families get the complete list before they pay, and the company is not the page that left a requirement out.",
+   "technical_benefit": "The guide, its hidden summary and the two visa pages agree with the official document they cite, with the edition and check date shown.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  }
+ ],
+ "overall": "This is a careful and honest report: every count I re-ran against the 174 HTML files, the 26 guides, the 50 price tables and the 300 marked-up questions came out as stated or within a few words, nothing is invented, no claim is made about what Google has indexed, the licence list is correctly described as proving nothing, and no advice breaks a hard rule. Its weakness is in the fixes, not the findings: the Saudi health-ministry address it tells the owner to cite returns 404 (the working one has a hyphen), the Hajj Policy PDF does not contain the quota or prices it is offered as the source for, the stored llms.txt it calls careful has Ramadan dates ten days off the website, and the robots.txt issue tells the owner the file already keeps his text out of AI training when it allows GPTBot, ClaudeBot and Google-Extended. Two labels were adjusted (A10-02 High to Medium, A10-05 verified to recommendation), and the claims about how AI assistants choose what to quote are professional judgement that nobody measured. The main thing to fix: check each page against its official source before adding a source link, because doing that once found a requirement the health guide leaves out (A10-91); and merge A10-03 with A12-04, A10-06 with A08-16 and A13-10, A10-07 with A11-08, and A10-08 with A11-04 so the owner reads each point once."
 }

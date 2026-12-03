@@ -3,28 +3,37 @@
  "verdicts": [
   {
    "id": "A14-01",
-   "verdict": "reclassified",
-   "note": "Checked at source. visas/united-kingdom/index.html lines 156 and 169 and destinations/london/index.html line 161 say 'Visa fee approx GBP 115 (~PKR 40,000)'; the fee table (line 155) and the form (apply-visa/united-kingdom line 156) sell PKR 55,000 and PKR 195,000. I fetched https://www.gov.uk/standard-visitor/apply-standard-visitor-visa on 3 December 2026: GBP 135 (6 months), GBP 506 (2 years), GBP 903 (5 years), GBP 1,128 (10 years). So the stale fee is real and the arithmetic (about PKR 47,000 and PKR 176,000 at the page's own rate) is right. Two things are overstated. (1) Both all-in prices still sit above the government fee at the page's own rate (55,000 against about 47,000; 195,000 against about 176,000), so 'a figure that may no longer cover the government fee' is not shown; what the margin covers after the visa-centre fee is the owner's knowledge. (2) The page hedges the figure three ways ('approx', 'indicative', 'confirmed before filing'). One hedged fee on one country (three pages) that is GBP 20 behind is a Medium accuracy fix, not a High. The proposed fix is sound and changes a published price, so owner-content is right.",
+   "verdict": "corrected",
+   "note": "Checked at source. visas/united-kingdom/index.html lines 156 and 169 and destinations/london/index.html line 161 say 'Visa fee approx GBP 115 (~PKR 40,000)'; the fee table (line 155) and the form (apply-visa/united-kingdom line 156) sell PKR 55,000 and PKR 195,000. I fetched https://www.gov.uk/standard-visitor/apply-standard-visitor-visa myself on 3 December 2026: GBP 135 (6 months), GBP 506 (2 years), GBP 903 (5 years), GBP 1,128 (10 years). The stale fee is real and the arithmetic (about PKR 47,000 and PKR 176,000 at the page's own rate) is right. Three things are wrong. (1) The evidence says none of the third-party figures carries a date, 'and the Hajj scheme numbers'. That is false for Hajj: hajj-packages/index.html says the policy was 'announced on 29 July 2026' and the scheme prices are 'as announced by the Ministry of Religious Affairs in August 2026'. Step 4 of the fix asks for a line the page already has. The US, Canada and Schengen fees are undated, as stated. (2) Both all-in prices are still above the government fee at the page's own rate (55,000 against about 47,000; 195,000 against about 176,000), so 'a figure that may no longer cover the government fee' is not shown; what is left after the visa-centre fee is the owner's knowledge. 'Staff either absorb the difference or raise the price after quoting' is a guess. (3) Severity: one fee on one country (three pages), GBP 20 behind and hedged three ways on the page ('approx', 'indicative', 'confirmed before filing'), is a Medium accuracy fix, not High. The fix changes a published price, so owner-content is right.",
    "final_severity": "Medium",
    "final_status": "verified",
    "final_approval": "owner-content",
    "corrections": {
+    "affected": "/visas/united-kingdom, /apply-visa/united-kingdom, /destinations/london; the same undated habit on /visas/united-states, /visas/canada and /visas/schengen (not /hajj-packages, which dates its figures)",
+    "evidence": "Read https://www.gov.uk/standard-visitor/apply-standard-visitor-visa on 3 December 2026: Standard Visitor visa GBP 135 for 6 months, GBP 506 for the 2-year visa. The MavensFLY page says 'Visa fee approx GBP 115 (~PKR 40,000)' and sells the total at PKR 55,000 (6 months) and PKR 195,000 (2 years). At the page's own exchange rate (40,000 / 115 = about PKR 348 to the pound) the government fee alone is now about PKR 47,000 and about PKR 176,000, before the visa-centre fee and MavensFLY's own charge; both published totals are still above those figures. The same sentence is on the London destination page, and the application form offers '6 months — PKR 55,000'. The US (USD 185), Canada (CAD 100 + CAD 85) and Schengen (EUR 90) fees carry no date and were not checked. The Hajj page does date its figures ('announced on 29 July 2026', 'as announced by the Ministry of Religious Affairs in August 2026').",
+    "why": "A customer who checks gov.uk sees a different number in one minute, which weakens trust in the other prices on the site. Whether the published totals still leave the intended margin is for the owner to say.",
+    "solution": "1) Owner re-checks the UK price; replace 'GBP 115' with the current fee and the words 'UK government fee, checked on <date>'. 2) Check the US, Canada and Schengen government fees against their official pages and add the same 'checked on' line. 3) Rule for the house style sheet: any figure that belongs to someone else (embassy, ministry, airline) names its source and the date it was checked, and is re-checked each month. The Hajj page already says when the Ministry announced its figures; no change needed there.",
     "business_benefit": "No customer catches the site out on a price they can check themselves. Whether PKR 55,000 and PKR 195,000 still leave the intended margin is for the owner to say: at the page's own rate both are still above the government fee."
    }
   },
   {
    "id": "A14-02",
-   "verdict": "confirmed",
-   "note": "Read info/refund-policy/index.html and info/terms-and-conditions/index.html (and the same text in evidence/main_text.json: 383 words on the refund page). 'a partial refund applies after deducting service charges', 'the agreed deposit', 'through the original payment channel within 7-14 working days of supplier settlement' are all there, and no page on the site states a service charge or a deposit as an amount (searched all 174 pages; the only deposit figure is the instalment offer's 40%). faqs/index.html: 'see our refund policy page for exact terms per fare and season'; the refund page has no terms by fare or season. grep for 'refund' and 'cancel' in ramadan-offer/index.html returns 0 lines while the page asks for PKR 220,000 up front and 6 x PKR 55,000. The fix asks the owner for every number and a lawyer's read, and invents none. High stands: these are the terms a buyer reads before sending a bank transfer. Overlaps A01-08 (placeholder notice) and A01-04 (instalments), which the issue says.",
+   "verdict": "corrected",
+   "note": "Read info/refund-policy/index.html (lines 138-143) and info/terms-and-conditions/index.html in full. The quotes are exact, no page states a service charge or a deposit as an amount (searched all pages; the only advance figure is the instalment offer's 40%), faqs/index.html line 149 promises 'exact terms per fare and season' that the refund page does not hold, and grep for 'refund' or 'cancel' in ramadan-offer/index.html returns 0 lines while that page asks for PKR 220,000 up front. So the core finding stands and High is fair for the terms a buyer reads before a bank transfer. But the evidence leaves out what the page does say, which makes it look emptier than it is. (1) The refund page has a rule with numbers: section 01 is headed 'the 15-day rule' (15 days or more before departure: partial refund; inside 15 days: none; no-show: none), and it gives '7-14 working days'. The report's summary line 'the refund terms contain no numbers' is wrong; what is missing is the amount of the service charge and the deposit. (2) Section 06 'Visa outcomes' already says what happens if a visa is refused, so the fix's 'add a line: what happens if a visa is refused' is already on the page. (3) 'Original payment channel' against cash is a quibble: cash can be refunded in cash; the real gap is that the page does not say so. (4) The example table rows 'more than 30 days, 15-30 days' introduce a 30-day band the current policy does not have; the rows must come from the owner, as the issue itself says. (5) My measurement of the six policy paragraphs: 203 words, 10 sentences, reading ease 33.7, as reported. Overlaps A01-08 (placeholder notice), A01-04 (instalments) and A15-15 (policies not linked).",
    "final_severity": "High",
    "final_status": "verified",
    "final_approval": "owner-content",
-   "corrections": {}
+   "corrections": {
+    "title": "Refund policy has a 15-day rule but no service-charge or deposit amount; FAQ promises terms that do not exist; instalment offer has none",
+    "evidence": "Read all four policy pages. The refund page (383 words, 10 sentences of policy) sets a 15-day rule: cancel 15 days or more before departure and 'a partial refund applies after deducting service charges and non-refundable costs'; inside 15 days or a no-show, no refund. No page states the service charge as an amount or a percentage. The terms page says a booking is confirmed on 'the agreed deposit'; no page gives a deposit amount. Refunds are paid '7–14 working days' after 'supplier settlement', which has no time limit, 'through the original payment channel' (the page does not say how a cash payment is returned). A refused visa is covered (section 06). The FAQ answer to 'Can I cancel or change a booking?' sends the reader to the refund page 'for exact terms per fare and season'; the refund page has no terms by fare or by season. The Ramadan instalment page asks for PKR 220,000 up front and six payments of PKR 55,000; the words 'refund' and 'cancel' do not appear on it. Reading level of the policy paragraphs: about 20 words a sentence, Flesch reading ease 33.",
+    "current": "A customer can see that cancelling inside 15 days returns nothing, but cannot work out what they would get back before that, how much the service charge is, how a cash payment is refunded, or what happens to an instalment plan that stops half way.",
+    "solution": "Keep the 15-day rule and make it usable: a short table with the owner's real bands (today: 15 days or more, under 15 days, no-show), what is kept and what is returned in each, and the service charge written as a number. Add two plain lines: how cash payments are refunded and the longest a refund can take. Add an instalment section to /ramadan-offer: what happens if you cancel, if you miss a payment, and whether all six payments must be finished before travel. Change the FAQ answer to state the rule in one sentence and link to the page. The owner must supply every number and band; a lawyer should read the final text. Nothing here should be invented by a writer."
+   }
   },
   {
    "id": "A14-03",
    "verdict": "reclassified",
-   "note": "Recounted in evidence/main_text.json: between 99 and 107 distinct 'PKR <amount or range>' strings depending on how ranges are matched (the report says 99) on 122 of 174 pages; PKR 285,000 on 42 pages, 425,000 and 695,000 on 29 each. A search for 'as of', 'checked on', 'last updated', 'valid until' beside a price found nothing. The facts are right. Three labels are not. (1) Severity: nothing here shows a wrong price, the pages already call their prices 'indicative' and 'from', and the same absence of a date is carried at Medium by A09-05 and A10-05; this is the third report of one finding and should be merged with them at Medium. (2) The 'why' states that an undated price is 'the most common reason an enquiry ends with...'; nothing in the evidence measures that, so it is an unsupported generalisation and should be removed. (3) Small detail: only the Economy city price appears on both sets of city pages (Faisalabad 298,000 on 2 pages; 439,000 and 712,000 on /umrah-packages/faisalabad only), so 'city surcharges agree between the two sets' is true for one of the three figures. needs-owner-data is the right status for the ledger sign-off.",
+   "note": "Recounted in evidence/main_text.json: between 99 and 107 distinct 'PKR <amount or range>' strings depending on how ranges are matched (the report says 99) on 122 of 174 pages; PKR 285,000 on 42 pages, 425,000 and 695,000 on 29 each. A search for 'as of', 'checked on', 'last updated', 'valid until' beside a price found nothing. The facts are right. Three labels are not. (1) Severity: nothing here shows a wrong price, the pages already call their prices 'indicative' and 'from', and the same absence of a date is carried at Medium by A09-05 and A10-05; this is the third report of one finding and should be merged with them at Medium. (2) The 'why' states that an undated price is 'the most common reason an enquiry ends with...'; nothing in the evidence measures that, so it is an unsupported generalisation and should be removed. (3) Small detail: only the Economy city price appears on both sets of city pages (Faisalabad 298,000 on 2 pages; 439,000 and 712,000 on /umrah-packages/faisalabad only), so 'city surcharges agree between the two sets' is true for one of the three figures. (4) The title's 'not one says when it was last checked' is right for MavensFLY's own prices; the Hajj scheme prices on /hajj-packages do say when the Ministry announced them (August 2026). needs-owner-data is the right status for the ledger sign-off.",
    "final_severity": "Medium",
    "final_status": "needs-owner-data",
    "final_approval": "owner-content",
@@ -35,15 +44,210 @@
   {
    "id": "A14-04",
    "verdict": "reclassified",
-   "note": "Read index.html lines 129-135 and the screenshot home--mobile-fold.jpg. The first screen is as described: label, heading 'Umrah Packages, Tours & Visa Assistance from Pakistan', one paragraph, one button. My count of the paragraph is 52 words in two sentences, Flesch reading ease 27.5 (the report says 54 and 27; the difference is how '&' and the dash are counted). 'PKR 285,000' first appears at line 222. '2 million pilgrims' is at line 131 only and has no source. The rewrite uses only facts on the site ('confirmed in writing before you pay' is on 21 pages, 'No online card payment' on 52). What is wrong is the label: none of this is broken. A hero paragraph without a price is a copy judgement; no analytics exist to show it costs enquiries, and colleagues carry the same point at Medium (A03-11) with the unsourced figure in A10-03 and the spelling in A02-03. Final: Medium recommendation. Two cautions for whoever applies it: the hero already has a second link, 'View Umrah packages' (line 134), so only the button wording changes; and the proposed heading drops 'Tours & Visa Assistance' from the page's main heading, which must be agreed with the keyword owner (A08-15) before it ships, and the promise 'we confirm your plan and price in writing before you pay' should not go on the first screen until the booking form stops asking for a receipt first (A01-05, A15-07).",
+   "note": "Read index.html lines 129-135 and the screenshot home--mobile-fold.jpg. The first screen is as described: label, heading 'Umrah Packages, Tours & Visa Assistance from Pakistan', one paragraph, one button. My count of the paragraph is 53 words in two sentences, Flesch reading ease 28 (the report says 54 and 27; the difference is how '&' and the dash are counted). 'PKR 285,000' first appears at line 222; in a browser on the local copy at 390 x 844 the first price sits 2,573 px down, about three screens. '2 million pilgrims' is at line 131 only and has no source. The rewrite uses only facts on the site ('confirmed in writing before you pay' is on 21 pages, 'No online card payment' on 52). What is wrong is the label: none of this is broken. A hero paragraph without a price is a copy judgement; no analytics exist to show it costs enquiries, and colleagues carry the same point at Medium (A03-11) with the unsourced figure in A10-03 and the spelling in A02-03. Final: Medium recommendation. Two cautions for whoever applies it: the hero already has a second link, 'View Umrah packages' (line 134), so only the button wording changes; and the proposed heading drops 'Tours & Visa Assistance' from the page's main heading, which must be agreed with the keyword owner (A08-15) before it ships, and the promise 'we confirm your plan and price in writing before you pay' should not go on the first screen until the booking form stops asking for a receipt first (A01-05, A15-07).",
    "final_severity": "Medium",
    "final_status": "recommendation",
    "final_approval": "owner-content",
    "corrections": {
-    "evidence": "Read index.html lines 129-135 and home--mobile-fold.jpg (390 px phone). The first screen shows the heading 'Umrah Packages, Tours & Visa Assistance from Pakistan', one paragraph of about 52 words in two sentences (about 26 words a sentence; Flesch reading ease about 27) and one button; a second link, 'View Umrah packages', follows just below. No price is on the first screen; 'PKR 285,000' first appears at line 222. The paragraph states 'Pakistan sends about 2 million pilgrims for Umrah every year' with no source."
+    "evidence": "Read index.html lines 129-135 and home--mobile-fold.jpg (390 px phone). The first screen shows the heading 'Umrah Packages, Tours & Visa Assistance from Pakistan', one paragraph of about 53 words in two sentences (about 26 words a sentence; Flesch reading ease about 28) and one button; a second link, 'View Umrah packages', follows just below. No price is on the first screen; 'PKR 285,000' first appears at line 222. The paragraph states 'Pakistan sends about 2 million pilgrims for Umrah every year' with no source."
+   }
+  },
+  {
+   "id": "A14-05",
+   "verdict": "corrected",
+   "note": "Opened the four files at the cited lines; all four quotes are exact. /about is 378 words in main_text.json and my reading-ease figure for its paragraphs is 33.9 (reported 34). 14 visit-visa pages carry a rupee fee table, as stated. Two statements do not hold. (1) 'Each of these pages makes the reader scroll or message to learn what is sold and at what price': the first screen of /umrah-packages shows the chip 'From PKR 285,000' next to '5–21 days' (umrah-packages/index.html line 138; screenshot umrah-packages--mobile-fold.jpg), and /package/umrah-economy-15 shows '15 days · Makkah + Madinah · From PKR 285,000' (line 138). Only /visas and /about have no price in their opening. (2) The package opening line is 15 words, not 17, and the day-by-day plan follows directly under the summary box, not 'far down the page'; room basis and hotel band are lower, as stated. The rewrites in section 6 of the report use facts that are on the site (27,000 / 24,000 / 20,000 visa fees and their times, quad sharing, the Township address, 'Mukhtar Ali, Founder & CEO'). Three cautions for whoever applies them: 6.3 states the day plan as fixed where the page calls it a 'typical flow'; 6.5 says 'You pay only after you agree', which the booking form contradicts today (A01-05, A15-07); 6.4 lifts three visa fees to the hub while 11 country pages still show a second, different figure (A19-07), so that must be settled first. Recommendation at Medium with owner-content is the right label.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {
+    "title": "Four more openings can say more: Umrah hub and Economy package show a price but few details; visa hub and About show neither",
+    "evidence": "Read the first paragraph of each page in the site files. /umrah-packages opens 'Umrah packages, all-in.' and tells the visitor to 'Search, filter and sort below'; a chip under it shows 'From PKR 285,000', but the opening does not name the three packages. /package/umrah-economy-15 opens with one 15-word line and the chips '15 days · Makkah + Madinah · From PKR 285,000'; nights in each city follow in the day plan, room basis and hotel band are further down. /visas opens with the Umrah visa's processing time and says every other country's fee is 'confirmed on enquiry', although 14 country pages publish a fee table. /about opens 'we believe every journey should be smooth, spiritual and unforgettable': 378 words on the page, reading ease 34, and its opening paragraphs give no address, price or named person (the address and the founder's name are lower on the page). Colleagues report the headings (A08-05, A08-13), the hidden fees (A01-07) and the brochure voice (A02-06); this issue supplies the replacement text.",
+    "current": "The Umrah hub and the package page show a from-price on the first screen but leave the package details to the reader; the visa hub and the About page open with no price and nothing specific to MavensFLY."
+   }
+  },
+  {
+   "id": "A14-06",
+   "verdict": "corrected",
+   "note": "Read the five pages named. The clash is real on /visas/saudi-arabia-umrah: 'Stay up to 90 days' (line 138) above a fee table of '14-day', '30-day' and '90-day Umrah visa' (lines 152-154), followed only by 'The exact tier for your trip is confirmed when you apply' (line 156). /umrah-visa-assistance says 'The visa allows a stay of up to 90 days' and prices '(14 days) / (30 days) / (90 days)'; /, /visas, /services and /faqs give the three prices 'by visa type' with no explanation. Two statements are wrong. (1) 'No page explains what the 14 or 30 days measure': the application form does, twice. apply-visa/saudi-arabia-umrah/index.html line 144: 'Visa is charged as per the number of days of your stay', and line 157 under a selector labelled 'Select duration'. So the tiers are lengths of stay, on the site's own words; the gap is that the information pages do not say so and still headline 'Stay up to 90 days'. (2) 'Each one says Stay up to 90 days at the top and then lists 14-day Umrah visa PKR 32,000': that exact wording is on one page; /services/umrah-visa-assistance lists 'Umrah e-visa · 14 days / 30 days / 90 days' and has no 90-day stay line. The fix needs one adjustment: the sentence to reuse already exists on the form, so the owner is confirming it, not inventing it. Medium is fair for the entry product.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "evidence": "Read the Umrah visa pages in the site files. /visas/saudi-arabia-umrah says 'Stay up to 90 days' at the top and then lists '14-day Umrah visa PKR 32,000', '30-day Umrah visa PKR 38,000' and '90-day Umrah visa PKR 55,000', with only 'The exact tier for your trip is confirmed when you apply' beneath. /umrah-visa-assistance says 'The visa allows a stay of up to 90 days' and gives the same three prices by days. The explanation exists on one page only, the application form /apply-visa/saudi-arabia-umrah: 'Visa is charged as per the number of days of your stay' under 'Select duration'. The information pages, the home page, the visa hub and the FAQ give the three prices 'by visa type' with no explanation.",
+    "solution": "Owner to confirm the sentence already on the application form ('Visa is charged as per the number of days of your stay'). Then write it once and reuse it on every page that shows the three prices: a three-row table 'If you will stay up to 14 days / up to 30 days / up to 90 days'. Change the unqualified 'Stay up to 90 days' at the top of the information pages to 'Stay 14, 30 or 90 days' and say which one a normal 15-day package needs."
+   }
+  },
+  {
+   "id": "A14-07",
+   "verdict": "corrected",
+   "note": "Listed both folders: /visas has 20 country folders, /apply-visa has 19; Cambodia, Oman, Sri Lanka and Vietnam exist only under /apply-visa, and France, Germany, Greece, Italy and Spain only under /visas. visas/index.html has 20 cards and line 138 reads as quoted. '19 countries' is in the visible text of 35 pages (20 visa pages, 12 city pages, home, 2 service pages). On the local copy I opened /apply-visa/oman and /apply-visa/vietnam in a browser: the form renders (heading 'Oman Visa', inputs visible, the 'Visa not found' block hidden), with the fee shown as 'On enquiry' and no tier list, so these four are enquiry forms without a published price. The facts hold. One sentence in 'why' is not evidence: 'Oman, Sri Lanka, Vietnam and Cambodia are trips Pakistani travellers search for' is a statement about search demand that nobody measured (no keyword tool or Search Console is connected). Two additions: /travel-assistant carries a third list ('Umrah/Saudi, UAE, Turkey, Azerbaijan, Malaysia, Thailand, Singapore, Qatar, Egypt, China, Schengen states, UK, USA and Canada', no Indonesia), and the 4 Countries tour sells Sri Lanka with 'visa guidance' while Sri Lanka is on no visa list. Also note that none of the 19 forms is linked from any page (A05-01), so 'invisible' applies to all 19, not only these four. Whether MavensFLY handles the four countries is the owner's to confirm before any card is added.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "why": "A figure repeated on 35 pages should be exactly right. Whether there is demand for Oman, Sri Lanka, Vietnam and Cambodia visas was not measured; if MavensFLY handles them, they are products the visa list does not show.",
+    "evidence": "Listed the folders in /home/user/mavensflyhtml/visas and /apply-visa and the 20 card headings in visas/index.html. The visa list has 20 cards: Saudi Arabia (Umrah), 13 other countries, five Schengen members shown one by one (Italy, France, Spain, Germany, Greece) and one 'Schengen' card. The application forms cover a different 19: they include Cambodia, Oman, Sri Lanka and Vietnam, which appear on no visa list, card or menu (their forms show the fee as 'On enquiry'), and they have no form for the five Schengen members (the Schengen form covers them). The home enquiry box offers 'Umrah visa only' and, separately, 'Visit visa (19 countries)'. /travel-assistant gives a third list of 13 names plus Schengen, without Indonesia. Put together, the site holds pages for 22 visit-visa countries besides Saudi Arabia."
+   }
+  },
+  {
+   "id": "A14-08",
+   "verdict": "corrected",
+   "note": "Recounted every phrase in evidence/main_text.json: 'never delays your visa' 20 pages (all /visas), 'answer within minutes' 27 (26 guides and /guides), 'Secure checkout' and '24/7 human support' 22 (19 visa forms, 3 booking forms), 'usually same day' 23, 'quotes within the day' 9, 'no lead is ever dropped' 1, 'No honest agency can guarantee a visa' 1. All five quotes are exact. What is shown is that the phrases are there, that 'Secure checkout' sits on a site with no checkout, and that '24/7' sits beside 'by appointment' (A13-05). What is not shown is the title's claim that the team 'cannot always keep' them: nobody measured reply times or hours, and the report says so in its own owner questions. Two readings are also off. The full sentence is 'We check every document before filing, so a missing paper never delays your visa': it promises that a missing paper will not cause a delay, not that an embassy never delays, so 'a promise about someone else's work' overstates it (it is still an absolute). And the same page that says 'No honest agency can guarantee a visa' goes on 'What we guarantee is an embassy-grade, complete file' and promises a '24/7 travel assistant' that 'handles disruptions', so it is not a clean counter-example (see A14-92). The proposed wording is sound and needs the owner's real hours and reply time. Overlaps A01-11 and A13-05.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "title": "Absolute promises nobody has checked: 'never delays your visa' (20 pages), 'answer within minutes' (27), '24/7 human support' (22)",
+    "why": "An absolute promise is broken by its first exception: a message sent at 2 a.m. and answered at 10 a.m. breaks 'within minutes' and '24/7'. Whether the team meets these promises today is not known; the owner must say. 'Secure checkout' describes something the site does not have.",
+    "current": "The copy uses 'never', 'ever', 'within minutes' and '24/7' on 70 pages. No page states opening hours or a reply time the owner has confirmed, and the form pages advertise a 'Secure checkout' although payment is by bank transfer or cash."
+   }
+  },
+  {
+   "id": "A14-09",
+   "verdict": "corrected",
+   "note": "Parsed faqs/index.html myself. The page has 24 question-and-answer pairs, not 23 (the 24th is the Roman Urdu cost question); A03-25 and A09-03 both count 24. No answer contains a link (0 of 24), as stated. The three unanswered questions are real: 'When is Ramadan 2027?' gives no date although /ramadan-umrah-packages-2027 says about 8 February to 9 March 2027; 'What should men and women wear in Ihram?' answers for men only (line 156); 'Can I cancel or change a booking?' points to terms that do not exist. The count of '10' is not reproducible: by my reading 13 answers name a page or guide without linking to it (A09-03 says 14 of 24), and six of them speak of 'MavensFLY' or 'its' in the third person. And the title's 'talk about the website instead of answering' is too strong, as is the scorecard's '10 of 23 answers do not answer': most of those answers do answer first and then point to a guide (the documents answer gives the full list; the steps, packing, Nusuk and cash answers are complete). The fix is sound; the Ihram example for women ('normal modest dress') is on the site in guides/how-to-perform-umrah line 144. This is the same finding as A09-03 and A03-25 and should be merged with them.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "title": "FAQ page: three questions are not answered, and 13 of 24 answers name a page or guide with no link, six in the third person",
+    "evidence": "Parsed the 24 question-and-answer pairs in faqs/index.html (23 in English, 1 in Roman Urdu). No answer contains a link (0 of 24). Thirteen answers name a page or guide without linking to it, for example 'listed on its Umrah visa page' and 'as the money/SIM guide advises'; six speak of 'MavensFLY' in the third person. Most of these do give an answer first. Three do not answer: 'When is Ramadan 2027?' replies that dates are confirmed on enquiry, although the Ramadan page gives 8 February to 9 March 2027; 'What should men and women wear in Ihram?' answers for men only; 'Can I cancel or change a booking?' points to terms that do not exist (A14-02). Elsewhere, sentences describe the website to itself: 'The list above is the live /visas list', 'indicative PKR figures already published on this site', and 'The visa application mirrors the booking flow' on 20 visa pages. A09-03 and A03-25 report the same page.",
+    "current": "Three questions get no answer, and about half the answers send the reader to a named page ('MavensFLY's packing guide', 'that page') that is not linked.",
+    "solution": "Rewrite the 24 answers in the first person ('we', 'our'), answer in the first sentence, then link. Examples using facts already on the site: 'When is Ramadan 2027? It is expected from about 8 February to 9 March 2027, depending on the moon. See Ramadan packages.' 'What do I wear in Ihram? Men wear two unstitched white cloths. Women wear their normal modest dress. See the Ihram guide.' Delete sentences that describe the website. Group the questions under Booking and payment, Umrah visa, During Umrah. The same 24 questions are repeated in the page's hidden question-and-answer data (line 86): change both together so they keep matching."
+   }
+  },
+  {
+   "id": "A14-10",
+   "verdict": "confirmed",
+   "note": "Measured the numbered sections of all 26 guide files myself: 80 to 267 words (reported 82 to 268; the gap is how hyphenated words are counted), middle value 181.5, 'How to perform Umrah' 173. Links inside the article text: 0 in all 26. 'MavensFLY' or a price in the article text: 1 guide (halal-travel-tips). Every guide's hidden data carries datePublished 2026-07-04 and dateModified 2026-11-18; in a browser on the local copy the visible text of /guides/how-to-perform-umrah contains no year at all. The closing block 'Ask our travel assistant ... answer within minutes' is on all of them. The measured facts are right and the fix respects the rules: it asks for the length the question needs, not a word target, and for a qualified person to check religious instruction. Whether longer guides bring more readers is a judgement, not a measurement, and the issue words it that way. Overlaps A10-02 (guides undated and anonymous), A10-04 and A09-01; merge when consolidating.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A14-11",
+   "verdict": "reclassified",
+   "note": "Recounted in evidence/main_text.json: 'Umrah prices 2026' is on 20 pages (8 duration, 12 city), a question ending 'in 2026?' on 5 (/, /services and three city pages), 22 pages in all, and /ramadan-umrah-packages-2027 says 'roughly October to December 2026' three times. All four quotes are exact. The facts are right; the label is not. Today is 3 December 2026, so a heading that says 2026 is not yet wrong, and the booking advice has four weeks left. This is a change that falls due on 1 January, which the brief calls a recommendation, and that is how the two colleagues who report the same year in the titles label it (A01-13 and A08-03, both Medium recommendation). 'Every Umrah now on sale departs in 2027' is an assumption: no page shows departure dates. One caution for the fix: the five 'in 2026?' questions are repeated in each page's hidden question-and-answer data (index.html line 86 mirrors line 404), so the visible question and the hidden one must be changed together. A09-05 also lists four of these questions.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {
+    "evidence": "Searched evidence/main_text.json: the heading 'Umrah prices 2026' or '<City> Umrah prices 2026' is on 20 pages; a question ending 'in 2026?' is on 5 pages (three of them also have the heading, so 22 pages in all); the Ramadan 2027 page says to reserve 'roughly October to December 2026'. Today is 3 December 2026, so none of this is wrong yet; it becomes last year's date on 1 January 2027. A08-03 and A01-13 report the same year in 37 page titles; this issue lists the visible headings and questions those reports do not cover.",
+    "solution": "Take the year out of headings and questions and put freshness where it can be kept true: 'Umrah prices' as the heading, and 'Prices checked on <date>' under the table (A14-03). Where a year is the point (Ramadan 2027), keep it. Rewrite the Ramadan booking advice without a month that is nearly over: 'Ramadan starts about 8 February 2027. Hotels near the Haram fill first, so book as early as you can.' Change each question in the page's hidden question-and-answer data at the same time as the visible one. Do this in the same pass as the title changes in A08-03."
+   }
+  },
+  {
+   "id": "A14-12",
+   "verdict": "confirmed",
+   "note": "Recounted in evidence/main_text.json (174 pages, 84,053 words): 'travellers' 118 times on 59 pages, 'travelers' 107 on 54, 'enquiry' 73, 'inquiry' 6, 'Turkey' 113, 'Türkiye' 4, 'installment(s)' 16 on 2 pages with no 'instalment', 1,717 long dashes on 167 pages, and 'Guests' as the word for the customer on the terms page only. All three quotes are exact. Low is right. The line that the mix suggests 'several hands, or a machine' wrote the site is the author's opinion, not a finding. Caution for the one-pass clean-up: change visible text only, and leave page addresses, file names and the WhatsApp message templates alone; where a changed word also sits in a page's hidden data or description, change both.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A14-13",
+   "verdict": "confirmed",
+   "note": "Searched docs/ in this repository and the site folder for a writing or brand guide ('style guide', 'house style', 'tone of voice', 'style sheet', 'brand voice'): nothing outside the audit folder. Read the style sheet in section 8 of the report. It breaks no rule: it bans unprovable superlatives, asks for a source and date on other people's figures, and invents no company fact. One line needs care when it is adopted: the example 'Prices checked on 3 December 2026' must only ever carry the date of a real check by the owner, or the date line becomes a false claim itself. Correctly labelled as a recommendation; Medium is acceptable because it is the root fix for A14-08, A14-11 and A14-12.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A14-14",
+   "verdict": "corrected",
+   "note": "Checked the season source myself: the Khaleej Times article at the cited address is dated 22 August 2026, cites the UAE's Astronomy Centre and says Ramadan is expected to begin on 8 February 2027, Eid al-Fitr on 9 March if the crescent is sighted, the Day of Arafah on 15 or 16 May and Eid al-Adha on 16 or 17 May 2027. The site's own line (ramadan-umrah-packages-2027/index.html line 89) agrees. The date arithmetic is right: eight weeks from 3 December ends on 28 January 2027, eleven days before 8 February. No search volume is claimed; the plan says they were not measured. No new page is proposed before week 6, and those four pages are real products only if the owner confirms the countries, so this is not a doorway-page plan. One sentence is unsupported and contradicts the site: 'The eight weeks before Ramadan are when Ramadan Umrah is bought'. No sales or enquiry data exists to show that, and the Ramadan page itself tells customers to book three to five months ahead. The plan stands without it. Two cautions: week 1 depends on the owner signing prices in the same week, and the week-8 'last places for Ramadan' note must state only what is true on the day it is published.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-content",
+   "corrections": {
+    "why": "Ramadan is expected to start on about 8 February 2027, so these are the last eight weeks in which a Ramadan page can still help a late buyer; how many people book this late is not measured, and the site itself advises booking three to five months ahead. The order of work should follow the money: correct facts, then the pages buyers land on, then the pages that bring new readers."
    }
   }
  ],
- "added_issues": [],
- "overall": "in progress"
+ "added_issues": [
+  {
+   "id": "A14-91",
+   "title": "Six tour pages list visa 'assistance', 'processing' or 'guidance' as included but never say whether the visa fee is in the tour price",
+   "affected": "/package/baku-tour, /package/dubai-tour, /package/malaysia-tour, /package/thailand-tour, /package/turkey-tour, /package/4-countries-tour",
+   "evidence": "Read the 'Included' list and the 'Visa for this tour' block on all seven tour pages in /home/user/mavensflyhtml/package. Each tour words the visa differently: Baku 'ASAN e-visa processing assistance (included in the package)', Dubai 'UAE visit-visa processing', Malaysia 'Malaysia e-visa assistance (3–5 working days)', Thailand 'Thailand tourist-visa assistance', Turkey 'Turkey e-visa / sticker visa assistance', 4 Countries 'Visa guidance for all four countries'. None says whether the visa fee itself is inside the from-price. Two pages then print visa prices under the tour: Baku says the e-visa 'is included in the package' and in the next sentence 'Standard PKR 18,000; urgent (3 hours) PKR 26,000 incl. visa fee and service fee'; Dubai lists 'UAE visit-visa processing' as included and then '30-day single-entry approx PKR 20,000–32,000 ... incl. service fee'. The same visas are sold on their own pages at PKR 20,000 (Malaysia), PKR 25,000 (Thailand), PKR 24,000 or 45,000 (Turkey). The 4 Countries tour (Sri Lanka, Thailand, Indonesia, Malaysia, from PKR 475,000) needs up to four visas, promises only 'guidance', gives no nights per country, and its text describes only the Malaysia and Thailand visas; Sri Lanka appears on no visa list. The Maldives page is clear ('Free 30-day visa on arrival'). Not reported by another specialist (searched all reports for these phrases).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "package/baku-tour/index.html",
+     "line": 164,
+     "text": "and is included in the package. Standard PKR 18,000; urgent (3 hours) PKR 26,000 incl. visa fee and service fee"
+    },
+    {
+     "root": "site",
+     "file": "package/dubai-tour/index.html",
+     "line": 167,
+     "text": "<li>UAE visit-visa processing</li>"
+    },
+    {
+     "root": "site",
+     "file": "package/thailand-tour/index.html",
+     "line": 160,
+     "text": "<li>Thailand tourist-visa assistance</li>"
+    },
+    {
+     "root": "site",
+     "file": "package/4-countries-tour/index.html",
+     "line": 160,
+     "text": "<li>Visa guidance for all four countries</li>"
+    }
+   ],
+   "current": "A reader of a tour page cannot tell whether a PKR 235,000 Thailand tour includes the PKR 25,000 visa, or whether the Baku visa is free with the tour or PKR 18,000 on top. On the four-country tour the difference could be four visa fees per person.",
+   "why": "The tour price is the figure a family multiplies by the number of travellers. If the visa turns out to be extra, the quote on WhatsApp is higher than the page, which is the outcome the site promises to avoid ('the price we quote is the price we confirm').",
+   "solution": "Owner to say, tour by tour, whether the visa fee is inside the from-price. Then use one wording on all seven pages: either 'Visa fee included' or 'Visa not included: PKR <fee> per person, see <country> visa', with a link to the country visa page. Remove the visa price list from under the Baku and Dubai tours if the visa is included, or move it to 'Not included' if it is not. On the 4 Countries tour, add the nights in each country and name which visas are needed and who pays for them.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Tour quotes match the page, so fewer enquiries end at the moment the visa cost is added.",
+   "technical_benefit": "One inclusion wording across seven pages; the visa price lives on one page per country.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A14-92",
+   "title": "/travel-assistant promises on-ground support, emergency help and 24/7 rebooking; package pages promise at most WhatsApp support",
+   "affected": "/travel-assistant; by contrast the 3 Umrah package pages, 7 tour pages, 4 Umrah duration pages and /info/terms-and-conditions",
+   "evidence": "Read travel-assistant/index.html and searched evidence/main_text.json. The page promises, under 'During Your Trip', 'On-ground support, hotel issues, transport coordination and emergency help', and answers 'What if my flight is delayed or changed?' with 'Our 24/7 travel assistant handles disruptions — rebooking, hotel adjustments and airline coordination.' It also says 'What we guarantee is an embassy-grade, complete file'. 'On-ground support' appears on this one page of 174. The three /package/umrah-* pages and the seven tour pages list no support during the trip under 'Included'; four Umrah duration pages (10, 14 and 15 days, family) list only 'WhatsApp support throughout your journey'. No page names a person, partner or phone number in Saudi Arabia, and the terms page says the company 'acts as an agent' and is 'not liable for delays, schedule changes', adding only that 'our team will always assist'. Opening hours are stated nowhere (A13-05). A14-08 counts the phrase '24/7' on the form pages but does not cover these service promises. Whether the team provides this help, and at what hours, is not known.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "travel-assistant/index.html",
+     "line": 147,
+     "text": "On-ground support, hotel issues, transport coordination and emergency help."
+    },
+    {
+     "root": "site",
+     "file": "travel-assistant/index.html",
+     "line": 176,
+     "text": "Our 24/7 travel assistant handles disruptions — rebooking, hotel adjustments and airline coordination."
+    },
+    {
+     "root": "site",
+     "file": "info/terms-and-conditions/index.html",
+     "line": 142,
+     "text": "We are not liable for delays, schedule changes, or events beyond our control"
+    }
+   ],
+   "current": "One page promises round-the-clock help abroad, including on-ground support, rebooking and emergencies. The pages that describe what a customer buys promise at most 'WhatsApp support throughout your journey' (4 pages), and the terms promise only that the team 'will always assist'.",
+   "why": "For a first-time pilgrim, help when something goes wrong in Makkah is a reason to choose an agency, and a promise that will be tested at the worst moment. If the service exists it is undersold; if it does not, it is the most serious over-promise on the site.",
+   "solution": "Owner to say what help a customer really gets while abroad: who answers, on which number, during which hours, and what they can do (rebook, move a hotel, call a local partner). If it is real, state it in those words on /travel-assistant and add one line to each package page's 'Included' list. If it is WhatsApp replies in office hours, say exactly that and remove '24/7', 'on-ground' and 'emergency help'. Replace 'What we guarantee' with what the team does ('we check that your file is complete before it is filed').",
+   "severity": "Medium",
+   "status": "needs-owner-data",
+   "business_benefit": "A real support promise becomes a selling point on the package pages; an unreal one is removed before a customer relies on it abroad.",
+   "technical_benefit": "Removes a claim that the terms page contradicts.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  }
+ ],
+ "overall": "The counting in this report is reliable: I re-ran every phrase count, price count, guide measurement and file listing at the source and they reproduce, the gov.uk fee and the Ramadan forecast were fetched again and match, and no search volume, ranking or company fact is invented. Its weakness is labelling and what it leaves out: three of four 'High' issues are Medium on the evidence, several judgements are filed as verified defects, and four findings omit facts on the same pages that soften them (the refund page does have a 15-day rule and a visa-refusal clause, the Hajj page does date its figures, the application form does explain the visa tiers, and the Umrah hub does show a price on its first screen). The FAQ count (10 of 23) does not reproduce; the page has 24 questions and A09-03's 14 of 24 is closer. The main thing to fix is to restate those four issues with the missing facts and merge A14-03, A14-09, A14-10 and A14-11 with the colleagues' issues that report the same thing."
 }

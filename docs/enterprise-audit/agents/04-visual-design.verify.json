@@ -1,0 +1,305 @@
+{
+ "agent": "04",
+ "verdicts": [
+  {
+   "id": "A04-01",
+   "verdict": "corrected",
+   "note": "Reproduced on the local copy (my scripts v1.cjs and v3.cjs, analytics blocked, nothing clicked). The button fill rgb(16,39,72) against the pixels just outside it: 'WhatsApp Enquiry' 1.17 to 1 at 390 px and 1.10 to 1 at 1440 px; 'See Ramadan packages' 1.40 and 1.83. My own first-screen screenshots show bold white words with almost no button shape. All four quotes are at the cited lines. Two things are wrong. (1) The affected list is far too short: scanning all 174 local pages I found the same navy button on a dark panel on 58 pages, not only the home page - the closing 'Ask our travel assistant' panel on all 26 guides plus /guides (class guide-cta, background #05101F, button #102748, 1.28 to 1), 'WhatsApp us' on the 4 /info pages, 'Get a quote on WhatsApp' on the 12 /umrah-packages/<city> pages, the 12 /travel-agency-in-<city> pages, /ramadan-offer and /ramadan-umrah-packages-2027 (navy gradient panels). (2) The evidence says 3 to 1 is 'the level accessibility guidelines ask for the shape of a button'. WCAG 1.4.11 does not require a visible edge on a button whose text label is readable, and the label here is white on navy at 14.9 to 1, so this is a visual-hierarchy fault, not an accessibility failure. 'Almost disappears' describes the button shape; the words stay readable. Severity High is kept because it is the main action in the home hero and the same fault sits on the main action of 57 more pages; the fix is small.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "affected": "58 pages: the home hero button 'WhatsApp Enquiry' and the home Ramadan band button; the closing call-to-action panel on /guides and all 26 guide pages ('Ask our travel assistant'), the 4 /info policy pages ('WhatsApp us'), the 12 /umrah-packages/<city> pages ('Get a quote on WhatsApp'), the 12 /travel-agency-in-<city> pages ('WhatsApp our <city> desk'), /ramadan-offer and /ramadan-umrah-packages-2027.",
+    "evidence": "Add: on the dark call-to-action panels the navy button (#102748) on the panel colour (#05101F) is 1.28 to 1. Remove the sentence that 3 to 1 is what accessibility guidelines ask for a button's shape: WCAG 1.4.11 does not require a visible boundary when the label itself is readable (it is, at 14.9 to 1). Treat this as a hierarchy and brand fault.",
+    "solution": "Apply the 'on dark' button (white fill, navy text) in one stylesheet rule that covers the home hero, the Ramadan band, .guide-cta and every panel that uses the navy gradient, so all 58 pages change together; approve screenshots of one page of each kind."
+   }
+  },
+  {
+   "id": "A04-02",
+   "verdict": "corrected",
+   "note": "Counted in the source: exactly 40 pages have a label (class eyebrow) inside an inner-page hero - 26 guides, 8 /services, 4 /info, /news, /account - matching the report. site.css line 31 sets the label to #0063BE and line 74 lightens it only inside .hero, so inner pages (.page-hero) keep the dark blue: the stated cause is right. My own measurement on the local copy: /guides/ihram-guide label median 2.25 to 1 (phone) and 2.01 (desktop); /info/payment-methods 1.57 and 1.44; 100% of the label area under 4.5 to 1 on both. The specialist's raw file gives a median of 1.63 / 1.68 across the 40 pages, as stated. Visible in my screenshot ihram-mobile.jpg ('UMRAH GUIDE' is a faint blue smudge). One figure is wrong: #7FBFF6 is 9.7 to 1 only on the flat deep navy #05101F. Over the photographs it will not reach that: the home page already uses #7FBFF6 for the same label and the specialist's own data measures it at a median of 5.6 to 1 with 29% of its area under 4.5 to 1. The fix is still correct and is a real improvement.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "solution": "One line in the stylesheet: give the label the light blue #7FBFF6 inside inner-page heroes as well. Expect about 5.6 to 1 over the photographs (the figure measured for the same label on the home page), not 9.7 to 1; 9.7 to 1 applies only on flat #05101F. The label becomes fully reliable only when the hero text sits on a solid panel (A04-03)."
+   }
+  },
+  {
+   "id": "A04-03",
+   "verdict": "reclassified",
+   "note": "The facts hold. The specialist's raw results file reproduces every count in the issue (phone: paragraph with 20% or more of its area under 4.5 to 1 on 27 of 167 pages, pills on 49 of 153, breadcrumb on 23, 'Live URL' on 75; desktop: paragraph 29, breadcrumb 70, headline 10% or more under 3 to 1 on 27). Their script hides the bottom bar and sheets before photographing, so this is not a screenshot artifact. My own independent measurement of ten pages agrees: /visas/united-kingdom paragraph 32% of its area under 4.5 to 1 on a phone and 34% on desktop, /flights 29% and 33%, /contact breadcrumb 36% and 51%. The severity is too high for what was measured. The same data shows the median contrast of the hero paragraph is 6.2 to 1 or better on every page (8.9 typical), no paragraph has more than half its area below the minimum on any page, and the headline never has 20% of its area below on any page. In my screenshots the text is readable everywhere; it is patchy, not unreadable. The method (text colour against every pixel in the text box) is the specialist's own, stricter than the standard test, and is honestly described. The one hero element that really cannot be read is the blue label, which the specialist rated Medium in A04-02; this issue should not rank above it. Medium: worth fixing with the hero redesign, not a this-week emergency.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A04-04",
+   "verdict": "reclassified",
+   "note": "The measurements hold. Re-measured on the local copy at 390 x 844: hero 961 px on /hajj-packages, 837 on the home page, 774 on /transport, 744 on /hotels, 748 on /destinations/dubai; paragraph lengths 583, 338, 352, 327 and 414 characters, as stated. My own scan of the 167 real pages found exactly 68 heroes taller than 640 px and 3 taller than the screen, the same as the specialist's file. Desktop at 1440: the inner-hero paragraph is 1,112 px wide with no max-width (computed 'none'); 144 characters a line on /tours, 138 on /destinations/dubai, 117 on /hajj-packages and /transport. site.css line 76 limits only the home hero (.hero .lede 56ch); line 279 (.page-hero .lede) sets only a margin. SWEEP.md 'First screen on a phone': I recounted 31 of 43 key pages where the first screen offers only the header and bottom bar. The fix keeps all wording on the page and breaks nothing. Severity is the only thing I change. Nothing is broken: the header and the bottom bar with its Enquire button stay on screen on every one of these pages, and the same symptom (no offer or page button on the first screen) was rated Medium by the UI/UX and conversion specialists (A03-11, A15-06) and kept at Medium by their checkers. No measurement shows lost enquiries. One practical catch in the fix: 'headline at most 3 lines on a phone' cannot be met by layout alone, because 7 pages have a four-line headline at 390 px today (the home page, /hajj-packages, two guides, two tour packages and /umrah-packages/short-umrah-packages); those need shorter wording (owner-content) or the smaller 30 px size proposed in A04-14.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "severity": "Medium",
+    "solution": "As written, plus: the 7 pages whose headline runs to four lines at 390 px (the home page among them) need either shorter headline wording, approved by the owner as content, or the 30 px inner-page size from A04-14; the three-line limit cannot be reached by layout alone."
+   }
+  },
+  {
+   "id": "A04-05",
+   "verdict": "confirmed",
+   "note": "Measured on the local copy: at 390 px the footer grid starts at x = 0 with computed side padding 0 px, while the copyright row and page content start at 24 px; at 1440 px the footer grid starts at 140 px and the content at 164 px. Cause as stated: site.css line 175 (.foot-grid padding:64px 0 48px) overrides the 24 px gutter of .container (line 30), and all 168 pages use class='container foot-grid'. The proposed padding change is correct and breaks nothing. Note this is the same fault as A03-20 (UI/UX specialist), so it should be counted once in the consolidated list.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A04-06",
+   "verdict": "corrected",
+   "note": "Recounted from evidence/sweep.json: 98 of 168 pages draw exactly one photograph; the first-screen photo is kaaba-hero.jpg on 33 pages, madinah.jpg on 31, visa-paris.jpg on 29 and flight-wing.jpg on 27, 120 of 168; madinah.jpg is on 65 pages. File sizes confirmed with the 'file' command and in the browser: hotel-abraj-al-bait.jpg 422 x 750 drawn 1440 x 515 on /hotels, transport-suv-highway.jpg 563 x 750 drawn 1440 x 515 on /transport, kaaba-hero.jpg 1200 x 810 drawn 390 x 837 on the phone home page. All four quotes are at the cited lines. Three things are wrong or understated. (1) The ten cards on /umrah-packages use seven different photos, not six. (2) 'Twelve stock photos' contradicts the specialist's own A04-07: office.jpg is MavensFLY's own office, so it is eleven stock photos and one own photo. (3) 'Two banners are stretched about 3x' understates it. No photo file is wider than 1,200 px, so at 1440 px every one of the 167 page banners is enlarged: 1.2 to 1.3 times on 39 pages (kaaba-hero, office, plan-map), 1.6 times on the 122 pages that use a 900 px file, and 2.5 times or more on six pages, not two - /hotels (3.4), /transport and /services/transport (2.6), and /package/umrah-vip-7, /umrah-packages/5-days-umrah and /umrah-packages/7-days-umrah (2.7, kaaba-vip.jpg is only 540 px wide). The banner of the most expensive package is among the softest on the site; my desktop screenshot of /package/umrah-economy-15 shows the 900 px Madinah photo visibly soft at 1440. 'Three are near-identical' and 'no photo shows a hotel room, a meal, a coach, a guide or a MavensFLY group' are judgements from looking at twelve files; I agree, but they are opinion, as is 'the single biggest gap'. The fix (own photos with consent, licensed stock, several sizes) breaks no rule. Nobody checked the licences of the current photos.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "title": "Twelve photos (eleven stock, one of the office) carry 168 pages: four open 120 pages, and every desktop banner is enlarged, six of them 2.5 to 3.4 times",
+    "affected": "All 12 photographs in /assets and every page that shows one. Softest desktop banners: /hotels, /transport, /services/transport, /package/umrah-vip-7, /umrah-packages/5-days-umrah, /umrah-packages/7-days-umrah.",
+    "evidence": "Corrections: the ten cards on /umrah-packages share seven photos, not six. office.jpg is the company's own photo, not stock. No file is wider than 1,200 px (kaaba-hero 1200; plan-map 1140; office 1100; seven files 900; transport 563; kaaba-vip 540; hotel-abraj 422), so at 1440 px all 167 banners are enlarged: 1.2 to 1.3 times on 39 pages, 1.6 times on 122, and 2.5 to 3.4 times on the six pages listed, before counting sharper laptop and phone screens."
+   }
+  },
+  {
+   "id": "A04-07",
+   "verdict": "confirmed",
+   "note": "sweep.json and the page source both list office.jpg on exactly the 10 pages named; it is the hero banner on 5 (/account, /contact, /info/payment-methods, /services/umrah-visa-assistance, /travel-agency-in-lahore). I opened the file (1100 x 688): the ceiling and the centre of the room are blown out to white, colours are oversaturated, and the roll-up banner is cut at the bottom edge. My own phone screenshot of /info/payment-methods shows the banner cropped to 'Global Trav' / 'Visas & Um' beside the headline. The specialist labels the quality verdict as a visual judgement, which is honest. The fix depends on the owner supplying photographs; nothing in it invents a claim (the 'registration certificate' photo is only possible if the owner has one, see A02-02).",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A04-08",
+   "verdict": "corrected",
+   "note": "evidence/SWEEP.md lines 210-212 show 20 font sizes on phones, 11 of them between 12 and 17 px, and five weights; the stylesheet declares 23 sizes (I counted). Measured locally: home headline 42 px desktop and 34 px phone against 56 and 36 px on inner pages; home section headings 40 px on desktop. All five quotes are at the cited lines. Two statements are wrong. (1) It is not 'one button' in Arial. The .btn rule (site.css line 40) sets no font, so every <button class='btn'> falls back to the browser's own font: I counted 311 of them in the HTML with 19 different labels - 'Check options' 169 times, 'Continue' 50, 'Back' 50, 'Submit Application' 19, the booking and track buttons and more - and confirmed in the browser on /book/umrah-economy-15, /apply-visa/canada, /track and /hotels that every one of them computes to the fallback font while link-style buttons on the same pages are in Nunito. The mobile specialist reports the same thing as A16-10 (about 310 buttons). On a phone the fallback is the phone's system font, not Arial; Arial is what this Linux test browser shows. (2) 'That button uses a typed arrow while every other button uses a drawn arrow' is not so. Every button and link on the home page uses the same typed arrow character; none contains a drawn (SVG) arrow. The arrow only looks different because the button is in a different font. Setting font-family:inherit on .btn fixes the font and the arrow together, in one line.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "title": "Type is not on a scale: 20 text sizes on a phone, the home headline is smaller than inner-page headlines, and 311 form buttons fall back to the device font",
+    "affected": "All pages (stylesheet and inline styles); the home headline; every <button class='btn'> on the site: 311 buttons with 19 labels, including 'Check options' on every page, and 'Continue', 'Back' and 'Submit' in the booking and visa forms (same finding as A16-10).",
+    "evidence": "Replace the last two sentences with: the .btn rule sets no font-family, so all 311 <button class='btn'> elements render in the browser's default font (Arial in the test browser, the system font on a phone). All arrows are the same typed character; the arrow in these buttons looks different only because of the fallback font.",
+    "solution": "Adopt the type scale in A04-14. Add font-family:inherit to .btn (one line): this puts all 311 buttons, and their arrows, in Nunito. No arrow needs to be redrawn."
+   }
+  },
+  {
+   "id": "A04-09",
+   "verdict": "reclassified",
+   "note": "The counts are exact. My own grep over the site folder: 4,667 style attributes, 191 distinct, on 168 of 168 pages; the light pill is written out 100 times and the on-dark pill 74 times, the form field 74 times, the list card 76 times. The stylesheet uses 35 distinct spacing values from 1 to 150 px (I extracted them), and SWEEP.md line 215 lists 11 corner radii. The label and one part of the fix need changing. (1) Nothing is wrong for a visitor today - the specialist's own first strength is 'one coherent brand look on all 168 pages'. This is preparatory tidying that makes later changes cheaper, which the brief calls a recommendation; the architecture specialist's matching item A05-19 is a recommendation and was confirmed as one. (2) 'Rename the gold variables to what they are (blue)' should not be in this step. The names are deliberate: lib/core/design/tokens.dart lines 31-33 in the console repository record that the owner asked for no gold on 7 July 2026 and the token names were 'kept as gold* for compatibility across the codebase'. On the site alone they are used 39 times in site.css and 32 times in inline styles; one missed reference leaves an element with no colour. The checker of A02-10 reached the same view. Approval stays owner-visual: the step is meant to be invisible, but with 4,667 edits the before-and-after screenshots the specialist asks for are the right safeguard.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "status": "recommendation",
+    "solution": "Before the visual refresh, move every repeated inline style into a named component class (pill, pill-on-dark, field, label, list card, note, fact row) and replace raw numbers with the tokens in A04-14. Leave the 'gold' variable names alone in this step: they are kept on purpose for compatibility with the console (tokens.dart lines 31-33) and are referenced 71 times on the site; rename them by role only if the whole design system is rebuilt and every page is being re-checked anyway. The step must change nothing a visitor can see: prove it with before-and-after screenshots of the 43 key templates."
+   }
+  },
+  {
+   "id": "A04-10",
+   "verdict": "confirmed",
+   "note": "Reproduced on the local copy at 390 px: the tours table is 560 px wide inside a 342 px scrolling box, the 'Price per person' column runs from x = 439 to 584 on a 390 px screen, and my screenshot shows the second heading cut to 'DURATI' with no price in view. Cause at site.css line 452 (min-width:560px inside .table-scroll); the quote from index.html line 261 is exact. The seven tours do have photo cards on /umrah-packages. The fix (photo cards) is sound and removes nothing. This is the same fault the UI/UX specialist reported as A03-21 (and A16-08 reports the same table style on three more pages), so count it once.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A04-11",
+   "verdict": "confirmed",
+   "note": "Reproduced on the local copy at 390 x 844: hero 530 px, filter panel 693 px (search box, sort menu, 12 chips), first package card at y = 1,389, which is 1.65 screens down; at 1440 x 900 the first card starts at 988 px, below the first screen. The page lists 10 cards. Both quotes are exact. 'Fills a whole screen' is fair: 693 px is more than the roughly 650 px left between the header and the bottom bar. The proposed sticky filter row needs the filter script (assets/js/main.js, from line 179) changed along with the HTML, because the cards and chips are driven from there; that is ordinary build work, not a flaw in the proposal.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A04-12",
+   "verdict": "corrected",
+   "note": "Reproduced on the local copy for /package/umrah-economy-15. One photograph (madinah.jpg). The five itinerary rows are cut and end in an ellipsis. On a phone 'PKR 285,000' is printed five times (hero pill y=472, summary box 831, text link 3,677, second price box 3,853, fixed bar); 'Book this package' + 'WhatsApp enquiry' appear twice plus the fixed 'Enquire' bar. On desktop four times, with two price boxes in the first screen (my screenshot pkg-desktop.jpg). The three quotes are exact. Two things need correcting, both about the fix. (1) The cut-off is not in the page text; it is made by the script on every load: assets/js/main.js line 138 keeps the first seven words of each step and always adds an ellipsis, then line 139 rebuilds the rows. Editing the HTML alone will change nothing; that line has to change. The hidden remainder is three to six words ('Umrah and rest.' / 'Ziyarat of the holy sites.' / 'train (as arranged in your quote).'), not 'two or three'. (2) 'The duplicate price box near the foot removed' causes a script error if done by deleting it. That box is the side card (ids dSideBook, dSideWa, dSideName, dSidePrice), the same element A04-17 says to keep on desktop, and main.js lines 131-134 set values on those ids, and on dBook, dWa, dQuote, dWa2 and dStickyBook, with no check that they exist. This routine runs on the three Umrah package pages (the seven tour pages use a different template without it). Remove any one of those elements from the HTML without editing the script and the routine stops with an error there: the typed-in page text still shows, but the day plan is not rebuilt and the bottom bar loses its highlighted tab.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "evidence": "Add: the truncation is produced by assets/js/main.js line 138 (first seven words plus an ellipsis, on every load), not by the page text; the hidden remainder is three to six words.",
+    "solution": "Use the layout in A04-17, with two build rules. (1) Fix the itinerary in assets/js/main.js line 138-139 (stop cutting the sentence), not only in the HTML, because the script rebuilds the rows on every load. (2) Do not delete the second price box or any button with an id starting 'd' from the HTML unless main.js lines 131-134 are changed in the same commit: those lines set values on dBook, dQuote, dSideBook, dStickyBook, dWa, dWa2, dSideWa, dSideName and dSidePrice without checking they exist, so a missing one stops that routine with an error on the three Umrah package pages. The safe route is to hide the side card on phones and the summary buttons on desktop with CSS, or to make the script tolerate missing elements first. Test the three Umrah package pages and one tour page after the change, with the browser console open."
+   }
+  },
+  {
+   "id": "A04-13",
+   "verdict": "confirmed",
+   "note": "Checked at the source. --wa:#1FAD53 is defined on site.css line 10 and used nowhere: a search of every HTML, CSS and JS file finds only that line. No link to wa.me contains an icon (0 of them have an SVG child), and the screenshots show WhatsApp buttons in the same navy or outline style as other buttons. I recomputed the three contrast figures: #25D366 with #102748 text 7.53 to 1, #1A7A4C with white 5.34, #1FAD53 with white 2.93 - all as stated. Correctly labelled a recommendation; nothing is broken. It touches no advert, tracking or number. It changes the look of the most-used buttons, so owner-visual with both colour options mocked up is right.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A04-14",
+   "verdict": "corrected",
+   "note": "The basis is sound: SWEEP.md does list 20 font sizes, 5 weights, 14 text colours, 15 background colours, 11 radii and 6 shadows, and the two quotes (site.css lines 13 and 22) are exact. The weights proposed (500, 700, 800) are all loaded by the page's font link, so nothing new has to be downloaded. I recomputed every contrast figure: #0063BE on white 5.95, #2E425C on white 10.24, #3F5875 on white 7.33 - correct. One is wrong as worded: the light blue #7FBFF6 is 9.7 to 1 only on the deep navy #05101F; on the brand navy #102748 it is 7.6 to 1, and over a tinted photograph the same label measures about 5.6 (the specialist's own home-page figure). Two further notes for whoever builds it. 'One drawn arrow': today every arrow is the same typed character, so this is a new element to design, not a clean-up (see A04-08). 'Main button on dark = white fill' should name the 58 pages where a navy button already sits on a dark panel (A04-01). The Baymard Institute articles cited exist under those titles and say what is attributed to them in general terms (photos and maps, clear itineraries, reviews tied to their source); I could not read the paid sections. Values such as 12 px corners instead of today's 10 px are taste, properly labelled as a recommendation.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "solution": "As written, with one figure corrected: light blue #7FBFF6 for labels on dark is 9.7 to 1 on deep navy #05101F and 7.6 to 1 on brand navy #102748; over photographs expect about 5.6 to 1, so labels on photos also need the solid panel. Add to BUTTONS: the 'main on dark' style applies on all 58 pages listed in A04-01, including the closing panel of every guide."
+   }
+  },
+  {
+   "id": "A04-15",
+   "verdict": "corrected",
+   "note": "Starting facts check out: SWEEP.md line 27 gives the home page as 15.2 phone screens (my measure: 12,801 px at 844 px a screen); on desktop the first two Umrah cards are 544 px wide and the third is a 1,112 px wide card of a different layout, as described. It is a layout proposal and is correctly a recommendation needing approved screenshots. It invents no fact: the proof strip is limited to 'only items the owner can prove', and adding Tours and Hajj to the menu follows A01-06. One item cannot be built as specified: 'headline 34/40, up to 3 lines' on a phone. I measured today's headline, 'Umrah Packages, Tours & Visa Assistance from Pakistan', at 34 px in a 350 px column: it takes four lines, and the proposed 20 px gutter leaves the same 350 px. Three lines needs shorter wording (an owner-content decision, already raised in A14-04 and A08-13) or a smaller size. The 'about 9 screens' target is an aim, not a measurement. The proposal also adds or moves content (proof strip, comparison of menus), so the owner approves wording as well as looks.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "solution": "As written, except the phone hero headline: at 34 px today's wording takes four lines in the 350 px column, so either the owner approves a shorter headline (see A14-04, A08-13) or the limit is four lines. Mock up both."
+   }
+  },
+  {
+   "id": "A04-16",
+   "verdict": "confirmed",
+   "note": "Starting facts reproduced (first card at 1,389 px on a phone and 988 px on desktop; the grid mixes three Umrah packages with seven tours; 12 filter chips). Correctly a recommendation. It is careful about what it cannot know: the comparison table needs hotel class and distance from the owner (it points to A08-17, and A09-06 reports the same missing comparison), so that section cannot ship until the owner supplies the facts - nothing in the proposal invents them. Moving the tours out of the Umrah grid changes what the page lists, so the owner approves content as well as layout; the cards and filters are built by assets/js/main.js, so the script changes with the page. No hard rule is touched.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A04-17",
+   "verdict": "corrected",
+   "note": "Starting facts reproduced under A04-12 (one photo, cut itinerary rows, price five times on a phone). The side-card quote (line 183) is exact. Correctly a recommendation. The Baymard 'Tours and Experiences' research exists and its public summary matches what is attributed (users lean on photos and maps; itinerary and inclusions matter). The gallery, 'Where you stay' and room-type prices all depend on photos and facts only the owner has, and the text says so. The build instructions contain the same trap as A04-12: 'remove the second price box near the foot' and 'the summary strip becomes facts only, without a second pair of buttons' delete elements that assets/js/main.js lines 131-134 write to without checking they exist (dSideBook, dSideWa, dSideName, dSidePrice, dBook, dWa). On a phone the 'second price box near the foot' is the very side card the desktop layout is told to keep. Done as plain deletions, that routine stops with an error on the three Umrah package pages (the seven tour pages use a different template and are not affected).",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "solution": "As written, with these build rules: the side card is one element - keep it in the HTML, show it as the booking card on desktop and hide it on phones; hide the summary buttons on desktop rather than deleting them, or first change assets/js/main.js lines 131-134 so a missing element does not stop the script. Write full itinerary sentences by changing main.js line 138, which currently cuts every step to seven words. Showing the fixed bar only after the price block scrolls away needs a small new script. Test the three Umrah package pages and one tour page with the browser console open."
+   }
+  },
+  {
+   "id": "A04-18",
+   "verdict": "confirmed",
+   "note": "Checked at the source: site.css line 48 sets the top-bar registration line to 11 px capitals; index.html line 97 prints 'Government Registered', line 190 repeats it in the trust row and line 385 in the 'Visit us' block. I searched all HTML for a registration, licence, NTN or company number and found none shown as the company's own. No founder or staff photo exists among the 12 image files. So the description is accurate, and it is correctly labelled a recommendation about presentation. The solution stays inside the rules: only what the owner can prove, a Google rating only 'once reviews exist' and linked to Google, no invented badges, no airline logos without permission. Whether the registration can be proved at all is open (A02-02, A01-11 are needs-owner-data), so the strip cannot be built until the owner supplies the number and certificate; its wording is then an owner-content approval on top of the visual one.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A04-19",
+   "verdict": "corrected",
+   "note": "The description is right: every colour listed in SWEEP.md is white, navy, blue or blue-grey, the quote at site.css line 4 ('the locked brand is #102748/#004577') is exact, and the three contrast figures are correct (navy on #FBF7EF 13.98, #D9B45B on navy 7.56, #7A5B14 on white 6.3). But option B proposes something the owner has already ruled out, and the report does not say so. lib/core/design/tokens.dart lines 31-33 in the console repository record an 'owner directive 2026-07-07: no yellow/gold fonts; premium white + deep blue + navy'. That is why the variables called 'gold' hold blues - the fact the specialist cites as an oddity is the trace of that decision. A soft gold VIP chip, a gold Ramadan label and dark-gold small labels are gold text. Offering them as a neutral 'choose A or B' mock-up, without telling the owner he is being asked to reverse his own instruction, is wrong. Only the sand background is outside the wording of the directive. This is a business choice for the owner, not a visual sign-off.",
+   "final_severity": "Low",
+   "final_status": "recommendation",
+   "final_approval": "owner-decision",
+   "corrections": {
+    "approval": "owner-decision",
+    "evidence": "Add: the console repository records an owner directive of 7 July 2026, 'no yellow/gold fonts; premium white + deep blue + navy' (lib/core/design/tokens.dart lines 31-33). The variables named 'gold' hold blues because of that decision.",
+    "solution": "Keep navy and blue exactly as they are. Default to option A: no new colour; warmth comes from photography (A04-06). Do not mock up gold text: the owner ruled it out on 7 July 2026. If the owner wants tiers and seasons told apart, show one mock-up that stays inside his rule - a sand background (#FBF7EF, navy text 14.0 to 1) for Umrah sections and the existing light blue for VIP and Ramadan labels. Gold labels may be shown only if the owner himself asks to reopen that decision."
+   }
+  }
+ ],
+ "added_issues": [
+  {
+   "id": "A04-91",
+   "title": "On desktop, reading text runs 100 to 160 characters a line on 96 of 167 pages, including every guide and policy page",
+   "affected": "Desktop and laptop widths. All 26 guide pages, the 4 /info policy pages, /faqs, 20 of the 21 /umrah-packages pages (all but the hub), the 9 /services pages, the 12 /travel-agency-in-<city> pages, /about, /umrah-cost-from-pakistan, /ramadan-umrah-packages-2027, /destinations/baku, /news; and one short note on each of the 19 /apply-visa pages",
+   "evidence": "Measured by the checker on the local copy at 1440 x 900 on 3 Dec 2026 (script v3.cjs in the 04v scratch folder; analytics blocked, nothing clicked). For every text block of two lines or more outside the hero I measured the real width of the text and worked out how many characters fit on a full line. Of 208,869 characters of multi-line body text on the 167 real pages, 48% sit in blocks that run past 90 characters a line and 25% past 110. On 96 pages more than half of the body text is past 90 (77 pages if the 19 /apply-visa pages, which carry only one 200-character note each at 103 a line, are left out). Guides: the text column is 802 px at 15.5 px, 115 to 119 characters a line on all 26. Policy pages: 129 in the notice box. /faqs answers: 117. Notes that span the full 1,112 px content width: 150 on /umrah-cost-from-pakistan, 161 on /ramadan-umrah-packages-2027, 163 on /umrah-packages/karachi and /umrah-packages/lahore. For comparison /hajj-packages and the package pages stay at 85 to 91. The specialist's A04-04 measured only the paragraph inside the photo banner; A16-14 reports 85 characters at tablet width. Comfortable reading is usually put at 45 to 75 characters a line.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 502,
+     "text": ".read-sec p{font-size:15.5px;color:var(--text2);line-height:1.7}"
+    },
+    {
+     "root": "site",
+     "file": "assets/css/site.css",
+     "line": 499,
+     "text": ".article-wrap{max-width:860px;margin:0 auto}"
+    },
+    {
+     "root": "site",
+     "file": "guides/ihram-guide/index.html",
+     "line": 144,
+     "text": "<article class=\"read-sec\"><span class=\"read-n\">01</span><h2>What Ihram really is</h2>"
+    },
+    {
+     "root": "site",
+     "file": "umrah-packages/lahore/index.html",
+     "line": 182,
+     "text": "<p style=\"color:var(--text2);font-size:15px;line-height:1.7\">Prices are indicative per person and vary with travel dates"
+    }
+   ],
+   "current": "Text boxes are sized to the layout, not to the reader. Guides and policy pages put 15.5 px text in an 800 px column; notes and introductions on city, cost and Ramadan pages run the full width of the page. On a laptop the eye has to travel up to 1,100 px to find the next line.",
+   "why": "Guides and policies are the pages people actually read, and long lines make small text tiring and easy to lose your place in. It is one of the quickest tells between a template and a designed site, and the proposed design system (A04-14) sets a line limit only for the introduction sentence, not for body text.",
+   "solution": "Add one reading-width rule to the stylesheet and the design system: body paragraphs and list items no wider than about 68 characters (max-width:68ch) inside guides, policy pages, FAQ answers and any full-width note; keep cards and tables at their present widths. On guides either narrow the article column to about 680 px or raise the text to 17 px. No wording changes. Show the owner before-and-after desktop screenshots of one guide, one policy page, /faqs and /umrah-packages/lahore.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Guides, policies and price notes become comfortable to read on a laptop, which is where longer research and family decisions tend to happen.",
+   "technical_benefit": "One rule in the stylesheet; gives the design system a body-text measure it currently lacks.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A04-92",
+   "title": "Headlines follow two styles: 102 of 167 page headings end in a full stop and 65 do not; 'Canada visa.' and 'Canada Visa' are both live",
+   "affected": "Main headings (h1) and section headings (h2) site-wide. With a full stop and lower case: the 21 /visas pages, the 21 /destinations pages, 13 /umrah-packages pages, the 9 /services pages, 7 /package pages, the 3 /book pages. Without a stop and in capitals: the 26 guides, the 19 /apply-visa pages, 8 /umrah-packages pages, the 4 /info pages, the home page",
+   "evidence": "Read by the checker from the rendered h1 of all 167 real pages on the local copy (script v3.cjs, 3 Dec 2026): 102 end with a full stop, 65 do not. By capitalisation, 63 are written with a capital on every main word and 42 in ordinary sentence style; the rest mix the two ('Hajj Packages Pakistan - scheme & registration.'). The same visa has both: /visas/canada reads 'Canada visa.' and /apply-visa/canada reads 'Canada Visa'. On the home page the main heading has capitals and no stop while eight of the section headings under it are short sentences with a stop ('International tours.', 'More than Umrah.') and one is not ('Start your enquiry'). The guide pages do the reverse: three plain section headings, then 'Ask our travel assistant.' This is about how headings are written and set, not what they say; the wording itself is covered in A08-13.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/canada/index.html",
+     "line": 136,
+     "text": "<h1 style=\"margin-top:14px\">Canada visa.</h1>"
+    },
+    {
+     "root": "site",
+     "file": "apply-visa/canada/index.html",
+     "line": 127,
+     "text": "<h1 style=\"margin-top:14px\" id=\"avName\">Canada Visa</h1>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 130,
+     "text": "<h1 style=\"max-width:24ch\">Umrah Packages, Tours &amp; Visa Assistance from Pakistan</h1>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 257,
+     "text": "<h2>International tours.</h2>"
+    },
+    {
+     "root": "site",
+     "file": "guides/ihram-guide/index.html",
+     "line": 137,
+     "text": "<h1 style=\"margin-top:12px\">Ihram: Rules, Miqat Points &amp; Common Mistakes</h1>"
+    }
+   ],
+   "current": "Two heading voices are mixed: a short, confident sentence with a full stop ('Umrah packages, all-in.') and a capitalised label with none ('15-Day Umrah Package from Pakistan'). Which one a page gets depends on when it was built, not on what kind of page it is.",
+   "why": "The full-stop headline is the most distinctive piece of typography the site has. Used on some pages and not others it reads as an accident. A visitor who moves from a visa page to its application form sees the same heading change style. Premium brands pick one headline voice and keep it everywhere.",
+   "solution": "Add a one-line heading rule to the design system (A04-14) and the brand rule sheet (A02-11) and apply it everywhere. Suggested: sentence style, capitals only for names, and either a full stop on every heading or on none - show the owner the home page, a guide and a visa page both ways and let him choose. Change punctuation and capitals only; do not change the words in the same pass (keyword wording is A08-13), and do not touch page titles or descriptions.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "Every page sounds like the same company; the brand's best typographic idea becomes a recognisable signature instead of an inconsistency.",
+   "technical_benefit": "A written heading rule that new pages can follow; no effect on search wording if only punctuation and capitals change.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  }
+ ],
+ "overall": "This is a careful report: every count I re-ran matched (4,667 inline styles, 40 unreadable labels, 68 over-tall phone banners, the photo usage figures), its contrast measurements were made properly with the bottom bar hidden, and it invents no credential, review or search figure. Its weak points are four. It rates as High two things that are real but not urgent (patchy contrast and tall banners, where every comparable finding in the audit is Medium). It undercounts its own best finding: the navy-on-dark button is on 58 pages, not one, and the fallback-font button is 311 buttons, not one. Two of its build instructions for the package page would cause a script error on the three Umrah package pages if followed literally, because the page script writes to the elements it says to remove, and that same script, not the page text, is what cuts the itinerary lines. And its warm-gold palette option asks the owner to reverse his own recorded instruction of 7 July 2026 (no gold text) without telling him. Fix those and the report is safe to build from; nothing visual should ship without the owner's approved screenshots, as it says itself."
+}

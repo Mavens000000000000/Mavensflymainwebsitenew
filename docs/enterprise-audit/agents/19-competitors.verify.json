@@ -4,12 +4,12 @@
   {
    "id": "A19-01",
    "verdict": "corrected",
-   "note": "Site side re-read in /home/user/mavensflyhtml: all three package files carry 'No hotel name is promised on this page.' (line 160), 'Meals, unless stated in your quote' (157) and 'quad-sharing basis' (164); the VIP file has 'no rushing, no sharing.' (162); /umrah-cost-from-pakistan line 154 says breakfast, half-board and board are included. Rival side re-read in the specialist's saved page text (agents/19/notes): named hotels with distances and quad/triple/double prices are there for Hisar, Muhammad Travels ('Kudai Towers or similar', 'Prices checked October 2026'), Trips.pk, Sastaticket and Pak Tours; D'Travel cards carry 9 or 10 Dec 2026; D'Travel PKR 260,000, Muhammad Travels 270,000-280,000 and Trips.pk 295,000 for 15 days are as stated. Two statements are wrong. (1) 'MavensFLY VIP is the highest price in the survey' is false as written: the same saved pages show Trips.pk 5-star packages at PKR 801,500, 667,950 and 655,450 (quad) and Muhammad Travels 15-day 5-star at 665,000 (double) and Ramadan at 720,000-850,000. It is true only for short trips: among 7-9 day quad-sharing packages MavensFLY's 695,000 is the highest displayed, 23% above Hisar's 9-day 563,815 and about 70-76% above the 7-day 5-star quad prices of Trips.pk (407,850) and Muhammad Travels (395,000, hotel 0-100 m). (2) Pak Tours' PKR 285,000 for 14 days is its 'Standard' package with a 4-star hotel '50 metres from Masjid al-Haram', not an economy package, so it is not a like-for-like match for MavensFLY Economy at the same price. Also: the specialist's '5 of 9' counts were not rebuilt cell by cell; the five named hotel-showing rivals check out. 'no sharing' on the VIP page sits in a sentence about private transport and pace, so it may not be about rooms; the wording still needs settling (A01-14). Severity High and status verified stand: the missing detail is observable and it is the charter's central comparison.",
+   "note": "Site side re-read in /home/user/mavensflyhtml: all three package files carry 'No hotel name is promised on this page.' (line 160), 'Meals, unless stated in your quote' (157) and 'quad-sharing basis' (164); the VIP file has 'no rushing, no sharing.' (162); /umrah-cost-from-pakistan line 154 says breakfast, half-board and board are included. Rival side re-read in the specialist's saved page text (agents/19/notes): named hotels with distances and quad/triple/double prices are there for Hisar, Muhammad Travels ('Kudai Towers or similar', 'Prices checked October 2026'), Trips.pk, Sastaticket and Pak Tours; D'Travel cards carry 9 or 10 Dec 2026; D'Travel PKR 260,000, Muhammad Travels 270,000-280,000 and Trips.pk 295,000 for 15 days are as stated. Two statements are wrong. (1) 'MavensFLY VIP is the highest price in the survey' is false as written: the same saved pages show Trips.pk 5-star packages at PKR 801,500, 667,950 and 655,450 (quad) and Muhammad Travels 15-day 5-star at 665,000 (double) and Ramadan at 720,000-850,000. It is true only for short trips: among 7-9 day quad-sharing packages MavensFLY's 695,000 is the highest displayed, 23% above Hisar's 9-day 563,815 and about 70-76% above the 7-day 5-star quad prices of Trips.pk (407,850) and Muhammad Travels (395,000, hotel 0-100 m). (2) Pak Tours' PKR 285,000 for 14 days is its 'Standard' package with a 4-star hotel '50 metres from Masjid al-Haram', not an economy package, so it is not a like-for-like match for MavensFLY Economy at the same price. (3) The same gap applies to the middle tier and the specialist did not say so: Trips.pk's Lahore price grid in the saved page (quad sharing, flights included) shows 10 days at PKR 349,850 for 4-star and 435,850 for 5-star, so MavensFLY Executive (10 days, PKR 425,000, described only as 'better hotels', no class named) is priced 21% above that rival's 4-star and within 3% of its 5-star. Also: the specialist's '5 of 9' counts were not rebuilt cell by cell; the five named hotel-showing rivals check out. 'no sharing' on the VIP page sits in a sentence about private transport and pace, so it may not be about rooms; the wording still needs settling (A01-14). Severity High and status verified stand: the missing detail is observable and it is the charter's central comparison.",
    "final_severity": "High",
    "final_status": "verified",
    "final_approval": "owner-content",
    "corrections": {
-    "evidence": "Replace 'MavensFLY VIP (8 days, PKR 695,000) is the highest price in the survey, 23% above the next highest (Hisar ...)' with: 'Among 7-9 day quad-sharing packages MavensFLY VIP (8 days, PKR 695,000) is the highest displayed price: 23% above Hisar's 9-day package with two named 5-star hotels 150 m from the mosques (PKR 563,815), and about 70-76% above the 7-day 5-star quad prices shown by Trips.pk (PKR 407,850) and Muhammad Travels (PKR 395,000, hotel 0-100 m). Longer rival packages cost more (Trips.pk 5-star up to PKR 801,500; Muhammad Travels 15-day 5-star double PKR 665,000).' Replace 'Pak Tours 285,000 (14 days)' with 'Pak Tours 285,000 (14 days, its Standard package with a 4-star hotel shown as 50 m from the Haram - a higher class than MavensFLY Economy at the same price)'.",
+    "evidence": "Replace 'MavensFLY VIP (8 days, PKR 695,000) is the highest price in the survey, 23% above the next highest (Hisar ...)' with: 'Among 7-9 day quad-sharing packages MavensFLY VIP (8 days, PKR 695,000) is the highest displayed price: 23% above Hisar's 9-day package with two named 5-star hotels 150 m from the mosques (PKR 563,815), and about 70-76% above the 7-day 5-star quad prices shown by Trips.pk (PKR 407,850) and Muhammad Travels (PKR 395,000, hotel 0-100 m). Longer rival packages cost more (Trips.pk 5-star up to PKR 801,500; Muhammad Travels 15-day 5-star double PKR 665,000).' Add: 'MavensFLY Executive (10 days, PKR 425,000, no hotel class named) sits 21% above Trips.pk's displayed 10-day 4-star quad price (PKR 349,850) and just under its 10-day 5-star (PKR 435,850).' Replace 'Pak Tours 285,000 (14 days)' with 'Pak Tours 285,000 (14 days, its Standard package with a 4-star hotel shown as 50 m from the Haram - a higher class than MavensFLY Economy at the same price)'.",
     "why": "Replace 'the highest VIP price in the market with nothing named' with 'the highest price displayed for a trip of about a week, with nothing named'."
    }
   },
@@ -85,8 +85,145 @@
    "final_status": "verified",
    "final_approval": "owner-content",
    "corrections": {}
+  },
+  {
+   "id": "A19-09",
+   "verdict": "corrected",
+   "note": "The four quotes are exact (index.html 281 and 131, about/index.html 144, hajj-packages/index.html 174), and the home page also says 'Confirmed before you pay' (line 285). Rival wording re-read in the specialist's saved page text: Muhammad Travels 'Confirmed in writing before you pay' and 'Written invoice before you pay'; Basma 'transparent PKR pricing', two Lahore branches, 'written quotation'; Hisar Kalma Chowk office and 'Transparent Pricing - No hidden fees'; Rayan 'Fully transparent pricing - no hidden charges, ever'; Pak Tours 'The price we quote is the price you pay'; Travels Scope a Gulberg 3 office and a 'Transparent Pricing' heading. D'Travel ('Transparent pricing with no hidden fees') and Trips.pk ('no hidden charges') say it too, so 'at least six' is, if anything, low. I could not find the 'call-back' wording attributed to Travels Scope in its saved text (only 'Call Now'); it changes nothing. What needs correcting is the advice, not the facts. The solution makes option 1 ('the agency that shows its working') the backbone because 'the site's tracking and booking tools already support it'. Colleagues have verified open faults in exactly those tools: /track shows a customer's hotel, city, price and flight dates to anyone who types that customer's mobile number (A17-92); 'Book this package' demands a payment receipt before any price is confirmed (A01-05); the Umrah visa form shows a reference number and saves nothing (A01-01). And the 'current' field lists 'a written instalment plan' as a real difference although A19-05 and A01-04 show its terms are unconfirmed. A position built on openness cannot be led with tools in that state. The recommendation stands as a judgement (status recommendation, owner decision); it is the market view of A10-01 (no single statement of who the company is) and A14-04, so count the 'unclear message' once. No hard rule is broken: nothing invented, no rival wording copied.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-decision",
+   "corrections": {
+    "solution": "Add before the last sentence: 'Do not put tracking, online booking or the instalment plan in the headline until three colleague findings are closed: /track must stop showing a booking to anyone who types the customer's mobile number (A17-92), the booking form must stop asking for a payment receipt before the price is confirmed (A01-05), the Umrah visa form must really save (A01-01), and the instalment terms must be confirmed (A19-05). Until then lead with what is already true and checkable: the Township office, the written price before payment, the visa fee tables.'",
+    "current": "Replace 'The things that are different (request tracking, booking without an account, honest wording, a written instalment plan) are not in the headline.' with 'The things that are different (request tracking, booking without an account, honest wording) are not in the headline, and two of them have open faults found by colleagues (A17-92, A01-05); the instalment plan is unconfirmed (A19-05).'"
+   }
+  },
+  {
+   "id": "A19-10",
+   "verdict": "corrected",
+   "note": "Rival side confirmed. The specialist's saved copy of Trips.pk's payment page shows five bank accounts each titled 'TRIPS.PK', the notice that a payment made directly to a staff member is not the company's responsibility and that cash needs an official stamped receipt, 'Pay via JazzCash or Easy Paisa' and 'All Visa & MasterCards accepted'. Pak Tours: 'Pay your deposit via JazzCash, EasyPaisa, bank transfer, or cash'. Sastaticket: its page source loads easypaisa, jazzcash, mastercard and visa logo images. No wallet or card wording appears in the saved pages of the other seven. Site side confirmed: info/payment-methods/index.html line 138 'Account details are shared at checkout.'; assets/js/main.js line 312 prints 'COMPANY ACCOUNTS' and 'OWNER'S ACCOUNTS', and the list above it holds two company and two owner entries. Three statements need correcting. (1) 'MavensFLY takes bank transfer or cash only' is true of the website but not of the business's own paperwork: the quotation the staff console prints carries the default line 'Payments: bank transfer / JazzCash / EasyPaisa (account details shared on request)' (lib/features/admin/quotation/document/document_models.dart line 98, colleague issue A02-01), and lib/data/models/booking.dart lines 28-39 records that JazzCash and EasyPaisa were offered on bookings before 14 Aug 2026. So the decision is not whether to start accepting wallets but which single statement is true today, printed the same on the site and on the quotation. (2) 'The leader' and 'the national leader' are the specialist's judgement: Trips.pk appeared in 12 of 15 result sets from a US-based search tool; no market share or Google Pakistan ranking was measured. (3) The 'existing sentence' to keep is not on the payment page: the actual wording is 'We do not take online card payments - if a page ever asks for card details, it is not us' (19 pages, e.g. travel-agency-in-lahore/index.html line 171) and, on the payment page, 'Never share card PINs or OTPs with anyone, including staff' (line 140). The personal-account half is colleague issue A01-15 (confirmed Medium); count it once. The fix touches two places: the public site (payment page and bank list) and the staff console's quotation payment line. Showing company-name accounts only is a visible change for the owner to decide, so owner-decision is right; nothing here touches the live database or a backend contract.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-decision",
+   "corrections": {
+    "current": "MavensFLY's website says bank transfer or cash only, which matches most Lahore-sized rivals. But the quotation its own staff console prints says 'Payments: bank transfer / JazzCash / EasyPaisa' (document_models.dart line 98; A02-01), so the company gives customers two different answers. And the rival that appeared most often in the searches teaches customers a rule - pay only an account in the company's name - that MavensFLY's own booking screen breaks.",
+    "solution": "Two owner decisions (question 15). First, state one payment rule and print it identically on /info/payment-methods and on the quotation: either wallets (JazzCash, Easypaisa, Raast) are accepted, in which case say so on the site, or they are not, in which case remove them from the quotation's payment line. Second, and more important, show only accounts titled in the company's name and state that title on /info/payment-methods so a customer can match it in the banking app, as A01-15 recommends. Keep the existing safety wording ('We do not take online card payments - if a page ever asks for card details, it is not us').",
+    "title": "Three of ten rivals take JazzCash, Easypaisa or cards and the most visible one publishes company-name accounts; decide MavensFLY's payment stance"
+   }
+  },
+  {
+   "id": "A19-11",
+   "verdict": "corrected",
+   "note": "The site quote is exact (umrah-packages/lahore/index.html line 186) and the same promise is repeated on the Karachi and Islamabad pages; no HTML file gives a group date. Hisar is as described in the saved pages: departures on 31 Dec 2026, 6 Jan 2027 and 15 Mar 2027, prices by room type, both hotels, and its Economy tier for 31 December marked 'Sold out' at PKR 267,000. Two things are overstated. (1) Neither rival shows 'seats left'. Hisar shows a 'Slots' column that reads 'Available' or 'Sold out' - a status, not a count. (2) D'Travel is weak evidence of dated group departures: its listing prints 'Listed departure 9 Dec 2026' or '10 Dec 2026' on every one of its cards (42 date strings in the saved text), for Lahore and Karachi alike and for every length and tier. One date a week after the capture, identical across the whole catalogue, reads as a next-available placeholder rather than a published group schedule, and no page was read that says otherwise. So one rival, not two, clearly sells fixed dated groups. The idea itself is sound and the guards are right ('only if the groups are real', 'do not publish a date the business has not booked'); a seat count must be the true number or be left out, because a stale 'only 3 left' is the false urgency the brief forbids. Same proposal as A08-18 item 2 and close to A01-17; whether monthly groups run at all is A13-12. Count once.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-content",
+   "corrections": {
+    "title": "Publish dated group departures with real availability: one rival sells fixed dates and marks a tier 'Sold out'; a second prints a date on every card",
+    "evidence": "Replace 'D'Travel showed a departure date (9 or 10 Dec 2026) on each of its 20-plus package cards.' with 'D'Travel printed the same listed departure (9 or 10 Dec 2026) on every package card for every city, length and tier, which looks like a next-available date rather than a group schedule.' Add: 'Neither rival shows a number of seats left; Hisar shows a status per tier (Available or Sold out).'",
+    "solution": "Replace 'tier, price and seats left, updated by hand each week' with 'tier, price and an honest status (Available, Few left or Full) that a named member of staff updates every week; show a seat number only if it is the real number that day'."
+   }
+  },
+  {
+   "id": "A19-12",
+   "verdict": "corrected",
+   "note": "Checked in the specialist's saved pages. Muhammad Travels' /ur/ home page returned HTTP 200 with <html lang=\"ur\" dir=\"rtl\"> and about 420 words in Urdu script; its English home, listing and package pages each link to /ur/ and to their own Urdu twin. But the Urdu home is roughly a fifth the length of the English one (about 520 words against about 2,800) and links to a listing, a guides page and six package pages, where the English site has 15 packages. Only the Urdu home page was fetched. 'A full Urdu site' is therefore more than the evidence shows: it is an Urdu version of the main pages. Babaaz's Roman Urdu customer reviews are in the saved home page. None of the other eight rival home pages declares Urdu or links an Urdu version. MavensFLY: every page is lang=\"en\", no page has dir=\"rtl\" or a language link, and one Roman Urdu paragraph ('Umrah ka kharcha kitna hai?') appears on two pages (/umrah-cost-from-pakistan line 156 and /faqs line 163) - so 'on the cost page and on a few others' should read 'on the cost page and the FAQ page'. Demand is stated as not measured, which is correct. Machine translation is ruled out and a native writer required, which is the right guard. This is the same proposal as A03-30 (confirmed) and A08-18 item 5, which list slightly different pages; the owner should see one Urdu proposal, not three.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-decision",
+   "corrections": {
+    "title": "Offer five key pages in Urdu: one rival has an Urdu version of its main pages, MavensFLY has one Roman Urdu paragraph",
+    "evidence": "Replace 'one (Muhammad Travels) links an Urdu version from every page (its /ur/ home page loaded, HTTP 200)' with 'one (Muhammad Travels) links an Urdu version from each of the three pages read; its /ur/ home page loaded (HTTP 200, right-to-left, about 420 words of Urdu) and links to an Urdu listing, guides page and six package pages - shorter than its English site'. Replace 'on the cost page and on a few others' with 'on the cost page and the FAQ page'."
+   }
+  },
+  {
+   "id": "A19-13",
+   "verdict": "confirmed",
+   "note": "Checked. Travels Scope's saved Umrah page lists 'Umrah via Turkey' ('a 3-to-4 day guided tour ... before continuing your journey to Jeddah/Madinah') and 'Umrah via Dubai' ('UAE transit visas, hotel stays, city tours') in its menu and in the page body; Trips.pk's Umrah search form offers 'Umrah+Combo Package' as a package type. My own fetch on 3 Dec 2026 (one GET of trips.pk/tours/azerbaijan) adds a priced example the specialist did not cite: a 'Baku & Umrah Combo Tour', 10 days, flights included, PKR 650,000. MavensFLY has /package/turkey-tour, /package/dubai-tour, three Umrah packages and visa pages for Turkey and the UAE, and no HTML file combines Umrah with a stopover. Demand is stated as not measured. Two wording points only: the Umrah-only rivals 'do not offer' this on the pages read (not 'cannot'), and no quote was attached, which is acceptable for an opportunity. It is correctly labelled an opportunity for the owner to decide, conditional on the service being real and reliably priced; a new page with a price needs the owner's wording approval as well.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A19-14",
+   "verdict": "confirmed",
+   "note": "Checked. /guides holds 26 guides (27 entries including the index) and none is about choosing or checking an agent; a search of the guides, /about, /faqs, /umrah-packages and /travel-agency-in-lahore for 'choose/check/verify ... agent/agency/operator' finds nothing. The four outside pages say what the specialist reports, in the saved text: Wego ('check the operator named on your booking against Pakistan's attested list before you pay', 'Re-verify the agent's approval on the official MORA list on the same day you pay'); ilmkidunya's Lahore page has the heading 'How to Choose an Umrah Travel Agent in Lahore'; Trips.pk ('You can always check the hotel location in Google Maps before...'); Basma lists two guides, on choosing an Umrah agency in Lahore and on what to check in a quotation before paying. The dependency is stated and is the important part: the guide must not go live before MavensFLY can answer its own checklist (hotel in writing A19-01, real reviews A19-02, licence number A19-06, company-name account A01-15), otherwise it advertises the gaps. One point for whoever writes it: Wego points readers to the Ministry of Religious Affairs list, which is a different register from the Punjab tourism licence list, so the owner must say which registration MavensFLY actually holds before the guide names one. Nothing is copied from a rival and no fact is invented. A new page, so owner-content is right.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-content",
+   "corrections": {}
   }
  ],
- "added_issues": [],
- "overall": "PLACEHOLDER"
+ "added_issues": [
+  {
+   "id": "A19-91",
+   "title": "Umrah visa only: MavensFLY shows from PKR 32,000, two rivals show PKR 45,000-65,000 and say what it covers; MavensFLY's page does not",
+   "affected": "/visas/saudi-arabia-umrah (first screen, fee table and the form's 'Visa type' list) - the page linked as 'Umrah Visas' from the footer of every page",
+   "evidence": "The specialist compared one visa (Dubai). The Umrah visa sold on its own is the site's most-linked product and was not compared. On 3 Dec 2026 (03:26 UTC) I fetched three rival pages once each with curl (GET only, nothing clicked). Trips.pk, https://www.trips.pk/umrah/umrah-visa-without-package-in-pakistan/ ('Price of Umrah visa 2026 in Pakistan'): step 1 says the fee is 'Rs. 45,000 according to current conversion rates'; the table lower down says Rs. 60,000 without transport, Rs. 65,000 with transport and Rs. 85,000 for 90 days validity, and states the price 'includes = visa processing and insurance during umrah'. Pak Tours, https://pak-tours.com/umrah-visa-from-pakistan/: 'Total visa cost (all-in) PKR 48,000 - 65,000', covering the Saudi fee, mandatory medical insurance and operator processing. Babaaz, https://www.babaaztravels.com/umrah-visa/: no visa-only fee, only 'Starting from PKR 250,000' for a package. The specialist's saved Apricot Tours page (an Islamabad operator, undated) shows 'Single Entry PKR 18,000'. MavensFLY's page shows 14-day PKR 32,000, 30-day PKR 38,000 and 90-day PKR 55,000 and adds 'No other fee is charged at the application stage'; the word 'insurance' does not appear anywhere in the file (grep -c -i insurance = 0). So MavensFLY's lowest figure is 29% below Trips.pk's lowest (45,000), 33% below Pak Tours' lowest (48,000) and 47% below Trips.pk's table price (60,000); its 90-day figure is 35% below Trips.pk's (85,000). All rival figures are what their pages displayed, not confirmed by enquiry, and Trips.pk's page contradicts itself. Whether MavensFLY's fee is all-in was not measurable from the page; only the owner knows.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/saudi-arabia-umrah/index.html",
+     "line": 152,
+     "text": "<tr><td>14-day Umrah visa</td><td class=\"num\">PKR 32,000</td></tr>"
+    },
+    {
+     "root": "site",
+     "file": "visas/saudi-arabia-umrah/index.html",
+     "line": 156,
+     "text": "No other fee is charged at the application stage."
+    }
+   ],
+   "current": "The page gives three fees with no statement of what they cover. Two rivals that appeared in the searches show a price 29% to 47% higher and say theirs includes insurance and processing.",
+   "why": "One of two things is true and the page cannot tell a customer which. Either MavensFLY has a real price advantage on the product every page links to, and does not say so; or the fee leaves out insurance or other charges the customer must pay later, which breaks the site's own promise of a price confirmed before you pay. It is the same pattern as the Dubai visa (A19-03): a good-looking price that is not explained.",
+   "solution": "The owner confirms today's fee for each option and exactly what it includes (Saudi visa fee, mandatory insurance, Nusuk or operator charge, transport). Then add one line under the fee table: 'Includes ... / Does not include ...' and the month the fee was checked. If the fee is all-in, say so plainly on the first screen. If it is not, show the full amount the customer will actually pay. Do not name or quote a rival on the page. Settle the 14/30/90-day naming at the same time (colleague issue A14-06) and note that the form on this page does not save applications yet (A01-01), so do not promote the price until it does.",
+   "severity": "Medium",
+   "status": "needs-owner-data",
+   "business_benefit": "Turns the most-linked price on the site into either a stated advantage or an honest full price, and removes a surprise at payment.",
+   "technical_benefit": "One clear, dated fee statement that the page's hidden price data and its questions can repeat without contradiction.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A19-92",
+   "title": "Tours were not compared: Baku and Dubai prices match rivals, Turkey is 83% above one displayed price, and no tour page states a hotel class",
+   "affected": "/tours and the seven /package/<tour> pages (Baku, Dubai, Turkey, Malaysia, Thailand, Maldives, 4 Countries)",
+   "evidence": "The charter asks about Umrah, visa and tour enquiries; the specialist's report compares no tour. On 3 Dec 2026 (03:24 UTC) I fetched six rival tour pages once each with curl (GET only), plus three index pages to find them. Baku, 5 days: MavensFLY from PKR 240,000 (airfare, 4 nights hotel, e-visa help, transfers, guided tours; meals not included). Trips.pk (https://www.trips.pk/tours/azerbaijan): a 5-day package marked 'Flights Included' at PKR 240,000 beside a higher PKR 265,000, and a 4-day one at PKR 230,000. D'Travel (https://dtravel.pk/tours/baku): 5 days from PKR 235,000 with a 3-star hotel, breakfast, three lunches, three dinners, e-visa, air ticket and a day-by-day plan (its page shows a start date of 8 May 2026, so it may be out of date). Dubai, 5 days: MavensFLY from PKR 245,000 with airfare, 4 nights hotel with breakfast, visa, transfers and a city tour. Trips.pk's tour index shows 'UAE From PKR 249000' (what that covers was not read). D'Travel (https://dtravel.pk/tours/dubai) shows 'Tour price 120000 per person' for 4 nights in a named 3-star hotel, twin sharing, with visa, safari and cruise but no airfare in its list. Turkey, 8 days Istanbul and Cappadocia: MavensFLY from PKR 320,000. Rayan (https://rayan-travels.com/tours.html) shows 'Turkey Highlights 7 Nights / 8 Days PKR 175,000' with return flights and 4-star hotels (footer dated 2025, so treat as possibly stale); Trips.pk's index shows 'Turkey From PKR 170000' (length not read); D'Travel shows 11 days from PKR 452,500. 320,000 is 83% above 175,000. On MavensFLY's seven tour pages a search finds no hotel star class (0 matches for 3-star, 4-star or 5-star on each), no room basis (the only 'twin' is the Petronas Twin Towers), no 'Day 1' and no departure date. D'Travel's Baku and Dubai pages and Rayan's tour page state a hotel class (3-star, a named 3-star hotel, 4-star); Trips.pk states one on some cards and D'Travel's Turkey page does not. Rival prices are as displayed, not confirmed; demand for tours was not measured.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "package/turkey-tour/index.html",
+     "line": 20,
+     "text": "<title>Turkey Tour — 8 Days from PKR 320,000</title>"
+    },
+    {
+     "root": "site",
+     "file": "package/dubai-tour/index.html",
+     "line": 167,
+     "text": "<li>4 nights hotel with daily breakfast</li>"
+    },
+    {
+     "root": "site",
+     "file": "tours/index.html",
+     "line": 146,
+     "text": "5 DAYS / 4 NIGHTS · BAKU"
+    }
+   ],
+   "current": "Tour prices for Baku and Dubai are level with the rivals that publish one. The Turkey price is far above the two lower figures displayed elsewhere, and no tour page says what class of hotel, what room sharing or which day-by-day plan the price buys.",
+   "why": "Where the price matches the market, the customer chooses on detail, and rivals give more of it. Where the price is higher (Turkey), nothing on the page explains why. It is the tour version of the Umrah finding A19-01, and it also weakens positioning option 2 ('one desk for the whole trip'), which depends on the tours being as convincing as the Umrah pages.",
+   "solution": "For each of the seven tours the owner supplies: hotel class (and the usual hotel 'or similar' if there is one), room basis for the 'from' price (twin or triple sharing), a day-by-day outline, and the month the price was checked. Add them to the tour page in the existing layout. Re-check the Turkey price against what the business actually pays before changing anything; do not cut a price to match a rival figure that may be stale. Do not copy any rival's itinerary wording. Dates and a booking route for tours are colleague issues A01-18 and A05-23; do them together.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "Tour enquiries that compare well on the page instead of only on WhatsApp, and a checked Turkey price.",
+   "technical_benefit": "More specific text on seven thin product pages, with facts that the page's price data can carry.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  }
+ ],
+ "overall": "The report is reliable on the things that matter most: every statement about MavensFLY's own pages that I re-opened is true, every rival figure I traced is in the pages the specialist saved, displayed claims are labelled as unverified, no search volume, ranking or licence is invented, and no advice breaks a hard rule. Its weaknesses are overstatement at the edges and one blind spot. Eight of the fourteen findings needed a factual correction - above all 'the highest VIP price in the survey' (true only for trips of about a week), '14 visa pages show two different prices' (11 do, and the Schengen page is a real contradiction the specialist missed), 'two rivals publish seats left' (none does) and 'bank transfer or cash only' (the company's own quotation offers JazzCash and EasyPaisa) - and the instalment finding was a growth idea labelled as a High defect. The main thing to fix: the 'where MavensFLY is ahead' list and positioning option 1 lean on request tracking, online booking and the instalment plan, all of which colleagues found faulty or unconfirmed (A17-92, A01-05, A01-01, A01-04), so the owner should not headline them until those are closed. Tours and the Umrah visa sold alone were never compared with the market; I added both (A19-91, A19-92) from pages fetched on 3 Dec 2026. Everything rests on one reading of each rival page and a US-based search tool, so treat rival prices as a snapshot, not a survey."
 }

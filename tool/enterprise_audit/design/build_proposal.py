@@ -19,10 +19,9 @@ import re
 import shutil
 import sys
 
-SITE = sys.argv[1]
+SITE = None   # set by main() below, or by apply_design.py when these functions build the real site
 HERE = os.path.dirname(os.path.abspath(__file__))
 CSS_SRC = os.path.abspath(os.path.join(HERE, "..", "..", "..", "docs", "enterprise-audit", "design-proposals", "proposal.css"))
-shutil.copy(CSS_SRC, os.path.join(SITE, "assets", "css", "proposal.css"))
 
 WA_ICON = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 01-13.2 8L3 21l1.1-4.6A9 9 0 1121 12z"/>'
            '<path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>')
@@ -129,6 +128,8 @@ def chrome(s, current):
 
 def home(s):
     s = chrome(s, "/")
+    if 'class="hero p-hero' in s:
+        return s          # already applied
     old_hero = re.search(r'<section class="hero" style="padding:0">.*?</section>', s, flags=re.S).group(0)
     new_hero = f'''<section class="hero p-hero" style="padding:0">
   <div class="hero-bg"><img src="/assets/kaaba-hero.jpg" alt="Pilgrims gathered around the Kaaba in Makkah" fetchpriority="high"></div>
@@ -208,10 +209,18 @@ def home_option_b(site):
     print("option-b/index.html: written")
 
 
-for rel, fn in PAGES.items():
-    p = os.path.join(SITE, rel)
-    s = open(p, encoding="utf-8").read()
-    t = fn(s)
-    open(p, "w", encoding="utf-8").write(t)
-    print(f"{rel}: {'changed' if t != s else 'UNCHANGED'} ({len(s)} -> {len(t)} bytes)")
-home_option_b(SITE)
+def main():
+    global SITE
+    SITE = sys.argv[1]
+    shutil.copy(CSS_SRC, os.path.join(SITE, "assets", "css", "proposal.css"))
+    for rel, fn in PAGES.items():
+        p = os.path.join(SITE, rel)
+        s = open(p, encoding="utf-8").read()
+        t = fn(s)
+        open(p, "w", encoding="utf-8").write(t)
+        print(f"{rel}: {'changed' if t != s else 'UNCHANGED'} ({len(s)} -> {len(t)} bytes)")
+    home_option_b(SITE)
+
+
+if __name__ == "__main__":
+    main()
