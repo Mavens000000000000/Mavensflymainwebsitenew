@@ -1,0 +1,43 @@
+{
+ "id": "C4",
+ "ready_for_owner": true,
+ "blocking": [],
+ "non_blocking": [
+  "Several figures in 'what improves' are wrong (see claims_wrong). Correct them before the owner sees the pack: the policy-note figure describes a problem today's site does not have, and the gap and dash figures are overstated.",
+  "design_checks.cjs http://127.0.0.1:8214 http://127.0.0.1:8198 FAILS. Today's site (8201) already fails one line of the check, /hajj-packages at 390, 768 and 1440. C4 adds 9 more pages that fail at 1440: /about 2218->2374, /tours 3819->3897, /umrah-packages 3463->3525, /contact 1087->1095, /visas/uae 2718->2860, /package/umrah-economy-15 2577->2648, /flights 2563->2571, /guides 4882->4973, /faqs 4850->4910. These are the intended laptop height changes, not breakage, but the builder did not report them. The check's baseline needs updating, with the owner aware.",
+  "Change not disclosed: on 24 other price tables (19 visa fee tables, /flights, /hotels x2, /transport, /visas/saudi-arabia-umrah) the price is now right-aligned. This pushes the price further from its name, the opposite of the stated aim. At 1440: Egypt, Qatar and Singapore 246->459 px; Canada 233->358; UK 221-316 -> 345-448.",
+  "Change not disclosed: the 10 table captions on 9 pages (Umrah duration pages, family, short, cost page) go from 15 px navy to 13.5 px #2E425C. Contrast is still about 10:1, but this contradicts 'text inside tables keeps today's size'.",
+  "Change not disclosed: card and section sub-headings grow 19 or 18 px -> 21 px (252 instances at 1440), and the guide/policy section headings grow 20 -> 21 px. text-wrap:balance also changes the wrapping of every h2/h3 in sections, including the guide-hub card titles.",
+  "The number badges (01 to 06) on the 118 guide and policy cards are hidden on laptops, so the visible text loses them at 1024, 1366 and 1440. The 'Please read:' label on the 4 policy notes now sits in its own column. No sentence is lost, and both are stated in the summary.",
+  "Look for the owner: on the city, cost and duration pages (for example /umrah-packages/lahore at 1440) the text, table and questions stop at x=708. That leaves about 570 px of empty page to their right, while headings (up to 1092), card grids, the airport card and the CTA still use the full 1112 px. The airport card box stays full width with its text capped at 544 px.",
+  "The size added to the stylesheet is not in the builder's summary. Measured: +4,946 bytes raw (66,212 -> 71,158). Gzip -6: +1,349 bytes for the whole file (the script itself reports 1,346), or 1,648 bytes for the block on its own.",
+  "Hero intro paragraphs are left out by design (.page-hero/.hero) and still run about 150 characters a line at 1440 (for example /package/turkey-tour). 'Every page has one reading column' is true only below the banner.",
+  "Combination fragility: the apply script asserts exactly 49 .fee-table tables and 118 reading cards. A later proposal that adds or removes a price table will stop it. Today it combines cleanly: c3 c2 c1 c5 c6 c4 OK and c7 c4 OK. (C7 fails after C3 for a reason unrelated to C4.)"
+ ],
+ "checked": [
+  "Scope: 'git diff --stat go-4' shows 22 files: site.css (+41 lines, one block between the C4 markers inside @media (min-width:1021px)) and 21 HTML files. In each of those, one space before a dash becomes &nbsp; in one heading: refund policy h2, Lahore step h3, and the same h3 on 19 visa pages. Every change is explained. Working tree clean.",
+  "<head> is byte-identical on all 174 HTML files, compared with nothing ignored. h1 markup is identical on all files.",
+  "Visible text, from innerText of 168 routes x 8 widths on both sites: identical at 320, 360, 390, 412 and 768. At 1024, 1366 and 1440 the only differences on the 30 guide/policy pages are the hidden number badges and 'Please read:' moved to its own line. No sentence is removed, no new word appears anywhere (new-words list [] is correct), and no new → is added (the → already on the site today is unchanged).",
+  "No gradient, colour, font, image, animation, transition or content: is added in the CSS block. Its only colour is var(--text2).",
+  "Idempotent: the script run twice on a copy of the builder's checkout changed nothing either time. Run on a fresh copy of go-4 it edits 21 headings and writes site.css, and the result equals the builder's checkout exactly (diff -r empty). A second run on it changed nothing.",
+  "Combination: combine.py on a clone of go-4 gives c3 c2 c1 c5 c6 c4 OK and c7 c4 OK. C4 changes 22 files, and its second run changed nothing.",
+  "Screens: 168 routes x 8 sizes (320x568, 360x640, 390x844, 412x915, 768x1024, 1024x768, 1366x657, 1440x900) on both sites. 0 pages scroll sideways. 0 new text overflows or clipping. 0 centred text moved. No real overlaps: the flagged ones were answers inside closed FAQ details, and a screenshot confirmed no overlap. No mid-word breaks in the 234 px heading column. No control smaller than 44 px except inline text links that now sit on one line.",
+  "Phones and tablets: page heights identical on all 168 routes at 320, 360, 390, 412 and 768. Screenshots of the first screen at 360x640 are pixel-identical for /visas/egypt and /info/refund-policy.",
+  "Screenshots reviewed: refund policy at 1440 and 1024, the guide hub, the Egypt visa table, the Lahore table and text, the Baku FAQ, the Turkey tour first screen at 1440.",
+  "Home page and 404: height and text identical at 1024, 1366 and 1440. Nine routes keep their laptop height (home, 404, 3 apply-visa, 3 book, track); 159 change.",
+  "Functions at 1440 and 1024: all 320 filter x sort combinations plus search on /umrah-packages give the same counts and results as today, and the empty state stays centred. The Enquire sheet opens, an FAQ details opens with a 44 px summary, and there are no page errors.",
+  "design_checks.cjs on 8214: phone menu, footer, home first screen, top bar and 'Install the app' all PASS. The height check FAILS (on today's site it fails for /hajj-packages only; C4 adds 9 pages).",
+  "sending_state.cjs on 8214 exits 0. sending_state_faults.cjs: 22 faults tested, 0 failures.",
+  "Weight: +4,946 bytes raw, +1,349 bytes gzip -6. No new network request on any route at any width (request sets equal to today). No script error on any route at any width beyond today's: the blocked GTM ERR_FAILED and the intended 404 on the 404 page, both present today.",
+  "Contrast: the only colour change is the captions, #2E425C on white or ice blue, about 10:1. Photo overlays and heroes are untouched (excluded). Focus styles are untouched.",
+  "Claims re-measured at 1440: line length, the Lahore edges, the price gap, the policy-note edges, the dash headings and the table counts (24 tables narrowed on 23 pages: confirmed)."
+ ],
+ "claims_wrong": [
+  "'Policy note against its sections: right edges were 370 px apart. Now they are level.' On today's site they are already level. On /info/refund-policy at 1440 the note box is x=290..1150, the same as every section card (290..1150). Text right edges are 1114 vs 1109-1118. There was no 370 px gap.",
+  "'Gap from package name to price: about 1,000 px before, about 400 px now.' On the Lahore table at 1440 the name-to-price gap was 589-630 px and is now 307-348 px. Name-left to price-right was 796 px and is now 514 px. No price table anywhere had a gap near 1,000 px; the largest was /umrah-cost and the duration pages at 604-646. On 24 other tables (visa, flights, hotels, transport) the gap grows, for example Egypt 246 -> 459 px.",
+  "'Headings that started a line with a dash: 0 at every width.' The proposal has as many as today: 12 headings at 320, 1 at 360, 2 at 390, 3 at 412, 1 at 768, 1 at 1024, 2 at 1366, 2 at 1440. Examples: the /package/turkey-tour h1 '— 8 days.' at 1366 and 1440 (seen in a screenshot); 'Umrah prices 2026 — compare all durations' h2 at 320 on the duration pages; '21 din ka Umrah package — keemat' h2 at 412.",
+  "'Letters a line: 64 to 70 now.' In the 544 px column at 1440 the longest full lines on 171 paragraphs range from 55 to 76 characters (median 69); 49 paragraphs exceed 70.",
+  "'Beside a side card it is about 78 to 82.' Measured 73 to 87 (190 paragraphs at 625 px, 17 px); 22 are over 82, for example /destinations/baku at 87.",
+  "'Text inside cards, tables, forms and small print keeps today's size.' The 10 table captions shrink from 15 px to 13.5 px and change colour."
+ ]
+}

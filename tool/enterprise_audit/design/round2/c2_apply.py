@@ -239,8 +239,7 @@ def build_main():
 # style (C1) for it to take over property by property; in a later file they would beat it.
 # CSS_PAGE goes to assets/css/r2-c2.css, linked only from /umrah-packages: everything else.
 CSS_SITE = r"""
-/* /umrah-packages banner only: the approved home banner recipe, weightless (:where), so a shared
-   inner-banner style later in this file takes over. The rest of C2 is in r2-c2.css, on that page only. */
+/* /umrah-packages banner, weightless so a shared banner style later here wins; the rest is in r2-c2.css */
 .page-hero:where(.c2-hero) .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(10,27,51,.82) 46%,rgba(16,39,72,.42) 100%)}
 .page-hero:where(.c2-hero) .hero-in{padding:56px 24px 62px}
 .page-hero:where(.c2-hero) .crumb{color:rgba(255,255,255,.88)}
