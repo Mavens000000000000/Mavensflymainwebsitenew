@@ -311,15 +311,15 @@
    "tag": "",
    "title": "When the proposals you approve are ready",
    "what": "going live",
-   "html": "<p>After your answers I build the proposals you approved together on one copy of the site and test the combination: every page at phone and desktop width, every form with simulated saves, speed, and the search tags. Where two proposals meet on the same page I take final screenshots.</p><p>Changing the live site needs your explicit word, as last time. Each release can be undone with one command.</p>",
+   "html": "<p>After your answers I build the proposals you approved together on one copy of the site and test the combination: every page at phone and desktop width, every form with simulated saves, the pictures, speed, and the search tags. Where two proposals meet on the same page I take final screenshots.</p><p><b>Speed of the combination.</b> All eight together were measured in the lab on 3 December, on 6 pages, against today's site. The main picture came 0.6 to 2.1 seconds sooner on 4 of them, mostly thanks to S1, and 0.07 seconds later on the Economy Umrah package page. On the Hajj page the largest thing on the first screen is now a paragraph of text, which appeared 1 second sooner than today's photograph. The first text appeared 0.09 to 0.15 seconds later on all 6 pages (about 0.9 seconds instead of 0.75 to 0.8), because the shared style file doubles, from about 12 KB to about 24 KB, and no longer arrives in the phone's first exchange with the server. With fewer proposals the file is smaller; most combinations of two or more design proposals still cross that size. I measure the set you approve in the same way before release. If you choose to go live when the checks pass, I go ahead only if, against today, no measured page shows its main picture more than 0.1 seconds later or its first text more than 0.2 seconds later; otherwise I show you the numbers and wait.</p><p>If you approve S1, its 13 new picture files go live together with the pages: a missing file would show a broken picture, the logo included. If you approve the four follow-ups and C3, the follow-ups go in first, so that C3's bar copies the corrected Short Umrah message.</p><p>Changing the live site needs your explicit word, as last time. Each release can be undone with one command.</p>",
    "options": [
     [
-     "Yes, push to main when the checks pass",
-     "Yes, push to main when the checks pass"
+     "go live when the checks pass",
+     "Yes, go live when the checks pass, within the speed limits above"
     ],
     [
-     "show me the final screenshots first",
-     "Show me the final screenshots first"
+     "show me the final screenshots and numbers first",
+     "Show me the final screenshots and numbers first"
     ],
     [
      "not yet",
