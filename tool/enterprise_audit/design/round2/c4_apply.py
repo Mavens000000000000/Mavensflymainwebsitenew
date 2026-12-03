@@ -46,7 +46,7 @@ CSS = r'''
 @media (min-width:1021px){
   :root{--col:34rem}
   /* no text runs wider than the column (no specificity: a component's own width still wins) */
-  :where(body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *)) :where(p:not(.eyebrow,.fact),li,dd,figcaption):not(:where(form,.wstep,.ge-step,.track-card,.filters,.detail-grid,.office-grid,.contact-grid) *){max-width:var(--col);text-wrap:pretty}
+  :where(body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *)) :where(p:not(.eyebrow,.fact),li,dd,figcaption):not(:where(form,.wstep,.ge-step,.track-card,.filters,.detail-grid,.office-grid,.contact-grid,#svRates) *){max-width:var(--col);text-wrap:pretty}
   /* widths written on the page itself give way; centred text stays centred */
   body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) p[style*="max-width"]{max-width:var(--col)!important}
   body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(p[style*="text-align:center"],[style*="text-align:center"]>p,.empty p){margin-left:auto;margin-right:auto}
