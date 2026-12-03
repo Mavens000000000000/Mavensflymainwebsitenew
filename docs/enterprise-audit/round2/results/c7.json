@@ -31,7 +31,7 @@
  "pages_changed": "10 pages: the 3 Umrah package pages and the 7 tour pages. Also the shared stylesheet (its own marked part), one page stylesheet, and one function in the main script.",
  "checkout": "/home/user/mavensflyhtml-r2-c7",
  "branch": "r2-c7",
- "commit": "c506e68",
+ "commit": "fb459f9be74ba9d114d80382b2f3968ac9cfb035",
  "base_url": "http://127.0.0.1:8217",
  "apply_script": "/home/user/Mavensflymainwebsitenew/tool/enterprise_audit/design/round2/c7_apply.py",
  "screenshots": [
@@ -87,5 +87,5 @@
   "From 1021 px the booking card stays in view as you scroll, as today. If a future change puts content in the right column below it, the card would cover it.",
   "Three tour headlines differ in bytes (no-break spaces), though the words are the same."
  ],
- "lead_designer_note": "Checked (not ready: keyboard order, sentence-link padding, the current tier as a link), fixed, and rechecked by a reviewer who did not build it: ready for the owner. The recheck's corrections are applied: the no-break space is on all seven tour headlines, not three; the phone strip drops the package name; stylesheet sizes added. The page stylesheet is the lead designer's measured exception."
+ "lead_designer_note": "Checked (not ready: keyboard order, sentence-link padding, the current tier as a link), fixed, and rechecked by a reviewer who did not build it: ready for the owner. The recheck's corrections are applied: the no-break space is on all seven tour headlines, not three; the phone strip drops the package name; stylesheet sizes added. The page stylesheet is the lead designer's measured exception. Update, 3 December evening: the own-stylesheet exception is withdrawn. C7's rules are now folded into site.css (commit fb459f9 on r2-c7): every <head> is byte-identical to today's, and computed styles are identical to the own-file version, also with all eight combined after one fix (.c7-b.c7-b keeps the strip buttons on one line when C6's later .btn rule is present). Approved alone, the folded file makes every page's first text later in the lab (c7-own-stylesheet-speed-recheck.md)."
 }
