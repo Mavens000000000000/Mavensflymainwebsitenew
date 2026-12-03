@@ -1,0 +1,42 @@
+# Staff console redesign: the plan in one page
+
+3 December 2026. Nothing in the console has been changed yet. The full plan is [PLAN.md](PLAN.md).
+
+## What changes for your staff
+- The same 37 sections and the same permissions, grouped into five folding groups named for the work: Sales, Operations, Website, Accounts, Setup.
+- Every page has the same shape: its name, one line saying what it is for, and one main button, always in the same place (top right on a computer, bottom of the screen on a phone).
+- Every page and record gets its own web link: refresh, Back and links sent to a colleague open the same place.
+- One search box finds any customer, phone number, PNR, quotation, booking, invoice or voucher number.
+- A quotation shows its booking, voucher and invoice, and the other way round, one tap apart.
+- Every save says "Saved" or why not. Nothing typed is thrown away without asking. Anything that cannot be undone asks first and names the record.
+- "85,000" can never again be saved as 0.
+- Phones are a working desk: lists become cards, forms fill the screen, the main button is within thumb reach.
+- One calm look: navy for action, white working pages, ice blue only where the eye must land, statuses as plain words.
+
+## What never changes
+- Quotation, booking, invoice and voucher numbers; prices and how they are worked out; voucher money rules; error codes; what the console asks the server to do.
+- The PDF designs (Premium and Simple) and the Urdu or English question before printing.
+- Your brand colours and the two fonts; who may open which section.
+- Kept and restyled, never removed: autosave with restore, the new-quotation popup, the step checklist, the counts above the quotation list, Open / Edit, Download, Print, WhatsApp and Duplicate on every row, the voucher picker, and 164 other behaviours staff rely on.
+
+## How it is delivered and checked
+- 65 small steps. First a camera that photographs every screen at computer and phone size. Then 5 safety steps that stop money and work being lost today. Then the new look's building blocks (3 steps). Then 55 steps, one screen or one task each, most-used first: quotations, the frame, Home, enquiries, invoices, bookings, supplier requests, accounts, the website screens, setup. Last, a clean-up.
+- Each step is checked by every automatic build check, photographed before and after on a computer and a phone, explained in one plain sentence, and can be undone in one move.
+- Nothing is called done until all of that passes. Nothing goes live without your approval.
+
+## What you need to decide first (reply with the id and a letter)
+1. **D3-Q1** How finished steps reach the live console. Today's release route would also publish two months of unpublished database rules. Recommended: check those rules first, then release step by step with your approval.
+2. **D3-Q6** Until you choose how money boxes read commas and paisa (**BF-18**): may a box that would save a different number from the one typed stop and say how to type it? Recommended: yes.
+3. **D3-Q2** May the "after" pictures use obviously invented sample data marked SAMPLE? Recommended: yes.
+4. **D2-Q1** Dark mode: finish it (recommended) or remove the switch.
+5. **D3-Q4** A button someone may not use: hide it, or grey it with one line saying why. Recommended: hide what their role can never do; grey with the reason what a permission would allow (which buttons: **BF-54**).
+6. One answer each, for six held safety repairs: **BF-19** (margins form waits for saved values; recommended yes), **BF-116** (booking dropdowns start empty), **BF-142** (protect supplier counts; recommended yes), **BF-01** (may the screen say a corrected quotation gets a new number; recommended yes), **D3-Q5** (editing a paused lead sheet switches it on: repair; recommended yes), **D3-Q7** (the import window; recommended yes).
+7. Also before the start: **D3-Q3** (how to photograph seven screens), **D2-Q2** (where the new colours are recorded), **D2-Q3** and **D2-Q4** (a size limit and two extra build checks; recommended yes).
+
+Later, each holding only its own step: **N2** page links and **N1** sidebar names (steps 9 and 10), **BF-10** who approves supplier quotes, **BF-17** the order of "ask to hold" and "payment received", **BF-19** (steps 26, 27, 34). All other questions, 153 of the 159 in the list, can wait: their screen keeps today's behaviour, described honestly, until you answer.
+
+## The most important fact about the website screens
+Nothing saved in Packages, Group Tickets, Services & Rates, Visas or Website Content reaches mavensflytravel.com, although those screens say "live now". The redesign removes that claim and draws no "Publish" button until you answer **BF-123**.
+
+## In numbers
+369 screens become 25 designs. All 855 problems the audit found are given a step; 46 of the 48 most serious are fixed in the first five safety steps (30 at once, 16 after one answer each).
