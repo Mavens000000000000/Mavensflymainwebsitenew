@@ -1,0 +1,333 @@
+{
+ "decided_on": "3 December 2026",
+ "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
+ "reading": "The owner approved the plan; every question with a recommended answer takes it. Questions without a recommendation stay open and hold only what the plan says they hold.",
+ "answered": [
+  {
+   "id": "D3-Q1",
+   "group": "9.1 Before any work starts",
+   "question": "How do finished batches reach the live console?",
+   "answer": "(a) First compare those rules with the live ones and test them away from the live database, then release batch by batch with your approval",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "D3-Q2",
+   "group": "9.1 Before any work starts",
+   "question": "May the \"after\" pictures of filled screens use obviously invented sample data (\"Sample Customer A\", amounts marked SAMPLE), kept with the camera and never in the app or the website?",
+   "answer": "(a) Yes",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "D3-Q3",
+   "group": "9.1 Before any work starts",
+   "question": "How should the seven screens that the camera cannot draw on its own be photographed?",
+   "answer": "(a) In a real browser run by the test tools, with no change to the console",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "D2-Q3",
+   "group": "9.1 Before any work starts",
+   "question": "Add a size limit for the console's own part of the app download at today's 394,518 bytes, lowered after each trim?",
+   "answer": "(a) Yes, with a written allowance of at most 20 KB more (about 5%) while the shared building blocks are made (batches 0.3 and 0.4), taken back by the end of the last screen batch (aiming to end at or below 394,518 bytes)",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "D3-Q6",
+   "group": "9.2 Before the safety repairs (each holds only its own items)",
+   "question": "Until you answer BF-18, may a money, percent or count box that would save a different number from the one typed stop the save and say how to type it?",
+   "answer": "(a) Yes; nothing that saves correctly today changes",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "BF-19",
+   "group": "9.2 Before the safety repairs (each holds only its own items)",
+   "question": "The Margins & currency form: may it wait for the stored values before Save, and ask before deleting a currency rate?",
+   "answer": "(a) Yes",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "BF-142",
+   "group": "9.2 Before the safety repairs (each holds only its own items)",
+   "question": "May supplier counts be protected from re-syncs and form saves?",
+   "answer": "(a) Yes",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "BF-01-now",
+   "group": "9.2 Before the safety repairs (each holds only its own items)",
+   "question": "Until you choose, may the screen say under the Save button \"Saving these changes gives this quotation a new number\"?",
+   "answer": "Yes",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "D3-Q5",
+   "group": "9.2 Before the safety repairs (each holds only its own items)",
+   "question": "Editing a paused lead-sheet connection switches it back on. Holds one repair (G14-P40, in safety batch S5). Repair it as a fault?",
+   "answer": "(a) Yes",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "D3-Q7",
+   "group": "9.2 Before the safety repairs (each holds only its own items)",
+   "question": "May the import window, which only console screens use but whose code sits outside the console's own folder, be changed as part of this work?",
+   "answer": "(a) Yes (its sample file becomes CSV, the only kind its file picker accepts)",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "D2-Q1",
+   "group": "9.3 Before the design system and batch 1",
+   "question": "Dark mode",
+   "answer": "(a) Finish it with a full dark set (the switch exists today, and the plan keeps what exists)",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "D2-Q2",
+   "group": "9.3 Before the design system and batch 1",
+   "question": "Where should the ten new colours be written down so that the automatic check that text stays readable against its background can measure them?",
+   "answer": "(a) A new section in the protected file that holds your brand colours, changing none of the lines already there",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "D2-Q4",
+   "group": "9.3 Before the design system and batch 1",
+   "question": "May two automatic checks be widened so they also see the new parts?",
+   "answer": "(a) Yes",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "D3-Q4",
+   "group": "9.3 Before the design system and batch 1",
+   "question": "A button someone may not use: hide it or grey it?",
+   "answer": "(a) Hide what they can never do in their role; grey, with one line saying why and whom to ask, what they could do with a permission they lack",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "N2",
+   "group": "9.4 Before a specific batch (the batch waits)",
+   "question": "Page addresses: today the whole console has one web address, so a refresh drops you on the Dashboard and no page can be bookmarked or sent to a colleague. Each section and record gets its own address. Which form?",
+   "answer": "(a) Addresses like /admin?s=…, which need no change to the server",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "N1",
+   "group": "9.4 Before a specific batch (the batch waits)",
+   "question": "The sidebar",
+   "answer": "(a) Five groups named Sales, Operations, Website, Accounts and Setup, with the words in section 2.2 of the full plan",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "PQ-4",
+   "group": "9.4 Before a specific batch (the batch waits)",
+   "question": "May the final trim take the console's look out of two files the public website shares with it (its colour theme and the file that sends each web address to its page), so the file every visitor downloads gets a little smaller?",
+   "answer": "(a) Yes, with the checks that every website address still opens the right page run again, and the console's theme test updated, in the same change",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "N3",
+   "group": "9.5 Before a single button or link (the batch ships without it)",
+   "question": "When a quotation booking is added to Bookings, may the quotation number be written into the booking's existing quotation-number field, so the two link both ways?",
+   "answer": "(a) Yes",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  },
+  {
+   "id": "N4",
+   "group": "9.5 Before a single button or link (the batch ships without it)",
+   "question": "May a supplier request with an issued voucher be added to Bookings, prefilled?",
+   "answer": "(a) Yes, by a button",
+   "basis": "recommended answer, owner approved all (3 December 2026)"
+  }
+ ],
+ "open_plan_questions": [
+  {
+   "id": "BF-116",
+   "group": "9.2 Before the safety repairs (each holds only its own items)",
+   "question": "May the booking service dropdowns start empty (staff must choose), so the voucher prints only what was chosen?",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) Yes",
+    "(b) No"
+   ]
+  },
+  {
+   "id": "BF-01",
+   "group": "9.2 Before the safety repairs (each holds only its own items)",
+   "question": "Correcting a saved quotation gives it a new number. Should it keep its number?",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) Keep the same number",
+    "(b) A new number each time, and the screen says so before saving",
+    "(c) New number, old one marked replaced"
+   ]
+  },
+  {
+   "id": "BF-10",
+   "group": "9.4 Before a specific batch (the batch waits)",
+   "question": "Who may approve a supplier quote, given that approval also writes a bill into the accounts?",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) Desk staff approve; the bill waits for Accounts to post, and the message says so",
+    "(b) Only Accounts or the owner",
+    "(c) Desk staff approve and the bill is posted for them (a server change)"
+   ]
+  },
+  {
+   "id": "BF-17",
+   "group": "9.4 Before a specific batch (the batch waits)",
+   "question": "\"Need booking\" and \"Payment received\": today both buttons on an approved supplier quote can be pressed in any order and more than once, so a supplier can be told \"payment received, issue now\" before being asked to hold, or twice, and issue two tickets or two hotel confirmations. Should the order be enforced?",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) Enforce the order and once only (screen only)",
+    "(b) Not enforced, but a second press asks \"already sent at <time>, send again?\"",
+    "(c) No change"
+   ]
+  },
+  {
+   "id": "N6",
+   "group": "9.5 Before a single button or link (the batch ships without it)",
+   "question": "May staff correct a booking's customer details and reassign it?",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) Yes",
+    "(b) Owner and managers only",
+    "(c) No"
+   ]
+  },
+  {
+   "id": "N7",
+   "group": "9.5 Before a single button or link (the batch ships without it)",
+   "question": "May a service added by mistake be removed when no voucher was issued for it?",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) Yes",
+    "(b) Only marked Cancelled, with clearer words"
+   ]
+  },
+  {
+   "id": "N8",
+   "group": "9.5 Before a single button or link (the batch ships without it)",
+   "question": "May accounts, customers and suppliers be archived (hidden from pickers, history kept)?",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) Yes",
+    "(b) No"
+   ]
+  },
+  {
+   "id": "N9",
+   "group": "9.5 Before a single button or link (the batch ships without it)",
+   "question": "May \"Finish matching\" a bank statement save a record (date, closing balance, ticked entries)?",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) Yes: this needs a new stored record and a database-rule change, a separate approved change outside this redesign; batch 38 ships with (b) until it lands",
+    "(b) No: matching stays tick by tick"
+   ]
+  },
+  {
+   "id": "N10",
+   "group": "9.5 Before a single button or link (the batch ships without it)",
+   "question": "Hotels in Supplier requests",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) Delete, confirmed",
+    "(b) Hide only, with search"
+   ]
+  },
+  {
+   "id": "N11",
+   "group": "9.5 Before a single button or link (the batch ships without it)",
+   "question": "May invoices and receipts be sent to the customer on WhatsApp or email from the console?",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) Yes, with the amount",
+    "(b) Yes, without",
+    "(c) No"
+   ]
+  },
+  {
+   "id": "PQ-1",
+   "group": "9.5 Before a single button or link (the batch ships without it)",
+   "question": "Two campaign-editor faults whose repair changes what is saved: \"Back to the default\" does not really reset the questions (FE-3), and a Save made after a colleague paused or published puts the old status back (FE-13). Repair both as faults?",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) Yes",
+    "(b) Only warn on screen, as the plan does until you answer"
+   ]
+  },
+  {
+   "id": "PQ-2",
+   "group": "9.5 Before a single button or link (the batch ships without it)",
+   "question": "\"Raise invoice\" from a quotation booking opens the invoice form with the customer and the quotation number. Which money goes on the invoice?",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) The quotation's net total as one line",
+    "(b) One line per block with each block's total, and the whole-quotation discount (including \"Round To Total\", which the plan keeps) as its own line",
+    "(c) No amounts: staff type the lines, as today"
+   ]
+  },
+  {
+   "id": "PQ-3",
+   "group": "9.5 Before a single button or link (the batch ships without it)",
+   "question": "When the \"Cash\" account is switched off or no longer marked as a cash or bank account, may a receipt, payment or expense still post to Cash?",
+   "answer": null,
+   "basis": "no recommended answer on the page: still the owner's choice",
+   "options": [
+    "(a) Keep posting to Cash, and the box says so (what the plan does until you answer)",
+    "(b) The entry must choose an account that is switched on, and Save waits until one is chosen"
+   ]
+  }
+ ],
+ "open_business_questions": [
+  {
+   "id": "BF-123",
+   "answer": null,
+   "basis": "business rule question without a recommended answer: still the owner's choice; the screen keeps today's behaviour, described honestly, until answered"
+  },
+  {
+   "id": "BF-160",
+   "answer": null,
+   "basis": "business rule question without a recommended answer: still the owner's choice; the screen keeps today's behaviour, described honestly, until answered"
+  },
+  {
+   "id": "BF-18",
+   "answer": null,
+   "basis": "business rule question without a recommended answer: still the owner's choice; the screen keeps today's behaviour, described honestly, until answered"
+  },
+  {
+   "id": "BF-54",
+   "answer": null,
+   "basis": "business rule question without a recommended answer: still the owner's choice; the screen keeps today's behaviour, described honestly, until answered"
+  },
+  {
+   "id": "BF-31",
+   "answer": null,
+   "basis": "business rule question without a recommended answer: still the owner's choice; the screen keeps today's behaviour, described honestly, until answered"
+  },
+  {
+   "id": "BF-84",
+   "answer": null,
+   "basis": "business rule question without a recommended answer: still the owner's choice; the screen keeps today's behaviour, described honestly, until answered"
+  },
+  {
+   "id": "BF-151",
+   "answer": null,
+   "basis": "business rule question without a recommended answer: still the owner's choice; the screen keeps today's behaviour, described honestly, until answered"
+  },
+  {
+   "id": "BF-152",
+   "answer": null,
+   "basis": "business rule question without a recommended answer: still the owner's choice; the screen keeps today's behaviour, described honestly, until answered"
+  }
+ ]
+}
