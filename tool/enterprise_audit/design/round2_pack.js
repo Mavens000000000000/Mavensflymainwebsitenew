@@ -5,7 +5,7 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
   document.querySelectorAll(`.pair[data-group="${g}"]`).forEach((p) => { p.hidden = p.dataset.view !== b.dataset.view; });
 }));
 // Decisions and answers: one line per item, remembered on this device, ready to copy into the chat.
-const KEY = 'mf-round2-pack-v1';
+const KEY = 'mf-round2-pack-v2';
 const out = document.getElementById('decisions');
 function read() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
 function write(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private window: keep in memory only */ } }

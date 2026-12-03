@@ -280,8 +280,8 @@ chips = "".join(f"<li><b>{n}</b> {w}</li>" for n, w in (
 
 send = '''<section class="block" id="send">
   <h2>Send me your answers</h2>
-  <p>Choose an answer under each item. The text below fills in as you go. Copy it and paste it into our chat.</p>
-  <label class="q" for="note"><span>Anything else you want changed (optional)</span><input type="text" id="note" autocomplete="off" placeholder="Your note"></label>
+  <p>Choose an answer under each item. The text below fills in as you go. Copy it and paste it into our chat. Answers chosen on an earlier version of this page are not carried over, because several proposals have changed.</p>
+  <label class="q" for="note"><span>Anything else you want to tell me, such as the package facts (optional)</span><input type="text" id="note" autocomplete="off" placeholder="Your note"></label>
   <textarea id="decisions" rows="8" readonly aria-label="Your decisions"></textarea>
   <div class="send-row"><button type="button" id="copy" class="btn">Copy my answers</button><span id="copied" role="status" aria-live="polite"></span></div>
 </section>''' if OPEN else ""
