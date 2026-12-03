@@ -48,126 +48,124 @@ WA_SVG = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 01-
           '<path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>')
 
 CHECK = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.3l2.2 2.2 4.8-5' "
-         "fill='none' stroke='%23{c}' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-DASH = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 8h6' "
-        "fill='none' stroke='%233F5875' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E")
+         "fill='none' stroke='%230052A6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
 
 CSS = r"""
-/* Hallmark · redesign inside the approved language (B1 to B5) · tone: utilitarian, calm · anchor hue: navy/blue
-   pre-emit critique: P4 H5 E4 S4 R5 V3 */
+/* Hallmark redesign inside the approved language · tone: calm, utilitarian · pre-emit critique: P4 H5 E4 S4 R5 V3 */
 /* ---------- 1. hero: what the trip is, how long, from what price ------- */
+.c7-hero,.c7-body{--c7-ok:url("__CHECK__")}
 .c7-hero .hero-in{padding:52px 24px 56px}
-.c7-hero h1{margin-top:12px;max-width:22ch;font-size:clamp(28px,4.2vw,46px);line-height:1.08;text-wrap:balance;overflow-wrap:break-word}
-/* duration and place on one line, split by a hairline; a fact that wraps starts its line clean
-   (the list is shifted 13px left and clips the hairline of whatever starts a line) */
-.c7-facts{display:flex;flex-wrap:wrap;row-gap:2px;overflow:hidden;margin:14px 0 0 -13px}
+.c7-hero h1{margin-top:12px;max-width:22ch;font-size:clamp(28px,4.2vw,46px);text-wrap:balance;overflow-wrap:break-word}
+/* duration and place on one line, split by a hairline. The list sits 13px to the left and clips,
+   so a fact that wraps to a new line starts clean */
+.c7-facts{display:flex;flex-wrap:wrap;overflow:hidden;margin:14px 0 0 -13px}
 .c7-facts>div{min-width:0;margin-left:-1px;padding:0 13px;border-left:1px solid rgba(255,255,255,.5)}
 .c7-facts dt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.c7-facts dd{font-size:17px;font-weight:700;line-height:1.45;color:#fff;font-variant-numeric:tabular-nums}
-.c7-facts .c7-price{flex-basis:100%;margin-top:10px}
-.c7-price dd{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;font-size:15px;font-weight:600;color:rgba(255,255,255,.92)}
-.c7-price b{font-family:'Montserrat',sans-serif;font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.15;color:#fff}
-.c7-tag{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:15px;font-weight:700;line-height:1.4;color:#fff}
-.c7-tag::before{content:"";width:18px;height:18px;flex:none;border-radius:50%;background:rgba(127,191,246,.24) url("__CHECK_DARK__") center/18px no-repeat}
-.c7-hero .lede{margin-top:14px;max-width:54ch;font-size:17px;line-height:1.6;color:rgba(255,255,255,.94)}
+.c7-facts dd{font-size:17px;font-weight:700;line-height:1.5;color:#fff;font-variant-numeric:tabular-nums}
+.c7-facts .c7-price{flex-basis:100%;margin-top:8px}
+.c7-price dd{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;font-size:15px;font-weight:600}
+.c7-price b{font-family:'Montserrat',sans-serif;font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.c7-tag{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:15px;font-weight:700;line-height:1.4}
+.c7-tag::before{content:"";width:18px;height:18px;flex:none;border-radius:50%;background:var(--gold200) var(--c7-ok) center/18px no-repeat}
+.c7-hero .lede{margin-top:14px;max-width:54ch;line-height:1.6;color:rgba(255,255,255,.94)}
 .c7-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
-.c7-cta .c7-go{gap:10px;background:#fff;color:var(--ink800);border-color:#fff}
-.c7-cta .c7-go:hover{background:var(--gold100)}
-.c7-cta .c7-go svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--wa);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.c7-hero .hero-credit{position:relative;inset:auto;display:block;width:fit-content;max-width:calc(100% - 48px);margin:-34px 0 16px max(24px,calc((100% - var(--wrap))/2 + 24px));padding:3px 10px;font-size:11.5px;line-height:1.5;border-radius:8px;background:rgba(5,16,31,.6);color:rgba(255,255,255,.9)}
+.c7-go{gap:10px;background:#fff;color:var(--ink800)}
+.c7-go:hover{background:var(--gold100)}
+.c7-go svg,.c7-b svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--wa);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.c7-hero .hero-credit{position:relative;inset:auto;display:block;width:fit-content;max-width:calc(100% - 48px);margin:-34px 0 16px max(24px,calc(50% - var(--wrap)/2 + 24px));padding:3px 10px;font-size:11.5px;line-height:1.5;border-radius:8px;background:rgba(5,16,31,.6);color:rgba(255,255,255,.9)}
+/* a control reached with the keyboard is not left under the fixed header or the bars */
+.c7-hero a,.c7-body a,.c7-body summary{scroll-margin:132px 0 104px}
 
 /* ---------- 2. the page below the hero ---------------------------------- */
 .c7-body{padding-top:40px}
-.c7-body .detail-grid h2{margin:0 0 10px;font-size:clamp(24px,3vw,32px);line-height:1.15;text-wrap:balance}
-.c7-body .detail-grid h3{margin:36px 0 12px;padding-top:28px;border-top:1px solid var(--line);font-size:20px}
-.c7-body .detail-grid p+p{margin-top:12px}
-/* the plan: the route in one glance, then every day in full */
-.c7-body .detail-grid h3.c7-sub{margin:22px 0 8px;padding:0;border:0;font-size:15px;font-weight:700;letter-spacing:0;color:var(--ink800)}
-.c7-body .route{display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:space-between;gap:0;margin-top:0;padding:14px 18px;background:#fff;border:1px solid var(--line);border-radius:14px}
-.c7-body .route .stop{flex:0 1 auto;min-width:0;text-align:left}
-.c7-body .route .stop b{font-size:14.5px;line-height:1.3;color:var(--ink800)}
-.c7-body .route .stop span{display:block;font-size:12.5px;line-height:1.35;color:var(--text2)}
-.c7-body .route .leg{flex:1 1 12px;min-width:12px;height:auto;margin:0;background:none;text-align:center}
-.c7-body .route .leg::after{content:"\203A";position:static;border:0;font-size:17px;font-weight:800;line-height:1.1;color:var(--gold600)}
-.c7-body ol.itin{list-style:none;margin:16px 0 0;padding:0}
-.c7-body ol.itin li{position:relative;padding:0 0 20px 30px}
-.c7-body ol.itin li::before{content:"";position:absolute;left:4px;top:5px;width:12px;height:12px;box-sizing:border-box;border:3px solid var(--gold500);border-radius:50%;background:#fff}
-.c7-body ol.itin li::after{content:"";position:absolute;left:9px;top:21px;bottom:-1px;width:2px;border-radius:2px;background:var(--ink100)}
-.c7-body ol.itin li:last-child{padding-bottom:0}
-.c7-body ol.itin li:last-child::after{content:none}
-.c7-body ol.itin .d{display:block;font-family:'Montserrat',sans-serif;font-size:13px;font-weight:700;line-height:1.6;color:var(--ink500);font-variant-numeric:tabular-nums}
-.c7-body ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
+.c7-body h2{margin:0 0 10px;font-size:clamp(24px,3vw,32px);text-wrap:balance}
+.c7-body h3{margin:36px 0 12px;padding-top:28px;border-top:1px solid var(--line);font-size:20px}
+.c7-body p+p{margin-top:12px}
+/* the plan: the route at a glance, then every day in full */
+.c7-body .c7-sub{margin:22px 0 8px;padding:0;border:0;font-size:15px;letter-spacing:0}
+.c7-body .route{flex-wrap:nowrap;align-items:flex-start;justify-content:space-between;margin:0;padding:14px 18px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.c7-body .stop{min-width:0;text-align:left}
+.c7-body .stop b{font-size:14.5px;line-height:1.3}
+.c7-body .stop span{display:block;font-size:12.5px;line-height:1.35;color:var(--text2)}
+.c7-body .leg{min-width:12px;height:auto;margin:0;background:none;text-align:center}
+.c7-body .leg::after{content:"\203A";position:static;border:0;font-size:17px;font-weight:800;line-height:1.1;color:var(--gold600)}
+ol.itin{list-style:none;margin-top:16px}
+ol.itin li{position:relative;padding:0 0 20px 30px}
+ol.itin li::before{content:"";position:absolute;left:4px;top:5px;width:12px;height:12px;box-sizing:border-box;border:3px solid var(--gold500);border-radius:50%;background:#fff}
+ol.itin li::after{content:"";position:absolute;left:9px;top:21px;bottom:-1px;width:2px;background:var(--ink100)}
+ol.itin li:last-child{padding-bottom:0}
+ol.itin li:last-child::after{content:none}
+ol.itin .d{display:block;font-family:'Montserrat',sans-serif;font-size:13px;font-weight:700;line-height:1.6;color:var(--ink500);font-variant-numeric:tabular-nums}
+ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
 /* included and not included: one panel, a check mark and a dash */
 .c7-body .incl-grid{gap:0;overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:16px}
-.c7-body .incl,.c7-body .incl.ok,.c7-body .incl.no{border:0;border-radius:0;padding:20px 22px}
-.c7-body .incl.no{border-left:1px solid var(--line)}
-.c7-body .incl h4{margin-bottom:12px;font-family:'Montserrat',sans-serif;font-size:14px;font-weight:700;color:var(--ink800)}
+.c7-body .incl{border:0;border-radius:0;padding:20px 22px}
+.c7-body .incl+.incl{border-left:1px solid var(--line)}
+.c7-body .incl h4{font-family:'Montserrat',sans-serif;font-size:14px}
 .c7-body .incl ul{list-style:none;padding-left:0;gap:10px}
-.c7-body .incl li{position:relative;padding-left:30px;font-size:15.5px;line-height:1.45;color:var(--text)}
-.c7-body .incl li::before{content:"";position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:50%;background:var(--gold100) url("__CHECK__") center/20px no-repeat}
-.c7-body .incl.no li{color:var(--text2)}
-.c7-body .incl.no li::before{background:var(--mist) url("__DASH__") center/20px no-repeat}
-.c7-more a{display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:var(--ink500);text-underline-offset:3px}
+.c7-body .incl li{position:relative;padding-left:30px;line-height:1.45;color:var(--text)}
+.c7-body .incl li::before{content:"";position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:50%;background:var(--gold100) var(--c7-ok) center/20px no-repeat}
+.c7-body .no li{color:var(--text2)}
+.c7-body .no li::before{background:var(--mist)}
+.c7-body .no li::after{content:"";position:absolute;left:6px;top:10px;width:8px;height:2px;border-radius:1px;background:var(--text3)}
+.c7-more a,.c7-link{display:inline-flex;align-items:center;min-height:44px;font-size:15.5px;font-weight:700;color:var(--ink500);text-underline-offset:3px}
 /* other tiers: one row each, this page marked */
 .c7-tiers{min-width:0}
-.c7-body .detail-grid .c7-tiers h3{margin-top:0}
+.c7-body .c7-tiers h3{margin-top:0}
 .c7-tiers ul{list-style:none;display:grid;gap:8px;padding:0}
-.c7-tiers a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:10px 16px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-e1);font-size:15.5px;font-weight:700;line-height:1.35;color:var(--ink800);text-decoration:none;font-variant-numeric:tabular-nums;transition:transform var(--dur-normal) var(--ease-out),box-shadow var(--dur-normal) var(--ease-out)}
-.c7-tiers a::after{content:"\203A";content:"\203A"/"";flex:none;font-size:20px;line-height:1;color:var(--gold600)}
+.c7-tiers a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:10px 16px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-e1);font-weight:700;line-height:1.35;color:var(--ink800);text-decoration:none;font-variant-numeric:tabular-nums;transition:transform var(--dur-normal) var(--ease-out),box-shadow var(--dur-normal) var(--ease-out)}
+.c7-tiers a::after{content:"\203A";content:"\203A"/"";font-size:20px;line-height:1;color:var(--gold600)}
 .c7-tiers a[aria-current]{background:var(--ink50);border-color:var(--ink100);box-shadow:none;color:var(--text2)}
 .c7-tiers a[aria-current]::after{content:none}
 @media (hover:hover){.c7-tiers a:not([aria-current]):hover{transform:translateY(-2px);box-shadow:var(--shadow-e2)}}
 @media (prefers-reduced-motion:reduce){.c7-tiers a:hover{transform:none}}
 
 /* ---------- 3. the booking card: the price at the action ---------------- */
-.c7-card .c7-buy{display:grid;gap:10px}
-.c7-card .c7-buy>p{margin:0}
-.c7-card .price-row{margin:0 0 8px}
-.c7-card .c7-buy .btn{width:100%;margin-top:0}
-.c7-card .c7-link{justify-self:start;display:inline-flex;align-items:center;min-height:44px;font-size:15px;font-weight:700;color:var(--ink500);text-underline-offset:3px}
+.c7-buy{display:grid;gap:10px}
+.c7-buy .price-row{margin:0 0 8px}
+.c7-buy .btn{margin-top:0}
+.c7-link{justify-self:start}
 .c7-card .fine{color:var(--text2)}
-.c7-card .fine a{display:inline-block;padding:11px 0;margin:-11px 0}
+.c7-card .fine a{display:inline-block;padding:12px 0;margin:-12px 0}
 
-/* ---------- 4. the fixed price bar on phones: content only -------------- */
-.c7-hero~.sticky-price .sp{min-width:0}
-.c7-hero~.sticky-price .sp b{display:block;line-height:1.25;white-space:nowrap}
-.c7-hero~.sticky-price .sp span{line-height:1.35;white-space:nowrap;color:var(--text2)}
-.c7-hero~.sticky-price .btn{flex:none;gap:8px;padding:0 14px;font-size:15px;white-space:nowrap}
-.c7-hero~.sticky-price .btn svg{width:20px;height:20px;flex:none;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.c7-hero~.sticky-price .btn-primary svg{stroke:var(--gold300)}
-.c7-hero~.sticky-price .c7-wa{margin:0 -6px 0 -4px;padding:0 11px;background:#fff;border-color:var(--ink800);color:var(--ink800)}
-.c7-hero~.sticky-price .sp b{font-size:18px}
-.c7-hero~.sticky-price .c7-wa svg{display:none;stroke:var(--ok)}
+/* ---------- 4. the fixed price bar on phones: its content only ---------- */
+.c7-hero~.sticky-price .sp{min-width:0;white-space:nowrap}
+.c7-hero~.sticky-price .sp b{display:block;font-size:18px;line-height:1.25}
+.c7-hero~.sticky-price .sp span{line-height:1.35;color:var(--text2)}
+.c7-b{flex:none;gap:8px;padding:0 14px;font-size:15px;white-space:nowrap}
+.c7-b svg{stroke:var(--gold300)}
+.c7-wa{margin:0 -6px 0 -4px;padding:0 11px;background:#fff;border-color:var(--ink800);color:var(--ink800)}
+.c7-wa svg{display:none;width:24px;height:24px;stroke:var(--ok)}
 
 /* ---------- desktop: the card rides up over the picture ----------------- */
 @media (min-width:1021px){
   .c7-hero .hero-in{min-height:330px}
-  .c7-hero .hero-in>*{max-width:min(56ch,calc(58.33% - 32px))}
-  .c7-hero h1{max-width:min(22ch,calc(58.33% - 32px))}
+  .c7-hero .hero-in>*{max-width:min(56ch,58.33% - 32px)}
+  .c7-hero h1{max-width:min(22ch,58.33% - 32px)}
   /* the booking card beside it carries the price and the action */
   .c7-facts .c7-price,.c7-cta{display:none}
   .c7-body .detail-grid{grid-template-rows:auto 1fr}
-  .c7-body .detail-grid>.c7-card{grid-column:2;grid-row:1/span 2;z-index:5;margin-top:-300px;box-shadow:var(--shadow-e2)}
+  .c7-body .c7-card{grid-column:2;grid-row:1/span 2;z-index:5;margin-top:-300px;box-shadow:var(--shadow-e2)}
   .c7-tiers{grid-column:1}
+}
+/* one column: the text runs the width of the picture, so the picture is darkened evenly
+   (the scrim of the approved home hero on phones) */
+@media (max-width:1020px){
+  .c7-hero .hero-scrim{background:linear-gradient(180deg,rgba(5,16,31,.78) 0%,rgba(5,16,31,.84) 55%,rgba(10,27,51,.92) 100%)}
 }
 /* ---------- tablet: one column, the card closes the page ---------------- */
 @media (min-width:641px) and (max-width:1020px){
-  .c7-card .c7-buy{grid-template-columns:minmax(0,1fr) minmax(0,300px);column-gap:32px;align-items:center}
-  .c7-card .c7-buy>p,.c7-card .price-row{grid-column:1}
-  .c7-card .c7-buy>p{align-self:end}
-  .c7-card .price-row{align-self:start}
-  .c7-card .c7-buy .btn,.c7-card .c7-link{grid-column:2}
-  .c7-card .c7-buy .btn-primary{grid-row:1}
-  .c7-card .c7-buy .btn-primary~*{grid-row:2}
+  .c7-buy{grid-template-columns:minmax(0,1fr) minmax(0,300px);column-gap:32px}
+  .c7-buy>*{grid-column:2;grid-row:2;align-self:start}
+  .c7-buy>p,.c7-buy .price-row{grid-column:1}
+  .c7-buy>p,.c7-buy .btn-primary{grid-row:1;align-self:end}
 }
 /* ---------- phone ------------------------------------------------------- */
 @media (max-width:640px){
-  .c7-hero .hero-scrim{background:linear-gradient(180deg,rgba(5,16,31,.78) 0%,rgba(5,16,31,.84) 55%,rgba(10,27,51,.92) 100%)}
   .c7-hero .hero-in{padding:20px 16px 22px}
   .c7-hero h1{margin-top:10px;max-width:none;font-size:28px}
   .c7-facts{margin-top:10px}
   .c7-facts dd{font-size:16px}
-  .c7-facts .c7-price{margin-top:8px}
   .c7-price b{font-size:clamp(22px,7vw,30px)}
   .c7-tag{margin-top:10px;font-size:14.5px}
   .c7-hero .lede{margin-top:12px;font-size:16px;line-height:1.55}
@@ -175,39 +173,36 @@ CSS = r"""
   .c7-cta{display:none}
   .c7-hero .hero-credit{max-width:calc(100% - 32px);margin:-10px 0 14px 16px;font-size:11px}
   .c7-body{padding-top:28px}
-  .c7-body .container{padding-left:16px;padding-right:16px}
+  .c7-body .container{padding:0 16px}
   .c7-body .detail-grid{gap:28px}
-  .c7-body .detail-grid h3{margin-top:30px;padding-top:24px;font-size:19px}
+  .c7-body h3{margin-top:30px;padding-top:24px;font-size:19px}
   /* six stops in two rows of three */
-  .c7-body .route{display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr) 16px minmax(0,1fr);row-gap:12px;padding:14px 14px}
-  .c7-body .route .leg:nth-child(6){display:none}
-  .c7-body .route .leg{min-width:0;align-self:center}
-  .c7-body .incl.no{border-left:0;border-top:1px solid var(--line)}
-  .c7-body .incl,.c7-body .incl.ok,.c7-body .incl.no{padding:18px 18px}
+  .c7-body .route{display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr) 16px minmax(0,1fr);row-gap:12px;padding:14px}
+  .c7-body .leg{min-width:0;align-self:center}
+  .c7-body .leg:nth-child(6){display:none}
+  .c7-body .incl{padding:18px}
+  .c7-body .incl+.incl{border-left:0;border-top:1px solid var(--line)}
   /* the price and the buttons are in the fixed bar: the card keeps its two reassurances */
-  .c7-body .detail-grid>.c7-card{margin-top:-14px;padding:0;background:none;border:0;border-radius:0;box-shadow:none}
-  .c7-card .c7-buy{display:none}
-  .c7-card .fine{font-size:14px;line-height:1.6}
+  .c7-body .c7-card{margin-top:-14px;padding:0;background:none;border:0;box-shadow:none}
+  .c7-buy{display:none}
+  .c7-card .fine{font-size:14px}
   .c7-card .fine:first-of-type{margin-top:0}
 }
-/* narrower phones: the bar's WhatsApp button keeps its mark and drops its word (the name stays for screen readers) */
+/* narrower phones: the bar's WhatsApp button keeps its mark and drops its word, and the tour
+   button drops "Enquire on" (the link's name for screen readers is in its aria-label) */
 @media (max-width:399px){
-  .c7-hero~.sticky-price .c7-wa{width:48px;padding:0}
-  .c7-hero~.sticky-price .c7-wa svg{display:block;width:24px;height:24px}
-  .c7-hero~.sticky-price .c7-wa span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .c7-wa{width:48px;padding:0}
+  .c7-wa svg{display:block}
+  .c7-wa span{display:none}
 }
-@media (max-width:389px){
-  .c7-hero~.sticky-price .c7-opt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-}
+@media (max-width:389px){.c7-opt{display:none}}
 @media (max-width:359px){
   .c7-hero h1{font-size:26px}
   .c7-hero~.sticky-price .sp b{font-size:17px}
-  .c7-hero~.sticky-price .btn{padding:0 12px}
+  .c7-b{padding:0 12px}
 }
 """
-CSS = (CSS.replace("__CHECK_DARK__", CHECK.format(c="BFDFFA"))
-          .replace("__CHECK__", CHECK.format(c="0052A6"))
-          .replace("__DASH__", DASH))
+CSS = CSS.replace("__CHECK__", CHECK)
 
 # ---------------------------------------------------------------------------------------------------
 # assets/js/main.js: function fillDetail (lines 123 to 142 on go-4)
@@ -392,8 +387,8 @@ def transform_umrah(page, main):
     # --- fixed bar: content only
     def bar(s):
         return ('    <div class="sp"><b class="num" id="dStickyPrice">%s</b><span>from · per person</span></div>\n' % s.group("price")
-                + '    <a class="btn c7-wa" id="dWa2" href="%s" target="_blank" rel="noopener">%s<span>WhatsApp</span></a>\n' % (wa_href, WA_SVG)
-                + '    <a class="btn btn-primary" id="dStickyBook" href="/book/%s" style="min-height:48px">Book now ›</a>\n' % pid)
+                + '    <a class="btn c7-b c7-wa" id="dWa2" href="%s" target="_blank" rel="noopener" aria-label="WhatsApp enquiry">%s<span>WhatsApp</span></a>\n' % (wa_href, WA_SVG)
+                + '    <a class="btn btn-primary c7-b" id="dStickyBook" href="/book/%s" style="min-height:48px">Book now ›</a>\n' % pid)
     main = sub_one(r'    <div class="sp"><b class="num" id="dStickyPrice">(?P<price>' + PRICE_RE + r')</b><span id="dStickyName">[^<]+ · from · per person</span></div>\n'
                    r'    <a class="btn btn-primary" id="dStickyBook" href="/book/' + re.escape(pid) + r'" style="min-height:48px">Enquire →</a>\n',
                    bar, main, "fixed bar content", page)
@@ -457,7 +452,7 @@ def transform_tour(page, main):
 
     def bar(s):
         return ('    <div class="sp"><b class="num">%s</b><span>from · per person</span></div>\n' % s.group("price")
-                + '    <a class="btn btn-primary" href="%s" target="_blank" rel="noopener" style="min-height:48px">%s<span><span class="c7-opt">Enquire on </span>WhatsApp</span></a>\n' % (s.group("wa"), WA_SVG))
+                + '    <a class="btn btn-primary c7-b" href="%s" target="_blank" rel="noopener" style="min-height:48px" aria-label="Enquire on WhatsApp">%s<span><span class="c7-opt">Enquire on </span>WhatsApp</span></a>\n' % (s.group("wa"), WA_SVG))
     main = sub_one(r'    <div class="sp"><b class="num">(?P<price>' + PRICE_RE + r')</b><span>[^<]+ · from · per person</span></div>\n'
                    r'    <a class="btn btn-primary" href="(?P<wa>' + wa + r')" target="_blank" rel="noopener" style="min-height:48px">Enquire →</a>\n',
                    bar, main, "fixed bar content", page)

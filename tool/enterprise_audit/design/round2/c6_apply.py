@@ -49,6 +49,9 @@ button,input,select,textarea{font-family:inherit}
 button,.btn,input,select,textarea,label,summary{touch-action:manipulation}
 /* 2. a forward button that cannot be used yet looks it */
 .btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;transform:none}
+/* a label that runs to two lines is centred and keeps air above and below (one-line buttons stay 48 px) */
+.btn{text-align:center}
+.wstep .btn{padding-top:8px;padding-bottom:8px}
 /* 3. the booking and visa forms may shrink to the screen. The browser's own file chooser stays (no script, saves
       untouched); it fills its row and its button is drawn like the site's outline buttons. */
 .book-layout>*{min-width:0}
@@ -90,7 +93,7 @@ button,.btn,input,select,textarea,label,summary{touch-action:manipulation}
 @media (max-width:480px){
   /* Back and the forward button share the row; when the words do not fit they stack at full width */
   .wnav .spacer{display:none}
-  .wnav .btn{flex:1 1 auto;padding:0 16px}
+  .wnav .btn{flex:1 1 auto;padding-left:16px;padding-right:16px}
 }
 @media (max-width:400px){
   .upload{padding:16px}
