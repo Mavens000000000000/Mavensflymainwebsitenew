@@ -11,7 +11,7 @@ The release log, the checks and the undo commands are in `RELEASES.md`.
 |---|---|
 | The audit report, phone-readable (summary, findings, roadmap, status, decisions) | https://claude.ai/artifact/S53fxqSH3RQJYxPDJ4vHoY |
 | The approval pack: every visible change shown today beside proposed | https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um |
-| Design round 2: seven design proposals and one speed proposal, each checked independently, with the owner's questions | https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj (built from `round2/pack.json` by `tool/enterprise_audit/design/build_round2_pack.py`; combining steps in `round2/COMBINE-CHECKLIST.md`) |
+| Design round 2: seven design proposals and one speed proposal, each checked independently, every sentence of the page audited and re-checked (version 2, 3 December evening), with the owner's questions | https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj (built from `round2/pack.json` by `tool/enterprise_audit/design/build_round2_pack.py`; combining steps in `round2/COMBINE-CHECKLIST.md`; the wording audit in `round2/wording-audit/`; speed of all eight together in `evidence/round2/round2-combination-speed.md`) |
 | Staff console redesign: the audit of every console screen, the plan in 65 batches and the owner's questions | https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv (built from `docs/admin-redesign/console-pack.json`, `AUDIT.md`, `PLAN.md` and the registers by `tool/enterprise_audit/admin/build_console_pack.py`) |
 | The one consolidated audit report (every finding with its 12 fields) | `AUDIT-REPORT.md` |
 | The one implementation roadmap (seven days, then 30 days) | `ROADMAP.md` |
