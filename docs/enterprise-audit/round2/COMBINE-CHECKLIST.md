@@ -32,7 +32,7 @@ Nothing here runs until the owner has answered the round-2 pack. It collects eve
 
 ## 4. Final screenshots
 
-Take today-versus-combined pairs where proposals meet: the C2 filter box and the Enquire panel with C6's 16 px fields; the package price strip with C3's bar and C7's strip; inner banners with C1's button and C3's WhatsApp mark; tables (C5) inside C4's reading column on laptops; C1's moved introductions inside C4's column; the 21 pages that get C1's banner style without a button (booking, package, policy and other pages; none is pictured in the pack); the home page (C3 bar and S1 files only).
+Take today-versus-combined pairs where proposals meet: the C2 filter box and the Enquire panel with C6's 16 px fields; the package price strip with C3's bar and C7's strip; inner banners with C1's button and C3's WhatsApp mark; tables (C5) inside C4's reading column on laptops; C1's moved introductions inside C4's column; the 21 pages that get C1's banner style without a button (booking, package, policy and other pages; only a booking page and the Malaysia tour are pictured in the pack); the home page (C3 bar and S1 files only).
 
 ## 5. Going live
 

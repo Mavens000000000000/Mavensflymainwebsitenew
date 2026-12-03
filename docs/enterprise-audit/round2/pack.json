@@ -19,8 +19,8 @@
    "search_and_speed": "Search: every page keeps its title, its description and its search data, and every sentence stays on the page. Speed: no new picture, script or file. The site's shared style file grows by about 1 KB once compressed; a phone downloads it once and then remembers it.",
    "good_to_know": [
     "146 inner pages get one button in the banner. On 120 of them it opens WhatsApp. Its name depends on the kind of page: ‘Apply on WhatsApp’, ‘Get a quote on WhatsApp’ or ‘WhatsApp us’. The other 26 take the visitor to a form or to the trip planner, with words already used on your site, such as ‘Check fares’ and ‘Start your application’.",
-    "The new banner style also reaches the 21 pages that get no button: the 3 booking pages, the 10 package pages, Reviews, Account, Tracking, Not-found and the 4 policy pages. Their banners become shorter and darker, with a smaller headline, so less of the photograph shows. On a phone 360 px wide a booking page's banner goes from 403 px to 217 px tall, and the Malaysia tour's from 786 px to 280 px. The reviewer looked at a booking page before and after on a phone and found nothing broken, but this page shows no picture of these 21 pages.",
-    "On 92 pages a long introduction moves, whole, from the photograph to just below it, so the content starts about one paragraph lower.",
+    "The new banner style also reaches the 21 pages that get no button: the 3 booking pages, the 10 package pages, Reviews, Account, Tracking, Not-found and the 4 policy pages. Their banners become shorter and darker, with a smaller headline, so less of the photograph shows. On a phone 360 px wide a booking page's banner goes from 403 px to 217 px tall, and the Malaysia tour's from 786 px to 280 px. The reviewer looked at a booking page before and after on a phone and found nothing broken. The last 2 pictures of this proposal show 2 of these pages: a booking page and the Malaysia tour.",
+    "On 92 pages a long introduction moves, whole, from the photograph to just below it. On phones the rest of the page still starts higher than today, because the banner is much shorter. On laptops it starts a little lower on most of these pages, by up to about 1 paragraph.",
     "The visa hub changes too: it gets a ‘WhatsApp us’ button and its introduction moves below the banner.",
     "If you also approve C3, the plain ‘WhatsApp us’ banner buttons (38 pages) are hidden on phones and on most tablets held upright (screens up to 900 px wide), because the bottom bar there already has a WhatsApp button.",
     "If you also approve C2, the Umrah packages page follows C2 instead and gets no button from C1, so 145 pages get one. If you also approve C7, the 10 package pages follow C7 instead, so 85 introductions move, not 92. The new banner style still reaches these pages.",
@@ -31,13 +31,13 @@
     "Are you happy with ‘Start your application’ on the 19 visa application pages? It is the label the Saudi Umrah visa page already uses.",
     "Today the home banner hides its photo credit on phones. Should it show the credit under the button, as the inner pages would with this proposal?"
    ],
-   "checked": "Checked twice, each time by a reviewer who did not build it. The first check said not ready: on every banner page the keyboard focus ring (the outline that shows keyboard users where they are) was cut off on the breadcrumb links. It also found 4 untrue sentences in the description of this proposal, including an improvement that did not exist, and raised 7 smaller points, for example breadcrumbs on 16 phone pages that ended on a word that is not a page. The focus ring and 5 of the 7 points were fixed, and the 4 sentences were corrected. The second check found it ready for you. It found another untrue sentence: 9 pages said to stay the same do look different, because their banners get the new style. That sentence was corrected. The reviewer also asked for pictures of those pages, and this page has none. What is still open is listed above under the limits: the smallest phones, a step kept for release day, a few small side effects and a problem that today's site has too. The wording on this page was finished after both checks.",
+   "checked": "Checked twice, each time by a reviewer who did not build it. The first check said not ready: on every banner page the keyboard focus ring (the outline that shows keyboard users where they are) was cut off on the breadcrumb links. It also found 4 untrue sentences in the description of this proposal, including an improvement that did not exist, and raised 7 smaller points, for example breadcrumbs on 16 phone pages that ended on a word that is not a page. The focus ring and 5 of the 7 points were fixed, and the 4 sentences were corrected. The second check found it ready for you. It found another untrue sentence: 9 pages said to stay the same do look different, because their banners get the new style. That sentence was corrected. The reviewer also asked for pictures of those pages; 2 of them, a booking page and a tour page, were photographed after the check and are the last 2 pictures of this proposal. What is still open is listed above under the limits: the smallest phones, a step kept for release day, a few small side effects and a problem that today's site has too. The wording on this page was finished after both checks.",
    "limits": [
     "On the smallest phones, 320 px wide, which were not a target: 9 banners still reach the bottom bar, 17 of the 92 moved introductions do not show 2 lines in the first screen, and 57 pages show 3 rows of fact chips. The button is still in the first screen on every page that has one.",
     "On the 6 visa application pages where the button lands on the short note above the form, a cut-off line of the text above the note shows just under the header on a phone.",
     "If a booking fails to send, the error message sits a little lower on the screen than today, by 18 px on a phone 390 px wide, but it stays in view.",
     "On 25 pages, phones show the longest fact chip last. A screen reader, which reads the page aloud for blind visitors, reads the chips in the page's own order, which differs from the order on screen.",
-    "The 24 buttons that take the visitor down to a form on the same page look the same as the 2 that open another page, so nothing shows that the form is further down. A critic suggested a small down-pointing mark on them. It was left out because the new buttons carry no arrows, like the approved home banner buttons.",
+    "The 24 buttons that take the visitor down to a form on the same page look the same as the 2 that open another page, so nothing shows that the form is further down. On a phone the form can be far away: on the hotels page the button moves the visitor about 6 screens down, past everything in between. A critic suggested a small down-pointing mark on these buttons. It was left out because the new buttons carry no arrows, like the approved home banner buttons.",
     "A step is kept for release day: the site's shared style file must be marked as new, so that visitors' phones and computers fetch it again. Without that step, a visitor who opened the site in the day before could see the new pages without their new look for up to a day. The step is on the release checklist.",
     "Seen during the second check, not caused by this proposal and the same today: on the FAQ page, the link to the Umrah and travel guides at the end of the banner's introduction is hard to tap where it wraps onto 2 lines. It can be fixed separately."
    ],
@@ -48,7 +48,9 @@
     "c1-first-screen-flights": "Flights page on a phone 360 px wide: ‘Check fares’ takes the visitor down to the page's own form",
     "c1-first-screen-guide": "A guide on a phone 360 px wide: the chip that repeated the guide's label is hidden, and the breadcrumb ends at the Guides link",
     "c1-first-screen-contact": "Contact page on a phone 390 px wide: the phone number in the banner now calls the office when tapped",
-    "c1-banner-hajj": "Hajj page on a phone 390 px wide and a laptop 1440 px wide: the long introduction leaves the photograph and becomes the page's first paragraph"
+    "c1-banner-hajj": "Hajj page on a phone 390 px wide and a laptop 1440 px wide: the long introduction leaves the photograph and becomes the page's first paragraph",
+    "c1-no-button-booking": "A booking page (VIP Umrah) on a phone 360 px wide: no new button; the banner goes from 403 px to 217 px tall and becomes darker.",
+    "c1-no-button-tour": "The Malaysia tour on a phone 360 px wide: no new button; the banner goes from 786 px to 280 px tall, gets fact chips, and its long introduction moves just below it. If you also approve C7, C7's design of this page applies instead, with C1's banner style."
    }
   },
   "c2": {
@@ -175,7 +177,7 @@
    "short": "forms on phones",
    "good_to_know": [
     "Most of the change is on the forms: booking, visa, planner, contact, and the Enquire panel.",
-    "Three new planner messages say when the plan is being sent, when it failed, and what to do then. They are listed under new words for your approval.",
+    "New planner messages say when the plan is being sent, when sending is slow, and when it failed, and what to do then. They are the first 6 lines under new words, for your approval.",
     "A few small rules reach every page: two-line button labels break evenly and are centred, and form boxes and buttons use the site's font. On touch screens most tapped buttons return to normal. On phones and tablets, the 26 guides, the Destinations page and the Umrah packages page also change a little and get longer (see What changes). Apart from the forms, no other page changes length."
    ],
    "checked": "Checked by a reviewer who did not build it: ready for you, nothing blocking. The reviewer found no sideways scrolling and no errors on any page, and the forms save the same records as today. The reviewer also found 3 of my figures wrong; this page uses the reviewer's figures. Other notes: the dimmed waiting button was harder to read than today's and under 4.5:1; one new rule was never used; the style file grows by about 14% once compressed; one step is needed on release day so that returning visitors get the new files; some rules reach every page; and 3 small movements are added. After the check I made the waiting button a little darker (its label went from 4.2:1 to 5.0:1; today's is about 15:1) and removed the unused rule. I re-tested both changes myself. The reviewer has not seen them, and the full checks and the pictures are from before them. The points still open are listed under limits. The wording on this page was written or corrected after the check, so the reviewer has not read it as it stands.",
@@ -185,7 +187,8 @@
     "c6-planner-not-sent": "When saving fails, on a phone 360 px wide. Today nothing says so: the screen is the same as when the plan arrives, with 'Plan received' above, out of view. Proposed: the message and the WhatsApp button, in view above the bar at the bottom of the screen.",
     "c6-planner-first-step": "The planner's first step on a phone 390 px wide, before a choice is made. Proposed: the waiting button in a lighter navy across the full width, the step's sentence in grey, and tiles with rounded corners instead of ovals. Taken before the last change: the final button is a little darker.",
     "c6-planner-sending": "While the plan is being sent, on a phone 390 px wide. Today the page already says 'Plan received'. Proposed: 'Sending your plan…' with a small turning ring, until saving ends.",
-    "c6-documents-section": "The booking form's Documents step with 2 files chosen. Proposed: outline file buttons, and each file name shown once instead of twice. On the phone, 'Send documents on WhatsApp instead' also breaks into 2 even lines."
+    "c6-documents-section": "The booking form's Documents step with 2 files chosen. Proposed: outline file buttons, and each file name shown once instead of twice. On the phone, 'Send documents on WhatsApp instead' also breaks into 2 even lines.",
+    "c6-documents-first-screen": "The booking form's Documents step as a visitor first sees it, on phones 390 and 360 px wide. Today the form is wider than the screen, so its right edge is cut off, and the file buttons are small grey boxes. Proposed: the form fits the screen, and the file buttons are outline buttons."
    },
    "limits": [
     "If you also approve C2, the roomier row of trip lengths on the Umrah packages page will not be seen, because C2 rebuilds that page and shows the lengths in its own even rows.",
@@ -224,7 +227,7 @@
    "short": "faster first picture",
    "good_to_know": [
     "Nothing moves on any page: the same photographs in the same places. Only the files are lighter.",
-    "Enlarged, the Kaaba crowd looks a little softer, on phones and on larger screens, and on larger screens a few yellows and greens are a touch less vivid (question 1). At normal size the reviewer and I could not tell the two apart.",
+    "Enlarged, the Kaaba crowd looks a little softer, on phones and on larger screens. A few yellows and greens are a touch less vivid on larger screens, and in the VIP package photograph on every screen (question 1). At normal size the reviewer and I could not tell the two apart.",
     "Older browsers that cannot read the new format should get today's photographs, unchanged. This was tested by imitating such a browser; no real older browser was available to try it on.",
     "The speed figures come from the lab, on copies of the site. The live gain can only be confirmed by measuring after release."
    ],
@@ -234,15 +237,16 @@
     "The 13 new picture files must go live together with the pages. If any of them is missing, the pictures that use it show as broken, even the logo, instead of falling back to today's file. Both reviewers asked that, before release, a test copy of the live server be checked to confirm it sends these files correctly. The current release plan checks this on the live site after release instead.",
     "If you later change any of the 10 photographs or the logo, its lighter copy must be made again at the same time. Otherwise visitors whose browser reads the new format would keep seeing the old picture.",
     "The corrected version was measured only on the 5 pages in the table. The Umrah visa page, the Ihram guide and the trip planner were last measured on the first version. On the first 2 of these, the phone file of the crowd photograph has since grown from about 80 to 106 KB, so they may gain a little less; nothing on the trip planner has changed since.",
-    "No real phone was used. All checks ran in Chromium, the browser that Chrome is built from; Safari on iPhones and Samsung Internet were not tried.",
+    "No real phone was used. All checks ran in Chromium, the browser that Chrome is built from. Safari on iPhones, Firefox and Samsung Internet were not tried. If one of them cannot show one of the new files, that picture shows as broken, not as today's photograph. No current browser is known to have this problem.",
     "If you also approve design proposals, this change must be applied last, on top of them, and the pictures checked again on the combined copy. The tool that adds the lighter files would not notice a script added later that draws one of these photographs.",
     "This proposal leaves out 2 other photographs, which stay as today: the clock tower on the Hotels page and the car on the 2 Transport pages."
    ],
    "questions": [
-    "Enlarged, the crowd in the Kaaba photograph is a little softer on phones and on larger screens, and on larger screens a few yellows and greens are a touch less vivid (see the enlarged close-up, and the home page and package cards at normal size). At normal size neither the reviewer nor I can tell them apart. Is that acceptable in exchange for the faster first picture?"
+    "Enlarged, the crowd in the Kaaba photograph is a little softer on phones and on larger screens. A few yellows and greens are a touch less vivid on larger screens, and in the VIP package photograph on every screen (see the enlarged close-up, and the home page and package cards at normal size). At normal size neither the reviewer nor I can tell them apart. Is that acceptable in exchange for the faster first picture?"
    ],
    "captions": {
-    "s1-home-first-screen": "The home page's first screen"
+    "s1-home-first-screen": "The home page's first screen",
+    "s1-inner-page-first-screen": "An inner page with the crowd photograph (Umrah packages from Lahore). Of the first screens, pages like this one change most. The package cards further down change a little more, because no dark layer covers them."
    }
   }
  },
