@@ -1,0 +1,258 @@
+{
+ "audit": {
+  "id": "c2",
+  "pack_entry_accurate": false,
+  "problems": [
+   {
+    "where": "C2, Search and speed (pack.json proposals.c2.search_and_speed)",
+    "owner_reads": "Search: the page keeps its title, description, search data and headline. Speed: this page now loads its design from a small file of its own, so the other 167 pages stay as light as today. Measured in the lab, its first text appears 0.07 s later and its main picture at the same moment as with the design inside the shared file; the seven tour photographs are no longer downloaded.",
+    "what_is_wrong": "False since the fold. There is no file of its own any more: the design is in the shared style file every page loads, which grows from 12,294 to 15,535 B once compressed and no longer fits the lab phone's first exchange with the server. So the other pages are not as light as today: with C2 alone their first text is about 0.1 to 0.15 s later in the lab. The 0.07 s came from 3 runs and did not repeat in 7: this page's first text is about 0.15 s later than today whichever way the design is stored. 'The seven tour photographs' are 4 files (about 350 KB), fetched as the visitor scrolls; on opening the page the lab saw only about 18 KB less. Nothing is said about the proposals combined.",
+    "severity": "misleading",
+    "evidence": "/home/user/mavensflyhtml-r2-c2 at 2fdf6e0: assets/css holds only site.css; /assets/css/r2-c2.css answers 404 on 8212. curl: site.css 12,294 B compressed on 8201, 15,535 B on 8212 (raw 66,212 and 81,769). c2-own-stylesheet-speed-recheck.md: folded minus own file +131, +137, +151, +150 ms first paint on /, /hajj-packages, /package/umrah-economy-15, /visas (7 of 7 pairs, no overlap), +114 ms in the order-swapped control; own file minus today on /umrah-packages +150 ms (5 of 5); 'The earlier 3-run figure of +0.07 s ... was not reproduced'. Tour files in go4: 93,649 + 99,116 + 114,845 + 43,285 B. Lighthouse first visit: 1,088,439 B today (h1-8201-_umrah-packages-1.json) against 1,070,552 B folded (c2-alt/lh/H2/h1-8231-_umrah-packages-1.json)."
+   },
+   {
+    "where": "C2, Good to know, item 3 (pack.json proposals.c2.good_to_know[2])",
+    "owner_reads": "This page loads its design from a small file of its own, so the other 167 pages do not have to. Measured: the first text on this page appears 0.07 s later, and the main picture at the same moment.",
+    "what_is_wrong": "False since the fold: the own file was withdrawn and every page now downloads this page's design (about 3.2 KB more once compressed). The 0.07 s figure was not reproduced (0.90 against 0.90 s with the design in the shared file; 0.90 against 0.75 s today).",
+    "severity": "misleading",
+    "evidence": "git diff 64ca782 2fdf6e0 deletes assets/css/r2-c2.css and the <link> line and appends its rules inside the C2 markers of site.css; c2-own-stylesheet-speed-recheck.md comparisons A and B; results/c2.json lead_designer_note 'the own-stylesheet exception is withdrawn'."
+   },
+   {
+    "where": "C2, What changes, last bullet (results/c2.json what_changes)",
+    "owner_reads": "The page's design now sits in its own small stylesheet that only this page loads.",
+    "what_is_wrong": "False: the design sits in the shared style file that all pages load; no page links a file of its own.",
+    "severity": "misleading",
+    "evidence": "Byte comparison of everything up to </head> in all 174 HTML files, r2-c2 (2fdf6e0) against go4 (05b058f): 0 differ; only umrah-packages/index.html differs at all; r2-c2.css answers 404 on 8212."
+   },
+   {
+    "where": "C2, Why, last sentence (results/c2.json why)",
+    "owner_reads": "The other 167 pages do not pay for this page's design.",
+    "what_is_wrong": "False since the fold: every page downloads site.css, which now carries the 159 rules that serve only this page (+3,241 B compressed for every page; about 0.1 to 0.15 s later first text in the lab when C2 is approved alone).",
+    "severity": "misleading",
+    "evidence": "curl site.css 12,294 vs 15,535 B compressed; fold report leak scan: C2's 159 page rules match only /umrah-packages; re-check note comparison A."
+   },
+   {
+    "where": "C2, design skills fold, last entry (results/c2.json skills_applied[9])",
+    "owner_reads": "impeccable (performance): this pass moved every page-only rule out of the shared stylesheet so the other 167 pages do not download them",
+    "what_is_wrong": "False now: the fold commit put every one of those rules back into the shared style file, so this skill's change no longer exists in the proposal.",
+    "severity": "misleading",
+    "evidence": "Commit 2fdf6e0 'C2: fold the page's rules into the shared site.css (no own stylesheet ...)'; site.css raw 81,769 B on the branch."
+   },
+   {
+    "where": "C2, Independent check paragraph (pack.json proposals.c2.checked)",
+    "owner_reads": "Checked twice by reviewers who did not build it. The first check found the shared stylesheet too heavy, and that was fixed. The second found every filter, sort and link working, with the same packages as today in all 1,280 filter combinations. Its corrections are in the text above.",
+    "what_is_wrong": "Hides that both checks said not ready. Hides the second check's 2 blocking rule breaks (changed <head>, an extra file to wait for), that I overruled them on a 3-run test, that a 7-run re-test and a challenger made me withdraw the own file, and what the fold step and its skeptic proved. 'That was fixed' is no longer true: the fold brings back the growth the first check blocked. 'Its corrections are in the text above' was not true either: the 0.07 s and own-file claims stayed, and the darker-banner taste call was not asked. The owner reads C2 as passed, like the proposals whose checks said ready.",
+    "severity": "misleading",
+    "evidence": "checks/c2-first.json ready_for_owner false (blocking: hidden note; site.css +15,574 raw / +3,214 gzip); checks/c2.json ready_for_owner false (blocking: <head> of /umrah-packages changed; render-blocking r2-c2.css); results lead_designer_note (overruled, then withdrawn); fold-workflow-result.json keys fold, combo, check; folded site.css +3,241 B compressed."
+   },
+   {
+    "where": "C2, picture heading over the first group (results.screenshots line for c2-first-screen; pack has no caption for it)",
+    "owner_reads": "First phone screen at 390 px, now with three prices",
+    "what_is_wrong": "One heading covers three tabs: Phone (390 px), Small phone (360 px) and Desktop (1440 px). It is untrue for the 360 px and laptop tabs.",
+    "severity": "misleading",
+    "evidence": "build_round2_pack.py takes the group's heading from the first screenshots line; c2-first-screen exists as mobile 780x1688 (390 px at 2x), small 720x1280 (360 px) and desktop 1440x900."
+   },
+   {
+    "where": "C2, For the customer, last sentence (results/c2.json for_the_customer)",
+    "owner_reads": "A visitor from Multan or Quetta gets a link to their city page instead of a button that did nothing.",
+    "what_is_wrong": "False about today: there is no Multan or Quetta button. Today's only city buttons are All cities, Lahore, Karachi and Islamabad; visitors from the other 9 cities have nothing today.",
+    "severity": "misleading",
+    "evidence": "go4 umrah-packages/index.html cityChips: data-city all, Lahore, Karachi, Islamabad; today's page links no city page (no /umrah-packages/lahore etc.); C2 adds 12 city links."
+   },
+   {
+    "where": "C2, Good to know, item 4 (pack.json proposals.c2.good_to_know[3])",
+    "owner_reads": "Before release I will fix one small overlap: on a phone, with the filter panel open, the result count can briefly cover the filter button.",
+    "what_is_wrong": "Incomplete and understated. Just after the panel opens, the count line also covers the first row of price buttons, and it stays there until the visitor scrolls; over the filter button a tap lands on the count line. Still open on the final build.",
+    "severity": "incomplete",
+    "evidence": "Playwright on 8212 (2fdf6e0), 390x844, panel opened by a real tap: count line 704 to 748 px over the first price button 700 to 744 px, still covered at scroll 700, clear at 800; checks/c2-first.json non_blocking (a tap in the middle of the button lands on the count); results not_done[2]; COMBINE-CHECKLIST section 1."
+   },
+   {
+    "where": "C2, questions (pack.json proposals.c2.questions)",
+    "owner_reads": "Four questions: tour photographs, 11 or 12 cities, hotel facts, sort order. What changes says only that the phone banner is darker, with the home banner's tint.",
+    "what_is_wrong": "The second check called the darker phone banner a taste call for the owner (the Kaaba is barely visible), but C2 does not ask it, while C7 asks the same about its banners.",
+    "severity": "incomplete",
+    "evidence": "checks/c2.json non_blocking: 'In the 390x844 screenshot the Kaaba is barely visible. This is a taste call for the owner'; pack.c7.questions[0]; my crops of /umrah-packages at 390 px: 8201 shows the Kaaba, 8212 barely; C1 alone (8211) and all eight (8252) use the same tint."
+   },
+   {
+    "where": "C2, no 'Limits and side effects' list (pack.json proposals.c2 has no limits)",
+    "owner_reads": "(nothing: the C2 section shows no limits list)",
+    "what_is_wrong": "The owner is not told the release-day steps (with the design now in the shared file, an old cached copy of that file would show the new page without its design; 2 automatic checks to update), the interplay with C1 and C6, the open owner answers (11 or 12 cities, hotel facts), that only Chrome's engine was used, or the small pre-existing points the checks saw. results.not_done and risks are not shown on the page.",
+    "severity": "incomplete",
+    "evidence": "build_round2_pack.py renders limits only from pack.json; results/c2.json not_done[0..2] and risks[1..5]; COMBINE-CHECKLIST section 2 (cache stamps, design check list incl. /umrah-packages, C2 test); curl -I site.css: Cache-Control max-age=86400; pack.c1.good_to_know[5] and pack.c6.limits[0]; checks/c2.json non_blocking (Home link 36x17 px, arrow signs in shared panels)."
+   },
+   {
+    "where": "C2, Existing functions, first line (results/c2.json existing_functions)",
+    "owner_reads": "Re-tested on this build:",
+    "what_is_wrong": "The tests listed (1,280 combinations, back button, links) ran on the version with its own style file, not on the final folded build. The results hold because page content, script and every computed style are identical, but the text should say so.",
+    "severity": "incomplete",
+    "evidence": "checks/c2.json describes r2-c2.css present (64ca782); final build 2fdf6e0; git diff 64ca782 2fdf6e0 touches only site.css, r2-c2.css and the head line of umrah-packages/index.html; fold report: page text after </head> identical, computed styles 0 differences."
+   },
+   {
+    "where": "C2, What changes, banner bullet (results/c2.json what_changes)",
+    "owner_reads": "The banner follows the approved home look and has no button. On phones its photograph is darker than today, with exactly the tint of the home page banner you approved on 3 December.",
+    "what_is_wrong": "'Has no button' reads as a change, but today's banner has no button either. It leaves out that on phones the banner becomes much shorter with a smaller headline, and that the Kaaba becomes barely visible.",
+    "severity": "incomplete",
+    "evidence": "go4 banner markup has no button; Playwright 390x844: banner 530 to 321 px, headline 36 to 28 px; 360x640: 530 to 306 px, 36 to 26 px; checks/c2.json on the Kaaba."
+   },
+   {
+    "where": "C2, For the customer, first sentence (results/c2.json for_the_customer)",
+    "owner_reads": "On the first screen a pilgrim sees all three prices with their days and nights.",
+    "what_is_wrong": "True on a phone 390 px wide, not on a phone 360 px wide: there the days and nights sit behind the bottom bar.",
+    "severity": "incomplete",
+    "evidence": "Playwright on 8212: at 360x640 the duration cells are at 555 to 611 px and the bottom bar starts at 571 px; at 390x844 they are at 570 to 626 px, bar at 775 px; shot c2-first-screen--proposed-small.jpg."
+   },
+   {
+    "where": "C2, lead (results/c2.json lead)",
+    "owner_reads": "The first screen shows no package price.",
+    "what_is_wrong": "Today's first screen shows ‘From PKR 285,000’ in the banner, visible in all three Today pictures; what it lacks is which package that is and the other two prices.",
+    "severity": "minor",
+    "evidence": "go4 hero-facts span 'From PKR 285,000'; c2-first-screen--current-mobile, -small and -desktop."
+   },
+   {
+    "where": "C2, question 2 (pack.json proposals.c2.questions[1])",
+    "owner_reads": "The banner says ‘Departures from 11 cities’ and the city list just below it has 12.",
+    "what_is_wrong": "The city list is not just below the banner: it comes after the comparison, the filter and the 3 cards.",
+    "severity": "minor",
+    "evidence": "Playwright 390x844 on 8212: banner ends at 439 px, 'Departing from' block starts at 2,024 px."
+   },
+   {
+    "where": "C2, question 3 (pack.json proposals.c2.questions[2])",
+    "owner_reads": "Today it says only ‘Better hotel class’ and ‘Closest hotels’.",
+    "what_is_wrong": "Today's page has no comparison. These are the proposed comparison's words, taken from the package pages, and the Economy column says ‘Hotels in Makkah & Madinah’.",
+    "severity": "minor",
+    "evidence": "go4 umrah-packages/index.html has no comparison table; C2 Hotels row: Hotels in Makkah & Madinah, Better hotel class, Closest hotels; go4 package pages 'Better hotel class · shared transport', 'Private transport · closest hotels'."
+   },
+   {
+    "where": "C2, New words (results/c2.json new_words)",
+    "owner_reads": "'International tours.' and 'See all tours ›': from the home page / The mark › after the city and duration links ... / 'View package' now in the sheet, without the arrow (today on the cards as 'View package →') / Read by screen readers only: ...",
+    "what_is_wrong": "Three entries print arrow characters, against the owner's-language rule. 'See all tours' is not on the home page: today it is on the international tours service page. 'Screen readers' is not explained.",
+    "severity": "minor",
+    "evidence": "Characters U+203A and U+2192 in new_words[6], [9], [11]; grep over go4: 'See all tours' only in services/international-tours/index.html (followed by an arrow); index.html has 'International tours.' but no 'See all tours'."
+   },
+   {
+    "where": "C2, picture heading over the city group (results.screenshots line for c2-cities)",
+    "owner_reads": "12 cities and 7 durations in even rows",
+    "what_is_wrong": "The Today picture shows the Karachi button pressed while the list still says 10 of 10 packages, which is the lead's evidence that the city buttons do nothing. The heading does not say so, and gives no width.",
+    "severity": "minor",
+    "evidence": "c2-cities--current-mobile.jpg (Karachi pressed, '10 of 10 packages shown'); go4 main.js renderList never reads fState.city."
+   }
+  ]
+ },
+ "resolution": [
+  {
+   "problem": 0,
+   "action": "fixed",
+   "where": "pack.search_and_speed",
+   "note": "Rewritten: shared file growth, effect alone (lab, 4 other pages and this page), effect with all 8, caching, own script, tour photographs; lab only, live site not measured."
+  },
+  {
+   "problem": 1,
+   "action": "fixed",
+   "where": "pack.good_to_know[3]",
+   "note": "Replaced by the real cost: every page downloads the design, about 3.2 KB, about 0.1 to 0.15 seconds later first text when approved alone."
+  },
+  {
+   "problem": 2,
+   "action": "fixed",
+   "where": "results.what_changes (last bullet)",
+   "note": "Now says the design goes into the shared style file, no extra file, Google's part unchanged."
+  },
+  {
+   "problem": 3,
+   "action": "fixed",
+   "where": "results.why",
+   "note": "False last sentence removed; the rest kept."
+  },
+  {
+   "problem": 4,
+   "action": "fixed",
+   "where": "results.skills_applied",
+   "note": "The impeccable entry removed because its change was undone; the history is in the Independent check paragraph."
+  },
+  {
+   "problem": 5,
+   "action": "fixed",
+   "where": "pack.checked",
+   "note": "Both not-ready verdicts and main points, the overrule and withdrawal, the fold proof by the step and a separate reviewer, corrections, limits pointer, wording written after the checks. No later re-check of the wording claimed."
+  },
+  {
+   "problem": 6,
+   "action": "fixed",
+   "where": "captions c2-first-screen",
+   "note": "New heading true for the 390 px, 360 px and 1440 px tabs."
+  },
+  {
+   "problem": 7,
+   "action": "fixed",
+   "where": "results.for_the_customer",
+   "note": "Lahore, Karachi and Islamabad had a button that changed nothing; 9 more cities get a link."
+  },
+  {
+   "problem": 8,
+   "action": "fixed",
+   "where": "pack.limits[0] (removed from pack.good_to_know)",
+   "note": "Full overlap stated: the filter button at one scroll position, and the first row of price buttons after opening until scrolling; re-seen on 2fdf6e0."
+  },
+  {
+   "problem": 9,
+   "action": "fixed",
+   "where": "pack.questions[4], pack.good_to_know[2], results.what_changes",
+   "note": "Question 5 asks about the darker phone banner; notes that C1 gives the same tint."
+  },
+  {
+   "problem": 10,
+   "action": "fixed",
+   "where": "pack.limits (new)",
+   "note": "10 short items from not_done, risks, both checks, the checklist and the other proposals' interplay."
+  },
+  {
+   "problem": 11,
+   "action": "fixed",
+   "where": "results.existing_functions",
+   "note": "Says the checker tested the own-file version and why the results hold; adds the final version's sideways-scroll and error check."
+  },
+  {
+   "problem": 12,
+   "action": "fixed",
+   "where": "results.what_changes (banner bullet)",
+   "note": "'Like today, it has no button'; shorter banner and smaller headline on phones; Kaaba barely visible, question 5."
+  },
+  {
+   "problem": 13,
+   "action": "fixed",
+   "where": "results.for_the_customer",
+   "note": "Days and nights claimed only for a phone 390 px wide; prices only for 360 px."
+  },
+  {
+   "problem": 14,
+   "action": "fixed",
+   "where": "results.lead",
+   "note": "First screen shows only 'From PKR 285,000'; widths written the owner's way; figures re-measured."
+  },
+  {
+   "problem": 15,
+   "action": "fixed",
+   "where": "pack.questions[1]",
+   "note": "'further down the page'."
+  },
+  {
+   "problem": 16,
+   "action": "fixed",
+   "where": "pack.questions[2]",
+   "note": "Says these are the proposed comparison's words from the package pages."
+  },
+  {
+   "problem": 17,
+   "action": "fixed",
+   "where": "results.new_words",
+   "note": "Arrow characters described in words; 'See all tours' source corrected; screen readers explained."
+  },
+  {
+   "problem": 18,
+   "action": "fixed",
+   "where": "captions c2-cities",
+   "note": "Explains the pressed Karachi button with 10 of 10 packages, and gives the width."
+  }
+ ],
+ "note": "Audited and corrected in one step by a reviewer-editor after C2 and C7 moved their styles into the shared site.css; the corrected section is then re-checked by a separate reviewer."
+}

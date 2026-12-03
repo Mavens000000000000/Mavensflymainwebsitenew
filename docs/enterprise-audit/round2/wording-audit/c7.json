@@ -1,0 +1,336 @@
+{
+ "audit": {
+  "id": "c7",
+  "pack_entry_accurate": false,
+  "problems": [
+   {
+    "where": "C7 title (results/c7.json title), also shown in the page's index table",
+    "owner_reads": "Package page: one clear price, one clear action, the full day plan",
+    "what_is_wrong": "Read literally, it promises the price once and a single action. The proposal still shows the price 3 times on phones and 2 times on tablets and laptops. It puts 2 actions side by side (book and WhatsApp). The day plan exists only on the 3 Umrah pages; the 7 tours have none.",
+    "severity": "minor",
+    "evidence": "Playwright count on all 10 pages at 390, 768 and 1440 px, 8201 against 8217: own price 5 or 4 times today, 3 or 2 proposed. r2-c7 HTML: the strip has 'WhatsApp' and 'Book now', the card has 'Book now' and 'WhatsApp enquiry'. go4: #dItin is only on the 3 Umrah pages."
+   },
+   {
+    "where": "C7 lead, sentence 4 (results/c7.json lead)",
+    "owner_reads": "On phones the first button is a screen and a half down.",
+    "what_is_wrong": "The figure is inexact, and the sentence leaves out the price strip. Today the strip at the bottom of every phone screen already shows the price and an 'Enquire' button in the first screen. The first button inside the page is 1.06 screens down on Umrah pages on a 390x844 phone and up to 1.95 screens on tours on a 360x640 phone.",
+    "severity": "misleading",
+    "evidence": "Playwright on today's site (8201), all 10 pages: first in-page button top 896 px on Umrah pages, 1,054 to 1,251 px on tours; screens 640 and 844 px tall. The strip is fixed at y 783 of 844 with 'Enquire →'. Picture c7-first-screen--current-mobile.jpg."
+   },
+   {
+    "where": "C7 lead, last sentence (results/c7.json lead)",
+    "owner_reads": "On tour pages a 328 px description pushes the price below the fold.",
+    "what_is_wrong": "The description itself starts with 'From PKR … per person.', and the strip shows the price, so the price is in the first screen. The fact chips and the first button are what get pushed down. 328 px fits only Turkey and Dubai: the 7 descriptions are 179 to 357 px tall on a phone. 'Below the fold' is jargon.",
+    "severity": "misleading",
+    "evidence": "Playwright on 8201: the Turkey lede starts at y 395 and is 327 px tall, the chips start at 749 and the strip at 769 on a 390x844 phone. Lede heights of the 7 tours at 360 and 390 px: 179 to 357 px. Picture c7-first-screen-tour--current-mobile.jpg."
+   },
+   {
+    "where": "C7 lead, sentences 2 and 3 (results/c7.json lead)",
+    "owner_reads": "…with 3 names for the same booking form. The day plan is cut to 7 words and 4 of its 5 days start closed. … (4 and 6 from 768 px)",
+    "what_is_wrong": "The 3 names ('Book this package', 'Request a quote', 'Enquire') and the day plan concern only the 3 Umrah pages. The tour pages have no day plan and no booking form. Each day's preview is about 7 words: 6 on 2 of the days. '768 px' needs the owner's wording.",
+    "severity": "minor",
+    "evidence": "go4 umrah-economy-15 HTML: 3 labels, all linking to /book/umrah-economy-15; details open only on Days 1–2; the previews are 6 or 7 words. go4 tour pages: no #dItin."
+   },
+   {
+    "where": "C7 What changes, last bullet (results/c7.json what_changes)",
+    "owner_reads": "One extra stylesheet on these ten pages, by the lead designer's exception.",
+    "what_is_wrong": "This is no longer true. Since fb459f9, C7 has no style file of its own. All its styles are in the shared site.css that every page loads.",
+    "severity": "misleading",
+    "evidence": "git -C /home/user/mavensflyhtml-r2-c7 log: fb459f9. diff -rq against go4: 12 files differ (site.css, main.js, 10 package pages), and there is no r2-c7.css. curl 8217 /assets/css/r2-c7.css: 404. site.css is 79,726 B."
+   },
+   {
+    "where": "C7 Search and speed (pack.json proposals.c7.search_and_speed)",
+    "owner_reads": "Speed: the ten package pages load one small style file of their own (3.5 KB compressed), so other pages do not carry it. Measured in the lab it costs those pages at most 0.07 s, while putting it in the shared file would delay the home page's first text by about 0.12 s.",
+    "what_is_wrong": "Every speed claim here is now false or misleading. The own file is gone, so every page carries C7's styles. In the lab, the first text on the home page and 2 other pages appears about 0.12 to 0.15 s later than today. The '0.07 s' came from a 3-run comparison with the folded alternative, not with today. The 7-run re-check found that the own-file version made the package pages' first text 0.16 and 0.19 s later than today. The text does not say how much the shared file grows (about 3 KB compressed) or what happens with all 8 proposals.",
+    "severity": "misleading",
+    "evidence": "c7-own-stylesheet-speed-recheck.md, comparison A (folded against own file): +120, +150 and +148 ms on /, /umrah-packages and /visas, 7 of 7 pairs. Comparison B (own file against today): +164 and +185 ms first paint on the 2 package pages. c7-own-stylesheet-speed.md: the earlier 3-run note compared own file and folded only. curl: site.css 12,294 B gzip today, 15,368 B on 8217."
+   },
+   {
+    "where": "C7 Good to know, bullet 4 (pack.json proposals.c7.good_to_know[3])",
+    "owner_reads": "These ten pages load one small style file of their own, so the other pages do not carry it. Measured, it costs these pages at most 0.07 s.",
+    "what_is_wrong": "This is false for the same reasons as Search and speed. There is no own file, and the cost was never 'at most 0.07 s' against today.",
+    "severity": "misleading",
+    "evidence": "As for Search and speed: fb459f9, r2-c7.css 404, re-check comparison B."
+   },
+   {
+    "where": "C7 Good to know, bullet 1 (pack.json proposals.c7.good_to_know[0])",
+    "owner_reads": "Only the ten package pages change (the 3 Umrah packages and the 7 tours).",
+    "what_is_wrong": "Only these 10 pages look different, but every page now downloads the bigger shared style file. In the lab this makes every page's first text a little later.",
+    "severity": "incomplete",
+    "evidence": "site.css 66,212 to 79,726 B raw and 12,294 to 15,368 B gzip (curl on 8201 and 8217). Leak scan in fold-workflow-result.json: C7's rules match only the 10 package pages. Re-check A: other pages +0.12 to +0.15 s."
+   },
+   {
+    "where": "C7 question 1 (pack.json proposals.c7.questions[0]) and Good to know bullet 2",
+    "owner_reads": "The Madinah, Kaaba and Istanbul photographs show less. Is that acceptable, or should more of the photograph show?",
+    "what_is_wrong": "'Show less' softens what the independent check found. It said the photographs are 'barely visible' under a 78 to 92% tint, and the builder's own question said so too. The question names 3 photographs, but the photograph on all 10 pages gets the tint on phones. It does not say that tablets and laptops are darker than today as well.",
+    "severity": "misleading",
+    "evidence": "checks/c7-first.json non_blocking: 'the Madinah, Kaaba and Istanbul photos are barely visible'. results/c7.json owner_questions[0]: 'barely visible'. r2-c7 site.css: phone tint .78 to .92 across the whole width; tablet .92/.86/.66; laptop .92/.82/.42; today .88/.72/.30. Banner photographs listed per page with grep."
+   },
+   {
+    "where": "C7 What changes (results/c7.json what_changes), missing items",
+    "owner_reads": "The list of changes (11 bullets).",
+    "what_is_wrong": "The list leaves out several visible changes. On phones every button inside the page goes and only the price strip remains, which the second check pointed out. Tablets get the buttons in the banner. The banner photograph is darker. The 'Next steps' button words 'WhatsApp with package name' disappear. Each tour's third fact chip becomes a line with a tick.",
+    "severity": "incomplete",
+    "evidence": "C7 block of r2-c7 site.css: .c7-cta hidden up to 640 px, .c7-buy hidden up to 1020 px, the banner buttons show from 641 to 1020 px. Playwright buttons at 390 px: only the strip; at 768 px: 'Book now' and 'WhatsApp enquiry' in the banner. diff of umrah-economy-15 and turkey-tour against go4."
+   },
+   {
+    "where": "C7 What changes, bullets 1 and 7 (results/c7.json what_changes)",
+    "owner_reads": "From 1021 px the price is in the booking card… / Disclosed: on all seven tour headlines a no-break space joins the dash (and '&') to the word before…",
+    "what_is_wrong": "'Disclosed:' is a working note. 'No-break space' and 'From 1021 px' are technical terms the owner should not need.",
+    "severity": "minor",
+    "evidence": "Text as published in approval-pack.html, C7 section."
+   },
+   {
+    "where": "C7 What changes bullet 8 and Good to know bullet 6 (pack.json good_to_know[5])",
+    "owner_reads": "…without the package name, which is in the headline just above; the summary box's labels Destination, Duration and Starting price go with the box. / …which sits in the headline just above.",
+    "what_is_wrong": "The strip is fixed at the bottom of the screen and the headline is at the top of the page, so the headline is above the strip only in the first screen. 'Go with the box' does not say that the summary box itself is removed.",
+    "severity": "minor",
+    "evidence": "site.css: .sticky-price is position:fixed at bottom:0. diff: the div.summary is removed and the length and place become banner chips."
+   },
+   {
+    "where": "C7 What changes bullet 5 (results/c7.json what_changes)",
+    "owner_reads": "Buttons are named for what they do. No arrows inside buttons.",
+    "what_is_wrong": "On these pages the shared Enquire panel still has 'Check options →' and, after sending, 'Continue on WhatsApp →'. The 'Install the app' steps also keep 2 arrows. Only C7's own buttons have none.",
+    "severity": "incomplete",
+    "evidence": "grep in the r2-c7 umrah-economy-15 HTML: 'Check options →' and 'Continue on WhatsApp →' in the Enquire panel, and 'Browser menu (⋮) → …' and 'Share button → …' in the install panel. checks/c7.json: 3 visible arrows remain."
+   },
+   {
+    "where": "C7 Why, last sentence (results/c7.json why)",
+    "owner_reads": "Keyboard users now meet the booking card where they see it.",
+    "what_is_wrong": "This is true on laptops: today the side card is reached only after the whole page. On phones the booking button moves from right after the breadcrumbs to the last stop, because it is only in the strip. The second check raised this and the page does not say it.",
+    "severity": "incomplete",
+    "evidence": "Playwright Tab walk at 390 px: today 'Book this package →' is stop 3 in the page; with C7 'Book now' is last, in the strip. At 1440 px today the side card's buttons are stops 15 to 17. checks/c7.json non_blocking 4: stop 12 to 15 against 6 today, counting from the top of the page."
+   },
+   {
+    "where": "C7 What improves (results/c7.json what_improves)",
+    "owner_reads": "…Keyboard: on 20 page loads … every stop follows the screen top to bottom. At 1440 'Book now' is the third stop, as today. Economy Umrah height at 390: 4131 to 3058 px.",
+    "what_is_wrong": "It leaves out the later booking stop on phones. 'Height at 390' is jargon. The same page becomes about 100 px longer on laptops (2,577 to 2,681). The day plan claim applies to Umrah pages only. It does not give the price count the lead sets up: 5 to 3 on phones, 4 to 2 on tablets and laptops.",
+    "severity": "incomplete",
+    "evidence": "checks/c7.json: 4,131 to 3,058 at 390 px and 2,577 to 2,681 at 1440 px. Playwright whole-page heights: 5,956 to 4,883 and 3,215 to 3,320. Price count on all 10 pages."
+   },
+   {
+    "where": "C7 For the customer (results/c7.json for_the_customer)",
+    "owner_reads": "Every day of the trip can be read in full. There is one name for booking and one for WhatsApp. The 'confirmed in writing, no payment online' promise sits right under the price on phones.",
+    "what_is_wrong": "'Request a quote' still leads to the same booking form as 'Book now'; item 7 of the facts block asks about this. The WhatsApp buttons are called 'WhatsApp enquiry', 'WhatsApp' and 'Enquire on WhatsApp', and there is also the link 'message us on WhatsApp'. Only Umrah pages have a day plan. The quoted promise is not the page's wording.",
+    "severity": "misleading",
+    "evidence": "r2-c7 HTML: dQuote links to /book/umrah-economy-15; dSideWa says 'WhatsApp enquiry'; the strip says 'WhatsApp'; the tour buttons say 'Enquire on WhatsApp'. pack blocks f3 item 7. The fine print reads '“From” rate, quad-sharing. Confirmed in writing before you pay. No payment is taken online.'"
+   },
+   {
+    "where": "C7 For the brand (results/c7.json for_the_brand)",
+    "owner_reads": "The package pages now look like the approved home page and the other inner pages: the same banner, fact chips, rows and buttons.",
+    "what_is_wrong": "Unless C1 is also approved, the other inner pages keep today's lighter banner and outlined chips. The dark tint and the rows do match the approved home page.",
+    "severity": "misleading",
+    "evidence": "site.css: today .page-hero .hero-scrim is .88/.72/.30 (line 309). C7 uses .92/.82/.42, the same as the home banner's .hero.p-hero (line 612), and C1's block has the same rules (combined copy). .c7-row copies the home page's .tour-item."
+   },
+   {
+    "where": "C7 New words (results/c7.json new_words)",
+    "owner_reads": "No new words in this fix pass. The card and the current tier were moved or restyled only. / Book now: replaces 'Book this package →'… / All tours ›, Istanbul guide ›…",
+    "what_is_wrong": "The last item is a working note about an earlier draft. Several items contain arrow characters. The list does not say that on phones narrower than 385 px the Umrah strip's WhatsApp button shows only the WhatsApp mark.",
+    "severity": "minor",
+    "evidence": "C7 CSS: @media (max-width:384px) hides .c7-wa span. Picture c7-price-bar--proposed-small.jpg."
+   },
+   {
+    "where": "C7 question 3 (pack.json proposals.c7.questions[2])",
+    "owner_reads": "On phones the note ‘From rate, confirmed in writing, no payment online’ now sits right under the banner price.",
+    "what_is_wrong": "These are not the page's words. The note says 'Confirmed in writing before you pay. No payment is taken online.' The question also does not say where the note is today: near the end of the page.",
+    "severity": "minor",
+    "evidence": "r2-c7 HTML, p.fine in the card. Today at 360 px the side card with this note is at y about 3,858 of 6,003 px."
+   },
+   {
+    "where": "C7 Independent check paragraph (pack.json proposals.c7.checked)",
+    "owner_reads": "Checked by a reviewer who did not build it, who found the keyboard order wrong on laptops and two smaller faults. All were fixed, and a second check found it ready for you.",
+    "what_is_wrong": "The paragraph hides most of what the checks found. The first check said not ready, with 3 blocking points about C7's own style file, and these were overruled, not fixed. It also found 4 untrue sentences. The second check said ready only under that exception, and found 1 more untrue sentence and missing disclosures. The paragraph says nothing about the withdrawal of the own file or what the fold step and its skeptic proved.",
+    "severity": "misleading",
+    "evidence": "checks/c7-first.json: ready_for_owner false, 3 blocking, 10 non_blocking, 4 claims_wrong. checks/c7.json: ready true, blocking 1 to 3 'allowed by ruling 4', 8 non_blocking, 1 claims_wrong. results/c7.json tests: 'kept by lead decision 1'. fold-workflow-result.json fold and check."
+   },
+   {
+    "where": "C7 picture headings (results/c7.json screenshots; no pack captions)",
+    "owner_reads": "4 picture pairs with no heading (price strip on an Umrah page and on a tour; 2 pairs with C3's bar), and headings such as 'Tour first screen, card beside the headline at 1440 with the guide link last', 'Next steps links without padding, then the tiers', 'Umrah first screen; on phones the card's reassurance now sits under the banner; it also shows the darker phone photo tint'.",
+    "what_is_wrong": "2 'Proposed' pictures show C3's new bottom bar with no word that it comes from C3, not C7. The other headings carry working notes ('at 1440', 'padding', 'with the guide link last'). One heading's phone-only notes also cover the tablet and laptop tabs.",
+    "severity": "misleading",
+    "evidence": "approval-pack.html C7 section: groups c7x7 to c7x10 have no h4. build_round2_pack.py shot_sets: its regex does not match the '(-tour)' names. shots.cjs: the with-bottom-bar pictures were taken from port 8227 with C3 applied first."
+   },
+   {
+    "where": "C7 skills fold (results/c7.json skills_applied)",
+    "owner_reads": "interface-command: put the booking card in page order where it is seen, not pulled up with a margin / ux-heuristics: one name per action, so 'Book now' everywhere for the booking form / web-typography: kept running text within 34rem on laptops / …the site's one focus ring",
+    "what_is_wrong": "The items use jargon: margin, 34rem, focus ring and 'December language'. 'Everywhere' is not true, because 'Request a quote' still names the booking form in the 'Next steps' sentence.",
+    "severity": "minor",
+    "evidence": "r2-c7 HTML, dQuote link text 'Request a quote'."
+   },
+   {
+    "where": "C7 Existing functions (results/c7.json existing_functions)",
+    "owner_reads": "Re-tested on 10 pages at 7 widths … 16 cases the same, 22 faults with 0 failures.",
+    "what_is_wrong": "'22 faults with 0 failures' is jargon. The text does not say that these tests ran on the version with its own style file, or that every element was compared again after the move into the shared file.",
+    "severity": "minor",
+    "evidence": "checks/c7.json (HEAD c506e68). fold-workflow-result.json: stylediff at 360, 390, 1024 and 1440 px, 0 differences, no sideways scroll, 0 script errors."
+   },
+   {
+    "where": "C7 What changes bullet 9 (results/c7.json what_changes)",
+    "owner_reads": "On phones the footer logo now loads with the page, because the pages are shorter.",
+    "what_is_wrong": "It does not say that this is a 69 KB download on every first visit to a package page on a phone.",
+    "severity": "minor",
+    "evidence": "Playwright on 3 pages at 360 and 390 px: footer logo fetched at first view on 8217 and not on 8201. logo-white.png is 68,589 B."
+   },
+   {
+    "where": "C7 section as a whole: no 'Limits and side effects the checks found' list (pack.json has no limits key)",
+    "owner_reads": "(nothing)",
+    "what_is_wrong": "Points the checks raised that the owner would care about are not shown anywhere. These are: the keyboard on phones; the release-day version stamps (with yesterday's files a returning visitor sees a script error and part of the new look missing); the arrows left in shared panels; the main picture up to 0.2 s later on package pages in the lab, above the go-live rule's 0.1 s; the 'Request a quote' wording; the interplay with C3, C1 and C4; and that only Chrome was used.",
+    "severity": "incomplete",
+    "evidence": "checks/c7-first.json and checks/c7.json non_blocking. Playwright stale-file test (go4 site.css and main.js on the 8217 page): TypeError and a mixed layout. pack golive2 block. Playwright on the combined copy 8252."
+   }
+  ]
+ },
+ "resolution": [
+  {
+   "problem": 0,
+   "action": "fixed",
+   "where": "results.title",
+   "note": "New title: price where you look first, plainly named buttons, the full Umrah day plan."
+  },
+  {
+   "problem": 1,
+   "action": "fixed",
+   "where": "results.lead",
+   "note": "Now '1 to 2 screens down', and the lead says the strip with 'Enquire' is in view."
+  },
+  {
+   "problem": 2,
+   "action": "fixed",
+   "where": "results.lead",
+   "note": "The description pushes the fact chips and first button down; 'up to about 360 px'; the jargon is removed."
+  },
+  {
+   "problem": 3,
+   "action": "fixed",
+   "where": "results.lead",
+   "note": "The names and the day plan are tied to Umrah pages; '768 px' is replaced by tablets and laptops."
+  },
+  {
+   "problem": 4,
+   "action": "fixed",
+   "where": "results.what_changes",
+   "note": "Replaced by 'No new file: C7's styles go into the shared style file'."
+  },
+  {
+   "problem": 5,
+   "action": "fixed",
+   "where": "pack.search_and_speed",
+   "note": "Rewritten from the re-check and combination notes: about 3 KB growth, the cost alone, the cost with all 8, lab only."
+  },
+  {
+   "problem": 6,
+   "action": "fixed",
+   "where": "pack.good_to_know",
+   "note": "The own-file bullet is removed."
+  },
+  {
+   "problem": 7,
+   "action": "fixed",
+   "where": "pack.good_to_know",
+   "note": "Bullet 1 now says every page loads the bigger shared file."
+  },
+  {
+   "problem": 8,
+   "action": "fixed",
+   "where": "pack.questions[0], pack.good_to_know[1]",
+   "note": "'Barely visible', all 10 pages, and darker on tablets and laptops too."
+  },
+  {
+   "problem": 9,
+   "action": "fixed",
+   "where": "results.what_changes, pack.good_to_know",
+   "note": "Adds no in-page buttons on phones, banner buttons on tablets, the darker banner, the dropped button words and the tick line."
+  },
+  {
+   "problem": 10,
+   "action": "fixed",
+   "where": "results.what_changes",
+   "note": "Plain wording for the headline join and the laptop width."
+  },
+  {
+   "problem": 11,
+   "action": "fixed",
+   "where": "results.what_changes, pack.good_to_know",
+   "note": "'Stays in the headline at the top of the page'; the summary box removal is stated."
+  },
+  {
+   "problem": 12,
+   "action": "fixed",
+   "where": "results.what_changes, pack.limits",
+   "note": "'C7's buttons have no arrows', and the shared panel arrows are listed under the limits."
+  },
+  {
+   "problem": 13,
+   "action": "fixed",
+   "where": "results.why, pack.limits",
+   "note": "Limited to laptops; the phone keyboard change is under the limits."
+  },
+  {
+   "problem": 14,
+   "action": "fixed",
+   "where": "results.what_improves",
+   "note": "Adds the price count and the longer laptop page; Umrah-only day plan; plain words."
+  },
+  {
+   "problem": 15,
+   "action": "fixed",
+   "where": "results.for_the_customer, pack.limits",
+   "note": "Names stated per kind of button; the 'Request a quote' mismatch is under the limits; the note is quoted exactly."
+  },
+  {
+   "problem": 16,
+   "action": "fixed",
+   "where": "results.for_the_brand",
+   "note": "Shared banner with other inner pages only if C1 is approved."
+  },
+  {
+   "problem": 17,
+   "action": "fixed",
+   "where": "results.new_words",
+   "note": "The working note and arrow characters are removed; the mark-only button under 385 px is added."
+  },
+  {
+   "problem": 18,
+   "action": "fixed",
+   "where": "pack.questions[2]",
+   "note": "Quotes the page's words and says where the note is today."
+  },
+  {
+   "problem": 19,
+   "action": "fixed",
+   "where": "pack.checked",
+   "note": "Both verdicts, the overruling, the withdrawal and the fold proof; the open points are pointed to the limits."
+  },
+  {
+   "problem": 20,
+   "action": "fixed",
+   "where": "captions",
+   "note": "Headings for all 11 groups, including the 4 that had none; the C3 pictures say they need C3."
+  },
+  {
+   "problem": 21,
+   "action": "fixed",
+   "where": "results.skills_applied",
+   "note": "Plain words; 'everywhere' is removed."
+  },
+  {
+   "problem": 22,
+   "action": "fixed",
+   "where": "results.existing_functions",
+   "note": "Plain words; adds the comparison made after the move into the shared file."
+  },
+  {
+   "problem": 23,
+   "action": "fixed",
+   "where": "results.what_changes, pack.limits",
+   "note": "About 69 KB, and about 35 KB with S1."
+  },
+  {
+   "problem": 24,
+   "action": "fixed",
+   "where": "pack.limits (and top-level limits)",
+   "note": "9 checked items: speed against the go-live rule, release-day steps, phone keyboard, 'Request a quote', shared arrows, logo, C3, C1 and C4, Chrome only."
+  }
+ ],
+ "note": "Audited and corrected in one step by a reviewer-editor after C2 and C7 moved their styles into the shared site.css; the corrected section is then re-checked by a separate reviewer."
+}

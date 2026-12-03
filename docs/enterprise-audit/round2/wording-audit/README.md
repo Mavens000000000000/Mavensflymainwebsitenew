@@ -10,7 +10,8 @@ Totals: 91 points (29 misleading, 28 incomplete, 34 minor wording). None of the 
 
 Each file holds `audit` (the reviewer's points, the changes made after the last independent check and whether they
 were disclosed, and the claims the reviewer verified) and `refutes` (the skeptic's verdict for each misleading point,
-by its index in `audit.problems`). C2 and C7 were left out because they were being rebuilt (their styles are being
-moved into the shared stylesheet); they are audited after that work.
+by its index in `audit.problems`). C2 and C7 were audited later, after their styles moved into the shared stylesheet: one
+reviewer-editor per proposal listed what was wrong (C2: 19 points, 8 misleading; C7: 25 points, 10 misleading) and wrote the
+corrections (`c2.json`, `c7.json`: `audit.problems` and `resolution`). In all, 135 points across the eight proposals.
 
 The corrections made from these points are recorded in the commit that applies them.
