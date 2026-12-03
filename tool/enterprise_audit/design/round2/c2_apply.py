@@ -184,11 +184,13 @@ def build_main():
     for p in UMRAH:
         a('          <article class="card" data-c2="%s" data-price="%d" data-nights="%d"><img src="%s" alt="%s" loading="lazy" width="%d" height="%d">'
           '<div class="card-body"><h3><a class="c2-n" href="/package/%s">%s</a></h3><p class="fact c2-f">%s</p><p class="c2-b">%s</p>'
+          # today's second duration line stays in the page, hidden from sight and screen readers (it repeats the line above)
+          '<p hidden>%d days</p>'
           '<div class="c2-act"><div class="price-row"><span class="price num">%s</span><span class="price-note">from · per person</span></div>'
           '<a class="btn btn-primary" href="/book/%s" aria-label="Book now: %s">Book now</a></div>'
           '</div></article>'
           % (p["id"], p["price"], p["nights"], p["img"], esc(p["alt"]), p["w"], p["h"], p["id"], esc(p["name"]), esc(p["fact"]),
-             esc(p["blurb"]), pkr(p["price"]), p["id"], esc(p["name"])))
+             esc(p["blurb"]), p["days"], pkr(p["price"]), p["id"], esc(p["name"])))
     a('        </div>')
 
     # ---- 3. the city "filter" becomes links that go somewhere; the durations keep their links

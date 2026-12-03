@@ -14,10 +14,15 @@ current browsers read, beside the JPEG that is there today:
      <img src="/assets/NAME.jpg" ...>          (unchanged: older browsers, share previews)
   </picture>
 
-Same pictures, same framing, same place on the page. The two heaviest
-photographs (the Kaaba crowd on the home page and on the booking pages) also
-get a lighter version for phones (screens up to 600 px wide). Banner and cards
-on one page always ask for the same file, so nothing is downloaded twice.
+Same pictures, same framing, same place on the page. The heaviest photograph
+(the Kaaba crowd photograph, which opens 33 pages) also gets a lighter version for
+phones (screens up to 600 px wide). The two Kaaba crowd files keep full colour
+detail (4:4:4), because the crowd's small colours faded in a first version.
+
+A photograph stays a plain JPEG on every page where a script also draws or sets
+that same photograph (the package list on /umrah-packages, the booking card on
+the three booking pages, the pictures with an id): otherwise the page would fetch
+it twice, once in each format, or redraw cards with a file it had not loaded.
 The two logo files get a lossless WebP copy: every pixel identical, smaller.
 
 Not touched: images that carry an id (a script sets their address), images a
@@ -36,7 +41,7 @@ ASSETS = os.path.join(HERE, "s1_assets")
 # photograph -> (phone version or None, full version)
 PHOTOS = {
     "kaaba-hero": ("kaaba-hero-960.avif", "kaaba-hero.avif"),
-    "kaaba-card": ("kaaba-card-p.avif", "kaaba-card.avif"),
+    "kaaba-card": (None, "kaaba-card.avif"),
     "kaaba-vip": (None, "kaaba-vip.avif"),
     "plan-map": (None, "plan-map.avif"),
     "hotel-resort": (None, "hotel-resort.avif"),
@@ -59,6 +64,38 @@ IMG = re.compile(r'(<picture>(?:<source[^>]*>)*)?(<img\b[^>]*\bsrc="/assets/([a-
 
 
 SCRIPT = re.compile(r"(<script\b[^>]*>.*?</script>)", re.S | re.I)
+# what scripts draw: the package data in main.js (id -> photograph) is read at run time
+PKG = re.compile(r"\{[^{}]*?id:'([a-z0-9-]+)'[^{}]*?img:'/assets/([a-z0-9-]+)\.jpg'")
+ANYIMG = re.compile(r'<img\b[^>]*\bsrc="/assets/([a-z0-9-]+)\.(?:jpg|png)"[^>]*>')
+
+
+def drawn_by_scripts(root):
+    js = open(os.path.join(root, "assets", "js", "main.js"), encoding="utf-8").read()
+    pkg = {m.group(1): m.group(2) for m in PKG.finditer(js)}
+    if not pkg:
+        sys.exit("main.js: package data not found; the keep-JPEG rule cannot be computed")
+    return pkg
+
+
+def keep_jpeg(path, root, html, pkg):
+    """Photographs that must stay plain on this page, because a script also draws or sets them here."""
+    keep = set()
+    body = html.partition("</head>")[2]
+    for m in ANYIMG.finditer(body):
+        if re.search(r'\sid="', m.group(0)):
+            keep.add(m.group(1))                     # a script sets this image's address
+    if 'id="pkgList"' in body:
+        keep |= set(pkg.values())                    # main.js redraws the package list after a filter
+    if 'id="bkPkgCard"' in body:
+        page = os.path.basename(os.path.dirname(path))
+        if page not in pkg:
+            sys.exit(f"{path}: booking page for an unknown package '{page}'")
+        keep.add(pkg[page])                          # main.js draws this package's card
+    if 'id="newsList"' in body:
+        g = open(os.path.join(root, "assets", "js", "group-e.js"), encoding="utf-8").read()
+        posts = g[g.find("var POSTS="):][:4000]
+        keep |= set(re.findall(r"/assets/([a-z0-9-]+)\.jpg", posts.split(";")[0]))
+    return keep
 
 
 def sources(name):
@@ -78,8 +115,9 @@ def main(root):
     for f in FILES:
         if not os.path.isfile(os.path.join(ASSETS, f)):
             sys.exit(f"missing encoded picture {f} in {ASSETS}")
-    changed = wrapped = skipped_id = already = 0
+    changed = wrapped = skipped_id = already = kept = 0
     used = set()
+    pkg = drawn_by_scripts(root)
     for dp, dn, fn in os.walk(root):
         dn[:] = [d for d in dn if d not in (".git", "node_modules")]
         for f in fn:
@@ -92,9 +130,10 @@ def main(root):
             head, sep, body = s.partition("</head>")
             if not sep:
                 continue
+            keep = keep_jpeg(p, root, s, pkg)
 
             def rep(m):
-                nonlocal already, skipped_id
+                nonlocal already, skipped_id, kept
                 name = m.group(3)
                 if not ((m.group(4) == "jpg" and name in PHOTOS) or (m.group(4) == "png" and name in LOGOS)):
                     return m.group(0)
@@ -103,6 +142,9 @@ def main(root):
                     return m.group(0)
                 if re.search(r'\sid="', m.group(2)):
                     skipped_id += 1
+                    return m.group(0)
+                if name in keep:
+                    kept += 1
                     return m.group(0)
                 used.add(name)
                 return f"<picture>{sources(name)}{m.group(2)}</picture>"
@@ -135,7 +177,7 @@ def main(root):
     if css_changed:
         open(cp, "w", encoding="utf-8").write(new)
     print(f"S1: {changed} pages changed ({wrapped} pictures wrapped), {already} already done, "
-          f"{skipped_id} images with an id left alone, {copied} picture files copied, "
+          f"{skipped_id} images with an id left alone, {kept} kept plain because a script draws the same photograph on that page, {copied} picture files copied, "
           f"stylesheet {'updated' if css_changed else 'unchanged'}")
 
 

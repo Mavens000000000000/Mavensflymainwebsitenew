@@ -172,7 +172,7 @@ OLD_RE = re.compile(
 # The bar as this script writes it (so a second run recognises its own work).
 NEW_RE = re.compile(
     re.escape(OPEN) + '(' + HOME_RE + ')(' + PKG_RE + ')'
-    + r'    <a class="c3-wa" href="https://wa\.me/923257359610[^"]*" target="_blank" rel="noopener"><span class="c3-disc">'
+    + r'    <a class="c3-wa" href="(?P<wa>https://wa\.me/923257359610[^"]*)" target="_blank" rel="noopener"><span class="c3-disc">'
     + re.escape(MARK_SVG) + r'</span>WhatsApp</a>\n'
     + r'    <a class="c3-call" href="' + re.escape(TEL) + '"><span class="tab-pill">' + re.escape(CALL_SVG) + r'</span>Call</a>\n'
     + r'    <button class="c3-enq" id="fabEnquire" aria-haspopup="dialog"><span class="tab-pill">' + re.escape(ENQ_SVG)
@@ -265,7 +265,14 @@ def process(route, s):
         need('href="%s"' % href in foot.group(0), 'footer has no link to %s' % href)
     need('href="%s"' % TEL in s, 'page does not carry the phone number')
     need("getElementById" not in m.group(0), 'unexpected script in the bar')
-    wa_href, why = page_message(route, s)
+    if new:
+        # a second run keeps the link the first run copied: other proposals that run after C3 may move
+        # the page's own WhatsApp buttons around, and the bar must not follow them on a re-run
+        wa_href, why = new.group('wa'), 'kept'
+        rest = s[:m.start()] + s[m.end():]
+        need(wa_href == WA_PLAIN or ('href="%s"' % wa_href) in rest, 'bar link is not one of the page\'s own')
+    else:
+        wa_href, why = page_message(route, s)
     need('"' not in wa_href and '<' not in wa_href and ' ' not in wa_href, 'bad WhatsApp link')
     bar = new_bar(m.group(1), m.group(3), wa_href)
     need(NEW_RE.fullmatch(bar), 'generated bar does not match its own pattern')

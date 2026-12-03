@@ -7,15 +7,19 @@ What it changes (and nothing else):
   1. Every page that holds a <table class="fee-table"> (49 tables on 46 pages on branch go-4):
      only the tags inside the table are touched. No text, value or order changes.
        <table>        gets role="table" and data-rows="pair" (the simple "name, detail, one short
-                      price" tables) or data-rows="ledger" (the others); its class is not touched
+                      price" tables), data-rows="stack" (a table holding a long value: every value is
+                      shown under its title) or data-rows="ledger" (the others); data-tap when every row's
+                      name is a link (those rows become tappable cards); its class is not touched
        <thead>/<tbody> get role="rowgroup", <tr> gets role="row", <th> gets role="columnheader"
        <td>           gets role="cell"; every cell after the first also gets data-label="<the text of
                       its column heading>", copied from the table's own header row, and data-long when
-                      its column holds a long value (that column is then shown label above value)
+                      it is in a money column that holds a sentence (set as text, not as a figure)
      The roles restate what the elements already are. They are written out because some browsers stop
      treating a <table> as a table once CSS changes its display, which the phone layout does.
      <head> is not touched.
-  2. assets/css/site.css: one block between the round 2 C5 markers (replaced if present, else appended).
+  2. services/index.html only: the seven tour names in the second price table link to their existing
+     /package/ pages, exactly as the same names already do on the home page. No word changes.
+  3. assets/css/site.css: one block between the round 2 C5 markers (replaced if present, else appended).
 
 No script is added or edited. A table without data-rows keeps today's behaviour, and a table that is
 not a fee-table (another proposal's own table, for example) is left alone.
@@ -52,51 +56,74 @@ PAIR_DETAIL_MAX = 24  # characters: "15 days / 14 nights" is 19
 # mixes the two forms. Shorter values sit on the label's line and are sure to fit a 320px phone.
 LONG_PRICE_MIN = 21   # characters, heavy figures: "PKR 160,000–230,000" is 19
 LONG_TEXT_MIN = 25    # characters, plain text: "LHE/KHI/ISB → JED & MED" is 23
+# A money column holding a value this long holds a sentence, not a figure: it is set as text (data-long).
+SENTENCE_MIN = 30     # characters: "PKR 750,000–1,200,000+" is 22, the Schengen fees are over 140
+
+# /services: the tour names of the second table and the package pages the home page links them to
+SERVICES_LINKS = [
+    ("Azerbaijan Tour Package", "/package/baku-tour"),
+    ("4 Countries Tour", "/package/4-countries-tour"),
+    ("Turkey Tour — Istanbul &amp; Cappadocia", "/package/turkey-tour"),
+    ("Dubai Tour from Lahore", "/package/dubai-tour"),
+    ("Maldives Honeymoon Escape", "/package/maldives-honeymoon"),
+    ("Malaysia Tour — Kuala Lumpur &amp; Langkawi", "/package/malaysia-tour"),
+    ("Thailand Tour — Bangkok &amp; Phuket", "/package/thailand-tour"),
+]
+LINK_STYLE = "font-weight:700;color:var(--ink500)"   # the style the first table's links carry today
 
 CSS = r"""
-/* On phones each row of a price table is shown as one row card, in the language of .tour-item.
-   The markup stays a real table: the roles are in the HTML, the header row is clipped (not removed)
-   so screen readers still read it, and the visible labels come from data-label. Above 640px nothing
-   here applies and the tables are the tables they were. */
+/* Phones: price tables as lists. Rows that are links: raised cards (the home tour row); other rows: one flat list.
+   Still a real table (roles in the markup, header kept for screen readers). Nothing applies above 640px. */
 @media (max-width:640px){
   .table-scroll:has(>[data-rows]){overflow:visible}
   .fee-table[data-rows]{display:block;position:relative;overflow:visible;min-width:0}
-  [data-rows] thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   [data-rows] caption{display:block;padding-bottom:10px;text-align:left;font-size:13.5px;font-weight:600;line-height:1.5;color:var(--text2)}
-  [data-rows] tbody{display:grid;gap:10px}
-  [data-rows] tr{display:block;position:relative;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow-e1)}
-  /* a row with several values: the name, then one line per value, label left and value right;
-     a column of long values (data-long) is shown label above value */
+  [data-rows] thead,[data-rows=pair] th:not(:first-child,:last-child){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  /* one price per row: its title once, above the list */
+  [data-rows=pair] thead{position:static;display:block;width:auto;height:auto;overflow:visible;clip-path:none}
+  [data-rows=pair] thead tr{display:flex;justify-content:space-between;gap:12px;padding:0 17px 6px}
+  [data-rows=pair] th{padding:0;border:0;background:none;font-size:12px;line-height:1.3;color:var(--ink700)}
+  [data-rows] tbody{display:block;background:#fff;border:1px solid var(--line);border-radius:14px}
+  [data-rows] tbody tr{display:flex;flex-direction:column;position:relative;padding:12px 16px}
+  [data-rows] tbody tr+tr{border-top:1px solid var(--line)}
+  [data-tap] tbody{display:grid;gap:10px;background:none;border:0}
+  [data-tap] tbody tr{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow-e1)}
+  /* several values: one line each, prices first; stack: every value under its title */
   [data-rows] td{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:baseline;text-align:right;min-width:0;margin-top:5px;padding:0;border:0;font-size:15px;font-weight:600;line-height:1.45;color:var(--text);overflow-wrap:break-word}
-  [data-rows] td:first-child{display:block;margin-top:0;text-align:left;text-wrap:balance;font-size:16px;font-weight:800;line-height:1.3;color:var(--ink800)}
-  [data-rows] td:first-child+td{margin-top:8px}
-  [data-rows] td[data-label]::before{content:attr(data-label);content:attr(data-label)/"";font-size:13px;font-weight:600;font-variant-numeric:normal;text-align:left;color:var(--text2)}
-  [data-rows] td[data-long]{display:block;text-align:left}
-  [data-rows] td[data-long]::before{display:block}
+  [data-rows] td:first-child{display:block;margin:0 0 3px;text-align:left;text-wrap:pretty;font-size:16px;font-weight:800;line-height:1.3;color:var(--ink800)}
+  [data-rows] td:not(.num,:first-child){order:1;font-size:13.5px;color:var(--text2)}
+  [data-rows] td[data-label]::before{content:attr(data-label);content:attr(data-label)/"";font-size:13px;font-weight:600;line-height:1.3;font-variant-numeric:normal;text-align:left;color:var(--text2)}
+  [data-rows=stack] td{display:block;text-align:left}
+  [data-rows=stack] td::before{display:block}
   [data-rows] td.num{font-size:16px;font-weight:800;color:var(--ink500)}
-  /* a row with one short price: name and detail on the left, price on the right under its label */
-  [data-rows=pair] tr{display:grid;grid-template-columns:minmax(0,1fr) fit-content(62%);gap:2px 16px;align-items:center}
-  [data-rows=pair] td,[data-rows=pair] td:first-child+td{display:block;margin-top:0;text-align:left}
-  [data-rows=pair] td:first-child+td:not(:last-child){font-size:13.5px;color:var(--text2)}
-  [data-rows=pair] td:first-child+td:not(:last-child)::before{content:none}
-  [data-rows=pair] td:last-child{grid-area:1/2/span 2/3;text-align:right;font-size:17px}
-  [data-rows=pair] td:first-child+td:last-child{grid-row:1}
-  [data-rows=pair] td:last-child::before{display:block;text-align:right;font-size:11.5px;line-height:1.3}
-  /* a row whose name is a link: the whole row is the link */
-  [data-rows] td:first-child a{text-decoration:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  [data-rows] td.num[data-long]{font-size:15px;font-weight:600;color:var(--text)}
+  [data-rows=pair] tbody tr{display:grid;grid-template-columns:minmax(0,1fr) fit-content(62%);grid-template-areas:"n p" "d p";gap:2px 12px;align-items:center}
+  [data-rows=pair] td{display:block;margin:0;text-align:left}
+  [data-rows=pair] td:first-child{grid-area:n}
+  [data-rows=pair] td:not(.num,:first-child){grid-area:d}
+  [data-rows=pair] td:last-child{grid-area:p;text-align:right;font-size:17px}
+  [data-rows=pair] td[data-label]::before{content:none}
+  /* linked name: the whole row is the link */
+  [data-rows] td:first-child a{color:inherit!important;font-weight:inherit!important;text-decoration:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
   [data-rows] td:first-child a::before{content:"";position:absolute;inset:-1px;border-radius:14px}
-  [data-rows] td:first-child a::after{content:"\203A";content:"\203A"/"";margin-left:6px}
   [data-rows] td:first-child a:focus-visible{outline:0}
   [data-rows] td:first-child a:focus-visible::before{outline:3px solid var(--gold500);outline-offset:2px}
-  [data-rows] td:first-child a:active::before{background:rgba(0,69,119,.06)}
+  [data-rows] td:first-child a:active::before{background:rgba(0,69,119,.12)}
 }
 @media (max-width:640px) and (hover:hover){
   [data-rows] td:first-child a:hover::before{box-shadow:var(--shadow-e2)}
 }
+/* up to 440px: name on its own line, duration and price on the second */
+@media (max-width:440px){
+  [data-rows=pair] tbody tr:has(>td+td+td){grid-template-areas:"n n" "d p";align-items:baseline}
+}
 @media (max-width:340px){
-  [data-rows] tr{padding:12px 14px}
+  [data-rows] tbody tr{padding:10px 14px}
+  [data-tap] tbody tr{padding:12px 14px}
   [data-rows] td.num{font-size:15px}
-  [data-rows=pair] td:last-child{font-size:15.5px}
+  [data-rows=pair] tbody tr{column-gap:8px}
+  [data-rows=pair] td:not(.num,:first-child){font-size:13px}
+  [data-rows=pair] td:last-child{font-size:15px}
 }
 """
 
@@ -122,7 +149,7 @@ def die(msg):
 def strip(table):
     """Take this proposal's additions out of a table, giving back the table as it was."""
     t = table
-    t = re.sub(r'<table class="fee-table"(?: role="table" data-rows="(?:pair|ledger)")?>', '<table class="fee-table">', t, count=1)
+    t = re.sub(r'<table class="fee-table"(?: role="table" data-rows="(?:pair|ledger|stack)"(?: data-tap)?)?>', '<table class="fee-table">', t, count=1)
     t = re.sub(r'<(thead|tbody) role="rowgroup">', r"<\1>", t)
     t = t.replace('<tr role="row">', "<tr>")
     t = t.replace('<th role="columnheader">', "<th>")
@@ -159,10 +186,18 @@ def convert(orig, where):
         and all(not c[0] and text_len(c[1]) <= PAIR_DETAIL_MAX for c in r[1:-1])
         for r in rows
     )
-    # in the other tables a column with long values is stacked in every row, so a column never mixes
-    long_cols = set() if pair else {k for k in range(1, len(heads)) if any(text_len(r[k][1]) >= (LONG_PRICE_MIN if r[k][0] else LONG_TEXT_MIN) for r in rows)}
+    # in the other tables: if any column holds a long value, every value of the table sits under its title
+    # (one shape per table); a money column that holds a sentence is set as text (data-long)
+    stack = not pair and any(text_len(r[k][1]) >= (LONG_PRICE_MIN if r[k][0] else LONG_TEXT_MIN) for r in rows for k in range(1, len(heads)))
+    long_cols = set() if pair else {k for k in range(1, len(heads)) if rows[0][k][0] and any(text_len(r[k][1]) >= SENTENCE_MIN for r in rows)}
+    links = [r[0][1].startswith("<a ") for r in rows]
+    if any(links) and not all(links):
+        die("%s: a table where only some rows are links" % where)
+    if all(links) and not pair:
+        die("%s: a table of links that is not a simple price table" % where)
+    kind = "pair" if pair else "stack" if stack else "ledger"
     out = orig
-    out = out.replace('<table class="fee-table">', '<table class="fee-table" role="table" data-rows="%s">' % ("pair" if pair else "ledger"), 1)
+    out = out.replace('<table class="fee-table">', '<table class="fee-table" role="table" data-rows="%s"%s>' % (kind, " data-tap" if all(links) else ""), 1)
     out = out.replace("<thead><tr>", '<thead role="rowgroup"><tr role="row">', 1).replace("<tbody>", '<tbody role="rowgroup">', 1)
     out = out.replace("<th>", '<th role="columnheader">')
 
@@ -184,7 +219,20 @@ def convert(orig, where):
     # no text may change: compare the text of the table with and without tags
     if re.sub(r"<[^>]+>", "", out) != re.sub(r"<[^>]+>", "", orig):
         die("%s: internal check failed: text inside a table would change" % where)
-    return out, pair
+    return out, kind, all(links)
+
+
+def link_services(src, rel):
+    """/services: link the seven tour names to their package pages (already done: nothing changes)."""
+    for name, href in SERVICES_LINKS:
+        linked = '<a href="%s" style="%s">%s</a></td>' % (href, LINK_STYLE, name)
+        if src.count(linked) == 1:
+            continue
+        hits = re.findall(r'<td(?: role="cell")?>%s</td>' % re.escape(name), src)
+        if len(hits) != 1 or src.count(">%s<" % name) != 1:
+            die("%s: the tour name %r is not once in a price table cell as expected" % (rel, name))
+        src = src.replace(hits[0], hits[0].replace(">%s</td>" % name, ">" + linked))
+    return src
 
 
 def main():
@@ -197,7 +245,8 @@ def main():
 
     # ---- phase 1: read and check everything, write nothing
     writes = {}
-    n_tables = n_pair = n_pages = n_other = 0
+    n_tables = n_tap = n_pages = n_other = 0
+    kinds = {"pair": 0, "ledger": 0, "stack": 0}
     for page in sorted(root.rglob("*.html")):
         rel = page.relative_to(root).as_posix()
         if rel.startswith((".git/", "node_modules/")):
@@ -205,10 +254,13 @@ def main():
         src = page.read_text(encoding="utf8")
         if "<table" not in src:
             continue
+        src0 = src
+        if rel == "services/index.html":
+            src = link_services(src, rel)
         if "</head>" not in src:
             die("%s: no </head>" % rel)
         head_end = src.index("</head>")
-        counts = [0, 0, 0]
+        counts = [0, 0, 0, 0]
 
         def sub(m):
             if m.start() < head_end:
@@ -216,9 +268,10 @@ def main():
             if not re.match(r'<table class="fee-table"[ >]', m.group(0)):
                 counts[2] += 1          # not a price table: not this proposal's to touch
                 return m.group(0)
-            new, pair = convert(strip(m.group(0)), rel)
+            new, kind, tap = convert(strip(m.group(0)), rel)
             counts[0] += 1
-            counts[1] += 1 if pair else 0
+            kinds[kind] += 1
+            counts[3] += 1 if tap else 0
             return new
 
         out = TABLE_RE.sub(sub, src)
@@ -227,12 +280,12 @@ def main():
         n_other += counts[2]
         if not counts[0]:
             continue
-        if out[:head_end] != src[:head_end]:
+        if out[:head_end] != src0[:head_end]:
             die("%s: <head> would change" % rel)
         n_tables += counts[0]
-        n_pair += counts[1]
+        n_tap += counts[3]
         n_pages += 1
-        if out != src:
+        if out != src0:
             writes[page] = out
 
     css = css_path.read_text(encoding="utf8")
@@ -266,8 +319,8 @@ def main():
     if new_css != css:
         css_path.write_text(new_css, encoding="utf8")
         changed.append("assets/css/site.css")
-    print("c5_apply: %d price tables on %d pages (%d pair rows, %d ledger rows)%s; %s" % (
-        n_tables, n_pages, n_pair, n_tables - n_pair,
+    print("c5_apply: %d price tables on %d pages (%d of linked rows, %d flat lists; shapes %s)%s; %s" % (
+        n_tables, n_pages, n_tap, n_tables - n_tap, ", ".join("%s %d" % kv for kv in sorted(kinds.items())),
         (", %d other tables left alone" % n_other) if n_other else "",
         ("changed %d files" % len(changed)) if changed else "nothing to change"))
 

@@ -61,8 +61,6 @@ CSS = r'''
   body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(.pay-box,.safety-note,.pay-note,.demo-note,.legal-note,.faq details):not(:where(form,.wstep,.ge-step,.track-card,.filters,.detail-grid,.office-grid,.contact-grid,.article-wrap) *){max-width:var(--col)}
   /* ...and price tables of two or three columns (wider only when their own lines need the room) */
   body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) .fee-table:has(td.num:last-child):not(:has(th:nth-child(4)),:where(.detail-grid,.table-scroll) *){width:auto;min-width:min(100%,var(--col))}
-  /* questions and answers at the reading size */
-  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) .faq :is(summary,details>p){font-size:17px;line-height:1.55}
   /* headings: even wraps; a very long section heading folds into two lines instead of running the page's width */
   body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(h2,h3){text-wrap:balance}
   body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(.container,.section-head,.hub-cat,.faq)>h2{max-width:58rem}

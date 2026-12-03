@@ -290,8 +290,10 @@ def process(route, s):
     trail = body[:live.start()] if live else body.rstrip()
     cut = trail.rfind(' / ')
     need(cut > 0 and '<a' not in trail[cut:] and text_of(trail[cut + 3:]), 'unexpected breadcrumb: %s' % body[:80])
-    body = trail[:cut] + '<span class="c1-here">' + trail[cut:] + '</span>' + body[len(trail):]
-    hero = hero[:c.start(1)] + body + hero[c.end(1):]
+    # only where a parent page sits between Home and this page; "Home / Contact" stays whole
+    if ' / ' in trail[:cut]:
+        body = trail[:cut] + '<span class="c1-here">' + trail[cut:] + '</span>' + body[len(trail):]
+        hero = hero[:c.start(1)] + body + hero[c.end(1):]
 
     # 4. fact chips
     hero, flags['dup'], flags['long'] = mark_chips(hero)
@@ -322,8 +324,7 @@ def process(route, s):
 
 
 CSS = r'''
-/* Extends the approved home banner (p-hero) to every inner banner: the same darker scrim, compact
-   spacing, fact chips and white action button. New names: .c1-cta .c1-btn .c1-intro .c1-here .c1-dup .c1-long .c1-tel */
+/* the approved home banner language on every inner banner */
 .page-hero .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(10,27,51,.82) 46%,rgba(16,39,72,.42) 100%)}
 .page-hero .hero-in{padding:56px 24px 62px}
 .page-hero .crumb{color:rgba(255,255,255,.88);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:12px 0;margin:-12px 0}
@@ -333,33 +334,26 @@ CSS = r'''
 .page-hero .lede{max-width:34rem;font-size:18px;line-height:1.6;color:rgba(255,255,255,.95)}
 .page-hero .hero-facts{gap:8px;margin-top:20px}
 .page-hero .hero-facts span{background:rgba(5,16,31,.42);border:1px solid rgba(255,255,255,.26);border-radius:12px;padding:8px 14px;font-size:14px;line-height:1.4;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-/* a chip that only repeats the small label above the headline */
 .hero-facts .c1-dup{display:none}
-/* /contact: the phone chip is a link; it fills the chip, and its finger area is 44 px or more */
-.hero-facts .c1-tel{position:relative;display:block;margin:-8px -14px;padding:8px 14px;border-radius:11px;color:inherit;text-underline-offset:3px;-webkit-tap-highlight-color:transparent}
+/* /contact phone chip: a link, 44 px finger area */
+.hero-facts .c1-tel{position:relative;display:block;margin:-8px -14px;padding:8px 14px;border-radius:12px;color:inherit;text-underline-offset:3px;-webkit-tap-highlight-color:transparent}
 .hero-facts .c1-tel::after{content:"";position:absolute;inset:-9px 0}
 .hero-facts .c1-tel:active{background:rgba(255,255,255,.16)}
 .page-hero .hero-cta{margin-top:24px}
-/* the action joins the banner's existing entrance after the chips, not before them */
 .hero-in>.c1-cta{animation-delay:.24s}
 .page-hero .c1-btn{background:#fff;color:var(--ink800);border-color:#fff;gap:10px;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .page-hero .c1-btn:focus-visible{border-radius:10px}
 .c1-btn svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--wa);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .page-hero .c1-btn:active{background:var(--gold100);border-color:var(--gold100)}
 @media (hover:hover){.page-hero .c1-btn:hover{background:var(--gold100);border-color:var(--gold100)}}
-/* photo credit: bottom corner, its right edge on the content column */
 .page-hero .hero-credit{top:auto;bottom:14px;right:max(24px,calc(50% - var(--wrap)/2 + 24px));font-size:12px;color:rgba(255,255,255,.92);background:rgba(5,16,31,.78)}
-/* a long intro paragraph sits below the banner as the page's opening paragraph: one reading column,
-   on the page background, hanging from the same left edge as the headline */
+/* long intro: the page's opening paragraph, headline edge, 34rem */
 .c1-intro{max-width:var(--wrap);margin:0 auto;padding:40px 24px 0}
 .c1-intro p{max-width:34rem;font-size:17px;line-height:1.7;text-wrap:pretty}
 .c1-intro+section{padding-top:36px}
-/* a summary card or card grid that used to tuck up under the banner starts on its own line under the paragraph */
 .c1-intro+section .summary,.c1-intro+section>.container>.list-grid:first-child{margin-top:0!important}
-/* a banner action that jumps to the page's own form lands below the fixed header, with the form's title in view */
 #avProgress,#gpWizard{scroll-margin-top:96px}
 #gcFlightForm,#gcHotelForm,#gcTransportForm,#gcGroupForm{scroll-margin-top:190px}
-/* tablets: text reaches further across the photograph, so the scrim stays dark further right */
 @media (min-width:641px) and (max-width:1020px){
   .page-hero .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(10,27,51,.86) 60%,rgba(16,39,72,.66) 100%)}
   .page-hero .hero-in{padding:44px 24px 58px}
@@ -367,7 +361,6 @@ CSS = r'''
 @media (max-width:640px){
   .page-hero .hero-scrim{background:linear-gradient(180deg,rgba(5,16,31,.78) 0%,rgba(5,16,31,.84) 55%,rgba(10,27,51,.92) 100%)}
   .page-hero .hero-in{padding:18px 20px 28px}
-  /* the trail ends at the parent page: the headline directly below names this page (still read out) */
   .c1-here{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .page-hero h1{font-size:clamp(26px,7.4vw,28px);line-height:1.1;max-width:none}
   .page-hero .lede{font-size:16px;line-height:1.5;max-width:22em;margin-top:10px}
@@ -378,13 +371,12 @@ CSS = r'''
   .hero-facts .c1-tel{margin:-5px -8px;padding:5px 8px}
   .page-hero .hero-cta{margin-top:16px}
   .page-hero .c1-btn{width:100%;padding:0 12px}
-  /* the photo credit leaves the corner and reads as a caption under the action, on the text edge */
   .page-hero .hero-credit{position:relative;display:block;right:auto;bottom:auto;margin:-14px 20px 10px;padding:0;background:none;border-radius:0;line-height:1.4}
   .c1-intro{padding:22px 20px 0}
   .c1-intro p{font-size:16px;line-height:1.65}
   .c1-intro+section{padding-top:26px}
 }
-/* very short phones (320 by 568): the action moves above the chips so it stays in the first screen */
+/* short phones: the action above the chips */
 @media (max-width:640px) and (max-height:600px){
   .page-hero .hero-in{display:flex;flex-direction:column;padding-top:14px;padding-bottom:20px}
   .page-hero .lede{font-size:15px;line-height:1.45}
