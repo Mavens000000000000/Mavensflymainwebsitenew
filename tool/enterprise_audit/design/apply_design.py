@@ -104,7 +104,8 @@ for must in ('class="hero p-hero"', 'class="p-facts"', 'class="trust p-trust"', 
     assert must in home_html, f"home page: {must} missing"
 assert "opt-b" not in home_html and "btn-wa green" not in home_html
 visas_html = open(os.path.join(site, "visas", "index.html"), encoding="utf-8").read()
-n_links = len(re.findall(r'<div class="visa-actions"><a href="/visas/[a-z-]+">Requirements and fees</a>', visas_html))
+n_links = len(re.findall(r'<div class="visa-actions"><a href="/visas/[a-z-]+" aria-label="Requirements and fees: [^"]+ visa">Requirements and fees</a>', visas_html))
+assert n_links == 19, f"visa cards linking to a country page: {n_links}, expected 19"
 print(f"design applied to {len(done)} pages ({changed} changed this run); {len(skipped)} pages without a header skipped: {sorted(skipped)}")
 print(f"visa cards linking to a country page: {n_links}")
 print(subprocess.run([sys.executable, os.path.join(HERE, "..", "asset_version.py"), site, version], capture_output=True, text=True).stdout.strip())

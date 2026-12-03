@@ -193,8 +193,9 @@ def visas(s):
         wa = re.search(r'<a href="(https://wa\.me/[^"]+)"[^>]*>(.*?)</a>', rest, flags=re.S)
         if not wa:
             return m.group(0)
-        actions = (f'<div class="visa-actions"><a href="/visas/{slug}">Requirements and fees</a>'
-                   f'<a class="wa-link" href="{wa.group(1)}" target="_blank" rel="noopener">Ask on WhatsApp</a></div>')
+        # the 19 cards share the same two link texts, so each link also names its country for screen readers
+        actions = (f'<div class="visa-actions"><a href="/visas/{slug}" aria-label="Requirements and fees: {name.strip()} visa">Requirements and fees</a>'
+                   f'<a class="wa-link" href="{wa.group(1)}" target="_blank" rel="noopener" aria-label="Ask on WhatsApp: {name.strip()} visa">Ask on WhatsApp</a></div>')
         return f'<article class="visa-card"><h3>{name}</h3>' + rest.replace(wa.group(0), actions) + '</article>'
     s = re.sub(r'<article class="visa-card"><h3>([^<]+)</h3>(.*?)</article>', card, s, flags=re.S)
     return s
