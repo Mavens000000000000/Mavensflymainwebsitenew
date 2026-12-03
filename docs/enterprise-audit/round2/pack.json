@@ -10,12 +10,13 @@
   "s1"
  ],
  "intro_html": "<p>Seven design proposals and one speed proposal for the public website, each shown as the site is today and as proposed. <b>Nothing here is live.</b> The live site is exactly as it was after the three releases of 3 December.</p><p>Each proposal stands on its own: approve, change or decline any of them. Where two proposals touch the same page, they were built to work together. Tap a picture to open it full size.</p>",
- "how_html": "<section class=\"block\" id=\"how\"><h2>How this round was made</h2><p>You asked me to use the installed design skills. Each proposal was built as a working prototype by a designer applying those skills, then reviewed by three critics who each used a different set of skills, then corrected, then measured again by a reviewer who did not build it.</p><ul class=\"skill-list\"><li>interface-command</li><li>redesign-existing-projects</li><li>impeccable</li><li>web-design-guidelines</li><li>ui-refactor</li><li>frontend-design</li><li>hallmark</li><li>travel-marketing-pro</li><li>web-typography</li><li>ux-designer</li><li>ui-ux-pro-max-2</li><li>ux-heuristics</li><li>design-everyday-things</li><li>microinteractions</li><li>make-interfaces-feel-better</li><li>design-taste-frontend</li><li>steve-jobs-design-review</li><li>emil-design-eng</li><li>modern-web-motion</li><li>animation-vocabulary</li><li>gsap-master</li><li>motion-framer</li><li>extract-design-system</li><li>theme-factory</li></ul><p>Under each proposal you can open the list of skills used on it and what each one changed. Where a skill’s advice went against your brand (a new font, new photographs, colour gradients, an animation library), your brand won and the proposal says so. Left out on purpose: the skills for app screens, React, Figma and video, which do not apply to this website, and <code>interface-design</code>, which is for the staff console and is being used there.</p><p>The speed proposal, S1, changes picture files, not the design. I built it myself, and two reviewers who did not build it checked it.</p><p><b>Rules every proposal kept.</b> Your navy and blue, Montserrat and Nunito. No new photograph. No new price, promise, review or claim. No sentence removed from any page. The part of each page that Google reads for its title and description is untouched.</p></section>",
+ "how_html": "<section class=\"block\" id=\"how\"><h2>How this round was made</h2><p>You asked me to use the installed design skills. Each proposal was built as a working prototype by a designer applying those skills, then reviewed by three critics who each used a different set of skills, then corrected, then measured again by a reviewer who did not build it.</p><ul class=\"skill-list\"><li>interface-command</li><li>redesign-existing-projects</li><li>impeccable</li><li>web-design-guidelines</li><li>ui-refactor</li><li>frontend-design</li><li>hallmark</li><li>travel-marketing-pro</li><li>web-typography</li><li>ux-designer</li><li>ui-ux-pro-max-2</li><li>ux-heuristics</li><li>design-everyday-things</li><li>microinteractions</li><li>make-interfaces-feel-better</li><li>design-taste-frontend</li><li>steve-jobs-design-review</li><li>emil-design-eng</li><li>modern-web-motion</li><li>animation-vocabulary</li><li>gsap-master</li><li>motion-framer</li><li>extract-design-system</li><li>theme-factory</li></ul><p>Under each proposal you can open the list of skills used on it and what each one changed. Where a skill’s advice went against your brand (a new font, new photographs, colour gradients, an animation library), your brand won and the proposal says so. Left out on purpose: the skills for app screens, React, Figma and video, which do not apply to this website, and <code>interface-design</code>, which is for the staff console and is being used there.</p><p>The speed proposal, S1, changes picture files, not the design. I built it myself, and two reviewers who did not build it checked it.</p><p><b>Rules every proposal kept.</b> Your navy and blue, Montserrat and Nunito. No new photograph. No new price, promise, review or claim. No sentence deleted from any page: one note on the Umrah packages page is hidden together with the photographs it describes, and C2 asks you first. The part of each page that Google reads for its title and description is untouched.</p></section>",
  "part_note": "A working prototype of each, on a private copy of the site. Measured on phones first (360 and 390 px wide), then tablets, laptops and desktops.",
  "proposals": {
   "c1": {
    "tag": "Design",
-   "short": "inner-page banners"
+   "short": "inner-page banners",
+   "search_and_speed": "Search: every page keeps its title, its description and its search data, and every sentence stays on the page. Speed: no new picture, script or file. The site's shared style file grows by about 1 KB once compressed; a phone downloads it once and then remembers it."
   },
   "c2": {
    "tag": "Design",
@@ -32,7 +33,8 @@
     "Do you fly from 11 or 12 cities? The banner says ‘Departures from 11 cities’ and the city list just below it has 12. I will correct the one that is wrong.",
     "May the comparison show one hotel fact per package, such as the distance to the Haram? Today it says only ‘Better hotel class’ and ‘Closest hotels’. If yes, please send the facts.",
     "Sorting by price or length now lists the Umrah packages first and the tours after them. Is that right?"
-   ]
+   ],
+   "search_and_speed": "Search: the page keeps its title, description, search data and headline. Speed: this page now loads its design from a small file of its own, so the other 167 pages stay as light as today. Measured in the lab, its first text appears 0.07 s later and its main picture at the same moment as with the design inside the shared file; the seven tour photographs are no longer downloaded."
   },
   "c3": {
    "tag": "Design",
@@ -49,7 +51,9 @@
     "Should the fifth tab be ‘Track’ (for customers who already booked) instead of ‘Enquire’? The enquiry panel would still open from the menu.",
     "Do you accept ‘Book now’ (Umrah) and ‘Enquire on WhatsApp’ (tours) on the package price strip?",
     "On the 3 booking pages a button says ‘Download PDF brochure’, but it opens WhatsApp. May it say ‘Get the PDF brochure on WhatsApp’?"
-   ]
+   ],
+   "search_and_speed": "Search: nothing a search engine reads changes. Speed: no new file or download. The shared style file grows by about 1 KB once compressed.",
+   "existing_functions": "Tested on all 168 pages at 7 screen sizes: nothing scrolls sideways, no page content moves, and every bar button can be tapped. The only button that changes size is the tour price-strip button, because its name is longer; the price beside it is never cut. The Enquire panel, the menus, ‘Install the app’, the booking, visa, planner and track pages, and sending a form all work as today, including when the connection fails."
   },
   "c4": {
    "tag": "Design",
@@ -61,11 +65,14 @@
     "On the Umrah price tables the price moves closer to the package name. On 24 other price tables (visa fees, flights, hotels, transport) the price column moves to the right edge of the table, as accountants set figures; there the price sits further from its name than today.",
     "Card and section headings grow a little (18 or 19 px to 21 px), and 10 table captions on the Umrah length pages become a little smaller and grey-blue."
    ],
-   "checked": "Checked by a reviewer who did not build it: ready for you. Phones and tablets are unchanged on all 174 page files, nothing scrolls sideways, and the menus and forms work. Some of the builder's figures were wrong; the text above uses the reviewer's measurements."
+   "checked": "Checked by a reviewer who did not build it: ready for you. Phones and tablets are unchanged on all 174 page files, nothing scrolls sideways, and the menus and forms work. Some of the builder's figures were wrong; the text above uses the reviewer's measurements.",
+   "search_and_speed": "Search: unchanged on every page. Speed: no new file, picture or script. The shared style file grows by about 1.3 KB once compressed.",
+   "existing_functions": "Checked on all 174 page files at 7 screen sizes. Phones and tablets: identical to today. Laptops: nothing scrolls sideways and no page shows an error. The menus, ‘Install the app’, the question cards and the booking and visa forms all work, including when the connection fails. The home page is identical."
   },
   "c5": {
    "tag": "Design",
-   "short": "price tables on phones"
+   "short": "price tables on phones",
+   "search_and_speed": "Search: titles, descriptions and search data unchanged; the prices and words in the tables stay exactly as they are. Speed: no new file or picture. The shared style file grows by about 1 KB once compressed, and each of the 46 table pages by a few dozen bytes."
   },
   "c6": {
    "tag": "Design",
@@ -75,11 +82,14 @@
     "Three new planner messages say when the plan is being sent, when it failed, and what to do then. They are listed under new words for your approval.",
     "A few small rules reach every page: two-line button labels break evenly, form boxes use the site's font, and on touch screens a tapped button returns to normal. Nothing else on other pages moves."
    ],
-   "checked": "Checked by a reviewer who did not build it: ready for you, nothing blocking. After the check I made the waiting button's label easier to read (5.0:1) and removed one unused rule, and re-tested both."
+   "checked": "Checked by a reviewer who did not build it: ready for you, nothing blocking. After the check I made the waiting button's label easier to read (5.0:1) and removed one unused rule, and re-tested both.",
+   "search_and_speed": "Search: unchanged. Speed: no new file, picture or library. The shared style file grows by about 1.8 KB once compressed and the planner's script by about 1 KB.",
+   "existing_functions": "Checked on all 173 pages at 7 screen sizes: nothing scrolls sideways and no page shows an error. Booking, visa, the planner, the Enquire panel, filters, Track and Contact work as today, and forms save exactly what they save today, including when the connection fails. All 38 planner situations show the right message."
   },
   "c7": {
    "tag": "Design",
-   "short": "package pages"
+   "short": "package pages",
+   "search_and_speed": "Search: titles, descriptions and search data unchanged; the headline words stay. Speed: the ten package pages load one small style file of their own (3.5 KB compressed), so other pages do not carry it. Measured in the lab it costs those pages at most 0.07 s, while putting it in the shared file would delay the home page's first text by about 0.12 s."
   },
   "s1": {
    "tag": "Speed",
@@ -90,7 +100,8 @@
     "Older browsers that cannot read the new format get today's photographs, unchanged.",
     "The speed figures come from the lab, on copies of the site. The live gain can only be confirmed by measuring after release."
    ],
-   "checked": "Checked twice by reviewers who did not build it. The first found two faults (two pages downloading a photograph twice; the package list redrawing slowly after a filter) and faded colours in the Kaaba files; all three were fixed. The second confirmed the fixes, re-measured the speed table, and found it ready for you."
+   "checked": "Checked twice by reviewers who did not build it. The first found two faults (two pages downloading a photograph twice; the package list redrawing slowly after a filter) and faded colours in the Kaaba files; all three were fixed. The second confirmed the fixes, re-measured the speed table, and found it ready for you.",
+   "search_and_speed": "Search: every picture keeps its address and its description, and Google counts phone loading speed when it ranks pages. Speed: see the table above. The shared style file grows by four lines."
   }
  },
  "blocks": [
