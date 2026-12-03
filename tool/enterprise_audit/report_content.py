@@ -559,8 +559,11 @@ TASKS = [
     {"status": "Blocked", "text": "Search Console, Analytics, Tag Manager, Business Profile, Cloudflare: no access."},
     {"status": "Blocked", "text": "Database rules and backups: need your explicit go-ahead and your Firebase account."},
     {"status": "Completed", "text": "Staff console redesign, step 1 (your separate brief): audit of every admin screen. 369 screens, dialogs and panels; "
-                                    "855 problems, 48 of them blockers; 144 questions about business rules that look odd but may be intended; 172 "
-                                    "behaviours that must be kept. Each screen group was re-read against the code by a second reviewer. Nothing in the console was changed."},
+                                    "855 problems, 48 of them blockers; five work flows mapped end to end; 159 questions about business rules that look "
+                                    "odd but may be intended; 172 behaviours that must be kept. Each screen group and each flow study was re-read against "
+                                    "the code by a second reviewer. Nothing in the console was changed. It confirms in detail one finding of this report "
+                                    "({{A05-04}}): prices and words staff change in the console’s catalogue screens never reach mavensflytravel.com, "
+                                    "though those screens say “Saved — live now”; they show only on the old copies of the site ({{A05-12}})."},
     {"status": "In progress", "text": "Staff console redesign, step 2: the screen-by-screen plan, in small batches. It comes to you as its own page for "
                                       "approval; nothing is built before you approve it."},
 ]
@@ -627,7 +630,9 @@ DECISIONS = [
              "for it. The pages work only on the staff address. If any advert or message points at one, it is losing visitors today. Should the public "
              "site serve them, or should the console stop offering those links?"},
     {"title": "The old copies of the site", "refs": ["A05-12"],
-     "text": "Three older copies still answer on other addresses, and an old staff console still works on two of them. May they be taken down?"},
+     "text": "Three older copies still answer on other addresses, and an old staff console still works on two of them. May they be taken down? "
+             "Decide this together with the console question BF-123: the console’s catalogue screens (packages, group fares, rates, visas, "
+             "website words) show their changes only on these old copies, so taking them down leaves those edits showing nowhere."},
     {"title": "Three old addresses", "refs": ["A07-05", "A13-14"],
      "text": "`/mavensfly-umrah-packages`, `/28-days-umrah-packages` and `/donate-and-apply-umrah-for-free` used to exist. On the fix branches they "
              "forward to `/umrah-packages`. Is that the right destination, and does the free-Umrah programme still run?"},
