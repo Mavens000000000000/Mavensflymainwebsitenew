@@ -140,7 +140,7 @@ add(title="'Need booking' and 'Payment received' can be sent in any order, and t
 
 add(title="Amounts typed with decimals or commas are saved as a different number",
  src=[98, 84, 246], xrel=["G10-P34", "G11-P61", "G11-P4", "G11-P54", "G10-P6"],
- today="'Set final rate' removes every non-digit, so '185000.50' or '185,000.00' is saved as 18500050 and published to the customer's tracker (admin_hotel_desk.dart:4078). The manual vendor-sheet sync strips every non-digit from a rate ('1,500.50' becomes 150050, 400). A lead's deal value does the same: '1.5 lakh' saves 15 and 'Rs 450,000.50' saves 45000050 (admin_leads.dart:1354). Elsewhere the opposite happens: invoice 'Price PKR' typed as '85,000' is read as 0 (G11-P61).",
+ today="'Set final rate' removes every non-digit, so '185000.50' is saved as 18500050 and '185,000.00' as 18500000, and the result is published to the customer's tracker (admin_hotel_desk.dart:4078). The manual vendor-sheet sync strips every non-digit from a rate ('1,500.50' becomes 150050, 400). A lead's deal value does the same: '1.5 lakh' saves 15 and 'Rs 450,000.50' saves 45000050 (admin_leads.dart:1354). Elsewhere the opposite happens: invoice 'Price PKR' typed as '85,000' is read as 0 (G11-P61).",
  why="Whole rupees are intended and the vendor-sheet rule is a documented legacy contract. But a decimal point turns a price into one a hundred times larger, and a comma can turn it into nothing.",
  risk="A customer's tracker shows Rs 18,500,050 for a Rs 185,000 hotel; marketing ROI uses a deal value 100 times too high; an invoice line is saved at zero.",
  question="When staff type an amount with paisa or with commas, what should happen?",

@@ -153,6 +153,7 @@ CSS = (open(os.path.join(DESIGN, "approval_pack.css"), encoding="utf-8").read()
        ".doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}"
        ".doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}"
        ".doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}"
+       ".qid,.num{white-space:nowrap}.more-link a{display:inline-flex;align-items:center;min-height:44px}"
        ".decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}"
        ".part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}"
        # touch targets: every answer row and every fold at least 44 px tall
@@ -168,10 +169,13 @@ CSS = (open(os.path.join(DESIGN, "approval_pack.css"), encoding="utf-8").read()
        ".later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}"
        "details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}"
        "summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}"
-       ".doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}")
+       ".doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}"
+       # the plan summary's own headings sit one level under 'What I propose', smaller than the page's main headings
+       "section#plan h3{margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}section#plan h3.part-sub{margin:18px 0 0;font-size:19px}"
+       "section#how>p{margin:0}.q textarea{font-size:16px;min-height:96px}")
 JS = open(os.path.join(DESIGN, "round2_pack.js"), encoding="utf-8").read()
-# This page only: a link to a card inside a closed fold opens the fold first, and a note box that holds a saved note
-# starts open, so nothing the owner wrote is hidden.
+# This page only: a link to a card inside a closed fold opens the fold first; a note box that holds a saved note starts
+# open, and so does every fold around it or around a saved answer, so nothing the owner wrote or chose is hidden.
 EXTRA_JS = """function openTo(id) {
   const t = id && document.getElementById(id);
   for (let d = t && t.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
@@ -182,7 +186,8 @@ document.addEventListener('click', (e) => {
 });
 window.addEventListener('hashchange', () => openTo(decodeURIComponent(location.hash.slice(1))));
 if (location.hash) { openTo(decodeURIComponent(location.hash.slice(1))); const t = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (t) t.scrollIntoView(); }
-document.querySelectorAll('details.addnote').forEach((d) => { const i = d.querySelector('input'); if (i && i.value) d.open = true; });"""
+document.querySelectorAll('details.addnote').forEach((d) => { const i = d.querySelector('input'); if (i && i.value) openTo(i.id); });
+document.querySelectorAll('details.later input[type=radio]:checked').forEach((r) => openTo(r.id));"""
 
 
 def section_one(md_text):
@@ -286,10 +291,24 @@ def plan_questions(plan_md, upto=CFG.get("plan_sections_upto", "9.5")):
             else:
                 title, context = pre_plain.rstrip(":"), ""
             context = (context + " " + post.strip()).strip()
+            # A second question asked "either way" (PQ-2: "Either way, say whether the invoice form's own discount and
+            # "Tax / fees" boxes start empty, so nothing is counted twice.") gets its own yes/no answer, with no
+            # recommendation, so it reaches the answer text instead of only the context.
+            either_q = None
+            ew = re.search(r"Either way,? (?:say )?whether (.+?)(, so [^.]+)?\.(?=\s|$)", context)
+            if ew:
+                context = (context[:ew.start()] + context[ew.end():]).strip()
+                key = re.search(r"(\w+) (?:start|stay|are|is|be|show)\b", ew.group(1))
+                either_q = {"key": key.group(1).lower() if key else "also",
+                            "short": " ".join(ew.group(1).split()[-3:]),
+                            "title": "Should " + ew.group(1) + (ew.group(2) or "") + "?",
+                            "context": "", "options": [("", "Yes", False), ("", "No", False)]}
             seen.add(qid)
             q = {"id": qid, "note": note, "title": title.strip(), "context": context, "options": opts}
             if now_q:
                 q["now"] = now_q
+            if either_q:
+                q["either"] = either_q
             first[qid] = q
             qs.append(q)
         if qs:
@@ -383,7 +402,7 @@ def link_ids(html_text, on_page, self_id=None):
         elif in_a:
             out.append(part)
         else:
-            out.append(QREF.sub(lambda m: f'<a href="#{m.group(1)}">{m.group(1)}</a>'
+            out.append(QREF.sub(lambda m: f'<a class="qid" href="#{m.group(1)}">{m.group(1)}</a>'
                                 if m.group(1) in on_page and m.group(1) != self_id else m.group(1), part))
     return "".join(out)
 
@@ -404,6 +423,27 @@ def note_box(nid, qid):
             f'{esc(qid)} (optional)</span><input type="text" id="{nid}" autocomplete="off" placeholder="Your note"></label></details>')
 
 
+NUM_SMALL = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+
+
+def held_by_now(qid, context):
+    """For a question with a 'for now' answer (BF-01): which of its two answers holds work, from the plan's own batch
+    lines ("*Held inside the batch until answered:* G03-P1 (for BF-01).") and its list of held safety items
+    ("**BF-01** (the "new number" line)"). Empty when the plan's own words on the card already say it."""
+    if re.search(r"for now\W{0,3} answer holds", context, re.I):
+        return ""
+    held = []
+    for line in re.findall(r"(?m)Held inside the batch until answered:\*?\s*(.+)$", PLAN or ""):
+        held += [m.group(1) for m in re.finditer(r"([A-Z]\d{2}-P\d+) \(for ([^)]*)\)", line) if qid in m.group(2).split(", ")]
+    held = sorted(set(held))
+    if not held:
+        return ""
+    what = re.search(r"\*\*" + re.escape(qid) + r"\*\* \(([^)]*)\)", PLAN or "")
+    n = NUM_SMALL[len(held)] if len(held) < len(NUM_SMALL) else str(len(held))
+    return (f"Your \u201cfor now\u201d answer holds {n} repair{'s' if len(held) != 1 else ''} ({', '.join(held)}"
+            + (f": {what.group(1)}" if what else "") + "); nothing waits for your a, b or c answer")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     byid = {f.get("id"): f for f in BF}
@@ -420,8 +460,10 @@ def main():
         if shapes:
             n = len(qs)
             word = NUM_WORDS[n] if n < len(NUM_WORDS) else str(n)
+            # True for every question in 9.5: some shape two batches, and a rule one of them settles (PQ-3) waits
+            # for the answer while its batches go ahead.
             plan_q_html.append(f'<details class="later" id="later"><summary class="part-sub">{word} more question{"s" if n != 1 else ""} '
-                               f'that each shape one later batch; nothing waits for {"them" if n != 1 else "it"}</summary>'
+                               f'that only shape later batches; no batch waits for {"them" if n != 1 else "it"}</summary>'
                                '<div class="later-body">')
             later_open = True
         else:
@@ -429,7 +471,7 @@ def main():
         for q in qs:
             qid_ = q["id"]
             ids.append(qid_)
-            names[qid_] = f"{qid_} ({q['title']})"
+            names[qid_] = qid_  # the answer line is "ID: (letter) option words"; the option's words say what was chosen
             note = f"q-{qid_}"
             questions.append([note, f"{qid_} note"])
             sub = note_line(q["note"], shapes) if q["note"] else ""
@@ -440,10 +482,21 @@ def main():
             if q.get("now"):
                 nq, nid = q["now"], qid_ + "-now"
                 ids.append(nid)
-                names[nid] = f"{qid_}, for now ({nq['title']})"
+                names[nid] = f"{qid_}, for now"
+                holds = held_by_now(qid_, q["context"])
+                if holds:
+                    sub = (sub + " · " if sub else "") + holds
                 now_html = (f'<p class="bfq">For now: {esc(nq["title"])}</p>'
                             + (f'<div class="qbody">{md(nq["context"])}</div>' if nq["context"] else "")
                             + f'<fieldset class="decide"><legend>Your answer for now</legend>{radio_rows(nid, nq["options"])}</fieldset>')
+            if q.get("either"):
+                eq = q["either"]
+                eid = f"{qid_}-{eq['key']}"
+                ids.append(eid)
+                names[eid] = f"{qid_}, {eq['short']}"
+                now_html += (f'<p class="bfq">Second question, whichever you choose above: {esc(eq["title"])}</p>'
+                             f'<fieldset class="decide"><legend>Your answer to the second question</legend>'
+                             f'{radio_rows(eid, eq["options"])}</fieldset>')
             plan_q_html.append(
                 f'<article class="item" id="{qid_}"><div class="item-head">'
                 f'<h3><span class="num">{esc(qid_)}</span> {link_ids(esc(q["title"]), on_page, qid_)}</h3></div>'
@@ -462,7 +515,7 @@ def main():
     for f in ask:
         fid = f["id"]
         ids.append(fid)
-        names[fid] = f"{fid} ({f.get('title', '')})"
+        names[fid] = fid
         opts = [(chr(97 + i), o, False) for i, o in enumerate(f.get("options") or ["Yes", "No"])]
         qid = f"q-{fid}"
         questions.append([qid, f"{fid} note"])
@@ -472,7 +525,7 @@ def main():
             f'<h3><span class="num">{esc(fid)}</span> {esc(f.get("title"))}</h3></div>'
             f'<dl class="answers"><div><dt>Why it matters</dt><dd>{md(owner_words(f.get("risk")))}</dd></div></dl>'
             f'<details class="more"><summary>What happens today</summary><div class="qbody">{link_ids(md(today), on_page, fid)}</div></details>'
-            f'<p class="sub"><a href="audit/BF-business-flags.html#{gh_slug(fid + " " + f.get("title", ""))}">The full entry, with the evidence ›</a></p>'
+            f'<p class="sub more-link"><a href="audit/BF-business-flags.html#{gh_slug(fid + " " + f.get("title", ""))}">The full entry, with the evidence ›</a></p>'
             f'<p class="bfq">{esc(f.get("question"))}</p>'
             f'<fieldset class="decide"><legend>Your answer to {esc(fid)}</legend>{radio_rows(fid, opts)}</fieldset>'
             + note_box(qid, fid) + '</article>')
@@ -486,7 +539,8 @@ def main():
     if more > 0:
         more_note += (f' The other {more} are only in <a href="audit/BF-business-flags.html">the full list</a>; '
                       "none of them holds up any batch either.")
-    plan_box = ('<fieldset class="decide"><legend>Your decision on the plan</legend>' + "".join(
+    plan_box = ('<h3 class="part-sub" id="decide-plan">Your decision on the plan</h3>'
+                '<fieldset class="decide"><legend>Choose one</legend>' + "".join(
         f'<label><input type="radio" name="d-plan" id="d-plan-{i}" value="{esc(v)}"> <span>{esc(l)}</span></label>'
         for i, (v, l) in enumerate(CFG.get("plan_options", [["approve", "Approve: start with batch 0 and batch 1"],
                                                               ["change it (I will say how)", "Change it"], ["not yet", "Not yet"]]))) + "</fieldset>")
@@ -494,8 +548,24 @@ def main():
     found_md = re.sub(r"\n\s*(?:-{3,}|\*{3,}|_{3,})\s*\Z", "", found_md)
     summary_md = re.sub(r"\A# [^\n]*\n", "", SUMMARY or "")
     summary_md = summary_md.replace("(reply with the id and a letter)", "(each is asked below, with its choices)")
+    # The summary's list of questions repeats the cards below in its own grouping: on this page it is folded, under one
+    # line that sends him to the cards, and the plan box sits just before it, after the plan's key facts (what changes,
+    # what never changes, how it is delivered), where a thumb meets it. summary.html keeps the full list open.
+    decide = re.search(r"(?ms)^## (What you need to decide[^\n]*)\n(.*?)(?=^## |\Z)", summary_md)
+    if decide:
+        summary_md = (summary_md[:decide.start()] + "PLAN_BOX_HERE\n\n## " + decide.group(1) + "\n\n"
+                      "Every question is asked below, under \u201cThe plan\u2019s questions\u201d, with its choices, in the "
+                      "order the work needs the answers.\n\n"
+                      '<details class="more" markdown="1"><summary>The same questions as a short list</summary>\n\n'
+                      + decide.group(2).strip() + "\n\n</details>\n\n" + summary_md[decide.end():])
+    else:
+        print("WARNING: no 'What you need to decide' section in PLAN-owner-summary.md; the plan box goes at the end")
+    summary_md = re.sub(r"(?m)^## ", "### ", summary_md)  # one level under 'What I propose'
     found_html = link_ids(md(found_md), on_page) if AUDIT else "<p>(the consolidated audit is being written)</p>"
     summary_html = link_ids(md(summary_md), on_page) if SUMMARY else "<p>(the plan is being written)</p>"
+    if "<p>PLAN_BOX_HERE</p>" in summary_html:
+        summary_html = summary_html.replace("<p>PLAN_BOX_HERE</p>", plan_box)
+        plan_box = ""
     page = f'''<title>{esc(CFG.get("title", "Staff Console Redesign"))}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
@@ -511,9 +581,9 @@ def main():
 </header>
 {link_ids(CFG.get("how_html", ""), on_page)}
 <section class="block" id="found"><h2>What I found</h2>{found_html}
-<p><a href="audit.html">Read the whole audit ›</a></p></section>
+<p class="more-link"><a href="audit.html">Read the whole audit ›</a></p></section>
 <section class="block" id="plan"><h2>What I propose</h2>{summary_html}
-<p><a href="plan.html">Read the whole plan ›</a></p>{plan_box}</section>
+<p class="more-link"><a href="plan.html">Read the whole plan ›</a></p>{plan_box}</section>
 <h2 class="part">The plan's questions</h2>
 <p class="part-note">{link_ids(CFG.get("plan_q_note", ""), on_page)}</p>
 {chr(10).join(plan_q_html)}
@@ -523,7 +593,7 @@ def main():
 <section class="block" id="send">
   <h2>Send me your answers</h2>
   <p>Choose an answer under each item. The text below fills in as you go. Copy it and paste it into our chat.</p>
-  <label class="q" for="note"><span>Anything else you want changed, or how you want the plan changed (optional)</span><input type="text" id="note" autocomplete="off" placeholder="Your note"></label>
+  <label class="q" for="note"><span>Anything else you want changed, or how you want the plan changed (optional)</span><textarea id="note" rows="3" autocomplete="off" placeholder="Your note"></textarea></label>
   <textarea id="decisions" rows="8" readonly aria-label="Your decisions"></textarea>
   <div class="send-row"><button type="button" id="copy" class="btn">Copy my answers</button><span id="copied" role="status" aria-live="polite"></span></div>
 </section>

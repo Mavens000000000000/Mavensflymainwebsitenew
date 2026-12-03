@@ -12,7 +12,7 @@ Phase 0 of the staff console redesign (admin.mavensflytravel.com). Written 3 Dec
 
 **How it was checked.** Every screen and dialog was read in the code, in 14 groups, each by one auditor and then re-checked against the code by a second. Nine studies covered the design system (two studies), five work flows (sales; procurement; accounts and admin; the website catalogue and content; campaign pages), the safety checks and the best admin products; a final check found no screen missing. Today's console was built and tested.
 
-**The numbers.** 369 screens and parts of screens, 147 of them dialogs. 855 problems: **48 blockers**, 431 major, 376 minor. The two flow studies added last, on the website catalogue (FD) and campaign pages (FE), found 29 more problems that have no screen problem number yet (FD F1 to FD F15, FE-1 to FE-14), 4 of them blockers. 160 questions only you can answer (BF-01 to BF-160). 172 things that must be kept.
+**The numbers.** 369 screens and parts of screens, 147 of them dialogs. 855 problems: **48 blockers**, 431 major, 376 minor. The two studies added last, of the website catalogue and of campaign pages, found 29 more problems that have no screen problem number yet, 4 of them blockers. 160 questions only you can answer (BF-01 to BF-160). 172 things that must be kept.
 
 **Works well already.** The quotation builder's guidance (a step list that shows what is still missing, autosave with restore, and plain messages when a save or PDF fails); the supplier approval box (price, cost, margin); Booking CRM tiles that match their lists; lists with a loading skeleton and "Try again".
 

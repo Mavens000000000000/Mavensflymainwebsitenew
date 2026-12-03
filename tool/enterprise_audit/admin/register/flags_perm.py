@@ -32,7 +32,7 @@ add(title="Buttons are shown to people whom the database will then refuse",
  why="Some may be meant to let the database be the single gate; some are leftovers.",
  risk="Staff press a button, get a silent failure or a raw permission error, and conclude the console is broken; in the bookings case a cancellation they believe they made never happened.",
  question="Should the console hide (or grey out with the reason) any action the person's rights will be refused for?",
- opts=["Yes, for all of these", "Yes, except the ones the owner names", "No change"])
+ opts=["Yes, for all of these", "Yes, except the ones you name in your note", "No change"])
 
 add(title="Many permission ticks change nothing",
  src=[14, 240, 215, 200, 201, 202, 203, 214, 228, 231], xwhere=["lib/data/models/finance_models.dart:483", "firestore.rules:648"], xrel=["G11-P62", "G11-P42", "G11-P46", "FC A16"],

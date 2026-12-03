@@ -126,7 +126,7 @@ Each flag lists, in a part marked **Technical**, the exact places in the code an
 - **BF-53** Should these department-only sections stay department-only?  
   Choices: (a) Yes; the permission editor should show which sections a tick cannot open / (b) No: move them to permission ticks (needs database rule changes, outside the UI layer)
 - **BF-54** Should the console hide (or grey out with the reason) any action the person's rights will be refused for?  
-  Choices: (a) Yes, for all of these / (b) Yes, except the ones the owner names / (c) No change
+  Choices: (a) Yes, for all of these / (b) Yes, except the ones you name in your note / (c) No change
 - **BF-55** For the permission screens, which do you want?  
   Choices: (a) Show only the ticks that really work, and list the rest as 'not enforced yet' / (b) Make every tick work (screen checks now; server checks are a separate backend job) / (c) Leave as is
 - **BF-56** Should a new Accounts member start with limited finance rights until the owner sets them?  
@@ -722,7 +722,7 @@ Each flag lists, in a part marked **Technical**, the exact places in the code an
 
 ### BF-18. Amounts typed with decimals or commas are saved as a different number
 
-**What the console does today.** 'Set final rate' removes every non-digit, so '185000.50' or '185,000.00' is saved as 18500050 and published to the customer's tracker (admin_hotel_desk.dart:4078). The manual vendor-sheet sync strips every non-digit from a rate ('1,500.50' becomes 150050, 400). A lead's deal value does the same: '1.5 lakh' saves 15 and 'Rs 450,000.50' saves 45000050 (admin_leads.dart:1354). Elsewhere the opposite happens: invoice 'Price PKR' typed as '85,000' is read as 0 (G11-P61).
+**What the console does today.** 'Set final rate' removes every non-digit, so '185000.50' is saved as 18500050 and '185,000.00' as 18500000, and the result is published to the customer's tracker (admin_hotel_desk.dart:4078). The manual vendor-sheet sync strips every non-digit from a rate ('1,500.50' becomes 150050, 400). A lead's deal value does the same: '1.5 lakh' saves 15 and 'Rs 450,000.50' saves 45000050 (admin_leads.dart:1354). Elsewhere the opposite happens: invoice 'Price PKR' typed as '85,000' is read as 0 (G11-P61).
 
 **Why it may be a mistake, or may be intended.** Whole rupees are intended and the vendor-sheet rule is a documented legacy contract. But a decimal point turns a price into one a hundred times larger, and a comma can turn it into nothing.
 
@@ -1495,7 +1495,7 @@ Each flag lists, in a part marked **Technical**, the exact places in the code an
 **Question for you.** Should the console hide (or grey out with the reason) any action the person's rights will be refused for?
 
 - (a) Yes, for all of these
-- (b) Yes, except the ones the owner names
+- (b) Yes, except the ones you name in your note
 - (c) No change
 
 <details><summary>Technical</summary>
@@ -2963,7 +2963,7 @@ Each flag lists, in a part marked **Technical**, the exact places in the code an
 
 **Why it may be a mistake, or may be intended.** The public website moved to hand-written static HTML; these screens were built for the old storefront and were never connected to the new site. They may still be useful as an internal price list or for the old storefront, but nothing on screen says which website they feed, and every 'live' message points at the wrong one.
 
-**If it is a mistake, what goes wrong.** A staff member lowers a price for a promotion, hides a sold-out group or removes a wrong FAQ, and believes customers now see it; they do not. The live site's booking form writes its own typed price into the customer's booking (mf-booking.js:87-89), so a booking can arrive in the console at a price the console no longer shows. The owner changes a rate or a tracking ID believing customers see it; ad tracking counts staff instead of customers.
+**If it is a mistake, what goes wrong.** A staff member lowers a price for a promotion, hides a sold-out group or removes a wrong FAQ, and believes customers now see it; they do not. The live site's booking form writes its own typed price into the customer's booking (mf-booking.js:87-89), so a booking can arrive in the console at a price the console no longer shows. You change a rate or a tracking ID believing customers see it; ad tracking counts staff instead of customers.
 
 **Question for you.** Should prices and words changed in the console appear on mavensflytravel.com?
 
