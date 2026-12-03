@@ -78,4 +78,5 @@ const WANT = { 'whatsapp_marker_refused / booking': 3, 'whatsapp_marker_refused 
     console.log(ok ? 'OK  ' : 'FAIL', k.padEnd(44), JSON.stringify(v));
   }
   console.log('faults tested:', Object.keys(R).length, 'failures:', bad);
+  process.exit(bad ? 1 : 0);   // a failing build must fail any gate that looks only at the exit status
 })();

@@ -52,3 +52,5 @@ if os.path.isfile(conf):
         print(f"nginx.conf: release version {found[0][0]} -> {version}")
     else:
         print(f"nginx.conf: release version {version} matches the pages")
+if check and changed:
+    sys.exit(f"--check: {changed} pages do not carry v={version}")

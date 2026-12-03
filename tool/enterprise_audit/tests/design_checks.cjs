@@ -94,7 +94,7 @@ const say = (ok, name, detail) => { if (!ok) fails++; console.log(`${ok ? 'PASS'
     // 3. home first screen
     {
       const bad = [];
-      for (const [w, h] of [[320, 568], [320, 640], [344, 600], [352, 640], [360, 560], [360, 640], [360, 668], [360, 800], [375, 553], [375, 667], [390, 664], [390, 844], [414, 896], [430, 932]]) {
+      for (const [w, h] of [[320, 520], [320, 550], [320, 568], [320, 621], [320, 640], [344, 600], [352, 640], [360, 512], [360, 530], [360, 560], [360, 621], [360, 640], [360, 668], [360, 800], [375, 553], [375, 621], [375, 667], [390, 512], [390, 600], [390, 621], [390, 664], [390, 844], [393, 621], [412, 780], [414, 896], [430, 932]]) {
         const { ctx, page } = await open(BASE, '/', w, h, true);
         const r = await page.evaluate(() => {
           const q = (s) => document.querySelector(s);
@@ -109,7 +109,35 @@ const say = (ok, name, detail) => { if (!ok) fails++; console.log(`${ok ? 'PASS'
         if (below || wrapped || factOut || factBelow || r.h1.t < 0 || r.over > 0) bad.push(`${w}x${h}: buttons below bar ${below} (end ${Math.max(...r.btns.map((b) => b.b))}, bar ${r.barTop}), label wrapped ${wrapped}, facts off edge ${factOut}, overflow ${r.over}`);
         await ctx.close();
       }
-      say(!bad.length, 'home first screen: heading, facts and both buttons above the bottom bar at 14 phone sizes', bad.join(' | '));
+      say(!bad.length, 'home first screen: heading, facts and both buttons above the bottom bar at 26 phone sizes', bad.join(' | '));
+    }
+    // 3b. home first screen on laptops and tablets held sideways: both buttons inside the first screen
+    {
+      const bad = [];
+      for (const [w, h] of [[1024, 600], [1024, 700], [1180, 720], [1280, 633], [1280, 720], [1366, 625], [1366, 657], [1366, 695], [1440, 780], [1536, 730], [1920, 940]]) {
+        const { ctx, page } = await open(BASE, '/', w, h, false);
+        const r = await page.evaluate(() => { const bt = [...document.querySelectorAll('.hero.p-hero .hero-cta .btn')].map((e) => Math.round(e.getBoundingClientRect().bottom)); const f = [...document.querySelectorAll('.p-facts li')].map((e) => Math.round(e.getBoundingClientRect().bottom)); return { btn: Math.max(...bt), facts: Math.max(...f), vh: window.innerHeight, h1: Math.round(document.querySelector('.hero.p-hero h1').getBoundingClientRect().top), over: document.documentElement.scrollWidth - window.innerWidth }; });
+        if (r.btn > r.vh || r.over > 0 || r.h1 < 0) bad.push(`${w}x${h}: buttons end ${r.btn} of ${r.vh}`);
+        await ctx.close();
+      }
+      say(!bad.length, 'home first screen: both buttons inside the first screen at 11 laptop and tablet window sizes', bad.join(' | '));
+    }
+    // 1b. a phone turned sideways that is wider than 900 px: the open phone menu must not stay over the page with no way to close it
+    {
+      const bad = [];
+      for (const [w, h] of [[412, 915], [430, 932], [390, 844]]) {
+        const { ctx, page } = await open(BASE, '/contact', w, h, true);
+        await page.click('#burger');
+        await page.setViewportSize({ width: h, height: w }); await page.waitForTimeout(150);
+        const r = await page.evaluate(() => { const n = document.getElementById('mobileNav'), b = document.getElementById('burger'); const nv = n.getClientRects().length > 0, bv = b.getClientRects().length > 0; const nb = nv ? n.getBoundingClientRect() : null; return { menuShown: nv, buttonShown: bv, menuEnd: nb ? Math.round(nb.bottom) : 0, vh: window.innerHeight }; });
+        // either the menu is gone, or the button to close it is there and the menu fits the screen
+        if (r.menuShown && (!r.buttonShown || r.menuEnd > r.vh + 1)) bad.push(`${w}x${h} turned: ${JSON.stringify(r)}`);
+        await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(150);
+        const back = await page.evaluate(() => document.getElementById('burger').getClientRects().length > 0);
+        if (!back) bad.push(`${w}x${h} turned back: no menu button`);
+        await ctx.close();
+      }
+      say(!bad.length, 'phone turned sideways with the menu open: never left covering the page without a way to close it', bad.join(' | '));
     }
     // 4. top bar and header
     {

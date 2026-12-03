@@ -123,7 +123,13 @@ def chrome(s, current, route=None):
     <span class="util"><a class="hide-sm" href="/track">Track my booking</a><a class="hide-sm" href="/faqs">FAQ</a><span class="reg">Government Registered</span></span>''', 1)
     cur = ' aria-current="page"' if route in (None, current) else ' aria-current="true"'
     nav = "\n".join(f'      <a href="{h}"{cur if h == current else ""}>{t}</a>' for t, h in NAV)
-    mobile = MOBILE_NAV.replace(f'<a href="{current}">', f'<a href="{current}"{cur}>', 1) if current else MOBILE_NAV
+    # phone menu: mark the page itself when the menu has it, otherwise the section it belongs to
+    if route and f'<a href="{route}">' in MOBILE_NAV:
+        mobile = MOBILE_NAV.replace(f'<a href="{route}">', f'<a href="{route}" aria-current="page">', 1)
+    elif current:
+        mobile = MOBILE_NAV.replace(f'<a href="{current}">', f'<a href="{current}"{cur}>', 1)
+    else:
+        mobile = MOBILE_NAV
     s = re.sub(r'<nav class="main" aria-label="Primary">.*?</nav>', '<nav class="main" aria-label="Primary">\n' + nav + '\n    </nav>', s, count=1, flags=re.S)
     s = re.sub(r'  <nav class="mobile-nav" id="mobileNav" aria-label="Mobile">.*?</nav>', lambda m: mobile, s, count=1, flags=re.S)
     s = re.sub(r'<footer>\s*<div class="container foot-grid">.*?</div>\s*(?=<div class="foot-bottom">)', FOOTER + "\n  ", s, count=1, flags=re.S)
