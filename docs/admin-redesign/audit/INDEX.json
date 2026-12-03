@@ -1,38 +1,37 @@
 {
  "counts": {
   "groups": 14,
-  "screens": 361,
-  "problems": 836,
+  "screens": 369,
+  "problems": 855,
   "by_severity": {
-   "blocker": 56,
-   "major": 422,
-   "minor": 358
+   "blocker": 48,
+   "major": 431,
+   "minor": 376
   },
   "by_category": {
+   "status-clarity": 117,
    "error-state": 113,
-   "status-clarity": 113,
-   "label-jargon": 109,
+   "label-jargon": 110,
    "consistency": 84,
-   "responsive": 76,
-   "form-validation": 71,
-   "feedback": 52,
-   "destructive-confirm": 40,
+   "responsive": 77,
+   "form-validation": 76,
+   "feedback": 54,
+   "destructive-confirm": 42,
    "other": 39,
    "navigation-dead-end": 38,
-   "hierarchy": 36,
-   "empty-state": 19,
-   "accessibility-contrast": 17,
-   "loading-state": 16,
+   "hierarchy": 37,
+   "empty-state": 20,
+   "accessibility-contrast": 18,
+   "loading-state": 17,
    "perceived-performance": 13
   },
   "by_section": {
    "Bank & Cash": {
-    "major": 2,
-    "minor": 1
+    "major": 1,
+    "minor": 2
    },
    "Bank Reconciliation": {
-    "blocker": 1,
-    "major": 3,
+    "major": 4,
     "minor": 2
    },
    "Booking CRM": {
@@ -50,7 +49,7 @@
    },
    "Customers": {
     "major": 2,
-    "minor": 2
+    "minor": 5
    },
    "Dashboard": {
     "major": 8,
@@ -60,26 +59,25 @@
     "minor": 1
    },
    "Email & AI Setup": {
-    "major": 2,
-    "minor": 6
+    "minor": 9
    },
    "File Costing": {
-    "blocker": 4,
-    "major": 6,
+    "blocker": 3,
+    "major": 7,
     "minor": 1
    },
    "Finance Dashboard": {
-    "major": 1,
-    "minor": 2
+    "minor": 4,
+    "major": 1
    },
    "Finance Users": {
-    "major": 3,
+    "major": 4,
     "minor": 3
    },
    "Google Sheets": {
     "blocker": 1,
     "major": 4,
-    "minor": 10
+    "minor": 9
    },
    "Group Tickets": {
     "blocker": 2,
@@ -88,12 +86,11 @@
    },
    "Invoices & Receipts": {
     "major": 7,
-    "blocker": 1,
-    "minor": 5
+    "minor": 7
    },
    "Journal Entry": {
-    "major": 2,
-    "minor": 3
+    "major": 3,
+    "minor": 2
    },
    "Leads & CRM": {
     "blocker": 2,
@@ -124,12 +121,11 @@
     "major": 51
    },
    "Reports & Statements": {
-    "blocker": 1,
-    "major": 1
+    "major": 2
    },
    "Service Costing": {
     "major": 2,
-    "minor": 2
+    "minor": 3
    },
    "Services & Rates": {
     "blocker": 1,
@@ -137,13 +133,12 @@
     "minor": 1
    },
    "Settings": {
-    "major": 11,
-    "minor": 15,
-    "blocker": 3
+    "major": 15,
+    "minor": 16
    },
    "Shared": {
-    "major": 19,
-    "minor": 11,
+    "major": 21,
+    "minor": 14,
     "blocker": 3
    },
    "Shell": {
@@ -152,8 +147,8 @@
     "minor": 26
    },
    "Statements": {
-    "major": 6,
-    "minor": 2
+    "major": 5,
+    "minor": 4
    },
    "System Logs": {
     "major": 4,
@@ -161,7 +156,7 @@
    },
    "Tax & Charges": {
     "blocker": 1,
-    "major": 1,
+    "major": 2,
     "minor": 4
    },
    "Twilio / WhatsApp Setup": {
@@ -171,7 +166,7 @@
    "User Management": {
     "blocker": 2,
     "major": 7,
-    "minor": 5
+    "minor": 6
    },
    "Vendor WA Templates": {
     "major": 6,
@@ -183,9 +178,8 @@
     "minor": 2
    },
    "Vouchers": {
-    "major": 5,
-    "blocker": 1,
-    "minor": 5
+    "major": 6,
+    "minor": 6
    },
    "Website Content": {
     "major": 7,
@@ -200,26 +194,26 @@
   "screens_by_kind": {
    "page": 12,
    "panel": 62,
-   "widget": 56,
-   "menu": 11,
-   "dialog": 141,
+   "widget": 57,
+   "menu": 12,
+   "dialog": 147,
    "banner": 14,
    "section": 37,
    "tab": 28
   },
   "screens_by_design_system": {
-   "old": 339,
+   "old": 347,
    "mixed": 22
   },
   "screens_narrow": {
-   "ok": 202,
-   "risky": 111,
-   "breaks": 46,
-   "unknown": 2
+   "ok": 208,
+   "risky": 110,
+   "breaks": 48,
+   "unknown": 3
   },
-  "business_flags": 279,
-  "must_keep": 401,
-  "backend_calls": 501
+  "business_flags": 283,
+  "must_keep": 404,
+  "backend_calls": 503
  },
  "groups": [
   {
@@ -412,8 +406,8 @@
    "files": [
     "lib/features/admin/admin_finance.dart"
    ],
-   "screens": 25,
-   "problems": 51
+   "screens": 31,
+   "problems": 61
   },
   {
    "group": "G11",
@@ -426,8 +420,8 @@
     "lib/features/admin/admin_journal.dart",
     "lib/features/admin/admin_reconcile.dart"
    ],
-   "screens": 28,
-   "problems": 59
+   "screens": 30,
+   "problems": 65
   },
   {
    "group": "G12",
@@ -469,7 +463,7 @@
     "lib/features/admin/admin_sheets.dart"
    ],
    "screens": 27,
-   "problems": 54
+   "problems": 57
   }
  ],
  "screens": [
@@ -4752,7 +4746,7 @@
    "error": "explained",
    "feedback": "n/a",
    "confirms_destructive": "n/a",
-   "narrow": "risky",
+   "narrow": "breaks",
    "design_system": "old",
    "redesign": "A titled overview page with a wrapping KPI strip whose tiles drill into the matching screen, and the two panels stacked on phones. Same providers and the same one-time chart-of-accounts seeding, but with every stream (accounts, parties, files) gated by a skeleton, not only the ledger.",
    "group": "G10"
@@ -4783,7 +4777,7 @@
    "kind": "section",
    "nav_section": "Vouchers",
    "where": "lib/features/admin/admin_finance.dart:418",
-   "reached_from": "Sidebar item 'Vouchers' (lib/features/admin/admin_dashboard.dart:201); VouchersScreen(only:) also exists for pinned registers",
+   "reached_from": "Sidebar item 'Vouchers' (lib/features/admin/admin_dashboard.dart:201). The VouchersScreen(only:) constructor for pinned registers still exists but no sidebar item uses it (admin_dashboard.dart:196-200).",
    "permission": "_accountsDept; 'New Voucher' needs 'post'; Excel/PDF export needs 'export'",
    "purpose": "The register of every voucher (sale, receipt, bill, payment, expense, transfer, journal) with type, date and text filters and exports.",
    "primary_action": "New Voucher",
@@ -5205,7 +5199,7 @@
    "where": "lib/features/admin/admin_finance.dart:3605",
    "reached_from": "Used by party ledger, account ledger and every report dialog",
    "permission": "",
-   "purpose": "Renders headers and rows as a compact striped table.",
+   "purpose": "Renders headers and rows as a compact table: a navy header row, thin row dividers, no striping, no numeric alignment and no bold totals.",
    "primary_action": "none",
    "loading": "n/a",
    "empty": "n/a",
@@ -5235,6 +5229,126 @@
    "narrow": "ok",
    "design_system": "old",
    "redesign": "Replace with the shared stat tile from the new tokens; make it a link to the screen behind the number; colour the value by sign (profit vs loss).",
+   "group": "G10"
+  },
+  {
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "design_system": "old",
+   "permission": "Same as the voucher form ('post')",
+   "id": "G10-S26",
+   "name": "Voucher date picker",
+   "kind": "dialog",
+   "nav_section": "Shared",
+   "where": "lib/features/admin/admin_finance.dart:952",
+   "reached_from": "The unlabelled date button (calendar icon and e.g. '3 Dec 26') at the top of the voucher form G10-S8",
+   "purpose": "Chooses the voucher's posting date: from 1 Jan 2020 to 1 Jan two years ahead (959), so deposits can be forward-dated.",
+   "primary_action": "OK (Material date picker)",
+   "narrow": "ok",
+   "redesign": "Labelled date field inside the form sheet; keep the two-years-ahead limit (pinned by tool/rules/partymatch.test.mjs).",
+   "group": "G10"
+  },
+  {
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "design_system": "old",
+   "permission": "_accountsDept",
+   "id": "G10-S27",
+   "name": "Filter by date range (voucher register)",
+   "kind": "dialog",
+   "nav_section": "Vouchers",
+   "where": "lib/features/admin/admin_finance.dart:559",
+   "reached_from": "Calendar icon 'Filter by date range' on the Vouchers toolbar",
+   "purpose": "Limits the register to a date range; capped at tomorrow (562), so forward-dated vouchers cannot be filtered (G10-P31).",
+   "primary_action": "Save (Material date range picker)",
+   "narrow": "ok",
+   "redesign": "Date-range chip in the filter bar with presets and a visible clear; no 'tomorrow' cap.",
+   "group": "G10"
+  },
+  {
+   "loading": "n/a",
+   "empty": "blank",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "design_system": "old",
+   "permission": "Same as the voucher form",
+   "id": "G10-S28",
+   "name": "Party search suggestions",
+   "kind": "menu",
+   "nav_section": "Shared",
+   "where": "lib/features/admin/admin_finance.dart:1036",
+   "reached_from": "Typing in 'Customer *' or 'Vendor *' in the voucher form",
+   "purpose": "Autocomplete list: the first 12 parties when the box is empty, otherwise up to 30 whose name matches or whose phone contains 4+ typed digits; each shows name and phone.",
+   "primary_action": "Tap a party to select it",
+   "narrow": "unknown",
+   "redesign": "Combobox with a 'No match — create \"<typed>\"' row that opens the party form pre-filled.",
+   "group": "G10"
+  },
+  {
+   "loading": "n/a",
+   "empty": "plain",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "design_system": "old",
+   "permission": "_accountsDept",
+   "id": "G10-S29",
+   "name": "Dashboard panel ('CASH & BANK BALANCES' / 'SALES BY DEPARTMENT · THIS MONTH')",
+   "kind": "widget",
+   "nav_section": "Finance Dashboard",
+   "where": "lib/features/admin/admin_finance.dart:387",
+   "reached_from": "The two panels under the KPI tiles on Finance Dashboard",
+   "purpose": "A titled card listing name/value lines: cash and bank balances, and this month's income accounts in group 'Sales'.",
+   "primary_action": "none",
+   "narrow": "breaks",
+   "redesign": "Shared card; panels stack below ~700px and each line lets the name shrink with ellipsis.",
+   "group": "G10"
+  },
+  {
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "explained",
+   "feedback": "snackbar",
+   "confirms_destructive": "n/a",
+   "design_system": "old",
+   "permission": "Same as the voucher form",
+   "id": "G10-S30",
+   "name": "Attach document (system file picker)",
+   "kind": "dialog",
+   "nav_section": "Shared",
+   "where": "lib/features/admin/admin_finance.dart:1270",
+   "reached_from": "'Attach document (optional)' button in the voucher form",
+   "purpose": "Picks a png, jpg, jpeg, webp or pdf up to 600 KB to store with the voucher; the button then reads 'Attached: <name>' with a 'Remove attachment' cross.",
+   "primary_action": "Open (browser file dialog)",
+   "narrow": "ok",
+   "redesign": "Drop zone with file name, size and remove; the 600 KB limit stated before picking, not after.",
+   "group": "G10"
+  },
+  {
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "generic",
+   "feedback": "snackbar",
+   "confirms_destructive": "n/a",
+   "design_system": "old",
+   "permission": "'parties'",
+   "id": "G10-S31",
+   "name": "Import file picker (system)",
+   "kind": "dialog",
+   "nav_section": "Shared",
+   "where": "lib/features/admin/admin_finance.dart:1720",
+   "reached_from": "Upload icon 'Import from Excel/CSV (columns: …)' on Customers or Vendors",
+   "purpose": "Browser file dialog limited to .csv and .txt (csv_import.dart:51-52); the chosen file is parsed and leads to G10-S11.",
+   "primary_action": "Open (browser file dialog)",
+   "narrow": "ok",
+   "redesign": "Import sheet with a template download, .xlsx support, a preview of mapped columns and a clear 'cancelled' path.",
    "group": "G10"
   },
   {
@@ -5383,7 +5497,7 @@
    "kind": "dialog",
    "nav_section": "Shared",
    "where": "lib/features/admin/admin_invoices.dart:916",
-   "reached_from": "'New Invoice' on Invoices & Receipts (admin_invoices.dart:183); 'Edit' icon in the Invoice dialog; 'Create invoice' on a lead (admin_leads.dart:1219); booking detail (booking_detail.dart:291)",
+   "reached_from": "'New Invoice' on Invoices & Receipts (admin_invoices.dart:183); 'Edit' icon in the Invoice dialog (:684); 'Create invoice' on a lead (admin_leads.dart:1220-1221); 'Raise invoice' in booking detail (booking_detail.dart:292-302)",
    "permission": "invoices.view to reach it from this section; Leads and Booking CRM have their own gates",
    "purpose": "Create or edit a customer invoice with line items, discount, margin, tax and advance paid.",
    "primary_action": "Save invoice",
@@ -5795,6 +5909,46 @@
    "narrow": "ok",
    "design_system": "old",
    "redesign": "A two-pane workspace: account, statement date and closing balance in a header with a signed difference; the entries as a table with date filter and tick column; save feedback per tick. Same saveDoc('finTxns', reconciled).",
+   "group": "G11"
+  },
+  {
+   "id": "G11-S29",
+   "name": "Statement period (date range picker)",
+   "kind": "dialog",
+   "nav_section": "Statements",
+   "where": "lib/features/admin/finance_statement.dart:323",
+   "reached_from": "Date button '<d MMM yy> › <d MMM yy>' in the Account Statements controls (also in the per-party statement dialog)",
+   "permission": "_accountsDept",
+   "purpose": "Choose the statement period; Material showDateRangePicker from 1 Jan 2020 to tomorrow.",
+   "primary_action": "Save (Material picker default)",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Period filter with presets (This month, Last month, This quarter, Custom) in the report filter bar; same range semantics (lines up to the end of the last day).",
+   "group": "G11"
+  },
+  {
+   "id": "G11-S30",
+   "name": "Journal date (date picker)",
+   "kind": "dialog",
+   "nav_section": "Journal Entry",
+   "where": "lib/features/admin/admin_journal.dart:222",
+   "reached_from": "Date button '<d MMM yyyy>' next to 'Narration / description' on Compound Journal Entry",
+   "permission": "finance 'journal' or 'post'",
+   "purpose": "Pick the entry date; Material showDatePicker limited to 1 Jan 2023 … today + 30 days.",
+   "primary_action": "OK (Material picker default)",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Date field in the form header; keep the same allowed range.",
    "group": "G11"
   },
   {
@@ -13952,12 +14106,12 @@
   },
   {
    "id": "G10-P1",
-   "severity": "blocker",
+   "severity": "major",
    "category": "error-state",
    "screen": "G10-S23",
    "where": "lib/features/admin/admin_finance.dart:3227",
    "quote": "final txns = ref.read(finTxnsProvider).value ?? const [];",
-   "experience": "Every report reads the ledger once with ref.read and treats 'not loaded yet' as 'no data'. Nothing in the console shell keeps the finance streams alive, so if an accountant signs in and goes straight to Reports & Statements, 'Trial Balance' opens with a single 'TOTAL' row and the note 'Balanced (Dr Rs 0 = Cr Rs 0)'; Balance Sheet, Receivables/Payables Aging, Outstanding and the file-profit reports likewise show empty books. The dialog never refreshes when the data arrives, and a read error looks exactly the same.",
+   "experience": "Every report takes a one-time snapshot with ref.read and treats 'not loaded' or 'failed' as 'no data'; the dialog never refreshes. For the ledger, accounts and parties this is usually masked: the landing Dashboard's 'Accounts Pulse' (admin_dashboard_home.dart:391-397, 778-796) watches those three streams for every user who can open Reports, and the providers are not autoDispose (finance_providers.dart:25-44), so they are normally loaded already. Booking files are loaded only by File Costing and Finance Dashboard, so opening 'Department-wise Profit' or 'Service-wise Profit' first shows 'Total margin: Rs 0 on 0 files'. If the ledger read failed, or the user opens a report in the first seconds after sign-in, 'Trial Balance' shows only opening balances (or a lone 'TOTAL' row with 'Balanced (Dr Rs 0 = Cr Rs 0)') and the other reports show empty books, with no sign that anything is missing.",
    "fix": "Build each report from ref.watch inside the report view and wrap it in the shared loading/error state, so a report is only ever drawn from loaded data.",
    "group": "G10"
   },
@@ -13974,12 +14128,12 @@
   },
   {
    "id": "G10-P3",
-   "severity": "blocker",
+   "severity": "major",
    "category": "feedback",
    "screen": "G10-S8",
    "where": "lib/features/admin/admin_finance.dart:1470",
    "quote": "await ref.read(adminRepoProvider).logChange(",
-   "experience": "The voucher is added to finTxns at 1465, then the attachment blob and the activity-log entry are written inside the same try. If either of those later writes fails, the dialog shows the red 'Voucher failed: ...' although the voucher is already in the books. The natural reaction is to press 'Save Voucher' again, which posts a second voucher with a new MF-VCH number.",
+   "experience": "The voucher is added to finTxns at 1465, then the attachment blob and the activity-log entry are written inside the same try. If either of those later writes fails, the dialog shows the red 'Voucher failed: ...' although the voucher is already in the books. The natural reaction is to press 'Save Voucher' again, which posts a second voucher with a new MF-VCH number. This needs a failure between writes: the rules let anyone who may add the voucher also create its blob (firestore.rules:739-740) and an activity entry (1075-1076), so in practice it is a dropped connection. Rare, but the result is a duplicate voucher.",
    "fix": "Treat the finTxns add as the commit point: once it succeeds, close with a success message naming the reference and report any follow-up failure (attachment, log) as a warning, not as 'Voucher failed'.",
    "group": "G10"
   },
@@ -13996,12 +14150,12 @@
   },
   {
    "id": "G10-P5",
-   "severity": "blocker",
+   "severity": "major",
    "category": "error-state",
    "screen": "G10-S16",
    "where": "lib/features/admin/admin_finance.dart:2767",
    "quote": "'bookingFiles', widget.existing?.id, file.toMap(),",
-   "experience": "Save File uses try/finally with no catch. If the write is refused or the connection drops, the button flips from 'Saving…' back to 'Save File', the dialog stays open and no message appears; the error dies as an unhandled exception.",
+   "experience": "Save File uses try/finally with no catch. If the save fails, the button flips from 'Saving…' back to 'Save File', the dialog stays open and no message appears; the error dies as an unhandled exception. The rules let any accounts member write bookingFiles (firestore.rules:760-762), so the usual cause is the connection. saveDoc writes the file first and the activity entry second (admin_providers.dart:624-634): if only the second write fails, a NEW file is already saved while the dialog still looks unsaved, and pressing 'Save File' again creates a second file with a new MF-FILE number.",
    "fix": "Run the save through the shared guarded-write helper so a failure shows a plain message and success shows 'File MF-FILE-... saved'.",
    "group": "G10"
   },
@@ -14018,12 +14172,12 @@
   },
   {
    "id": "G10-P7",
-   "severity": "blocker",
+   "severity": "major",
    "category": "error-state",
    "screen": "G10-S5",
    "where": "lib/features/admin/admin_finance.dart:803",
    "quote": "tooltip: 'Approve entry',",
-   "experience": "One tap on the green tick writes approved: true with no confirmation, no message and no error handling (saveDoc is called directly, not through runGuarded). If the server refuses, nothing is shown and the PENDING chip simply stays; if it succeeds the chip just disappears. There is no way to undo an approval.",
+   "experience": "One tap on the green tick writes approved: true with no confirmation, no message and no error handling (saveDoc is called directly, not through runGuarded). If the write fails, nothing is shown and the PENDING chip simply stays; if it succeeds the chip just disappears. There is no way to undo an approval. The rule (canApprovePosting, firestore.rules:668-675) matches the 'approve' gate, so refusals are rare; the cost is the missing confirmation and feedback, not wrong books.",
    "fix": "Approve through the guarded-write helper with a snackbar 'Voucher MF-VCH-... approved' and Undo, plus a 'Pending approval' filter with bulk approve.",
    "group": "G10"
   },
@@ -14034,7 +14188,7 @@
    "screen": "G10-S15",
    "where": "lib/features/admin/admin_finance.dart:2110",
    "quote": "final snap = await FirebaseFirestore.instance",
-   "experience": "'From Booking' reads up to 100 bookings before anything appears, with no spinner on the button and no try/catch. On a slow line the click seems dead; if the read is refused or fails, nothing is ever shown.",
+   "experience": "'From Booking' reads up to 100 bookings before anything appears, with no spinner on the button and no try/catch. On a slow line the click seems dead. The read needs the staff permission 'bookings.view' (firestore.rules:861), which the File Costing gate does not check (_accountsDept, admin_dashboard.dart:111-113), so an accounts user without it gets a button that never does anything and never says why.",
    "fix": "Open the picker immediately with a skeleton list, and show an explained error with 'Try again' if the bookings cannot be read.",
    "group": "G10"
   },
@@ -14221,7 +14375,7 @@
    "screen": "G10-S18",
    "where": "lib/features/admin/admin_finance.dart:2807",
    "quote": "label: const Text('New Account'),",
-   "experience": "'New Account' and the pencil icons are shown to every accounts user, although Finance Users has a 'Manage chart of accounts' (coa) permission. A View Only user fills the form and only then gets a red permission error. File Costing's 'New File', 'From Booking' and 'Delete' likewise ignore the 'costing' permission.",
+   "experience": "'New Account' and the pencil icons are shown to every accounts user, although Finance Users has a 'Manage chart of accounts' (coa) permission. The save then SUCCEEDS: firestore.rules lets any accounts member create and update finAccounts (648-650), so a 'View Only' or 'Posting User' can rename an account, change its type or its opening balance, and the 'coa' permission protects nothing. File Costing's 'New File', 'From Booking' and 'Delete' likewise ignore the 'costing' permission (bookingFiles rules, 760-762, also allow any accounts member).",
    "fix": "Hide or disable these actions when the permission is missing, with a tooltip saying who can grant it.",
    "group": "G10"
   },
@@ -14249,34 +14403,34 @@
   },
   {
    "id": "G10-P28",
-   "severity": "major",
+   "severity": "minor",
    "category": "loading-state",
    "screen": "G10-S9",
    "where": "lib/features/admin/admin_finance.dart:1520",
    "quote": "final parties = ref.watch(partiesProvider).value ?? const [];",
-   "experience": "Only the ledger stream is guarded. While the parties stream is still loading (or if it fails), Customers shows 'No customers yet. Customers appear here with their receivable balance and full ledger statement.', and Vendors shows its own 'No vendors yet' text.",
+   "experience": "Only the ledger stream is guarded. While the parties stream is still loading (or if it fails), Customers shows 'No customers yet. Customers appear here with their receivable balance and full ledger statement.', and Vendors shows its own 'No vendors yet' text. In practice the parties stream is usually loaded already by the landing Dashboard's 'Accounts Pulse' (admin_dashboard_home.dart:795), so this shows when Customers is opened in the first moments after sign-in or when the parties read fails.",
    "fix": "Gate the page on both streams so loading and failure have their own states.",
    "group": "G10"
   },
   {
    "id": "G10-P29",
-   "severity": "major",
+   "severity": "minor",
    "category": "loading-state",
    "screen": "G10-S2",
    "where": "lib/features/admin/admin_finance.dart:114",
    "quote": "final accounts = ref.watch(finAccountsProvider).value ?? const [];",
-   "experience": "The comment on the next line says loading must not render 'Total Rs 0', but only the ledger is guarded. While the accounts stream loads, Bank & Cash shows 'Total Rs 0' and an empty list.",
+   "experience": "The comment on the next line says loading must not render 'Total Rs 0', but only the ledger is guarded. While the accounts stream loads, or for good if it fails, Bank & Cash shows 'Total Rs 0' and an empty list; Chart of Accounts (2785) likewise shows only the five group headings. The landing Dashboard's 'Accounts Pulse' (admin_dashboard_home.dart:796) normally has this stream loaded already, so it is a first-moments or failure case.",
    "fix": "Gate on the accounts stream too.",
    "group": "G10"
   },
   {
    "id": "G10-P30",
-   "severity": "major",
+   "severity": "minor",
    "category": "loading-state",
    "screen": "G10-S1",
    "where": "lib/features/admin/admin_finance.dart:230",
    "quote": "final parties = ref.watch(partiesProvider).value ?? const [];",
-   "experience": "The dashboard waits for the ledger, but not for accounts, parties or files. For a moment, or for good if one of those reads fails, 'Receivable (customers owe)', 'Payable (we owe vendors)' and 'Cash & Bank' read Rs 0, and the cash panel says 'Setting up your chart of accounts…'.",
+   "experience": "The dashboard waits for the ledger, but not for accounts, parties or files. Booking files are loaded only by this screen and File Costing, so on the first visit 'Open files' reads 0 and 'Margin on all files' Rs 0 until they arrive. If the accounts or parties read fails, 'Cash & Bank', 'Receivable (customers owe)' and 'Payable (we owe vendors)' read Rs 0 and the cash panel says 'Setting up your chart of accounts…' for good.",
    "fix": "Show tile-level skeletons until every source stream has loaded, and an error tile if one fails.",
    "group": "G10"
   },
@@ -14463,7 +14617,7 @@
    "screen": "G10-S3",
    "where": "lib/features/admin/admin_finance.dart:508",
    "quote": "gradient: AppColors.goldGradient,",
-   "experience": "'New Voucher' is a hand-built gold gradient box with white text, while every other primary button in this file is a FilledButton; it has no hover, focus or disabled state of its own.",
+   "experience": "'New Voucher' is a hand-built gold gradient box with white text inside a PopupMenuButton, while every other primary button in this file is a FilledButton. The menu's hover and press ink is painted underneath the gradient, so the button shows no visible hover or pressed state.",
    "fix": "Use the shared primary button (with a menu) from the new tokens.",
    "group": "G10"
   },
@@ -14512,6 +14666,116 @@
    "group": "G10"
   },
   {
+   "id": "G10-P52",
+   "severity": "major",
+   "category": "responsive",
+   "screen": "G10-S29",
+   "where": "lib/features/admin/admin_finance.dart:278",
+   "quote": "'SALES BY DEPARTMENT · THIS MONTH'",
+   "experience": "The panels 'CASH & BANK BALANCES' and 'SALES BY DEPARTMENT · THIS MONTH' always sit side by side as two Expanded halves of a Row (278-310), and each line inside is a Row of two plain Texts with nothing that can shrink (317-327). At ~390px each panel is about 170px wide, so an account name next to a figure such as 'Rs 2,345,000' overflows and the figure is clipped.",
+   "fix": "Stack the panels on narrow widths and let the name take the remaining space with ellipsis.",
+   "group": "G10"
+  },
+  {
+   "id": "G10-P53",
+   "severity": "major",
+   "category": "form-validation",
+   "screen": "G10-S9",
+   "where": "lib/features/admin/admin_finance.dart:1751",
+   "quote": "if (parties.isEmpty || !context.mounted) return;",
+   "experience": "The import matches column headings exactly and case-sensitively ('name', 'phone', 'openingPkr'; 1729-1733). A sheet whose heading is 'Name' or 'Customer Name' yields no rows and the import stops here with no message at all. The picker also accepts only .csv and .txt (csv_import.dart:51-52), although the tooltip says 'Import from Excel/CSV', so an .xlsx file cannot even be selected.",
+   "fix": "Match headings case-insensitively (with common synonyms), accept .xlsx, and say what was wrong: 'No rows with a name were found — the first row must have a column called Name.'",
+   "group": "G10"
+  },
+  {
+   "id": "G10-P54",
+   "severity": "minor",
+   "category": "feedback",
+   "screen": "G10-S31",
+   "where": "lib/features/admin/admin_finance.dart:1724",
+   "quote": "'CSV needs a header row (name, phone, note, '",
+   "experience": "Closing the file picker without choosing a file returns null (csv_import.dart:54), and that lands in the same branch as a bad file: the snackbar 'CSV needs a header row (name, phone, note, openingPkr) plus data rows.' appears although the user only cancelled.",
+   "fix": "Treat cancel as cancel (no message); keep the explanation for a file that really has no data rows.",
+   "group": "G10"
+  },
+  {
+   "id": "G10-P55",
+   "severity": "minor",
+   "category": "label-jargon",
+   "screen": "G10-S9",
+   "where": "lib/features/admin/admin_finance.dart:1700",
+   "quote": "'openingPkr', 'balance'",
+   "experience": "The Customers/Vendors Excel and PDF exports use code-style lower-case headings ('name', 'phone', 'cnic', 'openingPkr', 'balance'), print the balance as a bare number ('125000', not 'Rs 125,000'), and ignore the search box: they always export every enabled party of the type (1697-1698), not the filtered list on screen.",
+   "fix": "Plain headings ('Opening balance (PKR)', 'Balance (PKR)') and formatted figures in the PDF; export what is filtered; offer the import-compatible column names as a separate 'Download import template'.",
+   "group": "G10"
+  },
+  {
+   "id": "G10-P56",
+   "severity": "minor",
+   "category": "consistency",
+   "screen": "G10-S3",
+   "where": "lib/features/admin/admin_finance.dart:34",
+   "quote": "final _dFmt = DateFormat('d MMM yy');",
+   "experience": "Every date in this file — register rows, ledgers, report titles such as 'Profit & Loss (1 Dec 26 – 3 Dec 26)', the voucher date button, and the date column of exported statements — uses a local two-digit-year format, while the console's shared format is 'd MMM yyyy' (admin_ui.dart:1008-1014), adopted because '21 Aug 26' was being misread.",
+   "fix": "Use the shared dayOf() on screen. The exported rows also carry this text, so changing them changes document content (not design): confirm with the owner first.",
+   "group": "G10"
+  },
+  {
+   "id": "G10-P57",
+   "severity": "minor",
+   "category": "hierarchy",
+   "screen": "G10-S8",
+   "where": "lib/features/admin/admin_finance.dart:964",
+   "quote": "label: Text(_d(_date)),",
+   "experience": "The voucher date is an outlined button showing only a calendar icon and '3 Dec 26', with no 'Date' label, above the customer field. Staff can miss that it is the posting date and that it defaults to today.",
+   "fix": "A labelled 'Voucher date' field in the form, like every other field.",
+   "group": "G10"
+  },
+  {
+   "id": "G10-P58",
+   "severity": "major",
+   "category": "destructive-confirm",
+   "screen": "G10-S8",
+   "where": "lib/features/admin/admin_finance.dart:858",
+   "quote": "_VoucherDialog(type: type, initialDept: dept, partyType: partyType)",
+   "experience": "No dialog in this file sets barrierDismissible: false or guards closing (there is no PopScope in the file). One click outside the voucher form, the file form (2387, 2415) or the party form (1844), or pressing Esc, throws away everything typed — including a long vendor cost sheet or an attached receipt — without asking. 'Cancel' does the same.",
+   "fix": "When the form has changes, ask 'Discard this voucher?' (or keep a draft) before closing by any route.",
+   "group": "G10"
+  },
+  {
+   "id": "G10-P59",
+   "severity": "minor",
+   "category": "other",
+   "screen": "G10-S9",
+   "where": "lib/features/admin/admin_finance.dart:1529",
+   "quote": "p.phone.contains(q) ||",
+   "experience": "The Customers/Vendors search compares the phone exactly as typed and as stored, so '03001234567' does not find a party saved as '0300-1234567' or '+92 300 1234567'. The voucher form's party search normalises digits (993-998) and does find it, so the same lookup works in one place and not the other.",
+   "fix": "Use the same normalised name/phone matching as the voucher form's party search.",
+   "group": "G10"
+  },
+  {
+   "id": "G10-P60",
+   "severity": "minor",
+   "category": "accessibility-contrast",
+   "screen": "G10-S25",
+   "where": "lib/features/admin/admin_finance.dart:362",
+   "quote": ".copyWith(fontSize: 8.5, letterSpacing: 1.2)",
+   "experience": "The KPI tile labels on Finance Dashboard ('CASH & BANK', 'RECEIVABLE (CUSTOMERS OWE)' …) and the 'PENDING' chip on voucher rows (766) are 8.5px upper-case text in a light grey/red; the voucher type pills are 9px (729). These are the words that say what each figure is, and they are below comfortable reading size.",
+   "fix": "Use the shared stat-tile label size (at least 11-12px) and a status chip component.",
+   "group": "G10"
+  },
+  {
+   "id": "G10-P61",
+   "severity": "minor",
+   "category": "feedback",
+   "screen": "G10-S28",
+   "where": "lib/features/admin/admin_finance.dart:1079",
+   "quote": "final id = await showPartyDialog(context, ref, null,",
+   "experience": "When the name typed in 'Customer *' or 'Vendor *' matches nobody, the suggestions simply disappear: there is no 'No customer found' line and no 'Create \"<name>\"' option. The person-add icon then opens 'New Customer' with an empty name, although showPartyDialog accepts prefillName (1834), so the operator types the name twice.",
+   "fix": "Show a 'No match — create \"<typed>\"' row and pass the typed text as prefillName.",
+   "group": "G10"
+  },
+  {
    "id": "G11-P1",
    "severity": "blocker",
    "category": "form-validation",
@@ -14524,12 +14788,12 @@
   },
   {
    "id": "G11-P2",
-   "severity": "blocker",
+   "severity": "major",
    "category": "error-state",
    "screen": "G11-S28",
    "where": "lib/features/admin/admin_reconcile.dart:168",
    "quote": "onChanged: (v) => ref",
-   "experience": "Ticking an entry calls saveDoc with no error handling. If the write fails (offline, refused) the tick simply does not appear and nothing says why; the accountant ticks again or assumes the line is reconciled.",
+   "experience": "Ticking an entry calls saveDoc with no error handling (admin_reconcile.dart:168-173). Firestore shows the tick at once, then silently removes it if the write is refused (the finTxns update rule also checks invoiceDeptAgrees/fxAgrees, firestore.rules:749-757). No message says why; on a long list the accountant may not notice the tick vanished. Severity corrected from blocker: the tick visibly reverts and the DIFFERENCE does not move, so the books are not misstated.",
    "fix": "Wrap each tick in the shared guarded write, show the row as saving, and report a failure on that row.",
    "group": "G11"
   },
@@ -14700,23 +14964,23 @@
   },
   {
    "id": "G11-P18",
-   "severity": "blocker",
+   "severity": "major",
    "category": "error-state",
    "screen": "G11-S7",
    "where": "lib/features/admin/admin_invoices.dart:790",
    "quote": "await repo.deleteInvoiceDoc(doc);",
-   "experience": "The detail dialog's 'Delete' has no error handling and no success message: on failure the dialog just stays open, on success it closes silently. The list's Delete path reports both.",
+   "experience": "The detail dialog's 'Delete' (Super Admin only) awaits deleteInvoiceDoc with no try/catch and no success message: on failure the dialog simply stays open with nothing said, on success it closes silently. The list's Delete path reports both ('Deleted <n> and <k> auto ledger entries.' / 'Delete failed: …'). Severity corrected from blocker: a failure leaves the document visibly in place, nothing is lost.",
    "fix": "Route both delete paths through one guarded call that reports 'Deleted INV... and n ledger entries' or the reason it failed.",
    "group": "G11"
   },
   {
    "id": "G11-P19",
-   "severity": "major",
+   "severity": "minor",
    "category": "error-state",
    "screen": "G11-S4",
    "where": "lib/features/admin/admin_invoices.dart:572",
    "quote": "if (matches.isEmpty) return const SizedBox.shrink();",
-   "experience": "If the document is not in the loaded list (still loading, outside the 250 window, or just deleted elsewhere), the dialog renders nothing: the screen dims with no content and no close button.",
+   "experience": "If the open document disappears from the loaded list (another user deletes it while it is open) the dialog renders nothing: the screen dims with no content and no close button; only a tap on the dimmed area closes it. The dialog is only opened from loaded rows, so 'still loading' and 'outside the 250 window' cannot happen. Severity corrected from major.",
    "fix": "Show a loading state, then 'This document is no longer available' with a Close button.",
    "group": "G11"
   },
@@ -14843,12 +15107,12 @@
   },
   {
    "id": "G11-P31",
-   "severity": "major",
+   "severity": "minor",
    "category": "status-clarity",
    "screen": "G11-S21",
    "where": "lib/features/admin/finance_statement.dart:69",
    "quote": "bool _visasOnly = true;",
-   "experience": "The statement opens scoped to 'Visas only'. Choosing an Umrah or ticketing customer shows 'No visa vouchers for <name> in this period.' and the Closing figure excludes their other sales, although the page is titled 'Account Statements'.",
+   "experience": "The statement opens scoped to 'Visas only' (owner directive, finance_statement.dart:19-20). Choosing an Umrah or ticketing customer shows 'No visa vouchers for <name> in this period.' and a Closing figure without their other sales under the title 'Account Statements'. The selected 'Visas only' chip, its info hint and the PDF scope label 'Visa services' do say so, which is why severity was corrected from major.",
    "fix": "Make the scope a visible, labelled choice ('All services' / 'Visas only') and state it in the KPI strip; default is a business decision.",
    "group": "G11"
   },
@@ -15139,17 +15403,6 @@
    "group": "G11"
   },
   {
-   "id": "G11-P58",
-   "severity": "minor",
-   "category": "consistency",
-   "screen": "G11-S25",
-   "where": "lib/features/admin/admin_journal.dart:329",
-   "quote": "? const Color(0x221E8E5A)",
-   "experience": "The BALANCED / OUT BY badge (and RECONCILED in admin_reconcile.dart:143) use raw colour literals instead of status tokens.",
-   "fix": "Use the shared status pill.",
-   "group": "G11"
-  },
-  {
    "id": "G11-P59",
    "severity": "minor",
    "category": "feedback",
@@ -15158,6 +15411,83 @@
    "quote": "'Saved — applies to all new '",
    "experience": "Document Branding is a long form with a single Save at the bottom; switching section before saving discards all edits without warning.",
    "fix": "Sticky save bar with an unsaved-changes guard.",
+   "group": "G11"
+  },
+  {
+   "id": "G11-P60",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G11-S13",
+   "where": "lib/features/admin/admin_finance_saas.dart:750",
+   "quote": "'will stop being applied to '",
+   "experience": "Staff add 'Service Fee 2%' under 'CUSTOM CHARGES', see 'Charges saved.', and believe it is now charged. Nothing in lib/ reads settings/pricing.charges: the invoice editor never applies it and the booking calculator reads only Tax % and Discount % (booking_screen.dart:328-332). The remove confirm ('will stop being applied to new invoices immediately') and the subtitle ('available for invoices') describe an effect that does not exist. [added on verification]",
+   "fix": "Until the owner decides (business flag), label the list as 'Not applied anywhere yet' or hide it; never promise an invoice effect.",
+   "group": "G11"
+  },
+  {
+   "id": "G11-P61",
+   "severity": "blocker",
+   "category": "form-validation",
+   "screen": "G11-S8",
+   "where": "lib/features/admin/admin_invoices.dart:1167",
+   "quote": "unitPkr: int.tryParse(row.$3.text) ?? 0,",
+   "experience": "Typing a price the normal way, '85,000', in 'Price PKR' (or '50,000' in 'Paid amount (advance)', :1174) fails int.tryParse and is saved as 0 with no warning; a decimal like '1.5' in 'Qty' becomes 1. The invoice is then saved and posted to the ledger at Rs 0 (or an advance becomes 'unpaid') and the green 'Invoice <n> saved and posted to the ledger.' confirms it. The same pattern zeroes Discount PKR, Margin / charges and Tax / fees (:1185-1189). [added on verification]",
+   "fix": "Shared money input that accepts grouping commas, shows the parsed value, and blocks Save with an inline message when a value cannot be read.",
+   "group": "G11"
+  },
+  {
+   "id": "G11-P62",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G11-S20",
+   "where": "lib/data/models/finance_models.dart:493",
+   "quote": "('costingView', 'View backend costing'),",
+   "experience": "The 'PERMISSIONS' checklist offers 14 rights, but 7 of them are checked nowhere: 'View dashboard, ledgers & vouchers', 'Create invoices & receipts', 'View reports', 'Manage chart of accounts', 'View backend costing', 'Edit entries', 'Manage finance sub-users'. An admin who sets someone to 'View Only' believes they cannot post or edit the chart of accounts; unticking 'View reports' hides nothing; ticking 'View backend costing' alone still shows 'Accounts Admin only' on Service Costing (it requires 'costing', admin_finance_saas.dart:279). [added on verification]",
+   "fix": "Show only permissions that are enforced, or mark the others 'not enforced yet' until the owner decides (business flag).",
+   "group": "G11"
+  },
+  {
+   "id": "G11-P63",
+   "severity": "minor",
+   "category": "empty-state",
+   "screen": "G11-S1",
+   "where": "lib/features/admin/admin_invoices.dart:296",
+   "quote": "emptyTitle: 'No documents yet',",
+   "experience": "The Type / Status / Party filters and the toolbar search filter the rows before they reach the table, so when they match nothing the table says 'No documents yet' and 'Create your first invoice — receipts are issued automatically when payments are recorded.' (e.g. 'Status: cancelled' with no cancelled invoices). Staff with hundreds of invoices are told they have none. Only the table's own search shows 'Nothing matches'. [added on verification]",
+   "fix": "Filtered-empty state: 'No invoices match these filters' with a 'Clear filters' button; keep the first-run text for a truly empty list.",
+   "group": "G11"
+  },
+  {
+   "id": "G11-P64",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G11-S26",
+   "where": "lib/features/admin/admin_journal.dart:180",
+   "quote": "Text('Journal $_savedRef posted',",
+   "experience": "A poster without the 'approve' right files the journal as PENDING (approved: canApprove, :101, :116), but the success screen says 'Journal JV-… posted' and '<n> lines · PKR … balanced' with a green tick. Only the activity log says 'awaiting approval'. The accountant believes the ledger already reflects the entry; reports and statements leave it out until someone approves it. The visa import (S24) does say 'Entries are posted as PENDING'. [added on verification]",
+   "fix": "Success state names the status: 'Journal JV-… sent for approval — it counts once a finance admin approves it' when not approved.",
+   "group": "G11"
+  },
+  {
+   "id": "G11-P65",
+   "severity": "minor",
+   "category": "form-validation",
+   "screen": "G11-S12",
+   "where": "lib/features/admin/admin_finance_saas.dart:588",
+   "quote": "(int.tryParse(amount.text.trim()) ?? 0) != 0)",
+   "experience": "A cost line with only an amount typed as '12,500' (no item text) is counted in the dialog's 'Total cost' and margin (totalOf strips commas, :481) but dropped on 'Save Costing', because the keep-test at :587-588 parses without stripping commas. The saved cost is lower than what the dialog showed, with 'Costing saved.'. [added on verification]",
+   "fix": "One parser for display and save; require an item name or show the line as incomplete.",
+   "group": "G11"
+  },
+  {
+   "id": "G11-P66",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G11-S24",
+   "where": "lib/features/admin/finance_statement.dart:645",
+   "quote": "'Entries are posted as PENDING — a finance '",
+   "experience": "When any row fails, the result dialog shows only the red per-row error list; the sentence that says the posted rows are PENDING (or live) is replaced, so a poster without 'approve' who imported 40 good rows and 2 bad ones is never told the 40 await approval. The title gives the counts ('<n> posted, …') but not the status. [added on verification]",
+   "fix": "Always show the posted/pending line above the error list.",
    "group": "G11"
   },
   {
@@ -16399,7 +16729,7 @@
    "screen": "G14-S1",
    "where": "lib/features/admin/admin_staff.dart:179",
    "quote": "title: 'No users yet',",
-   "experience": "Typing a search that matches nobody shows 'No users yet — Create accounts for every staff member…', as if the staff list were empty. A Department Admin whose department has no other members sees the same.",
+   "experience": "Typing a search that matches nobody shows 'No users yet' and 'Create accounts for every staff member — each with a department, role and its own permission set.', as if the staff list were empty. (A Department Admin always sees at least their own row, so for them it only happens on a search.)",
    "fix": "Separate 'No staff match \"<search>\"' (with a Clear search button) from the true first-run empty state.",
    "group": "G14"
   },
@@ -16515,12 +16845,12 @@
   },
   {
    "id": "G14-P15",
-   "severity": "blocker",
+   "severity": "major",
    "category": "error-state",
    "screen": "G14-S11",
    "where": "lib/features/admin/admin_settings.dart:52",
    "quote": "await ref.read(adminRepoProvider).saveCurrency({",
-   "experience": "If 'Save rates' fails (network, permission), the handler has only try/finally (admin_settings.dart:51-64): the button goes back from 'Saving…' to 'Save rates' and nothing is said, so the owner believes the rates are live.",
+   "experience": "'Save rates' has only try/finally (admin_settings.dart:51-64). If the write throws, the button goes back from 'Saving…' to 'Save rates' and nothing is said; if the write never completes, the button stays on 'Saving…' with no timeout. Either way the owner is not told the rates are not live. Settings is Super-Admin-only, so the permission-denied case cannot arise, which makes this rare.",
    "fix": "Show an error toast or inline message on failure, success toast only on success.",
    "group": "G14"
   },
@@ -16548,12 +16878,12 @@
   },
   {
    "id": "G14-P18",
-   "severity": "blocker",
+   "severity": "major",
    "category": "error-state",
    "screen": "G14-S12",
    "where": "lib/features/admin/admin_settings.dart:689",
    "quote": ".saveSettings('notifications', {",
-   "experience": "'Save notification settings' has try/finally only (admin_settings.dart:686-704). If the write fails, the button just returns to its label; the owner believes WhatsApp/mute changes are live when they are not.",
+   "experience": "'Save notification settings' has try/finally only (admin_settings.dart:686-704). If the write throws, the button just returns to its label with no message; if it hangs, it stays on 'Saving…' with no timeout. The owner can believe WhatsApp/mute changes are live when they are not. Rare (Super-Admin-only page), but the consequence is missed alerts.",
    "fix": "Guarded save with an error toast; success toast only after the write resolves.",
    "group": "G14"
   },
@@ -16575,7 +16905,7 @@
    "screen": "G14-S8",
    "where": "lib/features/admin/admin_settings.dart:227",
    "quote": ".savePayment({'cardEnabled': v}),",
-   "experience": "On the Settings page some controls save the moment they are touched (the 'Card payments' switch writes immediately, with no message and no error handling) while every other switch and field waits for one of five different Save buttons. Switching sidebar section discards unsaved edits with no warning.",
+   "experience": "On the Settings page some controls save the moment they are touched ('Card payments' switch writes immediately with no message and no error handling; 'Upload new logo' and 'Reset to default' also save on click) while every other switch and field waits for one of four different Save buttons ('Save payment details', 'Save rates', 'Save notification settings', 'Save tracking settings'). Switching sidebar section rebuilds the content area (admin_dashboard.dart:569, visible[index].builder()) and discards unsaved edits with no warning.",
    "fix": "One save model per sub-page: a sticky Save bar that appears when something changed, and a leave-without-saving guard.",
    "group": "G14"
   },
@@ -16603,7 +16933,7 @@
   },
   {
    "id": "G14-P23",
-   "severity": "blocker",
+   "severity": "major",
    "category": "error-state",
    "screen": "G14-S14",
    "where": "lib/features/admin/admin_settings.dart:748",
@@ -16641,7 +16971,7 @@
    "screen": "G14-S9",
    "where": "lib/features/admin/admin_settings.dart:342",
    "quote": "child: const BrandLogo(height: 56),",
-   "experience": "The two logo previews (light and dark) sit in a plain Row (admin_settings.dart:333) that cannot wrap; with a wide logo they overflow at ~390px.",
+   "experience": "The two logo previews (light and dark) sit in a plain Row (admin_settings.dart:333) that cannot wrap. With the bundled logo (assets/images/logo.png, 1200×443) at height 56 each preview is about 152px + 32px padding, so the pair plus gap is about 384px, more than the roughly 326px of card content at a 390px screen: the Row overflows.",
    "fix": "Wrap the previews so they stack on phones.",
    "group": "G14"
   },
@@ -16696,29 +17026,29 @@
    "screen": "G14-S15",
    "where": "lib/features/admin/admin_settings.dart:396",
    "quote": "Text('Coming next',",
-   "experience": "The last card promises 'Currency rates & multi-language content' and 'Payment gateway settings (PayFast card payments)' as coming next, while both already exist further up the same page.",
+   "experience": "The last card promises 'Currency rates & multi-language content' and 'Payment gateway settings (PayFast card payments)' as coming next. Currency rates already have their own card on this page and the PayFast 'Card payments' switch is in Bank Transfer Details; only multi-language content does not exist. The card reads as stale.",
    "fix": "Remove the card.",
    "group": "G14"
   },
   {
    "id": "G14-P32",
-   "severity": "major",
+   "severity": "minor",
    "category": "status-clarity",
    "screen": "G14-S17",
    "where": "lib/features/admin/admin_email_ai.dart:246",
    "quote": "'Server unreachable — the live status could not '",
-   "experience": "On opening Email & AI Setup the health check is still running, but the panel already shows a red cloud and 'Server unreachable — the live status could not be read.' for up to 12 seconds; the text ignores _healthLoading.",
+   "experience": "On opening Email & AI Setup the health check is still running (_health is null), but the panel already shows a red cloud and 'Server unreachable — the live status could not be read.' until /healthz answers (up to the 12 s timeout); only the Refresh button says 'Checking…'. Usually a brief false alarm, longer on a slow server.",
    "fix": "Three states: 'Checking the server…', the live answer, or 'Cannot reach the server' after the check fails.",
    "group": "G14"
   },
   {
    "id": "G14-P33",
-   "severity": "major",
+   "severity": "minor",
    "category": "status-clarity",
    "screen": "G14-S18",
    "where": "lib/features/admin/admin_email_ai.dart:37",
    "quote": "final _host = TextEditingController(text: 'smtp.hostinger.com');",
-   "experience": "Host, port, mailbox address, sender name and AI model are pre-filled with hard-coded defaults, not with what was saved (the vault is write-only). If a different mailbox was saved, the form still shows 'ticketing@mavensflytravel.com' and looks like the live configuration.",
+   "experience": "Host, port, mailbox address, sender name and AI model are pre-filled with hard-coded defaults, not with what was saved (the vault is write-only). The toolbar pill 'mailbox saved · <user>' and the AI pill 'key saved · <model>' do show the saved values, but the form below can show 'ticketing@mavensflytravel.com' and 'claude-sonnet-5' while something else is saved, and the two disagree on the same screen.",
    "fix": "Show the saved mailbox/model from settings as read-only status, and label the fields 'Change mailbox' with defaults as placeholders.",
    "group": "G14"
   },
@@ -16828,7 +17158,7 @@
    "screen": "G14-S23",
    "where": "lib/features/admin/admin_sheets.dart:143",
    "quote": "? Text('$error', style: AppType.bodySmall())",
-   "experience": "A failed 'Test connection' shows the raw exception, which can be a paragraph about Apps Script deployments ('open the Apps Script, Manage deployments, edit the ACTIVE deployment…', lib/data/sheets/sheets_sync.dart:191-198).",
+   "experience": "A failed 'Test connection' shows the error text as-is in the dialog body (Text('$error')), e.g. 'Exception: API answered 502 with no JSON.' or whatever error string the server's syncLeadSheet returned (lib/data/admin_api.dart:163-173). The Apps Script 'Manage deployments' paragraph from sheets_sync.dart:195-199 is not what this dialog shows; it surfaces in the Column mapping snackbar 'Could not read the sheet headers: <raw>' (admin_sheets.dart:635) and in the browser-fallback 'Sync failed: …' toast.",
    "fix": "Plain failure reason and next step, with the technical text in a collapsible 'Details'.",
    "group": "G14"
   },
@@ -16932,17 +17262,6 @@
    "group": "G14"
   },
   {
-   "id": "G14-P53",
-   "severity": "minor",
-   "category": "other",
-   "screen": "G14-S26",
-   "where": "lib/features/admin/admin_sheets.dart:710",
-   "quote": "'— not mapped —'",
-   "experience": "The 'not mapped' option uses the empty string as its value; a sheet with a blank header cell adds a second item with the same empty value. Flutter's dropdown asserts on duplicate values in debug builds; release behaviour was not verified.",
-   "fix": "Give 'not mapped' a value no header can have and skip blank headers.",
-   "group": "G14"
-  },
-  {
    "id": "G14-P54",
    "severity": "minor",
    "category": "other",
@@ -16951,6 +17270,50 @@
    "quote": "labelText: 'API key'),",
    "experience": "The Google Sheets API key is shown in clear text in the dialog, pre-filled from settings.",
    "fix": "Mask it with a show/hide toggle.",
+   "group": "G14"
+  },
+  {
+   "id": "G14-P55",
+   "severity": "major",
+   "category": "loading-state",
+   "screen": "G14-S12",
+   "where": "lib/features/admin/admin_settings.dart:505",
+   "quote": "if (!_loaded && settings != null) {",
+   "experience": "'WhatsApp & Push Notifications' has no loading state: until settings/notifications arrives (or forever, if the stream fails or the document is missing) the switches show their defaults (all on), the 'CEO WhatsApp number (always notified)' field is empty and no event is muted. Pressing 'Save notification settings' then writes ceoWhatsApp '' and mutedTypes [] over the real values (admin_settings.dart:689-695), so CEO alerts stop and the owner's mute choices are lost. Same class as G14-P22.",
+   "fix": "Skeleton until the document loads, Save disabled until then; on a failed load, an error with Retry instead of default values.",
+   "group": "G14"
+  },
+  {
+   "id": "G14-P56",
+   "severity": "minor",
+   "category": "destructive-confirm",
+   "screen": "G14-S7",
+   "where": "lib/features/admin/admin_staff.dart:918",
+   "quote": "title: const Text('User created'),",
+   "experience": "The 'User created' dialog is the only place the temporary password is ever shown, and it is opened with showDialog's default barrierDismissible (admin_staff.dart:915), so a click outside it closes it. The password is then gone; the admin has to send a password-reset email instead.",
+   "fix": "Make the credentials panel non-dismissible except by 'Done', with a visible 'Copied' state on Copy.",
+   "group": "G14"
+  },
+  {
+   "id": "G14-P57",
+   "severity": "minor",
+   "category": "form-validation",
+   "screen": "G14-S12",
+   "where": "lib/features/admin/admin_settings.dart:567",
+   "quote": "'CEO WhatsApp number (always notified)',",
+   "experience": "The CEO number is free text saved exactly as typed (admin_settings.dart:693). The staff editor checks and normalises mobile numbers inline ('Will be saved as +92…'); this field, which every alert depends on, does not, so a typo silently stops CEO WhatsApp alerts (the server drops a number it cannot normalise).",
+   "fix": "Use the same phone check and 'Will be saved as …' helper as the staff editor.",
+   "group": "G14"
+  },
+  {
+   "id": "G14-P58",
+   "severity": "minor",
+   "category": "form-validation",
+   "screen": "G14-S18",
+   "where": "lib/features/admin/admin_email_ai.dart:101",
+   "quote": "'Enter the mailbox password (Hostinger hPanel › Emails › '",
+   "experience": "Every save of the mailbox panel requires the mailbox password, even to change only the 'Sender display name', and the host, port and address fields are saved from the hard-coded defaults if left untouched. An admin who does not know the password cannot change the sender name.",
+   "fix": "Show what is saved; let each field be changed on its own, asking for the password only when the mailbox itself changes.",
    "group": "G14"
   }
  ],
@@ -18248,6 +18611,18 @@
    "group": "G10"
   },
   {
+   "where": "lib/features/admin/admin_finance.dart:1070",
+   "what": "The voucher form's person-add icon 'New customer'/'New vendor' opens the party form for anyone who can post, without the 'parties' permission that Customers and Vendors require for 'New Customer' and import (1555, 1577); the rules let any accounts member create parties (firestore.rules:652-654).",
+   "why_odd": "A 'Posting User' (no 'parties') can create customers from a voucher but not from Customers; may be deliberate so posting is never blocked.",
+   "group": "G10"
+  },
+  {
+   "where": "lib/features/admin/admin_finance.dart:2804",
+   "what": "The finance permissions 'coa', 'costing', 'costingView', 'parties', 'reports', 'journal' and 'edit' are enforced, where at all, only by hiding buttons in this file; firestore.rules lets every accounts-department member write finAccounts, parties and bookingFiles (648-655, 760-762). Only 'approve' and 'void' are enforced by the server (668-687).",
+   "why_odd": "Finance Users presents these as real controls; the owner should decide which must be enforced by the server. Not a UI change.",
+   "group": "G10"
+  },
+  {
    "where": "lib/features/admin/admin_invoices.dart:38",
    "what": "Invoice numbers are minted by docNumber('MF-INV') (seconds-of-day plus a random digit); historic B2B ones carry 'MF-INV-B2B'.",
    "why_odd": "Not a sequence, so gaps and ordering look odd to accountants, but it is a hard constraint: numbering must not change.",
@@ -18327,8 +18702,8 @@
   },
   {
    "where": "lib/features/admin/admin_finance_saas.dart:750",
-   "what": "Removing a charge warns it 'will stop being applied to new invoices immediately', and the page says charges are 'available for invoices', but the invoice editor never reads pricing settings.",
-   "why_odd": "Charges affect the booking calculator only; the wording promises an invoice effect that does not exist.",
+   "what": "Custom charges (settings/pricing.charges) are saved from Tax & Charges, but no code in lib/ reads them: the invoice editor never reads settings/pricing, and the booking calculator reads only taxPct and discountPct (booking_screen.dart:328-332).",
+   "why_odd": "The page says 'Applied live in the booking calculator and available for invoices' and the remove confirm says the charge 'will stop being applied to new invoices immediately'; neither is true for charges. Owner to decide: wire them in or remove the list.",
    "group": "G11"
   },
   {
@@ -18383,6 +18758,18 @@
    "where": "lib/features/admin/admin_reconcile.dart:47",
    "what": "Reconciliation lists only approved, non-voided vouchers; book balance = opening + approved entries.",
    "why_odd": "Pending vouchers that already hit the bank cannot be ticked; probably intended.",
+   "group": "G11"
+  },
+  {
+   "where": "lib/features/admin/admin_content_cms.dart:792",
+   "what": "Tax % and Discount % (settings/pricing taxPct, discountPct) can be edited in two places: Tax & Charges (Super Admin) and the 'Pricing' tab of Website Content (admin_content_cms.dart:37, :792).",
+   "why_odd": "Two editors for one live setting; the redesign should keep one.",
+   "group": "G11"
+  },
+  {
+   "where": "lib/data/models/finance_models.dart:483",
+   "what": "Seven of the 14 finance permissions offered in Finance Users are checked by no screen and no rule: 'view', 'invoice', 'reports', 'coa', 'costingView', 'edit', 'users' (grep of can('<key>') over lib/ and of the key in firestore.rules). Service Costing requires 'costing' (admin_finance_saas.dart:279), so a 'View backend costing' holder is locked out; Finance Users requires full admin, not 'users' (:1281).",
+   "why_odd": "The permission matrix promises restrictions and grants that do not exist; a 'View Only' user is not view-only. Needs an owner decision before the redesign draws the matrix.",
    "group": "G11"
   },
   {
@@ -20283,6 +20670,16 @@
    "group": "G10"
   },
   {
+   "behaviour": "Source guards in tool/rules/partymatch.test.mjs read this file: the party picker stays an Autocomplete matching nameKey/phoneKey, typing past a selection clears it, showPartyDialog returns the new id and the voucher form selects it, the voucher date allows two years ahead, decimals are rounded and the 'is not a number' message stays",
+   "where": "lib/features/admin/admin_finance.dart:979",
+   "group": "G10"
+  },
+  {
+   "behaviour": "Booking import dates the sale and tax vouchers on the booking's date, not the import date (keeps the sale in the right P&L month)",
+   "where": "lib/features/admin/admin_finance.dart:2264",
+   "group": "G10"
+  },
+  {
    "behaviour": "List KPI strip on Invoices & Receipts: 'Outstanding', 'Collected (receipts)', 'Invoices'",
    "where": "lib/features/admin/admin_invoices.dart:192",
    "group": "G11"
@@ -20380,6 +20777,11 @@
   {
    "behaviour": "Reconciliation ticks persist on each voucher (resume any time)",
    "where": "lib/features/admin/admin_reconcile.dart:168",
+   "group": "G11"
+  },
+  {
+   "behaviour": "'Cancel invoice' is offered only to holders of the finance 'void' right, matching the finTxns update rule (void or approve).",
+   "where": "lib/features/admin/admin_invoices.dart:739",
    "group": "G11"
   },
   {
@@ -22840,6 +23242,18 @@
    "kind": "other",
    "name": "No POST /admin/gateway action is called from this file; every write is a direct Firestore write through AdminRepo.saveDoc/addDoc/deleteDoc (admin_providers.dart:624-649) or FirebaseFirestore.instance",
    "where": "lib/features/admin/admin_finance.dart:1464",
+   "group": "G10"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "finAccounts full get inside seedDefaultAccounts, run before every voucher save and booking import",
+   "where": "lib/features/admin/admin_finance.dart:1421",
+   "group": "G10"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "activity add after every saveDoc/addDoc/deleteDoc (AdminRepo._log); a failure here is reported as a failed save although the document was written",
+   "where": "lib/features/admin/admin_providers.dart:633",
    "group": "G10"
   },
   {

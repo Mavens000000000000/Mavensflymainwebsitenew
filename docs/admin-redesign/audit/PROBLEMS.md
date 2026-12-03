@@ -1,12 +1,12 @@
 # Console problems, blockers first
 
-836 problems from 14 group files: 56 blocker, 422 major, 358 minor. Each one quotes the code it was found in.
+855 problems from 14 group files: 48 blocker, 431 major, 376 minor. Each one quotes the code it was found in.
 
 
-## Blocker (56)
+## Blocker (48)
 
 
-### blocker · error-state (23)
+### blocker · error-state (15)
 
 - **G01-P1** · Could not check your access · `lib/features/admin/admin_dashboard.dart:412`  
   A new staff member who signs in with the temporary password is told 'Could not check your access … This is a connection problem, not a permission one', followed by a raw '[cloud_firestore/permission-denied]' line. By the code this is a permission refusal: firestore.rules:26-48 lets an account read its staff record only when its email is verified, and accounts made in User Management (admin_staff.dart:33-40, 860) start unverified; the 'User created' dialog only tells the admin to share the temporary password. 'Try again' repeats the same refusal for ever, and the card has no 'Sign out' (see G0…  
@@ -32,24 +32,9 @@
 - **G08-P6** · Cancel this booking? · `lib/features/admin/booking_detail.dart:536`  
   Cancelling writes with no error handling and no feedback. If it fails, the dialog has already closed, the reason and the two amounts are lost, and the booking silently stays live; if it works, the only sign is the status pill changing. One failure is built in: the red 'Cancel booking' button is shown to anyone holding bookings.cancel (booking_detail.dart:120), but the security rules also require bookings.update (firestore.rules:915), so a member of staff with the cancel right alone fills the dialog, presses the red button and nothing happens.  
   *Fix:* Run the cancel inside the dialog with a busy state, then confirm 'Booking cancelled — refund owed PKR x' or show the error and keep the typed values.
-- **G10-P1** · Report dialog (title per report, e.g. 'Trial Balance', 'Profit & Loss (1 Dec 26… · `lib/features/admin/admin_finance.dart:3227`  
-  Every report reads the ledger once with ref.read and treats 'not loaded yet' as 'no data'. Nothing in the console shell keeps the finance streams alive, so if an accountant signs in and goes straight to Reports & Statements, 'Trial Balance' opens with a single 'TOTAL' row and the note 'Balanced (Dr Rs 0 = Cr Rs 0)'; Balance Sheet, Receivables/Payables Aging, Outstanding and the file-profit reports likewise show empty books. The dialog never refreshes when the data arrives, and a read error looks exactly the same.  
-  *Fix:* Build each report from ref.watch inside the report view and wrap it in the shared loading/error state, so a report is only ever drawn from loaded data.
-- **G10-P5** · New Booking File / File <file no> · `lib/features/admin/admin_finance.dart:2767`  
-  Save File uses try/finally with no catch. If the write is refused or the connection drops, the button flips from 'Saving…' back to 'Save File', the dialog stays open and no message appears; the error dies as an unhandled exception.  
-  *Fix:* Run the save through the shared guarded-write helper so a failure shows a plain message and success shows 'File MF-FILE-... saved'.
-- **G10-P7** · Voucher row · `lib/features/admin/admin_finance.dart:803`  
-  One tap on the green tick writes approved: true with no confirmation, no message and no error handling (saveDoc is called directly, not through runGuarded). If the server refuses, nothing is shown and the PENDING chip simply stays; if it succeeds the chip just disappears. There is no way to undo an approval.  
-  *Fix:* Approve through the guarded-write helper with a snackbar 'Voucher MF-VCH-... approved' and Undo, plus a 'Pending approval' filter with bulk approve.
 - **G10-P8** · Create file from booking · `lib/features/admin/admin_finance.dart:2110`  
-  'From Booking' reads up to 100 bookings before anything appears, with no spinner on the button and no try/catch. On a slow line the click seems dead; if the read is refused or fails, nothing is ever shown.  
+  'From Booking' reads up to 100 bookings before anything appears, with no spinner on the button and no try/catch. On a slow line the click seems dead. The read needs the staff permission 'bookings.view' (firestore.rules:861), which the File Costing gate does not check (_accountsDept, admin_dashboard.dart:111-113), so an accounts user without it gets a button that never does anything and never says why.  
   *Fix:* Open the picker immediately with a skeleton list, and show an explained error with 'Try again' if the bookings cannot be read.
-- **G11-P2** · Bank Reconciliation · `lib/features/admin/admin_reconcile.dart:168`  
-  Ticking an entry calls saveDoc with no error handling. If the write fails (offline, refused) the tick simply does not appear and nothing says why; the accountant ticks again or assumes the line is reconciled.  
-  *Fix:* Wrap each tick in the shared guarded write, show the row as saving, and report a failure on that row.
-- **G11-P18** · Delete <number>? · `lib/features/admin/admin_invoices.dart:790`  
-  The detail dialog's 'Delete' has no error handling and no success message: on failure the dialog just stays open, on success it closes silently. The list's Delete path reports both.  
-  *Fix:* Route both delete paths through one guarded call that reports 'Deleted INV... and n ledger entries' or the reason it failed.
 - **G12-P2** · Lead detail (customer name as title, 'booking'/'inquiry' pill) · `lib/features/admin/admin_leads.dart:1174`  
   Changing Dept, Assign, 'Payment pending/received' or 'Docs pending/received' fires the write without awaiting or catching it (also lines 1279, 1300, 1321) and closes the dialog at once. If the rules refuse or the network drops, nothing is shown; the agent believes the lead moved or was assigned when it was not.  
   *Fix:* Run every lead-detail write through the guarded path, keep the panel open until it lands, and show 'Saved' or a plain error next to the field.
@@ -68,17 +53,8 @@
 - **G14-P2** · Create User / Edit <email> · `lib/features/admin/admin_staff.dart:869`  
   If saving the staff record fails (permission, network), _save has only try/finally (admin_staff.dart:851-941), so nothing is shown: the button flips back from 'Creating…' to the label and the dialog stays open. On create, the Firebase login has already been made by then, so the person exists in Auth but not in staff.  
   *Fix:* Wrap the save in the shared guarded-write helper and show an inline error banner in the dialog that names what failed and what was already done.
-- **G14-P15** · Currency Rates · `lib/features/admin/admin_settings.dart:52`  
-  If 'Save rates' fails (network, permission), the handler has only try/finally (admin_settings.dart:51-64): the button goes back from 'Saving…' to 'Save rates' and nothing is said, so the owner believes the rates are live.  
-  *Fix:* Show an error toast or inline message on failure, success toast only on success.
-- **G14-P18** · WhatsApp & Push Notifications · `lib/features/admin/admin_settings.dart:689`  
-  'Save notification settings' has try/finally only (admin_settings.dart:686-704). If the write fails, the button just returns to its label; the owner believes WhatsApp/mute changes are live when they are not.  
-  *Fix:* Guarded save with an error toast; success toast only after the write resolves.
-- **G14-P23** · Marketing & Tracking · `lib/features/admin/admin_settings.dart:748`  
-  If reading settings/marketing fails, the error is swallowed: the 'Meta Pixel ID' and 'Google Tag Manager container ID' fields look empty, as if nothing were configured. Pressing 'Save tracking settings' then writes blanks, switching ad tracking off. Typing before the read returns is also overwritten when it lands.  
-  *Fix:* Show a loading state, then either the values or an error with Retry; keep Save disabled until loaded.
 
-### blocker · form-validation (10)
+### blocker · form-validation (11)
 
 - **G05-P4** · Margins & currency · `lib/features/admin/admin_hotel_desk.dart:1846`  
   Margin boxes accept any text. Anything that is not a plain number, such as '12%' or '1,500', is saved as 0 without a word (also line 2069 for the house default), which means 'no margin': quotes for that service or supplier are then priced at the supplier's cost. The dialog closes with 'Margins and rates saved.'  
@@ -101,6 +77,9 @@
 - **G11-P1** · Tax & Charges · `lib/features/admin/admin_finance_saas.dart:780`  
   Typing '5 %', '5,5' or a stray letter in 'Tax %' or 'Discount %' and pressing 'Save' silently stores 0 and shows 'Saved — live now.' — the live booking calculator stops charging tax with nobody told.  
   *Fix:* Validate both fields inline as numbers between 0 and 100 and disable Save until they are valid.
+- **G11-P61** · New B2C Invoice / Edit <number> · `lib/features/admin/admin_invoices.dart:1167`  
+  Typing a price the normal way, '85,000', in 'Price PKR' (or '50,000' in 'Paid amount (advance)', :1174) fails int.tryParse and is saved as 0 with no warning; a decimal like '1.5' in 'Qty' becomes 1. The invoice is then saved and posted to the ledger at Rs 0 (or an advance becomes 'unpaid') and the green 'Invoice <n> saved and posted to the ledger.' confirms it. The same pattern zeroes Discount PKR, Margin / charges and Tax / fees (:1185-1189). [added on verification]  
+  *Fix:* Shared money input that accepts grouping commas, shows the parsed value, and blocks Save with an inline message when a value cannot be read.
 - **G13-P1** · Import <module> (step 1: Sample template / Choose file) · `lib/core/utils/export/import_preview.dart:109`  
   The 'Sample template' button downloads a real .xlsx (exportSheet calls exportXlsx, exporter.dart:37), but 'Choose file' only accepts .csv/.txt (csv_import.dart:52). The step-1 text says 'Upload an Excel-compatible CSV file. Start from the sample template so the columns match' without saying how to turn the .xlsx template into a CSV. A new staff member fills the template exactly as told, presses 'Choose file' and cannot select it. The same happens with the file the 'Excel' export button produces.  
   *Fix:* Make the template and the picker agree (read the .xlsx the template produces, or download a CSV template) and say the accepted file type in plain words next to the button.
@@ -134,18 +113,6 @@
 - **G14-P40** · Connect Google Sheet / Edit "<name>" · `lib/features/admin/admin_sheets.dart:586`  
   Saving the 'Edit "<name>"' dialog builds a SheetConnection without the current 'enabled' value; the model defaults it to true (lib/data/models/sheet_connection.dart:54) and toMap writes it (sheet_connection.dart:121). A connection someone paused because it was importing rubbish is silently switched back on by editing its name or tab.  
   *Fix:* Carry the existing on/off state through the edit (UI-side), and show the state in the dialog.
-
-### blocker · feedback (3)
-
-- **G03-P2** · Payments & review (last step) · `lib/features/admin/quotation/admin_quotation_builder.dart:2697`  
-  The save result ('Not saved. …', 'Saved. Quotation number: …', the retry button, the PDF warning) is drawn only inside the last step's scrolling content, below payments, review, theme, language and the checklist. Save can also be started with Ctrl+S or the three-dot menu from any step: there the staff member sees no progress and no error. A success shows only as the page title changing from 'New quotation — …' to the MFLY number (line 1150); a failure shows nothing at all. On the last step the result is often below the fold while the button simply goes back to 'Save quotation'. A failed save …  
-  *Fix:* Show save progress and result in the page header on every step, plus a toast; keep the full message and the same-number retry next to the Save button.
-- **G08-P8** · Add booking · `lib/features/admin/booking_quick_add.dart:653`  
-  When Add booking is opened from a lead, every save in that sitting carries the same lead link. The first save works; a second save with 'Save & New' or 'Save & Duplicate' is answered by the repository with the FIRST booking ('already existed') and nothing new is written, yet the form shows the green line '<number> saved 14:03' and lists it again. The second customer's booking does not exist and nobody is told. The same happens with 'Save & Open' if a colleague converted the lead meanwhile: the typed form is discarded and the older booking opens without a word.  
-  *Fix:* Read result.alreadyExisted and say 'This lead already has booking <number> — nothing new was saved'; after the first save from a lead, offer only 'Save & Open' or drop the lead link for further bookings (owner decision).
-- **G10-P3** · New <voucher type> (e.g. 'New Sale Invoice') · `lib/features/admin/admin_finance.dart:1470`  
-  The voucher is added to finTxns at 1465, then the attachment blob and the activity-log entry are written inside the same try. If either of those later writes fails, the dialog shows the red 'Voucher failed: ...' although the voucher is already in the books. The natural reaction is to press 'Save Voucher' again, which posts a second voucher with a new MF-VCH number.  
-  *Fix:* Treat the finTxns add as the commit point: once it succeeds, close with a success message naming the reference and report any follow-up failure (attachment, log) as a warning, not as 'Voucher failed'.
 
 ### blocker · destructive-confirm (3)
 
@@ -183,6 +150,15 @@
   'Raise invoice' opens the invoice editor with the customer prefilled but does not tell it which booking it is for, and no code anywhere writes the invoice number back onto the booking. After the invoice is saved the panel still reads 'No invoice raised yet…' and still offers 'Raise invoice', so a second invoice is one click away; the 'Payment outstanding' tile keeps counting the booking, the Payment filter choices 'Nothing paid', 'Part paid' and 'Paid in full' never match anything, and Outstanding always reads 'no invoice'.  
   *Fix:* After the invoice editor saves, store its number on the booking through the existing BookingRepo.save and show the linked invoice with an 'Open invoice' link (owner decision: this is one field on an existing document, not a gateway change); until then do not offer payment filters that cannot match.
 
+### blocker · feedback (2)
+
+- **G03-P2** · Payments & review (last step) · `lib/features/admin/quotation/admin_quotation_builder.dart:2697`  
+  The save result ('Not saved. …', 'Saved. Quotation number: …', the retry button, the PDF warning) is drawn only inside the last step's scrolling content, below payments, review, theme, language and the checklist. Save can also be started with Ctrl+S or the three-dot menu from any step: there the staff member sees no progress and no error. A success shows only as the page title changing from 'New quotation — …' to the MFLY number (line 1150); a failure shows nothing at all. On the last step the result is often below the fold while the button simply goes back to 'Save quotation'. A failed save …  
+  *Fix:* Show save progress and result in the page header on every step, plus a toast; keep the full message and the same-number retry next to the Save button.
+- **G08-P8** · Add booking · `lib/features/admin/booking_quick_add.dart:653`  
+  When Add booking is opened from a lead, every save in that sitting carries the same lead link. The first save works; a second save with 'Save & New' or 'Save & Duplicate' is answered by the repository with the FIRST booking ('already existed') and nothing new is written, yet the form shows the green line '<number> saved 14:03' and lists it again. The second customer's booking does not exist and nobody is told. The same happens with 'Save & Open' if a colleague converted the lead meanwhile: the typed form is discarded and the older booking opens without a word.  
+  *Fix:* Read result.alreadyExisted and say 'This lead already has booking <number> — nothing new was saved'; after the first save from a lead, offer only 'Save & Open' or drop the lead link for further bookings (owner decision).
+
 ### blocker · responsive (2)
 
 - **G04-P1** · Quotations · `lib/features/admin/quotation/admin_quotation_list.dart:503`  
@@ -204,8 +180,221 @@
   The empty state is driven by the FILTERED list (visible.isEmpty, line 153), so picking a chip like 'paused' or 'archived' with no matches shows 'No campaigns yet' and this button even though campaigns exist. Pressing it merge-writes the seed over the live saudi-promo-tickets document: status 'published', seed draft/published/campaign content, views/waClicks/leads reset to 0, and the routing document reset to unconfigured (mode none, no vendors) — with no confirmation.  
   *Fix:* Show 'No campaigns match this filter' with 'Clear filter' when campaigns exist; offer the seed only when saudi-promo-tickets does not exist, and confirm before writing.
 
-## Major (422)
+## Major (431)
 
+
+### major · error-state (70)
+
+- **G01-P2** · Set your own password · `lib/features/admin/admin_screen.dart:666`  
+  The new password is saved first, then the staff record is updated (lines 661-665). Only FirebaseAuthException is caught: a refused or failed staff-record write is a different error type, so no message is set and nothing tells the person that the password has already changed. Rated major, not blocker: firestore.rules:1069-1072 explicitly lets a verified account clear its own mustChangePassword, so this needs a dropped connection or a rules change to happen, and pressing the button again repeats both steps.  
+  *Fix:* Catch every failure, say which half worked ('Password changed. Could not finish setup. Try again'), and retry only the staff-record update.
+- **G01-P16** · Sign in · `lib/features/admin/admin_screen.dart:212`  
+  Nine Firebase codes are mapped to six written messages (lines 190-210). Any other failure (for example pressing 'Sign in' with the password left empty) shows Firebase's own English or a code word in the red box, and any non-Firebase failure shows the raw exception text ('$e' at line 235).  
+  *Fix:* Check for empty fields before sending, and end the list with one plain fallback ('Could not sign in. Try again, or contact the CEO office.').
+- **G01-P22** · The console failed to render · `lib/core/routing/app_router.dart:750`  
+  When any console screen crashes while drawing, the whole console is replaced by the exception text and a 200px box of stack trace in monospace. 'Try again' redraws the same screen, which crashes again if the fault is in the data, and there is no other way out except reloading the page. The download-failure screen likewise prints the raw error ('$error' at line 656) and the session screen prints 'Auth error: …' (admin_screen.dart:53).  
+  *Fix:* Plain sentence first, 'Try again' and 'Go to Dashboard' buttons, technical text collapsed under 'Details' with a copy button.
+- **G01-P37** · Notifications · `lib/features/admin/admin_dashboard.dart:493`  
+  While the alert list is still loading, and equally when the read fails, the list is treated as empty: the bell shows no red count and the dialog says 'Nothing yet — leads, bookings, deadlines, payments and imports appear here.' A person cannot tell 'no alerts' from 'alerts could not be loaded', so an URGENT booking deadline can be missed without any sign.  
+  *Fix:* Give the panel real loading and error states ('Could not load notifications — Try again') and a neutral bell while loading.
+- **G02-P1** · Accounts Pulse · `lib/features/admin/admin_dashboard_home.dart:795`  
+  While the customer list or the bank accounts are still loading, or if either read fails, 'Outstanding' and 'Bank & cash' print a confident 'Rs 0' beside a real 'Sales today' (same on :796 for accounts). No spinner, no error. Confirmed in code. Severity corrected from blocker: all three lists sit behind one access rule (firestore.rules:641-653, :743) and the tile already waits for the largest of them, the vouchers (:779), so in normal use the false zero is a flash while the page loads; it lasts only when one of the two small lists stalls or fails by itself.  
+  *Fix:* Each money tile waits for the lists it needs (skeleton) and shows 'Could not load' with retry; never print a figure from a list that has not arrived.
+- **G02-P10** · Dashboard · `lib/features/admin/admin_dashboard_home.dart:45`  
+  The whole home screen — greeting, procurement tiles and money tiles included — is built only after the leads have loaded. A login with no lead access (for example HR with only User Management) lands on 'Could not load your dashboard — Your account does not have access to this data. Ask an admin to grant it under User Management.' as their front door.  
+  *Fix:* Greeting and each block render independently; a block the user may not read is left out, not turned into an error page.
+- **G02-P13** · Procurement Pulse · `lib/features/admin/admin_dashboard_home.dart:710`  
+  The procurement tiles come from a provider that turns 'still loading' and 'failed' into empty lists (admin_hotel_desk.dart:205-206), so they read 0, 0, 0, 0 and '—' until data arrives, and for good if a read fails.  
+  *Fix:* Skeleton tiles while loading; inline 'Could not load' with retry on failure.
+- **G02-P39** · DELIVERY (Procurement Desk tab) · `lib/features/admin/admin_delivery.dart:176`  
+  Loading and a failed read both render as the empty notes — 'No suppliers yet. Add them under Vendors.', 'Nothing distributed yet…', 'No pulls recorded yet…'. The one screen that exists to answer 'is it working' answers 'nothing has happened' when it has simply not read yet. System Logs already fixed this exact fault (admin_logs.dart:194-197). Severity corrected from blocker: every login that can open the tab is allowed all three reads (suppliers on procurement.view, the tab's own gate; send-outs and reads for any staff — firestore.rules:365, :485, :517), so the false 'nothing happened' is wha…  
+  *Fix:* Each of the three blocks gets skeleton, explained error and retry.
+- **G02-P45** · Accounts Pulse · `lib/features/admin/admin_dashboard_home.dart:393`  
+  A staff member with the 'System Admin' role who is not in the Accounts department is shown 'Accounts Pulse' on the home screen, but the database lets only Super Admins and Accounts-department staff read the books (firestore.rules:641-653, :743). They see 'Loading the books…' and then, for good, 'Could not load the books — open the Finance Dashboard for details.' — and the Finance Dashboard is not in their sidebar (it is gated on _accountsDept, admin_dashboard.dart:112-114 and :167-168). The comment above the gate says it uses the same checks as the sidebar (:381-386); for this role it does no…  
+  *Fix:* Show the block on exactly the sidebar's finance rule (Super Admin, or Accounts department with accounts.view); a login that may not read the books sees no block. Access rules untouched.
+- **G03-P23** · Saved-quotation load banner (loading bar / could not load / saved in the Sheets… · `lib/features/admin/quotation/admin_quotation_builder.dart:462`  
+  The failed-load banner says 'reopen it' but offers no button; the staff member must leave and find the row again. It also says 'do not save over it until it loads' while nothing locks Save: once the blank form is filled in, 'Save quotation' is live (and, per G03-P1, makes a new number rather than saving over anything). The not-found case ('The fields below start blank — check the number before saving', line 428) is the same.  
+  *Fix:* 'Try again' in the banner and Save locked while the record is not loaded.
+- **G04-P10** · Quotations · `lib/features/admin/quotation/admin_quotation_list.dart:156`  
+  Pressing Refresh, or coming back from the builder, reloads in the background. If that reload fails the spinner simply stops: the old rows stay and nothing says the list is out of date. Staff believe they are looking at the current list.  
+  *Fix:* On a failed refresh keep the rows and show a toast or inline note 'Could not refresh — showing the list from <time>' with Retry.
+- **G04-P11** · Quotations · `lib/features/admin/quotation/quotation_adapter.dart:1227`  
+  A saved quotation whose record has an unknown type, client type or status, or no date, is dropped from the list (lines 1269-1300). The count of dropped rows is kept in lastListSkipped but no screen reads it (no use outside the adapter), so the quotation is simply missing and nobody is told.  
+  *Fix:* Show 'N quotations could not be shown' with the numbers when the adapter reports skipped rows.
+- **G04-P12** · CONFIRMED BOOKINGS · `lib/features/admin/quotation/quotation_adapter.dart:1356`  
+  A booking with no take-off or return date, or an unknown type, client type or status, is dropped from the bookings list (lines 1360-1386); the skipped count is never shown. The booking exists on the server but is invisible here, and so cannot be picked for a voucher from the row.  
+  *Fix:* Show the skipped count with the booking numbers; list incomplete bookings with a 'missing dates' mark instead of hiding them.
+- **G04-P41** · HOTEL / VISA / TRANSPORT + ZIYARAT / SERVICE CATALOG (rate master tabs) · `lib/features/admin/quotation/admin_quotation_masters.dart:200`  
+  The four lists load separately so that 'one failing tab never hides the others' (comment at lines 53-56), but every tab checks the single shared _error, so one failed list replaces all four tabs with 'Could not load masters'.  
+  *Fix:* Keep an error per list: show the lists that loaded and a Retry on the one that failed.
+- **G04-P52** · Issue-and-open voucher (snackbar 'Voucher <number> for <subject>') · `lib/features/admin/voucher_action.dart:71`  
+  Any failure other than 'not ready' prints the raw exception text in a snackbar — for example 'Exception: API answered 502 with no JSON.' or 'Exception: Sign in as staff first.' (lib/data/admin_api.dart:149 and 163), or a timeout's technical name after 30 seconds.  
+  *Fix:* Map failures to plain sentences ('Could not reach the server. The voucher was not issued. Try again.') with a Retry.
+- **G04-P55** · Download voucher PDF (finance row button) · `lib/features/admin/widgets/voucher_pdf_button.dart:38`  
+  The icon starts building a PDF and returns at once: no busy state while it builds, no message when the file is saved, and if the build fails the error is never caught, so nothing at all happens. Staff click again and again.  
+  *Fix:* Await the build: spinner on the icon, 'Voucher PDF downloaded' toast, plain error with Retry.
+- **G04-P59** · VOUCHERS · `lib/features/admin/quotation/quotation_adapter.dart:676`  
+  [added on verification] Voucher issue, the bookings list and the rate lists all go through one gateway call. If that call ends in anything other than a finished job - the server refuses the request (lib/data/admin_api.dart:51-53), or the job is still running after 90 seconds ('Still running — the Gateway is taking longer than usual. It has NOT failed: check again shortly, do not re-click.', lib/data/admin_api.dart:107-108) - the adapter throws that message away and shows 'Could not reach the quotation system. Check the connection and try again.' (lines 674-679). On the VOUCHERS tab that tells…  
+  *Fix:* Keep the gateway's own meaning: 'The voucher is still being issued. Do not press again; check in a minute.' for a slow job, the server's reason for a refusal, and 'check the connection' only for a real network failure.
+- **G05-P3** · Central Leads register · `lib/features/admin/admin_hotel_desk.dart:748`  
+  'Pause' / 'Resume' in both register dialogs call saveSettings with no try/catch (lines 749-753 and 897-901). The buttons are shown to anyone with crm.edit, but firestore.rules:834 ('allow write: if isSuperAdmin();') lets only the super admin write /settings. For other staff saveSettings throws (admin_providers.dart:1891-1896), nothing catches it, and the press does nothing and says nothing; the status line keeps saying 'Connected'.  
+  *Fix:* Wrap the write in the shared guarded action so a refusal is shown, and only offer Pause / Resume to accounts that can change settings.
+- **G05-P10** · Procurement Desk · `lib/features/admin/admin_hotel_desk.dart:2129`  
+  Quotes and vendors are read as 'value ?? const []'. While they load, or if either stream fails, every row shows 0 in 'Quotes', the KPI tiles show 0 and 'VENDORS 0', with no loading or error sign. Staff read it as 'no quotes came back'.  
+  *Fix:* Show a skeleton in the Quotes column and KPI tiles until quotes arrive, and an inline 'Quotes could not be loaded - Try again' banner on failure.
+- **G05-P33** · Sheet codes · `lib/features/admin/admin_hotel_desk.dart:1671`  
+  If the two settings reads fail, the error is swallowed ('catch (_) {/* offline: empty rows say so */}', line 1611) and every row shows 'not configured', which is the same text as a value that was never set. The dialog also appears only after both reads finish, with nothing shown while waiting.  
+  *Fix:* Loading state, then either the values or 'Could not load the codes - Try again'.
+- **G05-P37** · Send <request number> to vendors / Re-send <request number> to vendors? · `lib/features/admin/admin_hotel_desk.dart:3056`  
+  Pressing 'Send' first reads the delivery record (up to 10 seconds, line 3049) and then writes the flag with no try/catch and no busy state. During the wait the button looks idle and can be pressed again; if the write is refused nothing happens and nothing is said.  
+  *Fix:* Disable the button and show 'Sending…' from the first press; show the refusal in the dialog.
+- **G05-P38** · Communications — <request number> · `lib/features/admin/admin_hotel_desk.dart:3318`  
+  The communications log shows a spinner until its three reads return. If one fails (no connection, no permission) the FutureBuilder has no error branch, so the spinner never stops and nothing explains why.  
+  *Fix:* Error state with the reason and 'Try again'.
+- **G05-P54** · Ask <vendor> to re-quote / Reject this quote / Reopen this quote · `lib/features/admin/admin_hotel_desk.dart:4578`  
+  'Reject', 'Send request' (re-quote) and 'Reopen' write to the quote, the supplier message queue and the audit log with no try/catch (lines 4634-4661). If a write is refused nothing is shown; if the first write succeeds and the second fails the quote is marked 'Revision requested' but the supplier is never messaged, and the success message is skipped. 'Reopen this quote' opens a dialog with a title and buttons but no text.  
+  *Fix:* Guarded writes with a visible error, and a sentence in the Reopen dialog saying what reopening does.
+- **G05-P57** · Procurement Desk · `lib/features/admin/admin_hotel_desk.dart:1024`  
+  Errors are shown as raw exception text: 'Failed: Exception: ...', 'Could not queue the retry: [cloud_firestore/permission-denied] ...' (line 2660), 'NOT queued — ...' (line 3504), 'Approve failed midway: ... — check the quote status before retrying.' (line 5298), 'Delete failed: ...' (line 3819).  
+  *Fix:* One error component that says what failed, whether anything was changed, and what to do next; technical text behind 'Details'.
+- **G06-P12** · Request dialog footer: 'Set final rate', 'Need booking', 'Payment received', 'M… · `lib/features/admin/admin_hotel_desk.dart:4184`  
+  A status change is three writes in a row — the request, the customer's tracker, the audit log (:250-287). If the second or third fails, the shared helper shows red 'Failed: ' plus the raw exception (lib/features/admin/widgets/admin_ui.dart:769), although the request's status has already changed and the customer's tracker has not. Staff are told it failed and may tap again.  
+  *Fix:* Report partial results in words ('Status changed here, but the customer's tracker did not update — Retry') and never show raw exception text.
+- **G06-P18** · No customer voucher issued yet / Voucher {number} · `lib/features/admin/voucher_action.dart:38`  
+  The voucher opens in a new tab only after the network call returns, which browsers treat as an unrequested pop-up and may block; the card then shows only 'Voucher {number}' and an 'Open voucher' button that repeats the same call-then-open path, plus a snackbar behind the dialog; there is no plain link to click. Any failure other than 'not ready' prints the raw exception text (lib/features/admin/voucher_action.dart:71). Shared code, already recorded as G04-P52 and G04-P53; it affects this screen the same way.  
+  *Fix:* After issuing, show 'Open' and 'Download' links on the card itself and plain-language errors.
+- **G06-P34** · Remove media? · `lib/features/admin/admin_hotel_desk.dart:4886`  
+  'Remove' writes to the quote with no error handling and no message either way (:4876-4888). For a user without the manage right, or on a failed connection, the dialog closes and the attachment is still there, with no explanation. The same is true of 'Save (mark reviewed)' and 'Re-run extraction' in the ticket dialog.  
+  *Fix:* Run these writes through the shared guarded-action helper and confirm success with a toast.
+- **G06-P59** · Add vendor / Edit vendor — {name} · `lib/features/admin/admin_hotel_desk.dart:6522`  
+  'Save' has no visible busy state (a hidden double-press guard only, :6512-6513). On success the dialog just closes. On failure the message is a snackbar with raw exception text on the page behind the dialog — the placement this same dialog's notes call out as invisible on a short window (:6345-6347) — so a refused save can look like a dead button.  
+  *Fix:* Saving state on the button, an inline error at the top of the form, and a 'Vendor saved' toast.
+- **G06-P73** · Add hotel / Edit {hotel name} · `lib/features/admin/admin_hotel_desk.dart:8015`  
+  'Add hotel' and the edit pencil show to every desk user, but only super admins and service departments may save (firestore.rules:347). Others fill in the form and get 'Nothing was saved: ' plus exception text as a snackbar behind the dialog. 'Save' has no visible busy state (a hidden double-press guard only, :8005-8006) and no success message.  
+  *Fix:* Hide or disable editing for users who cannot save; inline error and a 'Saved' toast.
+- **G06-P77** · RECENT SYNC FAILURES / No sync failures recorded. · `lib/features/admin/admin_hotel_desk.dart:8094`  
+  If the read of the failure log itself fails (refused, offline), `async.value` is empty and the panel shows a green tick and 'No sync failures recorded.' (:8098-8107). The comment above the widget says 'an empty panel that says nothing is indistinguishable from one that failed to load' (:8085-8087) — here a failed load is shown as the all-clear.  
+  *Fix:* Add a third state: 'Could not check recent syncs' with Retry.
+- **G06-P81** · No customer voucher issued yet / Voucher {number} · `lib/features/admin/admin_hotel_desk.dart:4345`  
+  'Open voucher' is shown to every desk user once a voucher exists (:4341), on the stated ground that opening 'needs neither' permission (:4338-4340). But the button does not open a stored link: it makes the same server call as 'Issue voucher' (:4375-4376, POST /admin/voucher/{id}), and the server refuses that call without vouchers.issue or procurement.manage (server/app.js:926-927). A staff member without either right presses 'Open voucher', sees the spinner, and gets the server's refusal as raw text in a snackbar behind the dialog (lib/features/admin/voucher_action.dart:71). The voucher never…  
+  *Fix:* Open the stored voucher link directly for staff who may view the request, or show the button disabled with 'Ask a colleague who can issue vouchers'. Server permissions unchanged.
+- **G06-P82** · Ask the vendor to book / Tell the vendor to issue · `lib/data/admin_api.dart:108`  
+  When the server has not answered within the wait (90 seconds for these actions, lib/data/admin_api.dart:75-76), the gateway client raises 'Still running — the Gateway is taking longer than usual. It has NOT failed: check again shortly, do not re-click.' Every caller in this range prints that under a failure heading: 'Issue request failed: Still running — … It has NOT failed' (lib/features/admin/admin_hotel_desk.dart:4475-4476), the dialog titled 'Email not sent' (:5030), 'Could not send the code: …' (:6567), '{action} failed: …' (:6912). Staff are told it failed and that it has not failed in …  
+  *Fix:* Treat 'still running' as its own state — 'Still sending. The result will appear here.' — keep the action locked, and show the outcome on the request when it lands.
+- **G06-P83** · Connection test — {vendor} · `lib/features/admin/admin_hotel_desk.dart:5882`  
+  'Test connection' is offered to every desk user (:5750-5753). When the supplier's sheet answers correctly, the code records that on the vendor (`tokenOk`, :5879-5882) inside the same try block as the web request — a write that needs the vendor-management right (firestore.rules:366-367). For a user without that right the write is refused, the catch treats it as a network failure, and the dialog reads 'Unreachable from this browser ([cloud_firestore/permission-denied] …). This can be a cross-origin limit rather than a real fault …' although the connection had just been confirmed. (Read from the…  
+  *Fix:* Show the result of the check first and treat the record-keeping write as best effort; or run the check on the server.
+- **G07-P1** · New procurement request · `lib/features/procurement/new_request_dialog.dart:244`  
+  The dialog closes itself (line 249) straight after starting the Leads & CRM copy without waiting for it. If that copy fails once the dialog has gone, the warning 'was raised, but did NOT reach Leads & CRM' is dropped: it is only shown `if (mounted)` (line 241), and a closed dialog is no longer mounted (it would appear only if the failure came back during the short closing animation). Nobody is told: the request is on the desk but the lead never appears in Leads & CRM.  
+  *Fix:* Report the outcome from the desk page, not from the closed dialog: a persistent notice 'Raised MF-REQ-… but it is missing from Leads & CRM — Retry'.
+- **G07-P2** · New procurement request · `lib/features/procurement/new_request_dialog.dart:203`  
+  The request is saved in two steps. If the second step fails after the first worked, staff see 'Could not save: …' with the form still open; pressing 'Raise request' again creates a second request with a new number while the first has already gone to suppliers.  
+  *Fix:* After the first write succeeds, treat the request as raised: close with its number and show any follow-up failure as a warning, never as 'Could not save'.
+- **G07-P13** · Services registry · `lib/features/admin/vendor_pipeline_dialogs.dart:65`  
+  'Services registry' and 'Vendor notification pipelines' read their settings before showing anything, with no error handling (lines 63-69 and 882-893). The hub has already closed, so if the read fails the owner presses 'Open' and nothing happens: no dialog, no message.  
+  *Fix:* Open the panel immediately with a loading state and show 'Could not load these settings — Try again' on failure.
+- **G07-P20** · Vendor pipeline · `lib/features/admin/vendor_pipeline_dialogs.dart:761`  
+  After a rotation, 'Save' first marks every supplier as 'token not updated'. That step runs before the address check and outside the error handling (which starts at line 783). If it fails (connection, or more than 500 suppliers in the one batch), 'Save' does nothing and shows nothing. If the address then fails its check, staff read '… not saved.' although the supplier flags were already written.  
+  *Fix:* Validate first, then run all writes inside one guarded step with a visible saving state and a clear failure message.
+- **G07-P49** · Register template / Edit template · `lib/features/admin/admin_wa_vendor_templates.dart:463`  
+  'Save' writes to the database with no error handling and no busy state. If the write fails, the dialog stays open and nothing is shown; the manager cannot tell whether the template was registered.  
+  *Fix:* Guard the write, show 'Saving…', and print the failure in the dialog.
+- **G07-P63** · WhatsApp Templates · `lib/features/admin/admin_whatsapp_templates.dart:95`  
+  Only 'still loading' is handled. If the stored templates fail to load, the page fills every editor with the default wording and every switch on, exactly as if that were what is saved, with no error. A 'Save all templates' from that state would replace the real wording with the defaults.  
+  *Fix:* Show 'Could not load the templates — Try again' and keep the editors locked until the real values arrive.
+- **G07-P64** · WhatsApp Templates · `lib/features/admin/admin_whatsapp_templates.dart:75`  
+  `_saveAll` has a try with a finally and no catch. When the save fails, the button goes back from 'Saving…' to 'Save all templates' and nothing is shown; the owner believes twenty edited messages were saved.  
+  *Fix:* Catch the failure and show it in place; keep an 'unsaved changes' marker until a save succeeds.
+- **G07-P76** · Twilio / WhatsApp Setup · `lib/features/admin/admin_twilio.dart:132`  
+  Saving is two writes: the credentials, then the status markers. If the second fails, staff read 'Save failed: <raw exception>' although the credentials were already replaced, and the page keeps showing the old SID ending.  
+  *Fix:* Report each step ('Account details saved; status could not be updated — Retry') in plain words.
+- **G07-P88** · My notifications · `lib/features/admin/admin_notify_matrix.dart:436`  
+  'Save' closes the dialog whether or not the save worked: on failure the red message appears and the person's choices are gone. If the account has no email, 'Save' does nothing and says nothing (line 425).  
+  *Fix:* Close only on success; keep the choices and show the error in the dialog otherwise.
+- **G08-P7** · WORK · `lib/features/admin/booking_detail.dart:423`  
+  Ticking a task or choosing a state starts a write that is neither awaited nor guarded. A refused write produces no message; the tick just does not stay.  
+  *Fix:* Show the tick as pending until the write returns, and an inline 'Could not save — try again' on failure.
+- **G08-P36** · HISTORY · `lib/features/admin/booking_detail.dart:762`  
+  HISTORY shows the word 'Loading…' until data arrives and never checks for a failure. If the read is refused it says 'Loading…' for as long as the booking is open.  
+  *Fix:* Use the shared timeline with a skeleton, an explained error and 'Try again'.
+- **G08-P47** · Booking detail — loading / 'That booking could not be loaded.' / 'is not there … · `lib/features/admin/booking_detail.dart:62`  
+  A failed load prints the raw exception after the sentence (for example '[cloud_firestore/permission-denied] …'), with only 'Close' to press. Loading is a bare spinner in an otherwise empty pop-up. The list has the same habit: 'A connection problem, not lost data.' followed by the exception text.  
+  *Fix:* Explained error states ('You do not have access to this booking' / 'Could not reach the server') with 'Try again', and a skeleton while loading.
+- **G09-P15** · Report preview and export (report title, 'Booked: …' filter, 'N rows', 'Excel /… · `lib/features/admin/booking_reports_panel.dart:70`  
+  If invoices are still loading or failed to load, every money report silently uses the component estimate as 'Selling' and zeros for Received, and can be exported like that with no warning.  
+  *Fix:* Show a loading/error band in money reports until invoices are loaded and disable export while they are not.
+- **G10-P1** · Report dialog (title per report, e.g. 'Trial Balance', 'Profit & Loss (1 Dec 26… · `lib/features/admin/admin_finance.dart:3227`  
+  Every report takes a one-time snapshot with ref.read and treats 'not loaded' or 'failed' as 'no data'; the dialog never refreshes. For the ledger, accounts and parties this is usually masked: the landing Dashboard's 'Accounts Pulse' (admin_dashboard_home.dart:391-397, 778-796) watches those three streams for every user who can open Reports, and the providers are not autoDispose (finance_providers.dart:25-44), so they are normally loaded already. Booking files are loaded only by File Costing and Finance Dashboard, so opening 'Department-wise Profit' or 'Service-wise Profit' first shows 'Total …  
+  *Fix:* Build each report from ref.watch inside the report view and wrap it in the shared loading/error state, so a report is only ever drawn from loaded data.
+- **G10-P5** · New Booking File / File <file no> · `lib/features/admin/admin_finance.dart:2767`  
+  Save File uses try/finally with no catch. If the save fails, the button flips from 'Saving…' back to 'Save File', the dialog stays open and no message appears; the error dies as an unhandled exception. The rules let any accounts member write bookingFiles (firestore.rules:760-762), so the usual cause is the connection. saveDoc writes the file first and the activity entry second (admin_providers.dart:624-634): if only the second write fails, a NEW file is already saved while the dialog still looks unsaved, and pressing 'Save File' again creates a second file with a new MF-FILE number.  
+  *Fix:* Run the save through the shared guarded-write helper so a failure shows a plain message and success shows 'File MF-FILE-... saved'.
+- **G10-P7** · Voucher row · `lib/features/admin/admin_finance.dart:803`  
+  One tap on the green tick writes approved: true with no confirmation, no message and no error handling (saveDoc is called directly, not through runGuarded). If the write fails, nothing is shown and the PENDING chip simply stays; if it succeeds the chip just disappears. There is no way to undo an approval. The rule (canApprovePosting, firestore.rules:668-675) matches the 'approve' gate, so refusals are rare; the cost is the missing confirmation and feedback, not wrong books.  
+  *Fix:* Approve through the guarded-write helper with a snackbar 'Voucher MF-VCH-... approved' and Undo, plus a 'Pending approval' filter with bulk approve.
+- **G10-P14** · New <voucher type> (e.g. 'New Sale Invoice') · `lib/features/admin/admin_finance.dart:1421`  
+  The chart-of-accounts top-up runs after the button has switched to 'Saving…' but outside the try. If it fails (read refused, offline), the exception escapes, the button stays 'Saving…' disabled for good and no message appears; the user must close the dialog and lose what they typed.  
+  *Fix:* Move the seeding inside the guarded block (or run it once at section load) so a failure is reported and the button re-enables.
+- **G10-P15** · New <voucher type> (e.g. 'New Sale Invoice') · `lib/features/admin/admin_finance.dart:1480`  
+  Non-permission failures show the raw exception text (e.g. '[cloud_firestore/unavailable] ...'). The same pattern appears in 'Import failed: $e' (2322), 'Could not save $typeLabel: $e' (1949) and the shared 'Failed: $e' from runGuarded used by Void, Delete file and Save account.  
+  *Fix:* Map errors to plain sentences ('No connection — nothing was saved, try again') and keep technical detail behind a 'Details' link.
+- **G11-P2** · Bank Reconciliation · `lib/features/admin/admin_reconcile.dart:168`  
+  Ticking an entry calls saveDoc with no error handling (admin_reconcile.dart:168-173). Firestore shows the tick at once, then silently removes it if the write is refused (the finTxns update rule also checks invoiceDeptAgrees/fxAgrees, firestore.rules:749-757). No message says why; on a long list the accountant may not notice the tick vanished. Severity corrected from blocker: the tick visibly reverts and the DIFFERENCE does not move, so the books are not misstated.  
+  *Fix:* Wrap each tick in the shared guarded write, show the row as saving, and report a failure on that row.
+- **G11-P5** · Bank Reconciliation · `lib/features/admin/admin_reconcile.dart:43`  
+  While accounts or vouchers load, or if they fail, the screen shows an empty 'Cash / bank account' dropdown and 'Pick a cash or bank account to begin.' — no spinner, no error.  
+  *Fix:* Gate the page on both streams with the shared skeleton and error state.
+- **G11-P6** · Service Costing · `lib/features/admin/admin_finance_saas.dart:281`  
+  While packages, rates or costs load, or if the cost read is refused, Service Costing shows 'No packages or rates found.' or every row as 'no cost set' — staff may re-enter costs that already exist.  
+  *Fix:* Show the shared skeleton while loading and an explained error when any of the three streams fails.
+- **G11-P18** · Delete <number>? · `lib/features/admin/admin_invoices.dart:790`  
+  The detail dialog's 'Delete' (Super Admin only) awaits deleteInvoiceDoc with no try/catch and no success message: on failure the dialog simply stays open with nothing said, on success it closes silently. The list's Delete path reports both ('Deleted <n> and <k> auto ledger entries.' / 'Delete failed: …'). Severity corrected from blocker: a failure leaves the document visibly in place, nothing is lost.  
+  *Fix:* Route both delete paths through one guarded call that reports 'Deleted INV... and n ledger entries' or the reason it failed.
+- **G11-P38** · Compound Journal Entry · `lib/features/admin/admin_journal.dart:170`  
+  While the chart of accounts loads, or if it fails, every 'Account' dropdown is empty with no explanation.  
+  *Fix:* Gate the form on the accounts stream with the shared loading and error states.
+- **G11-P43** · Finance Users & Permissions · `lib/features/admin/admin_finance_saas.dart:1282`  
+  While loading, or on a refused read, the page says 'No finance sub-users configured yet.' — an admin may re-create users who already exist.  
+  *Fix:* Shared skeleton and error state.
+- **G12-P18** · Duplicate campaign · `lib/features/admin/admin_marketing.dart:546`  
+  Duplicate's existence check (line 480) and its batch commit have no try/catch. If either fails the operator sees nothing at all; no copy appears and no message says why.  
+  *Fix:* Guard the duplicate with a busy state and an explained error.
+- **G12-P19** · No campaigns yet · `lib/features/admin/admin_marketing.dart:564`  
+  'Create Saudi Promo campaign' has no success message, no busy state and no error handling: a refused or dropped write leaves the empty state unchanged with no explanation.  
+  *Fix:* Busy state on the button, then 'Saudi Promo campaign created' or a plain error.
+- **G12-P22** · New campaign / Edit — <slug> · `lib/features/admin/admin_marketing.dart:1086`  
+  Non-timeout save failures print the raw exception (e.g. 'Bad state: a campaign with the url ...', '[cloud_firestore/permission-denied] ...'). Status changes do the same: '${p.slug} › $status FAILED — the live page is unchanged. $e' (line 422).  
+  *Fix:* Map known errors (address taken, no permission, offline) to sentences; keep the raw text behind 'Details'.
+- **G12-P40** · Customer documents · `lib/features/admin/admin_leads.dart:1540`  
+  If loading the booking's documents fails (no permission, offline), snapshot has an error and no data, so the dialog spins forever with no message.  
+  *Fix:* Explained error with 'Try again'.
+- **G12-P42** · Convert to booking (opens the New Booking form prefilled) · `lib/features/admin/admin_leads.dart:1657`  
+  After the booking is created, marking the lead Won is unguarded; if it fails the booking exists, the lead stays open, and the error is uncaught. The duplicate check (bookingForLead) also runs with no busy indicator.  
+  *Fix:* Guard the Won write and report 'Booking created, but the lead could not be marked Won' with a retry.
+- **G13-P6** · Package row (title, type pill, price, Move up / Move down / Download PDF / Hide… · `lib/features/admin/admin_packages.dart:276`  
+  'Hide from website' / 'Show on website' fires an un-awaited saveDoc. On success the icon flips with no message; on failure nothing is said. A refusal needs packages.publish without packages.edit/create (firestore.rules:140), which no built-in profile or department default has (every one that holds publish also holds edit, permissions.dart:271, 367, 375), so in practice the silent case is a dropped connection: the icon can flip from the local cache and then flip back, and staff may believe a package is hidden when it is still live.  
+  *Fix:* Await the write, show 'Hidden from the website' / 'Now live on the website' toast, and a readable error on refusal.
+- **G13-P9** · Delete this item? · `lib/features/admin/admin_content_cms.dart:364`  
+  After 'Delete this item?' is confirmed the delete is fired without await: no 'Deleted' message, and a failed delete vanishes silently. The eye toggle on the same row (line 334, repo.setEnabled) is also un-awaited and silent. The screen gate (content.edit) matches the rules (canEditContent), so the silent case is a connection failure rather than a refusal.  
+  *Fix:* Await both writes through the guarded helper with a toast on success and a readable error on failure.
+- **G13-P10** · Categories / Services / Rate options panel · `lib/features/admin/admin_services_cms.dart:598`  
+  Every write on the Services & Rates panels is fire-and-forget: Delete (598), 'Move up' (562, repo.setOrder) and 'Disable (hide from site)' / 'Enable' (572, repo.setEnabled). No success message, and failures are silent. The screen gate (_serviceDepts, admin_dashboard.dart:91) matches the rules (isServiceDept), so the silent case is a connection failure rather than a refusal.  
+  *Fix:* Await each write with toast and readable error, as the dialogs on the same screen already do.
+- **G13-P20** · Pricing (tab) — Booking price calculator · `lib/features/admin/admin_content_cms.dart:887`  
+  Pricing, AI Bot texts, Hero and Contact & Footer write settings/*, which only the Super Admin may write (firestore.rules:834), yet the section is opened by content.edit. A content editor fills the form, presses Save and always gets a red bar beginning 'Nothing was saved: Bad state: permission-denied: system settings can only be changed by the Super Admin account…' — the reason is there but wrapped in programmer text, and only after the work is done.  
+  *Fix:* Show these four forms read-only to non-Super-Admins with a plain note up front; strip 'Bad state:' from the message.
+- **G14-P15** · Currency Rates · `lib/features/admin/admin_settings.dart:52`  
+  'Save rates' has only try/finally (admin_settings.dart:51-64). If the write throws, the button goes back from 'Saving…' to 'Save rates' and nothing is said; if the write never completes, the button stays on 'Saving…' with no timeout. Either way the owner is not told the rates are not live. Settings is Super-Admin-only, so the permission-denied case cannot arise, which makes this rare.  
+  *Fix:* Show an error toast or inline message on failure, success toast only on success.
+- **G14-P18** · WhatsApp & Push Notifications · `lib/features/admin/admin_settings.dart:689`  
+  'Save notification settings' has try/finally only (admin_settings.dart:686-704). If the write throws, the button just returns to its label with no message; if it hangs, it stays on 'Saving…' with no timeout. The owner can believe WhatsApp/mute changes are live when they are not. Rare (Super-Admin-only page), but the consequence is missed alerts.  
+  *Fix:* Guarded save with an error toast; success toast only after the write resolves.
+- **G14-P23** · Marketing & Tracking · `lib/features/admin/admin_settings.dart:748`  
+  If reading settings/marketing fails, the error is swallowed: the 'Meta Pixel ID' and 'Google Tag Manager container ID' fields look empty, as if nothing were configured. Pressing 'Save tracking settings' then writes blanks, switching ad tracking off. Typing before the read returns is also overwritten when it lands.  
+  *Fix:* Show a loading state, then either the values or an error with Retry; keep Save disabled until loaded.
+- **G14-P43** · Connection OK / Connection test failed — <name> · `lib/features/admin/admin_sheets.dart:143`  
+  A failed 'Test connection' shows the error text as-is in the dialog body (Text('$error')), e.g. 'Exception: API answered 502 with no JSON.' or whatever error string the server's syncLeadSheet returned (lib/data/admin_api.dart:163-173). The Apps Script 'Manage deployments' paragraph from sheets_sync.dart:195-199 is not what this dialog shows; it surfaces in the Column mapping snackbar 'Could not read the sheet headers: <raw>' (admin_sheets.dart:635) and in the browser-fallback 'Sync failed: …' toast.  
+  *Fix:* Plain failure reason and next step, with the technical text in a collapsible 'Details'.
 
 ### major · status-clarity (64)
 
@@ -368,15 +557,21 @@
 - **G11-P12** · Invoices & Receipts · `lib/features/admin/admin_invoices.dart:205`  
   Only the newest 250 documents are loaded; the 'Invoices' tile says 'within the loaded window' but 'Outstanding' and 'Collected' say nothing, so older unpaid invoices silently drop out of the outstanding total.  
   *Fix:* Label every tile with the period it covers, or compute totals server-side across all documents.
-- **G11-P31** · Account Statements · `lib/features/admin/finance_statement.dart:69`  
-  The statement opens scoped to 'Visas only'. Choosing an Umrah or ticketing customer shows 'No visa vouchers for <name> in this period.' and the Closing figure excludes their other sales, although the page is titled 'Account Statements'.  
-  *Fix:* Make the scope a visible, labelled choice ('All services' / 'Visas only') and state it in the KPI strip; default is a business decision.
 - **G11-P37** · Compound Journal Entry · `lib/features/admin/admin_journal.dart:336`  
   If debits equal credits but a line has no account chosen, the badge reads 'OUT BY PKR 0' and 'Post journal' stays disabled — the user sees a zero difference and no reason.  
   *Fix:* Show the specific blocker ('Line 2 needs an account') next to the disabled button.
 - **G11-P42** · Add Finance User / <email> · `lib/features/admin/admin_finance_saas.dart:1453`  
   Switching 'Account enabled' off marks the user 'DISABLED' in the list, but neither finPermsProvider nor the finance rules read the flag: the user keeps every permission ticked.  
   *Fix:* Either enforce the flag or remove the switch; until then the redesign must not present it as access control (business decision).
+- **G11-P60** · Tax & Charges · `lib/features/admin/admin_finance_saas.dart:750`  
+  Staff add 'Service Fee 2%' under 'CUSTOM CHARGES', see 'Charges saved.', and believe it is now charged. Nothing in lib/ reads settings/pricing.charges: the invoice editor never applies it and the booking calculator reads only Tax % and Discount % (booking_screen.dart:328-332). The remove confirm ('will stop being applied to new invoices immediately') and the subtitle ('available for invoices') describe an effect that does not exist. [added on verification]  
+  *Fix:* Until the owner decides (business flag), label the list as 'Not applied anywhere yet' or hide it; never promise an invoice effect.
+- **G11-P62** · Add Finance User / <email> · `lib/data/models/finance_models.dart:493`  
+  The 'PERMISSIONS' checklist offers 14 rights, but 7 of them are checked nowhere: 'View dashboard, ledgers & vouchers', 'Create invoices & receipts', 'View reports', 'Manage chart of accounts', 'View backend costing', 'Edit entries', 'Manage finance sub-users'. An admin who sets someone to 'View Only' believes they cannot post or edit the chart of accounts; unticking 'View reports' hides nothing; ticking 'View backend costing' alone still shows 'Accounts Admin only' on Service Costing (it requires 'costing', admin_finance_saas.dart:279). [added on verification]  
+  *Fix:* Show only permissions that are enforced, or mark the others 'not enforced yet' until the owner decides (business flag).
+- **G11-P64** · Journal <ref> posted · `lib/features/admin/admin_journal.dart:180`  
+  A poster without the 'approve' right files the journal as PENDING (approved: canApprove, :101, :116), but the success screen says 'Journal JV-… posted' and '<n> lines · PKR … balanced' with a green tick. Only the activity log says 'awaiting approval'. The accountant believes the ledger already reflects the entry; reports and statements leave it out until someone approves it. The visa import (S24) does say 'Entries are posted as PENDING'. [added on verification]  
+  *Fix:* Success state names the status: 'Journal JV-… sent for approval — it counts once a finance admin approves it' when not approved.
 - **G12-P28** · Lead detail (customer name as title, 'booking'/'inquiry' pill) · `lib/features/admin/admin_leads.dart:1138`  
   Status, Dept and Assign are dropdowns with the underline removed, reading as plain text ('Status: New', 'Dept: Sales Department', 'Assign: nobody') among up to seven outlined buttons in one Wrap. There is no primary action, and moving the lead to another department makes it vanish from a department user's own queue with no message.  
   *Fix:* A labelled property panel (Status, Department, Assigned to, Follow-up, Payment, Documents) with clear controls, and one primary button.
@@ -395,206 +590,8 @@
 - **G14-P21** · Bank Transfer Details · `lib/features/admin/admin_settings.dart:188`  
   The description says these bank details are for the website booking page. They are also the payment block on every quotation PDF (lib/core/utils/export/quotation_pdf.dart:403) and on server-rendered quotation emails (server/app.js:876, :2026). An admin clearing them 'because the website moved' removes bank details from all quotations.  
   *Fix:* Say plainly: 'Printed on every quotation PDF and quotation email.'
-- **G14-P32** · Live server status · `lib/features/admin/admin_email_ai.dart:246`  
-  On opening Email & AI Setup the health check is still running, but the panel already shows a red cloud and 'Server unreachable — the live status could not be read.' for up to 12 seconds; the text ignores _healthLoading.  
-  *Fix:* Three states: 'Checking the server…', the live answer, or 'Cannot reach the server' after the check fails.
-- **G14-P33** · COMPANY MAILBOX (SMTP) · `lib/features/admin/admin_email_ai.dart:37`  
-  Host, port, mailbox address, sender name and AI model are pre-filled with hard-coded defaults, not with what was saved (the vault is write-only). If a different mailbox was saved, the form still shows 'ticketing@mavensflytravel.com' and looks like the live configuration.  
-  *Fix:* Show the saved mailbox/model from settings as read-only status, and label the fields 'Change mailbox' with defaults as placeholders.
 
-### major · error-state (63)
-
-- **G01-P2** · Set your own password · `lib/features/admin/admin_screen.dart:666`  
-  The new password is saved first, then the staff record is updated (lines 661-665). Only FirebaseAuthException is caught: a refused or failed staff-record write is a different error type, so no message is set and nothing tells the person that the password has already changed. Rated major, not blocker: firestore.rules:1069-1072 explicitly lets a verified account clear its own mustChangePassword, so this needs a dropped connection or a rules change to happen, and pressing the button again repeats both steps.  
-  *Fix:* Catch every failure, say which half worked ('Password changed. Could not finish setup. Try again'), and retry only the staff-record update.
-- **G01-P16** · Sign in · `lib/features/admin/admin_screen.dart:212`  
-  Nine Firebase codes are mapped to six written messages (lines 190-210). Any other failure (for example pressing 'Sign in' with the password left empty) shows Firebase's own English or a code word in the red box, and any non-Firebase failure shows the raw exception text ('$e' at line 235).  
-  *Fix:* Check for empty fields before sending, and end the list with one plain fallback ('Could not sign in. Try again, or contact the CEO office.').
-- **G01-P22** · The console failed to render · `lib/core/routing/app_router.dart:750`  
-  When any console screen crashes while drawing, the whole console is replaced by the exception text and a 200px box of stack trace in monospace. 'Try again' redraws the same screen, which crashes again if the fault is in the data, and there is no other way out except reloading the page. The download-failure screen likewise prints the raw error ('$error' at line 656) and the session screen prints 'Auth error: …' (admin_screen.dart:53).  
-  *Fix:* Plain sentence first, 'Try again' and 'Go to Dashboard' buttons, technical text collapsed under 'Details' with a copy button.
-- **G01-P37** · Notifications · `lib/features/admin/admin_dashboard.dart:493`  
-  While the alert list is still loading, and equally when the read fails, the list is treated as empty: the bell shows no red count and the dialog says 'Nothing yet — leads, bookings, deadlines, payments and imports appear here.' A person cannot tell 'no alerts' from 'alerts could not be loaded', so an URGENT booking deadline can be missed without any sign.  
-  *Fix:* Give the panel real loading and error states ('Could not load notifications — Try again') and a neutral bell while loading.
-- **G02-P1** · Accounts Pulse · `lib/features/admin/admin_dashboard_home.dart:795`  
-  While the customer list or the bank accounts are still loading, or if either read fails, 'Outstanding' and 'Bank & cash' print a confident 'Rs 0' beside a real 'Sales today' (same on :796 for accounts). No spinner, no error. Confirmed in code. Severity corrected from blocker: all three lists sit behind one access rule (firestore.rules:641-653, :743) and the tile already waits for the largest of them, the vouchers (:779), so in normal use the false zero is a flash while the page loads; it lasts only when one of the two small lists stalls or fails by itself.  
-  *Fix:* Each money tile waits for the lists it needs (skeleton) and shows 'Could not load' with retry; never print a figure from a list that has not arrived.
-- **G02-P10** · Dashboard · `lib/features/admin/admin_dashboard_home.dart:45`  
-  The whole home screen — greeting, procurement tiles and money tiles included — is built only after the leads have loaded. A login with no lead access (for example HR with only User Management) lands on 'Could not load your dashboard — Your account does not have access to this data. Ask an admin to grant it under User Management.' as their front door.  
-  *Fix:* Greeting and each block render independently; a block the user may not read is left out, not turned into an error page.
-- **G02-P13** · Procurement Pulse · `lib/features/admin/admin_dashboard_home.dart:710`  
-  The procurement tiles come from a provider that turns 'still loading' and 'failed' into empty lists (admin_hotel_desk.dart:205-206), so they read 0, 0, 0, 0 and '—' until data arrives, and for good if a read fails.  
-  *Fix:* Skeleton tiles while loading; inline 'Could not load' with retry on failure.
-- **G02-P39** · DELIVERY (Procurement Desk tab) · `lib/features/admin/admin_delivery.dart:176`  
-  Loading and a failed read both render as the empty notes — 'No suppliers yet. Add them under Vendors.', 'Nothing distributed yet…', 'No pulls recorded yet…'. The one screen that exists to answer 'is it working' answers 'nothing has happened' when it has simply not read yet. System Logs already fixed this exact fault (admin_logs.dart:194-197). Severity corrected from blocker: every login that can open the tab is allowed all three reads (suppliers on procurement.view, the tab's own gate; send-outs and reads for any staff — firestore.rules:365, :485, :517), so the false 'nothing happened' is wha…  
-  *Fix:* Each of the three blocks gets skeleton, explained error and retry.
-- **G02-P45** · Accounts Pulse · `lib/features/admin/admin_dashboard_home.dart:393`  
-  A staff member with the 'System Admin' role who is not in the Accounts department is shown 'Accounts Pulse' on the home screen, but the database lets only Super Admins and Accounts-department staff read the books (firestore.rules:641-653, :743). They see 'Loading the books…' and then, for good, 'Could not load the books — open the Finance Dashboard for details.' — and the Finance Dashboard is not in their sidebar (it is gated on _accountsDept, admin_dashboard.dart:112-114 and :167-168). The comment above the gate says it uses the same checks as the sidebar (:381-386); for this role it does no…  
-  *Fix:* Show the block on exactly the sidebar's finance rule (Super Admin, or Accounts department with accounts.view); a login that may not read the books sees no block. Access rules untouched.
-- **G03-P23** · Saved-quotation load banner (loading bar / could not load / saved in the Sheets… · `lib/features/admin/quotation/admin_quotation_builder.dart:462`  
-  The failed-load banner says 'reopen it' but offers no button; the staff member must leave and find the row again. It also says 'do not save over it until it loads' while nothing locks Save: once the blank form is filled in, 'Save quotation' is live (and, per G03-P1, makes a new number rather than saving over anything). The not-found case ('The fields below start blank — check the number before saving', line 428) is the same.  
-  *Fix:* 'Try again' in the banner and Save locked while the record is not loaded.
-- **G04-P10** · Quotations · `lib/features/admin/quotation/admin_quotation_list.dart:156`  
-  Pressing Refresh, or coming back from the builder, reloads in the background. If that reload fails the spinner simply stops: the old rows stay and nothing says the list is out of date. Staff believe they are looking at the current list.  
-  *Fix:* On a failed refresh keep the rows and show a toast or inline note 'Could not refresh — showing the list from <time>' with Retry.
-- **G04-P11** · Quotations · `lib/features/admin/quotation/quotation_adapter.dart:1227`  
-  A saved quotation whose record has an unknown type, client type or status, or no date, is dropped from the list (lines 1269-1300). The count of dropped rows is kept in lastListSkipped but no screen reads it (no use outside the adapter), so the quotation is simply missing and nobody is told.  
-  *Fix:* Show 'N quotations could not be shown' with the numbers when the adapter reports skipped rows.
-- **G04-P12** · CONFIRMED BOOKINGS · `lib/features/admin/quotation/quotation_adapter.dart:1356`  
-  A booking with no take-off or return date, or an unknown type, client type or status, is dropped from the bookings list (lines 1360-1386); the skipped count is never shown. The booking exists on the server but is invisible here, and so cannot be picked for a voucher from the row.  
-  *Fix:* Show the skipped count with the booking numbers; list incomplete bookings with a 'missing dates' mark instead of hiding them.
-- **G04-P41** · HOTEL / VISA / TRANSPORT + ZIYARAT / SERVICE CATALOG (rate master tabs) · `lib/features/admin/quotation/admin_quotation_masters.dart:200`  
-  The four lists load separately so that 'one failing tab never hides the others' (comment at lines 53-56), but every tab checks the single shared _error, so one failed list replaces all four tabs with 'Could not load masters'.  
-  *Fix:* Keep an error per list: show the lists that loaded and a Retry on the one that failed.
-- **G04-P52** · Issue-and-open voucher (snackbar 'Voucher <number> for <subject>') · `lib/features/admin/voucher_action.dart:71`  
-  Any failure other than 'not ready' prints the raw exception text in a snackbar — for example 'Exception: API answered 502 with no JSON.' or 'Exception: Sign in as staff first.' (lib/data/admin_api.dart:149 and 163), or a timeout's technical name after 30 seconds.  
-  *Fix:* Map failures to plain sentences ('Could not reach the server. The voucher was not issued. Try again.') with a Retry.
-- **G04-P55** · Download voucher PDF (finance row button) · `lib/features/admin/widgets/voucher_pdf_button.dart:38`  
-  The icon starts building a PDF and returns at once: no busy state while it builds, no message when the file is saved, and if the build fails the error is never caught, so nothing at all happens. Staff click again and again.  
-  *Fix:* Await the build: spinner on the icon, 'Voucher PDF downloaded' toast, plain error with Retry.
-- **G04-P59** · VOUCHERS · `lib/features/admin/quotation/quotation_adapter.dart:676`  
-  [added on verification] Voucher issue, the bookings list and the rate lists all go through one gateway call. If that call ends in anything other than a finished job - the server refuses the request (lib/data/admin_api.dart:51-53), or the job is still running after 90 seconds ('Still running — the Gateway is taking longer than usual. It has NOT failed: check again shortly, do not re-click.', lib/data/admin_api.dart:107-108) - the adapter throws that message away and shows 'Could not reach the quotation system. Check the connection and try again.' (lines 674-679). On the VOUCHERS tab that tells…  
-  *Fix:* Keep the gateway's own meaning: 'The voucher is still being issued. Do not press again; check in a minute.' for a slow job, the server's reason for a refusal, and 'check the connection' only for a real network failure.
-- **G05-P3** · Central Leads register · `lib/features/admin/admin_hotel_desk.dart:748`  
-  'Pause' / 'Resume' in both register dialogs call saveSettings with no try/catch (lines 749-753 and 897-901). The buttons are shown to anyone with crm.edit, but firestore.rules:834 ('allow write: if isSuperAdmin();') lets only the super admin write /settings. For other staff saveSettings throws (admin_providers.dart:1891-1896), nothing catches it, and the press does nothing and says nothing; the status line keeps saying 'Connected'.  
-  *Fix:* Wrap the write in the shared guarded action so a refusal is shown, and only offer Pause / Resume to accounts that can change settings.
-- **G05-P10** · Procurement Desk · `lib/features/admin/admin_hotel_desk.dart:2129`  
-  Quotes and vendors are read as 'value ?? const []'. While they load, or if either stream fails, every row shows 0 in 'Quotes', the KPI tiles show 0 and 'VENDORS 0', with no loading or error sign. Staff read it as 'no quotes came back'.  
-  *Fix:* Show a skeleton in the Quotes column and KPI tiles until quotes arrive, and an inline 'Quotes could not be loaded - Try again' banner on failure.
-- **G05-P33** · Sheet codes · `lib/features/admin/admin_hotel_desk.dart:1671`  
-  If the two settings reads fail, the error is swallowed ('catch (_) {/* offline: empty rows say so */}', line 1611) and every row shows 'not configured', which is the same text as a value that was never set. The dialog also appears only after both reads finish, with nothing shown while waiting.  
-  *Fix:* Loading state, then either the values or 'Could not load the codes - Try again'.
-- **G05-P37** · Send <request number> to vendors / Re-send <request number> to vendors? · `lib/features/admin/admin_hotel_desk.dart:3056`  
-  Pressing 'Send' first reads the delivery record (up to 10 seconds, line 3049) and then writes the flag with no try/catch and no busy state. During the wait the button looks idle and can be pressed again; if the write is refused nothing happens and nothing is said.  
-  *Fix:* Disable the button and show 'Sending…' from the first press; show the refusal in the dialog.
-- **G05-P38** · Communications — <request number> · `lib/features/admin/admin_hotel_desk.dart:3318`  
-  The communications log shows a spinner until its three reads return. If one fails (no connection, no permission) the FutureBuilder has no error branch, so the spinner never stops and nothing explains why.  
-  *Fix:* Error state with the reason and 'Try again'.
-- **G05-P54** · Ask <vendor> to re-quote / Reject this quote / Reopen this quote · `lib/features/admin/admin_hotel_desk.dart:4578`  
-  'Reject', 'Send request' (re-quote) and 'Reopen' write to the quote, the supplier message queue and the audit log with no try/catch (lines 4634-4661). If a write is refused nothing is shown; if the first write succeeds and the second fails the quote is marked 'Revision requested' but the supplier is never messaged, and the success message is skipped. 'Reopen this quote' opens a dialog with a title and buttons but no text.  
-  *Fix:* Guarded writes with a visible error, and a sentence in the Reopen dialog saying what reopening does.
-- **G05-P57** · Procurement Desk · `lib/features/admin/admin_hotel_desk.dart:1024`  
-  Errors are shown as raw exception text: 'Failed: Exception: ...', 'Could not queue the retry: [cloud_firestore/permission-denied] ...' (line 2660), 'NOT queued — ...' (line 3504), 'Approve failed midway: ... — check the quote status before retrying.' (line 5298), 'Delete failed: ...' (line 3819).  
-  *Fix:* One error component that says what failed, whether anything was changed, and what to do next; technical text behind 'Details'.
-- **G06-P12** · Request dialog footer: 'Set final rate', 'Need booking', 'Payment received', 'M… · `lib/features/admin/admin_hotel_desk.dart:4184`  
-  A status change is three writes in a row — the request, the customer's tracker, the audit log (:250-287). If the second or third fails, the shared helper shows red 'Failed: ' plus the raw exception (lib/features/admin/widgets/admin_ui.dart:769), although the request's status has already changed and the customer's tracker has not. Staff are told it failed and may tap again.  
-  *Fix:* Report partial results in words ('Status changed here, but the customer's tracker did not update — Retry') and never show raw exception text.
-- **G06-P18** · No customer voucher issued yet / Voucher {number} · `lib/features/admin/voucher_action.dart:38`  
-  The voucher opens in a new tab only after the network call returns, which browsers treat as an unrequested pop-up and may block; the card then shows only 'Voucher {number}' and an 'Open voucher' button that repeats the same call-then-open path, plus a snackbar behind the dialog; there is no plain link to click. Any failure other than 'not ready' prints the raw exception text (lib/features/admin/voucher_action.dart:71). Shared code, already recorded as G04-P52 and G04-P53; it affects this screen the same way.  
-  *Fix:* After issuing, show 'Open' and 'Download' links on the card itself and plain-language errors.
-- **G06-P34** · Remove media? · `lib/features/admin/admin_hotel_desk.dart:4886`  
-  'Remove' writes to the quote with no error handling and no message either way (:4876-4888). For a user without the manage right, or on a failed connection, the dialog closes and the attachment is still there, with no explanation. The same is true of 'Save (mark reviewed)' and 'Re-run extraction' in the ticket dialog.  
-  *Fix:* Run these writes through the shared guarded-action helper and confirm success with a toast.
-- **G06-P59** · Add vendor / Edit vendor — {name} · `lib/features/admin/admin_hotel_desk.dart:6522`  
-  'Save' has no visible busy state (a hidden double-press guard only, :6512-6513). On success the dialog just closes. On failure the message is a snackbar with raw exception text on the page behind the dialog — the placement this same dialog's notes call out as invisible on a short window (:6345-6347) — so a refused save can look like a dead button.  
-  *Fix:* Saving state on the button, an inline error at the top of the form, and a 'Vendor saved' toast.
-- **G06-P73** · Add hotel / Edit {hotel name} · `lib/features/admin/admin_hotel_desk.dart:8015`  
-  'Add hotel' and the edit pencil show to every desk user, but only super admins and service departments may save (firestore.rules:347). Others fill in the form and get 'Nothing was saved: ' plus exception text as a snackbar behind the dialog. 'Save' has no visible busy state (a hidden double-press guard only, :8005-8006) and no success message.  
-  *Fix:* Hide or disable editing for users who cannot save; inline error and a 'Saved' toast.
-- **G06-P77** · RECENT SYNC FAILURES / No sync failures recorded. · `lib/features/admin/admin_hotel_desk.dart:8094`  
-  If the read of the failure log itself fails (refused, offline), `async.value` is empty and the panel shows a green tick and 'No sync failures recorded.' (:8098-8107). The comment above the widget says 'an empty panel that says nothing is indistinguishable from one that failed to load' (:8085-8087) — here a failed load is shown as the all-clear.  
-  *Fix:* Add a third state: 'Could not check recent syncs' with Retry.
-- **G06-P81** · No customer voucher issued yet / Voucher {number} · `lib/features/admin/admin_hotel_desk.dart:4345`  
-  'Open voucher' is shown to every desk user once a voucher exists (:4341), on the stated ground that opening 'needs neither' permission (:4338-4340). But the button does not open a stored link: it makes the same server call as 'Issue voucher' (:4375-4376, POST /admin/voucher/{id}), and the server refuses that call without vouchers.issue or procurement.manage (server/app.js:926-927). A staff member without either right presses 'Open voucher', sees the spinner, and gets the server's refusal as raw text in a snackbar behind the dialog (lib/features/admin/voucher_action.dart:71). The voucher never…  
-  *Fix:* Open the stored voucher link directly for staff who may view the request, or show the button disabled with 'Ask a colleague who can issue vouchers'. Server permissions unchanged.
-- **G06-P82** · Ask the vendor to book / Tell the vendor to issue · `lib/data/admin_api.dart:108`  
-  When the server has not answered within the wait (90 seconds for these actions, lib/data/admin_api.dart:75-76), the gateway client raises 'Still running — the Gateway is taking longer than usual. It has NOT failed: check again shortly, do not re-click.' Every caller in this range prints that under a failure heading: 'Issue request failed: Still running — … It has NOT failed' (lib/features/admin/admin_hotel_desk.dart:4475-4476), the dialog titled 'Email not sent' (:5030), 'Could not send the code: …' (:6567), '{action} failed: …' (:6912). Staff are told it failed and that it has not failed in …  
-  *Fix:* Treat 'still running' as its own state — 'Still sending. The result will appear here.' — keep the action locked, and show the outcome on the request when it lands.
-- **G06-P83** · Connection test — {vendor} · `lib/features/admin/admin_hotel_desk.dart:5882`  
-  'Test connection' is offered to every desk user (:5750-5753). When the supplier's sheet answers correctly, the code records that on the vendor (`tokenOk`, :5879-5882) inside the same try block as the web request — a write that needs the vendor-management right (firestore.rules:366-367). For a user without that right the write is refused, the catch treats it as a network failure, and the dialog reads 'Unreachable from this browser ([cloud_firestore/permission-denied] …). This can be a cross-origin limit rather than a real fault …' although the connection had just been confirmed. (Read from the…  
-  *Fix:* Show the result of the check first and treat the record-keeping write as best effort; or run the check on the server.
-- **G07-P1** · New procurement request · `lib/features/procurement/new_request_dialog.dart:244`  
-  The dialog closes itself (line 249) straight after starting the Leads & CRM copy without waiting for it. If that copy fails once the dialog has gone, the warning 'was raised, but did NOT reach Leads & CRM' is dropped: it is only shown `if (mounted)` (line 241), and a closed dialog is no longer mounted (it would appear only if the failure came back during the short closing animation). Nobody is told: the request is on the desk but the lead never appears in Leads & CRM.  
-  *Fix:* Report the outcome from the desk page, not from the closed dialog: a persistent notice 'Raised MF-REQ-… but it is missing from Leads & CRM — Retry'.
-- **G07-P2** · New procurement request · `lib/features/procurement/new_request_dialog.dart:203`  
-  The request is saved in two steps. If the second step fails after the first worked, staff see 'Could not save: …' with the form still open; pressing 'Raise request' again creates a second request with a new number while the first has already gone to suppliers.  
-  *Fix:* After the first write succeeds, treat the request as raised: close with its number and show any follow-up failure as a warning, never as 'Could not save'.
-- **G07-P13** · Services registry · `lib/features/admin/vendor_pipeline_dialogs.dart:65`  
-  'Services registry' and 'Vendor notification pipelines' read their settings before showing anything, with no error handling (lines 63-69 and 882-893). The hub has already closed, so if the read fails the owner presses 'Open' and nothing happens: no dialog, no message.  
-  *Fix:* Open the panel immediately with a loading state and show 'Could not load these settings — Try again' on failure.
-- **G07-P20** · Vendor pipeline · `lib/features/admin/vendor_pipeline_dialogs.dart:761`  
-  After a rotation, 'Save' first marks every supplier as 'token not updated'. That step runs before the address check and outside the error handling (which starts at line 783). If it fails (connection, or more than 500 suppliers in the one batch), 'Save' does nothing and shows nothing. If the address then fails its check, staff read '… not saved.' although the supplier flags were already written.  
-  *Fix:* Validate first, then run all writes inside one guarded step with a visible saving state and a clear failure message.
-- **G07-P49** · Register template / Edit template · `lib/features/admin/admin_wa_vendor_templates.dart:463`  
-  'Save' writes to the database with no error handling and no busy state. If the write fails, the dialog stays open and nothing is shown; the manager cannot tell whether the template was registered.  
-  *Fix:* Guard the write, show 'Saving…', and print the failure in the dialog.
-- **G07-P63** · WhatsApp Templates · `lib/features/admin/admin_whatsapp_templates.dart:95`  
-  Only 'still loading' is handled. If the stored templates fail to load, the page fills every editor with the default wording and every switch on, exactly as if that were what is saved, with no error. A 'Save all templates' from that state would replace the real wording with the defaults.  
-  *Fix:* Show 'Could not load the templates — Try again' and keep the editors locked until the real values arrive.
-- **G07-P64** · WhatsApp Templates · `lib/features/admin/admin_whatsapp_templates.dart:75`  
-  `_saveAll` has a try with a finally and no catch. When the save fails, the button goes back from 'Saving…' to 'Save all templates' and nothing is shown; the owner believes twenty edited messages were saved.  
-  *Fix:* Catch the failure and show it in place; keep an 'unsaved changes' marker until a save succeeds.
-- **G07-P76** · Twilio / WhatsApp Setup · `lib/features/admin/admin_twilio.dart:132`  
-  Saving is two writes: the credentials, then the status markers. If the second fails, staff read 'Save failed: <raw exception>' although the credentials were already replaced, and the page keeps showing the old SID ending.  
-  *Fix:* Report each step ('Account details saved; status could not be updated — Retry') in plain words.
-- **G07-P88** · My notifications · `lib/features/admin/admin_notify_matrix.dart:436`  
-  'Save' closes the dialog whether or not the save worked: on failure the red message appears and the person's choices are gone. If the account has no email, 'Save' does nothing and says nothing (line 425).  
-  *Fix:* Close only on success; keep the choices and show the error in the dialog otherwise.
-- **G08-P7** · WORK · `lib/features/admin/booking_detail.dart:423`  
-  Ticking a task or choosing a state starts a write that is neither awaited nor guarded. A refused write produces no message; the tick just does not stay.  
-  *Fix:* Show the tick as pending until the write returns, and an inline 'Could not save — try again' on failure.
-- **G08-P36** · HISTORY · `lib/features/admin/booking_detail.dart:762`  
-  HISTORY shows the word 'Loading…' until data arrives and never checks for a failure. If the read is refused it says 'Loading…' for as long as the booking is open.  
-  *Fix:* Use the shared timeline with a skeleton, an explained error and 'Try again'.
-- **G08-P47** · Booking detail — loading / 'That booking could not be loaded.' / 'is not there … · `lib/features/admin/booking_detail.dart:62`  
-  A failed load prints the raw exception after the sentence (for example '[cloud_firestore/permission-denied] …'), with only 'Close' to press. Loading is a bare spinner in an otherwise empty pop-up. The list has the same habit: 'A connection problem, not lost data.' followed by the exception text.  
-  *Fix:* Explained error states ('You do not have access to this booking' / 'Could not reach the server') with 'Try again', and a skeleton while loading.
-- **G09-P15** · Report preview and export (report title, 'Booked: …' filter, 'N rows', 'Excel /… · `lib/features/admin/booking_reports_panel.dart:70`  
-  If invoices are still loading or failed to load, every money report silently uses the component estimate as 'Selling' and zeros for Received, and can be exported like that with no warning.  
-  *Fix:* Show a loading/error band in money reports until invoices are loaded and disable export while they are not.
-- **G10-P14** · New <voucher type> (e.g. 'New Sale Invoice') · `lib/features/admin/admin_finance.dart:1421`  
-  The chart-of-accounts top-up runs after the button has switched to 'Saving…' but outside the try. If it fails (read refused, offline), the exception escapes, the button stays 'Saving…' disabled for good and no message appears; the user must close the dialog and lose what they typed.  
-  *Fix:* Move the seeding inside the guarded block (or run it once at section load) so a failure is reported and the button re-enables.
-- **G10-P15** · New <voucher type> (e.g. 'New Sale Invoice') · `lib/features/admin/admin_finance.dart:1480`  
-  Non-permission failures show the raw exception text (e.g. '[cloud_firestore/unavailable] ...'). The same pattern appears in 'Import failed: $e' (2322), 'Could not save $typeLabel: $e' (1949) and the shared 'Failed: $e' from runGuarded used by Void, Delete file and Save account.  
-  *Fix:* Map errors to plain sentences ('No connection — nothing was saved, try again') and keep technical detail behind a 'Details' link.
-- **G11-P5** · Bank Reconciliation · `lib/features/admin/admin_reconcile.dart:43`  
-  While accounts or vouchers load, or if they fail, the screen shows an empty 'Cash / bank account' dropdown and 'Pick a cash or bank account to begin.' — no spinner, no error.  
-  *Fix:* Gate the page on both streams with the shared skeleton and error state.
-- **G11-P6** · Service Costing · `lib/features/admin/admin_finance_saas.dart:281`  
-  While packages, rates or costs load, or if the cost read is refused, Service Costing shows 'No packages or rates found.' or every row as 'no cost set' — staff may re-enter costs that already exist.  
-  *Fix:* Show the shared skeleton while loading and an explained error when any of the three streams fails.
-- **G11-P19** · Invoice / Official Receipt · `lib/features/admin/admin_invoices.dart:572`  
-  If the document is not in the loaded list (still loading, outside the 250 window, or just deleted elsewhere), the dialog renders nothing: the screen dims with no content and no close button.  
-  *Fix:* Show a loading state, then 'This document is no longer available' with a Close button.
-- **G11-P38** · Compound Journal Entry · `lib/features/admin/admin_journal.dart:170`  
-  While the chart of accounts loads, or if it fails, every 'Account' dropdown is empty with no explanation.  
-  *Fix:* Gate the form on the accounts stream with the shared loading and error states.
-- **G11-P43** · Finance Users & Permissions · `lib/features/admin/admin_finance_saas.dart:1282`  
-  While loading, or on a refused read, the page says 'No finance sub-users configured yet.' — an admin may re-create users who already exist.  
-  *Fix:* Shared skeleton and error state.
-- **G12-P18** · Duplicate campaign · `lib/features/admin/admin_marketing.dart:546`  
-  Duplicate's existence check (line 480) and its batch commit have no try/catch. If either fails the operator sees nothing at all; no copy appears and no message says why.  
-  *Fix:* Guard the duplicate with a busy state and an explained error.
-- **G12-P19** · No campaigns yet · `lib/features/admin/admin_marketing.dart:564`  
-  'Create Saudi Promo campaign' has no success message, no busy state and no error handling: a refused or dropped write leaves the empty state unchanged with no explanation.  
-  *Fix:* Busy state on the button, then 'Saudi Promo campaign created' or a plain error.
-- **G12-P22** · New campaign / Edit — <slug> · `lib/features/admin/admin_marketing.dart:1086`  
-  Non-timeout save failures print the raw exception (e.g. 'Bad state: a campaign with the url ...', '[cloud_firestore/permission-denied] ...'). Status changes do the same: '${p.slug} › $status FAILED — the live page is unchanged. $e' (line 422).  
-  *Fix:* Map known errors (address taken, no permission, offline) to sentences; keep the raw text behind 'Details'.
-- **G12-P40** · Customer documents · `lib/features/admin/admin_leads.dart:1540`  
-  If loading the booking's documents fails (no permission, offline), snapshot has an error and no data, so the dialog spins forever with no message.  
-  *Fix:* Explained error with 'Try again'.
-- **G12-P42** · Convert to booking (opens the New Booking form prefilled) · `lib/features/admin/admin_leads.dart:1657`  
-  After the booking is created, marking the lead Won is unguarded; if it fails the booking exists, the lead stays open, and the error is uncaught. The duplicate check (bookingForLead) also runs with no busy indicator.  
-  *Fix:* Guard the Won write and report 'Booking created, but the lead could not be marked Won' with a retry.
-- **G13-P6** · Package row (title, type pill, price, Move up / Move down / Download PDF / Hide… · `lib/features/admin/admin_packages.dart:276`  
-  'Hide from website' / 'Show on website' fires an un-awaited saveDoc. On success the icon flips with no message; on failure nothing is said. A refusal needs packages.publish without packages.edit/create (firestore.rules:140), which no built-in profile or department default has (every one that holds publish also holds edit, permissions.dart:271, 367, 375), so in practice the silent case is a dropped connection: the icon can flip from the local cache and then flip back, and staff may believe a package is hidden when it is still live.  
-  *Fix:* Await the write, show 'Hidden from the website' / 'Now live on the website' toast, and a readable error on refusal.
-- **G13-P9** · Delete this item? · `lib/features/admin/admin_content_cms.dart:364`  
-  After 'Delete this item?' is confirmed the delete is fired without await: no 'Deleted' message, and a failed delete vanishes silently. The eye toggle on the same row (line 334, repo.setEnabled) is also un-awaited and silent. The screen gate (content.edit) matches the rules (canEditContent), so the silent case is a connection failure rather than a refusal.  
-  *Fix:* Await both writes through the guarded helper with a toast on success and a readable error on failure.
-- **G13-P10** · Categories / Services / Rate options panel · `lib/features/admin/admin_services_cms.dart:598`  
-  Every write on the Services & Rates panels is fire-and-forget: Delete (598), 'Move up' (562, repo.setOrder) and 'Disable (hide from site)' / 'Enable' (572, repo.setEnabled). No success message, and failures are silent. The screen gate (_serviceDepts, admin_dashboard.dart:91) matches the rules (isServiceDept), so the silent case is a connection failure rather than a refusal.  
-  *Fix:* Await each write with toast and readable error, as the dialogs on the same screen already do.
-- **G13-P20** · Pricing (tab) — Booking price calculator · `lib/features/admin/admin_content_cms.dart:887`  
-  Pricing, AI Bot texts, Hero and Contact & Footer write settings/*, which only the Super Admin may write (firestore.rules:834), yet the section is opened by content.edit. A content editor fills the form, presses Save and always gets a red bar beginning 'Nothing was saved: Bad state: permission-denied: system settings can only be changed by the Super Admin account…' — the reason is there but wrapped in programmer text, and only after the work is done.  
-  *Fix:* Show these four forms read-only to non-Super-Admins with a plain note up front; strip 'Bad state:' from the message.
-- **G14-P43** · Connection OK / Connection test failed — <name> · `lib/features/admin/admin_sheets.dart:143`  
-  A failed 'Test connection' shows the raw exception, which can be a paragraph about Apps Script deployments ('open the Apps Script, Manage deployments, edit the ACTIVE deployment…', lib/data/sheets/sheets_sync.dart:191-198).  
-  *Fix:* Plain failure reason and next step, with the technical text in a collapsible 'Details'.
-
-### major · responsive (44)
+### major · responsive (45)
 
 - **G01-P8** · Top bar (back / forward, group › section title, date, bell, dark mode, View web… · `lib/features/admin/widgets/admin_topbar.dart:162`  
   On a 390px phone the fixed controls (padding 24, menu 48, back 40, forward 40, bell 48, dark mode 48, View website 48, account chip 50, two 13px dividers, two 4px gaps) add up to 380px. The section title is a Flexible next to a Spacer, so it can take at most half of what is left: 5px. It shows as nothing or a lone '…'. The group crumb and date are already hidden at 760px and below, so with the drawer closed a phone user has no page name at all; at 360px the row overflows and the account chip is cut off. Arithmetic from the widget sizes; not run on a phone.  
@@ -686,6 +683,9 @@
 - **G10-P20** · New Booking File / File <file no> · `lib/features/admin/admin_finance.dart:2664`  
   On a phone the dialog content is about 260px wide. Each cost line has a fixed 110px amount box and a close icon, leaving roughly 50px for 'Cost item' and 35px for 'Vendor'. The Phone, Dept and Status fields are fixed at 160px beside Expanded fields, and the 'VENDOR COSTS' Row (Spacer + 'Total' + 'Add cost', 2626) overflows.  
   *Fix:* Stack cost lines as small cards on phones and let paired fields wrap to one per line below ~600px.
+- **G10-P52** · Dashboard panel ('CASH & BANK BALANCES' / 'SALES BY DEPARTMENT · THIS MONTH') · `lib/features/admin/admin_finance.dart:278`  
+  The panels 'CASH & BANK BALANCES' and 'SALES BY DEPARTMENT · THIS MONTH' always sit side by side as two Expanded halves of a Row (278-310), and each line inside is a Row of two plain Texts with nothing that can shrink (317-327). At ~390px each panel is about 170px wide, so an account name next to a figure such as 'Rs 2,345,000' overflows and the figure is clipped.  
+  *Fix:* Stack the panels on narrow widths and let the name take the remaining space with ellipsis.
 - **G11-P15** · New B2C Invoice / Edit <number> · `lib/features/admin/admin_invoices.dart:1056`  
   At ~390px the dialog content is about 260px wide; each item line spends 62px (Qty) + 120px (Price PKR) + a 48px remove button, leaving the item description roughly 16px. The four adjustment fields in one Row get about 55px each with their labels cut off.  
   *Fix:* Stack each item line (description full width, qty and price below) and wrap the adjustment fields in two columns on narrow screens.
@@ -849,7 +849,7 @@
   This card edits settings/currency, the storefront's display-price table. The procurement desk converts vendor quotes with a different table (settings/currencyRates, edited in the Hotel desk's 'Margins & currency' dialog, see lib/data/models/fx.dart:41-51). A staff member who updates SAR here to fix a quote conversion changes nothing on quotes.  
   *Fix:* Rename to 'Website display currency' with a line and link pointing to where procurement conversion rates are set.
 
-### major · form-validation (36)
+### major · form-validation (37)
 
 - **G03-P9** · Pick from masters (rate picker on every line card) · `lib/features/admin/quotation/admin_quotation_builder.dart:2978`  
   Read from the code and checked against the Flutter SDK source installed for this project (/root/flutter-sdk/packages/flutter/lib/src/material/text_form_field.dart:380-413: `initialValue` is read once in initState and never again); not yet seen in a running console. Line text boxes are `TextFormField`s with a fixed key and an `initialValue`. Picking a row in 'Hotel — pick from masters' updates the line data and the 'Line total (SAR)', but the boxes 'Hotel name', 'City', 'Stars', 'Rate (SAR)' keep showing what they showed before (blank, or 0) until the staff member leaves the step and comes bac…  
@@ -935,6 +935,9 @@
 - **G10-P34** · New Booking File / File <file no> · `lib/features/admin/admin_finance.dart:2525`  
   Sell price, cost lines, party opening balances (1934), account opening balances (2955) and imported openingPkr (1746) are parsed as whole integers only. '150000.50' becomes 0 with no message; the voucher dialog, by contrast, rounds decimals (1388). For opening balances the wrong figure is not visible anywhere on the form.  
   *Fix:* Use one rupee parser everywhere (accept commas and decimals, round) and show an inline error for anything it cannot read.
+- **G10-P53** · Customers · `lib/features/admin/admin_finance.dart:1751`  
+  The import matches column headings exactly and case-sensitively ('name', 'phone', 'openingPkr'; 1729-1733). A sheet whose heading is 'Name' or 'Customer Name' yields no rows and the import stops here with no message at all. The picker also accepts only .csv and .txt (csv_import.dart:51-52), although the tooltip says 'Import from Excel/CSV', so an .xlsx file cannot even be selected.  
+  *Fix:* Match headings case-insensitively (with common synonyms), accept .xlsx, and say what was wrong: 'No rows with a name were found — the first row must have a column called Name.'
 - **G11-P4** · Bank Reconciliation · `lib/features/admin/admin_reconcile.dart:74`  
   Every non-digit is stripped, so a closing balance typed as '1,250,000.50' becomes 125,000,050 and the difference is nonsense; no message says the decimal was dropped.  
   *Fix:* Parse the amount with the shared money parser, reject decimals or round explicitly, and show the parsed value under the field.
@@ -1059,10 +1062,10 @@
   When everything is muted the red banner says nothing is delivered 'not the in-app centre', while the paragraph just below says 'The in-app centre still records it' (admin_settings.dart:608-610). The owner cannot tell which is true.  
   *Fix:* One consistent sentence about what a mute does, used in both places.
 - **G14-P20** · Settings · `lib/features/admin/admin_settings.dart:227`  
-  On the Settings page some controls save the moment they are touched (the 'Card payments' switch writes immediately, with no message and no error handling) while every other switch and field waits for one of five different Save buttons. Switching sidebar section discards unsaved edits with no warning.  
+  On the Settings page some controls save the moment they are touched ('Card payments' switch writes immediately with no message and no error handling; 'Upload new logo' and 'Reset to default' also save on click) while every other switch and field waits for one of four different Save buttons ('Save payment details', 'Save rates', 'Save notification settings', 'Save tracking settings'). Switching sidebar section rebuilds the content area (admin_dashboard.dart:569, visible[index].builder()) and discards unsaved edits with no warning.  
   *Fix:* One save model per sub-page: a sticky Save bar that appears when something changed, and a leave-without-saving guard.
 
-### major · destructive-confirm (31)
+### major · destructive-confirm (32)
 
 - **G02-P2** · Greeting banner ('Good morning, <first name>') · `lib/features/admin/admin_dashboard_home.dart:274`  
   One click on 'Sync website content' writes built-in sample packages, services, rates, group tickets (status 'available', 40 seats) and document lists into every one of those lists that is empty. No confirmation, no busy state (a second click starts a second import beside the first, and services, rates and group tickets get new ids each time, so they are duplicated), and no error handling: if a write fails nothing is shown and earlier lists may already be written. Severity corrected from blocker: only the owner logins see the button (:265), a list is written only while it is completely empty a…  
@@ -1121,6 +1124,9 @@
 - **G10-P9** · Create file from booking · `lib/features/admin/admin_finance.dart:2168`  
   Tapping any booking in the list closes the dialog and immediately creates the file and, because 'Also post the Sale voucher' is ticked by default, posts the sale and tax vouchers to the ledger. A mis-tap on the wrong row posts money with no chance to check the amount.  
   *Fix:* Make row tap select, then show a confirmation summarising file number, sale amount, tax and customer with one 'Create file' button.
+- **G10-P58** · New <voucher type> (e.g. 'New Sale Invoice') · `lib/features/admin/admin_finance.dart:858`  
+  No dialog in this file sets barrierDismissible: false or guards closing (there is no PopScope in the file). One click outside the voucher form, the file form (2387, 2415) or the party form (1844), or pressing Esc, throws away everything typed — including a long vendor cost sheet or an attached receipt — without asking. 'Cancel' does the same.  
+  *Fix:* When the form has changes, ask 'Discard this voucher?' (or keep a draft) before closing by any route.
 - **G11-P32** · Import Visa Entries (bulk) · `lib/features/admin/finance_statement.dart:536`  
   After choosing a CSV, every valid row is posted to the ledger immediately — no preview of what will be posted, no count, no confirmation.  
   *Fix:* Show a preview (rows to post, duplicates, errors) and require 'Post <n> vouchers' before writing.
@@ -1236,7 +1242,7 @@
   The delete confirmation tells the admin the login 'should also be removed from the Firebase console' — a tool office staff do not have or understand. The login stays alive, which is what later causes the wrong-password problem in G14-P1.  
   *Fix:* Say in plain words what remains ('Their sign-in stays but they can no longer open the console') and stop sending staff to the Firebase console.
 
-### major · feedback (21)
+### major · feedback (22)
 
 - **G01-P3** · Notifications · `lib/features/admin/admin_dashboard.dart:585`  
   The dialog is handed a copy of the list as it was when the bell was pressed. Tapping a lead or payment alert marks it read on the server but the row stays bold with its dot and 'Unread (n)' does not change until the dialog is closed and reopened; alerts that arrive while it is open never appear.  
@@ -1283,6 +1289,9 @@
 - **G08-P38** · SERVICES · `lib/features/admin/booking_detail.dart:612`  
   'Voucher' on a service issues a numbered voucher in one click: no confirmation of which service or traveller, and no busy state while the request runs (up to 30 seconds), so the button invites a second and third press. The voucher is opened in a new tab only after the server has answered, which browsers treat as a pop-up and may block (the project's own note says so, lib/core/widgets/external_links.dart:30-35); the snackbar then names the voucher but offers no link. Afterwards the button's label becomes the bare voucher number in 11px type.  
   *Fix:* Confirm before the first issue ('Issue voucher for Hotel — Makkah?'), show a spinner on the button, and afterwards show 'Voucher MF-VOU-… · Open' as a link on the service card. Same endpoint.
+- **G10-P3** · New <voucher type> (e.g. 'New Sale Invoice') · `lib/features/admin/admin_finance.dart:1470`  
+  The voucher is added to finTxns at 1465, then the attachment blob and the activity-log entry are written inside the same try. If either of those later writes fails, the dialog shows the red 'Voucher failed: ...' although the voucher is already in the books. The natural reaction is to press 'Save Voucher' again, which posts a second voucher with a new MF-VCH number. This needs a failure between writes: the rules let anyone who may add the voucher also create its blob (firestore.rules:739-740) and an activity entry (1075-1076), so in practice it is a dropped connection. Rare, but the result is …  
+  *Fix:* Treat the finTxns add as the commit point: once it succeeds, close with a success message naming the reference and report any follow-up failure (attachment, log) as a warning, not as 'Voucher failed'.
 - **G10-P11** · New <voucher type> (e.g. 'New Sale Invoice') · `lib/features/admin/admin_finance.dart:1473`  
   After 'Save Voucher' the dialog just closes. The user is never told the voucher was saved, never sees the MF-VCH reference it was given, and (for users without 'approve') is not reminded it is pending.  
   *Fix:* Close with a snackbar such as 'Sale Invoice MF-VCH-... saved (pending approval)' with View and Download actions.
@@ -1386,7 +1395,7 @@
   Creating a customer or vendor never checks whether the same phone or name already exists, although the CSV import right next to it does (1786-1796). Two records for one customer split their balance and statement between them.  
   *Fix:* Before creating, match on normalised phone/name and offer 'Open existing' or 'Create anyway'.
 - **G10-P25** · Chart of Accounts · `lib/features/admin/admin_finance.dart:2807`  
-  'New Account' and the pencil icons are shown to every accounts user, although Finance Users has a 'Manage chart of accounts' (coa) permission. A View Only user fills the form and only then gets a red permission error. File Costing's 'New File', 'From Booking' and 'Delete' likewise ignore the 'costing' permission.  
+  'New Account' and the pencil icons are shown to every accounts user, although Finance Users has a 'Manage chart of accounts' (coa) permission. The save then SUCCEEDS: firestore.rules lets any accounts member create and update finAccounts (648-650), so a 'View Only' or 'Posting User' can rename an account, change its type or its opening balance, and the 'coa' permission protects nothing. File Costing's 'New File', 'From Booking' and 'Delete' likewise ignore the 'costing' permission (bookingFiles rules, 760-762, also allow any accounts member).  
   *Fix:* Hide or disable these actions when the permission is missing, with a tooltip saying who can grant it.
 - **G10-P31** · Report date range picker · `lib/features/admin/admin_finance.dart:3214`  
   A voucher may be dated up to two years ahead (959: deposits for next month's departures are routinely forward-dated), but every report's date picker, and the Vouchers date filter (562), stops at tomorrow. Forward-dated receipts can never be shown in a ranged report or filtered in the register, yet they are already in Trial Balance and party balances.  
@@ -1410,7 +1419,7 @@
   onImport writes rows one by one (packages, group tickets, services). If row 30 of 80 fails, rows 1-29 are already saved but the message is only 'Import failed:' plus the raw exception; retrying the import duplicates the first 29.  
   *Fix:* Report 'Imported 29 of 80 — stopped at row 31 because …' and offer to import the remaining rows only.
 
-### major · loading-state (14)
+### major · loading-state (12)
 
 - **G03-P22** · Saved-quotation load banner (loading bar / could not load / saved in the Sheets… · `lib/features/admin/quotation/admin_quotation_builder.dart:528`  
   Opening a saved quotation shows only a thin moving line; the whole form is on screen and editable, blank except for the customer name. Nothing is locked: anything typed while it loads is replaced when the record arrives. Save is off only because the blank form fails the checklist, not because the record is still loading.  
@@ -1436,15 +1445,6 @@
 - **G10-P27** · File Costing · `lib/features/admin/admin_finance.dart:2346`  
   File Costing has no loading or error state. While the files load, and for ever if the read fails, the page shows the explainer 'File costing: one file per booking ...' and 'Sell Rs 0 · Cost Rs 0 · Margin Rs 0', which looks like there are no files.  
   *Fix:* Wrap the list in the shared skeleton/error state, as the other finance lists already do for the ledger stream.
-- **G10-P28** · Customers · `lib/features/admin/admin_finance.dart:1520`  
-  Only the ledger stream is guarded. While the parties stream is still loading (or if it fails), Customers shows 'No customers yet. Customers appear here with their receivable balance and full ledger statement.', and Vendors shows its own 'No vendors yet' text.  
-  *Fix:* Gate the page on both streams so loading and failure have their own states.
-- **G10-P29** · Bank & Cash Accounts · `lib/features/admin/admin_finance.dart:114`  
-  The comment on the next line says loading must not render 'Total Rs 0', but only the ledger is guarded. While the accounts stream loads, Bank & Cash shows 'Total Rs 0' and an empty list.  
-  *Fix:* Gate on the accounts stream too.
-- **G10-P30** · Finance Dashboard · `lib/features/admin/admin_finance.dart:230`  
-  The dashboard waits for the ledger, but not for accounts, parties or files. For a moment, or for good if one of those reads fails, 'Receivable (customers owe)', 'Payable (we owe vendors)' and 'Cash & Bank' read Rs 0, and the cash panel says 'Setting up your chart of accounts…'.  
-  *Fix:* Show tile-level skeletons until every source stream has loaded, and an error tile if one fails.
 - **G13-P11** · Services & Rates · `lib/features/admin/admin_services_cms.dart:33`  
   Categories, services and rates are read as '.value ?? []' (Riverpod 3 returns null on error). While loading, and when the read fails, the Categories column says 'Nothing yet — add one.' and the header shows 'Import website content' (line 79), so a slow or failed read looks like an empty price list and invites duplicate entries. A load error is never shown. (The seed itself checks the server and writes nothing when categories exist, so pressing it is harmless.)  
   *Fix:* Use the shared AsyncSection pattern: skeleton while loading, plain error with Try again, and only then the empty state.
@@ -1454,6 +1454,9 @@
 - **G14-P22** · Bank Transfer Details · `lib/features/admin/admin_settings.dart:172`  
   The bank fields show empty until settings/payment arrives, with no loading indicator. Pressing 'Save payment details' before then writes empty strings over the real bank name, title and IBAN.  
   *Fix:* Disable the form behind a skeleton until the current values load.
+- **G14-P55** · WhatsApp & Push Notifications · `lib/features/admin/admin_settings.dart:505`  
+  'WhatsApp & Push Notifications' has no loading state: until settings/notifications arrives (or forever, if the stream fails or the document is missing) the switches show their defaults (all on), the 'CEO WhatsApp number (always notified)' field is empty and no event is muted. Pressing 'Save notification settings' then writes ceoWhatsApp '' and mutedTypes [] over the real values (admin_settings.dart:689-695), so CEO alerts stop and the owner's mute choices are lost. Same class as G14-P22.  
+  *Fix:* Skeleton until the document loads, Save disabled until then; on a failed load, an error with Retry instead of default values.
 
 ### major · empty-state (9)
 
@@ -1482,7 +1485,7 @@
   Same as packages: a search or Type/Status filter with no match shows 'No group tickets yet' and 'Add first group' while the KPI strip above shows groups exist.  
   *Fix:* Separate filtered-empty state with 'Clear filters'.
 - **G14-P4** · User Management · `lib/features/admin/admin_staff.dart:179`  
-  Typing a search that matches nobody shows 'No users yet — Create accounts for every staff member…', as if the staff list were empty. A Department Admin whose department has no other members sees the same.  
+  Typing a search that matches nobody shows 'No users yet' and 'Create accounts for every staff member — each with a department, role and its own permission set.', as if the staff list were empty. (A Department Admin always sees at least their own row, so for them it only happens on a search.)  
   *Fix:* Separate 'No staff match "<search>"' (with a Clear search button) from the true first-run empty state.
 
 ### major · perceived-performance (5)
@@ -1518,10 +1521,10 @@
   The channel names are repeated above every tick box at 9.5px in the lightest grey, and the 'who is told' line is 10.5px, instead of one readable header row.  
   *Fix:* A sticky header row at normal text size; nothing below 12px.
 
-## Minor (358)
+## Minor (376)
 
 
-### minor · label-jargon (70)
+### minor · label-jargon (71)
 
 - **G01-P17** · Sign in · `lib/features/admin/admin_screen.dart:208`  
   If email sign-in is disabled, staff at the login box are told to go to 'Firebase Console › Authentication › Sign-in method › Email/Password', an instruction for a developer.  
@@ -1661,6 +1664,9 @@
 - **G10-P46** · New Booking File / File <file no> · `lib/features/admin/admin_finance.dart:2583`  
   The file form abbreviates 'Dept', its title says 'New Booking File' while the button says 'New File', and imported files get a cost line called 'Backend cost (Service Costing)' (2227).  
   *Fix:* Use 'Department', one name for the object ('Booking file'), and 'Package cost (from Service Costing)'.
+- **G10-P55** · Customers · `lib/features/admin/admin_finance.dart:1700`  
+  The Customers/Vendors Excel and PDF exports use code-style lower-case headings ('name', 'phone', 'cnic', 'openingPkr', 'balance'), print the balance as a bare number ('125000', not 'Rs 125,000'), and ignore the search box: they always export every enabled party of the type (1697-1698), not the filtered list on screen.  
+  *Fix:* Plain headings ('Opening balance (PKR)', 'Balance (PKR)') and formatted figures in the PDF; export what is filtered; offer the import-compatible column names as a separate 'Download import template'.
 - **G11-P20** · Invoices & Receipts · `lib/features/admin/admin_invoices.dart:241`  
   The Status filter lists raw lowercase codes: 'unpaid', 'partial', 'paid', 'cancelled', while the table pills show 'UNPAID', 'PARTIAL'.  
   *Fix:* Show 'Unpaid', 'Part paid', 'Paid', 'Cancelled' everywhere.
@@ -1860,8 +1866,11 @@
   The aging chips read '0–30 days', '31–60', '61–90', '90+ days': two have units, two do not.  
   *Fix:* Label all four buckets the same way ('0–30 days' ... '90+ days').
 - **G10-P47** · Vouchers · `lib/features/admin/admin_finance.dart:508`  
-  'New Voucher' is a hand-built gold gradient box with white text, while every other primary button in this file is a FilledButton; it has no hover, focus or disabled state of its own.  
+  'New Voucher' is a hand-built gold gradient box with white text inside a PopupMenuButton, while every other primary button in this file is a FilledButton. The menu's hover and press ink is painted underneath the gradient, so the button shows no visible hover or pressed state.  
   *Fix:* Use the shared primary button (with a menu) from the new tokens.
+- **G10-P56** · Vouchers · `lib/features/admin/admin_finance.dart:34`  
+  Every date in this file — register rows, ledgers, report titles such as 'Profit & Loss (1 Dec 26 – 3 Dec 26)', the voucher date button, and the date column of exported statements — uses a local two-digit-year format, while the console's shared format is 'd MMM yyyy' (admin_ui.dart:1008-1014), adopted because '21 Aug 26' was being misread.  
+  *Fix:* Use the shared dayOf() on screen. The exported rows also carry this text, so changing them changes document content (not design): confirm with the owner first.
 - **G11-P22** · Invoices & Receipts · `lib/features/admin/admin_invoices.dart:500`  
   Money in the table and the quick view is printed raw ('485000', 'PKR 485000') while the detail and KPIs use formatted 'Rs 485,000'.  
   *Fix:* Format every money cell with the shared rupee formatter.
@@ -1874,9 +1883,6 @@
 - **G11-P51** · Posting Center · `lib/features/admin/admin_finance_saas.dart:184`  
   Page titles in this group use four different styles: SectionToolbar on Invoices, AppType.h3 on Posting Center / Tax & Charges / Document Branding / Finance Users, AppType.h2 at 24px on Journal and Reconciliation, AppType.h2Page on Statements.  
   *Fix:* One shared page header component for every section.
-- **G11-P58** · Compound Journal Entry · `lib/features/admin/admin_journal.dart:329`  
-  The BALANCED / OUT BY badge (and RECONCILED in admin_reconcile.dart:143) use raw colour literals instead of status tokens.  
-  *Fix:* Use the shared status pill.
 - **G12-P26** · Leads KPI strip (Today's leads, New / untouched, Follow-ups due, Converted, Los… · `lib/features/admin/admin_leads.dart:663`  
   The KPI says 'Converted' while the status everywhere else is 'Won'.  
   *Fix:* Use one word ('Won') across KPI, filter and pill.
@@ -1890,7 +1896,7 @@
   'Not on the website' looks different on every screen: a red 'hidden' pill (packages, group tickets), ' · hidden' text (Services & Rates), greyed title (content lists), an eye-off icon (visas), a 'Visible' switch (visa editor). Tooltips vary too: 'Hide from website', 'Hide from site', 'Disable (hide from site)', 'Enable'.  
   *Fix:* One Live / Hidden badge and one 'Show on website' / 'Hide from website' action everywhere.
 
-### minor · status-clarity (46)
+### minor · status-clarity (50)
 
 - **G01-P24** · Top bar (back / forward, group › section title, date, bell, dark mode, View web… · `lib/features/admin/widgets/admin_topbar.dart:183`  
   The unread count on the bell is drawn at 8.5px inside a 15px dot with no upper limit, so '120' does not fit; the tooltip reads '1 unread notifications'.  
@@ -2003,9 +2009,15 @@
 - **G10-P39** · Voucher row · `lib/features/admin/admin_finance.dart:743`  
   A void voucher is shown only by strikethrough text; there is no 'VOID' label (the export writes 'VOID'), and the register has no filter for pending or void vouchers.  
   *Fix:* Show a status chip (Pending approval / Void) and add those as quick filters.
+- **G11-P31** · Account Statements · `lib/features/admin/finance_statement.dart:69`  
+  The statement opens scoped to 'Visas only' (owner directive, finance_statement.dart:19-20). Choosing an Umrah or ticketing customer shows 'No visa vouchers for <name> in this period.' and a Closing figure without their other sales under the title 'Account Statements'. The selected 'Visas only' chip, its info hint and the PDF scope label 'Visa services' do say so, which is why severity was corrected from major.  
+  *Fix:* Make the scope a visible, labelled choice ('All services' / 'Visas only') and state it in the KPI strip; default is a business decision.
 - **G11-P56** · Bank Reconciliation · `lib/features/admin/admin_reconcile.dart:138`  
   The 'RECONCILED' badge never appears for an account whose statement closing balance is genuinely zero.  
   *Fix:* Show 'Reconciled' when a statement balance has been entered and the difference is zero, including zero balances.
+- **G11-P66** · Import finished — <summary> · `lib/features/admin/finance_statement.dart:645`  
+  When any row fails, the result dialog shows only the red per-row error list; the sentence that says the posted rows are PENDING (or live) is replaced, so a poster without 'approve' who imported 40 good rows and 2 bad ones is never told the 40 await approval. The title gives the counts ('<n> posted, …') but not the status. [added on verification]  
+  *Fix:* Always show the posted/pending line above the error list.
 - **G12-P29** · Campaign card (name, status pill, routing pill, form pill, stats line, icon act… · `lib/features/admin/admin_marketing.dart:110`  
   While the routing stream is still loading, every campaign card flashes a red 'NO ROUTING' pill.  
   *Fix:* Show a neutral loading chip until routing has loaded.
@@ -2027,9 +2039,108 @@
 - **G14-P30** · Muted-events warning banner · `lib/features/admin/admin_settings.dart:452`  
   The mute banner's 'the switches above say … on' line ignores the Email switch, though muted events are not emailed either.  
   *Fix:* Include email in the channel list.
+- **G14-P32** · Live server status · `lib/features/admin/admin_email_ai.dart:246`  
+  On opening Email & AI Setup the health check is still running (_health is null), but the panel already shows a red cloud and 'Server unreachable — the live status could not be read.' until /healthz answers (up to the 12 s timeout); only the Refresh button says 'Checking…'. Usually a brief false alarm, longer on a slow server.  
+  *Fix:* Three states: 'Checking the server…', the live answer, or 'Cannot reach the server' after the check fails.
+- **G14-P33** · COMPANY MAILBOX (SMTP) · `lib/features/admin/admin_email_ai.dart:37`  
+  Host, port, mailbox address, sender name and AI model are pre-filled with hard-coded defaults, not with what was saved (the vault is write-only). The toolbar pill 'mailbox saved · <user>' and the AI pill 'key saved · <model>' do show the saved values, but the form below can show 'ticketing@mavensflytravel.com' and 'claude-sonnet-5' while something else is saved, and the two disagree on the same screen.  
+  *Fix:* Show the saved mailbox/model from settings as read-only status, and label the fields 'Change mailbox' with defaults as placeholders.
 - **G14-P35** · Live server status · `lib/features/admin/admin_email_ai.dart:249`  
   Any /healthz email value other than 'smtp' (including a missing or error value) is reported as 'email sends via the Google Gateway fallback'.  
   *Fix:* Map each server value explicitly and show 'Unknown' for anything unrecognised.
+
+### minor · feedback (30)
+
+- **G01-P20** · Set your own password · `lib/features/admin/admin_screen.dart:730`  
+  While the password is saving the button reads 'Saving…' but still looks and clicks like a live button, and both fields stay editable.  
+  *Fix:* Disable the button and the fields while saving, with a spinner inside the button as on Sign in.
+- **G01-P28** · My notifications · `lib/features/admin/admin_notify_matrix.dart:436`  
+  'Save' closes the dialog whether or not the save worked, so after a failure the red 'Failed: …' snackbar appears over the console and the ticks just changed are gone. 'Close' discards changes without asking, and Save does nothing at all if the account has no email (line 425).  
+  *Fix:* Stay open on failure with the message inside the dialog, and ask before discarding unsaved ticks.
+- **G02-P12** · Greeting banner ('Good morning, <first name>') · `lib/features/admin/admin_dashboard_home.dart:303`  
+  The data is already live. 'Refresh' invalidates leads and activity and nothing visibly happens — no spinner, no 'updated at'. It does not touch the procurement or money tiles.  
+  *Fix:* Replace with an 'Updated just now' note, or give refresh a brief busy state that covers every block.
+- **G02-P25** · Campaign performance / Source performance / Department performance / Staff perf… · `lib/features/admin/admin_crm_insights.dart:221`  
+  The export icons give no feedback — no 'Preparing…', no 'Downloaded' — and a failed export is an unhandled error the user never sees. Two small icons per table, eight on the page.  
+  *Fix:* One 'Export' menu button with a busy state and a done/failed message; same exportSheet/exportPdf calls.
+- **G03-P5** · Quotation actions (three-dot menu in the builder's top bar) · `lib/features/admin/quotation/admin_quotation_builder.dart:1281`  
+  The menu item always looks available. When the checks have not passed, `_save()` returns silently (`if (!_ready \|\| _saving) return;`, line 630): the menu closes and nothing happens. Ctrl+S behaves the same. The only explanation is the standing orange line at the bottom of the page ('To save, still needed: …'), which does not react to the click.  
+  *Fix:* Disable the item with the reason shown ('Still needed: customer name, dates'), or jump to the first missing field.
+- **G03-P38** · Save PDF to Drive and stored-PDF actions (on the last step) · `lib/features/admin/quotation/admin_quotation_builder.dart:2741`  
+  After saving, the stored PDF is shown as a raw Drive web address in selectable text ('PDF: https://drive.google.com/…'), and again under 'PDF saved to Drive.' It cannot be clicked.  
+  *Fix:* 'Open stored PDF' and 'Copy link' buttons.
+- **G04-P18** · Quotation row actions (Open / Edit, Download PDF, Print PDF, Share on WhatsApp,… · `lib/features/admin/quotation/admin_quotation_list.dart:336`  
+  Duplicate reads the quotation from the server before anything happens. On a slow connection the icon gives no sign it was pressed, so staff press again and can open two copies.  
+  *Fix:* Show a busy state on the row (or a 'Copying…' toast) until the builder opens.
+- **G04-P37** · VOUCHERS · `lib/features/admin/quotation/admin_quotation_bookings.dart:656`  
+  The share buttons for a voucher are built with an empty customer name and no phone, so WhatsApp opens the contact picker and the message reads 'Assalam-o-Alaikum, your Voucher MFLY-VCH-… is ready' with no name — although the booking's customer is known on this screen.  
+  *Fix:* Pass the picked booking's customer (and WhatsApp number when known) into the share actions.
+- **G04-P58** · Quotation row actions (Open / Edit, Download PDF, Print PDF, Share on WhatsApp,… · `lib/features/admin/quotation/admin_quotation_list.dart:871`  
+  [added on verification] 'Share on WhatsApp' on a row is built without a phone number, and 'Email' in the More actions menu without an address (lines 896-901), because the list row carries only the customer's name (QuotationRow, lines 35-70). WhatsApp opens its 'choose a contact' screen and the mail window opens with an empty To line; staff have to find the customer again by hand although the number and email were typed into the quotation.  
+  *Fix:* Carry the customer's WhatsApp number and email on the row (they are in the stored quotation the list already reads) and pass them, so the chat or email opens addressed to the customer; keep the contact picker only as the fallback.
+- **G05-P52** · Supplier booking card ('Booking filed by <vendor>' / 'ISSUED by <vendor>') with… · `lib/features/admin/admin_hotel_desk.dart:4252`  
+  The copy icon on the booking card copies the reference and shows nothing; every other copy action on the desk confirms.  
+  *Fix:* Same 'Copied' feedback as the other copy buttons.
+- **G06-P16** · Booking filed by {vendor} / ISSUED by {vendor} · `lib/features/admin/admin_hotel_desk.dart:4255`  
+  Pressing the copy icon beside the booking reference (and the 'Copy' icon on a vendor's error line, :7832) gives no sign that anything was copied, while 'Copy for vendor sheets' in the same dialog does confirm.  
+  *Fix:* Confirm every copy the same way (the icon turns to a tick and a short 'Copied').
+- **G07-P11** · New procurement request · `lib/features/procurement/new_request_dialog.dart:283`  
+  Changing 'Service' after typing replaces the field list. Values in fields the new service does not have vanish from view and are left out of the request, without a word.  
+  *Fix:* Keep 'Service' as the first step and, if it is changed later, say which entries will not carry over.
+- **G07-P39** · Vendor notification pipelines · `lib/features/admin/vendor_pipeline_dialogs.dart:1068`  
+  'Test' sends a real WhatsApp to the owner's phone with no busy state, exists only for services that have a template, and reports 'Test sent to the CEO WhatsApp.' in a snackbar behind the dialog. It sends no service with the request (lines 1073-1076), so when the row's template is an 'All services' one the message carries the air-ticket sample whichever service row was pressed (server/app.js:1738).  
+  *Fix:* Busy state on the button and the result printed beside it.
+- **G07-P50** · Register template / Edit template · `lib/features/admin/admin_wa_vendor_templates.dart:327`  
+  A successful save closes the dialog and says nothing. The only message arrives seconds later when the approval check returns, and if that check fails the error is swallowed, so there is never a 'Saved'.  
+  *Fix:* Say 'Template saved' at once, then update the row's status when the check returns.
+- **G07-P58** · Vendor WhatsApp Templates · `lib/features/admin/admin_wa_vendor_templates.dart:256`  
+  'Validate all' and 'Create missing templates' return a list (which events are not delivering, which failed and why) as one long snackbar that disappears after a few seconds.  
+  *Fix:* Show the result as a panel on the page that stays until dismissed.
+- **G08-P57** · SERVICES · `lib/features/admin/booking_detail.dart:378`  
+  View-only staff are shown the voucher-number button once a voucher exists, but pressing it calls the issue endpoint, which needs vouchers.issue or bookings.update. They get a bare error snackbar instead of the voucher.  
+  *Fix:* For view-only staff, link straight to the stored voucher if one exists, or hide the button; explain when access is missing.
+- **G09-P5** · Upload a document (system file chooser 'Images & PDF') · `lib/features/admin/booking_documents_panel.dart:241`  
+  After choosing a file nothing on the row changes while the file is encoded and written; the buttons stay live and the only signal is the toast at the end. A staff member on a slow connection who clicks 'Upload' again and re-picks the file stores it twice (both copies supersede the same old file, so one becomes current and the other is hidden).  
+  *Fix:* Put the row into an 'Uploading…' state with the buttons disabled until the batch commits.
+- **G09-P24** · Add a cost · `lib/features/admin/booking_costing.dart:221`  
+  After 'Add' the dialog closes and the line appears with no confirmation; while the save runs nothing shows it is in progress.  
+  *Fix:* Show 'Cost added' (and 'Cost removed — Undo') toasts and a saving state.
+- **G09-P30** · Report preview and export (report title, 'Booked: …' filter, 'N rows', 'Excel /… · `lib/features/admin/booking_reports_panel.dart:314`  
+  While a large PDF is built the two buttons just turn grey; there is no spinner and no 'Downloaded' message afterwards, and a failure shows 'Failed: ' plus the raw exception.  
+  *Fix:* Show a spinner in the pressed button, a success toast, and a plain-language failure message.
+- **G10-P54** · Import file picker (system) · `lib/features/admin/admin_finance.dart:1724`  
+  Closing the file picker without choosing a file returns null (csv_import.dart:54), and that lands in the same branch as a bad file: the snackbar 'CSV needs a header row (name, phone, note, openingPkr) plus data rows.' appears although the user only cancelled.  
+  *Fix:* Treat cancel as cancel (no message); keep the explanation for a file that really has no data rows.
+- **G10-P61** · Party search suggestions · `lib/features/admin/admin_finance.dart:1079`  
+  When the name typed in 'Customer *' or 'Vendor *' matches nobody, the suggestions simply disappear: there is no 'No customer found' line and no 'Create "<name>"' option. The person-add icon then opens 'New Customer' with an empty name, although showPartyDialog accepts prefillName (1834), so the operator types the name twice.  
+  *Fix:* Show a 'No match — create "<typed>"' row and pass the typed text as prefillName.
+- **G11-P26** · Payment received via · `lib/features/admin/admin_invoices.dart:832`  
+  Choosing a method immediately posts a receipt; the dialog never says how much will be received (the remaining balance).  
+  *Fix:* Show 'Receive Rs X from <customer>' in the dialog title before the method choice.
+- **G11-P59** · Document Branding · `lib/features/admin/admin_finance_saas.dart:1063`  
+  Document Branding is a long form with a single Save at the bottom; switching section before saving discards all edits without warning.  
+  *Fix:* Sticky save bar with an unsaved-changes guard.
+- **G12-P35** · Leads & CRM · `lib/features/admin/admin_leads.dart:331`  
+  Excel and PDF export run with no busy state and no error handling; a PDF that takes seconds to build looks like a dead button, and a failure is unreported.  
+  *Fix:* Busy state on the export button and a result message.
+- **G12-P47** · Assign selection to staff member · `lib/features/admin/admin_leads.dart:554`  
+  Choosing '— Unassign —' in 'Assign selection to staff member' passes an empty email, so the success message reads 'N leads assigned to .' The note on each lead correctly says 'Staff assignment cleared'.  
+  *Fix:* Say 'Assignment cleared on N leads.' when unassigning, and name the person (not the email) otherwise.
+- **G13-P27** · New Visa (edit: Edit <country>) · `lib/features/admin/admin_visas.dart:324`  
+  A good visa save closes the dialog with no message (the row updates, which is the only sign); a failed one shows 'Save failed:' followed by the raw exception. The screen gate (_visaDept) matches the rules, so this is a connection-failure path, not a refusal path.  
+  *Fix:* Use the guarded-save helper: 'Visa saved' toast and a plain-words error.
+- **G13-P43** · Packages & Services · `lib/features/admin/admin_packages.dart:263`  
+  'Download PDF', 'Fare sheet PDF' (admin_group_tickets.dart:279) and the toolbar 'Excel'/'PDF' exports give no 'Preparing…' state and no message if the build fails; a slow PDF looks like a dead button.  
+  *Fix:* Busy state on the action and an error toast if the document cannot be built.
+- **G14-P10** · Create User / Edit <email> · `lib/features/admin/admin_staff.dart:836`  
+  While saving an existing user, the button says 'Creating…' instead of 'Saving…'.  
+  *Fix:* Use 'Saving…' for edits and 'Creating…' only for new users.
+- **G14-P12** · User created · `lib/features/admin/admin_staff.dart:926`  
+  The 'Copy' button in 'User created' (and the copy icon beside the temporary password) copies silently; the admin cannot tell whether it worked.  
+  *Fix:* Show 'Copied' feedback on the button or a toast.
+- **G14-P46** · Google Sheets Integration · `lib/features/admin/admin_sheets.dart:234`  
+  'Sync all now' has no busy state; it runs connections one by one and then queues one snackbar per sheet, which play one after another for tens of seconds.  
+  *Fix:* Button shows progress ('Syncing 2 of 5…') and ends with one summary toast.
 
 ### minor · responsive (30)
 
@@ -2115,7 +2226,7 @@
   The panel header is one Row: the eyebrow text, a pill ('EDITED FOR THIS CAMPAIGN'), a Spacer and 'Back to the default'. None is flexible, so in a phone-width dialog (about 294px of content) it overflows once the campaign has its own questions.  
   *Fix:* Wrap the header; put the pill and the reset button on their own line on phones.
 - **G14-P26** · Brand Logo · `lib/features/admin/admin_settings.dart:342`  
-  The two logo previews (light and dark) sit in a plain Row (admin_settings.dart:333) that cannot wrap; with a wide logo they overflow at ~390px.  
+  The two logo previews (light and dark) sit in a plain Row (admin_settings.dart:333) that cannot wrap. With the bundled logo (assets/images/logo.png, 1200×443) at height 56 each preview is about 152px + 32px padding, so the pair plus gap is about 384px, more than the roughly 326px of card content at a 390px screen: the Row overflows.  
   *Fix:* Wrap the previews so they stack on phones.
 - **G14-P38** · AI TICKET EXTRACTION · `lib/features/admin/admin_email_ai.dart:362`  
   The 'AI TICKET EXTRACTION' heading, a Spacer and the status pill ('key saved · claude-sonnet-5') share one Row; at ~390px the two texts together are wider than the panel.  
@@ -2124,94 +2235,7 @@
   Each mapping row has a fixed 160px label column; on a phone the dropdown beside it is very narrow and long header names are cut.  
   *Fix:* Stack label above dropdown under 600px.
 
-### minor · feedback (28)
-
-- **G01-P20** · Set your own password · `lib/features/admin/admin_screen.dart:730`  
-  While the password is saving the button reads 'Saving…' but still looks and clicks like a live button, and both fields stay editable.  
-  *Fix:* Disable the button and the fields while saving, with a spinner inside the button as on Sign in.
-- **G01-P28** · My notifications · `lib/features/admin/admin_notify_matrix.dart:436`  
-  'Save' closes the dialog whether or not the save worked, so after a failure the red 'Failed: …' snackbar appears over the console and the ticks just changed are gone. 'Close' discards changes without asking, and Save does nothing at all if the account has no email (line 425).  
-  *Fix:* Stay open on failure with the message inside the dialog, and ask before discarding unsaved ticks.
-- **G02-P12** · Greeting banner ('Good morning, <first name>') · `lib/features/admin/admin_dashboard_home.dart:303`  
-  The data is already live. 'Refresh' invalidates leads and activity and nothing visibly happens — no spinner, no 'updated at'. It does not touch the procurement or money tiles.  
-  *Fix:* Replace with an 'Updated just now' note, or give refresh a brief busy state that covers every block.
-- **G02-P25** · Campaign performance / Source performance / Department performance / Staff perf… · `lib/features/admin/admin_crm_insights.dart:221`  
-  The export icons give no feedback — no 'Preparing…', no 'Downloaded' — and a failed export is an unhandled error the user never sees. Two small icons per table, eight on the page.  
-  *Fix:* One 'Export' menu button with a busy state and a done/failed message; same exportSheet/exportPdf calls.
-- **G03-P5** · Quotation actions (three-dot menu in the builder's top bar) · `lib/features/admin/quotation/admin_quotation_builder.dart:1281`  
-  The menu item always looks available. When the checks have not passed, `_save()` returns silently (`if (!_ready \|\| _saving) return;`, line 630): the menu closes and nothing happens. Ctrl+S behaves the same. The only explanation is the standing orange line at the bottom of the page ('To save, still needed: …'), which does not react to the click.  
-  *Fix:* Disable the item with the reason shown ('Still needed: customer name, dates'), or jump to the first missing field.
-- **G03-P38** · Save PDF to Drive and stored-PDF actions (on the last step) · `lib/features/admin/quotation/admin_quotation_builder.dart:2741`  
-  After saving, the stored PDF is shown as a raw Drive web address in selectable text ('PDF: https://drive.google.com/…'), and again under 'PDF saved to Drive.' It cannot be clicked.  
-  *Fix:* 'Open stored PDF' and 'Copy link' buttons.
-- **G04-P18** · Quotation row actions (Open / Edit, Download PDF, Print PDF, Share on WhatsApp,… · `lib/features/admin/quotation/admin_quotation_list.dart:336`  
-  Duplicate reads the quotation from the server before anything happens. On a slow connection the icon gives no sign it was pressed, so staff press again and can open two copies.  
-  *Fix:* Show a busy state on the row (or a 'Copying…' toast) until the builder opens.
-- **G04-P37** · VOUCHERS · `lib/features/admin/quotation/admin_quotation_bookings.dart:656`  
-  The share buttons for a voucher are built with an empty customer name and no phone, so WhatsApp opens the contact picker and the message reads 'Assalam-o-Alaikum, your Voucher MFLY-VCH-… is ready' with no name — although the booking's customer is known on this screen.  
-  *Fix:* Pass the picked booking's customer (and WhatsApp number when known) into the share actions.
-- **G04-P58** · Quotation row actions (Open / Edit, Download PDF, Print PDF, Share on WhatsApp,… · `lib/features/admin/quotation/admin_quotation_list.dart:871`  
-  [added on verification] 'Share on WhatsApp' on a row is built without a phone number, and 'Email' in the More actions menu without an address (lines 896-901), because the list row carries only the customer's name (QuotationRow, lines 35-70). WhatsApp opens its 'choose a contact' screen and the mail window opens with an empty To line; staff have to find the customer again by hand although the number and email were typed into the quotation.  
-  *Fix:* Carry the customer's WhatsApp number and email on the row (they are in the stored quotation the list already reads) and pass them, so the chat or email opens addressed to the customer; keep the contact picker only as the fallback.
-- **G05-P52** · Supplier booking card ('Booking filed by <vendor>' / 'ISSUED by <vendor>') with… · `lib/features/admin/admin_hotel_desk.dart:4252`  
-  The copy icon on the booking card copies the reference and shows nothing; every other copy action on the desk confirms.  
-  *Fix:* Same 'Copied' feedback as the other copy buttons.
-- **G06-P16** · Booking filed by {vendor} / ISSUED by {vendor} · `lib/features/admin/admin_hotel_desk.dart:4255`  
-  Pressing the copy icon beside the booking reference (and the 'Copy' icon on a vendor's error line, :7832) gives no sign that anything was copied, while 'Copy for vendor sheets' in the same dialog does confirm.  
-  *Fix:* Confirm every copy the same way (the icon turns to a tick and a short 'Copied').
-- **G07-P11** · New procurement request · `lib/features/procurement/new_request_dialog.dart:283`  
-  Changing 'Service' after typing replaces the field list. Values in fields the new service does not have vanish from view and are left out of the request, without a word.  
-  *Fix:* Keep 'Service' as the first step and, if it is changed later, say which entries will not carry over.
-- **G07-P39** · Vendor notification pipelines · `lib/features/admin/vendor_pipeline_dialogs.dart:1068`  
-  'Test' sends a real WhatsApp to the owner's phone with no busy state, exists only for services that have a template, and reports 'Test sent to the CEO WhatsApp.' in a snackbar behind the dialog. It sends no service with the request (lines 1073-1076), so when the row's template is an 'All services' one the message carries the air-ticket sample whichever service row was pressed (server/app.js:1738).  
-  *Fix:* Busy state on the button and the result printed beside it.
-- **G07-P50** · Register template / Edit template · `lib/features/admin/admin_wa_vendor_templates.dart:327`  
-  A successful save closes the dialog and says nothing. The only message arrives seconds later when the approval check returns, and if that check fails the error is swallowed, so there is never a 'Saved'.  
-  *Fix:* Say 'Template saved' at once, then update the row's status when the check returns.
-- **G07-P58** · Vendor WhatsApp Templates · `lib/features/admin/admin_wa_vendor_templates.dart:256`  
-  'Validate all' and 'Create missing templates' return a list (which events are not delivering, which failed and why) as one long snackbar that disappears after a few seconds.  
-  *Fix:* Show the result as a panel on the page that stays until dismissed.
-- **G08-P57** · SERVICES · `lib/features/admin/booking_detail.dart:378`  
-  View-only staff are shown the voucher-number button once a voucher exists, but pressing it calls the issue endpoint, which needs vouchers.issue or bookings.update. They get a bare error snackbar instead of the voucher.  
-  *Fix:* For view-only staff, link straight to the stored voucher if one exists, or hide the button; explain when access is missing.
-- **G09-P5** · Upload a document (system file chooser 'Images & PDF') · `lib/features/admin/booking_documents_panel.dart:241`  
-  After choosing a file nothing on the row changes while the file is encoded and written; the buttons stay live and the only signal is the toast at the end. A staff member on a slow connection who clicks 'Upload' again and re-picks the file stores it twice (both copies supersede the same old file, so one becomes current and the other is hidden).  
-  *Fix:* Put the row into an 'Uploading…' state with the buttons disabled until the batch commits.
-- **G09-P24** · Add a cost · `lib/features/admin/booking_costing.dart:221`  
-  After 'Add' the dialog closes and the line appears with no confirmation; while the save runs nothing shows it is in progress.  
-  *Fix:* Show 'Cost added' (and 'Cost removed — Undo') toasts and a saving state.
-- **G09-P30** · Report preview and export (report title, 'Booked: …' filter, 'N rows', 'Excel /… · `lib/features/admin/booking_reports_panel.dart:314`  
-  While a large PDF is built the two buttons just turn grey; there is no spinner and no 'Downloaded' message afterwards, and a failure shows 'Failed: ' plus the raw exception.  
-  *Fix:* Show a spinner in the pressed button, a success toast, and a plain-language failure message.
-- **G11-P26** · Payment received via · `lib/features/admin/admin_invoices.dart:832`  
-  Choosing a method immediately posts a receipt; the dialog never says how much will be received (the remaining balance).  
-  *Fix:* Show 'Receive Rs X from <customer>' in the dialog title before the method choice.
-- **G11-P59** · Document Branding · `lib/features/admin/admin_finance_saas.dart:1063`  
-  Document Branding is a long form with a single Save at the bottom; switching section before saving discards all edits without warning.  
-  *Fix:* Sticky save bar with an unsaved-changes guard.
-- **G12-P35** · Leads & CRM · `lib/features/admin/admin_leads.dart:331`  
-  Excel and PDF export run with no busy state and no error handling; a PDF that takes seconds to build looks like a dead button, and a failure is unreported.  
-  *Fix:* Busy state on the export button and a result message.
-- **G12-P47** · Assign selection to staff member · `lib/features/admin/admin_leads.dart:554`  
-  Choosing '— Unassign —' in 'Assign selection to staff member' passes an empty email, so the success message reads 'N leads assigned to .' The note on each lead correctly says 'Staff assignment cleared'.  
-  *Fix:* Say 'Assignment cleared on N leads.' when unassigning, and name the person (not the email) otherwise.
-- **G13-P27** · New Visa (edit: Edit <country>) · `lib/features/admin/admin_visas.dart:324`  
-  A good visa save closes the dialog with no message (the row updates, which is the only sign); a failed one shows 'Save failed:' followed by the raw exception. The screen gate (_visaDept) matches the rules, so this is a connection-failure path, not a refusal path.  
-  *Fix:* Use the guarded-save helper: 'Visa saved' toast and a plain-words error.
-- **G13-P43** · Packages & Services · `lib/features/admin/admin_packages.dart:263`  
-  'Download PDF', 'Fare sheet PDF' (admin_group_tickets.dart:279) and the toolbar 'Excel'/'PDF' exports give no 'Preparing…' state and no message if the build fails; a slow PDF looks like a dead button.  
-  *Fix:* Busy state on the action and an error toast if the document cannot be built.
-- **G14-P10** · Create User / Edit <email> · `lib/features/admin/admin_staff.dart:836`  
-  While saving an existing user, the button says 'Creating…' instead of 'Saving…'.  
-  *Fix:* Use 'Saving…' for edits and 'Creating…' only for new users.
-- **G14-P12** · User created · `lib/features/admin/admin_staff.dart:926`  
-  The 'Copy' button in 'User created' (and the copy icon beside the temporary password) copies silently; the admin cannot tell whether it worked.  
-  *Fix:* Show 'Copied' feedback on the button or a toast.
-- **G14-P46** · Google Sheets Integration · `lib/features/admin/admin_sheets.dart:234`  
-  'Sync all now' has no busy state; it runs connections one by one and then queues one snackbar per sheet, which play one after another for tens of seconds.  
-  *Fix:* Button shows progress ('Syncing 2 of 5…') and ends with one summary toast.
-
-### minor · error-state (27)
+### minor · error-state (28)
 
 - **G01-P5** · Notifications · `lib/features/admin/admin_dashboard.dart:637`  
   'Mark all read' fires one write per alert without waiting and closes the dialog straight away; a tap on a row does the same. If a write fails nothing is shown and the red count on the bell simply stays. Rated minor: the rules allow every staff member this exact update (firestore.rules:575-577), so a failure needs a lost connection.  
@@ -2279,6 +2303,9 @@
 - **G09-P41** · Document viewer (dialog titled with the file name) · `lib/features/admin/booking_documents_panel.dart:295`  
   If the stored file is missing (blob returns ''), the viewer still opens and shows the same PDF icon as a real PDF, with the file name and size. Nothing says the file could not be found.  
   *Fix:* An explained 'This file could not be found' state with who to ask; same blob read.
+- **G11-P19** · Invoice / Official Receipt · `lib/features/admin/admin_invoices.dart:572`  
+  If the open document disappears from the loaded list (another user deletes it while it is open) the dialog renders nothing: the screen dims with no content and no close button; only a tap on the dimmed area closes it. The dialog is only opened from loaded rows, so 'still loading' and 'outside the 250 window' cannot happen. Severity corrected from major.  
+  *Fix:* Show a loading state, then 'This document is no longer available' with a Close button.
 - **G11-P48** · Tax & Charges · `lib/features/admin/admin_finance_saas.dart:797`  
   A failed save on Tax & Charges or Document Branding prints the raw exception after 'Nothing was saved:'.  
   *Fix:* Translate permission and network errors into plain sentences via the shared guarded write.
@@ -2295,7 +2322,7 @@
   The row subtitle (11.5px) joins campaign, department, counts, last sync and the error into two lines with ellipsis, so the actual sync error is usually cut off.  
   *Fix:* Show the error on its own line with 'Show details'.
 
-### minor · form-validation (25)
+### minor · form-validation (28)
 
 - **G01-P18** · Sign in · `lib/features/admin/admin_screen.dart:216`  
   Neither field is checked before the request is sent and neither is marked required; the person learns about an empty or mistyped email only after a round trip. 'Forgot password?' has no busy state, so it can be pressed several times, and its confirmation is a snackbar at the bottom of the page, away from the form.  
@@ -2339,6 +2366,9 @@
 - **G11-P54** · Costing — <item> · `lib/features/admin/admin_finance_saas.dart:592`  
   A cost typed as '12,500.50' or with letters is saved as 0 without warning; the margin then looks better than it is.  
   *Fix:* Validate each amount inline as a whole rupee number.
+- **G11-P65** · Costing — <item> · `lib/features/admin/admin_finance_saas.dart:588`  
+  A cost line with only an amount typed as '12,500' (no item text) is counted in the dialog's 'Total cost' and margin (totalOf strips commas, :481) but dropped on 'Save Costing', because the keep-test at :587-588 parses without stripping commas. The saved cost is lower than what the dialog showed, with 'Costing saved.'. [added on verification]  
+  *Fix:* One parser for display and save; require an item name or show the line as incomplete.
 - **G12-P32** · New Lead · `lib/features/admin/admin_leads.dart:972`  
   Name and phone are checked only on 'Add Lead' and reported in a snackbar at the bottom of the page, not under the field; there is no busy state on the button while the write runs.  
   *Fix:* Inline errors under the fields and a busy state on 'Add lead'.
@@ -2372,8 +2402,14 @@
 - **G14-P50** · Connect Google Sheet / Edit "<name>" · `lib/features/admin/admin_sheets.dart:582`  
   A bad sheet link or missing name is reported only after 'Save connection', as a snackbar under the dialog barrier, not under the field.  
   *Fix:* Inline error under 'Google Sheet link *' as soon as the link cannot be parsed.
+- **G14-P57** · WhatsApp & Push Notifications · `lib/features/admin/admin_settings.dart:567`  
+  The CEO number is free text saved exactly as typed (admin_settings.dart:693). The staff editor checks and normalises mobile numbers inline ('Will be saved as +92…'); this field, which every alert depends on, does not, so a typo silently stops CEO WhatsApp alerts (the server drops a number it cannot normalise).  
+  *Fix:* Use the same phone check and 'Will be saved as …' helper as the staff editor.
+- **G14-P58** · COMPANY MAILBOX (SMTP) · `lib/features/admin/admin_email_ai.dart:101`  
+  Every save of the mailbox panel requires the mailbox password, even to change only the 'Sender display name', and the host, port and address fields are saved from the hard-coded defaults if left untouched. An admin who does not know the password cannot change the sender name.  
+  *Fix:* Show what is saved; let each field be changed on its own, asking for the password only when the mailbox itself changes.
 
-### minor · hierarchy (17)
+### minor · hierarchy (18)
 
 - **G01-P26** · Notifications · `lib/features/admin/admin_dashboard.dart:764`  
   Each alert's second line packs message, department, time and 'tap to open' into two lines of 10.5px text joined by dots; with a long message the time and the 'tap to open' hint are cut off. The list stops at the newest 120 (owner) or 60 + 60 (staff) with no way to see older ones and no day headings.  
@@ -2420,6 +2456,9 @@
 - **G10-P41** · Finance Dashboard · `lib/features/admin/admin_finance.dart:269`  
   The dashboard has no title and no primary action, the eight tiles cannot be clicked through to the screen behind them, and 'Net profit · this month' keeps its gold icon when the month is a loss (only parentheses show it).  
   *Fix:* Give the page a header, make each tile a link, and colour profit/loss by sign.
+- **G10-P57** · New <voucher type> (e.g. 'New Sale Invoice') · `lib/features/admin/admin_finance.dart:964`  
+  The voucher date is an outlined button showing only a calendar icon and '3 Dec 26', with no 'Date' label, above the customer field. Staff can miss that it is the posting date and that it defaults to today.  
+  *Fix:* A labelled 'Voucher date' field in the form, like every other field.
 - **G14-P29** · WhatsApp & Push Notifications · `lib/features/admin/admin_settings.dart:672`  
   A seven-line paragraph under the chips explains that muting 'Everything else' silences booking alerts; the trap is real but the warning is buried in grey small print and hard-codes 'the nineteen above'.  
   *Fix:* Put a short inline warning on the 'Everything else' chip itself and drop the hard-coded count.
@@ -2453,6 +2492,9 @@
 - **G10-P49** · Vouchers · `lib/features/admin/admin_finance.dart:474`  
   Search matches the raw amount, so '12500' finds a voucher but '12,500', as it is printed on the row, finds nothing.  
   *Fix:* Strip commas and 'Rs' from the query before matching amounts.
+- **G10-P59** · Customers · `lib/features/admin/admin_finance.dart:1529`  
+  The Customers/Vendors search compares the phone exactly as typed and as stored, so '03001234567' does not find a party saved as '0300-1234567' or '+92 300 1234567'. The voucher form's party search normalises digits (993-998) and does find it, so the same lookup works in one place and not the other.  
+  *Fix:* Use the same normalised name/phone matching as the voucher form's party search.
 - **G11-P57** · Bank Reconciliation · `lib/features/admin/admin_reconcile.dart:54`  
   The list shows every entry ever posted to the account, with no statement date or period; on a busy bank account staff scroll through years of entries to find this month's.  
   *Fix:* Add a statement date and a 'Hide reconciled' filter; ticks keep working as today.
@@ -2469,19 +2511,16 @@
   Content lists cannot be reordered (no move action; order is the creation time), and the empty state is a single grey sentence with the Add button far away at the top right.  
   *Fix:* Designed empty state with its own 'Add' button and drag-to-reorder writing the existing order field.
 - **G14-P31** · Coming next · `lib/features/admin/admin_settings.dart:396`  
-  The last card promises 'Currency rates & multi-language content' and 'Payment gateway settings (PayFast card payments)' as coming next, while both already exist further up the same page.  
+  The last card promises 'Currency rates & multi-language content' and 'Payment gateway settings (PayFast card payments)' as coming next. Currency rates already have their own card on this page and the PayFast 'Card payments' switch is in Bank Transfer Details; only multi-language content does not exist. The card reads as stale.  
   *Fix:* Remove the card.
 - **G14-P52** · Sheet connection row · `lib/features/admin/admin_sheets.dart:367`  
   For users without sheets.manage, 'Column mapping', 'Edit' and 'Remove' are greyed out but their tooltips do not say why (Test and Sync do explain the missing permission).  
   *Fix:* Hide actions the user cannot use, or give every disabled one the same 'Needs … permission' tooltip.
-- **G14-P53** · Column mapping — <name> · `lib/features/admin/admin_sheets.dart:710`  
-  The 'not mapped' option uses the empty string as its value; a sheet with a blank header cell adds a second item with the same empty value. Flutter's dropdown asserts on duplicate values in debug builds; release behaviour was not verified.  
-  *Fix:* Give 'not mapped' a value no header can have and skip blank headers.
 - **G14-P54** · Google Sheets API key · `lib/features/admin/admin_sheets.dart:450`  
   The Google Sheets API key is shown in clear text in the dialog, pre-filled from settings.  
   *Fix:* Mask it with a show/hide toggle.
 
-### minor · accessibility-contrast (13)
+### minor · accessibility-contrast (14)
 
 - **G02-P5** · KPI card (DashboardKpiCard) · `lib/features/admin/dashboard/dashboard_kpi_card.dart:69`  
   The KPI label — the only thing that says which number is which — is 10px uppercase in #6D94BA at 90% opacity on white, roughly 3:1.  
@@ -2510,6 +2549,9 @@
 - **G10-P35** · Customers · `lib/features/admin/admin_finance.dart:1678`  
   Three icon buttons have no tooltip or label: the party edit pencil (1673), the cost-line remove cross (2676) and the account edit pencil (2848). Screen readers announce nothing and hover gives no hint.  
   *Fix:* Give every icon button a tooltip ('Edit customer', 'Remove cost line', 'Edit account').
+- **G10-P60** · KPI card · `lib/features/admin/admin_finance.dart:362`  
+  The KPI tile labels on Finance Dashboard ('CASH & BANK', 'RECEIVABLE (CUSTOMERS OWE)' …) and the 'PENDING' chip on voucher rows (766) are 8.5px upper-case text in a light grey/red; the voucher type pills are 9px (729). These are the words that say what each figure is, and they are below comfortable reading size.  
+  *Fix:* Use the shared stat-tile label size (at least 11-12px) and a status chip component.
 - **G11-P25** · New B2C Invoice / Edit <number> · `lib/features/admin/admin_invoices.dart:1072`  
   The remove-line X on each invoice line has no tooltip or label; screen readers announce an unnamed button.  
   *Fix:* Give it the tooltip 'Remove line'.
@@ -2556,7 +2598,7 @@
   Accounts and parties carry an enabled flag and the lists hide disabled ones, but nothing in these screens can disable (or remove) an account or a customer/vendor, so mistakes and duplicates stay in every picker.  
   *Fix:* Add 'Archive' (sets enabled=false, with confirmation) to the edit dialogs.
 
-### minor · empty-state (9)
+### minor · empty-state (10)
 
 - **G01-P36** · Notifications · `lib/features/admin/admin_dashboard.dart:674`  
   With no alerts the 520px-tall dialog shows one small grey sentence in the middle; with a filter on it says 'Nothing matches that filter.' and offers no way to clear the filter except finding the selected chip again.  
@@ -2582,6 +2624,9 @@
 - **G10-P42** · Finance Dashboard · `lib/features/admin/admin_finance.dart:289`  
   This is shown whenever there is no enabled cash/bank account, not only during first-run seeding; the seeding call (58) has no error handling, so if it fails the message stays for ever.  
   *Fix:* Show 'No bank or cash accounts yet' with an 'Add account' button, and report a seeding failure.
+- **G11-P63** · Invoices & Receipts · `lib/features/admin/admin_invoices.dart:296`  
+  The Type / Status / Party filters and the toolbar search filter the rows before they reach the table, so when they match nothing the table says 'No documents yet' and 'Create your first invoice — receipts are issued automatically when payments are recorded.' (e.g. 'Status: cancelled' with no cancelled invoices). Staff with hundreds of invoices are told they have none. Only the table's own search shows 'Nothing matches'. [added on verification]  
+  *Fix:* Filtered-empty state: 'No invoices match these filters' with a 'Clear filters' button; keep the first-run text for a truly empty list.
 - **G12-P53** · Leads table (with quick-view peek) · `lib/features/admin/admin_leads.dart:401`  
   The same title shows when there are no leads at all and when the toolbar filters hide everything. The empty state offers 'Clear the search' only for the table's own search box (app_table.dart:964-975); the six toolbar dropdowns and the toolbar search have no reset.  
   *Fix:* Separate 'No leads yet' from 'Nothing matches', with a 'Clear filters' button that resets every filter.
@@ -2613,7 +2658,7 @@
   While posting, the 'Post journal' button is replaced by a bare 22px spinner and the form stays editable.  
   *Fix:* Keep the button with a 'Posting…' label and lock the lines while saving.
 
-### minor · destructive-confirm (6)
+### minor · destructive-confirm (7)
 
 - **G01-P29** · Account menu · `lib/features/admin/widgets/admin_topbar.dart:326`  
   'Sign out' acts on a single click directly under 'View website', with no check for an unsaved form in the section behind it. The red banner's 'Reload now' (firestore_health.dart:139) is the same.  
@@ -2633,9 +2678,21 @@
 - **G13-P34** · New Group Ticket (edit: Edit Group Ticket) · `lib/features/admin/admin_group_tickets.dart:614`  
   Switching 'Trip type' to One Way deletes every typed segment after the first with no warning; switching back gives empty boxes. The segment remove 'X' (line 685) and the FAQ/custom-field remove 'X' in the package editor (admin_packages.dart:819) also remove typed rows without undo.  
   *Fix:* Keep the hidden segments until save, or ask before discarding typed flights.
+- **G14-P56** · User created · `lib/features/admin/admin_staff.dart:918`  
+  The 'User created' dialog is the only place the temporary password is ever shown, and it is opened with showDialog's default barrierDismissible (admin_staff.dart:915), so a click outside it closes it. The password is then gone; the admin has to send a password-reset email instead.  
+  *Fix:* Make the credentials panel non-dismissible except by 'Done', with a visible 'Copied' state on Copy.
 
-### minor · loading-state (1)
+### minor · loading-state (4)
 
 - **G05-P59** · Central Leads register · `lib/features/admin/admin_hotel_desk.dart:606`  
   Both register dialogs read the settings as 'value ?? const {}' (also line 786). Until the settings arrive, or if that read fails, an already-connected register is shown as 'Not set up yet' with the filled 'Create the sheet' / 'Create the booking sheet' button on offer. Pressing it does not make a second sheet (the Gateway re-uses the registered one, tool/sheets/mavensfly-gateway.gs:2311-2320 and :2750-2764), but the server then writes the register back as enabled (server/app.js:2316-2334), which silently resumes a paused register.  
   *Fix:* Show a loading state until settings are known and an error state if they cannot be read; never offer 'Create' on unknown state.
+- **G10-P28** · Customers · `lib/features/admin/admin_finance.dart:1520`  
+  Only the ledger stream is guarded. While the parties stream is still loading (or if it fails), Customers shows 'No customers yet. Customers appear here with their receivable balance and full ledger statement.', and Vendors shows its own 'No vendors yet' text. In practice the parties stream is usually loaded already by the landing Dashboard's 'Accounts Pulse' (admin_dashboard_home.dart:795), so this shows when Customers is opened in the first moments after sign-in or when the parties read fails.  
+  *Fix:* Gate the page on both streams so loading and failure have their own states.
+- **G10-P29** · Bank & Cash Accounts · `lib/features/admin/admin_finance.dart:114`  
+  The comment on the next line says loading must not render 'Total Rs 0', but only the ledger is guarded. While the accounts stream loads, or for good if it fails, Bank & Cash shows 'Total Rs 0' and an empty list; Chart of Accounts (2785) likewise shows only the five group headings. The landing Dashboard's 'Accounts Pulse' (admin_dashboard_home.dart:796) normally has this stream loaded already, so it is a first-moments or failure case.  
+  *Fix:* Gate on the accounts stream too.
+- **G10-P30** · Finance Dashboard · `lib/features/admin/admin_finance.dart:230`  
+  The dashboard waits for the ledger, but not for accounts, parties or files. Booking files are loaded only by this screen and File Costing, so on the first visit 'Open files' reads 0 and 'Margin on all files' Rs 0 until they arrive. If the accounts or parties read fails, 'Cash & Bank', 'Receivable (customers owe)' and 'Payable (we owe vendors)' read Rs 0 and the cash panel says 'Setting up your chart of accounts…' for good.  
+  *Fix:* Show tile-level skeletons until every source stream has loaded, and an error tile if one fails.

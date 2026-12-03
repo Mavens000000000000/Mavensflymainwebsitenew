@@ -1,6 +1,6 @@
 # Console inventory: every screen, dialog and panel
 
-Generated from the 14 group files (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G14). 361 entries. Columns copied from the audit; 'design system' says whether the screen uses the older console kit, the newer one, or a mix.
+Generated from the 14 group files (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G14). 369 entries. Columns copied from the audit; 'design system' says whether the screen uses the older console kit, the newer one, or a mix.
 
 
 ## G01 · Console shell: sign-in, navigation, sidebar, top bar, notifications
@@ -265,7 +265,7 @@ Generated from the 14 group files (G01, G02, G03, G04, G05, G06, G07, G08, G09, 
 
 | Id | Name | Kind | Section | Where | Primary action | Loading | Empty | Error | Narrow | Design system |
 |---|---|---|---|---|---|---|---|---|---|---|
-| G10-S1 | Finance Dashboard | section | Finance Dashboard | lib/features/admin/admin_finance.dart:41 | none | skeleton | plain | explained | risky | old |
+| G10-S1 | Finance Dashboard | section | Finance Dashboard | lib/features/admin/admin_finance.dart:41 | none | skeleton | plain | explained | breaks | old |
 | G10-S2 | Bank & Cash Accounts | section | Bank & Cash | lib/features/admin/admin_finance.dart:108 | Transfer | skeleton | none | explained | breaks | old |
 | G10-S3 | Vouchers | section | Vouchers | lib/features/admin/admin_finance.dart:418 | New Voucher | skeleton | plain | explained | breaks | old |
 | G10-S4 | New Voucher (type menu) | menu | Vouchers | lib/features/admin/admin_finance.dart:484 | none | n/a | n/a | n/a | ok | old |
@@ -290,6 +290,12 @@ Generated from the 14 group files (G01, G02, G03, G04, G05, G06, G07, G08, G09, 
 | G10-S23 | Report dialog (title per report, e.g. 'Trial Balance', 'Profit & Loss… | dialog | Reports & Statements | lib/features/admin/admin_finance.dart:3560 | none | none | blank | silent | risky | old |
 | G10-S24 | Report table | widget | Shared | lib/features/admin/admin_finance.dart:3605 | none | n/a | n/a | n/a | risky | old |
 | G10-S25 | KPI card | widget | Finance Dashboard | lib/features/admin/admin_finance.dart:330 | none | n/a | n/a | n/a | ok | old |
+| G10-S26 | Voucher date picker | dialog | Shared | lib/features/admin/admin_finance.dart:952 | OK (Material date picker) | n/a | n/a | n/a | ok | old |
+| G10-S27 | Filter by date range (voucher register) | dialog | Vouchers | lib/features/admin/admin_finance.dart:559 | Save (Material date range picker) | n/a | n/a | n/a | ok | old |
+| G10-S28 | Party search suggestions | menu | Shared | lib/features/admin/admin_finance.dart:1036 | Tap a party to select it | n/a | blank | n/a | unknown | old |
+| G10-S29 | Dashboard panel ('CASH & BANK BALANCES' / 'SALES BY DEPARTMENT · THIS… | widget | Finance Dashboard | lib/features/admin/admin_finance.dart:387 | none | n/a | plain | n/a | breaks | old |
+| G10-S30 | Attach document (system file picker) | dialog | Shared | lib/features/admin/admin_finance.dart:1270 | Open (browser file dialog) | n/a | n/a | explained | ok | old |
+| G10-S31 | Import file picker (system) | dialog | Shared | lib/features/admin/admin_finance.dart:1720 | Open (browser file dialog) | n/a | n/a | generic | ok | old |
 
 ## G11 · Accounting — invoices, statements, journal, reconciliation, finance admin
 
@@ -323,6 +329,8 @@ Generated from the 14 group files (G01, G02, G03, G04, G05, G06, G07, G08, G09, 
 | G11-S26 | Journal <ref> posted | panel | Journal Entry | lib/features/admin/admin_journal.dart:174 | New journal entry | n/a | n/a | n/a | ok | old |
 | G11-S27 | Journal posting is restricted | widget | Journal Entry | lib/features/admin/admin_journal.dart:155 | none | n/a | n/a | n/a | ok | old |
 | G11-S28 | Bank Reconciliation | section | Bank Reconciliation | lib/features/admin/admin_reconcile.dart:20 | none | none | plain | silent | ok | old |
+| G11-S29 | Statement period (date range picker) | dialog | Statements | lib/features/admin/finance_statement.dart:323 | Save (Material picker default) | n/a | n/a | n/a | ok | old |
+| G11-S30 | Journal date (date picker) | dialog | Journal Entry | lib/features/admin/admin_journal.dart:222 | OK (Material picker default) | n/a | n/a | n/a | ok | old |
 
 ## G12 · Leads, CRM and marketing pages
 

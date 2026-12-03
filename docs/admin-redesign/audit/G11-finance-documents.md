@@ -1,20 +1,27 @@
 # G11 Accounting — invoices, statements, journal, reconciliation, finance admin — audit
 
+Verified 2026-12-03 by an independent re-read: 1 refuted, 6 corrected, 2 screens added, 7 problems added.
+
+(Corrected: severities of P2, P18, P19, P31; the entry points of S8; business flag 14, which wrongly said custom charges affect the booking calculator. Added: S29, S30; P60–P66; business flags 24, 25; one must-keep.)
+
 ## Summary for synthesis
 
 - **What these screens are for.** Customer billing (Invoices & Receipts), recording business transactions (Posting Center launcher, Compound Journal Entry), checking the books against the bank (Bank Reconciliation), customer account statements with a bulk visa-sale import (Statements), private back-end costs (Service Costing), live pricing settings (Tax & Charges), the wording on every PDF (Document Branding) and finance sub-user permissions (Finance Users).
-- **Size.** 5 files, 4,053 lines, read in full. 28 screens: 9 sidebar sections (Invoices & Receipts, Posting Center, Service Costing, Tax & Charges, Document Branding, Finance Users, Statements, Journal Entry, Bank Reconciliation), 15 dialogs, 2 panels, 2 shared widgets. 59 problems (3 blocker, 29 major, 27 minor), 23 business-logic flags.
+- **Size.** 5 files, 4,053 lines, read in full (and re-read in full on verification). 30 screens: 9 sidebar sections (Invoices & Receipts, Posting Center, Service Costing, Tax & Charges, Document Branding, Finance Users, Statements, Journal Entry, Bank Reconciliation), 17 dialogs (two of them Material date pickers added on verification), 2 panels, 2 shared widgets. 65 problems (2 blocker, 32 major, 31 minor), 25 business-logic flags.
 - **No POST /admin/gateway calls** in any of these files. Everything is direct Firestore (invoices, finTxns, finAccounts, financeUsers, serviceCosts, settings/pricing, settings/docs, activity) plus client-side PDF/Excel builds.
-- **Five worst problems.**
-  1. **G11-P1 (blocker)** Tax & Charges: a mistyped 'Tax %' or 'Discount %' is silently saved as 0 to live pricing, with 'Saved — live now.' (admin_finance_saas.dart:780).
-  2. **G11-P2 (blocker)** Bank Reconciliation: a tick that fails to save is silent (admin_reconcile.dart:168); together with **P3** (difference shown without sign) and **P4** (decimals stripped, '1,250,000.50' becomes 125,000,050) the screen can mislead an accountant about whether the bank agrees.
-  3. **G11-P11 / P12 (major)** Invoice KPI tiles 'Outstanding' and 'Collected' sum every loaded document, not the department-scoped list under them, ignore filters, and silently cover only the newest 250 documents.
-  4. **G11-P13 / P14 / P15 (major)** Invoice form: empty required fields make 'Save invoice' do nothing; no live Total/Balance; at phone width the item description field is about 16px wide.
-  5. **G11-P8 (major)** Tax & Charges and Document Branding appear in every Accounts user's sidebar but open only for the Super Admin, and the lock tells an Accounts Admin to 'Ask your Accounts Admin'.
-- Also notable: two search boxes and three export buttons on Invoices (P9); the row 'Delete' offered to everyone though only the Super Admin can delete (P10); 'Cancel' vs 'Cancel invoice' in one confirm (P17); statements have no column headings (P30), overflow at phone width (P28, P29), default to 'Visas only' (P31); the visa CSV import posts to the ledger with no preview and no progress (P32, P33); the per-party statement dialog has no close button (P34); Finance Users' 'Account enabled' switch is not enforced anywhere (P42, business flag).
-- **What is already good.** Invoice delete/cancel/mark-paid are carefully guarded at the data layer (ordering, idempotency, AUTO-only deletes) and the confirmations explain ledger consequences in plain words; the invoice save snackbar distinguishes "saved and posted" from "saved but not posted"; one-number-per-form and double-submit guard; Invoices uses the shared AsyncSection skeleton and AppTable (sortable, column chooser, peek, horizontal scroll on phone); Journal Entry has a live BALANCED / OUT BY badge and a clean success state; the tax repair has a dry run before a confirmed re-post; Document Branding has helpful helper text.
-- **Design system.** All 28 screens use the older console system (cc palette, AppType, AppSpace, admin_ui widgets). Zero AdminColors (new Mavens Live tokens). 3 raw Color(0x..) literals, 39 fontSize literals.
-- **Hard constraints touched.** Invoice numbering (`newInvoiceNumber` → `docNumber('MF-INV')`, admin_invoices.dart:38) and receipt numbering (INV→RCP, admin_providers.dart:1780) must not change. Invoice and statement PDFs (`printInvoicePdf`, `openPartyStatementPdfInTab`, `downloadPartyStatementPdf`) must keep their designs; Document Branding edits PDF wording only and must keep writing the same settings/docs keys. Money rules in markInvoicePaid / cancelInvoiceDoc / deleteInvoiceDoc / journal batch are pinned by tests and must stay. Guards that pin UI here: tool/rules/b2cspeed.test.mjs (row Delete button, its confirm wording, B2C-only editor), tool/rules/partymatch.test.mjs (six Posting Center sale tiles scoped to customers), test/invoice_table_test.dart (invoiceColumns), test/invoice_ledger_test.dart (Mark paid visibility). The Urdu/English print-language gate is not used by any of these screens.
+- **Worst problems.**
+  1. **G11-P61 (blocker, added on verification)** Invoice form: a price typed '85,000' or an advance '50,000' fails `int.tryParse` and is saved and posted to the ledger as 0, confirmed by the green 'saved and posted to the ledger' snackbar (admin_invoices.dart:1167, :1174).
+  2. **G11-P1 (blocker)** Tax & Charges: a mistyped 'Tax %' or 'Discount %' is silently saved as 0 to live pricing, with 'Saved — live now.' (admin_finance_saas.dart:780).
+  3. **G11-P3 / P4 / P2 (major)** Bank Reconciliation: difference shown without sign, decimals stripped ('1,250,000.50' becomes 125,000,050), and a refused tick silently reverts.
+  4. **G11-P11 / P12 (major)** Invoice KPI tiles 'Outstanding' and 'Collected' sum every loaded document, not the department-scoped list under them, ignore filters, and silently cover only the newest 250 documents.
+  5. **G11-P62 / P42 (major)** Finance Users: 7 of the 14 permissions in the checklist are enforced nowhere, and the 'Account enabled' switch is not enforced either — the permission screen promises restrictions that do not exist.
+  6. **G11-P60 (major, added)** Tax & Charges 'CUSTOM CHARGES' are saved but read by no code, while the page and the remove confirm say they apply to invoices.
+  7. **G11-P64 (major, added)** Journal Entry tells a poster without 'approve' 'Journal JV-… posted … balanced' when the entry is actually pending approval.
+- Also notable: invoice form saves nothing and says nothing with an empty name or line (P13), no live totals (P14), description field ~16px wide on a phone (P15); two search boxes and three export buttons on Invoices (P9); row 'Delete' offered to everyone though only the Super Admin can delete (P10); 'Cancel' vs 'Cancel invoice' in one confirm (P17); Tax & Charges and Document Branding in every Accounts user's sidebar but owner-only, with a lock that says 'Ask your Accounts Admin' (P8); statements have no column headings (P30) and overflow at phone width (P28, P29); the visa CSV import posts to the ledger with no preview and no progress (P32, P33); the per-party statement dialog has no close button (P34); filtered-empty invoice list says 'No documents yet' (P63).
+- **Corrected on verification.** P2 and P18 were blockers: a refused reconciliation tick visibly reverts and a failed detail delete leaves the document in place, so both are major. P19 (blank detail dialog) only happens when someone else deletes the open document: minor. P31 ('Visas only' default) is an owner directive and the chip, hint and PDF scope label say so: minor. P58 (raw colour literals) refuted as a code-style note.
+- **What is already good.** Invoice delete/cancel/mark-paid are carefully guarded at the data layer (ordering, idempotency, AUTO-only deletes) and the confirmations explain ledger consequences in plain words; the invoice save snackbar distinguishes "saved and posted" from "saved but not posted"; one number per form and a double-submit guard; Invoices uses the shared AsyncSection skeleton and AppTable (sortable, column chooser, peek, horizontal scroll on phone); Journal Entry has a live BALANCED / OUT BY badge; the tax repair has a dry run before a confirmed re-post; the visa import de-duplicates by stable reference; Document Branding has helpful helper text.
+- **Design system.** All 30 screens use the older console system (cc palette, AppType, AppSpace, admin_ui widgets) or Material defaults (the two date pickers). Zero AdminColors (new Mavens Live tokens). 3 raw Color(0x..) literals, 39 fontSize literals.
+- **Hard constraints touched.** Invoice numbering (`newInvoiceNumber` → `docNumber('MF-INV')`, admin_invoices.dart:38) and receipt numbering (INV→RCP, admin_providers.dart:1780) must not change. Invoice and statement PDFs (`printInvoicePdf`, `openPartyStatementPdfInTab`, `downloadPartyStatementPdf`) must keep their designs; Document Branding edits PDF wording only and must keep writing the same settings/docs keys. Money rules in markInvoicePaid / cancelInvoiceDoc / deleteInvoiceDoc / journal batch are pinned by tests and must stay; fixing P61 is a UI input-parsing change, not a pricing-math change. Guards that pin UI here: tool/rules/b2cspeed.test.mjs (row Delete button, its confirm wording, B2C-only editor), tool/rules/partymatch.test.mjs (six Posting Center sale tiles scoped to customers), test/invoice_table_test.dart (invoiceColumns), test/invoice_ledger_test.dart (Mark paid visibility). The Urdu/English print-language gate is not used by any of these screens.
 
 ## Files covered
 
@@ -67,10 +74,10 @@ Followed into: admin_dashboard.dart:111-223 (sidebar gates), widgets/admin_ui.da
 - **Where** admin_invoices.dart:781. Message 'This permanently removes the document AND its auto-posted ledger vouchers.' Buttons 'Cancel' / 'Delete'. Then `await repo.deleteInvoiceDoc(doc)` with no try/catch and no success message (:790) — silent both ways. Old.
 
 ### G11-S8 New B2C Invoice / Edit <number> (invoice editor)
-- **Where** admin_invoices.dart:851 `showInvoiceEditor`, dialog :916. **Reached from** 'New Invoice' (:183), 'Edit' in S4, 'Create invoice' on a lead (admin_leads.dart:1219), booking detail (booking_detail.dart:291). Nav: Shared.
-- **Fields** title 'New B2C Invoice' / 'Edit <number>' with pill 'b2c — customer'; (B2B only: 'Pick from registered travel agents', 'Agent name *', 'Agency name', 'Agent phone', 'Agent email'); 'Customer name *', 'Phone / WhatsApp', 'Email', 'Department' (all departments except Super Admin), 'Service / category' (hint 'Umrah package, Dubai visa…'); 'LINE ITEMS': 'Item n description', 'Qty', 'Price PKR', remove X, 'Add line'; 'Discount %', 'Discount PKR', 'Margin / charges', 'Tax / fees'; 'Paid amount (advance)', 'Notes (shown on the PDF)'; 'Terms & conditions (blank = company default)'.
+- **Where** admin_invoices.dart:851 `showInvoiceEditor`, dialog :916. **Reached from** 'New Invoice' (:183), 'Edit' in S4, 'Create invoice' on a lead (admin_leads.dart:1220-1221), 'Raise invoice' in booking detail (booking_detail.dart:292-302) (entry points corrected on verification). Nav: Shared.
+- **Fields** title 'New B2C Invoice' / 'Edit <number>' with pill 'B2C — CUSTOMER' (StatusPill upper-cases 'b2c — customer'); (B2B only: 'Pick from registered travel agents', 'Agent name *', 'Agency name', 'Agent phone', 'Agent email'); 'Customer name *', 'Phone / WhatsApp', 'Email', 'Department' (all departments except Super Admin), 'Service / category' (hint 'Umrah package, Dubai visa…'); 'LINE ITEMS': 'Item n description', 'Qty', 'Price PKR', remove X, 'Add line'; 'Discount %', 'Discount PKR', 'Margin / charges', 'Tax / fees'; 'Paid amount (advance)', 'Notes (shown on the PDF)'; 'Terms & conditions (blank = company default)'.
 - **Actions** 'Cancel' (discards, no confirm), 'Save invoice' / 'Saving…' (saveInvoice; number minted once per dialog; double-tap guarded).
-- **Validation** only on submit and silent: no name or no described item → nothing happens (:1170). Numbers that do not parse become 0 or 1. Only 'Customer name *' carries a required marker.
+- **Validation** only on submit and silent: no name or no described item → nothing happens (:1170). Numbers that do not parse become 0 or 1 — including any amount typed with a thousands comma (P61). A line with a price but no description is silently dropped. Only 'Customer name *' carries a required marker.
 - **Feedback** success snackbar 'Invoice <n> saved and posted to the ledger.' or red 10-second 'Invoice <n> SAVED, but NOT posted to the ledger. <reason>'; failure 'Invoice not saved: <raw error>'.
 - **Narrow** breaks: line-item Row with fixed 62px + 120px + 48px leaves ~16px for the description; four adjustment fields in one Row (:1089). No live totals. No draft/autosave. Old.
 
@@ -152,12 +159,18 @@ Followed into: admin_dashboard.dart:111-223 (sidebar gates), widgets/admin_ui.da
 - **Actions** tick/untick → saveDoc finTxns reconciled (no error handling, no feedback).
 - **Loading/Error** none. **Empty** 'Pick a cash or bank account to begin.' / 'No entries on this account yet.'. **Narrow** ok (Wrap, ListTiles). Old.
 
+### G11-S29 Statement period (date range picker) [added on verification]
+- **Where** finance_statement.dart:323 (`showDateRangePicker`). **Reached from** the date button '<d MMM yy> › <d MMM yy>' in the statement controls (both S21 and S22). Material full-screen range picker, 1 Jan 2020 to tomorrow; initial range only when one was picked before (default period is not pre-selected in the picker). Narrow ok (Material). Material defaults, not console styling.
+
+### G11-S30 Journal date (date picker) [added on verification]
+- **Where** admin_journal.dart:222 (`showDatePicker`). **Reached from** the date button '<d MMM yyyy>' on Compound Journal Entry. Range 1 Jan 2023 … today + 30 days. Narrow ok. Material defaults.
+
 ## UX problems
 
 | ID | Sev | Category | Screen | Where | Quote | What staff experience | Fix |
 |---|---|---|---|---|---|---|---|
 | G11-P1 | blocker | form-validation | S13 | admin_finance_saas.dart:780 | `double.tryParse(_tax.text.trim()) ?? 0` | A mistyped Tax % / Discount % saves 0 to live pricing with 'Saved — live now.' | Inline numeric validation 0–100; Save disabled until valid. |
-| G11-P2 | blocker | error-state | S28 | admin_reconcile.dart:168 | `onChanged: (v) => ref` | A failed tick is silent; the line just stays unticked. | Guarded write per tick with saving/failed state on the row. |
+| G11-P2 | major | error-state | S28 | admin_reconcile.dart:168 | `onChanged: (v) => ref` | A refused tick appears, then silently disappears; nothing says why. (severity corrected: was blocker — the tick visibly reverts and the difference does not move) | Guarded write per tick with saving/failed state on the row. |
 | G11-P3 | major | status-clarity | S28 | admin_reconcile.dart:135 | `_rs(diff.abs())` | Difference has no sign; can't tell which side is higher. | Signed difference in words. |
 | G11-P4 | major | form-validation | S28 | admin_reconcile.dart:74 | `replaceAll(RegExp(r'[^0-9-]'), '')` | '1,250,000.50' becomes 125,000,050. | Shared money parser; show parsed value. |
 | G11-P5 | major | error-state | S28 | admin_reconcile.dart:43 | `ref.watch(finAccountsProvider).value ?? const []` | Loading/failure looks like "no accounts". | Shared skeleton and error state. |
@@ -173,8 +186,8 @@ Followed into: admin_dashboard.dart:111-223 (sidebar gates), widgets/admin_ui.da
 | G11-P15 | major | responsive | S8 | admin_invoices.dart:1056 | width: 62, | Item description ~16px wide on a phone. | Stack item lines; 2-column adjustments. |
 | G11-P16 | major | hierarchy | S4 | admin_invoices.dart:703 | 'Mark paid › receipt' | Only full payment; part payment hidden in Edit. | 'Record payment' with amount (backend path to decide). |
 | G11-P17 | major | label-jargon | S6 | admin_invoices.dart:767 | confirmLabel: 'Cancel invoice' | 'Cancel' and 'Cancel invoice' side by side. | 'Keep invoice' / 'Void invoice'. |
-| G11-P18 | blocker | error-state | S7 | admin_invoices.dart:790 | `await repo.deleteInvoiceDoc(doc);` | Detail Delete fails or succeeds silently. | One guarded delete path with result message. |
-| G11-P19 | major | error-state | S4 | admin_invoices.dart:572 | `return const SizedBox.shrink();` | Blank dimmed dialog with no close. | Loading then 'no longer available' + Close. |
+| G11-P18 | major | error-state | S7 | admin_invoices.dart:790 | `await repo.deleteInvoiceDoc(doc);` | Detail Delete fails or succeeds silently. (severity corrected: was blocker — on failure the document visibly stays) | One guarded delete path with result message. |
+| G11-P19 | minor | error-state | S4 | admin_invoices.dart:572 | `return const SizedBox.shrink();` | Blank dimmed dialog with no close when someone else deletes the open document; tapping the dim closes it. (severity corrected: was major; the dialog opens only from loaded rows, so the 'still loading / outside window' cases cannot occur) | Loading then 'no longer available' + Close. |
 | G11-P20 | minor | label-jargon | S1 | admin_invoices.dart:241 | `v == 'all' ? 'Any' : v` | Raw 'unpaid', 'partial' in Status filter. | Human labels. |
 | G11-P21 | minor | label-jargon | S1 | admin_invoices.dart:249 | 'B2C — Customers' | B2C/B2B jargon. | Hide or rename. |
 | G11-P22 | minor | consistency | S1 | admin_invoices.dart:500 | `'${d.totalPkr}'` | Unformatted money in table and peek. | Shared rupee formatter. |
@@ -186,7 +199,7 @@ Followed into: admin_dashboard.dart:111-223 (sidebar gates), widgets/admin_ui.da
 | G11-P28 | major | responsive | S21 | finance_statement.dart:183 | Row( | Four header actions overflow on a phone. | Wrap / overflow menu. |
 | G11-P29 | major | responsive | S21 | finance_statement.dart:403 | width: 64, | Fixed 434px line rows overflow at 390px. | Cards on phone. |
 | G11-P30 | major | hierarchy | S21 | finance_statement.dart:400 | child: Row( | No column headings for debit/credit/balance. | Header row. |
-| G11-P31 | major | status-clarity | S21 | finance_statement.dart:69 | `bool _visasOnly = true;` | Non-visa customers show 'No visa vouchers…'. | Visible labelled scope; default by owner. |
+| G11-P31 | minor | status-clarity | S21 | finance_statement.dart:69 | `bool _visasOnly = true;` | Non-visa customers show 'No visa vouchers…'. (severity corrected: was major — owner directive; the selected 'Visas only' chip, its hint and the PDF scope label say so) | Visible labelled scope; default by owner. |
 | G11-P32 | major | destructive-confirm | S23 | finance_statement.dart:536 | `final rows = await pickCsvRows();` | CSV posts to ledger with no preview/confirm. | Preview then 'Post <n> vouchers'. |
 | G11-P33 | major | perceived-performance | S23 | finance_statement.dart:572 | `for (var i = start; …` | Long import with no progress. | Progress bar, disable re-run. |
 | G11-P34 | major | navigation-dead-end | S22 | finance_statement.dart:41 | `insetPadding: const EdgeInsets.all(24),` | No close button. | Close control / page with Back. |
@@ -213,8 +226,14 @@ Followed into: admin_dashboard.dart:111-223 (sidebar gates), widgets/admin_ui.da
 | G11-P55 | minor | accessibility-contrast | S13 | admin_finance_saas.dart:733 | IconButton( | Edit/delete charge and costing X unnamed (also :560, :739). | Tooltips. |
 | G11-P56 | minor | status-clarity | S28 | admin_reconcile.dart:138 | `if (diff == 0 && statement != 0)` | Zero-balance account never shows RECONCILED. | Show when a balance was entered. |
 | G11-P57 | minor | other | S28 | admin_reconcile.dart:54 | `// Ledger rows touching this account, newest first.` | All history, no statement date. | Statement date + 'Hide reconciled'. |
-| G11-P58 | minor | consistency | S25 | admin_journal.dart:329 | `const Color(0x221E8E5A)` | Raw colours for status badges (also reconcile :143). | Shared status pill. |
 | G11-P59 | minor | feedback | S18 | admin_finance_saas.dart:1063 | 'Saved — applies to all new ' | Long form, no unsaved-changes guard. | Sticky save bar + guard. |
+| G11-P60 | major | status-clarity | S13 | admin_finance_saas.dart:750 | 'will stop being applied to ' | [added on verification] 'CUSTOM CHARGES' are saved but no code reads them; the page and remove confirm promise an invoice effect. | Label 'not applied anywhere yet' or hide until the owner decides. |
+| G11-P61 | blocker | form-validation | S8 | admin_invoices.dart:1167 | `unitPkr: int.tryParse(row.$3.text) ?? 0,` | [added on verification] '85,000' in 'Price PKR' (or '50,000' in 'Paid amount (advance)', :1174) is saved and posted as 0, with the green 'saved and posted to the ledger'. | Money input that accepts commas, shows the parsed value, blocks Save when unreadable. |
+| G11-P62 | major | status-clarity | S20 | finance_models.dart:493 | `('costingView', 'View backend costing'),` | [added on verification] 7 of 14 checklist permissions are enforced nowhere ('View dashboard…', 'Create invoices & receipts', 'View reports', 'Manage chart of accounts', 'View backend costing', 'Edit entries', 'Manage finance sub-users'). | Show only enforced permissions or mark the rest. |
+| G11-P63 | minor | empty-state | S1 | admin_invoices.dart:296 | `emptyTitle: 'No documents yet',` | [added on verification] Filters that match nothing show 'No documents yet' / 'Create your first invoice…'. | 'No invoices match these filters' + 'Clear filters'. |
+| G11-P64 | major | status-clarity | S26 | admin_journal.dart:180 | `Text('Journal $_savedRef posted',` | [added on verification] A pending (unapproved) journal is announced as 'posted … balanced' with a green tick. | Say 'sent for approval' when not approved. |
+| G11-P65 | minor | form-validation | S12 | admin_finance_saas.dart:588 | `(int.tryParse(amount.text.trim()) ?? 0) != 0)` | [added on verification] An amount-only cost line typed '12,500' is in the dialog total but dropped on save. | One parser for display and save. |
+| G11-P66 | minor | status-clarity | S24 | finance_statement.dart:645 | 'Entries are posted as PENDING — a finance ' | [added on verification] With any row error, the posted/pending sentence is replaced by the error list. | Always show the status line. |
 
 (The JSON file carries the full "experience" sentence for each; IDs and order match.)
 
@@ -233,7 +252,7 @@ Followed into: admin_dashboard.dart:111-223 (sidebar gates), widgets/admin_ui.da
 11. admin_finance_saas.dart:327 — costing summary margin includes uncosted sell prices.
 12. admin_finance_saas.dart:1306 / admin_providers.dart:120 — accounts staff with no financeUsers record (or while the list loads) are treated as finance admin (documented "first-hire bridge" in firestore.rules:661).
 13. admin_finance_saas.dart:1453 — 'Account enabled' is stored but never enforced (FinanceUser.can, firestore.rules isFinanceAdmin/canApprovePosting).
-14. admin_finance_saas.dart:750 — charges are said to apply to new invoices; the invoice editor never reads pricing settings (only booking_screen.dart:328 and admin_content_cms.dart:814 do).
+14. admin_finance_saas.dart:750 — custom charges (settings/pricing.charges) are read by no code in lib/: the invoice editor never reads settings/pricing, and the booking calculator reads only taxPct/discountPct (booking_screen.dart:328-332). The page ('available for invoices') and the remove confirm ('new invoices immediately') promise an effect that does not exist. (corrected on verification: the auditor said charges affect the booking calculator; they do not)
 15. admin_finance_saas.dart:658 — Tax & Charges / Document Branding owner-only (matches rules for /settings) while the sidebar shows them to Accounts.
 16. admin_finance_saas.dart:1373 — 'Finance Manager' and 'Accounts Admin' are the same authority.
 17. finance_statement.dart:69 — 'Visas only' default per owner directive.
@@ -243,6 +262,8 @@ Followed into: admin_dashboard.dart:111-223 (sidebar gates), widgets/admin_ui.da
 21. admin_journal.dart:107 — journal vouchers carry no createdBy; approvers cannot see who posted a pending journal.
 22. admin_journal.dart:226 — journal dates limited to 2023-01-01 … today + 30 days.
 23. admin_reconcile.dart:47 — only approved, non-voided vouchers are reconcilable.
+24. admin_content_cms.dart:792 — Tax % and Discount % are editable in two places: Tax & Charges (Super Admin) and Website Content › 'Pricing' tab. [added on verification]
+25. finance_models.dart:483 — 7 of 14 finance permissions ('view', 'invoice', 'reports', 'coa', 'costingView', 'edit', 'users') are checked by no `can('<key>')` in lib/ and no rule; Service Costing needs 'costing' (admin_finance_saas.dart:279), Finance Users needs full admin (:1281). [added on verification]
 
 ## Must-keep behaviours found here
 
@@ -260,6 +281,7 @@ Followed into: admin_dashboard.dart:111-223 (sidebar gates), widgets/admin_ui.da
 - Statement aging as of period end (finance_statement.dart:173); visa import dedupe and stable refs (:613, :625).
 - Compound journal single WriteBatch and balance rule (admin_journal.dart:103); approval by poster's own right (:101).
 - Reconciliation ticks persisted per voucher (admin_reconcile.dart:168).
+- 'Cancel invoice' offered only with the finance 'void' right, matching the finTxns update rule (admin_invoices.dart:739). [added on verification]
 - Not present in these files: autosave drafts, popup-guided quotation creation, validity indicator, voucher picker, Urdu/English print gate, PDF theme selection.
 
 ## Backend contract touched
@@ -350,3 +372,7 @@ Shared components used: AsyncSection (2), SectionToolbar (1), StatCard (3), Stat
 **Pattern G — launcher and no-access (S9, S10, S27).** Posting Center keeps its grouped tiles (six customer-scoped sale tiles pinned by partymatch test) in the shared card style. One shared no-access state names the permission or role missing and who grants it.
 
 All screens move from the older console system to the new tokens; no backend call, number format, money rule or PDF design changes.
+
+## Refuted on verification
+
+- **G11-P58** (raw colour literals for the BALANCED / OUT BY / RECONCILED badges, admin_journal.dart:329, admin_reconcile.dart:143) — a code-style observation, not something staff trip over: the badges render the intended pale green/red. The 3 literals stay counted in the design-system section.

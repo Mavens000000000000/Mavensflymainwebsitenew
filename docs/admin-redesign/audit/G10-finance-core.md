@@ -1,36 +1,47 @@
 # Accounting — core finance screens — audit
 
+Verified 2026-12-03 by an independent re-read: 0 refuted, 11 corrected, 6 screens added, 10 problems added.
+
 ## Summary for synthesis
 
 - **What these screens are for.** `lib/features/admin/admin_finance.dart` is the accounts department's daily ledger: Finance Dashboard, Bank & Cash, Vouchers (the register plus the one voucher form used everywhere, including Posting Center), Customers, Vendors, File Costing, Chart of Accounts and Reports & Statements. Every section sits behind `_accountsDept` (Super Admin, or Accounts department with `accounts.view`, admin_dashboard.dart:111).
-- **Count.** 8 sidebar sections (Customers and Vendors share one class), 14 dialogs and menus (voucher form, void confirm, attachment viewer, party form, party ledger, import confirm, file-from-booking picker, file form, delete-file confirm, account form, account ledger, report date picker, report dialog, New Voucher type menu), and 3 notable widgets (voucher row, report table, KPI card). That is 25 inventory entries, G10-S1 to G10-S25.
-- **No gateway.** Nothing here calls `POST /admin/gateway`. Every write goes straight to Firestore (`finTxns`, `finTxns/{id}/blob/main`, `finAccounts`, `parties`, `bookingFiles`, `activity`), and every read is a Firestore stream or get.
-- **Five worst problems.**
-  1. **G10-P1 (blocker).** Reports read the ledger with `ref.read(...).value ?? const []`. If Reports is the first finance screen opened, Trial Balance shows 'Balanced (Dr Rs 0 = Cr Rs 0)' and the other reports show empty books, and the dialog never refreshes.
-  2. **G10-P2 (blocker).** If the sale voucher fails after the file has been written, importing the booking again says 'nothing was posted again' and the sale is never posted.
-  3. **G10-P3 (blocker).** A failure after the voucher is written (attachment or activity log) shows 'Voucher failed', which invites a second posting.
-  4. **G10-P4 (blocker).** The cash/bank box can show one account while the voucher posts to 'cash'.
-  5. **G10-P6 / G10-P5 (blockers).** A cost line typed as '12,000' with no description is dropped on save, and a failed 'Save File' is silent. Also silent: 'Approve entry' (G10-P7) and 'From Booking' (G10-P8).
+- **Count.** 31 inventory entries, G10-S1 to G10-S31:
+  - 8 sidebar sections (Customers and Vendors share one class);
+  - 19 dialogs, pickers and menus: voucher form, New Voucher type menu, void confirm, attachment viewer, party form, party ledger, import confirm, file-from-booking picker, file form, delete-file confirm, account form, account ledger, report date picker, report dialog, and (added on verification) the voucher date picker, the register's date-range filter, the party search suggestions, the attach-document picker and the import file picker;
+  - 4 notable widgets: voucher row, report table, KPI card, dashboard panel.
+- **No gateway.** Nothing here calls `POST /admin/gateway`. Every write goes straight to Firestore (`finTxns`, `finTxns/{id}/blob/main`, `finAccounts`, `parties`, `bookingFiles`, `activity`), and every read is a Firestore stream or get. Every `saveDoc`/`addDoc`/`deleteDoc` writes the document first and an `activity` entry second, so a failed log write reports a failed save for a document that was in fact written.
+- **Four blockers (after verification).**
+  1. **G10-P2.** If the sale voucher fails after the booking file has been written, importing the booking again says 'nothing was posted again' and the sale is never posted.
+  2. **G10-P4.** The 'Cash / bank account' box can show one account while the voucher posts to 'cash'.
+  3. **G10-P6.** A cost line typed as '12,000' with no description is dropped on save, so the saved margin differs from the one on screen.
+  4. **G10-P8.** 'From Booking' has no spinner and no error handling, and the bookings read needs 'bookings.view', which the File Costing gate does not check: for such a user the button never does anything.
+- **Next most serious (major).**
+  - Reports are a one-time snapshot that treats 'not loaded' or 'failed' as empty books, and never refresh (G10-P1, corrected from blocker: the landing Dashboard usually has the ledger loaded; the file-profit reports and the failure cases are still wrong).
+  - A follow-up write failing after the voucher is saved shows 'Voucher failed', inviting a duplicate (G10-P3, corrected from blocker: rare).
+  - 'Save File' failures are silent, and a failed log write can lead to a duplicate file (G10-P5, corrected from blocker).
+  - One click outside any form dialog, or Esc, discards everything typed without asking (G10-P58, added).
+  - 'New Account' and the File Costing actions ignore 'coa'/'costing', and the server accepts the save, so those permissions protect nothing (G10-P25, corrected: it was described as a permission error).
 - **Recurring patterns.**
-  - Saves give no success message. The voucher reference (MF-VCH-…) is never shown after saving (G10-P11).
-  - Validation happens only on submit, as a snackbar behind the dialog barrier, and three forms do nothing at all when the name is empty (G10-P12, G10-P23).
+  - Saves give no success message. The voucher reference (MF-VCH-…) is never shown after saving (G10-P11). 'Approve entry' is silent (G10-P7).
+  - Validation happens only on submit, as a snackbar behind the dialog barrier. Three forms do nothing at all when the name is empty (G10-P12, G10-P23). The party import silently imports nothing when the headings differ in case, and cannot pick an .xlsx (G10-P53).
   - Raw `$e` appears in error text (G10-P15).
-  - Several streams have no loading state, so the screen shows a convincing "empty" (G10-P27 to G10-P30).
-  - Phone layouts break in the Vouchers toolbar and rows, the Bank & Cash header and the file form (G10-P17 to G10-P20).
-- **Permissions defined but not used here:** `coa`, `costing`/`costingView`, `reports`, `journal`, `edit`, plus `export` on ledgers and reports (G10-P25, business flags).
+  - Streams other than the ledger have no loading state. Booking files really show a false "empty" (G10-P27, G10-P30). For accounts and parties it is a first-moments or failure case, because the landing Dashboard's 'Accounts Pulse' keeps those streams loaded (G10-P28, P29, P30, corrected to minor).
+  - Phone layouts break in the Vouchers toolbar and rows, the Bank & Cash header, the dashboard panels and the file form (G10-P17 to P20, G10-P52).
+  - Dates use a local 'd MMM yy' instead of the console's 'd MMM yyyy' (G10-P56).
+- **Permissions defined but not enforced:** `coa`, `costing`/`costingView`, `reports`, `journal`, `edit`, `parties` (the voucher form's 'New customer' icon), and `export` on ledgers and reports. The server rules check only `approve` and `void`; everything else is button-hiding or nothing (business flags 1-4, 15, 16).
 - **Already good.**
   - `AsyncSection` gives a skeleton, an explained error and 'Try again' for the ledger stream on 5 screens.
   - Void asks first and keeps the voucher for audit. Delete file asks first with an honest message.
   - The FX helper text checks the arithmetic live. The party search finds people by name or phone, and a new party can be created from inside the voucher form and is then selected.
   - The import skips duplicates, booking import can be repeated without double-posting, and the tax split is honest.
-  - Dialogs are clamped to the viewport.
-  - The File Costing toolbar is already a Wrap.
+  - Dialogs are clamped to the viewport. The File Costing toolbar is already a Wrap.
 - **Hard constraints touched.**
   - Numbering: `docNumber('MF-VCH')` (1434), `docNumber('MF-FILE')` (2741), `stableImportRef('MF-FILE'|'MF-VCH-BK')` and the `-TAX` suffix (2195, 2241, 2309).
-  - Money rules: the debit/credit mapping (1422-1430), net-of-tax sale plus a tax journal (2277, 2295), and the FX rule `fxAgreesPkr`, which mirrors firestore.rules (1364).
-  - Documents: statement, ledger and report PDFs built with `exportPdf(... signature: true)`, and the per-row voucher PDF (793).
+  - Money rules: the debit/credit mapping (1422-1430), net-of-tax sale plus a tax journal (2277, 2295), import vouchers dated on the booking date (2264), and the FX rule `fxAgreesPkr`, which mirrors firestore.rules (1364).
+  - Documents: statement, ledger and report PDFs built with `exportPdf(... signature: true)`, and the per-row voucher PDF (793). Exported rows carry this file's 'd MMM yy' dates, so fixing G10-P56 changes document text (an owner decision).
+  - Source guards: `tool/rules/partymatch.test.mjs` reads this file and pins the party Autocomplete, the two-years-ahead voucher date, decimal rounding and the 'is not a number' message.
   - No Urdu/English print gate and no PDF theme picker are reached from this file.
-- **Design system.** Entirely the older console system: `cc.*` 72 times, `AppType.*` 61, `AppSpace.*` 76, 33 `fontSize:` literals, a hand-made gold-gradient primary button, and 0 `AdminColors`.
+- **Design system.** Entirely the older console system: `cc.*` 72 times, `AppType.*` 61, `AppSpace.*` 76 lines, 33 `fontSize:` literals (including 8.5px labels, G10-P60), a hand-made gold-gradient primary button, and 0 `AdminColors`.
 
 ## Files covered
 
@@ -38,7 +49,7 @@
 |---|---|---|
 | lib/features/admin/admin_finance.dart | 3652 | 1-3652 (every line) |
 
-Read to verify behaviour, not audited: admin_dashboard.dart:105-216 (sidebar gates), widgets/admin_ui.dart:339-395, 566-569, 715-778, 994-1001 (AsyncSection, dialogWidth, confirmDialog, runGuarded, rs), admin_providers.dart:109-124 and 505-649 (finPermsProvider, logChange, saveDoc/addDoc/deleteDoc), data/finance_providers.dart:25-60 and 544-576 (streams, seedDefaultAccounts), data/models/finance_models.dart:179-183, 219-225 and 482-513 (labels, permissions), core/utils/export/exporter.dart:27-76.
+Read to verify behaviour, not audited: admin_dashboard.dart:105-216 (sidebar gates), widgets/admin_ui.dart:339-395, 566-569, 715-778, 994-1001 (AsyncSection, dialogWidth, confirmDialog, runGuarded, rs), admin_providers.dart:109-124 and 505-649 (finPermsProvider, logChange, saveDoc/addDoc/deleteDoc), data/finance_providers.dart:25-60 and 544-576 (streams, seedDefaultAccounts), data/models/finance_models.dart:179-183, 219-225 and 482-513 (labels, permissions), core/utils/export/exporter.dart:27-76. Re-read on verification: firestore.rules:641-687, 704-711, 736-763, 859-863, 1075-1079 (who may write what); admin_dashboard_home.dart:385-397, 768-796 (Accounts Pulse keeps the ledger, accounts and parties streams loaded); admin_dashboard.dart:176-203; core/utils/export/csv_import.dart:50-61; data/import_dedupe.dart:93-106; data/models/permissions.dart:260-272; core/utils/export/exporter.dart:27-140; widgets/admin_ui.dart:1002-1018; tool/rules/partymatch.test.mjs:27-148.
 
 ## Screen inventory
 
@@ -59,7 +70,7 @@ All paths below are in `lib/features/admin/admin_finance.dart` unless another fi
 - **Empty:** 'Setting up your chart of accounts…' (:289), shown whenever there are no enabled cash accounts. 'No sales vouchers this month yet.' (:305).
 - **Error:** ledger stream → 'Could not load the finance dashboard' plus an explanation and 'Try again' (admin_ui.dart:372-387). Other streams fail silently as zeros.
 - **Feedback / destructive:** n/a.
-- **Narrow:** the tiles are a 250px fixed width in a `Wrap` (:342), which is fine. The two panels sit side by side in a `Row` of two `Expanded` (:278-310), about 170px each on a phone. Each panel row is a `spaceBetween` Row of two unwrapped Texts (:319-325), so long account names collide with the figures. Risky.
+- **Narrow:** the tiles are a 250px fixed width in a `Wrap` (:342), which is fine. The two panels sit side by side in a `Row` of two `Expanded` (:278-310), about 170px each on a phone. Each panel row is a `spaceBetween` Row of two unwrapped Texts (:319-325), so long account names collide with the figures. Breaks at ~390px (corrected on verification: was risky; see G10-P52).
 - **Design system:** old (`cc.*`, `AppType`, `AppShadows.rest`).
 
 ### G10-S2 Bank & Cash Accounts
@@ -413,14 +424,50 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 - **Interaction:** not tappable.
 - **Design system:** old.
 
+### G10-S26 Voucher date picker [added on verification]
+- **Where:** `showDatePicker` :952, inside the voucher form G10-S8.
+- **Reached from:** the unlabelled date button (calendar icon and e.g. '3 Dec 26', :963-964) at the top of the form.
+- **What it is:** the Material date picker, from 1 Jan 2020 to 1 Jan two years ahead (`DateTime(DateTime.now().year + 2)`, :959), so deposits can be forward-dated. The button text updates on OK.
+- **Must keep:** the two-years-ahead limit is pinned by `tool/rules/partymatch.test.mjs`.
+- **Narrow:** ok. **Design system:** Material default.
+
+### G10-S27 Filter by date range (voucher register) [added on verification]
+- **Where:** `showDateRangePicker` :559.
+- **Reached from:** the calendar icon 'Filter by date range' on the Vouchers toolbar (:555).
+- **What it is:** the Material date range picker from 2020 to tomorrow (:561-562). Picking a range turns the icon gold and adds the 'Clear date filter' cross. The tooltip then promises 'long-press to clear', which does not exist (G10-P38). Forward-dated vouchers cannot be reached (G10-P31).
+- **Narrow:** ok.
+
+### G10-S28 Party search suggestions [added on verification]
+- **Where:** `Autocomplete<Party>` :979, options list :1036-1066.
+- **Reached from:** typing in 'Customer *' / 'Vendor *' (hint 'Type a name or phone number') in the voucher form.
+- **What it shows:** with an empty box, the first 12 parties; otherwise up to 30 whose normalised name contains the text or whose phone contains 4+ typed digits (:988-1000). Each line is the name with the phone underneath, in a 280px-high list up to 420px wide.
+- **Empty:** blank. No 'No match' line and no 'Create "<name>"' option (G10-P61).
+- **Narrow:** unknown; the list can be up to 420px wide inside a ~260px dialog.
+
+### G10-S29 Dashboard panel [added on verification]
+- **Where:** `_PanelCard` :387, used at :282 and :296.
+- **What it shows:** an eyebrow title in gold ('CASH & BANK BALANCES', 'SALES BY DEPARTMENT · THIS MONTH') over name/value lines (`_row`, :317-327).
+- **Narrow:** breaks: the two panels are always side by side (G10-P52).
+
+### G10-S30 Attach document (system file picker) [added on verification]
+- **Where:** `openFile` :1270, from 'Attach document (optional)' (:1297) in the voucher form.
+- **What it accepts:** 'png', 'jpg', 'jpeg', 'webp', 'pdf' (:1264-1268), up to 600 KB. Larger files → snackbar 'File too large (max 600 KB).' (:1278), shown behind the dialog's barrier. After picking, the button reads 'Attached: <name>' and a 'Remove attachment' cross appears (:1304).
+- **Narrow:** ok.
+
+### G10-S31 Import file picker (system) [added on verification]
+- **Where:** `pickCsvRows()` :1720 (csv_import.dart:50-61).
+- **Reached from:** the upload icon 'Import from Excel/CSV (columns: name, phone, email, address, cnic, note, openingPkr)' on Customers/Vendors.
+- **What it accepts:** .csv and .txt only (csv_import.dart:51-52), although the tooltip says Excel. Cancelling shows the 'CSV needs a header row…' message (G10-P54); headings that differ in case import nothing, silently (G10-P53).
+- **Narrow:** ok.
+
 ## UX problems
 
-51 problems: 8 blocker, 26 major, 17 minor. Paths are relative to `lib/features/admin/`.
+61 problems: 4 blocker, 30 major, 27 minor (after verification; headings note each change). Paths are relative to `lib/features/admin/`.
 
-### G10-P1 — blocker — error-state — G10-S23 (Report dialog (title per report, e.g. 'Trial Balance', 'Profit & Loss (1 Dec 26 – 3 Dec 26)'))
+### G10-P1 — major — error-state — G10-S23 (Report dialog (title per report, e.g. 'Trial Balance', 'Profit & Loss (1 Dec 26 – 3 Dec 26)')) (severity corrected: was blocker)
 - **Where:** `admin_finance.dart:3227`
 - **Code:** `final txns = ref.read(finTxnsProvider).value ?? const [];`
-- **What staff experience:** Every report reads the ledger once with ref.read and treats 'not loaded yet' as 'no data'. Nothing in the console shell keeps the finance streams alive, so if an accountant signs in and goes straight to Reports & Statements, 'Trial Balance' opens with a single 'TOTAL' row and the note 'Balanced (Dr Rs 0 = Cr Rs 0)'; Balance Sheet, Receivables/Payables Aging, Outstanding and the file-profit reports likewise show empty books. The dialog never refreshes when the data arrives, and a read error looks exactly the same.
+- **What staff experience:** Every report takes a one-time snapshot with ref.read and treats 'not loaded' or 'failed' as 'no data'; the dialog never refreshes. For the ledger, accounts and parties this is usually masked: the landing Dashboard's 'Accounts Pulse' (admin_dashboard_home.dart:391-397, 778-796) watches those three streams for every user who can open Reports, and the providers are not autoDispose (finance_providers.dart:25-44), so they are normally loaded already. Booking files are loaded only by File Costing and Finance Dashboard, so opening 'Department-wise Profit' or 'Service-wise Profit' first shows 'Total margin: Rs 0 on 0 files'. If the ledger read failed, or the user opens a report in the first seconds after sign-in, 'Trial Balance' shows only opening balances (or a lone 'TOTAL' row with 'Balanced (Dr Rs 0 = Cr Rs 0)') and the other reports show empty books, with no sign that anything is missing.
 - **Fix:** Build each report from ref.watch inside the report view and wrap it in the shared loading/error state, so a report is only ever drawn from loaded data.
 
 ### G10-P2 — blocker — other — G10-S15 (Create file from booking)
@@ -429,10 +476,10 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 - **What staff experience:** The file is written first (2237) and the sale voucher second (2255). If the voucher write fails the user sees 'Import failed: ...'. Re-importing the same booking then stops at this check with 'Booking already imported as MF-FILE-... — nothing was posted again.', so the sale is never posted through this route and the receivable is missing from every ledger, with a message that says all is well.
 - **Fix:** On re-import, check the file and the sale voucher separately and post whichever is missing; after a partial failure say 'File created, sale NOT posted' with a 'Post sale now' action.
 
-### G10-P3 — blocker — feedback — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice'))
+### G10-P3 — major — feedback — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice')) (severity corrected: was blocker)
 - **Where:** `admin_finance.dart:1470`
 - **Code:** `await ref.read(adminRepoProvider).logChange(`
-- **What staff experience:** The voucher is added to finTxns at 1465, then the attachment blob and the activity-log entry are written inside the same try. If either of those later writes fails, the dialog shows the red 'Voucher failed: ...' although the voucher is already in the books. The natural reaction is to press 'Save Voucher' again, which posts a second voucher with a new MF-VCH number.
+- **What staff experience:** The voucher is added to finTxns at 1465, then the attachment blob and the activity-log entry are written inside the same try. If either of those later writes fails, the dialog shows the red 'Voucher failed: ...' although the voucher is already in the books. The natural reaction is to press 'Save Voucher' again, which posts a second voucher with a new MF-VCH number. This needs a failure between writes: the rules let anyone who may add the voucher also create its blob (firestore.rules:739-740) and an activity entry (1075-1076), so in practice it is a dropped connection. Rare, but the result is a duplicate voucher.
 - **Fix:** Treat the finTxns add as the commit point: once it succeeds, close with a success message naming the reference and report any follow-up failure (attachment, log) as a warning, not as 'Voucher failed'.
 
 ### G10-P4 — blocker — other — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice'))
@@ -441,10 +488,10 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 - **What staff experience:** When the default 'cash' account is not in the enabled cash/bank list (for example someone switched off 'Cash or bank account' on it in Edit Account), the 'Cash / bank account' box shows the first other account, e.g. a bank, but _cashAccountId is still 'cash' and the receipt, payment or expense is posted to Cash (1424-1427). The screen and the ledger disagree and nothing says so.
 - **Fix:** Initialise the selected cash account to the value the dropdown actually displays, and require a choice when the list is empty.
 
-### G10-P5 — blocker — error-state — G10-S16 (New Booking File / File <file no>)
+### G10-P5 — major — error-state — G10-S16 (New Booking File / File <file no>) (severity corrected: was blocker)
 - **Where:** `admin_finance.dart:2767`
 - **Code:** `'bookingFiles', widget.existing?.id, file.toMap(),`
-- **What staff experience:** Save File uses try/finally with no catch. If the write is refused or the connection drops, the button flips from 'Saving…' back to 'Save File', the dialog stays open and no message appears; the error dies as an unhandled exception.
+- **What staff experience:** Save File uses try/finally with no catch. If the save fails, the button flips from 'Saving…' back to 'Save File', the dialog stays open and no message appears; the error dies as an unhandled exception. The rules let any accounts member write bookingFiles (firestore.rules:760-762), so the usual cause is the connection. saveDoc writes the file first and the activity entry second (admin_providers.dart:624-634): if only the second write fails, a NEW file is already saved while the dialog still looks unsaved, and pressing 'Save File' again creates a second file with a new MF-FILE number.
 - **Fix:** Run the save through the shared guarded-write helper so a failure shows a plain message and success shows 'File MF-FILE-... saved'.
 
 ### G10-P6 — blocker — form-validation — G10-S16 (New Booking File / File <file no>)
@@ -453,16 +500,16 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 - **What staff experience:** A cost line is kept only if it has a description or this parse is non-zero; the parse does not strip commas. A line typed as amount '12,000' with no description shows in the dialog's live 'Total' and 'Margin' (which do strip commas, 2526-2529) but is silently dropped on save, so the saved file's margin is higher than what the user saw.
 - **Fix:** Parse cost amounts with the same comma-tolerant parser everywhere and validate each line inline (amount required, description required) instead of dropping lines.
 
-### G10-P7 — blocker — error-state — G10-S5 (Voucher row)
+### G10-P7 — major — error-state — G10-S5 (Voucher row) (severity corrected: was blocker)
 - **Where:** `admin_finance.dart:803`
 - **Code:** `tooltip: 'Approve entry',`
-- **What staff experience:** One tap on the green tick writes approved: true with no confirmation, no message and no error handling (saveDoc is called directly, not through runGuarded). If the server refuses, nothing is shown and the PENDING chip simply stays; if it succeeds the chip just disappears. There is no way to undo an approval.
+- **What staff experience:** One tap on the green tick writes approved: true with no confirmation, no message and no error handling (saveDoc is called directly, not through runGuarded). If the write fails, nothing is shown and the PENDING chip simply stays; if it succeeds the chip just disappears. There is no way to undo an approval. The rule (canApprovePosting, firestore.rules:668-675) matches the 'approve' gate, so refusals are rare; the cost is the missing confirmation and feedback, not wrong books.
 - **Fix:** Approve through the guarded-write helper with a snackbar 'Voucher MF-VCH-... approved' and Undo, plus a 'Pending approval' filter with bulk approve.
 
-### G10-P8 — blocker — error-state — G10-S15 (Create file from booking)
+### G10-P8 — blocker — error-state — G10-S15 (Create file from booking) (evidence added on verification)
 - **Where:** `admin_finance.dart:2110`
 - **Code:** `final snap = await FirebaseFirestore.instance`
-- **What staff experience:** 'From Booking' reads up to 100 bookings before anything appears, with no spinner on the button and no try/catch. On a slow line the click seems dead; if the read is refused or fails, nothing is ever shown.
+- **What staff experience:** 'From Booking' reads up to 100 bookings before anything appears, with no spinner on the button and no try/catch. On a slow line the click seems dead. The read needs the staff permission 'bookings.view' (firestore.rules:861), which the File Costing gate does not check (_accountsDept, admin_dashboard.dart:111-113), so an accounts user without it gets a button that never does anything and never says why.
 - **Fix:** Open the picker immediately with a skeleton list, and show an explained error with 'Try again' if the bookings cannot be read.
 
 ### G10-P9 — major — destructive-confirm — G10-S15 (Create file from booking)
@@ -561,10 +608,10 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 - **What staff experience:** Creating a customer or vendor never checks whether the same phone or name already exists, although the CSV import right next to it does (1786-1796). Two records for one customer split their balance and statement between them.
 - **Fix:** Before creating, match on normalised phone/name and offer 'Open existing' or 'Create anyway'.
 
-### G10-P25 — major — other — G10-S18 (Chart of Accounts)
+### G10-P25 — major — other — G10-S18 (Chart of Accounts) (corrected: the save succeeds, it is not refused)
 - **Where:** `admin_finance.dart:2807`
 - **Code:** `label: const Text('New Account'),`
-- **What staff experience:** 'New Account' and the pencil icons are shown to every accounts user, although Finance Users has a 'Manage chart of accounts' (coa) permission. A View Only user fills the form and only then gets a red permission error. File Costing's 'New File', 'From Booking' and 'Delete' likewise ignore the 'costing' permission.
+- **What staff experience:** 'New Account' and the pencil icons are shown to every accounts user, although Finance Users has a 'Manage chart of accounts' (coa) permission. The save then SUCCEEDS: firestore.rules lets any accounts member create and update finAccounts (648-650), so a 'View Only' or 'Posting User' can rename an account, change its type or its opening balance, and the 'coa' permission protects nothing. File Costing's 'New File', 'From Booking' and 'Delete' likewise ignore the 'costing' permission (bookingFiles rules, 760-762, also allow any accounts member).
 - **Fix:** Hide or disable these actions when the permission is missing, with a tooltip saying who can grant it.
 
 ### G10-P26 — major — form-validation — G10-S19 (New Account / Edit Account)
@@ -579,22 +626,22 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 - **What staff experience:** File Costing has no loading or error state. While the files load, and for ever if the read fails, the page shows the explainer 'File costing: one file per booking ...' and 'Sell Rs 0 · Cost Rs 0 · Margin Rs 0', which looks like there are no files.
 - **Fix:** Wrap the list in the shared skeleton/error state, as the other finance lists already do for the ledger stream.
 
-### G10-P28 — major — loading-state — G10-S9 (Customers)
+### G10-P28 — minor — loading-state — G10-S9 (Customers) (severity corrected: was major)
 - **Where:** `admin_finance.dart:1520`
 - **Code:** `final parties = ref.watch(partiesProvider).value ?? const [];`
-- **What staff experience:** Only the ledger stream is guarded. While the parties stream is still loading (or if it fails), Customers shows 'No customers yet. Customers appear here with their receivable balance and full ledger statement.', and Vendors shows its own 'No vendors yet' text.
+- **What staff experience:** Only the ledger stream is guarded. While the parties stream is still loading (or if it fails), Customers shows 'No customers yet. Customers appear here with their receivable balance and full ledger statement.', and Vendors shows its own 'No vendors yet' text. In practice the parties stream is usually loaded already by the landing Dashboard's 'Accounts Pulse' (admin_dashboard_home.dart:795), so this shows when Customers is opened in the first moments after sign-in or when the parties read fails.
 - **Fix:** Gate the page on both streams so loading and failure have their own states.
 
-### G10-P29 — major — loading-state — G10-S2 (Bank & Cash Accounts)
+### G10-P29 — minor — loading-state — G10-S2 (Bank & Cash Accounts) (severity corrected: was major)
 - **Where:** `admin_finance.dart:114`
 - **Code:** `final accounts = ref.watch(finAccountsProvider).value ?? const [];`
-- **What staff experience:** The comment on the next line says loading must not render 'Total Rs 0', but only the ledger is guarded. While the accounts stream loads, Bank & Cash shows 'Total Rs 0' and an empty list.
+- **What staff experience:** The comment on the next line says loading must not render 'Total Rs 0', but only the ledger is guarded. While the accounts stream loads, or for good if it fails, Bank & Cash shows 'Total Rs 0' and an empty list; Chart of Accounts (2785) likewise shows only the five group headings. The landing Dashboard's 'Accounts Pulse' (admin_dashboard_home.dart:796) normally has this stream loaded already, so it is a first-moments or failure case.
 - **Fix:** Gate on the accounts stream too.
 
-### G10-P30 — major — loading-state — G10-S1 (Finance Dashboard)
+### G10-P30 — minor — loading-state — G10-S1 (Finance Dashboard) (severity corrected: was major)
 - **Where:** `admin_finance.dart:230`
 - **Code:** `final parties = ref.watch(partiesProvider).value ?? const [];`
-- **What staff experience:** The dashboard waits for the ledger, but not for accounts, parties or files. For a moment, or for good if one of those reads fails, 'Receivable (customers owe)', 'Payable (we owe vendors)' and 'Cash & Bank' read Rs 0, and the cash panel says 'Setting up your chart of accounts…'.
+- **What staff experience:** The dashboard waits for the ledger, but not for accounts, parties or files. Booking files are loaded only by this screen and File Costing, so on the first visit 'Open files' reads 0 and 'Margin on all files' Rs 0 until they arrive. If the accounts or parties read fails, 'Cash & Bank', 'Receivable (customers owe)' and 'Payable (we owe vendors)' read Rs 0 and the cash panel says 'Setting up your chart of accounts…' for good.
 - **Fix:** Show tile-level skeletons until every source stream has loaded, and an error tile if one fails.
 
 ### G10-P31 — major — other — G10-S22 (Report date range picker)
@@ -693,10 +740,10 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 - **What staff experience:** The file form abbreviates 'Dept', its title says 'New Booking File' while the button says 'New File', and imported files get a cost line called 'Backend cost (Service Costing)' (2227).
 - **Fix:** Use 'Department', one name for the object ('Booking file'), and 'Package cost (from Service Costing)'.
 
-### G10-P47 — minor — consistency — G10-S3 (Vouchers)
+### G10-P47 — minor — consistency — G10-S3 (Vouchers) (wording corrected)
 - **Where:** `admin_finance.dart:508`
 - **Code:** `gradient: AppColors.goldGradient,`
-- **What staff experience:** 'New Voucher' is a hand-built gold gradient box with white text, while every other primary button in this file is a FilledButton; it has no hover, focus or disabled state of its own.
+- **What staff experience:** 'New Voucher' is a hand-built gold gradient box with white text inside a PopupMenuButton, while every other primary button in this file is a FilledButton. The menu's hover and press ink is painted underneath the gradient, so the button shows no visible hover or pressed state.
 - **Fix:** Use the shared primary button (with a menu) from the new tokens.
 
 ### G10-P48 — minor — navigation-dead-end — G10-S2 (Bank & Cash Accounts)
@@ -723,6 +770,66 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 - **What staff experience:** After 'Import <n>' the dialog closes and the app reads every party and then writes rows one by one with nothing on screen until the final snackbar; that read is outside the try, so if it fails nothing is reported at all.
 - **Fix:** Show a progress bar ('Importing 34 of 120') and handle a failed read with an explained error.
 
+### G10-P52 — major — responsive — G10-S29 (Dashboard panel ('CASH & BANK BALANCES' / 'SALES BY DEPARTMENT · THIS MONTH')) [added on verification]
+- **Where:** `admin_finance.dart:278`
+- **Code:** `'SALES BY DEPARTMENT · THIS MONTH'`
+- **What staff experience:** The panels 'CASH & BANK BALANCES' and 'SALES BY DEPARTMENT · THIS MONTH' always sit side by side as two Expanded halves of a Row (278-310), and each line inside is a Row of two plain Texts with nothing that can shrink (317-327). At ~390px each panel is about 170px wide, so an account name next to a figure such as 'Rs 2,345,000' overflows and the figure is clipped.
+- **Fix:** Stack the panels on narrow widths and let the name take the remaining space with ellipsis.
+
+### G10-P53 — major — form-validation — G10-S9 (Customers) [added on verification]
+- **Where:** `admin_finance.dart:1751`
+- **Code:** `if (parties.isEmpty || !context.mounted) return;`
+- **What staff experience:** The import matches column headings exactly and case-sensitively ('name', 'phone', 'openingPkr'; 1729-1733). A sheet whose heading is 'Name' or 'Customer Name' yields no rows and the import stops here with no message at all. The picker also accepts only .csv and .txt (csv_import.dart:51-52), although the tooltip says 'Import from Excel/CSV', so an .xlsx file cannot even be selected.
+- **Fix:** Match headings case-insensitively (with common synonyms), accept .xlsx, and say what was wrong: 'No rows with a name were found — the first row must have a column called Name.'
+
+### G10-P54 — minor — feedback — G10-S31 (Import file picker (system)) [added on verification]
+- **Where:** `admin_finance.dart:1724`
+- **Code:** `'CSV needs a header row (name, phone, note, '`
+- **What staff experience:** Closing the file picker without choosing a file returns null (csv_import.dart:54), and that lands in the same branch as a bad file: the snackbar 'CSV needs a header row (name, phone, note, openingPkr) plus data rows.' appears although the user only cancelled.
+- **Fix:** Treat cancel as cancel (no message); keep the explanation for a file that really has no data rows.
+
+### G10-P55 — minor — label-jargon — G10-S9 (Customers) [added on verification]
+- **Where:** `admin_finance.dart:1700`
+- **Code:** `'openingPkr', 'balance'`
+- **What staff experience:** The Customers/Vendors Excel and PDF exports use code-style lower-case headings ('name', 'phone', 'cnic', 'openingPkr', 'balance'), print the balance as a bare number ('125000', not 'Rs 125,000'), and ignore the search box: they always export every enabled party of the type (1697-1698), not the filtered list on screen.
+- **Fix:** Plain headings ('Opening balance (PKR)', 'Balance (PKR)') and formatted figures in the PDF; export what is filtered; offer the import-compatible column names as a separate 'Download import template'.
+
+### G10-P56 — minor — consistency — G10-S3 (Vouchers) [added on verification]
+- **Where:** `admin_finance.dart:34`
+- **Code:** `final _dFmt = DateFormat('d MMM yy');`
+- **What staff experience:** Every date in this file — register rows, ledgers, report titles such as 'Profit & Loss (1 Dec 26 – 3 Dec 26)', the voucher date button, and the date column of exported statements — uses a local two-digit-year format, while the console's shared format is 'd MMM yyyy' (admin_ui.dart:1008-1014), adopted because '21 Aug 26' was being misread.
+- **Fix:** Use the shared dayOf() on screen. The exported rows also carry this text, so changing them changes document content (not design): confirm with the owner first.
+
+### G10-P57 — minor — hierarchy — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice')) [added on verification]
+- **Where:** `admin_finance.dart:964`
+- **Code:** `label: Text(_d(_date)),`
+- **What staff experience:** The voucher date is an outlined button showing only a calendar icon and '3 Dec 26', with no 'Date' label, above the customer field. Staff can miss that it is the posting date and that it defaults to today.
+- **Fix:** A labelled 'Voucher date' field in the form, like every other field.
+
+### G10-P58 — major — destructive-confirm — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice')) [added on verification]
+- **Where:** `admin_finance.dart:858`
+- **Code:** `_VoucherDialog(type: type, initialDept: dept, partyType: partyType)`
+- **What staff experience:** No dialog in this file sets barrierDismissible: false or guards closing (there is no PopScope in the file). One click outside the voucher form, the file form (2387, 2415) or the party form (1844), or pressing Esc, throws away everything typed — including a long vendor cost sheet or an attached receipt — without asking. 'Cancel' does the same.
+- **Fix:** When the form has changes, ask 'Discard this voucher?' (or keep a draft) before closing by any route.
+
+### G10-P59 — minor — other — G10-S9 (Customers) [added on verification]
+- **Where:** `admin_finance.dart:1529`
+- **Code:** `p.phone.contains(q) ||`
+- **What staff experience:** The Customers/Vendors search compares the phone exactly as typed and as stored, so '03001234567' does not find a party saved as '0300-1234567' or '+92 300 1234567'. The voucher form's party search normalises digits (993-998) and does find it, so the same lookup works in one place and not the other.
+- **Fix:** Use the same normalised name/phone matching as the voucher form's party search.
+
+### G10-P60 — minor — accessibility-contrast — G10-S25 (KPI card) [added on verification]
+- **Where:** `admin_finance.dart:362`
+- **Code:** `.copyWith(fontSize: 8.5, letterSpacing: 1.2)`
+- **What staff experience:** The KPI tile labels on Finance Dashboard ('CASH & BANK', 'RECEIVABLE (CUSTOMERS OWE)' …) and the 'PENDING' chip on voucher rows (766) are 8.5px upper-case text in a light grey/red; the voucher type pills are 9px (729). These are the words that say what each figure is, and they are below comfortable reading size.
+- **Fix:** Use the shared stat-tile label size (at least 11-12px) and a status chip component.
+
+### G10-P61 — minor — feedback — G10-S28 (Party search suggestions) [added on verification]
+- **Where:** `admin_finance.dart:1079`
+- **Code:** `final id = await showPartyDialog(context, ref, null,`
+- **What staff experience:** When the name typed in 'Customer *' or 'Vendor *' matches nobody, the suggestions simply disappear: there is no 'No customer found' line and no 'Create "<name>"' option. The person-add icon then opens 'New Customer' with an empty name, although showPartyDialog accepts prefillName (1834), so the operator types the name twice.
+- **Fix:** Show a 'No match — create "<typed>"' row and pass the typed text as prefillName.
+
 ## Business-logic flags (not UX fixes)
 
 These look like bugs but may be deliberate business rules. Each needs an owner decision, not a redesign change.
@@ -741,6 +848,8 @@ These look like bugs but may be deliberate business rules. Each needs an owner d
 12. **`admin_finance.dart:798`.** There is no edit action for a voucher; the 'edit' permission ('Edit entries') is never consulted in this file. Corrections are void + re-post. *Why it is unclear:* May be a deliberate accounting control (immutable vouchers).
 13. **`admin_finance.dart:959`.** Voucher date can be up to two years in the future; report and filter pickers stop at tomorrow (3214, 562). *Why it is unclear:* Forward-dating is deliberate (comment at 956-958); the report cap may be an oversight.
 14. **`admin_finance.dart:1427`.** Expense vouchers always credit a cash/bank account; there is no way to book an unpaid expense here. *Why it is unclear:* Simplified cash-basis expenses; may be deliberate.
+15. **`admin_finance.dart:1070`.** The voucher form's person-add icon 'New customer'/'New vendor' opens the party form for anyone who can post, without the 'parties' permission that Customers and Vendors require for 'New Customer' and import (1555, 1577); the rules let any accounts member create parties (firestore.rules:652-654). *Why it is unclear:* A 'Posting User' (no 'parties') can create customers from a voucher but not from Customers; may be deliberate so posting is never blocked. [added on verification]
+16. **`admin_finance.dart:2804`.** The finance permissions 'coa', 'costing', 'costingView', 'parties', 'reports', 'journal' and 'edit' are enforced, where at all, only by hiding buttons in this file; firestore.rules lets every accounts-department member write finAccounts, parties and bookingFiles (648-655, 760-762). Only 'approve' and 'void' are enforced by the server (668-687). *Why it is unclear:* Finance Users presents these as real controls; the owner should decide which must be enforced by the server. Not a UI change. [added on verification]
 
 ## Must-keep behaviours found here
 
@@ -763,6 +872,8 @@ These look like bugs but may be deliberate business rules. Each needs an owner d
 - Statement of Account PDF and report PDFs built by exportPdf with letterhead/signature (document design must not change) (`admin_finance.dart:2069`)
 - Delete file asks first with an honest explanation (`admin_finance.dart:2703`)
 - Account edit preserves fields the dialog does not show (parentId, currency, notes) (`admin_finance.dart:2952`)
+- Source guards in tool/rules/partymatch.test.mjs read this file: the party picker stays an Autocomplete matching nameKey/phoneKey, typing past a selection clears it, showPartyDialog returns the new id and the voucher form selects it, the voucher date allows two years ahead, decimals are rounded and the 'is not a number' message stays (`admin_finance.dart:979`) [added on verification]
+- Booking import dates the sale and tax vouchers on the booking's date, not the import date (keeps the sale in the right P&L month) (`admin_finance.dart:2264`) [added on verification]
 
 Tests that pin this file's behaviour:
 - `test/doc_number_test.dart`: the MF-FILE and MF-VCH formats.
@@ -773,7 +884,9 @@ Tests that pin this file's behaviour:
 - `test/console_states_test.dart`: AsyncSection's 'console-skeleton' key and dialogWidth.
 - `test/finance_math_test.dart`: the balance, aging, report and file-costing maths these screens display.
 
-No test refers to the screen classes or their labels (`grep -rln 'admin_finance.dart\|FinanceDashboardScreen\|VouchersScreen\|…' test/` returns nothing).
+- `tool/rules/partymatch.test.mjs`: reads this file's SOURCE and pins the party Autocomplete, name/phone matching, clear-on-retype, showPartyDialog returning the id, the two-years-ahead voucher date, decimal rounding and the 'is not a number' message (lines 106-148 of that test).
+
+(Corrected on verification: the earlier line said no test refers to this file; `tool/rules/partymatch.test.mjs` does. No Dart widget test refers to the screen classes or their labels.)
 
 Not present in this file: autosave drafts, popup-guided quotation creation, validity indicator, the quotation voucher picker, the Urdu/English print gate, and PDF theme selection.
 
@@ -808,6 +921,8 @@ Not present in this file: autosave drafts, popup-guided quotation creation, vali
 | firestore-write | finAccounts add / merge (account dialog) | `admin_finance.dart:2941` |
 | other | exportSheet (.xlsx built in browser) / exportPdf (letterhead PDF, reads doc settings) | `admin_finance.dart:647` |
 | other | No POST /admin/gateway action is called from this file; every write is a direct Firestore write through AdminRepo.saveDoc/addDoc/deleteDoc (admin_providers.dart:624-649) or FirebaseFirestore.instance | `admin_finance.dart:1464` |
+| firestore-read | finAccounts full get inside seedDefaultAccounts, run before every voucher save and booking import | `admin_finance.dart:1421` |
+| firestore-write | activity add after every saveDoc/addDoc/deleteDoc (AdminRepo._log); a failure here is reported as a failed save although the document was written | `admin_providers.dart:633` |
 
 All writes also add an `activity` log entry through `AdminRepo._log` (admin_providers.dart:633). No `POST /admin/gateway` action is called from this file.
 
@@ -897,3 +1012,21 @@ All behaviour and Firestore calls stay the same. The work is layout, states and 
 - A searchable list with customer name, phone, package, date, total and an 'Already a file' badge.
 - Loading and error states inside the sheet.
 
+**Added on verification.**
+- Pattern B forms must not close on an outside click or Esc while they hold changes; ask 'Discard changes?' (G10-P58).
+- Pattern A imports: case-insensitive headings, .xlsx accepted, a template download, and cancel treated as cancel (G10-P53, G10-P54).
+- Pattern E: the dashboard panels stack below ~700px (G10-P52); stat labels at a readable size (G10-P60).
+- Dates through the shared `dayOf()` on screen; exported rows only with the owner's agreement (G10-P56).
+
+## Refuted on verification
+
+No problem was removed: every claim G10-P1 to G10-P51 was found in the code. Parts of some claims were false and have been corrected in place:
+
+- **G10-P1.** "Nothing in the console shell keeps the finance streams alive" is false. The landing Dashboard's 'Accounts Pulse' (admin_dashboard_home.dart:391-397, 778-796) watches the ledger, accounts and parties streams for every user who can open Reports, and the providers are not autoDispose (finance_providers.dart:25-44). The problem stands for booking files, failed reads and the first seconds after sign-in. Severity blocker → major.
+- **G10-P25.** "A View Only user … gets a red permission error" is false. firestore.rules lets any accounts member create and update finAccounts (648-650) and bookingFiles (760-762), so the save succeeds. The problem is worse than stated, not refuted.
+- **G10-P3, G10-P5, G10-P7.** The failure paths exist, but the rules permit every follow-up write for anyone allowed the first one, so only a dropped connection triggers them. Severity blocker → major.
+- **G10-P28, G10-P29, G10-P30.** The "Rs 0 / No customers yet while loading" states exist, but the same Accounts Pulse keeps accounts and parties loaded, so these are first-moments or failure cases. Severity major → minor. P30 still flashes 'Open files' 0 and 'Margin on all files' Rs 0 on every first visit, because booking files are not preloaded.
+- **G10-P47.** "No hover, focus or disabled state": PopupMenuButton does give the gradient box an InkWell with focus and hover, but the ink is painted under the gradient and cannot be seen. Wording corrected.
+- **Screen entries.** G10-S24 was described as "striped" in the JSON; it is not (thin dividers only). G10-S1 narrow changed from risky to breaks (G10-P52). The must-keep note "no test refers to this file" was wrong: `tool/rules/partymatch.test.mjs` reads its source.
+
+The auditor's own pre-checks G10-R1 to G10-R4 (under "Checked and refuted" above) were re-checked and hold. For R1: `dialogWidth` clamps to `(width - 48)` with a 280px floor (admin_ui.dart:566-569), and AlertDialog's 40px insets and 24px padding cap the content at about 262px on a 390px phone.
