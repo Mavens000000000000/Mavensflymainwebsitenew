@@ -4,7 +4,9 @@
 Styles and scripts are cached by browsers for a day under fixed names. Without
 a version, a returning visitor can load today's page with yesterday's script.
 With `?v=<version>` on the address, a new release is a new address and is
-fetched fresh; the server ignores the query string.
+fetched fresh. The server (nginx.conf) serves the same file for any version but lets
+the CDN and browsers keep it only when the version is its own, so two releases
+that overlap for a few seconds during a deploy cannot leave a wrong file cached.
 
 Usage: python3 tool/enterprise_audit/asset_version.py <site_root> <version> [--check]
 """
@@ -34,3 +36,19 @@ for dp, dn, fn in os.walk(root):
             if not check:
                 open(p, "w", encoding="utf-8").write(new)
 print(f"{pages} pages, {refs} stylesheet and script references, {changed} pages {'would change' if check else 'changed'} to v={version}")
+
+# The server gives a long cache only to its own release's version (see nginx.conf), so the
+# version written in the pages and the one the server knows must be the same.
+conf = os.path.join(root, "nginx.conf")
+MARK = re.compile(r'"([0-9a-z.]+)"(\s+0;\s+# mf-release-version)')
+if os.path.isfile(conf):
+    c = open(conf, encoding="utf-8").read()
+    found = MARK.findall(c)
+    if len(found) != 1:
+        print("nginx.conf: no mf-release-version line, so the server treats every version alike")
+    elif found[0][0] != version:
+        assert not check, f"nginx.conf knows version {found[0][0]}, the pages carry {version}"
+        open(conf, "w", encoding="utf-8").write(MARK.sub(lambda m: f'"{version}"{m.group(2)}', c))
+        print(f"nginx.conf: release version {found[0][0]} -> {version}")
+    else:
+        print(f"nginx.conf: release version {version} matches the pages")

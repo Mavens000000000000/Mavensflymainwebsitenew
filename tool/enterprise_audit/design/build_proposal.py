@@ -96,6 +96,7 @@ FOOTER = '''<footer>
       <a href="/info/refund-policy">Refund policy</a>
       <a href="/info/terms-and-conditions">Terms</a>
       <a href="/info/privacy-policy">Privacy</a>
+      <a href="#" data-open-install>Install the app</a>
     </div>
     <div>
       <h4>Visit or call</h4>
@@ -108,8 +109,11 @@ FOOTER = '''<footer>
   </div>'''
 
 
-def chrome(s, current):
-    """Header menu, top bar, mobile menu, footer and breadcrumb shared by the demo pages."""
+def chrome(s, current, route=None):
+    """Header menu, top bar, mobile menu, footer and breadcrumb shared by every page.
+
+    current: the header item this page belongs to; route: the page's own address.
+    The item is marked aria-current="page" on the section page itself and "true" on pages inside it."""
     s = s.replace('<link rel="stylesheet" href="/assets/css/site.css">',
                   '<link rel="stylesheet" href="/assets/css/site.css">\n<link rel="stylesheet" href="/assets/css/proposal.css">', 1)
     # top bar: add Track + FAQ on the right, keep the registration line
@@ -117,10 +121,11 @@ def chrome(s, current):
     <span class="reg">Government Registered</span>''',
                   '''    <span class="spacer"></span>
     <span class="util"><a class="hide-sm" href="/track">Track my booking</a><a class="hide-sm" href="/faqs">FAQ</a><span class="reg">Government Registered</span></span>''', 1)
-    cur = ' aria-current="page"'
+    cur = ' aria-current="page"' if route in (None, current) else ' aria-current="true"'
     nav = "\n".join(f'      <a href="{h}"{cur if h == current else ""}>{t}</a>' for t, h in NAV)
+    mobile = MOBILE_NAV.replace(f'<a href="{current}">', f'<a href="{current}"{cur}>', 1) if current else MOBILE_NAV
     s = re.sub(r'<nav class="main" aria-label="Primary">.*?</nav>', '<nav class="main" aria-label="Primary">\n' + nav + '\n    </nav>', s, count=1, flags=re.S)
-    s = re.sub(r'  <nav class="mobile-nav" id="mobileNav" aria-label="Mobile">.*?</nav>', MOBILE_NAV, s, count=1, flags=re.S)
+    s = re.sub(r'  <nav class="mobile-nav" id="mobileNav" aria-label="Mobile">.*?</nav>', lambda m: mobile, s, count=1, flags=re.S)
     s = re.sub(r'<footer>\s*<div class="container foot-grid">.*?</div>\s*(?=<div class="foot-bottom">)', FOOTER + "\n  ", s, count=1, flags=re.S)
     # (breadcrumb links and the removal of the 'Live URL' note are bug fixes, applied by apply_fixes.py crumbs)
     return s

@@ -103,7 +103,7 @@ ITEMS = [
       dir=DES, shot="b2-menu", views=["mobile"], extra_shots=[("b2-header", "Top of the page on a desktop", ["desktop"]), ("b2-footer", "Footer", ["mobile", "desktop"])],
       built_shots=[("f-inner-page", "An inner page with the new menu: Umrah packages", ["mobile", "tablet", "desktop"]), ("f-inner-menu", "The phone menu opened on a visa page", ["mobile"]), ("f-laptop-header", "The menu on a laptop screen", ["laptop"])],
       weak="Five links: Umrah Packages, Visas, Track, FAQ, Contact. Most of what you sell is not in any menu.",
-      answers=[("What changes", "Desktop menu: Umrah, Hajj, Visas, Tours, Flights, Hotels, Guides, Contact, with Track my booking and FAQ in the top bar. Phone menu: 16 links in three groups, plus WhatsApp and Call buttons. Footer: 27 links in four columns, including How to pay, Refund policy, Terms and Privacy."),
+      answers=[("What changes", "Desktop menu: Umrah, Hajj, Visas, Tours, Flights, Hotels, Guides, Contact, with Track my booking and FAQ in the top bar. Phone menu: 16 links in three groups, plus WhatsApp and Call buttons. Footer: 25 links in four columns, including How to pay, Refund policy, Terms and Privacy."),
                ("Why", "People cannot buy what they cannot find. Search engines also follow links to discover and rank pages."),
                ("What improves", "Every service and every policy is one tap from any page."),
                ("For the customer", "They find flights, hotels or Hajj without asking on WhatsApp first."),

@@ -44,11 +44,13 @@
   },
   "b1": {
    "decision": "Approve Option A",
-   "status": "built"
+   "status": "built",
+   "built_note": "The independent check found two slips in my prototype on small screens, now corrected: on short phone screens the spacing is a little tighter so both buttons stay above the bottom bar, and on the narrowest phones (320 px) the three facts are slightly smaller so they stay inside the screen. On the screen sizes in the approved pictures nothing differs."
   },
   "b2": {
    "decision": "Approve",
-   "status": "built"
+   "status": "built",
+   "built_note": "The independent check found a real fault in my prototype: on short phone screens the longer menu ran off the bottom and its last links, including WhatsApp and Call, could not be reached. The approved picture was taken on a tall screen, where it did not show. The built menu scrolls inside itself, and all 18 links were tested reachable on 12 screen sizes. Also corrected: footer text keeps 16 px clear of the screen edge, tablets get two tidy columns, footer links are a finger tall on phones, “Track my booking” and “FAQ” stay in the top bar until the phone menu takes over, and “Install the app” is in the footer as well, so it can be opened on a desktop. An earlier version of this page said the footer has 27 links; the picture you approved has 24, and the built footer has those 24 plus “Install the app”."
   },
   "b3": {
    "decision": "Approve",

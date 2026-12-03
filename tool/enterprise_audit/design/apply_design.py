@@ -91,7 +91,7 @@ for dp, dn, fn in os.walk(site):
         elif rel == os.path.join("visas", "index.html"):
             t = bp.visas(s)
         else:
-            t = bp.chrome(s, current_for(route))
+            t = bp.chrome(s, current_for(route), route)
         lacking = [m for m in MARKS if m not in t]
         assert not lacking, f"{rel}: the new header or footer did not apply ({lacking})"
         assert t.count("<footer>") == 1 and t.count('<nav class="main"') == 1 and t.count('id="mobileNav"') == 1, rel
