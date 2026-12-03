@@ -3,10 +3,9 @@
 Written 3 December 2026. The public site is the repository `MavensflyHTML`; pushing its `main`
 branch deploys it (Coolify builds the Dockerfile, Cloudflare is in front).
 
-**State today: nothing in this file is live.** The live branch is still `8d59e6a`. On 3 December the
-push to `main` was refused by this workspace's safety rule, which wants the owner's explicit word.
-The owner's choices: say "Yes, push to main", or have pull requests opened and press Merge on each,
-in the order below.
+The owner gave the go-ahead on 3 December 2026 ("Go live: Yes, push to main") and, the same day,
+approved the two button repairs, the three small repairs, the email repair and the Hajj page note,
+which form step 3. See the release log at the end of this file for what is live.
 
 ## What goes live, in order
 
@@ -15,10 +14,7 @@ in the order below.
 | 0 | `claude/stage-a-lceb3b` | `d1f20fd` | One cache rule in `nginx.conf`. No page changes: all 214 published files are served with the same status, headers and bytes as today. |
 | 1 | `claude/release-1-lceb3b` | `dadd9e1` | Release 1: the invisible fixes and the bug fixes A1 to A6, with the forms correction found in review. Pages reference `?v=20261203`. |
 | 2 | `claude/release-2-lceb3b` | `e513f39` | Release 2: the approved design B1 (Option A) and B2 to B5 on all 168 pages, and gzip level 6. Pages reference `?v=20261203.2`. |
-
-Not in any of these, because the owner has not answered: the two button repairs and the three small
-repairs (`claude/visible-bug-fixes-lceb3b`), the email-field repair (`claude/fix-email-lceb3b`) and
-the Hajj page note.
+| 3 | `claude/release-3-lceb3b` | `05b058f` | Release 3: the repairs the owner approved on 3 December: Copy buttons on the 19 visa application pages, the booking form's address guard, visa links on 15 destination guides, six old addresses redirected, +92 numbers on four enquiry forms, the email field on the visa forms, and the dated note on the Hajj page. Pages reference `?v=20261203.3`. |
 
 ## Why step 0 exists
 
@@ -56,6 +52,12 @@ git merge --no-ff origin/claude/release-2-lceb3b -m "Release 2: approved design 
 git diff --exit-code HEAD origin/claude/release-2-lceb3b      # must print nothing
 git push origin HEAD:main
 # wait until the live home page references site.css?v=20261203.2 on six polls in a row
+
+# Step 3
+git merge --no-ff origin/claude/release-3-lceb3b -m "Release 3: repairs approved on 3 December"
+git diff --exit-code HEAD origin/claude/release-3-lceb3b      # must print nothing
+git push origin HEAD:main
+# wait until the live home page references site.css?v=20261203.3 on six polls in a row
 ```
 
 All three merges were rehearsed in a throwaway clone: no conflict, and each resulting tree is
@@ -90,6 +92,7 @@ identical to its branch.
 Each step is one commit on `main` and is undone with one revert. Order matters.
 
 ```bash
+git revert -m 1 <merge commit of step 3>     # back to release 2 exactly
 git revert -m 1 <merge commit of step 2>     # back to release 1 exactly
 git revert -m 1 <merge commit of step 1>     # back to step 0 exactly (only after step 2 is undone)
 git revert d1f20fd                            # back to today's site exactly
@@ -125,3 +128,15 @@ Not tested, and why:
 - A real save to the production database. Never done, by rule. See the owner's test booking above.
 - Real phones and Safari. All browser tests ran in Chromium with phone emulation.
 - Cloudflare and Coolify behaviour during the deploy itself. Reasoned from response headers.
+
+## Release log
+
+All times UTC on 3 December 2026 (Lahore is five hours ahead). "Steady" means the new pages were
+served on six polls in a row, ten seconds apart; the site answered 200 on every poll.
+
+| Step | Pushed | First seen live | Steady | Commit on `main` | Verified on the live site |
+|---|---|---|---|---|---|
+| 0 server rule | 06:31:55 | 06:32:32 | 06:33:24 | `d1f20fd` | A stylesheet or script asked with a new `?v=` answers `no-store` and Cloudflare reports BYPASS; without `?v=` one day as before; six pages byte-identical to the branch. This was also the first proof that the new server directives start on the production image. |
+| 1 release 1 | 06:36:29 | 06:36:56 | 06:37:49 | `f30e1bc` (merge) | 21 pages and 16 versioned stylesheets and scripts byte-identical to the reviewed release; six security headers present once each; `/nginx.conf` 404; redirects in one step; `X-Robots-Tag` on the form pages only; fonts served with a one-year cache; another release's version answered `no-store`. 0 problems. |
+
+Still to confirm by the owner: one real test booking (see above).
