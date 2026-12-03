@@ -13,8 +13,9 @@ current browsers read, beside the JPEG that is there today:
      <img src="/assets/NAME.jpg" ...>          (unchanged: older browsers, share previews)
   </picture></div>
 
-Same pictures, same framing. The home photograph also gets a 960 px wide
-version for phones (screens up to 600 px wide).
+Same pictures, same framing. The two heaviest photographs (the Kaaba crowd
+on the home page and on the booking pages) also get a lighter version for
+phones (screens up to 600 px wide).
 
 Not touched: banner images that carry an id (a script sets their address),
 every <head>, every word, every other image.
@@ -32,7 +33,7 @@ ASSETS = os.path.join(HERE, "s1_assets")
 # photograph -> (phone version or None, full version)
 PHOTOS = {
     "kaaba-hero": ("kaaba-hero-960.avif", "kaaba-hero.avif"),
-    "kaaba-card": (None, "kaaba-card.avif"),
+    "kaaba-card": ("kaaba-card-p.avif", "kaaba-card.avif"),
     "kaaba-vip": (None, "kaaba-vip.avif"),
     "plan-map": (None, "plan-map.avif"),
     "hotel-resort": (None, "hotel-resort.avif"),
