@@ -21,7 +21,7 @@ Evidence: [AUDIT.md](../AUDIT.md), [DS1](../audit/DS1-design-system-tokens-compo
 - **Kept, restyled, never removed:** autosave with restore, the guided new-quotation popup, the validity indicator, the list KPI strip, the per-row Open / Edit, Download, Print, WhatsApp and Duplicate, the voucher picker, the dark-mode switch, and every label the tests pin (KP-001, 002, 003, 017, 018, 057, 161; GR §3.4).
 - **Size.** The file every visitor downloads first is 1,007,011 of 1,050,000 bytes (BL). All v2 code goes into the console's own part, which loads only at `/admin`, so the first file does not grow. A budget for the console's part is proposed (section 5.8).
 
-**Decisions you need to make** (full list in section 7): BF-18, BF-19 and BF-20 (how money and percentage boxes read what is typed); BF-88, BF-84, BF-89, BF-111, BF-94 and BF-144 (status colours, tile counts, brackets on balances); and four new ones raised here: D2-Q1 finish dark mode (recommended) or drop the switch, D2-Q2 where the new colours are declared so the contrast check measures them, D2-Q3 a size budget for the console's own part, D2-Q4 three small extensions to the build checks so they can see the new parts.
+**Decisions you need to make** (full list in section 7): BF-18, BF-19 and BF-20 (how money and percentage boxes read what is typed); BF-88, BF-84, BF-89, BF-111, BF-94 and BF-144 (status colours, tile counts, brackets on balances); and four new ones raised here: D2-Q1 finish dark mode (recommended) or drop the switch, D2-Q2 where the new colours are declared so the contrast check measures them, D2-Q3 a size budget for the console's own part, D2-Q4 two small extensions to the build checks so they can see the new parts.
 
 ---
 
@@ -63,7 +63,7 @@ Evidence: [AUDIT.md](../AUDIT.md), [DS1](../audit/DS1-design-system-tokens-compo
 5. **Colour never stands alone.** A status always has a word; an error always has an icon and a sentence (RS principle 4; ui-refactor colour rule).
 6. **No new hex in screens.** Screens use role names only; the role layer is the only place a hex value appears (section 6).
 
-**The roles, light and dark.** "Today's token" is the existing value the role aliases, so most roles change no pixel and are already measured by `check_contrast`. "New" marks the ten values that do not exist today.
+**The roles, light and dark.** "Today's token" is the existing value the role aliases, so most roles change no pixel and are already declared in `tokens.dart`; the pairs they form that the check does not yet measure are added to it (5.4). "New" marks the ten values that do not exist today.
 
 | Role | What it is for | Light | Today's token | Dark | Today's dark token |
 |---|---|---|---|---|---|
@@ -82,6 +82,7 @@ Evidence: [AUDIT.md](../AUDIT.md), [DS1](../audit/DS1-design-system-tokens-compo
 | `actionPrimary` | the main button's fill | #102748 | `ink800` | #6FB4F2 | `ConsoleDark.accent` |
 | `actionPrimaryHover` | its hover | #063C69 | `ink600` | #93CBF8 | `ConsoleDark.accentStrong` |
 | `actionPrimaryPressed` | its press | #0A1B33 | `ink900` | #93CBF8 | `ConsoleDark.accentStrong` |
+| `actionDisabled` | the fill of a disabled filled button | #D6E1EE | `ink100` | #1E3550 | `ConsoleDark.ink100` |
 | `actionDanger` | the confirm button of a destructive dialog | #B3442E | `error` | #FF9483 | `ConsoleDark.error` |
 | `actionDangerHover` | its hover | #9C3B28 **new** | — | #FF9483 under an 8% `onFill` overlay | `ConsoleDark.error` |
 | `actionDangerPressed` | its press | #85321F **new** | — | #FF9483 under a 12% `onFill` overlay | `ConsoleDark.error` |
@@ -355,7 +356,7 @@ Sizes: `sm` 32 px (`buttonSmall`, 12 px sides) for rows and dense toolbars; `md`
 |---|---|---|---|---|
 | hover | `actionPrimaryHover` #063C69 | fill `rowHover`, border `textMuted` | fill `selected` | `actionDangerHover` |
 | pressed | `actionPrimaryPressed` + 97% | fill `surfaceSunken` + 97% | fill `selected` + 97% | `actionDangerPressed` + 97% |
-| disabled | fill `ink100`, label `textDisabled`, reason in tooltip | border `borderSubtle`, label `textDisabled` | label `textDisabled` | not shown disabled: the dialog explains what is missing |
+| disabled | fill `actionDisabled`, label `textDisabled`, reason in tooltip | border `borderSubtle`, label `textDisabled` | label `textDisabled` | not shown disabled: the dialog explains what is missing |
 | loading | spinner + stage label; width held | same | same | same |
 
 **Rules.**
@@ -566,7 +567,7 @@ Sizes: `sm` 32 px (`buttonSmall`, 12 px sides) for rows and dense toolbars; `md`
 
 **In plain words.** Tabs switch between areas of one page. They are written in normal sentence case, can show a count, and never sit inside another set of tabs.
 
-- **Anatomy:** labels in 14 px Nunito 600 (selected `textPrimary`, others `textMuted`); optional count in a neutral `badge`; 2 px `link` underline under the selected tab (the colour `console_theme_test` pins), sliding with `move` 160 ms; a hairline `borderSubtle` under the whole row.
+- **Anatomy:** labels in `label` (13 px Nunito 600; selected `textPrimary`, others `textMuted`), 40 px tall (44 below 600); optional count in a neutral `badge`; 2 px `link` underline under the selected tab (the colour `console_theme_test` pins), sliding with `move` 160 ms; a hairline `borderSubtle` under the whole row.
 - **States:** hover `rowHover` behind the label; focus ring; disabled with the reason as tooltip.
 - **Rules:** sentence case ("Bookings and vouchers", not "BOOKINGS & VOUCHERS"); scrolls sideways with a fade at the edge when the row overflows; more than six tabs is a sign the page should be split (Website Content has ten, screen plan); a tab's content area shows a skeleton while loading but the tab row never disappears (Stripe, RS §7); a segmented control is used only to switch views of the same data (List / Calendar, pinned `label: Text('Calendar')`), never for navigation; no tabs inside tabs (G04-P23); each tab has an address (D1 §2.7).
 
@@ -577,7 +578,7 @@ Sizes: `sm` 32 px (`buttonSmall`, 12 px sides) for rows and dense toolbars; `md`
 **In plain words.** The top of every page: its name, one line that says what it is for or whose records you are seeing, and the one main button on the right (at the bottom of the screen on a phone). Everything else is under "More".
 
 - **Anatomy** (D1 §2.5): title (`pageTitle`) with an optional count badge · description (`body`, `textSecondary`, one line: "Showing your quotations" / "Showing all staff's quotations", RS §11) · on the right: up to two `secondary` or `quiet` buttons, a "More" menu (`PopupMenuButton<String>`: import, export, settings, guides), and the one `primary` button.
-- **Below 600:** title and description wrap; secondary actions move into More; the primary becomes a sticky `lg` bar at the bottom of the screen above the toast layer's reserve.
+- **Below 600:** title and description wrap; secondary actions move into More; the primary becomes a sticky `lg` bar at the bottom of the screen, and toasts appear just above it.
 - **Rules:** a read-only page has no primary button rather than an invented one (D1); the parameters are named `primary`, `secondary` and `more`, **not `actions`**, because `check_dialog_actions` fails any `actions: [` list with an `Expanded` child (GR §1.9) and the title block needs one; `SectionToolbar(title:, subtitle:, count:)` keeps working as a wrapper for the golden test.
 
 **Resolves:** G05-P7 (toolbar of 5 to 12 chips and five buttons, G05-S1), G12-P12 (header taller than a phone, G12-S1), G11-P9 (three export buttons), G04-P17, DS1 item 6 (page titles at 19, 22, 24 px or none). **Replaces:** `SectionToolbar`'s layout, the 11 hand-written page titles, `DashboardSectionHeader`.
@@ -697,3 +698,225 @@ The quotation builder stays its own full page (KP-001, KP-002, KP-003; D1).
 | KP-057 voucher picker | `free` searchable select (3.4) with reference chips (3.22) | typed number as fallback; fills the number |
 | KP-008, KP-009 PDF themes and language gate | the theme and language pickers (G03-S17) as choice cards | the PDF designs, the themes and the gate dialog itself are not touched |
 | KP-161 dark mode | the full dark column of section 2.1 | toggle, storage key `mf.console.dark`, navy rail, reset on leaving (D2-Q1) |
+
+---
+
+## 4. One kit instead of two
+
+**In plain words.** The "two kits" are really one: the older console kit carries every screen, and the newer "Mavens Live" token file is used by nothing (0 imports; DS1 §0.1, DS2 item 2). What makes the console look like two systems is the newest screens (sidebar, top bar, dashboard cards, quotations) typing their own numbers instead of using either (DS2 §11). So v2 deletes the unused file, keeps the older kit's working parts and upgrades them in place, then moves screens over family by family, deleting each home-made copy as its replacement lands.
+
+### 4.1 What each old piece becomes
+
+**Tokens.**
+
+| Today | Uses | Becomes | How |
+|---|---|---|---|
+| `AdminColors`, `AdminSpacing`, `AdminRadius`, `AdminShadow`, `AdminType`, `AdminBreakpoints` in `design/admin_tokens.dart` | 0 | deleted; the file becomes the v2 role layer (section 6) | its colours fail contrast (textTertiary 2.57:1) and its `md`, `lg`, `xl` mean different numbers from `AppSpace` and `AppRadius` (DS1 item 21): adopting any of it would move every gap |
+| `cc.ink800` | 52 | `textPrimary` (text) or `actionPrimary` (fill) | by hand where it is a fill under white content (DS1 §6 point 4) |
+| `cc.ink500` | 57 | `working` tone, "figure that matters", rail end | |
+| `cc.gold600` / `gold700` ("gold" that has been blue since 2026-07-07) | 73 / 56 | `link` / `linkPressed` (also the `waiting` tone text) | |
+| `cc.gold500` (ice blue) | 7 | `focusRing`, `selectionEdge`, charts | |
+| `cc.gold100`, `cc.mist`, `cc.paper`, `cc.surface` | 17, 19, 10, 33 | `selected`, `surfaceSunken` / `working` ground, `page`, `surface` | |
+| `cc.line` / `cc.lineStrong` | 71 / 1 | `borderSubtle` / `borderControl` (fields, outlined buttons, table header rule) | |
+| `cc.textSecondary` / `textTertiary` | 70 / 169 | `textSecondary` / `textMuted` | |
+| `cc.success`, `error`, `warning`, `info` | 118, 203, 22, 1 | the six tones (3.10); `error` as a fill becomes `actionDanger` | |
+| `Colors.white` on a fill | 43 | `onFill` | so dark mode cannot paint white on near-white again |
+| raw `Color(0x…)` in screens | 22 (DS1 §1.4) | roles; the retired success green #1E8E5A in five literals becomes the `good` tone | the WhatsApp bubble mock-up colours in `admin_whatsapp_templates.dart` stay: they imitate WhatsApp on purpose |
+| `AppColors.*` read directly in console screens | 72 | roles, except the sign-in panel and the rail, which stay navy in both modes on purpose (DS1 §6 point 2, KP-166) | |
+| `AppType` 12 styles + 375 hand-typed sizes in 28 values | 830 + 375 | the 20 type roles (2.2) | `h2Page` › `pageTitle`; `h3` › `sectionTitle`; `h3().copyWith(fontSize: 15)` › `cardTitle`; `bodySmall` › `body`; `bodyDense` › `cell`; `labelSmall` › `caption`; `eyebrow` (91 calls at five sizes) › `caption`, `columnHeader` or `badge` by what it labels; `price` › `kpiFigure` or `moneyTotal`; `button` › `button`. The unambiguous ones can be moved by search (DS1 §9.5) |
+| `AppSpace`, `AppRadius` | 971, 128 | kept as they are | 253 raw `EdgeInsets` and 18 `circular(8)` move onto them |
+| `AppShadows.rest` / `e1`-`e3` | 5 / 8 | `rest` leaves the console; `e1`-`e3` are the levels of 2.5 | |
+| `AppMotion.uiFast`, `uiBase`; 16 literal durations; `AppMotion.reduced` | 2 (theme only) | `fast`, `base` and the other motion tokens; `ConsoleMotion.reduced` | |
+| 10 breakpoint numbers, two `AdminBreakpoints` classes | | `ConsoleBreakpoints` with four widths (2.7) | |
+| `AppTheme.console` (in the first-loaded file) and `consoleTheme()` for dark (built from Flutter's stock dark theme) | 1 + 1 | one `ConsoleTheme` with light and dark built from the same roles, inside the console's own part | fixes G01-P40 in one file; `console_theme_test` moves with it |
+
+**Components.**
+
+| Today | Call sites (DS1 §5) | Becomes | In place? |
+|---|---|---|---|
+| `AppTable`, `AppColumn`, `AppBulkAction` | 6 screens | Table (3.7), cards on phones (3.8), pager (3.21) | yes, same names and constructors |
+| `StatusPill`, `StatusTone`; `RequestTone`; `AdminColors.statusColors`; 10 private pill builders | 45; 1; 0; 10 | Status pill (3.10) | `StatusPill.tone` stays (pinned); the raw-colour constructor goes |
+| `StatCard`, `DashboardKpiCard`, finance `_Kpi` and seven more tile builders | 25; 4; … | KPI strip (3.11) | `DashboardKpiCard` kept as a wrapper until its golden test is updated (KP-168) |
+| `AdminPanel`, `DashboardPanel`, finance `_PanelCard`, Material `Card`, 136 hand-drawn boxes | 29; 4; …; 33; 136 | Card (3.9) | `AdminPanel` in place; `DashboardPanel` wrapper as above |
+| `DetailRow` | 59 | Detail list (3.9) | yes (source-pinned name) |
+| `SectionToolbar`, `DashboardSectionHeader`, 11 hand-written titles | 17; 1; 11 | Page header (3.14) | `SectionToolbar` becomes a wrapper |
+| `EmptyState`, AppTable's empty, `_DashboardEmpty`, 6 builders, 143 strings | 14; …; … | Empty, error and no-access states (3.19) | `EmptyState` in place |
+| `AsyncSection`, `_ConsoleSkeleton`, `ConsoleTableSkeleton`, 24 bare spinners | 25; …; 2; 24 | Skeleton (3.20) and states (3.19) | yes; keys kept (KP-170) |
+| `confirmDialog`, AppTable's bulk confirm, 89 hand-built `AlertDialog`s | 20; 1; 89 | Confirm before damage (3.16), dialog shell (3.15) | `confirmDialog` in place |
+| `dialogWidth`, 19 widths, `quotation_new_flow`'s own constraints | 70 | Dialog sizes 400 / 560 / 720 (3.15) | `dialogWidth` kept (KP-169) |
+| `runGuarded`, ~150 inline `SnackBar`s | 40; ~150 | Guarded action and toast (3.17) | `runGuarded` in place |
+| `FilterDropdown`, `ToolbarSearch`, AppTable's search | 21; 5 | Filter bar (3.12) | replaced |
+| `ConsoleSelectCard` | 4 | Choice cards (3.4) | yes |
+| `InfoHint` | 12 | a named `plain` icon button with a 40 px target, or the helper line under a field | replaced |
+| 139 / 99 / 155 Material buttons, 147 `IconButton`s | | Button (3.1), Icon button (3.2) | new; render the Material widget inside |
+| 238 `TextField`, 15 `TextFormField`, 66 dropdowns, 15 date pickers | | Field (3.3), Select (3.4), Date field (3.5), Money field (3.6) | new |
+| 7 `TabBar`, 6 `SegmentedButton` | | Tabs (3.13) | new |
+| `AppMeter`, `MoneyText`, `ResponsivePage`, `AdminQuotationButton`, `kAdminNavItems` | 0 each | deleted (the last two update the golden test file in the same commit, KP-168; `kAdminNavItems` is D1's) | |
+| `AdaptiveRow`, `DualPane` | 1 each | kept, reading `ConsoleBreakpoints` | |
+| `rs`, `rsBare`, `dayOf`, `momentOf` | 4, 1, 4, 1 files | kept as the only formatters (KP-172) | the builder's price summary keeps its pinned "PKR 15400" format (`phase1_wizard_test`) |
+
+### 4.2 Where the drift is concentrated
+
+From DS2 §11 (raw values = hand-typed colours, sizes, gaps and corners).
+
+| File | Lines | Raw values | Share raw | Why it matters for the order |
+|---|---|---|---|---|
+| `admin_hotel_desk.dart` (Procurement Desk) | 8,145 | 218 | 36% | the largest: 85 hand-typed font sizes in 16 values, 33 dialogs, private pills; 13 rule rigs in `tool/rules/` read its source, so their strings are extracted before it is touched (GR item 13) |
+| `quotation/admin_quotation_builder.dart` | 3,833 | 131 | 38% | no responsive logic at all; holds KP-001, KP-003 and the price summary pins |
+| `admin_finance.dart` | 3,652 | 58 | 21% | its own KPI, panel, tile and report table; no page titles |
+| `quotation/admin_quotation_bookings.dart` | 822 | 40 | 47% | KP-057, the vouchers tab |
+| `widgets/admin_sidebar.dart` | 433 | 47 | 80% | source-pinned line by line by `console_states_test`; D1's shell batch |
+| `admin_marketing.dart` · `campaign_routing_panel.dart` · `campaign_form_panel.dart` | 1,544 · 516 · 431 | 36 · 31 · 20 | 45% · 42% · 56% | outside both kits; `campaign_*` tests read the save code |
+| `admin_screen.dart` (sign-in) | 745 | 32 | 37% | light-locked on purpose |
+| `admin_delivery.dart` · `admin_dashboard_home.dart` · `admin_finance_saas.dart` · `vendor_pipeline_dialogs.dart` | 429 · 909 · 1,511 · 1,172 | 30 · 27 · 27 · 27 | 32% · 25% · 17% · 38% | |
+| `(procurement)/new_request_dialog.dart` · `booking_service_form.dart` | 418 · 225 | 11 · 5 | 100% · 83% | no tokens at all today |
+
+21 UI files use none of the shared kit today (DS2 §11 item 6): the quotation builder and new-quotation flow, settings, journal, reconciliation, delivery, sign-in, both campaign panels, the booking service form, the connection banner, the quotation PDF actions, the four dashboard widgets and the shell widgets.
+
+### 4.3 The order of migration
+
+Every step is a batch that builds, passes the analyzer, the tests (goldens excluded, as the pipeline does), all 17 source checks and the size check, with screenshots at 1440 and 390 px (light and dark) before and after, and a plain-language changelog. The screen plan turns steps 5 and 6 into one-screen batches; this is the order and the reasons.
+
+| Step | What | Visible change | Why this order |
+|---|---|---|---|
+| 0 Housekeeping | the one-line density repair (BL); delete the unused classes in `admin_tokens.dart`, `AppMeter`, `MoneyText`, `ResponsivePage`; one `ConsoleBreakpoints`; the screenshot harness (GR §4.6); extract the `tool/rules/` strings for every file to be touched | none | a green, measured baseline; nothing visible changes before the owner sees "before" pictures |
+| 1 Role layer | roles, type roles, motion, breakpoints and layout values as aliases of today's tokens; the new contrast pairs added to the guard (D2-Q2) | none | every later change is a choice of role, not a hex |
+| 2 Theme | the console theme, light and dark from the same roles, inside the console's part: buttons, fields, dialogs, tabs, chips, menus, snackbars, the full colour scheme | every raw Material widget at once (DS1 §9.5: "the largest visual gain per line changed"); dark mode stops changing shapes | `console_theme_test` re-pointed in the same commit, its pinned values changed only where intended |
+| 3 Upgrade in place | Table v2 first (vertical scroll and sticky header end the G04-P1 and G04-P2 blockers), then status pill, states and skeleton, empty states, card, page header, KPI strip, confirm, guarded action and toast, filter bar, detail list, choice cards | the six table screens and the 17 `SectionToolbar` screens restyle with no screen edits | 16 shared parts already sit behind 400-odd call sites (DS1 §9.5) |
+| 4 New parts | button, icon button, field, select, date field, money field (interim read-back mode), dialog and sheets, banner, tabs, reference chip, pager | none until a screen adopts them | built and tested in isolation, with the money field's reading table as unit tests |
+| 5 Screens by family | (a) Quotations list, bookings and vouchers (KEEP list, most pinned, most used); (b) the quotation builder and the new-quotation flow; (c) Leads, Invoices, Booking CRM; (d) the shell, with D1 and the "re-point the pins" commit (GR item 9); (e) finance (most bespoke after the desk); (f) the Procurement Desk, dialog by dialog; (g) catalogue and content; (h) settings, staff and integrations | per screen | highest use and reuse first; the two largest bespoke files once the parts are proven |
+| 6 Trim | delete each old piece as its last user moves; shrink `AppTheme.console` in the first-loaded file; lower the size budgets to the new measurements ("trim, never raise") | none | the bundle check's own rule |
+
+---
+
+## 5. Guards and the size budget
+
+**In plain words.** Every build check that passes today keeps passing. Two of them cannot see the new parts by themselves, so this section says how each rule is kept by design, what is checked by eye at 390 px, and which small check changes need your yes (D2-Q4).
+
+### 5.1 Characters (`check_glyphs`)
+- v2 copy uses ASCII plus `› ‹ – — · • … × ≈ ≤ ≥ ±` and curly quotes, all present in both fonts (GR §1.2). Breadcrumbs and the voucher picker use `›` U+203A, never U+2192. Ranges use the en dash ("1–50 of 312", pinned).
+- Ticks, crosses, warnings, sort arrows and the status dot are Material icons or drawn shapes, never characters. Amounts say "Rs" or "PKR", never the rupee sign. No emoji in console copy, although the check lets them through (they need a font download).
+- The Urdu option label "Urdu — اردو" stays exactly as it is (DS2 §12).
+
+### 5.2 Toolbars (`check_toolbars`)
+- The check fails a `Row` holding a `Spacer` and two or more of `FilledButton`, `OutlinedButton`, `TextButton`, `ElevatedButton`, `SegmentedButton`, `DropdownButton` with nothing that can shrink (`check_toolbars.mjs:63-64`). The pattern is word-bounded, so a call to a v2 button class is invisible to it.
+- By design: no v2 part lays out buttons in a `Row` with a `Spacer`; page headers, filter bars, sheet footers and card headers use `Wrap` or an `Expanded` title. Screens place actions only through those parts.
+- Held by eye and by test: every batch renders its screens at 390 px in the screenshot harness and runs `test/responsive_overflow_test.dart`.
+- D2-Q4 (a): add the v2 button class names to the check's list, a one-line change in `tool/build/`, so the rule is machine-checked again.
+
+### 5.3 Dialog actions (`check_dialog_actions`)
+- No `Spacer` or `Expanded` directly inside any `actions: [`. A destructive entry point on the left of a footer uses `actionsAlignment: MainAxisAlignment.spaceBetween` (GR §1.9).
+- The page header's parameters are `primary`, `secondary` and `more`, and the sheet footer's are `cancel`, `confirm` and `destructive`, never `actions`, because the check matches any parameter named `actions:`.
+
+### 5.4 Contrast (`check_contrast`)
+- Passes by construction: every role except ten reuses a value already declared in `tokens.dart`, and every pair in section 2.1 meets 4.5:1 (text) or 3:1 (borders, icons, focus ring). Many of those pairs are not in the check's lists today (text on the `selected` ground, the `waiting`, `working` and `idle` pills, the toast, the focus ring, white on the danger states), so they are added to it with the new values. The thinnest margins are the `good` pill at 4.72 (already the guard's figure), `borderControl` on the page at 3.05, and the ice-blue focus ring on the selected-row ground at 3.81.
+- No existing token name is renamed or removed (about 45 names are read by the check; renaming one fails the build, GR §1.4) and no existing value changes.
+- The ten new values and every new pair are added to the check in the same commit, by one of the two routes in D2-Q2.
+
+### 5.5 Motion (`check_motion`)
+- The check skips `lib/features/admin` (`check_motion.mjs:27`), so it passes today whatever the console does. v2 holds the console to the rule anyway.
+- The only looping animation in v2 is the skeleton pulse. Its file reads `ConsoleMotion.reduced(context)` and carries a `reduced-motion-exempt:` comment stating why it does not call `AppMotion.reduced` (which is always true while the public site's ambient motion is off, `tokens.dart:497-498`). So the file would pass even if the skip were removed. No v2 code is placed under `lib/core`, where the check does apply.
+- D2-Q4 (b): extend the check to the console and accept `ConsoleMotion.reduced(` as a valid gate.
+
+### 5.6 Density (`check_density`)
+- The check reads `EdgeInsets.all(AppSpace.lg|xl|xxl)` without `// density: generous`, and a bare `AppType.h2()` (GR §1.8). v2 keeps `AppSpace` names (no renaming, so the check keeps working), writes the generous paddings once inside the dialog, sheet, empty state and confirm parts with the marker on the line, and never uses `h2()` (`pageTitle` is 24).
+- The failing line (`quotation_new_flow.dart:139`) is repaired in step 0 with the one-line marker BL describes; when that reaches `main` is the owner's decision and is handled outside this design system.
+
+### 5.7 Other checks a restyle can trip
+- **Package consistency:** no change to `lib/data/sample_data.dart`, not even for screenshots (GR §1.6).
+- **Glossary:** the supplier and customer status words stay as single-quoted literals in `procurement_settings.dart` (GR §1.10); the pill only changes their display case.
+- **Dead fields:** a restyle that stops showing a Booking CRM field makes it "read by nothing" and fails the check (GR §1.11); dropping a field from view is flagged as a product decision, never done as styling.
+- **Vouchers:** `admin_providers.dart` is not touched (voucher money rules).
+- **Owner documents, route parity, page fallback:** D1's shell batch.
+
+### 5.8 Size
+
+**Today** (BL): `main.dart.js.br`, the file every visitor downloads first, is **1,007,011** of **1,050,000** bytes (42,989 left). The console loads later as its own part, **394,518** bytes compressed, with **no budget** at all.
+
+**Where v2 lands.** All v2 code lives under `lib/features/admin/`, which is reached only through the deferred import of the console (`app_router.dart:13`, KP-164), so it is compiled into the console's part. Nothing is added to `lib/core/` (the core design files are imported by the first-loaded file: `app_router.dart` uses `AppTheme.console`, and `typography.dart` imports `console_palette.dart`). **Target: the first-loaded file does not grow by a byte**, and shrinks a little in step 6 when `AppTheme.console`'s console block (`app_theme.dart:168-331`) leaves it.
+
+**Estimate for the console's part** (rough; measured after every batch). Method: the part is 394,518 compressed bytes for 61,461 lines of console source (DS2 scope), about 6.4 bytes per line; an upper bound, since the part also carries framework code only the console uses.
+
+| Change | Source lines (estimate) | Compressed bytes (estimate) |
+|---|---|---|
+| role layer and the light and dark theme | about +700 | about +4.5 KB |
+| the 22 parts, including the upgraded table | about +3,600 | about +23 KB |
+| the old shared kit they replace in place (`admin_ui.dart` 1,030, `app_table.dart` 1,047, `dashboard_*` 261, `admin_responsive.dart` 216) | about −2,550 | about −16 KB |
+| **after the foundation steps (0 to 4)** | | **about +11 KB** (range +5 to +20) |
+| screens moved: 10 KPI builders, 11 pill builders, 6 empty builders, 3 dialog shells, ~150 inline snackbars, 136 hand-drawn boxes, 375 size overrides become calls to shared parts | about −1,500 to −3,000 | about −10 to −19 KB |
+| **end state** | | **about −8 KB to +10 KB** against 394,518 |
+
+**How it stays small.**
+1. No new packages, fonts or font weights; no illustrations (RS §6).
+2. Build on Flutter widgets the console already compiles (`DropdownButtonFormField`, `Autocomplete`, `showDatePicker`, `PopupMenuButton`, `showModalBottomSheet`, `Overlay`); a widget new to the build (`DropdownMenu`, `SearchAnchor`, `NavigationDrawer`) is used only after measuring what it adds.
+3. Delete in the same batch as you replace (GR §1.7).
+4. Icons: outlined Material icons from the one icon font, which the release build already trims to the icons used.
+
+**Proposed budget** (D2-Q3; changing a build check is your decision, BL): add the console's part to `check_bundle_size` at today's 394,518 bytes, lowered after each trim and never raised. The foundation steps may need a temporary allowance of about 20 KB, written down with its reason and paid back by the end of step 5, or they are reordered so each upgrade deletes before it adds.
+
+**Measured, not assumed:** every batch runs `flutter build web --release --no-web-resources-cdn`, `node tool/build/precompress.mjs`, `node tool/build/check_bundle_size.mjs`, and records the compressed size of the console part next to the main file in its changelog.
+
+---
+
+## 6. Where it lives in the code
+
+**In plain words.** Everything new sits in the console's own folders, which load only when someone opens the console. The shared brand files are not edited, so the public website cannot change by accident.
+
+```
+lib/features/admin/design/
+  admin_tokens.dart     the role layer (GR item 8 names this file for new console tokens): colour roles
+                        for light and dark read through `cc`, status tones, layout values, ConsoleBreakpoints.
+                        Its unused AdminColors/AdminSpacing/AdminRadius/AdminShadow/AdminType classes go.
+  console_type.dart     the 20 type roles, calling GoogleFonts exactly as typography.dart does, colours via roles
+  console_motion.dart   durations, curves, ConsoleMotion.reduced
+  console_theme.dart    one ThemeData for light and one for dark, built from the same roles, full ColorScheme
+
+lib/features/admin/widgets/
+  admin_ui.dart         upgraded in place (StatusPill, EmptyState, AsyncSection, DetailRow, confirmDialog,
+                        runGuarded, dialogWidth, ConsoleSelectCard, rs/dayOf/momentOf), and re-exports the
+                        files below so no existing import breaks
+  app_table.dart        Table v2, the phone card layout, the pager
+  console_buttons.dart  Button, Icon button
+  console_fields.dart   Field, Select, Date field, Money / percentage / count field
+  console_overlays.dart Dialog, side sheet, full-screen sheet, toast host, banner, leave check
+  console_page.dart     Page header, tabs, filter bar, KPI strip, card, detail list
+  console_reference.dart Reference chip
+  admin_responsive.dart AdaptiveRow, DualPane, reading ConsoleBreakpoints
+```
+
+- **Theme wiring.** The console root (`AdminDashboard`, `admin_dashboard.dart:359-365`) wraps the signed-in console in the v2 theme for the current brightness, replacing `consoleTheme()`'s dark theme built from Flutter's stock one. The router's `Theme(data: AppTheme.console)` (`app_router.dart:96`) stays until step 6, so the first-loaded file is untouched until it can shrink.
+- **Not touched:** `lib/core/design/tokens.dart` and `typography.dart` (owner-locked; the only exception is D2-Q2 route (a), which adds a new block and changes no existing line), `console_palette.dart` (`cc` stays the light/dark switch the roles read), `lib/features/admin/quotation/document/` (the seven PDF files, excluded from every sweep, DS2 §12), the lines that make document numbers inside screen files (DS2 §12 lists them), `admin_providers.dart`, `server/`, `firestore.rules`, `tool/seo`, the public routes, the staff Android app.
+- **Tests.** New unit tests for the money field's reading table, the status vocabulary maps and the contrast pairs; widget tests per part at 1440 and 390 px; the screenshot harness at `tool/shots/admin_console_shot_test.dart`, outside `test/` (GR §4.6). Existing tests change only where words or values change on purpose, in the same commit (GR §3.4).
+
+---
+
+## 7. Decisions this draft needs
+
+| Id | Question | Recommendation | What waits for it |
+|---|---|---|---|
+| **D2-Q1** | Dark mode: finish it, or remove the switch? The switch is on the keep list (KP-161), but today it drops the console's styling and paints white cards under pale text (G01-P40, G02-P4). | **Finish it**: every role in section 2.1 has a measured dark value, and the dark theme is built from the same roles as light. Removing it would change the keep list. | the dark column of every part; step 2 |
+| **D2-Q2** | Where the ten new colour values are declared so `check_contrast` measures them: (a) a new `ConsoleRoles` block in `tokens.dart`, no existing line changed; or (b) the console's own token file, added as a second input to the check (a change in `tool/build/`) | **(a)**: one file stays the single source the check reads, with no change to any tool; it needs your yes because `tokens.dart` is locked by your 2026-07-03 directive | step 1 |
+| **D2-Q3** | Add a size budget for the console's own part at today's 394,518 bytes, lowered after each trim (BL) | **Yes**, with a written temporary allowance of at most 20 KB during steps 3 and 4 if measurements need it | step 0 |
+| **D2-Q4** | Two small check extensions: (a) `check_toolbars` also recognises the v2 button names; (b) `check_motion` also covers the console and accepts `ConsoleMotion.reduced` | **Yes to both** (each one line or two in `tool/build/`) | steps 3 and 4 hold the rules by hand until then |
+| BF-18 | What the money boxes accept (commas, paisa) | as BF lists; the box runs in read-back mode until answered (3.6) | the money field's final reading |
+| BF-19 · BF-20 | Wait for stored margins before Save, ask before deleting a currency rate · a 0% supplier deal | as BF lists | the `rate` and `percent` variants |
+| BF-88 · BF-84 · BF-94 | Procurement status colours and filters · booking stages · "not set up" versus "failed" | as BF lists | the vocabulary rows marked "proposal" (3.10) |
+| BF-89 · BF-111 · BF-79 | Quotation tile counts · dashboard tile wording · totals over a partial window | as BF lists | the KPI strip's counts and explanations (3.11) |
+| BF-144 | Brackets for negative balances, plus "credit" / "owed" for sales staff | as BF lists | the money read-back and money text |
+| BF-104 | Show "Not set" where a date is missing | as BF lists | the date field (3.5) |
+| BF-08 · BF-129 | Re-issuing a voucher · one-click "Send to vendors now" | as BF lists | the "irreversible" confirmation level (3.16) |
+| BF-136 | Any field that would become required | as BF lists | field validation (3.3) |
+| BF-68 | Drafts for edits of saved quotations | as BF lists | KP-001's restyle stays as is meanwhile |
+
+Kept as they are, without a new question: BF-33 (no zero-price bookings), BF-39 (date limits), BF-115 (time zones), BF-108 (connection banner timing), KP-009 (the language gate).
+
+---
+
+## 8. What each design skill changed in this draft
+
+- **interface-design.** Started from the person and the task (an agent between WhatsApp calls, an accountant at month end) and the product's own world (navy night, boarding-pass ice blue, voucher paper, ink stamps), which produced the signature reference chip and the role names. It made me name and reject three template defaults (accent everywhere, shouting capitals, floating icon-number tiles), commit to **one** depth strategy (borders on the page, shadows above it), use four text levels, give controls their own border token, and write every state for every part.
+- **web-typography.** Split the two fonts by job: "type for a moment" (Montserrat: titles, buttons, headings, figures, numbers) and "type to live with" (Nunito: body, cells, labels). Gave every style an explicit line height, a 520 px reading width for messages, and the rule of changing at most two levers between neighbouring levels. Its 16 px body minimum is deliberately not followed on desktop (a dense console at 14 px, the size the code already votes for, DS1 §9.1), but is followed for typed text on phones.
+- **make-interfaces-feel-better.** Tabular numbers led me to measure the bundled fonts, which settled the money face (Nunito digits are already fixed-width; Montserrat needs `tnum`). Also: the concentric corner rule, 44 px targets on phones and 40 px on desktop, outline icons with a filled active state, the 97% press, and "every animated change also has a static cue".
+- **microinteractions.** Treated each action as trigger, rules, feedback: the money field's read-back line is feedback before the rule bites; the pressed button carries the loading state; feedback is scaled to the event (a tick on the copy icon, not a toast); modes are visible (select mode on phone cards); Undo is offered only where the rule allows it.
+- **emil-design-eng.** Decided motion by frequency: nothing animates on keyboard actions, section changes, re-sorts or numbers; custom strong ease-out curves; exits faster than entrances; menus grow from their trigger and never from zero; no delay on neighbouring tooltips; toast timers pause on hover and on a hidden tab; reduced motion means gentler, not none.
+- **ui-refactor.** Systems before screens: limited choices (four widths, three corner sizes, nine type sizes, one ruler); de-emphasise to emphasise (KPI labels quiet, figures strong; labels as supporting content); red only where the destructive action is the primary one (the confirm dialog), a quiet red link elsewhere; colour never alone; blue-tinted neutrals kept from today's palette.
