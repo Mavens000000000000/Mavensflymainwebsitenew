@@ -1,0 +1,235 @@
+{
+ "before_commit": "87b8b02",
+ "after_commit": "de12287",
+ "before": {
+  "base": "http://127.0.0.1:8191",
+  "visaPagesFound": 19,
+  "copy": {
+   "buttons": 228,
+   "worked": 0,
+   "sampleFailures": [
+    {
+     "page": "azerbaijan",
+     "i": 0,
+     "want": "MAVENS FLY TRAVEL AND TOURS (SMC-PRIVATE)",
+     "got": "__sentinel__",
+     "text": "Copy",
+     "cls": "copy"
+    },
+    {
+     "page": "azerbaijan",
+     "i": 1,
+     "want": "01070900007520",
+     "got": "__sentinel__",
+     "text": "Copy",
+     "cls": "copy"
+    },
+    {
+     "page": "azerbaijan",
+     "i": 2,
+     "want": "PK08ASCM0001070900007520",
+     "got": "__sentinel__",
+     "text": "Copy",
+     "cls": "copy"
+    }
+   ]
+  },
+  "copyLabelResets": {
+   "before": "Copy",
+   "after": "Copy",
+   "cls": "copy"
+  },
+  "copyBtnBookPage": {
+   "ok": true,
+   "text": "Copied"
+  },
+  "packages": {
+   "onLoad": {
+    "cards": 10,
+    "bookNow": [],
+    "sameAsServedHtml": false,
+    "count": "10 of 10 packages shown"
+   },
+   "afterPriceFilter": {
+    "cards": 5,
+    "names": [
+     "Economy Umrah",
+     "Baku Tour",
+     "Dubai Tour",
+     "Malaysia Tour",
+     "Thailand Tour"
+    ],
+    "bookNow": 0,
+    "count": "5 of 10 packages shown"
+   },
+   "afterClear": {
+    "cards": 10,
+    "bookNow": [],
+    "rebuiltEqualsServedHtml": false,
+    "firstDiff": {
+     "at": 569,
+     "live": "outline\" href=\"/package/umrah-economy-15\">View package \u2192</a></div></article><article class=\"card\"><img src=\"/assets/kaaba-card.jpg\" alt=\"The Kaaba in Makkah wit",
+     "served": "outline\" href=\"/package/umrah-economy-15\">View package \u2192</a> <a class=\"btn btn-primary\" href=\"/book/umrah-economy-15\">Book now \u2192</a></div></article><article cla"
+    },
+    "count": "10 of 10 packages shown"
+   },
+   "afterSortHigh": {
+    "first": "VIP Umrah",
+    "bookNow": []
+   },
+   "noMatch": {
+    "cards": 0,
+    "emptyShown": true
+   }
+  },
+  "bookTargets": {
+   "umrah-economy-15": 200,
+   "umrah-executive-10": 200,
+   "umrah-vip-7": 200
+  },
+  "booking": {
+   "options": [
+    "umrah-economy-15",
+    "umrah-executive-10",
+    "umrah-vip-7",
+    "baku-tour",
+    "4-countries-tour",
+    "turkey-tour",
+    "dubai-tour",
+    "maldives-honeymoon",
+    "malaysia-tour",
+    "thailand-tour"
+   ],
+   "afterTour": {
+    "path": "/book/baku-tour",
+    "selected": "baku-tour",
+    "text": "",
+    "mentionsBaku": true,
+    "mentionsPrice240": true,
+    "textChanged": true
+   },
+   "afterTourAddressStatus": 404,
+   "afterVip": {
+    "path": "/book/umrah-vip-7",
+    "selected": "umrah-vip-7",
+    "text": "",
+    "mentionsVip": true,
+    "mentionsPrice695": true
+   },
+   "afterVipAddressStatus": 200,
+   "afterReload": {
+    "path": "/book/umrah-vip-7",
+    "title": "Book VIP Umrah Package | MavensFly Travel & Tours",
+    "notFound": false
+   }
+  },
+  "pageErrors": []
+ },
+ "after": {
+  "base": "http://127.0.0.1:8192",
+  "visaPagesFound": 19,
+  "copy": {
+   "buttons": 228,
+   "worked": 228,
+   "sampleFailures": []
+  },
+  "copyLabelResets": {
+   "before": "Copy",
+   "after": "Copy",
+   "cls": "copy"
+  },
+  "copyBtnBookPage": {
+   "ok": true,
+   "text": "Copied"
+  },
+  "packages": {
+   "onLoad": {
+    "cards": 10,
+    "bookNow": [
+     "/book/umrah-economy-15",
+     "/book/umrah-executive-10",
+     "/book/umrah-vip-7"
+    ],
+    "sameAsServedHtml": true,
+    "count": "10 of 10 packages shown"
+   },
+   "afterPriceFilter": {
+    "cards": 5,
+    "names": [
+     "Economy Umrah",
+     "Baku Tour",
+     "Dubai Tour",
+     "Malaysia Tour",
+     "Thailand Tour"
+    ],
+    "bookNow": 1,
+    "count": "5 of 10 packages shown"
+   },
+   "afterClear": {
+    "cards": 10,
+    "bookNow": [
+     "/book/umrah-economy-15",
+     "/book/umrah-executive-10",
+     "/book/umrah-vip-7"
+    ],
+    "rebuiltEqualsServedHtml": true,
+    "firstDiff": null,
+    "count": "10 of 10 packages shown"
+   },
+   "afterSortHigh": {
+    "first": "VIP Umrah",
+    "bookNow": [
+     "VIP Umrah",
+     "Executive Umrah",
+     "Economy Umrah"
+    ]
+   },
+   "noMatch": {
+    "cards": 0,
+    "emptyShown": true
+   }
+  },
+  "bookTargets": {
+   "umrah-economy-15": 200,
+   "umrah-executive-10": 200,
+   "umrah-vip-7": 200
+  },
+  "booking": {
+   "options": [
+    "umrah-economy-15",
+    "umrah-executive-10",
+    "umrah-vip-7",
+    "baku-tour",
+    "4-countries-tour",
+    "turkey-tour",
+    "dubai-tour",
+    "maldives-honeymoon",
+    "malaysia-tour",
+    "thailand-tour"
+   ],
+   "afterTour": {
+    "path": "/book/umrah-economy-15",
+    "selected": "baku-tour",
+    "text": "",
+    "mentionsBaku": true,
+    "mentionsPrice240": true,
+    "textChanged": true
+   },
+   "afterTourAddressStatus": 200,
+   "afterVip": {
+    "path": "/book/umrah-vip-7",
+    "selected": "umrah-vip-7",
+    "text": "",
+    "mentionsVip": true,
+    "mentionsPrice695": true
+   },
+   "afterVipAddressStatus": 200,
+   "afterReload": {
+    "path": "/book/umrah-vip-7",
+    "title": "Book VIP Umrah Package | MavensFly Travel & Tours",
+    "notFound": false
+   }
+  },
+  "pageErrors": []
+ }
+}

@@ -63,3 +63,46 @@ scripts finish instead of after. The scripts do the same work as before.
 Merge the branch into `main` of `MavensflyHTML`; Coolify deploys `main`. After the deploy, run
 `python3 tool/enterprise_audit/live_check.py` again and compare with `evidence/LIVE.md`.
 To undo: revert the merge commit; the site returns to `8d59e6a`.
+
+---
+
+# Visible bug fixes and button repairs — batches 2 and 3
+
+Branch `claude/visible-bug-fixes-lceb3b` of the public site repository, seven commits on top of the
+batch-1 tip (`cc69246`). **Not merged. Not deployed.** Each visible change is in the approval pack
+with today-versus-proposed screenshots; nothing here goes live until the owner approves it there.
+
+| # | Commit | What it fixes | Pack item | How it was checked |
+|---|---|---|---|---|
+| 1 | `84702ec` | The Umrah visa page's "Apply — 3 steps" card showed a reference number and saved nothing. The card now sends visitors to the application form that does save, or to WhatsApp. | A1 | `REGRESSION-batch2.md` |
+| 2 | `25d1f74` | `/visas` listed every country twice (40 cards) and `/faqs` every guide twice. | A2 | `REGRESSION-batch2.md` |
+| 3 | `82b95a8` | "Live URL: /…" printed beside the breadcrumb on 166 pages; the breadcrumb was plain text and is now links. | A3 | `REGRESSION-batch2.md` |
+| 4 | `87b8b02` | Builder's notes in customer text: "(live SEO copy)" on 14 visa pages, an untrue "nothing is saved" note on the planner, "Preview copy - not a live booking." in the booking PDF. | A4 | `REGRESSION-batch2.md` |
+| 5 | `0fde8a6` | The 228 "Copy" buttons beside the bank details on the 19 visa application pages did nothing. | "Two button repairs" | `functional-batch3.json`: 0 of 228 worked before, 228 of 228 after |
+| 6 | `92b3dfc` | A script removed "Book now" from the three Umrah package cards on `/umrah-packages` every time the page opened. | A5 | `functional-batch3.json`; `REGRESSION-batch3.md` |
+| 7 | `de12287` | Choosing a tour in the booking form's Package list pointed the address bar at `/book/<tour>`, which answers 404. | "Two button repairs" | `functional-batch3.json`: address after choosing a tour answered 404 before, 200 after |
+
+## Proof for batch 3
+
+- **Functional test** (`tool/enterprise_audit/tests/batch3_functional.cjs`, run against the copy before
+  and the copy after): every Copy button on every visa application page is clicked and the clipboard
+  read back; the package list is loaded, filtered, cleared, sorted and searched; the booking form's
+  Package list is switched to a tour, then to another Umrah package, then the page is reloaded.
+  Results in `functional-batch3.json`. No script error on either copy.
+- **Every-page regression** (`REGRESSION-batch3.md`): 336 page views, 334 identical, 2 different. The
+  two are `/umrah-packages` at phone and desktop width, where the three "Book now" buttons are back.
+- After the repair the package list the visitor sees on load is byte-for-byte the list the server
+  sends, and the list the script rebuilds after "Clear all filters" is identical to it.
+
+## What batch 3 does not do
+
+- It does not decide whether tours can be booked online. The seven tours are still offered in the
+  booking form's Package list and no `/book/<tour>` page exists. That is the owner's decision.
+- It does not change the moment "Booking received!" is shown. The forms still say it before the save
+  has finished; that repair changes wording customers read and is in the roadmap for approval.
+
+## To put it live
+
+Merge `claude/homepage-travel-redesign-lceb3b` (batch 1) first, then this branch, into `main` of
+`MavensflyHTML`. If only some pack items are approved, the commits are independent and can be taken
+one at a time. To undo: revert the merge commit.

@@ -105,6 +105,90 @@
   "skeptic_overall": ""
  },
  {
+  "agent": "02",
+  "name": "Branding & Corporate Identity",
+  "slug": "02-brand-identity",
+  "summary": "MavensFLY looks like one company: the same navy and blue, the same two typefaces and the same phone number on every page, and a plain, honest way of speaking on most of them. It does not yet read like one company. The name is spelled three ways on the first screen, the tagline is hidden, and the quotation a customer receives from the office shows different phone numbers, a Gmail address and payment methods the website never mentions. The trust line 'Government Registered' is repeated 360 times with nothing a customer can check, beside a legal name that differs from the bank account titles. The fix is mostly a set of decisions by the owner, written on one page, then applied everywhere.",
+  "scope_covered": [
+   "Every spelling of the company name in all 174 HTML files, the scripts, manifest.json and the staff console repository, split into visible text and hidden tags",
+   "All logo and icon files, opened and measured: assets/logo.png, assets/logo-white.png, favicon.png, favicon.ico, the four files in icons/, og-image.png, and the console's originals",
+   "Colours and typefaces: the custom properties in assets/css/site.css, the rendered values in evidence/SWEEP.md, the console's design tokens and PDF colours",
+   "Tagline, service descriptions and tone of voice on the home page, /about, /contact, the footer, the structured data and the manifest; spelling counts from evidence/main_text.json",
+   "Every placement of 'Government Registered' and related trust wording, and what each gives a customer to check",
+   "Contact identity: phone, WhatsApp, email, social addresses, on the site and in the documents the console produces (read in code)",
+   "Three web searches for the brand name on 2 December 2026, the company's job-board profile, and one public licence list",
+   "Screenshots: home, about and contact at phone and desktop size"
+  ],
+  "not_covered": [
+   "The live Facebook, Instagram and TikTok profiles: all three refused an anonymous visit (login wall, 'too many requests', empty page). Their names, pictures, bios and activity are not measured. The owner can send a screenshot of each.",
+   "The Google Business Profile and what Google shows in Pakistan for the brand name: no account is connected and my search tool searches from the United States.",
+   "The WhatsApp Business profile (display name, picture, description, verified tick): it can only be seen from a phone.",
+   "PDFs as printed: I read the code that builds quotations, vouchers and invoices but did not generate one, because that needs a login to the staff console.",
+   "Printed material and the office signboard, apart from what the one office photograph shows.",
+   "Whether the name or logo is registered as a trade mark: not checked; it needs a search at the Intellectual Property Organisation of Pakistan.",
+   "Whether any claim is true (registration, founding year, traveller numbers): outside my brief and not knowable from here.",
+   "The original logo source files: none are in either repository; the owner or his designer may hold them."
+  ],
+  "strengths": [
+   {
+    "what": "One colour scheme and two typefaces, exactly the stated brand, on every page and in the staff console. Keep it.",
+    "evidence": "site.css lines 5-9 define navy #102748, blue #004577 and ice blue #0E7BDA; SWEEP.md 'Design language' lists the same three as the colours rendered and Nunito (615,709 characters) and Montserrat (36,939) as the typefaces; the browser theme colour is #102748 on all 168 pages; the console's tokens.dart uses the same values."
+   },
+   {
+    "what": "One phone number, written one way, everywhere on the website.",
+    "evidence": "1,098 WhatsApp links and 388 call links all use +92 325 7359610; no second number appears on the site."
+   },
+   {
+    "what": "The share image is well made and on-brand.",
+    "evidence": "og-image.png, 1200 x 630: white logo on navy, the trust line, three services, phone and web address; referenced by all 167 real pages."
+   },
+   {
+    "what": "A plain, honest voice that refuses to over-promise. This is the brand's best asset.",
+    "evidence": "'Talk to a person, not a form.' (contact/index.html line 130); 'No honest agency can guarantee a visa' (/travel-assistant); 'if a page ever asks for card details, it is not us' (/contact); 'We never change bank details over a call or message' (main.js line 313)."
+   },
+   {
+    "what": "Respectful, consistent wording for the holy places and for money.",
+    "evidence": "'Makkah' 221 times and 'Madinah' 242 times, never 'Mecca' or 'Medina'; 'PKR' 893 times, never 'Rs'; 'WhatsApp' 788 times with no misspelling (evidence/main_text.json)."
+   },
+   {
+    "what": "The logo's description for screen readers is identical on every page.",
+    "evidence": "alt text 'MavensFLY Travel & Tours' 355 times on 168 pages, no variant."
+   },
+   {
+    "what": "A real office photograph with the company's banner in it, and a named founder. These are proof no stock photo can give.",
+    "evidence": "assets/office.jpg on 10 pages (about--mobile-s04.jpg); founder named on about/index.html line 164."
+   },
+   {
+    "what": "The logo drawing itself is clean and distinctive at large sizes and should not be redrawn.",
+    "evidence": "og-image.png and the 1200 px white logo; the problems in A02-04 are about sizes and file versions, not the design."
+   }
+  ],
+  "owner_questions": [
+   "How do you want the name written in text: 'MavensFLY', 'MavensFly' or 'Mavens FLY'? (I recommend 'MavensFLY Travel & Tours'.)",
+   "What is the exact company name on your registration certificate, letter for letter? Is it a single-member company (SMC)? What is the registration number?",
+   "What does 'Government Registered' refer to: company registration, a tourist-services (DTS) licence, or both? Can you send a photo of each certificate?",
+   "Are the two mobile numbers printed on quotations current company lines? Who answers each? Should customers see them, or only +92 325 7359610?",
+   "Do you accept JazzCash or EasyPaisa? The quotation says yes; the website says bank transfer or cash only.",
+   "Which one email address should customers see? The console already uses an address on your own domain.",
+   "Do you have the original logo file from your designer (AI, SVG, EPS or PDF)?",
+   "Is 'Where Devotion Meets Destination' still the tagline you want, and should customers see it?",
+   "In one line, what do you sell, in order of importance? (Umrah, visas, tours, air tickets, Hajj, hotels.)",
+   "Are you willing to have your photograph, and your staff's first names and photographs, on the About page?",
+   "Does the Facebook page have a username? What are the exact names on your Facebook, Instagram, TikTok and WhatsApp Business profiles today?"
+  ],
+  "issues_reported": 12,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 12,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
   "agent": "03",
   "name": "UI/UX",
   "slug": "03-ui-ux",
@@ -404,6 +488,93 @@
    "reclassified": 0,
    "refuted": 0,
    "unverified": 23,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "06",
+  "name": "Pre-rendering, SSR & Frontend Performance",
+  "slug": "06-performance",
+  "summary": "The public site is built the right way for speed: every page is complete HTML before any script runs, nothing jumps on phones (layout shift 0 on all 168 pages), scripts are light and desktop passes all three targets in the lab. On a phone with slow mobile data, however, the lab test shows the main picture arriving in 3.9 to 7.0 seconds on all 16 tested pages against a target of 2.5 (Lighthouse, simulated slow 4G, from a US test server; lab numbers, not real visitors). The causes are few and fixable without changing the design: oversized picture files, nine off-screen pictures loaded up front on the home page, the top picture marked \"load last\" on 166 pages, heavy logos and a Google font stylesheet. On a private copy with the fixes applied the main picture arrived in 2.6 s instead of 8.5 s on the home page and 2.7 s instead of 7.7 s on the packages list. While testing I also found three display bugs caused by scripts rewriting finished pages: /visas and /faqs print a list twice and /umrah-packages loses its \"Book now\" buttons.",
+  "scope_covered": [
+   "evidence/LIGHTHOUSE.md, lighthouse.json and all 34 raw Lighthouse reports (network requests, LCP element and phases, render blocking, image, cache, JavaScript and third-party audits)",
+   "evidence/LIVE.md and live.json (compression, cache headers, Cloudflare cache status, first-byte times, redirects) plus 8 read-only GET requests of my own to the live site on 2 December 2026",
+   "evidence/SWEEP.md, sweep.json and inventory.json (rendered vs HTML words, image natural vs shown size, layout shift, scripts and stylesheets per page)",
+   "Source of the public site: index.html and the package, listing, visa, service and form templates, assets/css/site.css, all 15 files in assets/js, nginx.conf, Dockerfile, manifest.json",
+   "Rendering check in a real browser on the local copy: all 167 pages loaded with scripts off and on and compared (text, links, images, node count)",
+   "Before/after experiment: 11 patched copies of the site in the audit scratch folder, 150+ Lighthouse runs with simulated and applied throttling on three templates",
+   "Re-encoding of all 12 photos and both logos in the scratch folder to measure achievable file sizes",
+   "Web research on 2 December 2026: Lighthouse throttling documentation, Chrome/web.dev LCP guidance, Pakistan mobile speed figures"
+  ],
+  "not_covered": [
+   "Real-visitor (field) Core Web Vitals: no CrUX data and no access to the Cloudflare dashboard, which is collecting them",
+   "INP: cannot be measured in a lab; I report Total Blocking Time and a lab tap test instead",
+   "Speed from inside Pakistan on a real mid-range Android phone: all tests ran from a US cloud container with emulated phone and network",
+   "Where the Coolify origin server is and how Cloudflare is configured (plan, cache rules, browser cache TTL, HTTP/3, Early Hints): no dashboard access",
+   "The cost of Tag Manager with analytics hits flowing: hit endpoints were blocked in the live runs and Tag Manager itself was blocked in my local runs, as the audit rules require",
+   "Repeat-visit timings and behaviour over a real deploy",
+   "The staff console (Flutter) and the old Flutter storefront: outside this charter"
+  ],
+  "strengths": [
+   {
+    "what": "Pages are real, finished HTML. No framework has to run before content appears.",
+    "evidence": "Real-browser comparison on the local copy: on 160 of 167 pages the main content is identical with scripts off and on; the other 7 are the 3 booking pages and the Umrah visa page (bank details added by script) and the 3 pages with the bugs in A06-05 and A06-06."
+   },
+   {
+    "what": "Nothing jumps while the page loads on a phone.",
+    "evidence": "CLS 0.000 on all 16 phone pages in LIGHTHOUSE.md and 0 on all 168 pages at phone and tablet width in sweep.json; site.css sets aspect-ratio on card images. Desktop maximum 0.022."
+   },
+   {
+    "what": "Scripts are light and do little work, so taps should respond quickly.",
+    "evidence": "Total Blocking Time 26-107 ms (median 62 ms) across 28 live phone runs; first-party script is about 30 KB compressed on 142 pages; no scroll, resize or timer loops in assets/js; the Firebase SDK is downloaded only when a form is actually submitted (mf-firebase.js)."
+   },
+   {
+    "what": "HTML is small and well compressed.",
+    "evidence": "LIVE.md: every page is 4.4-8.6 KB on the wire with Brotli (14-34 KB uncompressed); DOM size median 286 elements."
+   },
+   {
+    "what": "Modern delivery basics are in place.",
+    "evidence": "HTTP/2 on every request and HTTP/3 advertised (alt-svc h3) in live.json; no redirect on canonical addresses; back/forward cache eligible in 28 of 28 phone runs; no console errors; no third-party cookies."
+   },
+   {
+    "what": "Desktop already meets all three targets in the lab.",
+    "evidence": "LIGHTHOUSE.md desktop rows: LCP 1.1-1.7 s, TBT 0 ms, CLS at most 0.009 on the six tested pages."
+   },
+   {
+    "what": "The home page banner is prioritised correctly; it is the pattern to copy to the other 166 pages.",
+    "evidence": "index.html line 126 uses fetchpriority=\"high\" with no lazy-loading; Lighthouse passes \"LCP request discovery\" on / only."
+   },
+   {
+    "what": "Fonts are requested sensibly: two files, swap enabled, preconnect present.",
+    "evidence": "Google stylesheet uses display=swap; Lighthouse font-display passes in 28 of 28 runs; only Montserrat and Nunito Latin files are fetched (75 KB)."
+   },
+   {
+    "what": "The same 12 photos are reused across 168 pages, so later pages in a visit mostly reuse pictures already downloaded.",
+    "evidence": "inventory.json assets: 12 JPEG photos serve 724 <img> tags."
+   },
+   {
+    "what": "Moving the storefront from the Flutter app to static HTML removed megabytes of required code.",
+    "evidence": "docs/ARCHITECTURE.md records the Flutter storefront needing 2.5 MB compressed before first paint; the static pages need about 60 KB of CSS and script."
+   }
+  ],
+  "owner_questions": [
+   "Can you open Cloudflare -> Analytics & Logs -> Web Analytics -> Core Web Vitals for mavensflytravel.com and share the LCP, INP and CLS figures for Pakistan on mobile (last 30 days)? That is the only real-visitor speed data.",
+   "Where is the Coolify server hosted (provider and city)? It decides how much caching pages at Cloudflare would help Pakistani visitors.",
+   "If pages were cached at Cloudflare, is it acceptable for a price change to take up to an hour to appear, or must every deploy show instantly (then we add an automatic purge)?",
+   "Do you have the logo as a vector file (SVG, AI or PDF) from the designer?",
+   "Do you have the original high-resolution photos, especially the Kaaba banner (Pexels photo 34246980) and the office photo?",
+   "Should the three Umrah cards on /umrah-packages show a \"Book now\" button? It is in the page file but the script removes it.",
+   "Should enquiries from the hotel, flight, group-ticket and transport forms be saved for the sales desk, as the code intends, or stay WhatsApp-only?"
+  ],
+  "issues_reported": 16,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 16,
    "added": 0
   },
   "skeptic_overall": ""
@@ -1185,6 +1356,101 @@
    "reclassified": 0,
    "refuted": 0,
    "unverified": 14,
+   "added": 0
+  },
+  "skeptic_overall": ""
+ },
+ {
+  "agent": "QC",
+  "name": "Chief Auditor QC: functional flow testing",
+  "slug": "QC-functional-flows",
+  "summary": "I ran 62 scripted checks of every menu, panel, form and wizard on the local copy at phone (390 px) and desktop (1440 px) width, and simulated the 'saved' path with the site's own test hook, without touching the live site. The basics are sound: no broken link on 168 pages, no script errors, menus, filters, accordions, the planner and the Track messages all work. The serious failures are all at the moment of sending a booking: files of the wrong kind are ticked and then thrown away or saved empty, a stalled connection leaves 'Booking received!' on screen for good with nothing saved, and the 228 'Copy' buttons for bank details on the 19 visa application pages do nothing. Colleagues had already found most other failures; the test matrix lists each one with its issue number.",
+  "scope_covered": [
+   "Local copy http://127.0.0.1:8188 only, Playwright, 390 x 844 and 1440 x 900 (booking and visa forms also at 320 and 360), Tag Manager blocked, every request to another host blocked and logged",
+   "Header menu, phone menu, bottom bar, footer links on 167 pages, enquiry panel, install panel",
+   "Home enquiry form and enquiry panel from 3 pages; contact form; hotel, flight, group-ticket and transport forms",
+   "Package page to booking form: every field, 14 input sets, 15 test files (wrong type, oversized, exact limit, empty), bank transfer and cash, result screen, PDF, reload, double tap",
+   "Visa application on /apply-visa/uae and /apply-visa/oman, and the Umrah visa form on /visas/saudi-arabia-umrah",
+   "Saved path of the booking and visa forms, simulated in the browser with the test hook in mf-firebase.js (slow save, failed save, save that never finishes, wrong-type files, tour booking)",
+   "/plan wizard, /track (lookup blocked locally, plus faked server answers), /account, /travel-assistant, package filters, FAQ accordions",
+   "Unknown addresses, addresses with ?utm_source=, the 404 page and its links, browser Back with a panel open, JavaScript switched off on 13 pages",
+   "All 168 pages opened once for script errors, visible error text at load and rendered link targets",
+   "Source read for the live path: main.js, group-c.js, group-e.js, group-g.js, mf-config.js, mf-firebase.js, mf-booking.js, mf-visa.js, mf-plan.js, mf-enquiry.js, mf-track.js, mf-production-config.js"
+  ],
+  "not_covered": [
+   "A real save into the database, and what the staff console shows afterwards: not allowed on the live site and no staging site exists. Test on staging with the list in AQC-07.",
+   "Whether a new booking or visa reference is found by Track (A03-28): the mirroring code exists in this repository but I could not confirm it runs on the live server. Test on staging, or the owner checks one real reference.",
+   "The live Track service itself: the local copy blocks it; I used faked answers. One real lookup with a reference the owner supplies would confirm it.",
+   "Real phones: iPhone and Android file pickers, camera capture, HEIC photos, WhatsApp opening with the prepared message, Android Back button, 'Add to Home screen'. Needs two real handsets on staging.",
+   "Database rules and size limits with real 600 KB files, and behaviour on a real slow or dropping mobile connection (simulated only).",
+   "Tablet width (768 px) and landscape phones: not part of this charter; see the sweep evidence.",
+   "Screen-reader announcement of errors: only keyboard order and focus were checked (see A03-22)."
+  ],
+  "strengths": [
+   {
+    "what": "No broken internal link anywhere, and unknown addresses return a real 'not found'",
+    "evidence": "t02_sweep.cjs: 129 link targets rendered across 168 pages, 0 broken. /book/does-not-exist, /apply-visa/italy, /news/anything and /services/nope all return 404 with the site's own page, whose 9 internal links all work (out/t12_edge.json)."
+   },
+   {
+    "what": "No script errors on any page",
+    "evidence": "All 168 pages opened at 390 px: 0 page errors (out/t02_sweep.json); evidence/SWEEP.md lists one console line only, the 404 page reporting its own 404 status. The 'failed to load' lines in my logs are my own blocking of Tag Manager."
+   },
+   {
+    "what": "Phone menu, bottom bar and both panels open and close reliably",
+    "evidence": "t01_chrome.cjs: menu closes by button, Escape and link; enquiry panel closes by backdrop, drag, Close and Escape and locks the page behind it; bottom-bar targets are 75 x 56 px and highlight the current page."
+   },
+   {
+    "what": "Booking form validation that exists is clear and on screen",
+    "evidence": "Empty step 1 shows both messages inside the visible screen at both widths (out/t07_booking_sim.json, emptySubmit). The 600 KB limit is exact: 614,400 bytes accepted, 614,401 refused. 'Send documents on WhatsApp instead' and 'Cash at our Lahore office' both remove the matching requirement correctly."
+   },
+   {
+    "what": "Bank-detail Copy buttons work on the booking pages and the Umrah visa page",
+    "evidence": "t14_copy.cjs: on /book/umrah-executive-10 and /visas/saudi-arabia-umrah the account number reached the clipboard and the button changed to 'Copied' at both widths."
+   },
+   {
+    "what": "When the save succeeds it writes exactly what the staff console expects",
+    "evidence": "Simulated save (out/t07_booking_sim.json): one booking record with package, phone, travellers 2, total PKR 570,000, status 'paymentReview', then one record per document with its title and file name; the visa form adds a 'Documents via WhatsApp' marker when that box is ticked (out/t10_visa_sim_umrah.json)."
+   },
+   {
+    "what": "A double tap on Submit cannot create two bookings",
+    "evidence": "t07_booking_sim.cjs double-click test: one result screen; main.js replaces the form with the result at once (line 415) and mf-booking.js disables the button while saving (line 146)."
+   },
+   {
+    "what": "Track gives a different, plain message for each outcome and never shows a made-up status",
+    "evidence": "t11_rest.cjs with faked server answers: 'No request found…', 'Too many lookups…', 'Tracking is unavailable right now…', each with a WhatsApp button; a found request draws the 6-stage timeline. The lookup has a 12-second time limit (mf-track.js line 69)."
+   },
+   {
+    "what": "Trip planner works end to end",
+    "evidence": "t11_rest.cjs at both widths: six steps, Continue enabled only when the step is answered, adults limited to 1-30 and children to 0-30, final message lists every answer and the WhatsApp link carries it."
+   },
+   {
+    "what": "Package filters, search, sort and the empty state work (except the city chips, A03-15)",
+    "evidence": "out/t11_rest.json filters: 'Under PKR 300,000' shows 5 of 10, '13+ nights' shows 1, search 'baku' shows 1, 'zzzz' shows the empty state and 'clear' restores 10."
+   },
+   {
+    "what": "FAQ and itinerary rows open by tap and by keyboard",
+    "evidence": "t11_rest.cjs on /faqs (24 rows), / (3) and /visas/uae (4), t05_package.cjs on the package page: each toggles on click and on Enter; rows are 44-56 px tall."
+   },
+   {
+    "what": "The site still reads, and still shows phone and WhatsApp links, with JavaScript off",
+    "evidence": "out/t12_edge.json noJs: all 13 pages show heading and text, 1-20 WhatsApp links and 2-3 phone links; /umrah-packages has its 10 packages in the HTML; the package page shows name, price and Book link."
+   }
+  ],
+  "owner_questions": [
+   "Should tours be bookable online with a receipt, like Umrah packages? Today the booking form lets a visitor switch to any of 7 tours (AQC-04). If not yet, we remove them from that list.",
+   "What is the largest group you would accept through the online form (for the travellers limit in AQC-05)?",
+   "Do customers send you iPhone photos (HEIC) or only JPG and PDF? This decides whether the upload should convert them or refuse them with a clear message (AQC-01).",
+   "Can you supply one real reference number from a recent website booking, so one Track lookup can confirm that new bookings appear there (A03-28, AQC-06)?",
+   "Will a staging copy of the site and a test database be set up (A05-11)? Without it the real save can only be tested on the live site, which I recommend against."
+  ],
+  "issues_reported": 9,
+  "verified_by_skeptic": false,
+  "tally": {
+   "confirmed": 0,
+   "corrected": 0,
+   "reclassified": 0,
+   "refuted": 0,
+   "unverified": 9,
    "added": 0
   },
   "skeptic_overall": ""

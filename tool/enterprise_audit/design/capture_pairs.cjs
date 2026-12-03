@@ -37,6 +37,11 @@ const SETS = {
     { id: 'a4-fee-note', route: '/visas/uae', kind: 'text', text: 'Indicative fee', vps: ['mobile'] },
     { id: 'a4-plan-note', route: '/plan', kind: 'text', text: 'WhatsApp message', vps: ['mobile'] },
   ],
+  // batch 3: functional repairs a visitor can see (current = batch 2 copy, proposed = batch 3 copy)
+  repairs: [
+    { id: 'a5-book-now', route: '/umrah-packages', kind: 'element', sel: '#pkgList article', vps: ['mobile'] },
+    { id: 'a5-book-now', route: '/umrah-packages', kind: 'element', sel: '#pkgList', vps: ['tablet', 'desktop'], maxH: 640 },
+  ],
 };
 const SHOTS = SETS[process.env.SET || 'design'];
 VPS.small = { viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };

@@ -1,0 +1,604 @@
+{
+ "agent": "09",
+ "agent_name": "Answer Engine Optimization",
+ "summary": "The site already has a lot of answer material: 298 visible question-and-answer rows on 74 pages, consistent Umrah prices and visa timings, a strong cost page, a strong Ramadan page and a Hajj page that dates and sources its figures. AI crawlers are allowed in and receive the pages. What holds it back is form and trust, not volume: all 26 guides open with a slogan while their ready-made answer sits in hidden data, one important question (mahram) is asked and not answered, visa fee answers contradict the fee tables on 11 pages, and no price or rule anywhere shows when it was last checked. Google removed the FAQ display in May 2026 and the HowTo display in 2023, so the marked-up questions cannot earn extra space; the gain is in visible, dated, direct answers under question headings.",
+ "scope_covered": [
+  "All 300 marked-up questions and answers on 83 pages (evidence/inventory.json), compared with each other for conflicts, dates, figures, length and completeness",
+  "All visible question-and-answer rows (298 on 74 pages) and the full text of /faqs, read question by question in the source file",
+  "Answer structure of every page by script: opening line length, headings, question headings, tables, numbered lists, dates (scratchpad/agents/09/struct.py over all 168 pages)",
+  "All 26 guides, the cost page, the Ramadan, Hajj and Umrah visa pages and the 20 visa pages, read in the source files",
+  "Consistency of the main facts across pages: Umrah prices, Umrah visa fee and processing time, mahram rule, documents list, Ramadan dates, vaccination wording",
+  "Crawler access for AI answer engines (evidence/live-robots.txt, evidence/LIVE.md)",
+  "Google's current public documentation on FAQ, HowTo, Speakable, featured snippets, generative AI features and llms.txt (fetched 2 Dec 2026, saved in the scratch folder)",
+  "Nine web searches on 3 Dec 2026 for real question phrasings on Umrah cost, Umrah visa, documents, timings, Ramadan Umrah, mahram, vaccinations, season dates, Dubai and Turkey visas; two public pages read for rule changes",
+  "One phone screenshot of a guide's first screen to confirm what a reader sees"
+ ],
+ "not_covered": [
+  "Which questions actually bring visitors, and whether any page appears in an answer box or AI summary: needs Google Search Console (not connected)",
+  "Google Pakistan results and 'People also ask' boxes as seen from Pakistan: the search tool available is US-based; question phrasings come from the titles of pages it returned, not from Google's question boxes",
+  "Search volumes for any question: needs a paid keyword tool or Search Console",
+  "How ChatGPT, Perplexity, Gemini or voice assistants currently answer questions about MavensFLY or its topics: not tested (would need accounts and repeated prompts; results vary by user and day)",
+  "Whether the rules the site states (visa validity, vaccination proof, mahram, self-service) are correct today: only the owner or an official source can confirm; I compared with public news and travel pages only",
+  "Urdu-script queries: not researched",
+  "Markup-versus-visible wording, page by page: already done by Agent 07 (A07-10) and not repeated"
+ ],
+ "strengths": [
+  {
+   "what": "The cost page is a model answer page: the answer comes first, then tables, then the same answer in Roman Urdu",
+   "evidence": "umrah-cost-from-pakistan/index.html line 137: a 48-word opening that states the price, the package and what is included; two captioned tables; heading 'Umrah ka kharcha kitna hai?'"
+  },
+  {
+   "what": "The Hajj page dates and sources its figures inside the sentence, under a question heading",
+   "evidence": "hajj-packages/index.html line 156: 'as announced by the Ministry of Religious Affairs in August 2026'; heading 'How much does Hajj cost from Pakistan?'"
+  },
+  {
+   "what": "Core facts are consistent across the site",
+   "evidence": "PKR 285,000 appears on 42 pages and the national prices 285,000 / 425,000 / 695,000 never vary; three city pages (Peshawar, Multan, Faisalabad) give a slightly higher city price and say why. '3–7 working days' for the Umrah visa is worded the same on 21 pages; the Umrah visa fees 32,000 / 38,000 / 55,000 are the same on 13 pages"
+  },
+  {
+   "what": "The Ramadan 2027 page answers the season's questions directly",
+   "evidence": "ramadan-umrah-packages-2027/index.html: nine questions, dates given 'subject to the sighting of the moon', three price bands each labelled 'Indicatively' and 'confirmed before booking'"
+  },
+  {
+   "what": "Every visa page opens with the three facts people ask for",
+   "evidence": "visas/uae/index.html line 137: 'Visit visa (30/60 day) for Pakistani passport holders — 3–5 working days, stay 30 or 60 days', followed by a fee table and a documents list; same pattern on all 19 country pages"
+  },
+  {
+   "what": "Questions and answers are plain text in the page, not loaded by script",
+   "evidence": "298 question rows (<details>) in the HTML of 74 pages; readable by any crawler without running JavaScript"
+  },
+  {
+   "what": "AI answer engines are deliberately let in and receive the real pages",
+   "evidence": "evidence/live-robots.txt allows GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, ClaudeBot and Google-Extended; evidence/LIVE.md lines 406–414: each receives status 200 and the full page"
+  },
+  {
+   "what": "No page blocks snippets",
+   "evidence": "inventory.json: no page carries nosnippet or max-snippet; 7 pages are noindex, none of them answer pages"
+  },
+  {
+   "what": "Answers are honest about what is not fixed",
+   "evidence": "'no fixed 21-day from-price is published', 'Rates are confirmed before booking', 'No slot can be guaranteed by MavensFLY or by any agent' — keep this tone"
+  }
+ ],
+ "owner_questions": [
+  "Mahram: what does your office tell a woman under 45 today who wants to go for Umrah without a mahram, and when did you last check the rule?",
+  "Umrah visa: after the visa is issued, how many days does the pilgrim have to enter Saudi Arabia, and how long can they stay? What exactly do the 14-day, 30-day and 90-day fees (PKR 32,000 / 38,000 / 55,000) buy?",
+  "Vaccination: what proof are airlines asking your Umrah customers for at Lahore, Karachi and Islamabad this month (which vaccines, which certificate, how long before travel)?",
+  "Season: what are the last dates to get a visa, to enter and to leave for Umrah this season, as your suppliers have told you?",
+  "Ramadan 2027: can a customer still book in December, and for which of the three ten-day periods?",
+  "Tiers: for Economy, Executive and VIP, what hotel distance from the Haram, hotel class and meals are you willing to state in a public comparison table?",
+  "Visa fees: is the fee table on each visa page the current price? (The question-and-answer block on 11 pages gives a different range.)",
+  "On what date were the Umrah package prices last reviewed, and who will update the 'Prices checked on' date in future?",
+  "Is there a registration or licence number customers can check? An answer to 'Is MavensFLY registered?' needs one."
+ ],
+ "markup_statement": {
+  "read_on": "2 December 2026 (pages saved in the agent scratch folder), reviewed 3 December 2026",
+  "source": "developers.google.com/search/updates and the Search Central pages for generative AI features, featured snippets and Speakable",
+  "faq": "Google stopped showing the FAQ display for all sites on 7 May 2026 and removed its documentation on 15 June 2026. From September 2023 it had been limited to well-known government and health sites. FAQ data therefore earns no special display in Google today.",
+  "howto": "Google removed the HowTo display in September 2023. HowTo data earns no special display.",
+  "ai": "Google states that structured data is not required for its AI features and that no special markup exists for them. A page must be indexed and eligible for a normal snippet. llms.txt has no effect on Google Search.",
+  "featured_snippets": "There is no markup for featured snippets or 'People also ask'. Google picks a visible passage from the page; nothing can guarantee selection.",
+  "speakable": "A beta for news articles read aloud by Google Assistant to English-language users; not relevant to this site.",
+  "what_still_works": "Product data with a price (price shown in results), breadcrumb data and business data remain documented; Agents 07 and 13 cover them.",
+  "promise": "No change recommended here guarantees an answer box, an AI citation or a rich result."
+ },
+ "answer_block_pattern": [
+  "Heading: the question in the customer's words, naming the subject",
+  "Answer: 40 to 60 words, full sentences, figure or yes/no first, makes sense read alone",
+  "Detail: table for prices and comparisons, numbered list for steps, bullets for documents",
+  "'Checked on <date>' and the source for any official rule",
+  "One link or WhatsApp button"
+ ],
+ "question_map": [
+  {
+   "question": "How much does Umrah cost from Pakistan? / How much money is required for Umrah? / Umrah ka kharcha kitna hai?",
+   "page_today": "/umrah-cost-from-pakistan (also home page, /faqs, 12 city pages)",
+   "quality": "Good. 48-word direct answer first, two tables, Roman Urdu version. Same prices on every page checked (285,000 / 425,000 / 695,000). No date.",
+   "fix": "Add 'Prices checked on <date>'. Change 'in 2026' questions (A09-05)."
+  },
+  {
+   "question": "What is the Umrah visa fee for Pakistanis?",
+   "page_today": "/visas/saudi-arabia-umrah, /umrah-visa-assistance, /faqs",
+   "quality": "Fair. Three fees given consistently (PKR 32,000 / 38,000 / 55,000) but tied to 14 / 30 / 90 days without explanation; no date.",
+   "fix": "Owner confirms what each fee buys (A09-08); state in one sentence with date."
+  },
+  {
+   "question": "How do I apply for an Umrah visa from Pakistan? Can I apply without an agent?",
+   "page_today": "/umrah-visa-assistance",
+   "quality": "Good direct answers; steps are inside a sentence, not a list.",
+   "fix": "Numbered list under a question heading (A09-07); date and source the 'no self-service' rule (A09-08)."
+  },
+  {
+   "question": "What documents do I need for an Umrah visa?",
+   "page_today": "/umrah-visa-assistance, /visas/saudi-arabia-umrah, /guides/umrah-visa-requirements-pakistan, /faqs",
+   "quality": "Mixed. Three different lists; the guide's answer is hidden under a slogan; the FAQ answer starts by pointing elsewhere.",
+   "fix": "One list, one wording, shown first (A09-01, A09-02, A09-03)."
+  },
+  {
+   "question": "How long does an Umrah visa take?",
+   "page_today": "21 pages",
+   "quality": "Good. '3–7 working days once documents are complete' is consistent everywhere. No date.",
+   "fix": "Add date."
+  },
+  {
+   "question": "Can a woman perform Umrah without a mahram?",
+   "page_today": "/umrah-visa-assistance (asked), /guides/umrah-for-women",
+   "quality": "Poor. Non-answer on the visa page; guides say not required.",
+   "fix": "Owner confirms; one yes/no answer everywhere (A09-02)."
+  },
+  {
+   "question": "When is Ramadan 2027? How much is a Ramadan Umrah package?",
+   "page_today": "/ramadan-umrah-packages-2027",
+   "quality": "Good. Dates with 'subject to moon sighting', three price bands, nine questions. /faqs gives a non-answer; booking advice names months already past.",
+   "fix": "Copy the dates to /faqs (A09-03); update booking advice (A09-05)."
+  },
+  {
+   "question": "Can I still book Ramadan 2027 Umrah now?",
+   "page_today": "none",
+   "quality": "Gap.",
+   "fix": "Owner states availability; add as a dated answer (A09-11)."
+  },
+  {
+   "question": "When does the Umrah season end? Last date to travel for Umrah 2027?",
+   "page_today": "none",
+   "quality": "Gap. No page mentions the season's closing dates.",
+   "fix": "Add after owner confirms dates (A09-08, A09-11)."
+  },
+  {
+   "question": "How long is an Umrah visa valid? How many days can I stay?",
+   "page_today": "/umrah-visa-assistance and 7 other pages: 'Up to 90 days'",
+   "quality": "Unconfirmed. Public reports describe a 30-day window to enter after issue; the site does not mention it.",
+   "fix": "needs-owner-data (A09-08)."
+  },
+  {
+   "question": "Which vaccinations and what certificate do I need for Umrah from Pakistan?",
+   "page_today": "/guides/umrah-health-and-vaccinations, visa pages",
+   "quality": "Fair on vaccines (meningitis, polio with timings); silent on certificate format; answer hidden under a slogan on the guide.",
+   "fix": "needs-owner-data (A09-08); show summary (A09-01)."
+  },
+  {
+   "question": "How much is a Dubai visa from Pakistan? How long does it take?",
+   "page_today": "/visas/uae",
+   "quality": "Fair. Opening line and fee table are clear; the Q&A fee contradicts the table; 'Dubai' missing from headings and questions; page has no inbound link (A01-07).",
+   "fix": "A09-04."
+  },
+  {
+   "question": "Turkey / UK / Schengen visa fee, documents and time for Pakistanis",
+   "page_today": "/visas/<country> (19 pages)",
+   "quality": "Fair. Good opening line and table on each; Q&A fee conflicts on 11; answers too short to stand alone.",
+   "fix": "A09-04."
+  },
+  {
+   "question": "How do I perform Umrah step by step?",
+   "page_today": "/guides/how-to-perform-umrah",
+   "quality": "Good structure (four numbered headings); slogan first; 293 words.",
+   "fix": "Show the summary first (A09-01)."
+  },
+  {
+   "question": "When is the cheapest or best time to go for Umrah?",
+   "page_today": "/guides/best-time-for-umrah",
+   "quality": "Weak. 208 words, slogan first, two questions only in hidden data.",
+   "fix": "A09-01; show the hidden questions (A07-10)."
+  },
+  {
+   "question": "What is the difference between Economy, Executive and VIP packages?",
+   "page_today": "/umrah-packages (hidden data only)",
+   "quality": "Not visible anywhere.",
+   "fix": "Visible comparison table after owner confirms (A09-06)."
+  },
+  {
+   "question": "How much does Hajj cost from Pakistan in 2027?",
+   "page_today": "/hajj-packages",
+   "quality": "Best on the site: question heading, figures dated and attributed to the Ministry. One deadline has passed (A08-04).",
+   "fix": "Keep the pattern; fix the deadline."
+  },
+  {
+   "question": "How much is an Umrah package from Lahore / Karachi / Islamabad?",
+   "page_today": "/umrah-packages/<city> (12 pages)",
+   "quality": "Good. Direct per-city answers with airport named; three say 'in 2026'.",
+   "fix": "A09-05."
+  },
+  {
+   "question": "Is MavensFLY a registered / genuine travel agency?",
+   "page_today": "/travel-agency-in-lahore, /faqs ('Are your Umrah visas genuine?')",
+   "quality": "Weak. Says 'Yes' with no registration or licence number to check (A01-11).",
+   "fix": "Owner supplies the number; state it in the answer."
+  }
+ ],
+ "issues": [
+  {
+   "id": "A09-01",
+   "title": "All 26 guides open with a slogan; the short direct answer already written for each one sits in hidden data",
+   "affected": "All 26 /guides/<topic> pages",
+   "evidence": "Measured from the 26 guide files (script: scratchpad/agents/09/struct.py, results in struct.json). The first line under the main heading is 4 to 11 words on every guide, for example 'What is actually needed, and what is not' and 'The four pillars of Umrah explained simply'. Each file also holds a ready-made summary of 37 to 87 words that answers the topic directly, but only inside the Article data block that visitors never see; the page description shows it cut off at about 153 characters. On 22 of the 26 guides the opening sentence of that summary appears nowhere in the visible page; on the other 4 it appears further down. Across the 26 guides: 0 tables, 0 numbered lists, 0 visible dates, 0 visible question-and-answer blocks, and 2 section headings written as a question ('Train or road?', 'Ground floor or upper?'). Guides are 199 to 386 words long. The phone screenshot guides__umrah-visa-requirements-pakistan--mobile-fold.jpg shows the first screen: heading, slogan, three chips, no answer.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "guides/umrah-visa-requirements-pakistan/index.html",
+     "line": 135,
+     "text": "<p class=\"lede\">What is actually needed, and what is not</p>"
+    },
+    {
+     "root": "site",
+     "file": "guides/umrah-visa-requirements-pakistan/index.html",
+     "line": 86,
+     "text": "\"description\":\"You need a machine-readable passport valid six months beyond travel, a white-background photo, proof of meningococcal ACWY and polio vaccination"
+    },
+    {
+     "root": "site",
+     "file": "guides/how-to-perform-umrah/index.html",
+     "line": 138,
+     "text": "<p class=\"lede\">The four pillars of Umrah explained simply</p>"
+    },
+    {
+     "root": "site",
+     "file": "guides/how-to-perform-umrah/index.html",
+     "line": 86,
+     "text": "\"description\":\"Umrah has four essential steps: (1) Ihram"
+    }
+   ],
+   "current": "A visitor, a voice assistant or an AI summary that opens a guide meets a slogan first. The two or three sentences that actually answer the question exist, but only in data meant for machines, and Google's own rules say hidden data should mirror the page, not replace it.",
+   "why": "Answer boxes and AI summaries lift a short, complete passage that sits directly under a clear heading. The guides are the pages that match what people ask ('Umrah visa requirements for Pakistanis', 'how to perform Umrah'), and they are the pages least able to be quoted. The text is already written, so this is the cheapest gain in the whole area.",
+   "solution": "On each guide, show the existing summary as the first paragraph under the heading (keep the slogan as a small line above it if the owner likes it). Check each summary against the body first: a few differ slightly from the section text. Then turn the section headings that hide a question into the question itself, for example 'The documents' becomes 'What documents do Pakistanis need for an Umrah visa?' and 'How long it takes' becomes 'How long does an Umrah visa take?'. Add a visible 'Checked on <date>' line (see A09-05). No new facts are needed.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "The 26 guides start working as answers that carry the MavensFLY name, instead of pages a reader has to dig through.",
+   "technical_benefit": "Visible text and hidden data say the same thing; each guide gains a 40 to 90 word passage under its heading that a search or AI system can quote.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A09-02",
+   "title": "'Do women under 45 need a mahram for Umrah?' is asked on the visa page and not answered; two guides say the opposite",
+   "affected": "/umrah-visa-assistance, /visas/saudi-arabia-umrah, /apply-visa/saudi-arabia-umrah, /faqs, /destinations/taif against /guides/umrah-for-women and /guides/umrah-visa-requirements-pakistan",
+   "evidence": "grep for 'mahram' across the site. /umrah-visa-assistance line 162 asks 'Do women under 45 need a mahram for Umrah from Pakistan?' and answers 'For women under 45: mahram details per current policy.' That is neither yes nor no. The same phrase is in the document lists on /visas/saudi-arabia-umrah (line 158), /apply-visa/saudi-arabia-umrah, /faqs (line 152) and /destinations/taif, which implies a mahram document is needed. /guides/umrah-visa-requirements-pakistan line 141 says 'Women no longer require a mahram under current Saudi rules' and /guides/umrah-for-women line 141 says 'Saudi rules were changed to allow women to perform Umrah without a mahram'. A web search on 3 Dec 2026 ('can women perform Umrah without mahram from Pakistan') returned Arab News reporting that Saudi Arabia allowed women to perform Umrah and Hajj without a mahram in October 2022; I did not verify the current rule with a Saudi or Pakistani official source. The same pages also give three different document lists: the guide lists hotel and return-flight bookings and no CNIC; the visa pages list a CNIC and no bookings; /ramadan-offer says 'Only your CNIC and passport for now'.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-visa-assistance/index.html",
+     "line": 162,
+     "text": "<summary>Do women under 45 need a mahram for Umrah from Pakistan?</summary><p>For women under 45: mahram details per current policy."
+    },
+    {
+     "root": "site",
+     "file": "visas/saudi-arabia-umrah/index.html",
+     "line": 158,
+     "text": "For women under 45: mahram details per current policy"
+    },
+    {
+     "root": "site",
+     "file": "guides/umrah-visa-requirements-pakistan/index.html",
+     "line": 141,
+     "text": "Women no longer require a mahram under current Saudi rules"
+    },
+    {
+     "root": "site",
+     "file": "guides/umrah-for-women/index.html",
+     "line": 141,
+     "text": "Saudi rules were changed to allow women to perform Umrah without a mahram. In practice"
+    }
+   ],
+   "current": "A woman, or the family booking for her, gets a non-answer on the page where she applies and a clear 'not required' in the guides. An answer engine reading the site can quote either.",
+   "why": "This is one of the most asked Umrah questions in Pakistan and it decides whether a family books. A site that answers it both ways looks unsure of the rules, and the wrong version repeated by an assistant in the company's name is a real risk.",
+   "solution": "The owner states the rule the office applies today and the date it was last checked. Write one answer that starts with yes or no, in 40 to 60 words, and use the same words on the visa page, the application page, the FAQ page and both guides. Remove 'For women under 45: mahram details per current policy' from the document lists, or replace it with the exact document that is really asked for. Do the same for the documents list: one list, one wording, everywhere.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Women travellers and their families get a straight answer and a reason to trust the office that gave it.",
+   "technical_benefit": "One consistent, quotable answer across seven pages instead of two conflicting ones.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A09-03",
+   "title": "FAQ page: 'When is Ramadan 2027?' is not answered, 14 of 24 answers send the reader elsewhere, and none has a link",
+   "affected": "/faqs",
+   "evidence": "Read all 24 visible questions in faqs/index.html (from line 141). (1) 'When is Ramadan 2027?' is answered 'Ramadan 2027 departure dates are confirmed when you enquire', while /ramadan-umrah-packages-2027 line 202 answers the same question with dates: 'about 8 February to 9 March 2027, subject to the sighting of the moon'. (2) 14 of the 24 answers refer to a page or a guide and there are 0 links inside the answers (colleague A03-25 counted 15 by a slightly different rule). Several open with the pointer instead of the answer: 'The documents list is published on MavensFLY's Umrah visa page — check that page, not a general blog list', 'The Ihram guide lists the restrictions'. (3) 5 answers speak about the company in the third person ('MavensFLY offers', 'MavensFLY's packing guide'), which reads as text written for a machine. (4) 'What should men and women wear in Ihram?' answers for men only: 'Men wear the two unstitched cloths.' What works: the first five answers (visa time, visa fees, payment, what is included, departure cities) are direct and 13 to 32 words long.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "faqs/index.html",
+     "line": 145,
+     "text": "<details><summary>When is Ramadan 2027?</summary><p>Ramadan 2027 departure dates are confirmed when you enquire"
+    },
+    {
+     "root": "site",
+     "file": "ramadan-umrah-packages-2027/index.html",
+     "line": 202,
+     "text": "<summary>When is Ramadan 2027 for Umrah?</summary><p>Ramadan 1448 AH is expected to run from about 8 February to 9 March 2027, subject to the sighting of the moon."
+    },
+    {
+     "root": "site",
+     "file": "faqs/index.html",
+     "line": 152,
+     "text": "<details><summary>What documents do I need for an Umrah visa?</summary><p>The documents list is published on MavensFLY's Umrah visa page"
+    },
+    {
+     "root": "site",
+     "file": "faqs/index.html",
+     "line": 156,
+     "text": "<details><summary>What should men and women wear in Ihram?</summary><p>Men wear the two unstitched cloths."
+    }
+   ],
+   "current": "The page called 'Questions, answered.' answers about half of its questions and sends the reader to find the rest, without a link to tap.",
+   "why": "An answer that begins 'see the guide' cannot be quoted by an answer box or read aloud by an assistant, and a person on a phone will not go looking. The Ramadan date is being searched now, ten weeks before Ramadan.",
+   "solution": "Rewrite each answer so the first sentence is the answer itself, in the company's own voice ('we', not 'MavensFLY'). Copy the Ramadan dates from the Ramadan page. Complete the Ihram clothing answer for women from the Ihram guide. After the answer, add one link to the fuller page. Group the questions as A03-25 proposes. All text can come from pages that already exist; no new facts.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "The FAQ page becomes the one place a customer, or an assistant answering for them, gets a complete reply in one tap.",
+   "technical_benefit": "24 self-contained question-and-answer pairs with internal links to 10 or more deeper pages that today have few links.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A09-04",
+   "title": "Visa pages: the fee given in the question-and-answer block differs from the fee table on 11 of 19 country pages",
+   "affected": "/visas/canada, china, egypt, indonesia, malaysia, qatar, schengen, thailand, turkey, uae, united-states (fee answer); all 20 /visas/<country> pages (short and unnamed answers)",
+   "evidence": "Script over the 20 files in visas/*/index.html comparing the fee table with the answer to 'What is the <country> visa fee from Pakistan?'. On 11 country pages the answer gives a price range and does not contain the table's first fee. Examples: Canada table PKR 72,000, answer 'total approx PKR 65,000–90,000'; UAE table PKR 27,000 (30 days, adult), answer 'approx PKR 20,000–32,000'; China table PKR 38,000, answer PKR 25,000–45,000; Malaysia table PKR 20,000, answer PKR 12,000–22,000. The same answer text is in the FAQPage data, so it is the version a search or AI system is most likely to lift. Colleagues A15-19 and A19-07 report the two prices in the page body on 14 pages; this adds that the question-and-answer block carries the vaguer one. Also measured: 14 answers on these pages are six words or fewer and do not name the country or the visa ('30 or 60 days.', 'Up to 6 months.'), and the question 'What documents are required?' is in the data of all 20 pages (visible on the 19 country pages) without naming the country. On /visas/uae the page title and the hidden data say 'Dubai', but no visible heading or question does; the visible question reads 'United Arab Emirates visa'.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 155,
+     "text": "30 days · single entry (adult)</td><td class=\"num\">PKR 27,000"
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 170,
+     "text": "<summary>What is the United Arab Emirates visa fee from Pakistan?</summary><p>30-day single-entry approx PKR 20,000–32,000"
+    },
+    {
+     "root": "site",
+     "file": "visas/canada/index.html",
+     "line": 154,
+     "text": "<td class=\"num\">PKR 72,000"
+    },
+    {
+     "root": "site",
+     "file": "visas/canada/index.html",
+     "line": 168,
+     "text": "<summary>What is the Canada visa fee from Pakistan?</summary><p>Visa fee CAD 100 + biometrics CAD 85 (~PKR 52,000) plus service fee; total approx PKR 65,000–90,000"
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 169,
+     "text": "<summary>How long can I stay in United Arab Emirates?</summary><p>30 or 60 days."
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 171,
+     "text": "<summary>What documents are required?</summary>"
+    }
+   ],
+   "current": "Each visa page has a clear fee table, and directly below it a question-and-answer block that gives a different, wider figure. Short answers such as '30 or 60 days.' make sense on the page but mean nothing when lifted out of it.",
+   "why": "If an assistant tells a customer 'about PKR 20,000' and the office then asks PKR 27,000, the first conversation starts with a dispute. Answers that do not name the country or visa cannot be matched to 'Dubai visa fee for Pakistani' at all.",
+   "solution": "After the owner confirms each fee table (A19-07): make the fee answer repeat the table in one sentence, for example the adult 30-day and 60-day fees, then 'confirmed in writing before filing'. Write every answer as a full sentence that names the country and the visa type. Change 'What documents are required?' to 'What documents do I need for a <country> visit visa from Pakistan?'. Use 'Dubai (UAE)' in the UAE page's questions. Keep the opening line of each page as it is: it already states visa type, processing time and stay.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "One price per visa wherever the customer or an assistant reads it; fewer arguments at the quote stage.",
+   "technical_benefit": "80 visa answers become self-contained and consistent with the tables and with the structured data.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A09-05",
+   "title": "No price, fee or processing time on the site carries a 'checked on' date; four questions still ask about '2026'",
+   "affected": "All pages with prices or timings: 58 marked-up answers on 44 pages state a rupee amount and 84 state a number of days, weeks or hours; tables of prices or fees on about 47 pages; /, /umrah-packages/lahore, /umrah-packages/multan, /umrah-packages/islamabad (questions with '2026')",
+   "evidence": "Script over every page file (scratchpad/agents/09/struct.py) and a second search of evidence/main_text.json: no page contains a <time> element, and no page contains 'last updated', 'as of <date>', 'checked on <date>', 'reviewed on' or 'valid until' in its main content. Of the 300 marked-up questions, 58 answers contain a PKR or SAR amount and 84 contain a duration. Four questions name the year that ends in four weeks: 'How much does an Umrah package cost from Pakistan in 2026?' (home page), 'How much is an Umrah package from Lahore in 2026?', 'What does Umrah from Multan cost in 2026?', 'What is the price of Umrah from Islamabad in 2026?'. The Ramadan page still answers 'When should I book' with 'around October to December 2026' (also A01-13, A08-14). The exception, and the pattern to copy, is /hajj-packages, which dates its figures in the sentence itself: 'as announced by the Ministry of Religious Affairs in August 2026'. Colleague A07-21 notes the guides' hidden dates and the missing price-valid-until date; A08-03 covers '2026' in titles.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 404,
+     "text": "<summary>How much does an Umrah package cost from Pakistan in 2026?"
+    },
+    {
+     "root": "site",
+     "file": "umrah-packages/lahore/index.html",
+     "line": 222,
+     "text": "<summary>How much is an Umrah package from Lahore in 2026?</summary>"
+    },
+    {
+     "root": "site",
+     "file": "ramadan-umrah-packages-2027/index.html",
+     "line": 205,
+     "text": "<summary>When should I book Ramadan 2027 Umrah?</summary><p>Book 3–5 months ahead — around October to December 2026"
+    },
+    {
+     "root": "site",
+     "file": "hajj-packages/index.html",
+     "line": 156,
+     "text": "as announced by the Ministry of Religious Affairs in August 2026"
+    }
+   ],
+   "current": "A reader cannot tell whether PKR 285,000 or '3–7 working days' was true last week or last year. From 1 January the four '2026' questions will read as old.",
+   "why": "For prices, fees and visa rules, people and answer engines prefer the source that says when it was checked. Travel prices in Pakistan move with the rupee and the season; an undated figure is the first to be distrusted and the first to embarrass the office when it is quoted back.",
+   "solution": "Add one visible line under every price table and fee table: 'Prices checked on <date>. Confirmed in writing before you pay.' The owner supplies the date each time prices are reviewed. Put the same date in the guides as 'Checked on <date>'. Change the four questions to 'in 2026–27' now and to '2027' when the owner confirms 2027 prices. Update the Ramadan booking answer to what is true in December. Where a figure comes from a government or airline, name the source and month in the sentence, as the Hajj page does.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Customers see that the numbers are current; the office has one date to update instead of hunting for stale text.",
+   "technical_benefit": "Dated statements are safer to quote and give search systems a freshness signal that matches the page.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A09-06",
+   "title": "The Economy / Executive / VIP comparison exists only in hidden data; no page shows the three tiers side by side",
+   "affected": "/umrah-packages (hidden answer), /umrah-cost-from-pakistan (table with duration and price only), the three Umrah /package pages",
+   "evidence": "umrah-packages/index.html line 89 holds, inside the FAQPage data only, the answer to 'What is the difference between Economy, Executive and VIP Umrah packages?' with hotel distance bands ('Economy hotels are typically ~800 m–1.5 km from Masjid al-Haram', 'Executive ~200–700 m', 'VIP ~0–300 m'). A search of evidence/main_text.json finds none of '800 m', '1.5 km', '200–700' or '0–300 m' in the visible text of any page. The cost page's package table has three columns only: package, duration, price. Colleagues A07-10 and A08-05 report that the six questions on /umrah-packages are hidden, and A19-01 that package pages name no hotel distance; this adds that the comparison a buyer most needs is told to machines and not to people. The hidden answer also calls VIP 'five-star, Haram-view', which the VIP package page declines to promise (A01-14).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-packages/index.html",
+     "line": 89,
+     "text": "\"name\":\"What is the difference between Economy, Executive and VIP Umrah packages?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Economy hotels are typically ~800 m–1.5 km from Masjid al-Haram in Makkah"
+    }
+   ],
+   "current": "Someone choosing between three packages sees three prices and three durations. The distance bands that explain the price difference are in data they never see, and nobody has confirmed them for publication.",
+   "why": "'Which package should I take?' is the question that turns an enquiry into a booking. Comparisons are what answer engines show as tables, and what customers screenshot and send to family.",
+   "solution": "The owner confirms, per tier, what is true: usual hotel distance band in Makkah and Madinah, hotel class, meals, transport, days, price. Publish it as one visible table on /umrah-packages and /umrah-cost-from-pakistan under the heading 'What is the difference between Economy, Executive and VIP?', with a two-sentence answer above the table. Make the hidden data repeat the visible text exactly, or remove it. Do not publish any distance or star rating the owner has not confirmed.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Customers can choose a tier without a phone call, and the WhatsApp chat starts at 'I want Executive' instead of 'what is the difference?'.",
+   "technical_benefit": "A real comparison table under a question heading on the most-linked sales page; hidden data and visible page agree.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A09-07",
+   "title": "Steps are never marked as a numbered list: 0 of 168 pages use one, and the Umrah visa steps are written inside a sentence",
+   "affected": "/umrah-visa-assistance, the 'Apply — 3 steps' block on 20 /visas/<country> pages, /guides/how-to-perform-umrah, /guides/nusuk-app-guide, /guides/rawdah-permit",
+   "evidence": "Script over all pages: 0 <ol> elements in the main content of any page. /umrah-visa-assistance line 155 gives the application steps in running text: 'To apply: (1) send your documents on WhatsApp; (2) we file your application on Nusuk and track approvals; (3) your e-visa is delivered electronically'. The visa pages show 'Apply — 3 steps' as three plain blocks with '1 ·', '2 ·', '3 ·' typed in bold. /guides/how-to-perform-umrah does it best: four headings '1. Ihram' to '4. Halq or Taqsir', and it carries HowTo data, which Google has not displayed since September 2023 (see A09-09).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-visa-assistance/index.html",
+     "line": 155,
+     "text": "To apply: (1) send your documents on WhatsApp; (2) we file your application on Nusuk and track approvals; (3) your e-visa is delivered electronically"
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 177,
+     "text": "1 · Your details.</b> WhatsApp number and visa type"
+    }
+   ],
+   "current": "People can follow the steps, but to a machine they are ordinary sentences and boxes, not a sequence.",
+   "why": "When someone asks 'how do I apply for an Umrah visa from Pakistan', answer boxes and assistants prefer a short numbered list they can show or read out step by step.",
+   "solution": "Mark each set of steps as a real numbered list under a question heading ('How do I apply for an Umrah visa from Pakistan?'), one short sentence per step, using the existing wording. The look can stay exactly as it is; only the underlying markup changes. Start with /umrah-visa-assistance and the shared visa-page block.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "The 'how do I apply' answer can be shown or spoken as three clear steps that end with 'send your documents on WhatsApp'.",
+   "technical_benefit": "Ordered-list markup on about 25 pages; also better for screen readers.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A09-08",
+   "title": "Umrah visa, health and season rules are stated as current with no date or source; public reports suggest some have changed",
+   "affected": "/umrah-visa-assistance, /visas/saudi-arabia-umrah, /visas (hub), /faqs, /guides/umrah-visa-requirements-pakistan, /guides/umrah-health-and-vaccinations, /destinations/makkah, madinah, jeddah, taif; Umrah visa fee table (PKR 32,000 / 38,000 / 55,000)",
+   "evidence": "What the site says: 'Up to 90 days' stay on an Umrah visa and three visa products by length (14, 30 and 90 days at PKR 32,000 / 38,000 / 55,000); 'Meningococcal ACWY vaccination is required at least ten days before arrival' plus a polio certificate; 'there is no direct self-service application' for Pakistani passport holders; processing '3–7 working days'. None carries a date or names a source. What public pages said when read on 3 Dec 2026 (web search, not an official check): Wego's 'List of All Umrah Visa New Rules For 2026–2027 Season' (updated 8 Sep 2026) says the entry visa now expires 30 days after issue if unused, that the stay after arrival remains up to 90 days, and gives season dates of 9 March 2027 (last visa issue), 23 March 2027 (last entry) and 7 April 2027 (last exit). The Express Tribune, 12 Sep 2026, reported that Hajj and Umrah travellers must carry a NADRA-integrated digital vaccination certificate from 14 September 2026. A search of evidence/main_text.json finds 0 pages mentioning 'NADRA', '23 March', 'Shawwal' or a 30-day entry window. I have not confirmed any of these rules with the Saudi Ministry of Hajj and Umrah, Nusuk or Pakistan's Ministry of Religious Affairs, and I am not proposing any new figure.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-visa-assistance/index.html",
+     "line": 160,
+     "text": "<summary>How long can I stay on an Umrah visa?</summary><p>Up to 90 days, covering Makkah, Madinah and Ziyarat travel."
+    },
+    {
+     "root": "site",
+     "file": "umrah-visa-assistance/index.html",
+     "line": 164,
+     "text": "<summary>Can I get an Umrah visa from Pakistan without an agent?</summary><p>No — Umrah visas for Pakistani passport holders are filed through an operator on the Nusuk platform"
+    },
+    {
+     "root": "site",
+     "file": "guides/umrah-health-and-vaccinations/index.html",
+     "line": 141,
+     "text": "at least four weeks before arrival"
+    },
+    {
+     "root": "site",
+     "file": "visas/saudi-arabia-umrah/index.html",
+     "line": 137,
+     "text": "Stay up to 90 days; processing typically 3–7 working days once documents are complete."
+    }
+   ],
+   "current": "The site answers rule questions confidently and without a date. If a rule has moved, the site, and any assistant quoting it, gives a customer the old rule in MavensFLY's name.",
+   "why": "A pilgrim turned back at the airport over a certificate, or whose visa lapsed before the flight, will blame the agent whose website told them otherwise. These are also exactly the questions being searched this season.",
+   "solution": "The owner (or the person who files visas daily) confirms, with the date checked: 1) how long an Umrah visa is valid before entry and how long the stay is; 2) what the 14-, 30- and 90-day fees actually buy; 3) which vaccination proof airlines are asking for at Lahore, Karachi and Islamabad today; 4) the last dates to enter and leave for this season; 5) whether a Pakistani can apply without an agent. Then state each as a dated sentence with its source ('Saudi Ministry of Hajj and Umrah, checked <date>') on the visa page, the FAQ page and the two guides. Until confirmed, change nothing.",
+   "severity": "High",
+   "status": "needs-owner-data",
+   "business_benefit": "Protects customers from a spoiled trip and the business from being the source of a wrong rule; dated, sourced rules are also what makes an agent's site quotable.",
+   "technical_benefit": "Time-sensitive statements gain a date and a source across about 12 pages and stay consistent.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A09-09",
+   "title": "FAQ and HowTo data can no longer earn a special display in Google: put effort into the visible answers, not more markup",
+   "affected": "FAQPage data on 83 pages (300 questions); HowTo data on /guides/how-to-perform-umrah; any plan to add more",
+   "evidence": "Google's 'Latest Google Search Documentation Updates' page (developers.google.com/search/updates), fetched 2 Dec 2026 and saved in scratchpad/agents/09/web: entry dated 8 May 2026, 'Deprecating the FAQ rich result feature … This feature will no longer appear in Google Search starting May 7, 2026'; entry dated 15 June 2026, 'Removed documentation for the FAQ rich result feature … no longer shown in Google Search results'; September 2023 entry, 'Removed the How-to structured data documentation, as this rich result is no longer shown in search results'. Google's guide to generative AI features (same folder, last updated 2 Dec 2026) says: 'Structured data isn't required for generative AI search, and there's no special schema.org markup you need to add', and that to be eligible a page 'must be indexed and eligible to be shown in Google Search with a snippet'. The 15 June 2026 entry adds that llms.txt files 'aren't needed for Google Search (and won't negatively or positively impact your visibility or rankings)'. Google's Speakable page describes a beta for news read aloud by Google Assistant to English-language users. inventory.json: FAQPage on 83 pages, HowTo on 1. What other search or AI products do with this data is not documented by them and was not measured.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "live-robots.txt",
+     "line": 3,
+     "text": "# AI answer engines are explicitly allowed for GEO/AIO visibility."
+    }
+   ],
+   "current": "The site carries 300 marked-up questions. Since May 2026 Google shows no expandable-question display for any site, so this data cannot win extra space in results. On 16 pages it describes questions the visitor cannot see (A07-10).",
+   "why": "Time spent adding or polishing FAQ data is time not spent on the thing that does matter: a clear, visible, dated answer on an indexed page. Nobody should promise the owner 'rich results' from FAQ or HowTo markup.",
+   "solution": "Keep the existing data only where it repeats the visible text word for word; it does no harm and other systems may read it. Do not add FAQ or HowTo data to more pages as a goal in itself. Fix A07-10 by showing the hidden questions on the page. Keep the Product, Breadcrumb and business data (Agents 07 and 13). Do not create llms.txt for Google's sake, and skip Speakable. Measure instead: once Search Console is connected, watch which questions bring impressions.",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "Stops effort and money going to markup that no longer shows; keeps expectations honest.",
+   "technical_benefit": "Structured data stays a mirror of the page, which is what Google's guidelines require.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "process",
+   "fix_repo": "None"
+  },
+  {
+   "id": "A09-10",
+   "title": "Adopt one answer-block pattern on the 12 pages that match what people ask: question heading, 40–60 word answer, table or list, date",
+   "affected": "/umrah-cost-from-pakistan, /umrah-visa-assistance, /visas/saudi-arabia-umrah, /ramadan-umrah-packages-2027, /umrah-packages, /hajj-packages, /visas/uae, /visas/turkey, /guides/umrah-visa-requirements-pakistan, /guides/how-to-perform-umrah, /guides/umrah-health-and-vaccinations, /faqs",
+   "evidence": "inventory.json headings: across 168 pages only 13 headings in the main content end with a question mark, and 8 of those are form prompts or calls to action ('Who is traveling?', 'Planning a custom trip?'). Five are real customer questions: 'How much does Hajj cost from Pakistan?', 'Umrah ka kharcha kitna hai?', 'Which countries does the tour cover?' and the two guide ones in A09-01. Meanwhile 298 questions sit in fold-out rows on 74 pages. The two pages that already follow the pattern are the best answer pages on the site: /umrah-cost-from-pakistan opens with a 48-word answer and two captioned tables, and /hajj-packages puts a dated, sourced answer under a question heading.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-cost-from-pakistan/index.html",
+     "line": 137,
+     "text": "Umrah from Pakistan costs from PKR 285,000 per person — our 15-day Economy package, including the Umrah e-visa,"
+    }
+   ],
+   "current": "Most pages answer real questions, but under label headings ('The documents', 'How it works', 'United Arab Emirates visa fees.') and often in fold-out rows near the bottom.",
+   "why": "A question heading followed at once by a complete short answer is the shape that featured snippets, 'People also ask', voice assistants and AI summaries all draw from. It also serves the owner's real customer: someone on a phone who wants the answer before the story.",
+   "solution": "Use one block everywhere a page answers a question: 1) a heading that is the question in the customer's words and names the subject ('How much is a Dubai visit visa from Pakistan?'); 2) directly under it, a 40 to 60 word answer in full sentences that names the subject again, gives the figure or yes/no first, and makes sense when read alone; 3) then the detail as a table (prices, comparisons) or a numbered list (steps) or bullets (documents); 4) a 'Checked on <date>' line and the source for any official rule; 5) one link or WhatsApp button. Keep fold-out rows for secondary questions only. Two worked examples, built only from text already on the site, are in the report (09-aeo.md).",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "The pages most likely to be found for a question give the answer, the proof and the next step in the first screen.",
+   "technical_benefit": "About 30 to 40 question headings with adjacent answers on 12 indexed pages, replacing label headings; no new pages needed.",
+   "effort": "L",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A09-11",
+   "title": "Questions people ask this season that the site does not answer: season end dates, vaccination proof, 'can I still book Ramadan?'",
+   "affected": "New answer blocks on /umrah-visa-assistance, /ramadan-umrah-packages-2027, /guides/umrah-health-and-vaccinations, /guides/umrah-for-women, /visas/uae; Roman Urdu versions on /umrah-cost-from-pakistan and /faqs",
+   "evidence": "Nine web searches on 3 Dec 2026 with a US-based search tool (not Google Pakistan, no 'People also ask' data, no search volumes). Question phrasings taken from the titles of pages returned: 'How Much Money Is Required for Umrah from Pakistan?' (trips.pk), 'can i book ramadan umrah packages 2027 now' (trips.pk), 'Umrah During Ramadan 2027: Dates, Packages, Rules & What to Watch Out For' (Wego), 'Final Date Announced for Umrah Visas and Pilgrims Departure' (ProPakistani), 'When Does Umrah Start After Hajj? 2026-27 Season Dates' (trips.pk), 'Umrah Without Mahram: A Complete Guide for Women Travelling Solo in 2026' (Wego), 'NADRA vaccination certificate made mandatory for Hajj, Umrah pilgrims' (Express Tribune), 'Dubai Visa Price in Pakistan' (Apricot Tours), 'dubai visa processing time' (Wego), 'Turkey Visit Visa from Pakistan - Fee & Requirements' (trips.pk). Mapped against evidence/main_text.json: no page answers when the Umrah season ends or the last date to travel; no page mentions the vaccination certificate format; the Ramadan page tells readers to book in 'October to December 2026' and does not say whether booking is still possible in December; the mahram question is not answered (A09-02); the UAE page says 'Dubai' in its title but in no visible heading or question. The full question map is in the report.",
+   "quotes": [],
+   "current": "The site covers cost, visa time, visa fee and Ramadan prices well. It is silent on several questions that news sites and the largest rival answer in their page titles.",
+   "why": "Each unanswered question is a search where MavensFLY cannot appear and a WhatsApp chat that starts with a rival's answer. Roman Urdu matters because that is how many customers type and speak; the site already has one such answer and it reads naturally.",
+   "solution": "Once the owner confirms the facts (A09-08), add these as answer blocks on existing pages, not new pages: 'When does the Umrah season end in 2027?', 'What vaccination proof do I need for Umrah from Pakistan?', 'Can I still book Ramadan 2027 Umrah?', 'Can a woman go for Umrah without a mahram?', 'How much is a Dubai visa from Pakistan and how long does it take?'. Add Roman Urdu versions of the five most asked questions beside 'Umrah ka kharcha kitna hai?' (Umrah visa kitne din mein lagta hai, Umrah visa ki fees, Ramadan Umrah package price). Colleague A19-12 proposes full Urdu pages; this is the smaller first step. Confirm real demand in Search Console before writing more.",
+   "severity": "Enhancement",
+   "status": "opportunity",
+   "business_benefit": "More of the questions that lead to a booking are answered by MavensFLY first, in the language customers use.",
+   "technical_benefit": "Five to ten new question-and-answer passages on pages that already rank or are indexed, with no new thin pages.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  }
+ ]
+}

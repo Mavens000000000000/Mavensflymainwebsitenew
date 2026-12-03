@@ -83,13 +83,14 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 </style>
 <div class="wrap">
 <header class="top">
-  <p class="eyebrow">MavensFLY Travel &amp; Tours · 2 December 2026</p>
+  <p class="eyebrow">MavensFLY Travel &amp; Tours · updated 3 December 2026</p>
   <h1>Approval pack</h1>
-  <p class="intro">Nine changes a visitor would see, each shown as it is today and as proposed. <b>Nothing here is live.</b> The live site has not been touched. Tap any picture to open it full size.</p>
+  <p class="intro">Ten changes a visitor would see, each shown as it is today and as proposed. <b>Nothing here is live.</b> The live site has not been touched. Tap any picture to open it full size.</p>
   <ul class="chips">
-    <li><b>4</b> visible bug fixes, ready on a branch</li>
+    <li><b>5</b> visible bug fixes, ready on a branch</li>
     <li><b>5</b> design proposals, built as a working prototype</li>
     <li><b>1</b> batch of invisible fixes, tested, waiting for your go-ahead</li>
+    <li><b>2</b> buttons that did nothing, repaired and tested</li>
   </ul>
 </header>
 
@@ -109,13 +110,26 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
   </fieldset>
 </section>
 
+<section class="block" id="repairs">
+  <h2>Also ready: two buttons that did nothing</h2>
+  <p>Found by the functional test run, reproduced in a browser, then repaired. Neither changes how a page looks.</p>
+  <ul class="plain">
+    <li><b>“Copy” beside the bank details, on all 19 visa application pages.</b> Tapping it did nothing: 0 of 228 buttons worked. Now all 228 copy the account detail and show “Copied”, as the same buttons on the booking pages always did.</li>
+    <li><b>The Package list in the booking form.</b> Choosing one of the seven tours pointed the address bar at a page that does not exist, so refreshing lost everything the customer had typed. The address now stays on a real page. The booking still records the package chosen. Whether tours should be bookable online at all is a separate decision, in the audit report.</li>
+  </ul>
+  <fieldset class="decide"><legend>Your decision on the two repairs</legend>
+    <label><input type="radio" name="d-repairs" id="d-repairs-y" value="put them live"> Put them live</label>
+    <label><input type="radio" name="d-repairs" id="d-repairs-n" value="not yet"> Not yet</label>
+  </fieldset>
+</section>
+
 <section class="block">
   <h2>What is on this page</h2>
-  <div class="scroll"><table class="index"><thead><tr><th>ID</th><th>Change</th><th>Kind</th></tr></thead><tbody><tr><td><a href="#a1">A1</a></td><td>The Umrah visa form that saves nothing</td><td><span class="tag crit">Critical bug</span></td></tr><tr><td><a href="#a2">A2</a></td><td>Visa countries and guides are listed twice</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a3">A3</a></td><td>“Live URL” note on 166 pages, breadcrumb that cannot be tapped</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a4">A4</a></td><td>Builder’s notes inside customer text</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#b1">B1</a></td><td>Home page: the first screen</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b2">B2</a></td><td>Menus and footer that reach every service</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b3">B3</a></td><td>Proof strip and package cards</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b4">B4</a></td><td>Tours readable on a phone</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b5">B5</a></td><td>Visa cards that open their own page</td><td><span class="tag info">Design</span></td></tr></tbody></table></div>
+  <div class="scroll"><table class="index"><thead><tr><th>ID</th><th>Change</th><th>Kind</th></tr></thead><tbody><tr><td><a href="#a1">A1</a></td><td>The Umrah visa form that saves nothing</td><td><span class="tag crit">Critical bug</span></td></tr><tr><td><a href="#a2">A2</a></td><td>Visa countries and guides are listed twice</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a3">A3</a></td><td>“Live URL” note on 166 pages, breadcrumb that cannot be tapped</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a4">A4</a></td><td>Builder’s notes inside customer text</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a5">A5</a></td><td>“Book now” disappears from the three Umrah packages</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#b1">B1</a></td><td>Home page: the first screen</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b2">B2</a></td><td>Menus and footer that reach every service</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b3">B3</a></td><td>Proof strip and package cards</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b4">B4</a></td><td>Tours readable on a phone</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b5">B5</a></td><td>Visa cards that open their own page</td><td><span class="tag info">Design</span></td></tr></tbody></table></div>
 </section>
 
 <h2 class="part">Part A · Bugs your visitors can see</h2>
-<p class="part-note">Fixes are written and tested on the branch <code>claude/visible-bug-fixes-lceb3b</code>. After the change every page was checked again: only the intended differences, no new errors.</p>
+<p class="part-note">Fixes are written and tested on the branch <code>claude/visible-bug-fixes-lceb3b</code>. After each change every page was checked again at phone and desktop width: only the intended differences, no new errors.</p>
 <article class="item" id="a1">
 <div class="item-head"><span class="tag crit">Critical bug</span><h3><span class="num">A1</span> The Umrah visa form that saves nothing</h3></div>
 <p class="lead">On the Umrah visa page, the “Apply — 3 steps” card takes a WhatsApp number, a passport copy and a bank receipt, then shows a reference number and “Your application is with our team”. Nothing is sent and nothing is saved. A customer can pay and believe they have applied while your team receives nothing.</p>
@@ -174,6 +188,26 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>“(live SEO copy)” is removed from the 14 fee lines. The untrue note on the planner and the last line of the PDF are removed.</dd></div><div><dt>Why</dt><dd>They are leftovers from building the site.</dd></div><div><dt>What improves</dt><dd>The text says only what is true for a customer.</dd></div><div><dt>For the customer</dt><dd>No doubt about whether their plan or booking is real.</dd></div><div><dt>For the brand</dt><dd>Reads as a finished, professional site.</dd></div><div><dt>Search and speed</dt><dd>No effect.</dd></div><div><dt>Existing functions</dt><dd>None affected. No fee, price or policy is changed. Note: those 14 pages still show two different fee figures for the same visa; which one is right is your decision (see the audit report).</dd></div></dl>
 <fieldset class="decide"><legend>Your decision on A4</legend><label><input type="radio" name="d-a4" id="d-a4-y" value="approve"> Approve</label><label><input type="radio" name="d-a4" id="d-a4-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-a4" id="d-a4-n" value="not now"> Not now</label></fieldset>
+</article>
+<article class="item" id="a5">
+<div class="item-head"><span class="tag warn">Bug</span><h3><span class="num">A5</span> “Book now” disappears from the three Umrah packages</h3></div>
+<p class="lead">The Umrah packages page is written with two buttons on each Umrah package: “View package” and “Book now”. When the page opens, a script rebuilds the list from an older template that has only one button, so “Book now” is removed before a visitor can use it.</p>
+<p class="weak"><b>Weakness today.</b> The shortest route from the package list to the booking form is missing. The three booking pages exist and work; this page never links to them.</p>
+<div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="a5" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="a5" data-view="tablet" aria-pressed="false">Tablet</button><button type="button" class="tab" data-group="a5" data-view="desktop" aria-pressed="false">Desktop</button></div>
+<div class="pair narrow" data-view="mobile" data-group="a5">
+<figure><figcaption class="today">Today</figcaption><a href="shots/a5-book-now--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="shots/a5-book-now--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<div class="pair" data-view="tablet" data-group="a5" hidden>
+<figure><figcaption class="today">Today</figcaption><a href="shots/a5-book-now--current-tablet.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--current-tablet.jpg" alt="Today, tablet width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="shots/a5-book-now--proposed-tablet.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--proposed-tablet.jpg" alt="Proposed, tablet width" loading="lazy"></a></figure>
+</div>
+<div class="pair" data-view="desktop" data-group="a5" hidden>
+<figure><figcaption class="today">Today</figcaption><a href="shots/a5-book-now--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="shots/a5-book-now--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a5-book-now--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+</div>
+<dl class="answers"><div><dt>What changes</dt><dd>The finished list is no longer rebuilt when the page opens, and the script’s template now carries the same “Book now” button, so it also stays when a visitor filters or sorts.</dd></div><div><dt>Why</dt><dd>The speed specialist found it while checking what scripts change after a page has loaded. I reproduced it in a browser before fixing it: 0 “Book now” buttons before, 3 after.</dd></div><div><dt>What improves</dt><dd>One tap from the package list to the booking form for Economy, Executive and VIP Umrah.</dd></div><div><dt>For the customer</dt><dd>Someone who has already decided can book without opening the package page first.</dd></div><div><dt>For the brand</dt><dd>The page shows what it was designed to show.</dd></div><div><dt>Search and speed</dt><dd>Slightly less work for the phone when the page opens. No address changes.</dd></div><div><dt>Existing functions</dt><dd>Filters, sorting, search and the “no packages match” message were re-tested and behave as before. The seven tours keep one button, because tours have no booking page. If you would rather not offer “Book now” here, choose “Not now”.</dd></div></dl>
+<fieldset class="decide"><legend>Your decision on A5</legend><label><input type="radio" name="d-a5" id="d-a5-y" value="approve"> Approve</label><label><input type="radio" name="d-a5" id="d-a5-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-a5" id="d-a5-n" value="not now"> Not now</label></fieldset>
 </article>
 
 <h2 class="part">Part B · Design proposals</h2>
@@ -325,7 +359,7 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 </section>
 </div>
 <script>
-const IDS = ["batch1", "a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4", "b5"];
+const IDS = ["batch1", "repairs", "a1", "a2", "a3", "a4", "a5", "b1", "b2", "b3", "b4", "b5"];
 // Screen-width tabs: show the matching pair inside the same group.
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   const g = b.dataset.group;
@@ -335,7 +369,8 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 // Decisions: one line per item, remembered on this device, ready to copy into the chat.
 const KEY = 'mf-approval-pack-v1';
 const out = document.getElementById('decisions');
-const label = (id) => (id === 'batch1' ? 'Invisible fixes' : id.toUpperCase());
+const NAMES = { batch1: 'Invisible fixes', repairs: 'Two button repairs' };
+const label = (id) => NAMES[id] || id.toUpperCase();
 function read() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
 function write(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private window: keep in memory only */ } }
 const state = read();

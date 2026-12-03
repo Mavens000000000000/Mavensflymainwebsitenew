@@ -1,0 +1,408 @@
+{
+ "agent": "12",
+ "agent_name": "Google Search & Indexing",
+ "summary": "Nothing on the site blocks Google: all 167 real pages answer 200, name themselves as the official address, can be read without scripts, and robots.txt and the sitemap are served correctly. A Google ownership record sits in the domain's DNS, so a Search Console property very probably exists, but its last recorded reading was 16 November, before the site was replaced on 21-28 November; nobody knows which pages Google holds today, and I state none as indexed or not indexed. The risks are in what Google is offered: 47 of 167 open pages are forms, empty pages, repeats or city copies; 58 of the 133 sitemap addresses have no link path from the home page; the About and policy pages have no links; advice pages cite no source; and three older copies still answer on other addresses. Seven days is enough to publish the ready fixes, resubmit the sitemap and get about ten key pages re-read; it is not enough to move rankings, and none is promised.",
+ "scope_covered": [
+  "Indexability signals for all 174 HTML files by page family from evidence/inventory.json and evidence/live.json: status, canonical, robots tag, sitemap membership, inbound links, link depth from the home page, word counts, structured data types",
+  "Duplication inside each page family, measured with my own script (family_overlap.py in the scratch folder) on evidence/main_text.json",
+  "Host and URL variants from evidence/LIVE.md, plus the copies of the Firebase host's page, robots.txt and sitemap saved by the earlier run on 2 December 2026",
+  "Ownership verification: search of all HTML files for Google and Bing tags, two live requests for verification files, and a public DNS text-record lookup on 3 December 2026",
+  "Owner documents in this repository that mention Search Console, Bing and the Google profile (docs/SEO-PLAN.md, docs/OWNER-TODO.md, docker/nginx.conf comments)",
+  "The prepared fix branch (docs/enterprise-audit/fixes/README.md and the nginx.conf and sitemap.xml on that branch, read only)",
+  "Current Google documentation read on 3 December 2026: structured data gallery, product snippet, review snippet, breadcrumb, local business, spam policies, creating helpful content, consolidating duplicate URLs, asking Google to recrawl, Search Console property types, Removals tool",
+  "Five web searches on 3 December 2026 for the brand and the 'site:' form, recorded exactly in A12-01",
+  "The 270 issue titles already registered by colleagues, and the full text of 14 that border on indexing"
+ ],
+ "not_covered": [
+  "Whether any page is or is not in Google's index: no Search Console access; a 'site:' query in the available search tool is not Google and returned nothing usable",
+  "Google Search Console reports of any kind (indexing, crawl stats, manual actions, performance, structured data): no account connected",
+  "Bing Webmaster Tools: no account connected",
+  "What Google Pakistan shows for the brand name on a phone in Lahore: the search tool is US-based",
+  "Whether Cloudflare challenges or slows the real Googlebot: only a request labelled as Googlebot from a cloud server was tested (it received 200); the Cloudflare dashboard and server logs are not available",
+  "Accuracy of the visa and Umrah rules stated on the 46 advice pages: needs the official sources and the owner",
+  "Rendering the Firebase copy in a browser to read its script-set canonical: not needed for the finding and not run",
+  "Real-visitor speed data (CrUX), which Google uses as a page-experience signal: not available; lab numbers are Agent 06's"
+ ],
+ "strengths": [
+  {
+   "what": "Nothing blocks Google. Every real page answers 200, declares its own address as canonical and has no accidental 'noindex'.",
+   "evidence": "inventory.json: 167 real pages, 167 with a self-referencing canonical, robots tag present only on the 6 redirect files and 404.html; live.json: 167 answer 200."
+  },
+  {
+   "what": "Unknown addresses return a true 'not found' (404), not a 200 page.",
+   "evidence": "LIVE.md 'Paths that should not exist': /this-page-does-not-exist-zz9, /package/no-such-id and /apply-visa/nowhere all 404."
+  },
+  {
+   "what": "The page text is in the HTML itself. Google does not need to run scripts to read it.",
+   "evidence": "SWEEP.md 'Words in the HTML file against words visible': only /visas gains text from a script (+371 words, the duplicate list in A07-12); the 16 Lighthouse runs and the static inventory agree."
+  },
+  {
+   "what": "robots.txt is served exactly as written in the repository, welcomes Googlebot and Bingbot, and names the sitemap.",
+   "evidence": "LIVE.md 'Crawler and well-known files': /robots.txt 200, 1,547 bytes, '= repo yes'; robots.txt line 78."
+  },
+  {
+   "what": "http and www addresses reach the real address in one permanent redirect.",
+   "evidence": "LIVE.md 'Host and protocol variants': http://mavensflytravel.com/ and https://www.mavensflytravel.com/ each 301 in one hop to https://mavensflytravel.com/."
+  },
+  {
+   "what": "Internal links are clean: none uses a tagged address, a trailing slash or an address that redirects.",
+   "evidence": "My count over inventory.json: 0 of 4,949 internal links carry a query string or trailing slash or point to one of the 6 redirect files."
+  },
+  {
+   "what": "Every page has its own title and description; no two titles are the same.",
+   "evidence": "INVENTORY.md: Missing title 0, Missing meta description 0, Duplicate titles 0 groups."
+  },
+  {
+   "what": "Prices in the product data match the prices people see on all 10 package pages.",
+   "evidence": "My comparison of each Product block's price in inventory.json with the page text in main_text.json: 10 of 10 match."
+  },
+  {
+   "what": "No invented star ratings. No page carries rating or review data.",
+   "evidence": "inventory.json: 0 pages with aggregateRating or review in their structured data."
+  },
+  {
+   "what": "Google ownership is proved through DNS, the strongest method: it covers every subdomain and survives any change to the pages.",
+   "evidence": "dns.google lookup of the domain's TXT records on 3 December 2026 returned a google-site-verification record; docs/SEO-PLAN.md line 18."
+  },
+  {
+   "what": "The 12 Umrah city pages are not empty copies: each has its own airport, airlines, prices and nearby towns. Keep them and link them.",
+   "evidence": "main_text.json: 35 of 45 sentences on /umrah-packages/multan do not occur on /umrah-packages/sialkot; 706-876 words each."
+  },
+  {
+   "what": "A tested set of indexing fixes is already prepared and waiting for approval.",
+   "evidence": "docs/enterprise-audit/fixes/README.md: 8 commits, 336 page views compared before and after, 334 identical."
+  }
+ ],
+ "owner_questions": [
+  "Can you sign in to Google Search Console with the business Google account, and is 'mavensflytravel.com' listed there? If not, who set it up?",
+  "Does anyone else (a developer, an agency, a former employee) have access to that Search Console property? Step 2 of the checklist shows the list.",
+  "Was Bing Webmaster Tools ever set up?",
+  "Is mavensfly.web.app still needed for anything, or can it be redirected to the real site this week?",
+  "Who should be named on the visa and Umrah advice pages as the person who checks them, and how often can they be re-checked?",
+  "Do you want 'Track your booking' to appear in Google results, or should it be a page customers reach only from the site?",
+  "Did the previous website have pages that brought enquiries (for example the free-Umrah page)? Those old addresses should be redirected rather than left as 'not found'."
+ ],
+ "issues": [
+  {
+   "id": "A12-01",
+   "title": "Which pages Google holds is unknown: Search Console was last read on 16 Nov, before the site was replaced on 21-28 Nov",
+   "affected": "Google Search Console property for mavensflytravel.com; all 167 real pages",
+   "evidence": "What exists: the owner notes say Search Console is a verified 'domain property' (docs/SEO-PLAN.md line 18), and a public DNS lookup on 3 December 2026 (https://dns.google/resolve?name=mavensflytravel.com&type=TXT) returned one 'google-site-verification' record next to the mail record, which fits that note. No ownership tag is in the pages themselves (0 of 174 HTML files contain google-site-verification or msvalidate) and none is needed when DNS is used. What is missing: the last dated reading of Search Console anywhere in either repository is a comment of 16 November 2026 (docker/nginx.conf line 417). The static site that is live today was first committed on 21 November and its cut-over commits are dated 28 November (git log of the site repository, 136 commits). No Search Console export, screenshot or number exists in the project, and the evidence pack has none (BRIEF section 3). Weak outside check, recorded exactly as the charter asks: on 3 December 2026 I ran five queries in a US-based web search tool, which is not Google and does not appear to obey the 'site:' operator: 'site:mavensflytravel.com' (14 results, none from the site), 'mavensflytravel.com' (13 results, none from the site), '\"MavensFly\" Travel & Tours Lahore' (16 results; the only one about the business was a job-board profile at mustakbil.com/companies/company/138370), '\"Mavens FLY Travel And Tours\"' (18 results, none about the business), 'site:mavensfly.web.app' (19 results, none from that address). This matches what Agent 08 saw on 2 December (A08-16). It says nothing about what Google holds; I state no page as indexed or not indexed.",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "docker/nginx.conf",
+     "line": 417,
+     "text": "GSC 2026-11-16: two more legacy slugs, both 404 today with a clear"
+    },
+    {
+     "root": "console",
+     "file": "docs/SEO-PLAN.md",
+     "line": 18,
+     "text": "Google Search Console = a **verified domain property** (`sc-domain:mavensflytravel.com`)"
+    }
+   ],
+   "current": "The whole website was replaced in the last two weeks. Nobody has recorded what Google made of it: how many of the 133 sitemap addresses it holds, whether it has read the new pages, which old addresses it is still asking for, or whether it has any complaint about the site.",
+   "why": "Every other search decision in this audit (which pages to merge, which old addresses to redirect, whether the old copies are doing harm) is a guess until someone opens the one report that shows Google's own view. It costs nothing and takes about 30 minutes on a phone.",
+   "solution": "The owner follows the 12-step Search Console checklist in my report (section 'Search Console checklist'). In short: 1) open search.google.com/search-console signed in to the business Google account and confirm the property 'mavensflytravel.com' is listed; 2) Settings > Users and permissions: note who else has access; 3) Indexing > Pages: screenshot the chart and the 'Why pages aren't indexed' table; 4) Sitemaps: confirm /sitemap.xml shows 'Success', submit it if it is not listed; 5) URL Inspection on the 10 key pages listed in the report: note 'Last crawl' and 'Google-selected canonical'; 6) URL Inspection on https://admin.mavensflytravel.com/umrah-packages; 7) Settings > Crawl stats; 8) Settings > robots.txt; 9) Security & Manual actions; 10) Performance: export Queries and Pages for 3 months; 11) the structured-data reports in the left menu; 12) Links. Send back the 8 screenshots and 2 exports. If the property is not there, tell us: it can be re-verified with the DNS record that already exists.",
+   "severity": "High",
+   "status": "needs-owner-data",
+   "business_benefit": "Replaces guesses with Google's own numbers, so the seven-day work goes to the pages that are really missing or mis-read.",
+   "technical_benefit": "Gives a dated baseline (indexed count, crawl dates, 404 list, canonical choices) against which every later fix can be measured.",
+   "effort": "S",
+   "approval": "owner-account",
+   "change_type": "external-account",
+   "fix_repo": "Google"
+  },
+  {
+   "id": "A12-02",
+   "title": "47 of the 167 pages open to Google are forms, empty pages, repeats or city copies; the fix waiting on the branch covers 23",
+   "affected": "19 /apply-visa/<country>, 3 /book/<package>, /account, /track, /reviews, /news, /services and its 8 sub-pages, 11 /travel-agency-in-<city> pages other than Lahore, /umrah-packages/5-days-umrah",
+   "evidence": "Indexing register built from evidence/inventory.json and evidence/live.json (my table by family is in the report). All 167 real pages answer 200, carry a canonical tag naming themselves and have no robots tag, so every one is offered to Google. By family: forms and utility pages, 24 (19 apply-visa, 3 book, /account, /track; rendered text 125-290 words because most of the HTML is later form steps, SWEEP.md 'Words in the HTML file' table); empty pages, 2 (/reviews, 79 words, 'No reviews published yet', still in sitemap.xml line 105; /news, 126 words); rate-card pages that repeat other pages, 9 (/services and 8 sub-pages, 172-259 words, not in the sitemap, no link path from the home page; A07-18, A08-10); city copies, 11 (/travel-agency-in-<city> except Lahore, all in the sitemap, for example line 131; A13-01, A13-02, A08-07); one page that is another page with a digit changed (/umrah-packages/5-days-umrah, sitemap line 7; A07-13). Total 47; 120 pages remain that deserve a place. My own duplication measure, different from my colleagues' (script family_overlap.py in my scratch folder: share of each page's 5-word runs that also occur on a sister page of the same family): apply-visa median 82% (max 90%); Umrah 'days' pages median 85%, with 5-days 93%, 7-days 91%, 10-days 86%, 15-days 85%; travel-agency-in pages median 65%; country visa pages median 59%; Umrah city pages median 58%; destinations 46%; guides 26%. What the prepared fix already does (docs/enterprise-audit/fixes/README.md, commits fe67e52 and cc69246, not yet live): 'noindex, follow' on 23 form pages and a regenerated sitemap of 132 addresses without /reviews. What it leaves open: /track (linked twice from the footer of every page, index.html lines 429 and 438), /reviews and /news (out of the sitemap but still open), the 9 /services pages, the 11 city copies and the 5-day page: 24 pages.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "sitemap.xml",
+     "line": 105,
+     "text": "<url><loc>https://mavensflytravel.com/reviews</loc><lastmod>2026-11-09</lastmod></url>"
+    },
+    {
+     "root": "site",
+     "file": "reviews/index.html",
+     "line": 137,
+     "text": "<h3>No reviews published yet.</h3>"
+    },
+    {
+     "root": "site",
+     "file": "sitemap.xml",
+     "line": 131,
+     "text": "<url><loc>https://mavensflytravel.com/travel-agency-in-quetta</loc><lastmod>2026-11-16</lastmod></url>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 429,
+     "text": "<a href=\"/track\">Track</a>"
+    },
+    {
+     "root": "console",
+     "file": "docs/enterprise-audit/fixes/README.md",
+     "line": 20,
+     "text": "23 form pages lost their \"keep out of search\" rule in the move to static pages."
+    }
+   ],
+   "current": "Google is invited to index 167 addresses. More than a quarter of them are forms, empty shells or the same text with a city or a number swapped. Google's spam policy (read 3 December 2026) lists as doorway abuse 'Having multiple domain names or pages targeted at specific regions or cities that funnel users to one page' and 'Creating substantially similar pages that are closer to search results than a clearly defined, browseable hierarchy'. I have no evidence that Google has acted against this site; whether it has is one of the things the Search Console check (A12-01) will show.",
+   "why": "Google judges a small site partly by the average quality of what it is shown. Forty-seven weak addresses beside 120 real ones dilute the real ones, and the city copies are the pattern Google names in its own policy. On a site that asks people for passports and bank transfers, that is a risk not worth carrying.",
+   "solution": "In this order. 1) Publish the prepared batch 1 (23 form pages kept out of search, sitemap regenerated). 2) Add the same 'noindex, follow' rule to /track, /reviews and /news; lift it from /reviews and /news on the day they have real content. 3) Owner decisions already described by colleagues: redirect /services and its 8 sub-pages to the main service pages (A07-18); merge the 11 city agency pages into /travel-agency-in-lahore or the matching /umrah-packages/<city> page with a permanent redirect each (A13-02, A08-07); redirect /umrah-packages/5-days-umrah (A07-13). 4) Keep the 12 /umrah-packages/<city> pages: each has its own airport, airlines and city price; they need links, not removal (A07-01). 5) Regenerate the sitemap after each step so it lists only pages that answer 200 and are meant for Google, then resubmit it in Search Console. Never block these pages in robots.txt: Google must be able to read the page to see the 'noindex' or the redirect.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "Google's attention goes to the 120 pages that can win enquiries; the city-copy pattern that can pull a whole site down is removed.",
+   "technical_benefit": "Indexable set drops from 167 to about 120 pages with one clear page per search intent; sitemap, canonical tags and robots rules agree with each other.",
+   "effort": "M",
+   "approval": "owner-decision",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A12-03",
+   "title": "The About page has no link from any live page; the footer on every page links 'Track' twice and no page that says who runs the business",
+   "affected": "/about, /info/privacy-policy, /info/terms-and-conditions, /info/refund-policy, /info/payment-methods; the footer on all 167 pages",
+   "evidence": "evidence/inventory.json: /about has 0 links from the header or footer of any page and 1 link from page content, and that one is the redirect file about-mavensfly/index.html (line 11), which visitors never see because the server answers that address with a redirect (nginx.conf line 58; LIVE.md line 20 shows it answering 301 to http://mavensflytravel.com/about). The four /info policy pages have 0 header or footer links and 3 content links each, all from one another: a closed group of four. The footer of every page (index.html lines 426-439) has nine links: Umrah Packages twice, Visas, Visit Visas, Umrah Visas, Track twice, FAQ and Contact. My link-depth count from the home page: /about and all four /info pages are in the 88 pages with no link path (A07-01). The About page is the only page that names a person ('Mukhtar Ali, Founder & CEO') and the registered company name. Google's guidance on helpful content (read 3 December 2026) says 'Of these aspects, trust is most important', gives 'even more weight' to it for 'topics that could significantly impact the health, financial stability, or safety of people', and asks whether a page offers 'background about the author or the site that publishes it'. Related: A01-08 (the policy pages say their wording is a placeholder).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "about-mavensfly/index.html",
+     "line": 11,
+     "text": "<p>Redirecting to <a href=\"/about\">https://mavensflytravel.com/about</a>…</p>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 438,
+     "text": "<a href=\"/track\">Track</a>"
+    },
+    {
+     "root": "site",
+     "file": "nginx.conf",
+     "line": 58,
+     "text": "rewrite ^/about-mavensfly$ /about permanent;"
+    }
+   ],
+   "current": "A visitor or Google landing on any page cannot click through to who owns the business, its refund terms, its privacy policy or how to pay. Those pages exist and are in the sitemap, but nothing points to them.",
+   "why": "People are asked to send passport scans and bank transfers. The pages that prove a real, accountable business is behind the site are the ones Google's guidance weighs most for money-and-travel sites, and they are the ones this site hides.",
+   "solution": "Add a 'Company' column to the footer of every page: About, Payment methods, Refund policy, Terms, Privacy policy, and keep one 'Track' link instead of two. Link 'About' from the main menu as well. Before these links go live, replace the placeholder wording on the four policy pages (A01-08), otherwise the new links lead to pages that say they are unfinished. Then inspect /about in Search Console and request indexing.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Visitors can check who they are paying before they pay; fewer people leave to look for proof elsewhere.",
+   "technical_benefit": "Five trust pages gain 167 internal links each and a link path from the home page, so Google can treat them as part of the site rather than as sitemap-only leftovers.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "visual",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A12-04",
+   "title": "No page links to an official source: 26 guides and 20 visa pages state rules and fees with no source, no visible date and no named author",
+   "affected": "26 /guides/<topic> pages, 20 /visas/<country> pages; outbound links on all 167 pages",
+   "evidence": "evidence/inventory.json lists 6,775 links across the site: 4,949 internal, 1,098 WhatsApp, 388 phone and 340 in-page. Not one goes to another website. A direct search of the HTML agrees: the only outside address in any link is wa.me. The 26 guides give rules that change (vaccinations, the mahram rule, visa validity, overstay penalties) in 198-380 words each; the 20 visa pages give fees and processing times. In the hidden data of all 26 guides the publication date is the same day, 2026-07-04, the modified date is the same day, 2026-11-18, and the author is the company, not a person (for example guides/umrah-visa-requirements-pakistan/index.html line 86). Neither date is shown to the reader (A07-21). Wording counts in evidence/main_text.json: 'official' appears on 5 guides and 'embassy' on 9 visa pages, never with a link. 14 visa pages still print a builder's label inside the fee sentence (visas/uae/index.html line 156; A08-11, A19-07). Google's helpful-content questions (read 3 December 2026) include 'Does the content present information in a way that makes you want to trust it, such as clear sourcing', 'Is it self-evident to your visitors who authored your content?' and 'Are you changing the date of pages to make them seem fresh when the content has not substantially changed?'.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "guides/umrah-visa-requirements-pakistan/index.html",
+     "line": 86,
+     "text": "\"datePublished\":\"2026-07-04\",\"dateModified\":\"2026-11-18\",\"author\":{\"@type\":\"Organization\",\"name\":\"MavensFly Travel & Tours\"}"
+    },
+    {
+     "root": "site",
+     "file": "guides/umrah-visa-requirements-pakistan/index.html",
+     "line": 141,
+     "text": "Women no longer require a mahram under current Saudi rules, though some airlines"
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 156,
+     "text": "Indicative fee (live SEO copy): 30-day single-entry approx PKR 20,000–32,000"
+    }
+   ],
+   "current": "A reader is told what Saudi or embassy rules are and what a visa costs, with nothing to show where the statement comes from, when it was last checked or who checked it. All 26 guides claim the same two dates in data only Google sees.",
+   "why": "Visa and pilgrimage rules affect people's money and travel plans, the class of topic where Google says it gives most weight to trust. An unsourced, undated rule is also a business risk: if it is out of date the customer blames the agency. I could not check the accuracy of the rules themselves; that needs the owner or the official sources.",
+   "solution": "On each of the 46 pages add one visible line under the heading: 'Checked on <date> by <name, role> against <official source>', with a link to that source (for Umrah: the Saudi Ministry of Hajj and Umrah and the Nusuk platform; for each visa: the embassy, consulate or official visa centre page). Put the true publication and last-check dates in the page data instead of one date for all 26, and change a date only when the text was really re-checked. Name a real person as author or reviewer and link the name to the About page. Start with the 10 pages the owner sells from most. Remove the '(live SEO copy)' label and settle on one fee per visa (A19-07).",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Customers can see the advice is current and checked; fewer disputes when a rule changes; stronger case for trust than rivals who also publish unsourced advice.",
+   "technical_benefit": "Pages meet the 'who, how, sourcing' points of Google's own guidance; dates in the data become truthful and match what the reader sees.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A12-05",
+   "title": "Four hosts answer for the same pages; only the Firebase copy gives Google no signal at all, and it answers 200 for any address",
+   "affected": "mavensflytravel.com, admin.mavensflytravel.com/<public path>, mavensfly.web.app, mavensfly.firebaseapp.com",
+   "evidence": "Colleagues documented the copies and their fixes (A07-07, A07-08, A05-12, A17-09). What my lane adds is how Google is likely to read each one. 1) admin.mavensflytravel.com: old storefront pages answer 200 but each carries a canonical tag naming the real site (LIVE.md line 368), and that host's sitemap is the public one. Google's documentation (read 3 December 2026) calls both a redirect and a canonical tag 'A strong signal', so this copy is probably being folded into the real site already; Search Console can confirm it because a domain property 'includes all subdomains' (Search Console help, read the same day). 2) mavensfly.web.app and mavensfly.firebaseapp.com: every address returns the same 18,302-byte page with the same title and an empty canonical tag (LIVE.md line 375; my copy webapp-umrah.html in the scratch folder, fetched 2 December, Last-Modified 2 October 2026). The text is drawn by a script after loading. Its robots.txt allows everything and its sitemap lists 125 addresses, all on mavensflytravel.com, dated August 2026 (webapp-sitemap.xml and webapp-robots.txt in my scratch folder). So nothing on that copy invites Google to its own addresses, but nothing tells Google they are copies either, and A07-07 showed a made-up address also answers 200. 3) The redirect files for six old addresses work, but the server sends them through http:// first (LIVE.md line 20; A07-04). 4) Trailing-slash, /index.html and tagged addresses answer 200 with a correct canonical tag (A07-15); no internal link uses them (my count: 0 of 4,949 internal links carry a query string, a trailing slash or point at a redirecting address). Not measured: whether Google holds any address on the three other hosts.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 375,
+     "text": "| mavensfly.web.app | `/umrah-packages` | 200 |  | 18302 | MavensFly Travel & Tours — Umrah Packages, Tours & Visa Assistance |  |  |  |"
+    },
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 368,
+     "text": "| admin.mavensflytravel.com | `/umrah-packages` | 200 |  | 36643 | Umrah Packages 2026 Pakistan — from PKR 285,000 | MavensFly | https://mavensflytravel.com/umrah-packages |  |  |"
+    },
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 20,
+     "text": "| `/about-mavensfly` | 301 | http://mavensflytravel.com/about |"
+    }
+   ],
+   "current": "The real site states its own address correctly on every page. The staff-address copy points back to it. The two Firebase addresses point nowhere and show two-month-old prices and offers to anyone who finds them.",
+   "why": "Old prices under the company's name on a Google-owned address can be found, shared and believed. For indexing the risk is moderate rather than severe, because nothing links Google to those addresses from the real site; the certain cost is confusion for customers and for whoever reads the reports.",
+   "solution": "Retire each copy with a permanent redirect to the same path on https://mavensflytravel.com, as A07-07 (Firebase) and A07-08 (staff address) specify. Use redirects, not the Removals tool: Google's help page (read 3 December 2026) says a removal 'lasts only about six months' and 'You must own the property in Search Console to use this tool', and a redirect passes the old address's standing to the real one. Order: a) Search Console check first (A12-01 step 6: inspect https://admin.mavensflytravel.com/umrah-packages; good answer is 'Alternate page with proper canonical tag' or 'URL is unknown to Google'); b) publish the redirects; c) one week later inspect the same address again: it should read 'Page with redirect'. For the Firebase addresses no Search Console property exists; after the redirect none is needed.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "No customer can land on a two-month-old copy with old prices; one address for the business everywhere.",
+   "technical_benefit": "One host and one URL form per page; duplicate-host signals removed with the strongest method Google documents.",
+   "effort": "S",
+   "approval": "owner-account",
+   "change_type": "technical",
+   "fix_repo": "Firebase"
+  },
+  {
+   "id": "A12-06",
+   "title": "Rich results: three kinds are within reach today (price line, breadcrumb trail, business facts); 84 FAQ and HowTo blocks earn nothing",
+   "affected": "Product data on 22 pages, BreadcrumbList on 137, TravelAgency on 167, Article on 26, FAQPage on 83, HowTo on 1",
+   "evidence": "Google's structured data gallery, read 3 December 2026 (developers.google.com/search/docs/appearance/structured-data/search-gallery), lists 25 features. FAQ, HowTo and the sitelinks search box are not among them; Article, Breadcrumb, Local business, Organization, Product, Review snippet and Vacation rental are. Set against evidence/inventory.json: (a) Product, 22 pages. Google's product-snippet page (read the same day) requires a name plus one of review, aggregateRating or offers, and supports 'pages that focus on a single product'. The 10 /package/<name> pages meet this and the price in the data equals the price on the page on all 10 (my check against main_text.json). The other 12 pages are lists, guides or offers that repeat a package's block, in each case with the address of a different page as its identity (for example umrah-packages/10-days-umrah/index.html line 86 declares the product of /package/umrah-executive-10); Google 'recommend[s] focusing on adding markup to product pages instead of pages that list products'. No Product block has priceValidUntil (A07-21). (b) Breadcrumb, 137 pages, required fields present; Google states the feature 'is available on desktop'. 30 pages have none, among them the home page (correct) and the 19 apply-visa forms. (c) Local business: the TravelAgency block on 167 pages has the two required fields, name and address; logo address answers 404 (A07-09, fixed in batch 1); hours and map point missing (A13-06). (d) Article on 26 guides: no image (A07-21). (e) FAQPage on 83 pages and HowTo on 1: no Google display any more (A07-10 gives the retirement dates). (f) Review stars: 0 pages carry rating data, which is correct (see A12-07). TouristTrip (7 pages), TouristDestination (20) and Service (20) are valid schema.org types with no Google rich result.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 86,
+     "text": "\"@type\":\"Product\",\"@id\":\"https://mavensflytravel.com/package/umrah-economy-15\""
+    },
+    {
+     "root": "site",
+     "file": "umrah-packages/10-days-umrah/index.html",
+     "line": 86,
+     "text": "\"@type\":\"Product\",\"@id\":\"https://mavensflytravel.com/package/umrah-executive-10\",\"name\":\"Executive Umrah Package\""
+    },
+    {
+     "root": "site",
+     "file": "guides/how-to-perform-umrah/index.html",
+     "line": 89,
+     "text": "\"@type\":\"HowTo\",\"name\":\"How to Perform Umrah"
+    }
+   ],
+   "current": "The site carries nine kinds of hidden data for search engines. Three can still change how a result looks in Google: a price under the 10 package pages, a breadcrumb trail in place of the raw address on desktop, and business facts for the company panel. The rest is harmless but earns no display.",
+   "why": "Effort should go where a visible result is possible. A price line under a package result is the one extra this site can honestly show today, and it is put at risk by the same product being declared on 12 other pages. Whether Google shows any rich result is Google's choice and cannot be promised.",
+   "solution": "1) Keep Product data only on the 10 /package pages; remove the repeated blocks from the 12 other pages (A07-21 has the detail), and add an image and a priceValidUntil date the owner will honour. Google notes a snippet 'may not display if the priceValidUntil property indicates a past date', so the date must be kept current. 2) Publish batch 1 so the logo address works; add hours and the map point once the owner confirms them (A13-06). 3) Add an image to the 26 Article blocks. 4) Leave FAQ and HowTo blocks where the same text is visible on the page; delete those that describe text the page does not show (A07-10). Do not spend time adding more FAQ markup. 5) After publishing, open each template once in Google's Rich Results Test and check the Product snippets and Breadcrumbs reports in Search Console (A12-01 step 11).",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "The package results can show their price in Google, which is what price-comparing Umrah shoppers look for; no effort wasted on markup Google has retired.",
+   "technical_benefit": "One product per page, valid against Google's current product-snippet rules; structured data that matches the page.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A12-07",
+   "title": "When reviews go on the site, do not mark the agency's own score for Google stars: Google excludes it, and an untrue rating risks a penalty",
+   "affected": "Future reviews section (/reviews, home page, package pages) and the TravelAgency data on all pages",
+   "evidence": "Today 0 of 167 pages carry rating or review data (evidence/inventory.json), and /reviews says 'No reviews published yet' (reviews/index.html line 137). That is the correct state and should be kept. Colleagues recommend showing real customer reviews (A13-09, A19-02), and the owner notes say the Google profile has a 5-star score from 4 reviews (docs/OWNER-TODO.md lines 133 and 144; a note I could not confirm). Google's review-snippet page (read 3 December 2026) says that if 'the entity that's being reviewed controls the reviews about itself', then 'pages that use LocalBusiness or any other type of Organization structured data are ineligible for star review feature'. The same page requires that marked-up reviews be 'readily available to users from the marked-up page' and that 'Ratings must be sourced directly from users'. Google's local-business page says aggregateRating and review are 'only recommended for sites that capture reviews about other local businesses'.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "reviews/index.html",
+     "line": 137,
+     "text": "<h3>No reviews published yet.</h3>"
+    },
+    {
+     "root": "console",
+     "file": "docs/OWNER-TODO.md",
+     "line": 133,
+     "text": "Your profile already exists (5★, verified)"
+    }
+   ],
+   "current": "No rating data is on the site. The risk is the next step: when a reviews section is built, a developer or a plug-in adds 'aggregateRating 5.0' to the company's data to get gold stars in Google.",
+   "why": "Stars for a business's own reviews on its own site are not shown by Google, so the markup earns nothing; and a rating that visitors cannot see and trace to real customers is the kind of structured-data abuse that brings a manual action, which removes all rich results from the site.",
+   "solution": "Show real reviews as ordinary visible text with the customer's first name, city, month and trip, and a link to the Google profile where they can be checked. Do not add aggregateRating or review data to the TravelAgency or Product blocks. Collect reviews on the Google Business Profile, where stars do appear in Google Maps and in the company panel (A13-09, A13-10). Add this rule to the project's instructions so a later change cannot break it.",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "Avoids a penalty that would cost every enhanced result the site can earn; puts review effort where stars really show.",
+   "technical_benefit": "Structured data stays within Google's review-snippet rules.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "process",
+   "fix_repo": "None"
+  },
+  {
+   "id": "A12-08",
+   "title": "Bing shows no sign of being set up: no ownership tag or file on the site, the fast-notify key answers 404, the owner note calls it optional",
+   "affected": "Bing Webmaster Tools (also feeds Microsoft Copilot answers); site root of mavensflytravel.com",
+   "evidence": "0 of 174 HTML files contain a Bing ownership tag (msvalidate.01). My requests on 3 December 2026: https://mavensflytravel.com/BingSiteAuth.xml returned 404, and the IndexNow key file from the old project returned 404 (A07-19; restored in batch 1, not yet live). The public DNS lookup of the domain's text records showed a Google ownership record and a mail record only. Bing can also be verified through a DNS alias I cannot see, or by importing from Search Console, so this is 'no sign found', not proof it was never done. The owner's task list files it as 'optional but easy' (docs/OWNER-TODO.md line 169-170) and no note records it as done. robots.txt already welcomes Bingbot by name and live.json shows a Bingbot-labelled request receiving the same 200 page as a visitor.",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "docs/OWNER-TODO.md",
+     "line": 170,
+     "text": "Import from Google Search Console"
+    },
+    {
+     "root": "site",
+     "file": "robots.txt",
+     "line": 78,
+     "text": "Sitemap: https://mavensflytravel.com/sitemap.xml"
+    }
+   ],
+   "current": "The site is technically open to Bing, but as far as the project shows nobody has told Bing it exists or can see what Bing has done with it.",
+   "why": "Bing is a small share of searches in Pakistan (share not measured), but its index also feeds Microsoft Copilot, and the site's robots.txt shows the owner wants to be found by answer engines. Setting it up is a five-minute job that reuses the Google verification.",
+   "solution": "After the Search Console check: open bing.com/webmasters, sign in, choose 'Import from Google Search Console', pick mavensflytravel.com and confirm the sitemap came across. Screenshot the 'Site Explorer' page count after a week. Publish batch 1 so the IndexNow key file is back; a later publish step can then notify Bing of changed pages (A07-19).",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "A second source of free search visitors and presence in Copilot answers for almost no effort.",
+   "technical_benefit": "Second crawl and index report to cross-check Google's; IndexNow gives same-day pickup of changed pages on Bing.",
+   "effort": "S",
+   "approval": "owner-account",
+   "change_type": "external-account",
+   "fix_repo": "Other"
+  },
+  {
+   "id": "A12-09",
+   "title": "Seven-day indexing sprint: publish the ready fixes, resubmit the sitemap, ask Google to re-read 10 key pages, then watch, not chase",
+   "affected": "Whole site; Search Console; the prepared fix branches",
+   "evidence": "A tested set of invisible fixes is waiting, not live (docs/enterprise-audit/fixes/README.md: eight commits, among them the 'keep out of search' rule for 23 form pages, three old-address redirects, a regenerated 132-address sitemap, the IndexNow key and the logo address). The owner notes list 'submit sitemap' and 'Request-index the top money pages' as owner tasks (docs/SEO-PLAN.md line 22) with no record that either was done for the new site. Google's own page on recrawling (read 3 December 2026) sets the limits of any sprint: 'Crawling can take anywhere from a few days to a few weeks', 'requesting a recrawl multiple times for the same URL won't get it crawled any faster', 'there's a quota for submitting individual URLs', and 'Requesting a crawl does not guarantee that inclusion in search results will happen instantly or even at all'. 58 of the 133 sitemap addresses have no link path from the home page (my count from inventory.json: 19 country visa pages, 12 Umrah city pages, 12 city agency pages and 15 single pages such as /hajj-packages, /flights, /hotels and /about; the wider finding is A07-01), so for those the sitemap is the only way Google finds them.",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "docs/enterprise-audit/fixes/README.md",
+     "line": 21,
+     "text": "Every date in `sitemap.xml` was older than the page it described; an empty page was listed."
+    },
+    {
+     "root": "console",
+     "file": "docs/SEO-PLAN.md",
+     "line": 22,
+     "text": "submit `https://mavensflytravel.com/sitemap.xml`"
+    }
+   ],
+   "current": "Fixes exist but are not live, and nothing tells Google the site changed. There is no routine for looking at Search Console.",
+   "why": "The order matters. Asking Google to re-read pages before the fixes are live wastes the limited requests; publishing redirects before reading the 'Not found' list misses old addresses that still bring visitors.",
+   "solution": "Day 1: owner runs checklist steps 1-4 and 9 (A12-01) and sends screenshots; owner approves batch 1. Day 2: batch 1 goes live; in Search Console resubmit sitemap.xml and use URL Inspection > Request indexing once each for: /, /umrah-packages, /package/umrah-economy-15, /package/umrah-executive-10, /package/umrah-vip-7, /ramadan-umrah-packages-2027, /visas, /tours, /contact, /travel-agency-in-lahore. Import the site into Bing (A12-08). Day 3: export the 'Not found (404)' list and add redirects for old addresses with a clear new home (A07-05, A13-14); publish the redirects on the Firebase and staff addresses (A12-05). Day 4: links, after the owner approves the look: footer links to About and the policies (A12-03), the visa page linking to its 19 country pages (A07-02), menu or home-page links to the stranded service pages (A07-01). Day 5: owner decisions on the 24 remaining weak pages (A12-02); regenerate and resubmit the sitemap. Day 6: source, date and author lines on the first 10 advice pages (A12-04); remove builder's labels (A08-11); fix the expired Hajj deadline (A08-04). Day 7: repeat checklist steps 3 and 5, write down indexed count and last-crawl dates as the new baseline, and set a 10-minute Monday check. What can move in seven days: the sitemap is re-read, the 10 requested pages are usually re-read, old addresses redirect at once for visitors, errors stop being created. What cannot: rankings, the indexed count for the other pages (weeks), duplicates and old addresses leaving Google's index (weeks to months), any rich result appearing. No ranking is promised.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "A clear, dated week of work with a measurable start and end point, and honest expectations about what Google will and will not do in that time.",
+   "technical_benefit": "Fixes reach Google in an order that does not waste recrawl requests; a baseline exists for every later change.",
+   "effort": "M",
+   "approval": "owner-account",
+   "change_type": "process",
+   "fix_repo": "Google"
+  }
+ ]
+}

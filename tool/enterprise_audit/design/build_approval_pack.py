@@ -62,6 +62,17 @@ ITEMS = [
                ("For the brand", "Reads as a finished, professional site."),
                ("Search and speed", "No effect."),
                ("Existing functions", "None affected. No fee, price or policy is changed. Note: those 14 pages still show two different fee figures for the same visa; which one is right is your decision (see the audit report).")]),
+ dict(part="A", id="A5", tag="Bug", cls="warn", title="“Book now” disappears from the three Umrah packages",
+      lead="The Umrah packages page is written with two buttons on each Umrah package: “View package” and “Book now”. When the page opens, a script rebuilds the list from an older template that has only one button, so “Book now” is removed before a visitor can use it.",
+      dir=FIX, shot="a5-book-now", views=["mobile", "tablet", "desktop"],
+      weak="The shortest route from the package list to the booking form is missing. The three booking pages exist and work; this page never links to them.",
+      answers=[("What changes", "The finished list is no longer rebuilt when the page opens, and the script’s template now carries the same “Book now” button, so it also stays when a visitor filters or sorts."),
+               ("Why", "The speed specialist found it while checking what scripts change after a page has loaded. I reproduced it in a browser before fixing it: 0 “Book now” buttons before, 3 after."),
+               ("What improves", "One tap from the package list to the booking form for Economy, Executive and VIP Umrah."),
+               ("For the customer", "Someone who has already decided can book without opening the package page first."),
+               ("For the brand", "The page shows what it was designed to show."),
+               ("Search and speed", "Slightly less work for the phone when the page opens. No address changes."),
+               ("Existing functions", "Filters, sorting, search and the “no packages match” message were re-tested and behave as before. The seven tours keep one button, because tours have no booking page. If you would rather not offer “Book now” here, choose “Not now”.")]),
  dict(part="B", id="B1", tag="Design", cls="info", title="Home page: the first screen",
       lead="On the most common Android screen size (360 by 800) today’s first screen shows a headline and a long paragraph. There is no price and no button until the visitor scrolls. The main button is dark navy on a dark photograph.",
       dir=DES, shot="b1-home-first-screen", views=["mobile", "small", "tablet", "desktop"], option_b="b1-home-option-b",
@@ -197,13 +208,14 @@ page = f'''<title>MavensFLY Approval Pack</title>
 </style>
 <div class="wrap">
 <header class="top">
-  <p class="eyebrow">MavensFLY Travel &amp; Tours · 2 December 2026</p>
+  <p class="eyebrow">MavensFLY Travel &amp; Tours · updated 3 December 2026</p>
   <h1>Approval pack</h1>
-  <p class="intro">Nine changes a visitor would see, each shown as it is today and as proposed. <b>Nothing here is live.</b> The live site has not been touched. Tap any picture to open it full size.</p>
+  <p class="intro">Ten changes a visitor would see, each shown as it is today and as proposed. <b>Nothing here is live.</b> The live site has not been touched. Tap any picture to open it full size.</p>
   <ul class="chips">
-    <li><b>4</b> visible bug fixes, ready on a branch</li>
+    <li><b>5</b> visible bug fixes, ready on a branch</li>
     <li><b>5</b> design proposals, built as a working prototype</li>
     <li><b>1</b> batch of invisible fixes, tested, waiting for your go-ahead</li>
+    <li><b>2</b> buttons that did nothing, repaired and tested</li>
   </ul>
 </header>
 
@@ -223,13 +235,26 @@ page = f'''<title>MavensFLY Approval Pack</title>
   </fieldset>
 </section>
 
+<section class="block" id="repairs">
+  <h2>Also ready: two buttons that did nothing</h2>
+  <p>Found by the functional test run, reproduced in a browser, then repaired. Neither changes how a page looks.</p>
+  <ul class="plain">
+    <li><b>“Copy” beside the bank details, on all 19 visa application pages.</b> Tapping it did nothing: 0 of 228 buttons worked. Now all 228 copy the account detail and show “Copied”, as the same buttons on the booking pages always did.</li>
+    <li><b>The Package list in the booking form.</b> Choosing one of the seven tours pointed the address bar at a page that does not exist, so refreshing lost everything the customer had typed. The address now stays on a real page. The booking still records the package chosen. Whether tours should be bookable online at all is a separate decision, in the audit report.</li>
+  </ul>
+  <fieldset class="decide"><legend>Your decision on the two repairs</legend>
+    <label><input type="radio" name="d-repairs" id="d-repairs-y" value="put them live"> Put them live</label>
+    <label><input type="radio" name="d-repairs" id="d-repairs-n" value="not yet"> Not yet</label>
+  </fieldset>
+</section>
+
 <section class="block">
   <h2>What is on this page</h2>
   <div class="scroll"><table class="index"><thead><tr><th>ID</th><th>Change</th><th>Kind</th></tr></thead><tbody>{index_rows}</tbody></table></div>
 </section>
 
 <h2 class="part">Part A · Bugs your visitors can see</h2>
-<p class="part-note">Fixes are written and tested on the branch <code>claude/visible-bug-fixes-lceb3b</code>. After the change every page was checked again: only the intended differences, no new errors.</p>
+<p class="part-note">Fixes are written and tested on the branch <code>claude/visible-bug-fixes-lceb3b</code>. After each change every page was checked again at phone and desktop width: only the intended differences, no new errors.</p>
 {chr(10).join(item(it) for it in ITEMS if it["part"] == "A")}
 
 <h2 class="part">Part B · Design proposals</h2>
@@ -255,7 +280,7 @@ page = f'''<title>MavensFLY Approval Pack</title>
 </section>
 </div>
 <script>
-const IDS = {json.dumps(["batch1"] + [i.lower() for i in ids])};
+const IDS = {json.dumps(["batch1", "repairs"] + [i.lower() for i in ids])};
 {JS}
 </script>
 '''

@@ -24,6 +24,15 @@ Use these exact phrases in `fix_status` for a master finding when its fix is one
 - A4: "(live SEO copy)" on 14 visa pages; "nothing is saved in this preview" on the trip planner; "Preview copy - not a live booking" in the booking PDF.
   (NOT fixed: "placeholder wording" on the four policy pages; the dead sign-in page; the two different fee figures on 14 visa pages.)
 
+## Batch 3 — functional repairs. Three further commits on the same branch as batch 2 (`claude/visible-bug-fixes-lceb3b`). Tested. Not live.
+- A5 in the approval pack: the script removes "Book now" from the three Umrah package cards on /umrah-packages (A06-06).
+  `fix_status`: "Fixed and tested on the visible-fix branch (approval pack A5); awaiting the owner's approval"
+- The 228 "Copy" buttons beside the bank details on the 19 visa application pages do nothing (AQC-03).
+  `fix_status`: "Fixed and tested on the visible-fix branch (button repairs); goes live when the owner says so"
+- Choosing a tour in the booking form's Package list points the address bar at a page that does not exist (AQC-04).
+  `fix_status`: "Partly fixed on the visible-fix branch (button repairs): the address no longer points at a missing page; whether tours can be booked online is the owner's decision"
+  (NOT fixed: the seven tours are still offered in that list; no /book/<tour> pages exist.)
+
 ## Design proposals — working prototype, in the approval pack as B1 to B5. Not on any branch that deploys.
 `fix_status`: "Design proposal B1/B2/B3/B4/B5 in the approval pack; awaiting the owner's approval"
 - B1: Home page first screen (no price or button in the first screen on a 360 px phone; main button dark on dark; long paragraph over a photograph).

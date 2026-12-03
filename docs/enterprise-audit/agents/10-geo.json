@@ -1,0 +1,456 @@
+{
+ "agent": "10",
+ "agent_name": "Generative Engine Optimization",
+ "summary": "An AI system can open and read every page of the site, and what it reads is honest and plainly written. But it cannot learn who MavensFLY is with any confidence: the name, what is sold and the starting year are stated differently in four places, no register or number backs 'Government Registered', and outside the website the only page I could find about the company on 3 Dec 2026 was a job advert. The 26 guides, the pages most worth quoting, show no author, no date and no source, and not one page on the site links to an official body. The three things that matter most: one approved 'Company facts' statement used everywhere (A10-01), names, dates and sources on the guides and price tables (A10-02, A10-03, A10-05), and a slow, legitimate build-up of independent places that confirm the company exists (A10-06).",
+ "scope_covered": [
+  "Entity statements on /, /about, the footer and the TravelAgency structured data on 167 pages, compared field by field",
+  "All 26 guides plus /umrah-cost-from-pakistan, /hajj-packages, /ramadan-umrah-packages-2027, /umrah-packages and /faqs: author, dates, outside links, photographs, tables, lists, length (script over evidence/inventory.json, evidence/main_text.json and the site's HTML)",
+  "Every table, every outside link, superlatives, statistics and date stamps across all 168 pages",
+  "All 300 marked-up questions, for questions about the company itself",
+  "robots.txt as served, what AI crawlers receive (evidence/LIVE.md), llms.txt, and whether content needs JavaScript to be read (evidence/sweep.json against evidence/inventory.json)",
+  "Brand footprint: five web searches on 3 Dec 2026 for the name, the phone number, the domain and the social handles, plus one public government licence list that those searches returned",
+  "Two official sources confirmed to exist for the fixes (Saudi Ministry of Health Umrah health requirements; Pakistan Hajj Policy 2027-30), and Meta's published description of its crawler",
+  "The project's own earlier plans for AI visibility (docs/SEO-PLAN.md, docs/BACKLINKS.md, docs/OWNER-TODO.md, web/llms.txt)"
+ ],
+ "not_covered": [
+  "What ChatGPT, Gemini, Google AI Overviews, Copilot, Meta AI or Perplexity actually say about MavensFLY to a user in Pakistan: I have no access to them as a customer sees them (A10-11)",
+  "Whether any AI crawler has visited the site, and how often: needs server logs or the Cloudflare dashboard, neither available",
+  "Whether Google or Bing have the pages in their index: needs Search Console and Bing Webmaster Tools (A08-16)",
+  "Google Pakistan results: my search tool searches from the United States and is not Google",
+  "The three social profiles and the Google Business Profile: they did not appear in search and colleagues could not open them (A02-07, A13-10)",
+  "Whether each rule stated in the guides is correct today: I confirmed official sources exist but did not check every sentence against them",
+  "Whether the company holds a tourist-services licence: one public renewals file had no entry containing 'Maven', which proves nothing without the owner's licence number",
+  "Search demand for any proposed page: no keyword tool is connected"
+ ],
+ "strengths": [
+  {
+   "what": "AI answer engines are invited in by name and receive the full page, the same as a visitor.",
+   "evidence": "robots.txt lines 12-46 allow GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, Perplexity-User, ClaudeBot, Claude-User, Google-Extended and Bingbot; evidence/LIVE.md lines 406-414 show GPTBot, ClaudeBot and PerplexityBot each receive 200 and the same 31,319 bytes for the home page."
+  },
+  {
+   "what": "Everything is in the page itself; nothing important needs JavaScript to appear. Keep the static pages.",
+   "evidence": "Comparing evidence/sweep.json (words a browser renders) with evidence/inventory.json (words in the HTML): no page gains meaningful text from scripts except /visas, where a script repeats the list (A07-12)."
+  },
+  {
+   "what": "One phone number and one office address, the same on every page and in the hidden business data.",
+   "evidence": "+92 325 7359610 in all 1,098 WhatsApp links and 388 call links (A02-07); one identical TravelAgency block with a stable identity '#agency' on 167 pages (index.html lines 43-72)."
+  },
+  {
+   "what": "The home page opens with a clean one-sentence definition of the business.",
+   "evidence": "index.html line 131: 'MavensFly Travel & Tours is a Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas.'"
+  },
+  {
+   "what": "The guides are honest, specific and written from experience, and they warn against the tricks of the trade. This voice is worth more than any markup; keep it.",
+   "evidence": "'no agent — including us — can issue a Rawdah permit outside the official system. Anyone who offers to sell you one is selling something they do not have' (/guides/nusuk-app-guide); 'No honest agency can guarantee a visa' (/travel-assistant); 'blisters are the most common complaint we hear' (/guides/umrah-health-and-vaccinations). 9 of 26 guides contain a first-hand 'we' statement."
+  },
+  {
+   "what": "The Hajj page is the model for citable content: figures, dates, the source named, and a clear line between national prices and the company's own.",
+   "evidence": "/hajj-packages: 'Hajj Policy 2027–2030 was announced on 29 July 2026', '179,210 places', 'These are the national scheme prices, not ours'. It needs only a link to the Ministry and the expired deadline removed (A08-04)."
+  },
+  {
+   "what": "No invented reviews, ratings or awards in the structured data.",
+   "evidence": "Type census of evidence/inventory.json: 0 Review, 0 AggregateRating; /reviews says 'No reviews published yet'."
+  },
+  {
+   "what": "Outside /about, the wording avoids empty superlatives.",
+   "evidence": "'most trusted', '10K+', '10+ Years' and 'since 2014' each appear on one page only, /about (A01-11, A02-06). Of 57 uses of 'best' on 34 pages, almost all are 'best time to visit' or 'a screenshot works best'."
+  },
+  {
+   "what": "Stock photographs are labelled as such.",
+   "evidence": "Guide banners are captioned 'representative photo' or 'Representative photo — not a MavensFLY hotel' (class hero-credit on all 26 guides)."
+  },
+  {
+   "what": "Each guide already has a well-written 60 to 90 word summary, and 262 different questions are marked up across 83 pages.",
+   "evidence": "Article description fields in evidence/inventory.json; question count from the same file. The summaries only need to be shown on the page (A10-04)."
+  },
+  {
+   "what": "A careful company fact sheet was already drafted and says openly what is not yet verified.",
+   "evidence": "web/llms.txt line 14: 'registration status confirmed by the owner, 9 Nov 2026; licence number not yet provided'."
+  }
+ ],
+ "owner_questions": [
+  "What is the exact registered name on the company certificate, which body registered it, and what is the number? May it be published?",
+  "Does the company hold a Punjab tourist-services (DTS) licence or any other travel licence? If yes, what is the number and under what exact name and address is it listed?",
+  "In which year did the business actually start: 2014 as the About page says, or 2022 as the job-board profile says?",
+  "Who should be named as the author or checker of the guides? Is the founder willing to be named with a photograph and two lines about his experience? Is any staff member?",
+  "Who on the team will check the rule pages against the official sources, and how often (monthly is enough)?",
+  "Who sets the prices, and can that person confirm a 'prices checked on' date on the first working day of each month?",
+  "Does the company sell Hajj packages or only advise on Hajj? The About page and the Hajj page disagree.",
+  "Do you want AI companies to be able to learn from the website's text (which helps assistants know the company), or to keep it out of AI training? robots.txt currently blocks Meta and Common Crawl.",
+  "Do the Facebook, Instagram and TikTok profiles and the Google profile show the same name, address and phone as the website? Please send a screenshot of each.",
+  "Will you run the eight-question AI check on your own phone and send the screenshots (A10-11)?"
+ ],
+ "issues": [
+  {
+   "id": "A10-01",
+   "title": "No single statement of who the company is: home page, About page, footer and hidden data describe it four different ways",
+   "affected": "/, /about, the footer on 168 pages, and the TravelAgency structured data on 167 pages",
+   "evidence": "I compared the four places a machine reads first, on 3 Dec 2026. NAME: the home page label reads 'MavensFLY Travel & Tours — Lahore' (index.html line 129), the first sentence 'MavensFly Travel & Tours' (line 131) and the hidden business data 'MavensFly Travel And Tours Pvt Ltd' (line 47); colleagues counted seven spellings site-wide (A13-07). WHAT IT SELLS: home sentence 'Umrah packages, Umrah visa processing, international tours and visit visas'; About page 'We specialize in Umrah & Hajj packages, international tours ... visa services and flight bookings' (about/index.html line 144), while the Hajj page says 'Explainer only — no Hajj packages sold here' (hajj-packages/index.html line 135); footer on 168 pages 'Umrah packages, visas and air ticketing'; the hidden data lists three offers only: Umrah Packages, International Tours, Visa Assistance (index.html lines 68-70), although the site also has pages selling flights, hotels, transport and group tickets. SINCE WHEN: 'Trusted since 2014' and '10+ Years of Expertise' appear only on /about; the hidden data has no founding year; a public job-board profile says 2022 (A13-15). REGISTRATION: 'Government Registered' with no register and no number (A02-02). PEOPLE: the founder is named once, on /about line 163, with no photograph, no description and no link. A search of all 174 HTML files for foundingDate, legalName, founder or a Person entry in the structured data found 0 files. PHONE AND ADDRESS: these do agree everywhere (see strengths).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 47,
+     "text": "\"name\": \"MavensFly Travel And Tours Pvt Ltd\","
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 131,
+     "text": "MavensFly Travel &amp; Tours is a Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas."
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 423,
+     "text": "MavensFLY Travel &amp; Tours — Umrah packages, visas and air ticketing from Lahore, Pakistan. Government Registered."
+    },
+    {
+     "root": "site",
+     "file": "about/index.html",
+     "line": 138,
+     "text": "Trusted since 2014"
+    },
+    {
+     "root": "site",
+     "file": "about/index.html",
+     "line": 144,
+     "text": "We specialize in Umrah &amp; Hajj packages, international tours"
+    },
+    {
+     "root": "site",
+     "file": "hajj-packages/index.html",
+     "line": 135,
+     "text": "Explainer only — no Hajj packages sold here"
+    },
+    {
+     "root": "site",
+     "file": "about/index.html",
+     "line": 164,
+     "text": "Founder &amp; CEO — MavensFly Travel &amp; Tours"
+    }
+   ],
+   "current": "An AI system reading the site can reliably learn the phone number, the Lahore address and the three Umrah prices. It cannot learn one agreed name, the year the business started, which body registered it and under what number, or who runs it. It will also find Hajj described both as a speciality and as something not sold here.",
+   "why": "Assistants such as ChatGPT, Gemini, Copilot and Meta AI build their description of a business from statements that agree with each other, on the site and across the web. Where the statements disagree, the assistant picks one, hedges ('I could not confirm') or leaves the business out. For a purchase the size of an Umrah, the questions people put to an assistant are exactly these: is it registered, since when, who runs it, where is the office. Today the site gives no answer a machine can quote with confidence.",
+   "solution": "Write the company's facts once, have the owner approve them, and reuse the same words everywhere. (1) Open /about with a plain two-sentence definition, for example: 'MavensFLY Travel & Tours is a travel agency in Township, Lahore, Pakistan. It sells Umrah packages, Umrah and visit visas, air tickets, hotels, transport and international tours to customers across Pakistan.' (2) Under it, a 'Company facts' table: public name; registered name exactly as on the certificate; registering body and number; tourist-services licence number if one is held; year the business started; founder and role; office address; phone and WhatsApp; opening hours; what is sold; what is not sold (Hajj: information only); how payment works; the date these facts were last checked. A row the owner cannot confirm is left out, never guessed. (3) Put the same facts in the hidden TravelAgency data: legalName, foundingDate, founder (a Person with name and jobTitle), the registration number, a description identical to the visible definition, and every service actually sold. (4) Use the same definition sentence in the footer and on the home page, and change 'Umrah & Hajj packages' on /about to match what is sold. A drafted fact sheet already exists in this repository (web/llms.txt, see A10-08). This depends on the owner's answers to A02-02, A13-07 and A13-15.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "An assistant asked 'is MavensFLY a registered travel agency in Lahore?' has one consistent, checkable answer to repeat, instead of a hedge or a rival's name.",
+   "technical_benefit": "One entity description that is identical in the visible text and in the structured data, with the fields (legal name, founding date, founder, identifier) that knowledge graphs use to recognise an organisation.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A10-02",
+   "title": "All 26 guides are anonymous and undated on the page: no named person, no visible date, one shared publish date in the hidden data",
+   "affected": "All 26 /guides/<name> pages; also /umrah-cost-from-pakistan, /hajj-packages and /ramadan-umrah-packages-2027, which carry no author or date at all",
+   "evidence": "Counted with a script over evidence/inventory.json and evidence/main_text.json (script and output: guides.py and guides.json in my scratch folder). Of 26 guides: 0 show an author on the page; 0 show a published, updated or reviewed date on the page (the first screen shows only 'Umrah guide · 4 sections · Free to read'); 0 name a person anywhere, and the whole site has no Person entry in its structured data. In the hidden Article data all 26 give the author as an organisation, 'MavensFly Travel & Tours', written as a separate unnamed organisation from the publisher, which is 'MavensFly Travel And Tours Pvt Ltd'. All 26 carry the same two dates: datePublished 2026-07-04 and dateModified 2026-11-18. The generator that produced these pages for the old site wrote that publish date as one fixed value for every guide (tool/seo/routes.mjs line 1589), so it is not the date each guide was written. 0 of 26 have an original photograph: the 26 guides share five stock banner photos, honestly captioned ('representative photo'), and two guides open with the Eiffel Tower (A08-12). Length: 198 to 380 words, median 300. A colleague noted the missing image and visible date in the markup (A07-21); this issue is about who wrote the guides and when.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "guides/umrah-health-and-vaccinations/index.html",
+     "line": 86,
+     "text": "\"datePublished\":\"2026-07-04\",\"dateModified\":\"2026-11-18\",\"author\":{\"@type\":\"Organization\",\"name\":\"MavensFly Travel & Tours\"}"
+    },
+    {
+     "root": "site",
+     "file": "guides/umrah-health-and-vaccinations/index.html",
+     "line": 136,
+     "text": "<span>Umrah guide</span><span>4 sections</span><span>Free to read</span>"
+    },
+    {
+     "root": "console",
+     "file": "tool/seo/routes.mjs",
+     "line": 1589,
+     "text": "datePublished: '2026-07-04', dateModified: TODAY, author: { '@type': 'Organization', name: BRAND }"
+    }
+   ],
+   "current": "A reader, and a machine, sees advice on vaccinations, visas, money and worship with no name behind it and no date on it. The dates that exist are hidden, identical on every guide, and the publish date is a single value typed into the old page generator.",
+   "why": "The guides are the part of the site most likely to be quoted by an AI answer, because they answer questions rather than sell. Answer engines favour pages that show who is responsible and how fresh the advice is, especially on health and visa rules, which change. An undated, unsigned 300-word page competes poorly against airline, government and news pages that show both. The owner's team clearly has first-hand knowledge (the guides say things like 'blisters are the most common complaint we hear'), but nothing tells the reader whose experience that is.",
+   "solution": "For each guide, with real information only: (1) a line under the title: 'Written by <name>, <role> at MavensFLY · Checked by <name> · First published <date> · Last checked <date>'. Use the real person who knows the subject (the founder, or the staff member who handles Umrah files), with their consent. If the owner prefers no personal names, use 'MavensFLY Umrah desk, Lahore' linked to /about, and still show the dates. (2) A short 'About the author' block on /about for each named person: role, years handling Umrah travel, how many seasons they have travelled with groups; only what is true. (3) Real dates: the date the text was actually last checked against the official rule, set per guide, not one value for all 26. (4) In the hidden data: author as a Person (or the organisation by its '#agency' identity, not a second unnamed organisation), the same dates as shown, and an image. (5) Over time replace stock banners with the team's own photographs (A02-12). Start with the six guides that state rules: visa requirements, health and vaccinations, Nusuk app, Rawdah permit, Umrah for women, luggage allowance.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "The guides become advice from named people at a real Lahore office, which is what both a nervous first-time pilgrim and an AI answer are looking for before they trust or repeat it.",
+   "technical_benefit": "Visible and hidden authorship and dates agree; each guide carries a real per-page review date instead of one shared value.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A10-03",
+   "title": "Not one of the 168 pages links to an outside source: vaccination, visa and Hajj facts and a '2 million pilgrims' figure stand unsupported",
+   "affected": "Whole site; most important on the 26 guides, /hajj-packages, /umrah-visa-assistance, /visas/saudi-arabia-umrah and the home page",
+   "evidence": "I listed every link in the body of every page (script citable.py in my scratch folder, output citable.json). Outside the site's own pages there are only three destinations: wa.me (1,098 links), fonts.googleapis.com and fonts.gstatic.com. No page links to a Saudi or Pakistani official source, an airline, or any other reference: 0 of 26 guides, 0 of 168 pages. Statements that need one: the health guide gives exact vaccination rules ('at least ten days before arrival', 'valid for 5 years', polio 'at least four weeks before arrival'); the visa guide says 'Women no longer require a mahram under current Saudi rules' while two other pages say 'mahram details per current policy' (A08-08); the home page says 'Pakistan sends about 2 million pilgrims for Umrah every year' with no source or year; the Hajj page gives 179,210 places, the 60:40 split and scheme prices and names the Ministry in words but does not link to it. Official sources exist and are public (found by web search on 3 Dec 2026): the Saudi Ministry of Health's Umrah health requirements at https://www.moh.gov.sa/en/HealthAwareness/Pilgrims_Health/Documents/Health-Regulations-Umrah-EN.pdf and Pakistan's Hajj Policy 2027-30 at https://www.mora.gov.pk/SiteImage/Misc/files/270726_HajjPolicy2027-30.pdf. I did not verify each rule on the site against these documents line by line; the point of this issue is that the reader cannot either.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "guides/umrah-health-and-vaccinations/index.html",
+     "line": 141,
+     "text": "Saudi Arabia requires proof of meningococcal ACWY vaccination for pilgrims, given at least ten days before arrival"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 131,
+     "text": "Pakistan sends about 2 million pilgrims for Umrah every year"
+    },
+    {
+     "root": "site",
+     "file": "hajj-packages/index.html",
+     "line": 156,
+     "text": "as announced by the Ministry of Religious Affairs in August 2026"
+    }
+   ],
+   "current": "Rules and figures are stated as facts with nothing to check them against. The Hajj page is the best page on the site in this respect: it gives dates and names its source, and still has no link.",
+   "why": "An AI answer prefers to cite a page whose claims it can trace, and it will usually cite the original source instead of a page that repeats it without attribution. For health and visa rules a wrong or outdated statement is also a risk to the customer and to the company's name: a pilgrim who is refused boarding over a vaccination certificate will blame the page that told him the rule. A source link and a 'checked on' date are the cheapest protection.",
+   "solution": "Add a short 'Sources, checked on <date>' line at the foot of every guide and rule page, linking to the official page for each rule stated: Saudi Ministry of Health (vaccinations), Nusuk and the Saudi Ministry of Hajj and Umrah (permits, visa conditions), Pakistan's Ministry of Religious Affairs (Hajj policy, quota, scheme prices), the airline's own baggage page (luggage and Zamzam), the Haramain railway's own site (train). Someone on the team opens each source, confirms the sentence still matches, and sets the date; where the site and the source differ, the site is corrected. For the '2 million pilgrims' figure: find the official figure and year and cite it, or remove the sentence. Make the three mahram statements say the same thing, with the source. Links to official bodies should be ordinary links that open in a new tab.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Customers and assistants can see the advice is checked against the authorities, and the company is protected if a rule changes.",
+   "technical_benefit": "Every factual claim on rule pages has a traceable source and a review date; contradictions between pages are removed.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A10-04",
+   "title": "Guides hold nothing a machine can lift whole: 26 guides, 0 tables, 0 lists; the 'Packing Checklist' is four paragraphs",
+   "affected": "All 26 /guides/<name> pages and /guides",
+   "evidence": "Counted in the HTML of the 26 guide pages (guides.json in my scratch folder): 0 tables, 0 bulleted lists, 0 numbered lists. Every guide is four short sections of one paragraph each. /guides/umrah-packing-checklist has no checklist: its four sections are running sentences ('Passport (6+ months), e-visa printout, vaccination certificates, hotel vouchers, ...'). /guides/how-to-perform-umrah marks four steps in its hidden HowTo data, but on the page they are paragraphs. Each guide does have a good 60 to 90 word summary, but it sits only in the hidden description, not on the page. The first words of every guide's content are a builder's label, 'Live URL: https://mavensflytravel.com/guides/...' (A03-03). The site has no glossary: terms such as Ihram, Miqat, Tawaf, Sa'i, Rawdah, Nusuk, Ziyarat and mahram are explained in passing across guides and the FAQ page, never defined in one place. Elsewhere the site does have tables: 50 on 47 pages, all price tables (see A10-05).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "guides/umrah-packing-checklist/index.html",
+     "line": 144,
+     "text": "<h2>Documents</h2><p>Passport (6+ months), e-visa printout, vaccination certificates, hotel vouchers, emergency contacts, and photocopies stored separately."
+    },
+    {
+     "root": "site",
+     "file": "guides/umrah-packing-checklist/index.html",
+     "line": 135,
+     "text": "<span class=\"live-url\">Live URL: https://mavensflytravel.com/guides/umrah-packing-checklist</span>"
+    }
+   ],
+   "current": "The guides read well and are honest, but they are prose only. Nothing is laid out as a checklist, a step list, a comparison or a definition.",
+   "why": "When an assistant answers 'what do I pack for Umrah' or 'bus or train from Makkah to Madinah', it lifts a ready-made list, table or one-sentence definition from a page and credits that page. Pages that put the answer in a clear block at the top are quoted far more readily than pages where the same facts are spread through paragraphs. The knowledge is already here; it is the layout that keeps it from being picked up.",
+   "solution": "Keep the writing; add structure, using only facts the team stands behind. (1) Start each guide with a 'Short answer' box of two or three sentences: move the summary that is already written in the hidden description onto the page. (2) Make the packing guide a real tick-list grouped as Documents, Ihram and prayer, Health, Leave behind. (3) Show the Umrah steps as a numbered list that matches the hidden step data. (4) Add one comparison table where a guide compares things: bus against Haramain train (time, typical cost, where to book); hotel distance bands against walking time and price band; seasons against crowd, heat and price; the three visa durations and fees the site already publishes. (5) Add a one-page glossary of about twenty Umrah terms, one plain sentence each, and link the terms from the guides. (6) Remove the 'Live URL' label (A03-03). No invented numbers: where the team has no figure, the table says 'ask us'.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "The same knowledge becomes easier for a customer on a phone to use and far easier for an AI answer to quote with the company's name attached.",
+   "technical_benefit": "Answer-first blocks, lists and tables that match the structured data already on the page (HowTo steps, FAQ questions).",
+   "effort": "L",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A10-05",
+   "title": "50 price tables on 47 pages show no date the prices were checked, so a quoted price cannot be dated",
+   "affected": "Price tables on /, /umrah-cost-from-pakistan, /services, /flights, /hotels, /transport, /ramadan-umrah-packages-2027, 20 /visas/<country> pages and 20 /umrah-packages/<city or length> pages",
+   "evidence": "Script citable.py over the site's HTML: 50 tables on 47 pages, all of them price or fee tables. I looked 400 characters either side of every table for a month and year, 'as of', 'updated', 'checked on' or 'valid until': 1 of 50 matched, the Ramadan table, and those are travel dates, not the date the prices were set. 10 tables on 9 pages have a caption; the caption on the cost page reads 'indicative PKR figures already published on this site'. No Product block has a price validity date (0 uses of priceValidUntil in the HTML; A07-21). The only year attached to a price is in a question on the home page, 'How much does an Umrah package cost from Pakistan in 2026?', which will be wrong in four weeks (A01-13). The tables themselves are useful first-hand data, for example the Economy price by departure city: PKR 285,000 from Lahore, 295,000 from Multan and Peshawar, 298,000 from Faisalabad.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-cost-from-pakistan/index.html",
+     "line": 145,
+     "text": "<caption>Umrah cost components — indicative PKR figures already published on this site</caption>"
+    },
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 404,
+     "text": "<summary>How much does an Umrah package cost from Pakistan in 2026?</summary>"
+    }
+   ],
+   "current": "Prices are published as 'indicative' with no date. Nobody reading a table, person or machine, can tell whether it was checked last week or last season.",
+   "why": "Price is the most asked Umrah question, and the answer an assistant gives is a figure with a date and a source: 'from PKR 285,000 as of December 2026, according to ...'. A table without a date is either skipped in favour of a rival that prints 'prices in November 2026' (A08-17), or quoted long after it is stale, which then makes the company look wrong. A date also helps the owner: it shows at a glance which tables have not been reviewed.",
+   "solution": "Under every price table add one line: 'Prices checked on <day month year>. Per person, from <city>. Confirmed in writing before you pay.' Set the date only when someone has actually checked the prices; never let it update by itself. Keep the date in one place so it changes everywhere together (this fits the single price source proposed in A05-03 and A01-10). Give each table a plain caption that says what it is, for example 'Umrah package prices from Lahore, per person'. Add the matching price validity date to the product data (A07-21). Replace 'in 2026' in the home-page question with the season, for example '2026-27'.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "The company's prices can be quoted with a date and its name, and stale prices become visible to the owner before a customer finds them.",
+   "technical_benefit": "Dated, captioned tables; price validity present in both the visible page and the structured data.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A10-06",
+   "title": "Off its own website the company is nearly invisible: 5 searches on 3 Dec 2026 found one job advert; an AI summary could not confirm it",
+   "affected": "The brand's presence on other websites: profiles, maps, directories, review sites, news, public registers",
+   "evidence": "Five web searches on 3 December 2026 with the search tool available to me, which searches from the United States and writes its own AI summary of the results. It is not Google Pakistan (full log: research-log.txt in my scratch folder). (1) \"MavensFly\" Travel Tours Lahore: no result about the company; the tool's summary said 'I found no results ... I can't confirm whether it exists'. (2) \"Mavens Fly\" travel and tours Lahore Township: first result the job-board profile https://www.mustakbil.com/companies/company/138370; the summary described the company from that job advert alone and added 'I found no evidence that it operates in Lahore Township'. (3) The phone number in three formats: no page carrying it. (4) mavensflytravel.com: the website itself was not returned; unrelated businesses with 'Maven' in the name were. (5) The two social handles from the site's hidden data: no profile returned. By kind of place: own website, not returned; social profiles, none returned (three addresses exist in the hidden data, index.html line 63; a colleague could not open them, A02-07); map or Google Business Profile, none (A13-10); business directories, none (A13-17); review sites, none (A13-09); news or press, none; encyclopaedia or knowledge-base entry, none; job board, one. The second search also returned a public list from the Punjab tourist-services department, https://dts.punjab.gov.pk/system/files/RENEWED.pdf (created 27 Feb 2026, serial numbers to 404). I extracted its text: no entry contains 'Maven'. That file lists renewed licences only and proves nothing by itself about MavensFLY; I record it because an assistant will read the same file. This matches colleagues' 34 searches on 2 Dec (A02-08, A08-16, A13-10).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "index.html",
+     "line": 63,
+     "text": "\"https://www.facebook.com/profile.php?id=61570379166128\","
+    }
+   ],
+   "current": "A search-fed assistant asked about the company today has one third-party page to go on, a job advert that spells the name differently and gives 2022 as the founding year (A13-15). In my test the assistant's own summary said it could not confirm the company exists or that it is in Township.",
+   "why": "Generative engines do not take a company's word for itself. They look for the same name, address and phone on independent places, and they repeat what those places say. With almost no footprint, the honest answer an assistant gives a customer is 'I could not verify this agency', which for a pilgrimage payment is a lost enquiry. The cure is slow, legitimate and entirely in the owner's hands.",
+   "solution": "Steps the owner can take himself, in this order, always with the one approved name, address and phone (A13-07). (1) Confirm on a phone in Pakistan what Google shows for the name, and complete the Google Business Profile (A13-10). (2) Bing: verify the site in Bing Webmaster Tools and create Bing Places (docs/OWNER-TODO.md, Task 4 and line 159); Microsoft's Copilot answers from Bing's index. (3) Correct the job-board profile: name, founding year, address, website. (4) Make the Facebook, Instagram and TikTok profiles carry the same name, address, phone and website link, and link them visibly from the site (A13-13). (5) Create a LinkedIn company page and link the founder's own profile to it. (6) If the company holds a Punjab tourist-services licence, check that the public list shows the same name and address, and publish the licence number on /about (A02-02). (7) Bing Places, Apple Business Connect and two or three real Pakistani directories (A13-17). (8) Ask every returning customer for a Google review (A13-09). (9) Earn mentions: answer real questions in the company's own name where Pakistani pilgrims ask them (docs/BACKLINKS.md line 101 lists places), and offer local reporters a short factual note each season built from the company's own dated prices. Do not: buy reviews or 'directory packages', pay for articles presented as news, or write a Wikipedia page about the company (a small agency is unlikely to meet its rules for inclusion, and pages written by the subject are usually removed).",
+   "severity": "High",
+   "status": "needs-owner-data",
+   "business_benefit": "When a customer asks an assistant or a search engine whether MavensFLY is real, independent places answer yes, with the same details the website gives.",
+   "technical_benefit": "Consistent third-party references to one name, address and phone, which is what search and answer engines use to confirm an organisation.",
+   "effort": "L",
+   "approval": "owner-account",
+   "change_type": "external-account",
+   "fix_repo": "Other"
+  },
+  {
+   "id": "A10-07",
+   "title": "robots.txt shuts out Meta's AI crawler and Common Crawl as 'contributing nothing to AI answers'; worth a second look for a WhatsApp business",
+   "affected": "robots.txt (the nine crawlers under 'Pure-training crawlers')",
+   "evidence": "robots.txt lines 48-76 block nine crawlers, among them CCBot (Common Crawl), meta-externalagent (Meta), Applebot-Extended (Apple), Amazonbot (Amazon) and GoogleOther, with the comment 'They contribute nothing to AI answers' (line 50). Meta's own developer page, read on 3 Dec 2026 at https://developers.facebook.com/docs/sharing/webmasters/web-crawlers/, describes that crawler differently: 'The Meta-ExternalAgent crawler crawls the web for use cases such as training foundation AI models or improving products by indexing content directly.' Common Crawl's archive is a public copy of the web that AI developers commonly use as training text. What is working: the crawlers that fetch pages for live answers (GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, ClaudeBot, Google-Extended, Bingbot) are allowed by name, and evidence/LIVE.md lines 406-414 show GPTBot, ClaudeBot and PerplexityBot receive the same full pages as visitors. Whether lifting the block would change any answer was not measured and cannot be measured from here.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "robots.txt",
+     "line": 50,
+     "text": "# retrieval/dual-use token above. They contribute nothing to AI answers."
+    },
+    {
+     "root": "site",
+     "file": "robots.txt",
+     "line": 69,
+     "text": "User-agent: meta-externalagent"
+    },
+    {
+     "root": "site",
+     "file": "robots.txt",
+     "line": 51,
+     "text": "User-agent: CCBot"
+    }
+   ],
+   "current": "The site welcomes the answer engines by name and blocks the crawlers that gather text for training models, including the one belonging to the company that owns WhatsApp.",
+   "why": "This is a choice, not a fault. An assistant can only mention a small agency from memory if the agency's pages were in what it learned from. MavensFLY's customers live in WhatsApp, where Meta's assistant is built in, and the business has nothing on its public pages that it needs to keep away from training. Blocking protects content the company wants read; it costs nothing to allow it.",
+   "solution": "Owner decides. If the aim is 'be known to AI assistants', remove the Disallow blocks for meta-externalagent and CCBot, and consider doing the same for Applebot-Extended and Amazonbot; correct the comment on line 50. If the aim is to keep the site's text out of AI training, leave the file as it is; it is consistent with that aim. Either way keep the named 'Allow' entries for the answer engines, and keep /admin disallowed. Expect no quick or measurable result from this change alone.",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "The company's own description of itself becomes available to more of the assistants its customers already use, at no cost.",
+   "technical_benefit": "robots.txt matches a stated owner policy, and its comment no longer contradicts the crawler owner's own description.",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A10-08",
+   "title": "The fact sheet written for AI engines (llms.txt) was lost in the move to the new site: 'not found', while the plan says it is live",
+   "affected": "https://mavensflytravel.com/llms.txt; web/llms.txt in the console repository",
+   "evidence": "evidence/LIVE.md line 296: /llms.txt returns 404 on the live site. The public site's folder has no llms.txt. This repository still holds the file the old site served, web/llms.txt (41 lines), and docs/SEO-PLAN.md line 14 records it as done: 'Enhanced robots.txt ... + web/llms.txt, both served live.' The file is a careful, honest company fact sheet: one paragraph saying who the company is and what it sells, the 19 visa countries, the office address, the WhatsApp number, links to nine key pages, and the sentence 'registration status confirmed by the owner, 9 Nov 2026; licence number not yet provided'. The same thing happened to the logo file in the move (A07-09). Caveat: I know of no public statement from Google, OpenAI or Microsoft that their answer engines read llms.txt, so its direct effect is unproven.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 296,
+     "text": "| `/llms.txt` | 404 | text/html | 11184 | no-cache |  |"
+    },
+    {
+     "root": "console",
+     "file": "docs/SEO-PLAN.md",
+     "line": 14,
+     "text": "`web/llms.txt`, both served live."
+    },
+    {
+     "root": "console",
+     "file": "web/llms.txt",
+     "line": 14,
+     "text": "confirmed by the owner, 9 Nov 2026; licence number not yet provided"
+    }
+   ],
+   "current": "A file the project wrote specifically to tell AI systems who the company is no longer exists on the website, and the project's own plan still says it does.",
+   "why": "The loss itself is small, because no major answer engine has confirmed it reads this file. The value is that the hard part is already done: an approved, plainly worded statement of the company's facts exists and is sitting unused, while the live site has no such statement anywhere (A10-01).",
+   "solution": "After the owner has confirmed the company facts (A10-01): update web/llms.txt to match (name, founding year, registration, what is sold, the current page list), copy it to the root of the public site as llms.txt, and correct the line in docs/SEO-PLAN.md. Use the same wording for the visible 'Company facts' block on /about so the two can never disagree. Treat this as a cheap extra, not as a fix for visibility.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "One approved description of the company is published in the place AI tools are told to look, at almost no cost.",
+   "technical_benefit": "/llms.txt returns 200 with content that matches the visible entity statement; project documentation matches the live site.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A10-09",
+   "title": "Questions about the company itself are answered on no main page; the only 'Is it registered?' answer says 'Yes' and names no register",
+   "affected": "/about, /contact, /faqs; the 12 /travel-agency-in-<city> pages",
+   "evidence": "From the structured data in evidence/inventory.json: 83 pages mark up 300 questions, 262 of them different. /about and /contact mark up none. /faqs marks up 18, on payment, cancelling, visas and the Umrah rites; none asks whether the company is registered, who runs it, where the office is, when it is open or how to check it before paying. The only questions about the company itself are 'Is MavensFly a registered travel agency in <City>?' and 'Do you have an office in <City>?', on the 12 city pages, 11 of which colleagues recommend merging (A13-02) and none of which is in the menus. On the Lahore page the registration answer is: 'Yes — MavensFly Travel And Tours Pvt Ltd is a Pakistani travel company serving Lahore and all of Pakistan for Umrah, international tours and visit visas.' It says yes and then gives no register, number or way to check.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "travel-agency-in-lahore/index.html",
+     "line": 200,
+     "text": "<summary>Is MavensFly a registered travel agency in Lahore?</summary>"
+    }
+   ],
+   "current": "A customer or an assistant looking for 'is MavensFLY genuine?' finds the question only on city pages that are outside the menus, with an answer that cannot be checked.",
+   "why": "Before sending several hundred thousand rupees by bank transfer, people ask exactly these questions, and more and more of them ask an assistant instead of a friend. An answer that says 'Yes' without proof is the kind an assistant will not repeat. A colleague proposes a guide on how to check an agent (A19-14); this is the company's own short version of it.",
+   "solution": "Add a section 'About MavensFLY: questions people ask' to /about and repeat it on /faqs, six to eight questions with one or two plain sentences each, every answer checkable: Is MavensFLY a registered company, and where can I check? (body, number, link to the public register) · Who runs MavensFLY? · Where is the office and when is it open? · Do you sell Hajj? (no: information only) · How do I pay, and whose name is on the bank account? · What do I receive in writing before I pay? · What happens if my visa is refused? · How do I complain? Mark the same questions up as FAQ data with identical wording. Publish only after the owner has supplied the registration details (A02-02); until then leave the registration question out instead of answering 'Yes' without proof.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "The questions that decide whether a family trusts the company are answered in one place, in words an assistant can quote.",
+   "technical_benefit": "Company-level questions and answers exist on the entity page, visible and marked up with the same text.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A10-10",
+   "title": "Opportunity: one dated 'Umrah from Pakistan: key facts' page built from the company's own prices and official sources",
+   "affected": "New page; draws on /umrah-cost-from-pakistan, /hajj-packages, /visas/saudi-arabia-umrah and the 12 /umrah-packages/<city> pages",
+   "evidence": "The raw material is already on the site but scattered and undated. Own prices: Economy 15 days from PKR 285,000, Executive 10 days from 425,000, VIP 8 days from 695,000 (home page); Economy by departure city in the 12 city tables (285,000 from Lahore, 295,000 from Multan and Peshawar, 298,000 from Faisalabad); Umrah visa fees for 14, 30 and 90 days (PKR 32,000, 38,000, 55,000 on /visas/saudi-arabia-umrah); transfer prices by vehicle on /transport; hotel price bands by distance on /hotels. Official figures: the Hajj page already gives Pakistan's 179,210 places, the 60:40 split and the scheme prices with dates. The cost page has two captioned tables but describes them as 'indicative PKR figures already published on this site', with no date. Rival pages that led a colleague's searches publish a dated price section (A08-17). I did not measure demand for such a page; no keyword tool is connected.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "umrah-cost-from-pakistan/index.html",
+     "line": 147,
+     "text": "<caption>Umrah packages — indicative per-person prices</caption>"
+    }
+   ],
+   "current": "The site holds first-hand price data that few others publish by departure city, but no single page presents it as dated facts.",
+   "why": "Assistants cite pages that give a number, a date and a source in one place. A small agency cannot out-publish the large portals, but it can be the page that says, each month, what an Umrah from Lahore actually costs, from its own price sheet.",
+   "solution": "Turn /umrah-cost-from-pakistan into the reference page (or add /umrah-facts and link the two). Sections, each a small table with a 'checked on' date: (1) what an Umrah costs this month by package and by departure city, from MavensFLY's own price sheet, with last month's figure beside it once there is a history; (2) what moves the price: hotel distance bands, season, room sharing; (3) visa: durations, fees, documents, with the official source; (4) vaccinations, with the official source; (5) season calendar: Ramadan dates, last Umrah entry before Hajj (A01-17); (6) Hajj quota and scheme prices, linked to the Ministry. One sentence above each table that states the answer in words. A line at the top: 'Figures are MavensFLY's own prices unless a source is named. Checked on <date> by <name>.' Update it on the first working day of each month and keep the old figures, so the page becomes a price record. Never fill a gap with an estimate.",
+   "severity": "Enhancement",
+   "status": "opportunity",
+   "business_benefit": "A page other people and AI answers have a reason to quote and link to, which also answers the customer's first question: how much, from my city, this month.",
+   "technical_benefit": "One canonical, dated data page for price and rule facts, replacing copies of the same table on seven or more pages.",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A10-11",
+   "title": "What the AI assistants say about MavensFLY today is unknown: the owner can find out in ten minutes with eight questions",
+   "affected": "ChatGPT, Google Gemini and AI Overviews, Microsoft Copilot, Meta AI in WhatsApp, Perplexity",
+   "evidence": "Not measured. I have no access to these assistants as a user in Pakistan sees them, and no Search Console or Bing Webmaster account is connected (A08-16), so I cannot see whether any assistant has ever shown or cited the site. The one data point I have is the AI summary written by my own search tool on 3 Dec 2026, which said it could not confirm the company exists (A10-06). The project's plan names this goal ('AI answer engines (ChatGPT, Gemini, Perplexity, Google AI Overviews)', docs/SEO-PLAN.md line 4) but records no baseline.",
+   "quotes": [
+    {
+     "root": "console",
+     "file": "docs/SEO-PLAN.md",
+     "line": 4,
+     "text": "and AI answer engines (ChatGPT, Gemini, Perplexity, Google AI Overviews)."
+    }
+   ],
+   "current": "Nobody knows what an assistant answers when a customer asks about the company or about Umrah from Lahore, so nobody can tell whether any of this work is helping.",
+   "why": "Without a starting point every later change is guesswork. The check costs nothing and only the owner, on a Pakistani phone, sees what his customers see.",
+   "solution": "Once now, then on the first of each month, the owner asks each assistant he can reach (Meta AI inside WhatsApp, ChatGPT, Gemini or Google's AI answer, Copilot) the same eight questions and saves a screenshot of each answer: (1) What is MavensFLY Travel & Tours? (2) Is MavensFLY Travel and Tours in Lahore a registered travel agency? (3) Which travel agencies in Township, Lahore arrange Umrah? (4) How much does a 15-day Umrah cost from Lahore? (5) Umrah visa requirements for Pakistanis? (6) Which vaccinations do Pakistanis need for Umrah? (7) Best time to go for Umrah from Pakistan? (8) The same as question 4 in Roman Urdu: 'Lahore se 15 din ka Umrah kitne ka hai?'. Note for each: was MavensFLY named, were the facts right, which sites were cited. Keep the screenshots in one folder. This is reading only: do not type the company's phone number or any customer detail into an assistant.",
+   "severity": "Medium",
+   "status": "needs-owner-data",
+   "business_benefit": "The owner sees with his own eyes what customers are told about his company, and can watch it change month by month.",
+   "technical_benefit": "A repeatable baseline for AI visibility where no tool or account currently provides one.",
+   "effort": "S",
+   "approval": "owner-account",
+   "change_type": "process",
+   "fix_repo": "None"
+  }
+ ]
+}

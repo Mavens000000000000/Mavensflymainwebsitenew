@@ -1,0 +1,604 @@
+{
+  "agent": "14",
+  "agent_name": "Content Strategy & Copywriting",
+  "summary": "The writing is better than most agency sites in one respect that matters: on the Umrah, payment and guide pages it is plain and honest, and the three core Umrah prices are the same on every page. The weak points are accuracy and upkeep. 99 different rupee amounts sit on 122 pages with no date; the one government fee I checked (UK visa) is out of date; the refund terms contain no numbers; and the instalment offer has no cancellation terms. The home page spends its first screen on a 54-word description with no price. The fixes are mostly rewriting, not new pages: correct and date the facts, state offer and price in the first lines of five key pages, replace promises such as 'never' and '24/7' with what the team really does, and write to one style sheet.",
+  "scope_covered": [
+    "The visible text of all 174 pages in evidence/main_text.json, read by family: home, Umrah hub, 3 Umrah packages, 8 duration pages, 12 Umrah city pages, Ramadan (2), Hajj, visa hub and 20 visa pages, 19 visa forms, 7 tours, 21 destination pages, 27 guide pages, 9 service pages, 12 city agency pages, about, contact, FAQ, reviews, news, account, 4 policy pages",
+    "Every 'PKR' amount on the site: where it appears and whether the same thing is priced differently between pages (ledger in the report)",
+    "Processing times for 13 countries compared between /visas/<country> and /apply-visa/<country>",
+    "Reading level and sentence length by family, and separately on the article text of guides, policies, About and the home opening",
+    "Repeated sentences across pages (share of each family's text that is boilerplate)",
+    "Promise words (never, guaranteed, 24/7, within minutes, same day), years, spelling variants and punctuation habits, counted across the site",
+    "The four policy pages and the instalment offer, read as a customer deciding whether to pay",
+    "Call-to-action wording: 52 different WhatsApp button labels across 1,098 links (from the inventory)",
+    "First screen of the home page on a phone (screenshot home--mobile-fold.jpg)",
+    "Web research on 3 December 2026: expected dates of Ramadan and Hajj 2027; the UK Standard Visitor visa fee on gov.uk"
+  ],
+  "not_covered": [
+    "Whether any price, fee or processing time is correct: only the owner can confirm. One figure (UK visa fee) was checked against gov.uk; the US, Canada, Schengen and Hajj figures were not checked",
+    "Search demand for any topic: no keyword tool, Search Console or analytics data is connected, so the content plan is ordered by season and by sales value, not by search volume",
+    "Legal adequacy of the refund, terms and privacy wording: that needs a lawyer",
+    "Correctness of religious guidance in the guides: that needs a qualified reviewer",
+    "Quality of the Roman Urdu paragraphs beyond noting where they are; no Urdu-script content exists to review",
+    "WhatsApp message templates, quotation documents and social posts: not in the evidence pack (A02-01 covers the quotation identity)",
+    "The staff console and the old Flutter storefront text: outside this charter",
+    "Nothing was clicked or submitted on the live site"
+  ],
+  "strengths": [
+    {
+      "what": "An honest voice on the pages that sell Umrah. Keep it and make it the house voice.",
+      "evidence": "/umrah-packages/21-days-umrah: 'we do not publish a figure we cannot stand behind'. /package/umrah-economy-15: 'No hotel name is promised on this page.' /guides/umrah-budget-breakdown: a from-price 'is a starting point, not your number'."
+    },
+    {
+      "what": "The three core Umrah prices are the same wherever they appear.",
+      "evidence": "evidence/main_text.json: PKR 285,000 on 42 pages, PKR 425,000 on 29, PKR 695,000 on 29, always Economy 15 days, Executive 10 days, VIP 8 days. City surcharges match between /umrah-packages/<city> and /travel-agency-in-<city> (Faisalabad 298,000; Multan and Peshawar 295,000)."
+    },
+    {
+      "what": "Secondary price ranges agree between pages.",
+      "evidence": "/umrah-cost-from-pakistan gives return air fare PKR 150,000–230,000, sedan transfers PKR 15,000–25,000 and 45,000–70,000, Makkah hotels PKR 8,000–120,000+; /flights, /transport and /hotels give the same figures."
+    },
+    {
+      "what": "The payment message is clear and repeated consistently: bank transfer or cash, never a card online.",
+      "evidence": "'We do not take online card payments — if a page ever asks for card details, it is not us.' appears word for word on 19 pages; 'No online card payment.' on 21."
+    },
+    {
+      "what": "Ramadan 2027 dates on the site agree with published forecasts and are correctly hedged.",
+      "evidence": "/ramadan-umrah-packages-2027: 'an estimated 8 February to 9 March 2027, subject to the sighting of the moon'. Khaleej Times, 22 August 2026 (UAE Astronomy Centre): Ramadan expected from 8 February 2027."
+    },
+    {
+      "what": "The Hajj page says plainly that it does not sell Hajj and that the prices are the government's.",
+      "evidence": "/hajj-packages: 'Explainer only — no Hajj packages sold here' and 'These are the national scheme prices, not ours'."
+    },
+    {
+      "what": "Guides are the plainest writing on the site and their WhatsApp button carries the guide's title into the chat.",
+      "evidence": "Article text of 26 guides: 18 words a sentence, Flesch reading ease 58. The button link on /guides/best-time-for-umrah pre-fills 'I was reading your guide \"Best Time for Umrah: Season by Season\" and have a question.'"
+    },
+    {
+      "what": "Visa processing times match between the information page and the application form.",
+      "evidence": "Compared /visas/<country> with /apply-visa/<country> for 13 countries (UAE, Turkey, Schengen, UK, Malaysia, Thailand, Azerbaijan, Saudi Arabia, Singapore, Qatar, Egypt, China, Indonesia): identical wording in every pair."
+    },
+    {
+      "what": "A Roman Urdu answer to the most common question already exists and reads naturally.",
+      "evidence": "/umrah-cost-from-pakistan and /faqs: 'Umrah ka kharcha kitna hai? Pakistan se Umrah ka kharcha aam tor par PKR 285,000 se shuru hota hai'."
+    }
+  ],
+  "owner_questions": [
+    "Are PKR 285,000, 425,000 and 695,000 today's from-prices? On what date were they last checked?",
+    "What separates the 14-day, 30-day and 90-day Umrah visa (PKR 32,000 / 38,000 / 55,000)? Which one does a normal 15-day pilgrim need?",
+    "UK visa: gov.uk now lists GBP 135 (6 months) and GBP 506 (2 years). What should the all-in prices of PKR 55,000 and PKR 195,000 become?",
+    "On cancellation, how much is the service charge (a fixed sum or a percentage)? How much is the deposit? How is a cash payment refunded, and what is the longest a refund can take?",
+    "Ramadan instalment offer: what happens if a customer cancels or misses a payment, and must all six payments be made before travel?",
+    "Do you process visas for Oman, Sri Lanka, Vietnam and Cambodia? The site has application forms for them but never lists them.",
+    "Is breakfast included in the Economy package? The cost page says yes; the package page says meals are not included unless quoted.",
+    "During which hours does the team answer WhatsApp, and how fast in practice? The site promises 'within minutes' and '24/7'.",
+    "What is the source for 'Pakistan sends about 2 million pilgrims for Umrah every year'? If there is none, may it be removed?",
+    "Which facts about the company can be shown with a document: founding year, registration number and register, number of travellers served?",
+    "Who will check prices on the first working day of each month, and who approves new wording before it goes live?",
+    "Who can review the religious guidance in the guides before they are expanded?"
+  ],
+  "issues": [
+    {
+      "title": "UK visa page quotes a government fee of GBP 115; gov.uk lists GBP 135 (6 months) and GBP 506 (2 years)",
+      "affected": "/visas/united-kingdom, /apply-visa/united-kingdom, /destinations/london; the same undated habit on /visas/united-states, /visas/canada, /visas/schengen and /hajj-packages",
+      "evidence": "Read https://www.gov.uk/standard-visitor/apply-standard-visitor-visa on 3 December 2026: Standard Visitor visa GBP 135 for 6 months, GBP 506 for the 2-year visa. The MavensFLY page says 'Visa fee approx GBP 115 (~PKR 40,000)' and sells the total at PKR 55,000 (6 months) and PKR 195,000 (2 years). Using the page's own exchange rate (40,000 / 115 = about PKR 348 to the pound), the government fee alone is now about PKR 47,000 for 6 months and about PKR 176,000 for 2 years, before the visa-centre fee and MavensFLY's own charge. The same sentence is repeated on the London destination page, and the application form offers '6 months — PKR 55,000'. None of the third-party figures on the site carries a date: USD 185 (US), CAD 100 + CAD 85 (Canada), EUR 90 (Schengen), and the Hajj scheme numbers. Only the UK fee was checked against its official source; the others were not checked.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "visas/united-kingdom/index.html",
+          "line": 156,
+          "text": "Visa fee approx GBP 115 (~PKR 40,000) plus VFS &amp; service fee; total PKR 55,000 (6 months) / PKR 195,000 (2 years, multiple entry)"
+        },
+        {
+          "root": "site",
+          "file": "destinations/london/index.html",
+          "line": 161,
+          "text": "Visa fee approx GBP 115 (~PKR 40,000) plus VFS &amp; service fee"
+        },
+        {
+          "root": "site",
+          "file": "apply-visa/united-kingdom/index.html",
+          "line": 156,
+          "text": "6 months — PKR 55,000"
+        },
+        {
+          "root": "site",
+          "file": "visas/united-states/index.html",
+          "line": 155,
+          "text": "MRV fee USD 185 (~PKR 52,000) plus service fee"
+        },
+        {
+          "root": "site",
+          "file": "hajj-packages/index.html",
+          "line": 135,
+          "text": "179,210 places for Pakistan"
+        }
+      ],
+      "current": "The UK visa page states a government fee that is GBP 20 below today's official fee, and publishes all-in prices built on it. No fee copied from a government or embassy says when it was last checked.",
+      "why": "A customer who checks gov.uk sees a different number in one minute and stops trusting every other price on the site. Worse, staff either absorb the difference or raise the price after quoting, which the site promises never to do.",
+      "solution": "1) Re-price the UK visa today and replace 'GBP 115' with the current fee and the words 'UK government fee, checked on <date>'. 2) Check the US, Canada and Schengen government fees against their official pages and add the same 'checked on' line. 3) Rule for the house style sheet: any figure that belongs to someone else (embassy, ministry, airline) names its source and the date it was checked, and is re-checked on the first working day of each month. 4) On the Hajj page, keep the Ministry figures but add 'as announced by the Ministry on <date>'.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "No customer catches the site out on a price they can check themselves, and staff stop quoting a UK visa at a figure that may no longer cover the government fee.",
+      "technical_benefit": "One dated source line per third-party figure makes monthly price checks a ten-minute job.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-01"
+    },
+    {
+      "title": "Refund policy gives no amounts, the FAQ promises terms 'per fare and season' that do not exist, and the instalment offer has none",
+      "affected": "/info/refund-policy, /info/terms-and-conditions, /faqs, /ramadan-offer",
+      "evidence": "Read all four policy pages in evidence/main_text.json. The refund page (383 words on the page, 10 sentences of policy) says a 'partial refund applies after deducting service charges' but no page states the service charge as an amount or a percentage. The terms page says a booking is confirmed on 'the agreed deposit'; no page gives a deposit amount. Refunds go 'through the original payment channel', yet cash at the office is one of two payment methods. Refunds are paid '7–14 working days' after 'supplier settlement', which has no time limit. The FAQ answer to 'Can I cancel or change a booking?' sends the reader to the refund page 'for exact terms per fare and season'; the refund page has no terms by fare or by season. The Ramadan instalment page asks for PKR 220,000 up front and six payments of PKR 55,000; the word 'refund' and the word 'cancel' do not appear on it. Reading level of the refund text: about 20 words a sentence, Flesch reading ease 33 (college level), measured on the policy paragraphs only. This adds to A01-08, which reports the 'placeholder wording' notice on the same pages.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "info/refund-policy/index.html",
+          "line": 138,
+          "text": "a partial refund applies after deducting service charges and non-refundable costs"
+        },
+        {
+          "root": "site",
+          "file": "info/refund-policy/index.html",
+          "line": 142,
+          "text": "Approved refunds are returned through the original payment channel within 7–14 working days of supplier settlement"
+        },
+        {
+          "root": "site",
+          "file": "faqs/index.html",
+          "line": 149,
+          "text": "see our refund policy page for exact terms per fare and season."
+        },
+        {
+          "root": "site",
+          "file": "info/terms-and-conditions/index.html",
+          "line": 138,
+          "text": "A booking is confirmed once the agreed deposit or full payment is received"
+        },
+        {
+          "root": "site",
+          "file": "ramadan-offer/index.html",
+          "line": 201,
+          "text": "Pay 40% (PKR 220,000) to our official account and upload the receipt in the enrolment form."
+        }
+      ],
+      "current": "A customer cannot work out from the site what they would get back if they cancelled, how much the service charge is, how a cash payment is refunded, or what happens to an instalment plan that stops half way.",
+      "why": "Refund terms decide disputes over sums of PKR 285,000 and more. Vague terms read as 'we decide later', which is exactly the fear of someone sending a bank transfer to an agency they found online. It is also the page a careful buyer reads last before paying.",
+      "solution": "Rewrite the refund page as a short table a customer can apply to their own case: rows = when you cancel (more than 30 days, 15–30 days, under 15 days, no-show), columns = what is kept and what is returned, with the service charge written as a number. Add three plain lines: how cash payments are refunded, the longest a refund can take, and what happens if a visa is refused. Add an instalment section to /ramadan-offer: what happens if you cancel, if you miss a payment, and whether all six payments must be finished before travel. Change the FAQ answer to state the rule in one sentence and link to the page. The owner must supply every number; a lawyer should read the final text. Nothing here should be invented by a writer.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "Fewer payment disputes, and a buyer who can read the rules in two minutes pays with more confidence.",
+      "technical_benefit": "One refund table becomes the single source that the FAQ, the booking page and the instalment page can quote.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-02"
+    },
+    {
+      "title": "99 different rupee amounts appear on 122 of 174 pages and not one says when it was last checked",
+      "affected": "All pages that show a price: Umrah hub, 3 Umrah packages, 20 Umrah city and duration pages, 7 tours, 21 visa pages, 19 visa forms, flights, hotels, transport, Ramadan, Hajj, services",
+      "evidence": "Counted in evidence/main_text.json with a pattern for 'PKR <number>' and 'PKR <range>': 99 distinct amounts, on 122 of 174 pages. Searched the same text for 'as of', 'checked on', 'updated', 'valid until' next to a price: no page dates any price. What is consistent (keep): PKR 285,000 appears on 42 pages, PKR 425,000 and PKR 695,000 on 29 each, always for the same three packages; city surcharges agree between the two sets of city pages (Faisalabad 298,000 / 439,000 / 712,000; Multan and Peshawar 295,000 / 435,000 / 709,000); flight, hotel and transport ranges on /umrah-cost-from-pakistan match /flights, /hotels and /transport. What differs is already reported by colleagues and is not repeated here: two fees for one visa (A19-07, A15-19), three hotel classes at one Ramadan price (A01-04, A08-14), meals and city counts (A01-14). The full figure ledger is in section 5 of my report. I cannot confirm that any figure is right; only the owner can.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-packages/lahore/index.html",
+          "line": 176,
+          "text": "Lahore Umrah prices 2026."
+        },
+        {
+          "root": "site",
+          "file": "umrah-cost-from-pakistan/index.html",
+          "line": 145,
+          "text": "indicative PKR figures already published on this site"
+        }
+      ],
+      "current": "Prices are presented as 'indicative' and 'from', with no date. A reader cannot tell whether PKR 285,000 was set last week or last spring, and neither can a new member of staff.",
+      "why": "Travel prices move with air fares and the riyal. An undated price that turns out to be old is the most common reason an enquiry ends with 'that is not what your website said'.",
+      "solution": "Owner sign-off, once: go through the ledger in my report (about 30 lines once repeats are grouped) and mark each figure correct, changed or remove. Then add one line under every price table: 'Prices checked on <date>. Your price is confirmed in writing before you pay.' Review on the first working day of each month and before Ramadan, and change the date even when the price stays the same.",
+      "severity": "High",
+      "status": "needs-owner-data",
+      "business_benefit": "Every published price is one the team will honour, and customers see that it is current.",
+      "technical_benefit": "A dated price line gives search engines and staff the same freshness signal; it also pairs with the single price file proposed in A05-19.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-03"
+    },
+    {
+      "title": "Home page opening: 54 words in two sentences, no price, an unsourced '2 million pilgrims' figure and a third spelling of the name",
+      "affected": "/ (home page, first screen)",
+      "evidence": "Read index.html line 131 and the screenshot home--mobile-fold.jpg (390 px phone). The first screen shows the heading 'Umrah Packages, Tours & Visa Assistance from Pakistan', one paragraph of 54 words in two sentences (average 25.5 words a sentence; Flesch reading ease 27, the hardest text measured on the site), and one button. No price is on the first screen; 'PKR 285,000' first appears further down the page, in the packages section. The paragraph states 'Pakistan sends about 2 million pilgrims for Umrah every year' with no source, and it is not a reason to choose MavensFLY. It spells the company 'MavensFly' under a label that says 'MAVENSFLY' and a logo that says 'Mavens FLY' (A02-03). The button contrast problem on the same screen is A04-01 and is not repeated here.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 131,
+          "text": "Pakistan sends about 2 million pilgrims for Umrah every year"
+        }
+      ],
+      "current": "The first screen says what the company is, at length, but not what an Umrah costs, what is included, or why to trust this agency. The most checkable fact the business has (a from-price with everything included) is missing from it.",
+      "why": "Most visitors decide on the first screen of a phone. A long sentence about the company and a national statistic use that space without answering 'how much, what do I get, what do I do next'.",
+      "solution": "Replace with (uses only facts already on the site): Heading: 'Umrah packages from Pakistan, from PKR 285,000'. Text: 'Flights, visa, hotels and transport in one price. We confirm your plan and price in writing before you pay. Pay by bank transfer or cash at our Lahore office. No card payments online.' Buttons: 'Get my price on WhatsApp' and 'See Umrah packages'. That is 33 words in four sentences. Owner to confirm: PKR 285,000 is still the current from-price. Drop the '2 million' figure unless a named, dated source is added.",
+      "severity": "High",
+      "status": "verified",
+      "business_benefit": "The first thing a visitor reads is the offer and the price, in words a tired reader on a phone can take in at a glance.",
+      "technical_benefit": "The main heading and first paragraph carry the price and the product words that searchers use.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-04"
+    },
+    {
+      "title": "Four more high-value openings do not state offer, price and next step: Umrah hub, Economy package, visa hub, About (rewrites supplied)",
+      "affected": "/umrah-packages, /package/umrah-economy-15 (and the two sister package pages), /visas, /about",
+      "evidence": "Read the first paragraph of each page in the site files. /umrah-packages opens 'Umrah packages, all-in.' and tells the visitor to 'Search, filter and sort below'; it does not name the three packages or their prices. /package/umrah-economy-15 opens with one 17-word line and gives no nights in each city, no room basis and no hotel band until far down the page. /visas opens with the Umrah visa's processing time and says every other country's fee is 'confirmed on enquiry', although 14 country pages publish a fee table. /about opens 'we believe every journey should be smooth, spiritual and unforgettable': 378 words on the page, reading ease 34, and its opening paragraphs give no address, price or named person. Colleagues report the headings (A08-05, A08-13), the hidden fees (A01-07) and the brochure voice (A02-06); this issue supplies the replacement text.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-packages/index.html",
+          "line": 137,
+          "text": "Search, filter and sort below, then enquire on WhatsApp."
+        },
+        {
+          "root": "site",
+          "file": "package/umrah-economy-15/index.html",
+          "line": 137,
+          "text": "The full Umrah journey at the most accessible price — flights, visa, hotels and transport included."
+        },
+        {
+          "root": "site",
+          "file": "visas/index.html",
+          "line": 131,
+          "text": "Processing times and requirements are confirmed on enquiry — Umrah visas typically take 3–7 working days."
+        },
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 141,
+          "text": "we believe every journey should be smooth, spiritual and unforgettable."
+        }
+      ],
+      "current": "Each of these pages makes the reader scroll or message to learn what is sold and at what price. The About page could describe any travel agency in the world.",
+      "why": "These four pages, with the home page, are where a buyer decides. Openings that state the offer plainly shorten the WhatsApp conversation and filter out people who cannot afford the trip.",
+      "solution": "Use the four rewrites in section 6 of my report. In short: Umrah hub: name the three packages with days and from-prices, say what every price includes, say the price is per person with four sharing, and offer other lengths on WhatsApp. Economy package: days in Makkah and in Madinah, what is included, what is not, room basis, and that hotel and distance are written in the quote. Visa hub: three example fees and times already published on the country pages (UAE from PKR 27,000 for an adult 30-day visa, 3–5 working days; Turkey e-Visa PKR 24,000, 2–4 days; Malaysia PKR 20,000, 3–5 working days), then 'pick a country'. About: who, where, what, how you pay, the founder's name; every claim that cannot be shown is marked for the owner. Each rewrite marks the facts the owner must confirm.",
+      "severity": "Medium",
+      "status": "recommendation",
+      "business_benefit": "Buyers see price and inclusions without asking, so enquiries arrive better informed and closer to a decision.",
+      "technical_benefit": "Opening paragraphs that contain the product, the price and the place match what people search for.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-05"
+    },
+    {
+      "title": "Umrah visa is sold as '14-day', '30-day' and '90-day' at three prices while the same pages say the visa allows a stay of up to 90 days",
+      "affected": "/visas/saudi-arabia-umrah, /apply-visa/saudi-arabia-umrah, /umrah-visa-assistance, /services/umrah-visa-assistance, /umrah-cost-from-pakistan; the three prices also on /, /visas, /faqs",
+      "evidence": "Read the four Umrah visa pages in evidence/main_text.json. Each one says 'Stay up to 90 days' at the top and then lists '14-day Umrah visa PKR 32,000', '30-day Umrah visa PKR 38,000' and '90-day Umrah visa PKR 55,000'. No page explains what the 14 or 30 days measure (length of stay, validity, or a package length), or which one a customer needs. The home page, the visa hub and the FAQ give the three prices only 'by visa type' with no explanation at all.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "visas/saudi-arabia-umrah/index.html",
+          "line": 138,
+          "text": "Stay up to 90 days"
+        },
+        {
+          "root": "site",
+          "file": "visas/saudi-arabia-umrah/index.html",
+          "line": 152,
+          "text": "14-day Umrah visa"
+        }
+      ],
+      "current": "A reader is told the visa allows 90 days and, a few lines later, is asked to choose between a 14-day visa and a 90-day visa that costs PKR 23,000 more.",
+      "why": "This is the cheapest product on the site and often the first purchase. If the buyer cannot tell which tier applies, they assume the cheapest, and the difference becomes an argument on WhatsApp.",
+      "solution": "Owner to say in one sentence what separates the three tiers. Then write it once and reuse it everywhere: for example a three-row table 'If you will stay up to 14 days / up to 30 days / up to 90 days'. If the tiers are lengths of stay, remove the unqualified 'Stay up to 90 days' from the top of the page or change it to 'Stay 14, 30 or 90 days'.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Visa-only buyers pick the right tier themselves and pay the right amount first time.",
+      "technical_benefit": "One definition of the three tiers removes a contradiction repeated on eight pages.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-06"
+    },
+    {
+      "title": "'19 countries' describes two different lists: 4 countries with working application forms are never named on the visa list",
+      "affected": "/visas, / (enquiry box), /services/visit-visas, 12 /travel-agency-in-<city> pages, 19 /apply-visa/<country> pages",
+      "evidence": "Listed the folders in /home/user/mavensflyhtml/visas and /apply-visa and the 20 card headings in visas/index.html. The visa list has 20 cards: Saudi Arabia (Umrah), 13 other countries, five Schengen members shown one by one (Italy, France, Spain, Germany, Greece) and one 'Schengen' card. The application forms cover a different 19: they include Cambodia, Oman, Sri Lanka and Vietnam, which appear on no visa list, card or menu, and they have no form for the five Schengen members (the Schengen form covers them). The home enquiry box offers 'Umrah visa only' and, separately, 'Visit visa (19 countries)', so a reader counts 19 besides Saudi Arabia; neither list gives that. Put together, the site holds pages for 22 visit-visa countries besides Saudi Arabia.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "visas/index.html",
+          "line": 138,
+          "text": "The list above is the live /visas list — 19 countries, plus Schengen (Europe) as one region entry."
+        },
+        {
+          "root": "site",
+          "file": "apply-visa/oman/index.html",
+          "line": 127,
+          "text": "Oman Visa"
+        },
+        {
+          "root": "site",
+          "file": "apply-visa/vietnam/index.html",
+          "line": 127,
+          "text": "Vietnam Visa"
+        }
+      ],
+      "current": "The number 19 is repeated on 35 pages but stands for two different sets. Four destinations the site can take an application for are invisible to visitors.",
+      "why": "A figure repeated this often should be exactly right. And Oman, Sri Lanka, Vietnam and Cambodia are trips Pakistani travellers search for; if MavensFLY handles them, hiding them loses enquiries.",
+      "solution": "Owner to confirm the true list of countries handled. Then: (1) show every country that has a form as a card on /visas; (2) stop repeating a count in the copy and say 'visit visas for Dubai, Turkey, Malaysia, the UK, Schengen and more', with the full list on /visas; (3) if a number is kept, state it once, on /visas, and make it match the cards. Delete the sentence 'The list above is the live /visas list', which is a note about the website and not information for the customer.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Four more visa products become visible, and a repeated headline number can no longer be shown to be wrong.",
+      "technical_benefit": "One list of countries feeds the visa hub, the forms and the copy, so they cannot drift apart again.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-07"
+    },
+    {
+      "title": "Promises the team cannot always keep: 'never delays your visa' on 20 pages, 'answer within minutes' on 27, '24/7 human support' on 22",
+      "affected": "20 /visas pages; 26 guides and /guides; 19 /apply-visa forms and 3 /book forms; /contact",
+      "evidence": "Counted exact phrases in evidence/main_text.json: 'never delays your visa' on 20 pages; 'answer within minutes' on 27; 'Secure checkout' and '24/7 human support' on 22 form pages (the site has no checkout: payment is by bank transfer or cash); 'usually same day' on 23; 'quotes within the day' on 9; 'no lead is ever dropped' on the contact page. The site's own best line contradicts the absolutes: the travel-assistant page says 'No honest agency can guarantee a visa'. Opening hours are stated nowhere (A13-05) and the unproven badges are reported in A01-11; this issue is about the promise wording.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "visas/saudi-arabia-umrah/index.html",
+          "line": 159,
+          "text": "We check every document before filing, so a missing paper never delays your visa."
+        },
+        {
+          "root": "site",
+          "file": "guides/umrah-budget-breakdown/index.html",
+          "line": 145,
+          "text": "Our travel assistants answer within minutes"
+        },
+        {
+          "root": "site",
+          "file": "apply-visa/uae/index.html",
+          "line": 227,
+          "text": "24/7 human support"
+        },
+        {
+          "root": "site",
+          "file": "contact/index.html",
+          "line": 131,
+          "text": "every enquiry gets a reference, so no lead is ever dropped."
+        },
+        {
+          "root": "site",
+          "file": "travel-assistant/index.html",
+          "line": 175,
+          "text": "No honest agency can guarantee a visa"
+        }
+      ],
+      "current": "The copy promises outcomes with 'never', 'ever', 'within minutes' and '24/7' on pages where the real service is a small Lahore team answering WhatsApp.",
+      "why": "The first message sent at 2 a.m. and answered at 10 a.m. breaks a written promise before the relationship starts. Embassies delay visas for reasons no agent controls, so 'never delays' is a promise about someone else's work.",
+      "solution": "Replace each absolute with what the team does and when. Examples: 'We check every document before filing, so your application is not held up by a missing paper.' 'We reply on WhatsApp during office hours, <hours>, usually within <time the owner can stand behind>.' 'Pay by bank transfer or cash. No card payments online.' in place of 'Secure checkout'. 'Your enquiry gets a reference number' only once the form really issues one (A15-14). Owner to supply the real reply time and hours.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Promises the team keeps every time build more trust than bigger promises it sometimes breaks.",
+      "technical_benefit": "Removes claims that could be challenged as misleading advertising.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-08"
+    },
+    {
+      "title": "FAQ page: 10 of 23 answers talk about the website instead of answering, and three key questions get no answer at all",
+      "affected": "/faqs; the same habit in single sentences on /visas, /umrah-cost-from-pakistan and 20 /visas/<country> pages",
+      "evidence": "Parsed the 23 question-and-answer pairs in faqs/index.html. Ten answers are written in the third person and point to another page without a link, for example 'listed on its Umrah visa page' and 'as the money/SIM guide advises'. No answer on the page contains a link (0 of 23). Three answers do not answer: 'When is Ramadan 2027?' replies that dates are confirmed on enquiry, although the Ramadan page gives 8 February to 9 March 2027; 'What should men and women wear in Ihram?' answers for men only; 'Can I cancel or change a booking?' points to terms that do not exist (A14-02). Elsewhere, sentences describe the website to itself: 'The list above is the live /visas list', 'indicative PKR figures already published on this site', and 'The visa application mirrors the booking flow' on 20 visa pages. A03-25 reports the missing links and the single ungrouped list; this issue is about what the answers say.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "faqs/index.html",
+          "line": 151,
+          "text": "Yes — MavensFLY offers Umrah visa assistance for Pakistani pilgrims, listed on its Umrah visa page."
+        },
+        {
+          "root": "site",
+          "file": "faqs/index.html",
+          "line": 145,
+          "text": "Ramadan 2027 departure dates are confirmed when you enquire"
+        },
+        {
+          "root": "site",
+          "file": "faqs/index.html",
+          "line": 156,
+          "text": "Men wear the two unstitched cloths."
+        },
+        {
+          "root": "site",
+          "file": "faqs/index.html",
+          "line": 152,
+          "text": "check that page, not a general blog list, before applying."
+        },
+        {
+          "root": "site",
+          "file": "visas/turkey/index.html",
+          "line": 164,
+          "text": "The visa application mirrors the booking flow"
+        }
+      ],
+      "current": "Nearly half the FAQ reads like notes describing the site ('MavensFLY's packing guide', 'that page') instead of a person answering a customer. The reader must go and find the page named.",
+      "why": "People open an FAQ to get an answer in one line. An answer that says 'see another page' with no link is a dead end, and it makes the company sound like a third party talking about itself.",
+      "solution": "Rewrite the 23 answers in the first person ('we', 'our'), answer in the first sentence, then link. Examples using facts already on the site: 'When is Ramadan 2027? It is expected from about 8 February to 9 March 2027, depending on the moon. See Ramadan packages.' 'What do I wear in Ihram? Men wear two unstitched white cloths. Women wear their normal modest dress. See the Ihram guide.' Delete sentences that describe the website. Group the questions under Booking and payment, Umrah visa, During Umrah.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Common questions are answered on the spot, which saves the team repeating them on WhatsApp.",
+      "technical_benefit": "Direct one-sentence answers are the form search engines and AI assistants quote.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-09"
+    },
+    {
+      "title": "26 guides are well written but short (82 to 268 words), have no links in the text, show no date and never mention what MavensFLY sells",
+      "affected": "All 26 /guides/<topic> pages",
+      "evidence": "Measured the article text of each guide in the site files (the numbered sections only, without menus and buttons): 26 guides, shortest 82 words (travel insurance), longest 268 (health and vaccinations), middle value 182. 'How to perform Umrah' is 176 words. Links inside the article text: 0 across all 26 guides. A price or the company name appears in the text of 1 guide of 26. A publication date exists only in hidden page data (for example 2026-07-04); none is shown to the reader. Every guide ends with the same block, 'Ask our travel assistant', with a promise to 'answer within minutes'. What is good: sentences average 18 words and reading ease is 58, the plainest writing on the site, and the WhatsApp button already carries the guide's title into the chat.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "guides/travel-insurance-why/index.html",
+          "line": 144,
+          "text": "What a policy covers"
+        },
+        {
+          "root": "site",
+          "file": "guides/how-to-perform-umrah/index.html",
+          "line": 144,
+          "text": "Before crossing the Miqat, perform ghusl"
+        },
+        {
+          "root": "site",
+          "file": "guides/umrah-budget-breakdown/index.html",
+          "line": 145,
+          "text": "Ask our travel assistant."
+        }
+      ],
+      "current": "The guides are honest and easy to read but each is about one phone screen of advice. They do not link to the package, visa or hotel page the reader would need next.",
+      "why": "Guides are how people who are not yet ready to buy find an agency. A 176-word answer to 'how to perform Umrah' is shorter than the question deserves, and a guide that never points to a product earns no enquiry.",
+      "solution": "Keep the voice. Deepen the eight guides tied to the coming season first (Umrah in Ramadan, visa requirements, health and vaccinations, Umrah for women, hotel distance, budget breakdown, how to perform Umrah, packing): aim for the length the question needs, add a 'Last checked on <date>' line, and add two links in the text to the matching MavensFLY page. End each guide with a next step that fits it, for example the hotel-distance guide ends with 'See Makkah hotels by distance' and the budget guide with 'See what a 15-day package costs'. Any religious instruction should be read by a qualified person before it is published; say who checked it.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "Readers who arrive for advice are shown the matching product, and fuller guides give more reasons to be found and shared.",
+      "technical_benefit": "Links inside the text and a visible date help search engines understand and trust the guides.",
+      "effort": "L",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-10"
+    },
+    {
+      "title": "'2026' is written into 20 on-page headings and 5 questions, and the Ramadan page still advises booking in 'October to December 2026'",
+      "affected": "8 Umrah duration pages and 12 Umrah city pages ('Umrah prices 2026' heading); /, /services, /umrah-packages/islamabad, /umrah-packages/lahore, /umrah-packages/multan ('in 2026?' question); /ramadan-umrah-packages-2027",
+      "evidence": "Searched evidence/main_text.json: the heading 'Umrah prices 2026' or '<City> Umrah prices 2026' is on 20 pages; a question ending 'in 2026?' is on 5 pages; the Ramadan 2027 page says to reserve 'roughly October to December 2026'. Today is 3 December 2026 and every Umrah now on sale departs in 2027. A08-03 and A01-13 report the same year in 37 page titles; this issue lists the visible headings and questions those reports do not cover.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "umrah-packages/10-days-umrah/index.html",
+          "line": 147,
+          "text": "Umrah prices 2026 — compare all durations"
+        },
+        {
+          "root": "site",
+          "file": "umrah-packages/lahore/index.html",
+          "line": 176,
+          "text": "Lahore Umrah prices 2026."
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 404,
+          "text": "How much does an Umrah package cost from Pakistan in 2026?"
+        },
+        {
+          "root": "site",
+          "file": "ramadan-umrah-packages-2027/index.html",
+          "line": 197,
+          "text": "roughly October to December 2026"
+        }
+      ],
+      "current": "In four weeks, 25 pages will carry last year's date in a heading or question, on top of the 37 titles already reported.",
+      "why": "A year in a heading tells the reader how fresh the page is. '2026' in January 2027 says the prices under it are old, even when they are not.",
+      "solution": "Take the year out of headings and questions and put freshness where it can be kept true: 'Umrah prices' as the heading, and 'Prices checked on <date>' under the table (A14-03). Where a year is the point (Ramadan 2027), keep it. Rewrite the Ramadan booking advice without a month that is nearly over: 'Ramadan starts about 8 February 2027. Hotels near the Haram fill first, so book as early as you can.' Do this in the same pass as the title changes in A08-03.",
+      "severity": "Medium",
+      "status": "verified",
+      "business_benefit": "The site does not look a year out of date on 1 January, in the weeks when Ramadan bookings are being decided.",
+      "technical_benefit": "Removes a yearly manual edit across 25 pages.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-11"
+    },
+    {
+      "title": "No house style: 'travellers' and 'travelers' split almost evenly, 'enquiry' and 'inquiry', 'Turkey' and 'Türkiye', 1,717 long dashes",
+      "affected": "Site-wide; most visible on /about, /ramadan-offer, /info/terms-and-conditions and the home page FAQ",
+      "evidence": "Counted in evidence/main_text.json (174 pages, about 84,000 words): 'travellers' 118 times on 59 pages and 'travelers' 107 times on 54 pages; 'enquiry' 73 times and 'inquiry' 6; 'Turkey' 113 and 'Türkiye' 4; 'installment' 16 times (the American spelling) on 2 pages; the customer is 'pilgrim', 'traveller', 'traveler', 'customer' and, on the terms page only, 'Guest'. The long dash appears 1,717 times, about two in every hundred words, often two or three in one sentence. The brand's own spellings are covered in A02-03 and A13-07.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "about/index.html",
+          "line": 150,
+          "text": "Happy Travelers"
+        },
+        {
+          "root": "site",
+          "file": "index.html",
+          "line": 413,
+          "text": "use the inquiry form"
+        },
+        {
+          "root": "site",
+          "file": "ramadan-offer/index.html",
+          "line": 201,
+          "text": "6 monthly installments of PKR 55,000"
+        }
+      ],
+      "current": "The same word is spelled two ways, sometimes on one page, and the punctuation habit of joining clauses with long dashes is on every page.",
+      "why": "Each one is small. Together they tell a careful reader that several hands, or a machine, wrote the site and nobody read it through. That matters for a business asking for a bank transfer.",
+      "solution": "Adopt the one-page house style sheet in section 8 of my report (A14-13) and make one pass through the site: British spelling (travellers, enquiry, instalments, organise), 'Turkey', one word for the customer per context ('pilgrims' for Umrah and Hajj, 'travellers' elsewhere), and full stops in place of most long dashes.",
+      "severity": "Low",
+      "status": "verified",
+      "business_benefit": "The site reads as one careful company wrote it.",
+      "technical_benefit": "Consistent terms make search-and-replace updates safe.",
+      "effort": "M",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-12"
+    },
+    {
+      "title": "Adopt a one-page house style sheet: voice, words to use and avoid, how to write prices, dates and claims",
+      "affected": "All future writing: website, WhatsApp templates, quotations, Google profile, social posts",
+      "evidence": "No style guide exists in either repository (searched docs/ in this repository and the site folder for 'style', 'tone' and 'voice': nothing for writers). The measurements in A14-08, A14-11 and A14-12 and the two voices in A02-06 are what a missing style sheet produces. The site already contains the right voice in places, for example 'we do not publish a figure we cannot stand behind' on the 21-day page and 'No honest agency can guarantee a visa' on the travel-assistant page.",
+      "quotes": [],
+      "current": "Each page was written to its own rules. The best pages are plain and honest; the About page and the form footers are not.",
+      "why": "Without written rules every new page and every price change re-opens the same questions, and the differences between pages grow.",
+      "solution": "Approve the style sheet in section 8 of my report. Its core rules: (1) Voice: a Lahore team talking to a family, first person, short sentences, one idea each. (2) Prices: 'PKR 285,000 per person', always with what it includes, the room basis and 'Prices checked on <date>'. Say 'from' only once per price. (3) Dates: write the month in words with the year (8 February 2027); add 'expected, depends on the moon' for Islamic dates; no year in headings unless the year is the subject. (4) Claims: nothing that cannot be shown. No 'best', 'trusted', 'guaranteed', 'never', '24/7'. A number needs its source and date. (5) Other people's figures (embassy fees, Ministry prices): name the source and the date checked. (6) Buttons say what happens: 'Get my price on WhatsApp', 'Apply for this visa', 'See the 15-day package'. (7) Spelling: British; 'Makkah', 'Madinah', 'Umrah', 'Hajj', 'Ziyarat', 'e-visa', 'WhatsApp', 'MavensFLY'.",
+      "severity": "Medium",
+      "status": "recommendation",
+      "business_benefit": "Anyone who writes for the business, including a future agency or assistant, produces text that sounds like the same company.",
+      "technical_benefit": "A fixed vocabulary and price format make site-wide edits and checks quick.",
+      "effort": "S",
+      "approval": "owner-content",
+      "change_type": "process",
+      "fix_repo": "None",
+      "id": "A14-13"
+    },
+    {
+      "title": "Eight-week writing plan to Ramadan: fix the facts first, then Ramadan pages, package pages, FAQ, visas, guides and About",
+      "affected": "/, /ramadan-umrah-packages-2027, /ramadan-offer, /umrah-packages, 3 Umrah package pages, /umrah-cost-from-pakistan, /faqs, /visas, 8 guides, /about, /info/refund-policy, /hajj-packages",
+      "evidence": "Season dates, web search on 3 December 2026 (query: 'Ramadan 2027 expected start date 1448 AH and Hajj 2027 Day of Arafah expected date'): Khaleej Times, 22 August 2026, citing the UAE's Astronomy Centre, https://www.khaleejtimes.com/uae/ramadan-eid-al-fitr-eid-al-adha-2027-likely-dates gives Ramadan from 8 February 2027, Eid al-Fitr 9 or 10 March, Day of Arafah 15 or 16 May, Eid al-Adha 16 or 17 May 2027. All are forecasts until the moon is sighted. The site's own Ramadan dates (about 8 February to 9 March 2027) agree with this. Eight weeks from today ends on 28 January 2027, eleven days before Ramadan. Search volumes were not measured: no keyword tool or Search Console is connected, so the search needs below are stated as needs, not as numbers.",
+      "quotes": [
+        {
+          "root": "site",
+          "file": "ramadan-umrah-packages-2027/index.html",
+          "line": 89,
+          "text": "Ramadan 1448 AH is expected to run from about 8 February to 9 March 2027"
+        }
+      ],
+      "current": "There is no publishing plan. The Ramadan pages were written for a booking window that is now closing, and the highest-value pages still carry the problems listed in this report.",
+      "why": "The eight weeks before Ramadan are when Ramadan Umrah is bought. The order of work should follow the money: correct facts, then the pages buyers land on, then the pages that bring new readers.",
+      "solution": "Week 1 (3–9 Dec): facts. Owner signs the price ledger; fix the UK fee; add 'Prices checked on'; new home opening. Week 2 (10–16 Dec): /ramadan-umrah-packages-2027 and /ramadan-offer for the need 'Ramadan Umrah 2027 price from Pakistan': days, hotel class and room basis for each range, last date to book, instalment terms. Week 3 (17–23 Dec): /umrah-packages opening and the three package summaries for 'Umrah package price, what is included'. Week 4 (24–30 Dec): remove '2026' from 25 headings and questions; refresh /umrah-cost-from-pakistan for 'Umrah cost from Pakistan' (English and Roman Urdu). Week 5 (31 Dec–6 Jan): rewrite the 23 FAQ answers; refund page as a table once the owner supplies the numbers. Week 6 (7–13 Jan): /visas opening with fees, and cards for Oman, Sri Lanka, Vietnam and Cambodia if offered, for 'Dubai visa price', '<country> visa from Pakistan'. Week 7 (14–20 Jan): deepen four guides: Umrah in Ramadan, visa requirements, health and vaccinations, Umrah for women. Week 8 (21–27 Jan): About page; four more guides; a dated 'last places for Ramadan' note on the Ramadan page; rewrite the Hajj page for people who missed the 30 November deadline. After Ramadan: Shawwal Umrah and summer tours, then Hajj. The Day of Arafah is expected on 15 or 16 May 2027.",
+      "severity": "Enhancement",
+      "status": "opportunity",
+      "business_benefit": "The team's limited writing time goes to the pages that decide Ramadan bookings, in the weeks when those bookings are made.",
+      "technical_benefit": "Each week's work is a small, reviewable batch of pages on existing addresses; no new page is needed until week 6.",
+      "effort": "XL",
+      "approval": "owner-content",
+      "change_type": "content",
+      "fix_repo": "MavensflyHTML",
+      "id": "A14-14"
+    }
+  ]
+}

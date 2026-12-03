@@ -804,6 +804,132 @@
   "verify_note": ""
  },
  {
+  "id": "A02-01",
+  "title": "Customer quotations carry a different identity from the website: two other phone numbers, a Gmail address, 'JazzCash / EasyPaisa'",
+  "affected": "Staff console: quotation and voucher PDFs (lib/features/admin/quotation/document/), compared with invoice PDFs (lib/core/utils/export/pdf_branding.dart) and the public website",
+  "evidence": "Read in the console code on 2 Dec 2026; I did not generate a PDF. The quotation module has one built-in company profile (document_models.dart lines 89-101) and uses it unchanged in three places ('const DocumentCompany()' in admin_quotation_builder.dart lines 822 and 869 and quotation_adapter.dart line 1113). That profile holds: name 'MavensFLY Travel & Tours'; a service line 'Umrah • Visas • Air Ticketing • Hotels'; address 'Lahore, Pakistan' with no street; two mobile numbers (lines 93-94), neither of which is the website's +92 325 7359610; a Gmail address; and a payment note 'bank transfer / JazzCash / EasyPaisa (account details shared on request)'. The PDF templates print all of these (quotation_pdf_simple.dart line 197 and lines 491-503, quotation_pdf_premium.dart lines 747-800, document_pdf_theme.dart lines 299-304). The other document family in the same console (invoices, statements, vouchers built with pdf_branding.dart lines 246-258) prints 'MavensFly Travel & Tours (Pvt) Ltd', the full office address, the address ticketing@mavensflytravel.com and wa.me/923257359610. The website prints only +92 325 7359610 (1,098 WhatsApp links and 388 call links, all the one number), shows no email address, has 0 mentions of JazzCash or EasyPaisa (grep over all HTML and JS), and tells customers: 'MavensFLY receives payments only in the accounts listed on this page. We never change bank details over a call or message.'",
+  "quotes": [
+   {
+    "root": "console",
+    "file": "lib/features/admin/quotation/document/document_models.dart",
+    "line": 90,
+    "text": "this.name = 'MavensFLY Travel & Tours',"
+   },
+   {
+    "root": "console",
+    "file": "lib/features/admin/quotation/document/document_models.dart",
+    "line": 92,
+    "text": "this.address = 'Lahore, Pakistan',"
+   },
+   {
+    "root": "console",
+    "file": "lib/features/admin/quotation/document/document_models.dart",
+    "line": 98,
+    "text": "this.paymentNote = 'Payments: bank transfer / JazzCash / EasyPaisa '"
+   },
+   {
+    "root": "console",
+    "file": "lib/features/admin/quotation/admin_quotation_builder.dart",
+    "line": 822,
+    "text": "final company = const DocumentCompany();"
+   },
+   {
+    "root": "console",
+    "file": "lib/features/admin/quotation/document/quotation_pdf_simple.dart",
+    "line": 197,
+    "text": "'${c.address} / Umrah Manager ${c.managerPhone} · Umrah Support ${c.supportPhone} / ${c.email} · ${c.website}',"
+   },
+   {
+    "root": "console",
+    "file": "lib/core/utils/export/pdf_branding.dart",
+    "line": 248,
+    "text": "'MavensFly Travel & Tours (Pvt) Ltd · 3rd Floor, City '"
+   },
+   {
+    "root": "console",
+    "file": "lib/core/utils/export/pdf_branding.dart",
+    "line": 257,
+    "text": "'ticketing@mavensflytravel.com · wa.me/923257359610 · '"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 313,
+    "text": "For your safety: MavensFLY receives payments only in the accounts listed on this page. We never change bank details over a call or message."
+   }
+  ],
+  "current": "A customer who enquires on the website and then receives a quotation sees a company with a different address line, two phone numbers that appear nowhere on the website, a free Gmail address, and an offer to pay by JazzCash or EasyPaisa to an account 'shared on request'. An invoice from the same office shows a third set of details. The website tells the same customer that payment details never change by message.",
+  "why": "This is exactly the pattern the website's own safety note teaches customers to distrust: different numbers and a payment account sent privately. A careful customer may stop; a careless one is being trained to accept payment details that are not on the website, which is how impostors take money in a company's name. It also means the company presents three different sets of contact details depending on which document is opened.",
+  "solution": "The owner confirms one set of company details: the public name, the full office address, the phone and WhatsApp numbers customers may be given (and who answers each), one email address on the company domain, and the accepted ways to pay. Put that single set in one place in the console and make both PDF families read it. If JazzCash or EasyPaisa are really accepted, say so on the website's payment page with the account title; if not, remove the words from the quotation. If the two extra numbers are real desk lines, list them on the Contact page so a customer can check them.",
+  "severity": "High",
+  "status": "verified",
+  "business_benefit": "Every paper a customer receives matches the website, so nothing looks like a scam at the moment money is requested.",
+  "technical_benefit": "One company profile in code instead of two built-in copies that drift apart.",
+  "effort": "S",
+  "approval": "owner-content",
+  "change_type": "content",
+  "fix_repo": "Mavensflymainwebsitenew",
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "agent_slug": "02-brand-identity",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "id": "A02-02",
+  "title": "'Government Registered' appears 360 times and names no register; the legal name beside it differs from the bank account titles",
+  "affected": "All 168 pages (top bar and footer), 15 hero pills, /, /about, /contact status rows, 22 payment steps, 12 city pages, og-image.png",
+  "evidence": "Counts over the site's HTML on 2 Dec 2026: the two words appear 360 times in the visible text of 168 pages. Top bar 'Government Registered' 168 pages; footer sentence ending 'Government Registered.' 168 pages; hero pill 15 pages; 'Status: Government Registered — MavensFly Travel And Tours Pvt Ltd.' on /, /about and /contact; a home page tile; the badge 'Pvt Ltd company' on 22 payment steps; 'Is MavensFly a registered travel agency in <City>?' 24 times on 12 city pages; 'As a registered travel company we file your Nusuk application' on 6 pages. The phrase is also drawn into the share image og-image.png. Nowhere does the site say which body registered the company, give a number, show a certificate or link to a public register (colleagues found 0 matches for SECP, DTS, IATA or CUIN: A01-11, A15-20, A19-06). The legal name printed beside the claim is 'MavensFly Travel And Tours Pvt Ltd' (206 times on 167 pages). On the payment step the two company bank accounts are titled 'MAVENS FLY TRAVEL AND TOURS (SMC-PRIVATE)' and 'MAVENS FLY TRAVEL AND TOURS SMC PVT LTD' (main.js lines 299-300), so the page that asks for money shows a company name that does not match the 'Status' line. The project's own rule (app_constants.dart lines 7-13) allows the status only, 'no licence number, no department', until the owner supplies one. One public list a careful customer could open, the Punjab Department of Tourist Services file https://dts.punjab.gov.pk/system/files/RENEWED.pdf (downloaded 2 Dec 2026; 12 pages, dated 27 Feb 2026, 398 licence rows), contains no row with 'Maven' in the name. That proves nothing by itself: it is one list of renewed licences, and the claim may refer to company registration, which is a different register. I am not judging whether the claim is true.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 97,
+    "text": "<span class=\"reg\">Government Registered</span>"
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 385,
+    "text": "<b>Status</b><span>Government Registered — MavensFly Travel And Tours Pvt Ltd.</span>"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 299,
+    "text": "title:'MAVENS FLY TRAVEL AND TOURS (SMC-PRIVATE)'"
+   },
+   {
+    "root": "site",
+    "file": "book/umrah-economy-15/index.html",
+    "line": 207,
+    "text": "<span>Secure checkout</span><span>Pvt Ltd company</span><span>Bank-verified payments</span>"
+   },
+   {
+    "root": "console",
+    "file": "lib/core/constants/app_constants.dart",
+    "line": 9,
+    "text": "no licence number, no department, no \"licensed\" claim"
+   }
+  ],
+  "current": "A sceptical customer can verify nothing from the site. He can check: the phone number (by calling), the office (by visiting) and that the bank account title contains the words 'Mavens Fly Travel and Tours'. He cannot check: which government body, any registration or licence number, the exact registered name, or who is behind the two personal accounts (A01-15).",
+  "why": "A trust line repeated on every page with nothing behind it reads as decoration, and in the Umrah trade customers are told by the authorities to ask for a licence number. The mismatch between 'Pvt Ltd' and 'SMC-PRIVATE' is small, but it sits on the one screen where the customer is deciding whether to transfer money.",
+  "solution": "The owner supplies the facts, then the trust line is rewritten once and reused everywhere. Recommended form: 'Registered with <body> — No. <number>' linked to a 'Company details' block on /about that shows the exact registered name (as on the certificate, including 'SMC' if that is the legal form), the registration number, the tourist-services licence number if one is held, the office address and a photo of the certificate. Use the exact registered name in the 'Status' row and on the payment step so it matches the bank account titles letter for letter. Reduce the repeats: one line in the footer, one on /about and /contact, one beside the bank details. Until a number can be shown, keep the two words only and drop 'Secure checkout' and 'Bank-verified payments', which describe nothing a customer can test. Related: A01-11, A04-18, A13-07, A15-20, A19-06.",
+  "severity": "High",
+  "status": "needs-owner-data",
+  "business_benefit": "The trust line becomes proof a customer can check in one minute, at the moment he is asked to pay.",
+  "technical_benefit": "One legal name for structured data ('legalName'), the footer and the payment step.",
+  "effort": "S",
+  "approval": "owner-content",
+  "change_type": "content",
+  "fix_repo": "MavensflyHTML",
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "agent_slug": "02-brand-identity",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
   "id": "A03-02",
   "title": "Booking and visa forms say 'received' with a reference before anything is saved; the number then changes, or the save fails unseen",
   "affected": "/book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 and all 19 /apply-visa/<country> pages, on the live host (where the save runs after the success screen is already showing)",
@@ -2042,6 +2168,234 @@
   "agent": "05",
   "agent_name": "Technical Architecture & System",
   "agent_slug": "05-architecture",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Photos are far bigger files than a phone needs: one size, JPEG only; the Kaaba hero is 323 KB on 33 pages",
+  "affected": "All 12 photos in /assets, used by 724 <img> tags on 168 pages; worst on /, /umrah-packages, /destinations and the 14 /umrah-packages/<city> pages",
+  "evidence": "inventory.json: 724 <img> tags, none has srcset, none sits in a <picture>, every photo is a JPEG in one size. kaaba-hero.jpg is 323,155 bytes (1200x810) and is the top picture on 33 pages (sweep.json, phone); kaaba-card.jpg is 218,293 bytes. sweep.json: pictures downloaded on a phone first view: median 270 KB per page, 1,168 KB on /, 1,114 KB on /umrah-packages, 921 KB on 12 city pages; 37 pages over 500 KB. Lighthouse (live, phone) \"Improve image delivery\" estimates 94 to 932 KiB wasted per tested page. I re-exported every photo in the scratch folder with ffmpeg/libwebp: a phone-shaped crop of the hero (540x810, the strip a phone actually shows) is 129 KB against 323 KB; a plain same-size WebP of the hero saves only 1.5% (318 KB), so a \"convert to WebP\" switch alone will not fix it. Card photos at 640 px wide: madinah 71 to 23 KB, office 104 to 25 KB, visa-paris 99 to 37 KB. My before/after test: a private copy of the site with the fix applied (in the audit scratch folder, nothing published), served by the same nginx setup over HTTP/2, Lighthouse 12.8.2 phone preset with applied slow-4G throttling (1.47 Mbps, 562 ms added per request, processor slowed 4x), Tag Manager blocked, median of 3 runs. Lab numbers, not real visitors. Step \"smaller pictures\" (includes the smaller logos of A06-04): LCP 6.6 to 2.6 s on /, 7.2 to 2.7 s on /umrah-packages, 2.3 to 1.9 s on /package/umrah-economy-15. Phone and desktop screenshots of the patched copy matched the original (scratch shots home-m-a0.jpg / home-m-a5.jpg).",
+  "quotes": [
+   {
+    "root": "evidence",
+    "file": "SWEEP.md",
+    "line": 228,
+    "text": "`/assets/kaaba-hero.jpg`: file 1200x810, shown 390x837 on a 390px screen (57 pages, e.g. `/`)"
+   },
+   {
+    "root": "evidence",
+    "file": "LIGHTHOUSE.md",
+    "line": 112,
+    "text": "- performance: Improve image delivery (Est savings of 932 KiB)"
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 126,
+    "text": "<div class=\"hero-bg\"><img src=\"/assets/kaaba-hero.jpg\" alt=\"Pilgrims gathered around the Kaaba in Makkah\" fetchpriority=\"high\"></div>"
+   }
+  ],
+  "current": "Every photo exists once, as a JPEG, and every screen downloads that same file. A phone showing a 340 px wide card downloads the 900 px file; a phone showing the middle strip of the Kaaba photo downloads all 1200 px of it. On desktop the opposite happens on some pages: a 422 px or 563 px wide photo is stretched across a 1440 px banner (/hotels, /transport).",
+  "why": "The top picture is the last big thing to appear on every page. On a slow phone connection its size decides how long the visitor looks at a dark box. This was the largest single gain in my test: the top picture appeared 4.0 s sooner on the home page and 4.6 s sooner on the packages list.",
+  "solution": "One-time picture job for the 12 photos. (1) Export each as WebP in two widths (640 px and full width) and add srcset and sizes to every card image. (2) For the banner at the top of each page add a phone version (a portrait crop of the same photo, about 540x810) with <picture><source media=\"(max-width:480px)\">, plus one CSS line `.hero-bg picture{display:contents}`. (3) Re-export the three busiest files (kaaba-hero, kaaba-card, kaaba-vip) from the original high-resolution photo at moderate quality; the dark overlay hides the difference. (4) Change the same file names inside assets/js/main.js and assets/js/group-e.js, because those scripts set image addresses again after the page loads (see A06-10). Approve with before/after screenshots.",
+  "severity": "High",
+  "status": "verified",
+  "effort": "M",
+  "approval": "owner-visual",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "The first screen of the home page and the packages list shows its picture several seconds sooner on slow mobile data, which is when visitors decide to stay or leave; mobile data use per page falls by more than half.",
+  "technical_benefit": "Lab LCP on the two heaviest templates moves from 6.6-7.2 s to about 2.6 s under applied slow-4G throttling; image transfer on / falls from 832 KB to 530 KB after lazy-loading and re-export.",
+  "id": "A06-01",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Home page downloads 1.17 MB of pictures at once: 9 pictures below the first screen are not lazy-loaded",
+  "affected": "/ (index.html lines 217-375) and the footer logo on all 168 pages",
+  "evidence": "index.html: the 9 <img> tags for the package cards, the \"why\" photo, the service cards and the office photo carry no loading attribute, so the browser fetches them all immediately. lighthouse-raw/home-mobile-2.json network-requests: 9 image requests start within 10 ms of each other, 1,169,635 bytes of images out of 1,455,772 total; the home page has the slowest lab LCP of the 16 tested pages (7.0 s median, phone). SWEEP.md lists logo-white.png (footer, 68,589 bytes) as below the fold and not lazy on 168 pages. My before/after test: a private copy of the site with the fix applied (in the audit scratch folder, nothing published), served by the same nginx setup over HTTP/2, Lighthouse 12.8.2 phone preset with applied slow-4G throttling (1.47 Mbps, 562 ms added per request, processor slowed 4x), Tag Manager blocked, median of 3 runs. Lab numbers, not real visitors. Adding loading=\"lazy\" to these images: LCP 8.5 to 6.6 s on /, image bytes in the first load 1,141 to 832 KB; on /package/umrah-economy-15 (footer logo only) LCP 2.7 to 2.3 s.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 227,
+    "text": "<img src=\"/assets/kaaba-card.jpg\" alt=\"The Kaaba in Makkah with pilgrims in the courtyard\">"
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 422,
+    "text": "<img src=\"/assets/logo-white.png\" alt=\"MavensFLY Travel &amp; Tours\" height=\"40\">"
+   },
+   {
+    "root": "evidence",
+    "file": "LIGHTHOUSE.md",
+    "line": 10,
+    "text": "| `/` | mobile | 3 | 71 | 98 | 100 | 100 | 2.9 | 7.0 | 69 | 0.000 | 2.9 | 1422 | 31 |"
+   },
+   {
+    "root": "evidence",
+    "file": "SWEEP.md",
+    "line": 240,
+    "text": "- `/assets/logo-white.png` on 168 pages"
+   }
+  ],
+  "current": "Opening the home page on a phone starts ten picture downloads together: the Kaaba banner plus nine pictures the visitor has not scrolled to. They share the same slow connection, so the banner arrives late.",
+  "why": "The home page is the most visited entry point and it is the slowest page in the lab test. Eight of those pictures are wasted for every visitor who taps WhatsApp or a menu link without scrolling.",
+  "solution": "Add loading=\"lazy\" decoding=\"async\" to the 9 images in index.html (lines 217, 227, 237, 290, 322, 330, 338, 346, 375) and to the footer logo on every page. No picture changes, only when it is fetched.",
+  "severity": "High",
+  "status": "verified",
+  "effort": "S",
+  "approval": "none",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "The home page banner appears about 2 seconds sooner on slow mobile data and the page uses 300 KB less data for visitors who do not scroll.",
+  "technical_benefit": "Removes 309 KB from the home page critical window and 69 KB (footer logo) from every other page; measured LCP -1.9 s on / and -0.5 s on the package page in the lab rig.",
+  "id": "A06-02",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "The top picture is marked \"load last\" on 166 of 167 pages, so the largest element starts downloading late",
+  "affected": "Every page except the home page: 166 pages plus 404.html (the <img> inside <div class=\"hero-bg\">)",
+  "evidence": "Source: 167 HTML files have loading=\"lazy\" on the hero image; only index.html has fetchpriority=\"high\" and no lazy. sweep.json: the hero image is the largest painted element on all 168 pages. Lighthouse (live, phone) fails \"Largest Contentful Paint image was lazily loaded\" in 25 of 28 runs, i.e. on all 15 tested pages other than the home page, and the \"LCP request discovery\" check. lighthouse-raw/package__umrah-economy-15-mobile-2.json network-requests: site.css, both logos and the scripts are requested at 504-506 ms, the hero madinah.jpg only at 833 ms, after the Google Fonts stylesheet has finished at 764 ms. Across the inner-page runs the measured wait before the hero request starts is 294-531 ms even with no throttling, against 12-38 ms on the home page. My before/after test: a private copy of the site with the fix applied (in the audit scratch folder, nothing published), served by the same nginx setup over HTTP/2, Lighthouse 12.8.2 phone preset with applied slow-4G throttling (1.47 Mbps, 562 ms added per request, processor slowed 4x), Tag Manager blocked, median of 3 runs. Lab numbers, not real visitors. Removing lazy and adding fetchpriority=\"high\": LCP 3.2 to 2.7 s on /package/umrah-economy-15. On /umrah-packages the rig showed no change (7.7 to 7.9 s) because its 323 KB hero dominates and the rig shares bandwidth equally between files; real networks give a high-priority image precedence.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "package/umrah-economy-15/index.html",
+    "line": 132,
+    "text": "<div class=\"hero-bg\"><img id=\"dHeroImg\" src=\"/assets/madinah.jpg\" alt=\"Al-Masjid an-Nabawi in Madinah at golden hour\" loading=\"lazy\"></div>"
+   },
+   {
+    "root": "site",
+    "file": "umrah-packages/index.html",
+    "line": 132,
+    "text": "<div class=\"hero-bg\"><img src=\"/assets/kaaba-hero.jpg\" alt=\"Pilgrims gathered around the Kaaba in Makkah\" loading=\"lazy\"></div>"
+   },
+   {
+    "root": "evidence",
+    "file": "LIGHTHOUSE.md",
+    "line": 126,
+    "text": "- performance: Largest Contentful Paint image was lazily loaded"
+   }
+  ],
+  "current": "On every page except the home page the banner photo carries loading=\"lazy\". The browser therefore waits until both stylesheets have arrived and the layout is known before it even asks for the photo, while the two logos and the scripts are fetched first.",
+  "why": "The banner photo is the biggest thing on the first screen of every page. Starting it late adds a delay to every landing page that Google sends visitors to (packages, visas, city pages, guides).",
+  "solution": "In all 167 files change the hero <img> from loading=\"lazy\" to fetchpriority=\"high\" (exactly what index.html line 126 already does). A search-and-replace on `<div class=\"hero-bg\"><img`; nothing visible changes.",
+  "severity": "High",
+  "status": "verified",
+  "effort": "S",
+  "approval": "none",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "Every landing page other than the home page shows its banner sooner, most on slow connections; this is the cheapest sitewide speed fix.",
+  "technical_benefit": "Passes the Lighthouse \"LCP image lazily loaded\" and \"LCP request discovery\" checks on every template; removes 0.3-0.5 s of resource load delay measured unthrottled and 0.44 s of LCP on the package page in the lab rig.",
+  "id": "A06-03",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "/visas shows every country card twice (40 cards) and /faqs lists every guide twice (52 rows)",
+  "affected": "/visas (#visaGrid) and /faqs (#guideList); cause in assets/js/main.js lines 216-233",
+  "evidence": "The lists are already in the HTML files (visas/index.html line 137, faqs/index.html line 167). main.js then appends the same items again without emptying the container. Checked in a real browser on the local copy (script dup_check.cjs): /visas has 20 .visa-card with scripts off and 40 with scripts on, 20 duplicate titles; /faqs has 26 guide rows with scripts off and 52 with scripts on. SWEEP.md shows the same thing as +371 words rendered on /visas. Evidence screenshot visas--desktop-s01.jpg: after Germany and Greece the grid starts again at \"Saudi Arabia - Umrah\". /visas is 9,886 px (11.7 phone screens) long; with the second copy removed it is 6,101 px (7.2 screens).",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 217,
+    "text": "var g=$('visaGrid');"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 226,
+    "text": "g.appendChild(card);"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 232,
+    "text": "gl.appendChild(row);"
+   },
+   {
+    "root": "site",
+    "file": "visas/index.html",
+    "line": 137,
+    "text": "<div class=\"visa-grid\" id=\"visaGrid\"><article class=\"visa-card\"><h3>Saudi Arabia — Umrah</h3>"
+   },
+   {
+    "root": "evidence",
+    "file": "SWEEP.md",
+    "line": 275,
+    "text": "| `/visas` | 409 | 780 | +371 |"
+   }
+  ],
+  "current": "A visitor on /visas scrolls through Saudi Arabia to Greece and then sees Saudi Arabia to Greece again. On /faqs the list of 26 guides is printed twice in a row.",
+  "why": "/visas is in the main menu and is the entry page for 19 visa products. A list that repeats itself looks like a broken site and makes the page 4.5 phone screens longer than it should be.",
+  "solution": "In assets/js/main.js delete the two blocks that build #visaGrid and #guideList (lines 216-233), since the HTML already contains both lists; or, as the smallest change, make each block return when the container already has children.",
+  "severity": "High",
+  "status": "verified",
+  "effort": "S",
+  "approval": "owner-visual",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "The visa page stops looking broken and becomes a third shorter; visitors reach the fee notes and the WhatsApp links with less scrolling.",
+  "technical_benefit": "80 fewer DOM nodes on /visas and 130 fewer on /faqs; what the browser shows matches what the HTML file (and Google) contains.",
+  "id": "A06-05",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "/umrah-packages: the script deletes the \"Book now\" button from the three Umrah package cards",
+  "affected": "/umrah-packages (#pkgList); cause in assets/js/main.js renderList(), lines 162-190 and 214",
+  "evidence": "umrah-packages/index.html line 171 contains, for each of the three Umrah packages, both \"View package\" and a primary button `Book now` linking to /book/<id>. main.js runs renderList() on every load, empties #pkgList and rebuilds the ten cards from its own template, which has only one button; the string \"Book now\" does not occur anywhere in main.js. Checked in a real browser on the local copy (script list_diff.cjs): cards 1-3 differ, with scripts off the text ends \"View package -> Book now ->\", with scripts on it ends \"View package ->\"; script js_overwrite.cjs reports 3 links lost on this page and on no other. Evidence screenshot umrah-packages--mobile-s03.jpg shows the Economy Umrah card with a single \"View package\" button.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "umrah-packages/index.html",
+    "line": 171,
+    "text": "<a class=\"btn btn-primary\" href=\"/book/umrah-economy-15\">Book now →</a>"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 185,
+    "text": "var cta=p.kind==='umrah'?'View package →':'View tour →';"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 180,
+    "text": "el.innerHTML='';"
+   }
+  ],
+  "current": "The page file was given a \"Book now\" button, but the script that draws the list was not updated, and it replaces the file's cards a moment after the page opens. Visitors never see the button; Google, which reads the file, does.",
+  "why": "This is the main selling page. The primary button on each Umrah card is removed for every visitor, so the only way to book is to open the package page first.",
+  "solution": "Stop renderList() from running on first load when #pkgList already has cards (one-line guard at main.js line 214), and add the \"Book now\" link to the card template at line 186 so the cards keep it after a visitor uses a filter. Confirm with the owner that the button is wanted.",
+  "severity": "High",
+  "status": "verified",
+  "effort": "S",
+  "approval": "owner-visual",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "Restores a one-tap path from the packages list to the booking form for the three Umrah packages.",
+  "technical_benefit": "The rendered page matches the HTML file; removes a full re-build of ten cards on every load of the listing page.",
+  "id": "A06-06",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
   "verdict": "unverified",
   "verify_note": ""
  },
@@ -4055,6 +4409,102 @@
   "verify_note": ""
  },
  {
+  "title": "Files of the wrong kind get a green tick, then are thrown away or saved empty when the booking is sent",
+  "affected": "/book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 and all 19 /apply-visa/<country> pages (document and receipt uploads)",
+  "evidence": "Local copy http://127.0.0.1:8188, 390 px and 1440 px, scripts t06_booking.cjs, t07_booking_sim.cjs, t09_visa.cjs, t13_sim2.cjs in the QC scratch folder. 1) Choosing a file: a Word file (.docx), a text file (.txt), a program (.exe), an iPhone-format photo (.heic) and an empty 0-byte .jpg were each shown as accepted, e.g. '✓ wrong-type-program.exe (30 KB)', '✓ iphone-photo.heic (200 KB)', '✓ empty-zero-bytes.jpg (0 KB)'. Only size is checked at this point (main.js line 241; group-e.js line 9). 2) Saved path, simulated with the site's own test hook (mf-firebase.js line 40; nothing left the browser): with .exe, .heic and .docx as the three documents and a good receipt, the booking record was written but 0 of 3 document records were (1 write instead of 4), and the screen still said 'Booking received!' and 'Your payment and documents are with our verification team'. The cause is mf-booking.js line 163 and mf-visa.js line 148: a document that fails the type check is dropped with no message. 3) A wrong-kind RECEIPT on the booking form: the page jumped back to the top of step 3; the message 'Could not submit — please try WhatsApp.' was 3,118 px down the page with the screen at 29 px (phone) and 2,737 px down (desktop), so nothing visible changed (screenshot shots/t07-mobile-book-wrong-type-receipt-after-submit-viewport.png). The useful message that exists in the code, 'Please choose a photo (PNG/JPG/WebP) or a PDF.' (mf-config.js line 144), is never shown. 4) A wrong-kind receipt on /apply-visa/uae: the result screen kept 'Application received!', reference MF-REQ-261202-9169, three green ticks and 'Track this application', with one grey line reading 'Could not submit — please try WhatsApp.' (screenshot shots/t09-mobile-applyvisa-wrong-type-receipt-result.png). 5) The empty 0-byte receipt was saved as an empty receipt ('data:image/jpeg;base64,' and nothing after it) on a booking marked 'paymentReview' (out/t13_sim2.json). The visa pages invite the problem: their upload boxes accept every image type (accept=\"image/*,.pdf\"), while the save step allows only PNG, JPG, WebP and PDF. Not measured: what a real iPhone hands over from its photo library (it often converts to JPG; from the Files app it does not).",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "assets/js/mf-booking.js",
+    "line": 163,
+    "text": "}).catch(function () { return null; });"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/mf-config.js",
+    "line": 144,
+    "text": "reject({ code: 'mf-file-type', message: 'Please choose a photo (PNG/JPG/WebP) or a PDF.' });"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 241,
+    "text": "if(f.size>600*1024){"
+   },
+   {
+    "root": "site",
+    "file": "apply-visa/uae/index.html",
+    "line": 223,
+    "text": "<input type=\"file\" id=\"avReceipt\" accept=\"image/*,.pdf\">"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/mf-visa.js",
+    "line": 178,
+    "text": "if (pay) { pay.textContent = 'Could not submit — please try WhatsApp.'; }"
+   }
+  ],
+  "current": "A customer who picks the wrong kind of file sees a green tick. If it is a document, the booking is saved without it and the customer is told the documents arrived. If it is the bank receipt, the booking form silently returns to the top of the payment step, and the visa form shows 'Application received!' with a reference next to 'Could not submit'.",
+  "why": "Staff open a booking marked 'payment under review' and find no passport, no CNIC or an empty receipt, while the customer believes everything was sent. That is a phone call to chase papers on every such booking, and an argument about whether the receipt was sent. The customer with the wrong receipt taps Submit again and again with no visible answer, or leaves with a reference number that was never saved.",
+  "solution": "1) Check the file when it is chosen, with the same list the save step uses (mf-config.js lines 49-50): refuse a wrong kind or an empty file there and show the message that already exists, 'Please choose a photo (PNG/JPG/WebP) or a PDF.', under that upload box. No tick for a refused file. 2) Make the visa upload boxes ask for the same types as the booking boxes (.png,.jpg,.jpeg,.webp,.pdf). 3) At save time never drop a document silently: if one fails, save a note on the booking ('CNIC not received') and tell the customer which one to send on WhatsApp. 4) Show any submit error next to the Submit button and scroll to it; on the visa form go back to the payment step instead of showing 'Application received!'. 5) If the owner wants iPhone HEIC photos accepted, the shrink-in-the-browser step proposed in A03-08 and A15-08 also converts them to JPG, which removes this case.",
+  "severity": "High",
+  "status": "verified",
+  "business_benefit": "Every saved booking arrives with the papers the customer thinks they sent, or with a clear note of what is missing. No dead Submit button at the payment step.",
+  "technical_benefit": "One validation rule shared by the picker and the save step; no swallowed upload errors; no empty receipt strings in the bookings collection.",
+  "effort": "M",
+  "approval": "owner-content",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "id": "AQC-01",
+  "agent": "QC",
+  "agent_name": "Chief Auditor QC: functional flow testing",
+  "agent_slug": "QC-functional-flows",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "No time limit on saving: on a stalled connection 'Booking received!' and a made-up reference stay on screen for good",
+  "affected": "Booking form (3 /book pages) and visa application form (19 /apply-visa pages): the step after 'Submit'",
+  "evidence": "Adds the stalled-connection case to A05-02, A15-02 and A03-02 (success shown before the save). Simulated on the local copy with the site's test hook (mf-firebase.js line 40), script t13_sim2.cjs, save made to never finish: 1 second after Submit the phone showed 'Booking received!', reference MF-REQ-261202-7700 and 'Your payment and documents are with our verification team'; 30 seconds later the screen was identical, nothing had been saved (0 writes), and no 'saving' or 'please wait' wording was on screen (out/t13_sim2.json, screenshot shots/t13-mobile-book-save-never-completes-after-30s.png). With a slow save (4 seconds per record, t07_booking_sim.cjs): success screen at 0.4 s, booking written at about 4 s, documents finished and reference changed from …-7465 to …-8063 at 8.7 s. The code has no timer on the save (mf-booking.js lines 141-200, mf-visa.js lines 103-181), although the Track page does have one (12 seconds, mf-track.js line 69). Up to four files of 600 KB each are sent as text inside the records, about 3.2 MB to upload on mobile data. Not exercised: the real database library. Google documents that it keeps a write waiting while the phone is offline rather than failing it, which is the case simulated here.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "assets/js/mf-booking.js",
+    "line": 154,
+    "text": "return MF.firestoreAdd(MF.COLLECTIONS.bookings, doc).then(function (refDoc) {"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/mf-track.js",
+    "line": 69,
+    "text": "var API_TIMEOUT_MS = 12000;"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 415,
+    "text": "showDone();"
+   }
+  ],
+  "current": "The result screen appears at once with a reference invented in the browser. The real save runs behind it with no time limit and no sign that it is still running. If the connection drops, or the customer taps 'Back to home' or closes the tab during the upload, nothing is saved and nothing tells them.",
+  "why": "Customers in Pakistan book on mobile data. A customer who has just transferred money leaves with a reference that does not exist; the office has no record. Fixing A05-02 alone (show the result only after the save) would turn this into an endless wait, so the time limit has to be part of that fix.",
+  "solution": "As part of the A05-02 fix: after Submit show 'Sending your booking… keep this page open' with the button disabled; show 'Booking received' and the reference only when the booking record is confirmed saved. If the save has not finished after about 30 seconds, stop and show, next to the button: 'We could not send this. Your details are still here. Try again, or send them on WhatsApp' with a WhatsApp button that carries the package, travellers and number. Warn before the page is closed while a save is running. Keep what was typed so 'Try again' needs one tap.",
+  "severity": "High",
+  "status": "verified",
+  "business_benefit": "No customer walks away believing a booking exists when it does not; failed sends are turned into a WhatsApp chat instead of a lost sale.",
+  "technical_benefit": "Bounded save with explicit pending, success and failure states; removes the invented reference from the saved path.",
+  "effort": "M",
+  "approval": "owner-content",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "id": "AQC-02",
+  "agent": "QC",
+  "agent_name": "Chief Auditor QC: functional flow testing",
+  "agent_slug": "QC-functional-flows",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
   "id": "A01-12",
   "title": "Hajj page still urges registration before a 30 November 2026 deadline that has passed; press reports give 20 November",
   "affected": "/hajj-packages (visible text and its question-and-answer data for search engines); /about",
@@ -4339,6 +4789,300 @@
   "agent": "01",
   "agent_name": "Business Strategy & Model",
   "agent_slug": "01-business-strategy",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "id": "A02-03",
+  "title": "The name is written three ways on the first screen of the home page: 'Mavens FLY' (logo), 'MavensFLY' (label), 'MavensFly' (first sentence)",
+  "affected": "All 168 pages; manifest.json; staff console constants and customer messages",
+  "evidence": "My count over the site's 174 HTML files (script names.py in my scratch folder). Text a visitor reads: 'MavensFLY' 981 times on 168 pages, 'MavensFly' 126 times on 60 pages, 'MAVENS FLY' 38 times on 19 pages (bank titles). 79 pages show more than one spelling in their visible text. Tags and data in the page head (titles, share tags, structured data): 'MavensFly' 1,367 times, 'MavensFLY' 430 times. Every logo file, the share image and the banner in the office photo read 'Mavens FLY' as two words over 'TRAVEL AND TOURS'. On the home page the label above the headline says 'MavensFLY Travel & Tours — Lahore' (line 129) and the sentence two lines below starts 'MavensFly Travel & Tours is' (line 131); see screenshot home--mobile-fold.jpg. The About page heading is 'About MavensFly.' under a logo that says 'Mavens FLY' (about--mobile-fold.jpg). Inside one page head the site name is 'MavensFly Travel & Tours' (line 25) and the image label eight lines later is 'MavensFLY Travel & Tours' (line 33). A phone that installs the site shows 'MavensFLY' on an iPhone (line 11) and 'MavensFly' on Android (manifest.json line 3). The console's master constant says 'MavensFly Travel & Tours' (app_constants.dart line 3), yet its quotation PDFs say 'MavensFLY' and its WhatsApp code message says 'MavensFly' (server/app.js line 1840). Colleagues counted the same problem from their side (A13-07 for Google listings, A08-13 and A07-20 for page titles); this issue adds the visible-text count and the single rule.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 129,
+    "text": "<p class=\"eyebrow\">MavensFLY Travel &amp; Tours — Lahore</p>"
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 131,
+    "text": "<p class=\"lede\">MavensFly Travel &amp; Tours is a Pakistani travel agency"
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 11,
+    "text": "<meta name=\"apple-mobile-web-app-title\" content=\"MavensFLY\">"
+   },
+   {
+    "root": "site",
+    "file": "manifest.json",
+    "line": 3,
+    "text": "\"short_name\": \"MavensFly\","
+   },
+   {
+    "root": "site",
+    "file": "about/index.html",
+    "line": 130,
+    "text": "About MavensFly.</h1>"
+   },
+   {
+    "root": "console",
+    "file": "lib/core/constants/app_constants.dart",
+    "line": 3,
+    "text": "static const companyName = 'MavensFly Travel & Tours';"
+   },
+   {
+    "root": "console",
+    "file": "server/app.js",
+    "line": 1840,
+    "text": "`MavensFly Travel & Tours — your WhatsApp verification ` +"
+   }
+  ],
+  "current": "There is no rule. The new website mostly writes 'MavensFLY', older text and all page titles write 'MavensFly', the logo writes 'Mavens FLY', and the staff console uses all three.",
+  "why": "A name the company itself cannot spell one way looks careless, and it is the first thing on the first screen. It also splits the brand for anyone searching or copying the name: 'mavensfly', 'mavens fly' and the handle spellings are treated as different words by directories and social networks.",
+  "solution": "The owner chooses one written form; I recommend 'MavensFLY Travel & Tours' in full and 'MavensFLY' for short, because it matches the capitals in the logo and is already the majority form in visible text. Rules: 'Mavens FLY' as two words appears only inside the logo artwork; 'MavensFly' is retired from everything a customer reads (126 visible uses on 60 pages, page titles, share tags, manifest.json, PDFs, WhatsApp and email sender names); the legal name is used only where a legal name is needed (A02-02). Keep the other spellings as 'alternateName' in the structured data so search engines still connect them. Change the console constant so new documents inherit the rule.",
+  "severity": "Medium",
+  "status": "verified",
+  "business_benefit": "One name everywhere a customer looks: site, phone home screen, quotation, WhatsApp message.",
+  "technical_benefit": "One brand string to search, replace and test for in future.",
+  "effort": "M",
+  "approval": "owner-decision",
+  "change_type": "content",
+  "fix_repo": "MavensflyHTML",
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "agent_slug": "02-brand-identity",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "id": "A02-04",
+  "title": "One logo drawing serves every size: its second line is 5 px tall on phones, the tab icon is a plane fragment, the app icon a shrunken logo",
+  "affected": "assets/logo.png, assets/logo-white.png, favicon.png, favicon.ico, icons/Icon-192.png, Icon-512.png, Icon-maskable-192.png, Icon-maskable-512.png; header and footer on all 168 pages",
+  "evidence": "Files opened and measured with ImageMagick on 2 Dec 2026. assets/logo.png is 568 x 225 px; assets/logo-white.png is 1200 x 438 px with the drawing touching all four edges (no margin); the console holds a 1200 x 443 original (web/logo.png). The navy file is a cut-out with a pale glow left around the letters (zoom saved as logo_zoom4x.png in my scratch folder): invisible on white, a visible halo on any tint or photo. No vector logo exists in either repository (find for *logo*.svg, .ai, .eps, .psd: nothing). In logo.png the line 'TRAVEL AND TOURS' occupies rows 187-212, 25 of 225 px; the header shows the logo 44 px tall on phones (site.css line 239, SWEEP.md line 224), which makes that line about 4.9 px tall, and 40 px tall in the footer. In home--mobile-fold.jpg it is a grey smear. favicon.png is 32 x 32: only the aeroplane and part of its trail (21 x 22 px of drawing) on a white square, with no letter; favicon.ico is the same file renamed (A07-20). The four app icons are the whole logo shrunk onto a white square: in Icon-512.png the drawing fills 409 x 149 px, the name is 71 px tall and the second line 19 px. On a phone home screen icon of about 48 px that is a name under 7 px tall and a second line under 2 px (appicon_at_48_x4.png in my scratch folder). The site's bars and the manifest background are navy #102748, but every icon is white. 'Install the app' and 'Get the app' are offered on all 168 pages, so this icon is what a customer would keep on his phone.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 102,
+    "text": "<img src=\"/assets/logo.png\" alt=\"MavensFLY Travel &amp; Tours\" height=\"56\">"
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 12,
+    "text": "<link rel=\"icon\" type=\"image/png\" href=\"/favicon.png\">"
+   },
+   {
+    "root": "site",
+    "file": "assets/css/site.css",
+    "line": 239,
+    "text": ".logo img{height:44px}"
+   },
+   {
+    "root": "site",
+    "file": "manifest.json",
+    "line": 6,
+    "text": "\"background_color\": \"#102748\","
+   },
+   {
+    "root": "evidence",
+    "file": "SWEEP.md",
+    "line": 224,
+    "text": "`/assets/logo.png`: file 568x225, shown 111x44 on a 390px screen (168 pages, e.g. `/`)"
+   }
+  ],
+  "current": "The company has one logo layout, the wide two-line one, and the site uses it for everything from a 16 px browser tab to the share card. At large sizes it looks good (og-image.png). At the sizes phones use, half of it cannot be read and the small icons do not say MavensFLY at all.",
+  "why": "Most customers meet the brand at small sizes: a browser tab, a WhatsApp link preview, a home screen icon, the phone header. A premium brand is recognisable there. An unreadable strip under the name and an anonymous plane on a white square look unfinished.",
+  "solution": "Ask the designer for the original vector file (the owner may already have it). From it produce a small family, without redrawing the logo: (1) the full two-line logo, for sizes 60 px tall and above; (2) a one-line version, name and plane without 'TRAVEL AND TOURS', for the phone header and footer; (3) a square symbol, the plane and trail or an 'MF' monogram in white on navy #102748, for the favicon (48 px and larger, A07-20), the app icons and social profile pictures. Export the navy logo cleanly without the glow and keep a margin around the white one. Show the owner before and after screenshots of the phone header, a browser tab and a home screen icon before anything goes live.",
+  "severity": "Medium",
+  "status": "verified",
+  "business_benefit": "The brand is readable and recognisable where customers actually see it: on a phone.",
+  "technical_benefit": "A vector master and correctly sized icons; smaller files than a 1200 px image shown at 110 px.",
+  "effort": "M",
+  "approval": "owner-visual",
+  "change_type": "visual",
+  "fix_repo": "MavensflyHTML",
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "agent_slug": "02-brand-identity",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "id": "A02-05",
+  "title": "The tagline 'Where Devotion Meets Destination' is declared on 167 pages but shown on 3; six different service lines describe the company",
+  "affected": "Structured data on 167 pages, manifest.json, /about, /tours, /travel-assistant, footer on 168 pages, og-image.png, quotation PDFs, office banner",
+  "evidence": "grep on 2 Dec 2026: 'Where Devotion Meets Destination' is the 'slogan' in the structured data of 167 pages and closes the description in manifest.json, and the console names it as the tagline (app_constants.dart line 5). A visitor sees it on three pages only: under the heading on /about (line 131), in a note on /tours (line 246) and in small print on /travel-assistant (line 185). It is not on the home page, in the header, in the footer or on the share image. In its place the company is summed up six different ways: home headline 'Umrah Packages, Tours & Visa Assistance from Pakistan'; footer on 168 pages 'Umrah packages, visas and air ticketing from Lahore, Pakistan'; share image 'Umrah Packages • Umrah Visas • Air Ticketing'; About pill 'Umrah · Hajj · Tours · Visas'; quotation PDFs 'Umrah • Visas • Air Ticketing • Hotels' (document_models.dart line 91); and the banner in the office photo, 'Global Travel-Visas & Umrah' (about--mobile-s04.jpg). The structured data lists a seventh: Umrah Packages, International Tours, Visa Assistance. Hajj is in one list, although the Hajj page sells no package (A08-04); tours are in three lists and missing from four; air ticketing is in three lists and is not in the menu.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 49,
+    "text": "\"slogan\": \"Where Devotion Meets Destination\","
+   },
+   {
+    "root": "site",
+    "file": "about/index.html",
+    "line": 131,
+    "text": "<p class=\"lede\">Where Devotion Meets Destination</p>"
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 423,
+    "text": "Umrah packages, visas and air ticketing from Lahore, Pakistan. Government Registered.</p>"
+   },
+   {
+    "root": "console",
+    "file": "lib/features/admin/quotation/document/document_models.dart",
+    "line": 91,
+    "text": "this.tagline = 'Umrah • Visas • Air Ticketing • Hotels',"
+   },
+   {
+    "root": "console",
+    "file": "lib/core/constants/app_constants.dart",
+    "line": 5,
+    "text": "static const tagline = 'Where Devotion Meets Destination';"
+   }
+  ],
+  "current": "Search engines and the app listing are told the company's slogan; customers are not. What the company says it sells changes with the place you read it.",
+  "why": "A tagline works only by repetition. And a customer who reads 'Umrah, Hajj, Tours, Visas' on one page and 'Umrah, Visas, Air Ticketing' on another cannot tell what this agency is best at, which is the first thing a brand should settle.",
+  "solution": "Owner decision, two lines to fix once. (1) Tagline: keep 'Where Devotion Meets Destination' and show it in the footer under the logo and on the share image, or retire it from the structured data and the manifest. It suits Umrah; the owner should judge whether it suits visas and tours. (2) Service line: one fixed order, used word for word in the footer, the share image, quotations and profiles. On today's evidence the honest line is 'Umrah packages · Visas · Tours · Air tickets': it is what the site can actually sell. Add Hajj only when a Hajj product exists.",
+  "severity": "Medium",
+  "status": "verified",
+  "business_benefit": "Customers hear one promise and one list of services wherever they meet the brand.",
+  "technical_benefit": "Structured data, manifest and visible text agree.",
+  "effort": "S",
+  "approval": "owner-decision",
+  "change_type": "content",
+  "fix_repo": "MavensflyHTML",
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "agent_slug": "02-brand-identity",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "id": "A02-06",
+  "title": "Two voices: most pages are plain and honest, the About page is brochure language with American spelling and unproven superlatives",
+  "affected": "/about above all; spelling mix across 60+ pages; WhatsApp message templates in assets/js/*.js",
+  "evidence": "Counts from evidence/main_text.json (visible text of every page), 2 Dec 2026. The site's usual voice is short and direct: 'Talk to a person, not a form.' (/contact), 'No honest agency can guarantee a visa' (/travel-assistant), 'if a page ever asks for card details, it is not us' (/contact). The About page, the one page whose job is to say who the company is, switches to stock phrases: 'Your Trusted Travel Partner.', 'smooth, spiritual and unforgettable', 'the region's most trusted travel partner', 'seamless visa assistance, curated spiritual packages and luxury tours', 'crafted with care, delivered with excellence'. 'trusted', 'seamless' and 'unforgettable' appear on /about and on no other page. Its headings are in Title Case with a full stop; elsewhere headings are sentence case. Spelling is mixed across the site: 'enquiry' 91 times against 'inquiry' 4; 'traveller/travelling' 134 against 'traveler/traveling' 119; 'centre' 78 against 'center' 14; 'e-visa' 138 against 'eVisa'/'E-Visa' 40; 'Turkey' 100 against 'Türkiye' 4. /about uses 'specialize', 'personalized', 'customized', 'Travelers' and 'inquiry'. The greeting the site writes into the customer's WhatsApp message has two forms: 'Assalam-o-Alaikum,' 160 times and 'Assalam o Alaikum!' 71 times (grep over HTML and JS); at least 12 links have no greeting. What is already consistent and should be kept: 'Makkah' 221 times and 'Madinah' 242 times, never 'Mecca' or 'Medina'; 'PKR' 893 times, never 'Rs'; 'WhatsApp' 788 times with no misspelling.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "contact/index.html",
+    "line": 130,
+    "text": "Talk to a person, not a form.</h1>"
+   },
+   {
+    "root": "site",
+    "file": "about/index.html",
+    "line": 140,
+    "text": "<h2>Your Trusted Travel Partner.</h2>"
+   },
+   {
+    "root": "site",
+    "file": "about/index.html",
+    "line": 157,
+    "text": "To be the region's most trusted travel partner: seamless visa assistance, curated spiritual packages and luxury tours"
+   },
+   {
+    "root": "site",
+    "file": "about/index.html",
+    "line": 150,
+    "text": "Happy Travelers</div>"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 52,
+    "text": "var msg='Assalam-o-Alaikum, I need: '"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 409,
+    "text": "Assalam o Alaikum! I just submitted booking "
+   }
+  ],
+  "current": "The site has a good voice of its own on most pages. The About page and parts of the older text sound like any agency's brochure, and two spelling systems run side by side.",
+  "why": "The plain voice is the brand's best asset: it says what is and is not included and refuses to promise what no agent can. Brochure superlatives beside unproven numbers (A01-11) undo that, and they are the same words at least six Lahore rivals use (A19-09). Mixed spelling is a small thing that readers notice as carelessness.",
+  "solution": "Adopt five voice rules (full text in the rule sheet, A02-11): speak as 'we' to 'you'; short sentences; say what is included and what is not; no superlative without a number or a name behind it; British spelling ('enquiry', 'traveller', 'centre', 'e-visa', 'Turkey'). Rewrite /about in that voice: who runs the company, where the office is, what it sells, how payment works, the registration details. Sentence-case headings. One greeting in WhatsApp templates: 'Assalam-o-Alaikum,'. The owner approves the About text before it goes live.",
+  "severity": "Medium",
+  "status": "verified",
+  "business_benefit": "The company sounds like one careful, honest team on every page, which is what a family choosing an Umrah agent is listening for.",
+  "technical_benefit": "A written style rule makes future pages and automated checks consistent.",
+  "effort": "M",
+  "approval": "owner-content",
+  "change_type": "content",
+  "fix_repo": "MavensflyHTML",
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "agent_slug": "02-brand-identity",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "id": "A02-08",
+  "title": "Searching the brand name on 2 Dec 2026 showed a job advert, not the company: the website did not appear in three searches",
+  "affected": "Public search results for the brand name; the company's employer profile on mustakbil.com",
+  "evidence": "Three web searches on 2 December 2026 with the search tool available to me, which searches from the United States and is not Google Pakistan. Query 1, \"MavensFLY\" Travel & Tours Lahore: the only result about the company was its employer profile on a job board, https://www.mustakbil.com/companies/company/138370; the rest were Expedia, TourRadar and flydubai pages about Lahore. Query 2, \"Mavens Fly\" Travel and Tours Lahore Township: the same job-board profile first, then a government licence list and hotel-site pages. Query 3, mavensflytravel.com: no result from the company's own website at all. I opened the job-board profile the same day: it names the company 'Mavensfly Travel and Tours' (a fourth spelling), says 'Founded January 2022', and carries a sales-agent vacancy with a salary of PKR 20,000-30,000 plus commission. Colleagues report the same absence across 24 searches (A08-16) and old-site pages in name searches (A13-14), and the founding-year conflict with 'Trusted since 2014' (A13-15). What the owner's own customers see on Google in Pakistan, and the Google Business Profile panel, are not measured.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "about/index.html",
+    "line": 138,
+    "text": "Trusted since 2014</p>"
+   }
+  ],
+  "current": "From outside Pakistan, the first public page about MavensFLY is a job advert with a different spelling, a different founding year and a salary figure. The company's own home page did not appear for its own name.",
+  "why": "People who hear the name from a relative search it before they send money. What they find first is the brand, whatever the website says.",
+  "solution": "Owner: search the three queries above on your own phone and send screenshots, so the real Pakistani results are known. Edit the job-board profile to the approved name, the true founding year, the logo and the office address, or remove it if it is no longer needed. Complete the Google Business Profile (A13-10) so a name search shows the company's own panel. Fix the name spelling (A02-03) so every listing strengthens one name.",
+  "severity": "Medium",
+  "status": "needs-owner-data",
+  "business_benefit": "A name search leads to the company's own page and profile, not to a vacancy.",
+  "technical_benefit": "One consistent entity name for search engines to match.",
+  "effort": "S",
+  "approval": "owner-account",
+  "change_type": "external-account",
+  "fix_repo": "Other",
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "agent_slug": "02-brand-identity",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "id": "A02-11",
+  "title": "No written brand rules exist: approve a one-page rule sheet (name, logo, colours, type, voice, trust line, contact details)",
+  "affected": "Both repositories, all customer documents and all profiles",
+  "evidence": "I searched the console repository's docs folder and the site repository for a brand or style guide: there is none. The nearest things are code comments in lib/core/constants/app_constants.dart and lib/core/design/typography.dart. The inconsistencies in A02-01 to A02-07 and those colleagues found (A13-07 name, A13-08 address, A08-13 titles, A04-08 type sizes) all come from the same gap: each page and document was written without a shared reference. The proposed sheet is in my report under 'Brand rule sheet for approval'.",
+  "quotes": [
+   {
+    "root": "console",
+    "file": "lib/core/constants/app_constants.dart",
+    "line": 1,
+    "text": "/// Company-wide constants for MavensFly Travel & Tours."
+   }
+  ],
+  "current": "Brand decisions live in programmers' comments and in people's memory.",
+  "why": "Without one approved page, every new web page, PDF, post or listing re-opens the same choices, and the results drift apart again within weeks of any clean-up.",
+  "solution": "The owner reviews the one-page rule sheet in the report, corrects it and approves it. It then becomes docs/BRAND.md in the console repository and the reference for every fix in this audit. It fixes: the written name and the legal name; which logo version is used at which size; the three brand colours and what each is for; the two typefaces; five voice rules and the spelling list; the exact trust line; the one address, phone, email and service line. Items that need the owner's facts are marked on the sheet.",
+  "severity": "Medium",
+  "status": "recommendation",
+  "business_benefit": "The owner decides the brand once instead of correcting it page by page.",
+  "technical_benefit": "A single reference that automated checks can test pages against.",
+  "effort": "S",
+  "approval": "owner-decision",
+  "change_type": "process",
+  "fix_repo": "Mavensflymainwebsitenew",
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "agent_slug": "02-brand-identity",
   "verdict": "unverified",
   "verify_note": ""
  },
@@ -6007,6 +6751,288 @@
   "agent": "05",
   "agent_name": "Technical Architecture & System",
   "agent_slug": "05-architecture",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Two logo files weigh 129 KB to draw a 111x44 px logo, on every page, and are fetched before the banner photo",
+  "affected": "/assets/logo.png and /assets/logo-white.png, used on all 168 pages (header and footer)",
+  "evidence": "inventory.json assets: logo.png 60,494 bytes (568x225), logo-white.png 68,589 bytes (1200x438). SWEEP.md: shown at 111x44 and 110x40 on a phone (141x56 in the desktop header). Lighthouse (live) \"Properly size images\" on /: logo-white.png 97% wasted, logo.png 88% wasted. On /package/umrah-economy-15 the two logos are 129 KB of a 458 KB page and both are requested before the hero photo. Re-exported in the scratch folder at three times the displayed size: logo 17 KB (340x134 WebP), white logo 11 KB (330x120 lossless WebP), 28 KB together.",
+  "quotes": [
+   {
+    "root": "evidence",
+    "file": "SWEEP.md",
+    "line": 224,
+    "text": "- `/assets/logo.png`: file 568x225, shown 111x44 on a 390px screen (168 pages, e.g. `/`)"
+   },
+   {
+    "root": "evidence",
+    "file": "SWEEP.md",
+    "line": 225,
+    "text": "- `/assets/logo-white.png`: file 1200x438, shown 110x40 on a 390px screen (168 pages, e.g. `/`)"
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 102,
+    "text": "<img src=\"/assets/logo.png\" alt=\"MavensFLY Travel &amp; Tours\" height=\"56\">"
+   }
+  ],
+  "current": "The header logo is a 568 px wide PNG and the footer logo a 1200 px wide PNG. Both are downloaded in full on every page, including the footer one that sits several screens down.",
+  "why": "On an inner page the two logos are more than a quarter of everything downloaded, and they travel ahead of the banner photo on a slow connection.",
+  "solution": "Replace both with right-sized files: best an SVG from the designer (a few KB, sharp at any size); otherwise a 340 px wide WebP or PNG for the header and a 330 px one for the footer. Add width and height attributes, and loading=\"lazy\" on the footer logo. Check a before/after screenshot of the header.",
+  "severity": "Medium",
+  "status": "verified",
+  "effort": "S",
+  "approval": "owner-visual",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "About 100 KB less mobile data on every page view and a faster first screen on every page, for a change nobody can see.",
+  "technical_benefit": "Cuts 129 KB to under 30 KB on all 168 pages; removes the two largest non-hero requests from the critical window.",
+  "id": "A06-04",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Fonts come through a Google stylesheet that blocks first paint; self-host the two font files (but do not preload them)",
+  "affected": "All 168 pages (<head> lines 38-40)",
+  "evidence": "Every page loads https://fonts.googleapis.com/css2?... as a render-blocking stylesheet from a third-party server, then two font files from fonts.gstatic.com (Montserrat 35.5 KB, Nunito 39.2 KB, 75 KB together). Lighthouse (live, phone, 28 runs) estimates the Google stylesheet costs 758-918 ms of render blocking (median 794 ms) under simulated slow 4G. font-display=swap and both preconnect hints are present, which is good. The stylesheet itself is served with cache-control \"private, max-age=86400\", so it is fetched again every day. I tested self-hosting on scratch copies. With the two fonts preloaded, LCP got worse under applied slow-4G throttling (2.6 to 3.8 s on /, 2.7 to 3.5 s on /umrah-packages) because 75 KB of fonts then competes with the banner photo. Lantern-simulated runs of the same copies showed first paint moving from 2.8 to 0.9 s on /.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 40,
+    "text": "<link href=\"https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;500;600;700;800&display=swap\" rel=\"stylesheet\">"
+   },
+   {
+    "root": "evidence",
+    "file": "LIGHTHOUSE.md",
+    "line": 67,
+    "text": "- performance: Render blocking requests (Est savings of 1,110 ms)"
+   }
+  ],
+  "current": "Before anything can be painted the phone must open a connection to fonts.googleapis.com and download a 13 KB stylesheet (1.2 KB compressed), then open another connection to fonts.gstatic.com for the fonts.",
+  "why": "Two extra servers must be contacted on every first visit, and a third party sits in the critical path of every page. On a slow connection that is most of a second before the first paint.",
+  "solution": "Copy the two Latin woff2 files into /assets/fonts/ (both fonts are open-licensed), add two @font-face rules with font-display:swap at the top of site.css, and delete the three Google lines from the <head> of every page. Do not add <link rel=\"preload\"> for the fonts: in my test that slowed the banner photo. Give woff2 the long cache lifetime of A06-08.",
+  "severity": "Medium",
+  "status": "verified",
+  "effort": "S",
+  "approval": "none",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "First text appears sooner on slow connections and the site no longer depends on Google's font servers being reachable from the visitor's network.",
+  "technical_benefit": "Removes one render-blocking third-party request and two third-party connections from every page; fonts become cacheable for a year instead of the stylesheet expiring daily.",
+  "id": "A06-07",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Browser and Cloudflare caches are short and reset on every deploy; in the live check no photo or logo was served from Cloudflare's cache",
+  "affected": "nginx.conf cache rules; all files under /assets, /icons, manifest.json",
+  "evidence": "nginx.conf sends images with max-age=3600 and CSS/JS with max-age=86400; no file name carries a version. Live responses show images at max-age=14400 (4 hours) and CSS/JS at 86400. LIVE.md static assets table: of the 14 photo and logo files, 8 were REVALIDATED and 6 were MISS at Cloudflare, none HIT; live.json shows those requests took 407-524 ms to first byte after the TLS handshake against 39-84 ms for files that were HIT. My own sample on 2 December 2026 ($ curl -s -D - https://mavensflytravel.com/assets/kaaba-hero.jpg, twice): HIT with 117 ms first byte from one Cloudflare location, then REVALIDATED with 514 ms from another. live.json: 206 of 207 files carry the same Last-Modified, Sat 28 Nov 2026 01:22:09 GMT, the deploy time (kaaba-hero.jpg last changed in git on 21 Nov), so every deploy changes the ETag of every file and a returning browser downloads unchanged pictures again. manifest.json is requested on every page with no-cache (DYNAMIC). Lighthouse (live) \"Use efficient cache lifetimes\" flags 9 to 22 files per page.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "nginx.conf",
+    "line": 66,
+    "text": "add_header Cache-Control \"public, max-age=3600\" always;"
+   },
+   {
+    "root": "site",
+    "file": "nginx.conf",
+    "line": 19,
+    "text": "#   images 1h; CSS/JS 1 day and NOT immutable — the files are not"
+   },
+   {
+    "root": "evidence",
+    "file": "LIVE.md",
+    "line": 322,
+    "text": "| `/assets/kaaba-hero.jpg` | 200 | 323155 | 323155 |  | public, max-age=14400 | REVALIDATED |"
+   },
+   {
+    "root": "evidence",
+    "file": "LIGHTHOUSE.md",
+    "line": 64,
+    "text": "- performance: Use efficient cache lifetimes (Est savings of 804 KiB)"
+   }
+  ],
+  "current": "A visitor who returns the next day (common when comparing Umrah packages over several days) has every picture, the stylesheet and the scripts re-checked or re-downloaded. With few visitors per hour, Cloudflare's own copy of each picture is usually stale too, so even first-time visitors wait for the origin server.",
+  "why": "The photos never change between deploys, yet they are treated as if they might change every hour. That adds a server round trip to the banner photo for most visitors and wastes mobile data on repeat visits.",
+  "solution": "Give every asset a version in its address (for example /assets/css/site.css?v=20261202 and kaaba-hero.v2.webp; the HTML is never cached so it always points at the current version), then serve /assets and /icons with Cache-Control \"public, max-age=31536000, immutable\". Add json and woff2 to the cached types. Until versioning exists, raise images to 30 days: they are replaced only by uploading a new file name.",
+  "severity": "Medium",
+  "status": "verified",
+  "effort": "M",
+  "approval": "none",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "Repeat visits open almost instantly and use almost no data; first visits stop paying an extra half second per picture when Cloudflare's copy has gone stale.",
+  "technical_benefit": "Edge and browser cache hit rate for static files approaches 100%; removes conditional requests and the 400-500 ms origin revalidation measured on the hero image.",
+  "id": "A06-08",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "No page is cached at Cloudflare: every page view makes a round trip to the origin server",
+  "affected": "All 168 HTML pages (Cache-Control: no-cache, cf-cache-status: DYNAMIC)",
+  "evidence": "LIVE.md routes table: all 167 pages that return 200 have Cache-Control no-cache and CF cache DYNAMIC. live.json: HTML first byte arrives 151-437 ms after the TLS handshake (median 175 ms) from the audit location in the United States, against 39-84 ms for files Cloudflare answers itself. The pages are identical for every visitor and set no cookie (home page response headers in LIVE.md), so they are safe to cache. Not measured: the same figures from Pakistan. They depend on where the Coolify server is, which is not recorded in either repository.",
+  "quotes": [
+   {
+    "root": "evidence",
+    "file": "LIVE.md",
+    "line": 16,
+    "text": "| `/` | 200 |  | br | 8043 | 31319 | 777 | no-cache | DYNAMIC | yes |"
+   },
+   {
+    "root": "site",
+    "file": "nginx.conf",
+    "line": 46,
+    "text": "# HTML (and sitemap/robots) is never cached."
+   }
+  ],
+  "current": "Cloudflare passes every page request through to the nginx container and waits for it. This was chosen so that deploys show immediately.",
+  "why": "If the server is far from Pakistan, every page view by a Pakistani visitor pays that distance twice (there and back) before the first byte. It also means the site is down whenever the single container is down, although Cloudflare could keep serving pages.",
+  "solution": "In Cloudflare add one Cache Rule for mavensflytravel.com HTML: eligible for cache, edge TTL 1-4 hours, browser TTL \"respect origin\" (so browsers still re-check), and purge the cache after each deploy (one API call or the dashboard button). Optionally enable \"Always Online\"/serve-stale. First look at A06-15 to see how slow first byte really is for Pakistani visitors.",
+  "severity": "Medium",
+  "status": "recommendation",
+  "effort": "S",
+  "approval": "owner-account",
+  "change_type": "external-account",
+  "fix_repo": "Cloudflare",
+  "business_benefit": "Pages start loading sooner for visitors far from the server and stay available during a short server outage or redeploy.",
+  "technical_benefit": "HTML first byte served from the nearest Cloudflare location (about 40-80 ms in the US measurements instead of about 175 ms); origin load drops to near zero.",
+  "id": "A06-09",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Scripts hold a second copy of page content and rewrite finished pages at load, on 31 pages",
+  "affected": "assets/js/main.js (PKGS, DETAIL, renderList, fillDetail) and assets/js/group-e.js (SERVICES, VISA_APPLY, geFillService, geFillApply): /umrah-packages, 3 /package/umrah-* pages, 8 /services/* pages, 19 /apply-visa/* pages",
+  "evidence": "main.js and group-e.js contain the package, service and visa data again (names, prices, itineraries, image addresses) and write it into the page after load, including resetting the hero image address (dHeroImg, svHeroImg, avHeroImg). Checked in a real browser on the local copy for all 167 pages (script js_overwrite.cjs): on 160 pages the main content is identical with scripts on and off; the rewrite currently produces identical output on the package, service and apply-visa pages, and wrong output on /umrah-packages, /visas and /faqs (A06-05, A06-06). When I changed image file names in the HTML of the scratch copy, the scripts pointed the hero back at the old .jpg until I changed the names inside both scripts as well.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 126,
+    "text": "$('dLede').textContent=d.lede; $('dHeroImg').src=d.img;"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/group-e.js",
+    "line": 92,
+    "text": "ge$('svHeroImg').src=s.img;"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 85,
+    "text": "{id:'umrah-economy-15',kind:'umrah',name:'Economy Umrah',days:15,nights:14,price:285000,img:'/assets/madinah.jpg'"
+   }
+  ],
+  "current": "Prices, package names and image addresses live in two places: the HTML file of each page and a data table inside the scripts. The scripts overwrite the page with their copy every time it opens.",
+  "why": "The two copies have already drifted apart on three pages. The next price change made only in the HTML will be silently replaced on screen by the old price from the script, while Google sees the new one. It will also undo the image fixes of A06-01 unless both places are edited.",
+  "solution": "Treat the HTML as the only source of truth: remove the load-time calls to fillDetail, geFillService and geFillApply and the first renderList(), and keep only the code that reacts to taps (filters, form steps). Until then, any price or image change must be made in both the page and the script.",
+  "severity": "Medium",
+  "status": "recommendation",
+  "effort": "M",
+  "approval": "none",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "Removes the risk of a visitor seeing a different price from the one in the page file and from the one Google shows.",
+  "technical_benefit": "One source of truth; less script work at load; image and content optimisations in HTML cannot be reverted by JavaScript.",
+  "id": "A06-10",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Lead-capture scripts are on the wrong pages: the four service enquiry forms never load the code that saves an enquiry",
+  "affected": "/hotels, /flights, /group-tickets, /transport (forms); mf-enquiry.js and mf-attribution.js load only on 26 pages (/, 404, 19 /apply-visa, 3 /book, /plan, /track)",
+  "evidence": "mf-enquiry.js wires gcHotelForm, gcFlightForm, gcGroupForm and gcTransportForm to write an enquiry. Those forms exist only on /hotels, /flights, /group-tickets and /transport, and those four pages load only main.js, group-c.js, group-g.js and group-e.js (inventory.json scripts; hotels/index.html lines 308-311). The 26 pages that do load mf-enquiry.js contain none of the four forms. mf-attribution.js, which records the ad campaign or click id \"once, at boot\", is also loaded on those 26 pages only, so a visitor who lands on any of the other 142 pages from an advert is not attributed. This borders the analytics and functional-test lanes; I report it because it is a script-loading fault.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "assets/js/mf-enquiry.js",
+    "line": 92,
+    "text": "{ form: 'gcHotelForm', wa: 'gcHotelWa', text: 'gcHotelResultText', service: 'hotels', dept: 'sales',"
+   },
+   {
+    "root": "site",
+    "file": "hotels/index.html",
+    "line": 178,
+    "text": "<form id=\"gcHotelForm\" novalidate style=\"margin-top:14px\">"
+   },
+   {
+    "root": "site",
+    "file": "hotels/index.html",
+    "line": 311,
+    "text": "<script src=\"/assets/js/group-e.js\"></script>"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/mf-attribution.js",
+    "line": 162,
+    "text": "try { MF.captureAttribution(); } catch (e) { /* never break the page */ }"
+   }
+  ],
+  "current": "A visitor who fills the hotel, flight, group-ticket or transport form gets the WhatsApp hand-off, but nothing is saved for the sales desk, because the saving code is not on those pages. The home page, by contrast, downloads seven lead scripts it barely uses.",
+  "why": "If the visitor does not press send in WhatsApp the enquiry is lost, and campaign tracking only works for visitors whose first page happens to be one of 26.",
+  "solution": "Decide which pages should save leads, then load the mf-* set (config, firebase, attribution, analytics, enquiry) on exactly those pages; load mf-attribution.js on every page. This changes what is written to the database, so the owner should approve it and it should be tested on the local copy first.",
+  "severity": "Medium",
+  "status": "verified",
+  "effort": "S",
+  "approval": "owner-decision",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "Enquiries from four service pages reach the sales desk even when the visitor abandons WhatsApp, and adverts can be credited for the leads they bring.",
+  "technical_benefit": "Scripts load where they are used and nowhere else; removes seven unused requests from the home page or makes them useful.",
+  "id": "A06-11",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Real-visitor speed data exists in Cloudflare but has not been read; the server location is unknown",
+  "affected": "Cloudflare Web Analytics for mavensflytravel.com; Coolify server",
+  "evidence": "The live HTML fetched with browser headers on 2 December 2026 ($ curl -s --compressed -H \"Accept: text/html\" https://mavensflytravel.com/) contains a Cloudflare Web Analytics beacon script (static.cloudflareinsights.com/beacon.min.js) that is not in the repository, and lighthouse-raw/home-mobile-2.json shows the page posting to /cdn-cgi/rum. So Cloudflare is recording Core Web Vitals from real visitors. Chrome field data (CrUX) could not be retrieved (LIGHTHOUSE.md), and no Cloudflare or Coolify dashboard is connected. Neither repository records where the Coolify server is hosted.",
+  "quotes": [
+   {
+    "root": "evidence",
+    "file": "LIGHTHOUSE.md",
+    "line": 5,
+    "text": "Field data (Chrome UX Report) could not be retrieved."
+   }
+  ],
+  "current": "Every speed figure in this audit is a laboratory figure. The real numbers for Pakistani visitors on their own phones are sitting in the Cloudflare dashboard.",
+  "why": "Lab tests rank the causes; only field data says how big the problem is for real customers and whether a fix worked. Interaction speed (INP) can only be measured from real visitors.",
+  "solution": "Owner: open Cloudflare dashboard -> Analytics & Logs -> Web Analytics -> mavensflytravel.com -> Core Web Vitals, filter to Pakistan and mobile, and share LCP, INP and CLS (75th percentile, last 30 days) by page. Also tell us the provider and city of the Coolify server.",
+  "severity": "Medium",
+  "status": "needs-owner-data",
+  "effort": "S",
+  "approval": "owner-account",
+  "change_type": "external-account",
+  "fix_repo": "Cloudflare",
+  "business_benefit": "Decisions are made on what real customers experience, and each fix can be confirmed afterwards.",
+  "technical_benefit": "Field LCP/INP/CLS by page and country; a baseline before the fixes go live.",
+  "id": "A06-15",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
   "verdict": "unverified",
   "verify_note": ""
  },
@@ -8853,6 +9879,324 @@
   "verify_note": ""
  },
  {
+  "title": "All 228 'Copy' buttons for the bank details on the 19 visa application pages do nothing",
+  "affected": "All 19 /apply-visa/<country> pages, payment step ('Bank transfer now'): 12 Copy buttons per page",
+  "evidence": "Local copy, 390 px and 1440 px, scripts t09_visa.cjs and t14_copy.cjs (clipboard permission granted to the test browser). On /apply-visa/uae, /apply-visa/turkey and /apply-visa/oman, tapping 'Copy' beside the account number left the clipboard unchanged and the button still read 'Copy'. The same tap on /book/umrah-executive-10 and on /visas/saudi-arabia-umrah copied the account number and the button changed to 'Copied'. Cause: the visa application pages give the buttons the class 'copy' (12 on each of the 19 pages, counted with grep), and the only click handler on the site looks for 'copy-btn' (main.js line 317). No other script handles '.copy'.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "apply-visa/uae/index.html",
+    "line": 206,
+    "text": "<button type=\"button\" class=\"copy\" data-copy="
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 317,
+    "text": "var b=e.target&&e.target.closest?e.target.closest('.copy-btn'):null;"
+   }
+  ],
+  "current": "On the visa payment step each account title, account number and IBAN has a Copy button. Tapping it does nothing and gives no feedback.",
+  "why": "This is the moment the customer moves to their banking app. A dead Copy button means typing an account number of up to 14 digits or a 24-character IBAN by hand on a phone, which is slow and invites a mistyped transfer. A button that does nothing at the payment step also looks careless. These 19 pages have no links to them today (A15-10, A07-02), so few visitors hit this now; colleagues recommend linking them, and this should be fixed first.",
+  "solution": "One-line fix: make the handler in main.js match both names (closest('.copy-btn, .copy')), or rename the class in the 19 pages to 'copy-btn'. Then repeat test t14_copy.cjs: every button must put the value on the clipboard and show 'Copied'.",
+  "severity": "Medium",
+  "status": "verified",
+  "business_benefit": "Customers paying a visa fee can paste the account number straight into their banking app; fewer mistyped transfers.",
+  "technical_benefit": "One copy handler covers every bank-details block on the site.",
+  "effort": "S",
+  "approval": "none",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "id": "AQC-03",
+  "agent": "QC",
+  "agent_name": "Chief Auditor QC: functional flow testing",
+  "agent_slug": "QC-functional-flows",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Choosing a tour in the booking form's Package list moves the visitor to an address that does not exist",
+  "affected": "Package list (#bkPkg) on /book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7; the 7 addresses /book/<tour>",
+  "evidence": "Local copy, scripts t06_booking.cjs, t12_edge.cjs, t13_sim2.cjs. The Package list on each booking page offers 10 choices: 3 Umrah packages and 7 tours. Choosing 'Baku Tour' changed the address bar to /book/baku-tour (main.js line 424) while the page title and canonical link still said Economy Umrah. A plain request for each of the 7 tour addresses returned 404 (out/t12_edge.json, bookSelectTargets): baku-tour, 4-countries-tour, turkey-tour, dubai-tour, maldives-honeymoon, malaysia-tour, thailand-tour. Reloading the page showed 'Page not found.' and everything typed was gone (screenshot shots/t13-mobile-book-tour-after-reload-404.png). Meanwhile the form itself accepts the tour: in the simulated save a booking for 'Baku Tour', PKR 240,000, department 'tours', was written (out/t13_sim2.json). A05-15 mentions the 404 in passing and A05-23 proposes real tour booking pages; this issue is the defect as a visitor meets it.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 424,
+    "text": "history.replaceState(null,'','/book/'+id); fillBook(id);"
+   },
+   {
+    "root": "site",
+    "file": "book/umrah-economy-15/index.html",
+    "line": 154,
+    "text": "<select id=\"bkPkg\"><option value=\"umrah-economy-15\" selected>"
+   }
+  ],
+  "current": "A visitor can switch the booking form to any of 7 tours. The form works and would save a tour booking, but the address now points to a missing page: refresh, 'share this page', a bookmark, or coming back from WhatsApp after the browser reloads the tab all give 'Page not found'.",
+  "why": "The form asks the visitor to leave the page (bank app, WhatsApp) and come back. On a phone the browser often reloads the tab on return, and the customer lands on an error page mid-booking. It is also an unplanned sales route: tours are sold by WhatsApp everywhere else on the site and have no dates (A01-18), yet here they can be 'booked' with a receipt.",
+  "solution": "Owner decides which: (a) tours are not booked online yet: remove the 7 tours from the Package list (safest, 10 minutes); or (b) tours may be booked online: create the 7 /book/<tour> pages as A05-23 proposes, and link them from the tour pages. In both cases stop changing the address to a page that is not there (main.js line 424) unless that page exists, and keep the title in step with the chosen package.",
+  "severity": "Medium",
+  "status": "verified",
+  "business_benefit": "No 'Page not found' in the middle of a booking; tours are either properly bookable or clearly not.",
+  "technical_benefit": "Every address the site puts in the address bar is a real page; removes 7 soft-broken URLs.",
+  "effort": "S",
+  "approval": "owner-decision",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "id": "AQC-04",
+  "agent": "QC",
+  "agent_name": "Chief Auditor QC: functional flow testing",
+  "agent_slug": "QC-functional-flows",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Booking and visa forms accept and save values that cannot be right: 1.5 travellers, 1,000 travellers, phone 0000000000",
+  "affected": "Step 1 of the booking form (3 /book pages) and of the visa application form (19 /apply-visa pages)",
+  "evidence": "Local copy, 14 input sets on the booking form and 10 on the visa form, at both widths (t06_booking.cjs, t09_visa.cjs; out/t06_booking.json, out/t09_visa.json), and one simulated save (out/t13_sim2.json). Booking form: travellers '1.5' was accepted and priced as 1; '1000' was accepted and the summary showed 'Total payable PKR 285,000,000'; WhatsApp number '0000000000' and '1234567890' were accepted; '03001234567 call after 6pm' was accepted whole; email 'not-an-email' and 'a@b' were accepted. The rule is only 'at least 10 digits somewhere in the text' (main.js line 236). In the simulated save the record held customerName '0000000000', phone '0000000000', email 'not-an-email', travelers 1. Visa form: travellers '0', '-3' and blank silently became 1, and '250' silently became 99 ('Total for 99 travelers: PKR 2,673,000'); no message in any case (group-e.js line 151). The visa form does check the email ('Enter a valid email'); the booking form does not. Correctly refused: an empty number and 'abc' on both forms, '12345' and '030012345' on the booking form. The visa form also accepted '0000000000'. A03-16 and A15-13 cover the separate, stricter rule on the hotel, flight, group and transport forms.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 236,
+    "text": "function validPK(v){ var d=String(v||'').replace(/[^0-9]/g,''); return d.length>=10; }"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 254,
+    "text": "function bkTravN(){ var n=parseInt($('bkTravN').value,10); return isNaN(n)?0:n; }"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/group-e.js",
+    "line": 151,
+    "text": "function avTravN(){ return Math.max(1,Math.min(99,parseInt((ge$('avTrav').value||'1'),10)||1)); }"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/mf-booking.js",
+    "line": 96,
+    "text": "customerName: v.phone,"
+   }
+  ],
+  "current": "The WhatsApp number is the only way to reach the customer (there is no name field; the number is also saved as the customer's name). Any text with ten digits in it passes. Traveller counts are not checked for whole numbers or a sensible upper limit, and the visa form changes the number without saying so.",
+  "why": "A booking with a number nobody can call is a lost customer who may already have paid. A mistyped number is far more common than a false one, and nothing helps the customer catch it. Text saved in the phone field also breaks 'track by phone number', which matches on the last nine digits. Junk bookings cost staff time.",
+  "solution": "Use one phone rule on every form (the same one A03-16 asks for): accept 03XXXXXXXXX, +92 / 92 / 0092 3XXXXXXXXX, and overseas numbers with a + and 8 to 15 digits; refuse letters and all-same-digit numbers; save digits only; show the number back on the result screen ('We will WhatsApp you on 0300 1234567'). Travellers: whole numbers only, 1 to a limit the owner sets (for example 50), with a message instead of a silent change. Booking email: the same check the visa form already has. These are messages on existing fields, no layout change.",
+  "severity": "Medium",
+  "status": "verified",
+  "business_benefit": "Every saved booking has a number the team can actually message; fewer junk records; track-by-phone keeps working.",
+  "technical_benefit": "One shared validator; clean phone, traveller and email values in the bookings collection.",
+  "effort": "S",
+  "approval": "owner-content",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "id": "AQC-05",
+  "agent": "QC",
+  "agent_name": "Chief Auditor QC: functional flow testing",
+  "agent_slug": "QC-functional-flows",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Result screens make the customer retype an 18-character reference on Track; a link that carries it is ignored",
+  "affected": "/track; result screen of the 19 /apply-visa pages ('Track this application'); result screen of the 3 /book pages (no Track link at all)",
+  "evidence": "Local copy, t12_edge.cjs: opening /track?ref=MF-REQ-261202-1234 returned 200 but the reference box stayed empty and no lookup ran; the Track script reads only what is typed (mf-track.js line 185). The visa result screen links to plain /track (apply-visa/uae/index.html line 239) and says 'quote it on WhatsApp or on the Track page'. The booking result screen has 'Chat with us now', 'Download Booking PDF' and 'Back to home' but no Track link (out/t06_booking.json, done.trackLink false). Whether a fresh booking reference is found by Track at all is the open question A03-28; the code that copies bookings into the tracker exists in this repository (functions/booking-track-mirror.js, called from server/triggers.js line 452) but I could not confirm it is running on the live server.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "apply-visa/uae/index.html",
+    "line": 239,
+    "text": "<a class=\"btn btn-outline\" href=\"/track\">Track this application →</a>"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/mf-track.js",
+    "line": 185,
+    "text": "var raw = input ? input.value : '';"
+   },
+   {
+    "root": "console",
+    "file": "functions/booking-track-mirror.js",
+    "line": 9,
+    "text": "honest). Package and visa bookings never did: mf-booking.js /"
+   }
+  ],
+  "current": "After applying, the customer must copy or remember MF-REQ-261202-1234, open Track and type it in. Booking customers are not pointed to Track at all.",
+  "why": "Track is in the main menu and the phone bottom bar, so customers will use it. Each retyped code is a chance of 'No request found' and an anxious WhatsApp message asking whether the booking exists.",
+  "solution": "Only after A03-28 is answered (does a new reference appear on Track?): make the result-screen button link to /track?ref=<the saved reference>, let the Track page read ?ref= and look it up on arrival, and add the same button to the booking result screen. If new references are NOT found by Track, remove 'or on the Track page' and the Track button from the result screens until they are.",
+  "severity": "Medium",
+  "status": "recommendation",
+  "business_benefit": "One tap from 'received' to a live status; fewer 'did you get my booking?' messages.",
+  "technical_benefit": "Deep-linkable Track page; the reference travels in the link instead of the customer's memory.",
+  "effort": "S",
+  "approval": "owner-visual",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "id": "AQC-06",
+  "agent": "QC",
+  "agent_name": "Chief Auditor QC: functional flow testing",
+  "agent_slug": "QC-functional-flows",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Turn this test run into a 20-minute release check, and test the real save on staging before each change to the forms",
+  "affected": "Release process for the public site; the 18 test scripts in the QC scratch folder (t01 to t14)",
+  "evidence": "A05-09 and A05-11 record that the public site has no automated checks and no staging site. This run produced 18 Playwright scripts that exercise 62 checks at 390 px and 1440 px against a local copy (QC scratch folder: t01_chrome.cjs … t14_copy.cjs, results in out/*.json, 125 screenshots in shots/). The saved path was exercised without touching any database by using the hook the site already contains: if window.__MF_FIREBASE_STUB__ exists, saves go to it (mf-firebase.js line 40). What could NOT be exercised from here, because it needs the real database or a real phone: a real save and what the staff console then shows; whether a new reference appears on Track; the database's own rules and size limits with real 600 KB files; real iPhone and Android file pickers and cameras; WhatsApp actually opening with the prepared message; Android's Back button and 'Add to Home screen'; behaviour on a real slow mobile connection.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "assets/js/mf-firebase.js",
+    "line": 40,
+    "text": "if (typeof window !== 'undefined' && window.__MF_FIREBASE_STUB__) {"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/mf-production-config.js",
+    "line": 37,
+    "text": "if (PRODUCTION_HOSTS.indexOf(host) === -1) { return; }"
+   }
+  ],
+  "current": "Changes to the forms go live without a repeatable test. The only way to try the real save today is on the live site, where it writes a real booking into the production database.",
+  "why": "Three of the defects in this report (dead Copy buttons, discarded files, the missing tour pages) would have been caught by a ten-minute scripted pass before release.",
+  "solution": "1) Move the 18 scripts into the site repository (a tests/ folder that nginx does not serve) and run them before every release; they need only Node and the local copy. 2) When the staging site from A05-11 exists (staging host with the staging database, which mf-staging-config.js already anticipates), run this short manual list there on a real Android phone and a real iPhone: book Economy Umrah with three phone photos and a receipt; apply for a UAE visa choosing 'decide with our team'; then check the record and files in the staging console, type the reference into Track, switch the phone to aeroplane mode at Submit, and press Back at each step. 3) If one live test is ever unavoidable, agree it with the owner first, use the word TEST in the email field and delete the record in the console straight after. Never test by submitting on the live site otherwise.",
+  "severity": "Medium",
+  "status": "recommendation",
+  "business_benefit": "Form changes stop breaking silently; the owner gets a pass/fail list before anything goes live.",
+  "technical_benefit": "Repeatable regression pack covering menus, forms, uploads, saved-path simulation, deep links and no-JavaScript behaviour.",
+  "effort": "M",
+  "approval": "none",
+  "change_type": "process",
+  "fix_repo": "MavensflyHTML",
+  "id": "AQC-07",
+  "agent": "QC",
+  "agent_name": "Chief Auditor QC: functional flow testing",
+  "agent_slug": "QC-functional-flows",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "id": "A02-07",
+  "title": "Contact identity is split: no email on the site, a Gmail and a domain address on documents, three differently named social profiles",
+  "affected": "Structured data on 167 pages; console PDFs and email settings; Facebook, Instagram and TikTok profiles",
+  "evidence": "On the site the phone identity is excellent: one number, +92 325 7359610, in all 1,098 WhatsApp links and all 388 call links. Email: no address is shown anywhere on the site (A13-13). The console shows two are in use: invoices print ticketing@mavensflytravel.com (pdf_branding.dart line 257, also the default sender in admin_email_ai.dart line 39), while quotations print a Gmail address (document_models.dart line 95). Social: the three profile addresses exist only in hidden structured data (index.html lines 63-65) and in the console constants. Their names differ: Facebook is a numeric 'profile.php?id=…' address with no name in it, Instagram is 'mavensflytravelandtours', TikTok is 'mavensflytravel'; the website is mavensflytravel.com. I could not view any of the three profiles on 2 Dec 2026 (Facebook showed a login wall, Instagram returned 'too many requests', TikTok returned an empty page), so their names, pictures and activity are not measured. The Facebook login page pointed to an address ending '/MavensFlyTravel', which suggests the page has a username the site is not using; not confirmed.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 63,
+    "text": "\"https://www.facebook.com/profile.php?id=61570379166128\","
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 64,
+    "text": "\"https://www.instagram.com/mavensflytravelandtours/\","
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 65,
+    "text": "\"https://www.tiktok.com/@mavensflytravel\""
+   },
+   {
+    "root": "console",
+    "file": "lib/features/admin/admin_email_ai.dart",
+    "line": 39,
+    "text": "TextEditingController(text: 'ticketing@mavensflytravel.com');"
+   }
+  ],
+  "current": "A customer can reach the company by one phone number only. Anyone who wants to check the company elsewhere finds three differently named profiles and, on paperwork, two different email addresses, one of them a free Gmail.",
+  "why": "Matching names across the website, email and social profiles are how people tell a real company from a copy. A free Gmail address on a quotation for several hundred thousand rupees undercuts a 'registered company' claim.",
+  "solution": "Owner, in his own accounts: use one public email on the company domain (the mailbox already exists) on the website, quotations and invoices, and keep Gmail for internal use. Where the networks still allow it, set the same handle on all three (the shortest that is free, for example 'mavensflytravel' to match the website); at minimum set the Facebook username and use that address. Use the square symbol from A02-04 as the picture on every profile and the service line from A02-05 as the bio. Then show the three links in the footer (A13-13).",
+  "severity": "Low",
+  "status": "verified",
+  "business_benefit": "A customer who checks the company on Instagram or by email finds the same name and picture as on the website.",
+  "technical_benefit": "Clean 'sameAs' links and one sender address for all documents.",
+  "effort": "S",
+  "approval": "owner-account",
+  "change_type": "external-account",
+  "fix_repo": "Other",
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "agent_slug": "02-brand-identity",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "id": "A02-09",
+  "title": "'© 2026' is typed by hand into the footer of 168 pages and will be out of date on 1 January 2027",
+  "affected": "Footer on all 168 pages",
+  "evidence": "grep on 2 Dec 2026: the line '© 2026 MavensFLY Travel & Tours. All rights reserved.' appears once in each of 168 HTML files (index.html line 450). The site has no build step, so nothing updates it. The audit date is 30 days before the year changes.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 450,
+    "text": "<span>© 2026 MavensFLY Travel &amp; Tours. All rights reserved.</span>"
+   }
+  ],
+  "current": "The year is fixed text in every file.",
+  "why": "A footer showing last year is a small, common sign that nobody is looking after a site. It will coincide with the 37 page titles that still say 2026 (A08-03).",
+  "solution": "On 1 January change the 168 footers to '© 2027' in one find-and-replace, or better, write the year with one line in the shared script (main.js already runs on every page) so it never needs touching again. If the founding year is confirmed (A13-15), '© 2014-2027' is not recommended: keep it simple.",
+  "severity": "Low",
+  "status": "verified",
+  "business_benefit": "The site never looks abandoned in January.",
+  "technical_benefit": "One fewer hand-edited value across 168 files.",
+  "effort": "S",
+  "approval": "owner-content",
+  "change_type": "content",
+  "fix_repo": "MavensflyHTML",
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "agent_slug": "02-brand-identity",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "id": "A02-10",
+  "title": "The brand blues are stored under the name 'gold' in the site and the console, and PDFs use a fourth blue that is not a brand colour",
+  "affected": "assets/css/site.css line 7; lib/core/design/tokens.dart; lib/core/utils/export/pdf_branding.dart",
+  "evidence": "site.css line 7 defines --gold700 to --gold100 as seven blues; --gold500 is #0E7BDA, the brand's ice blue. The console does the same (tokens.dart line 38, gold500 = 0xFF0E7BDA). The names are left over from an earlier colour scheme. Rendered colours are correct: SWEEP.md lists navy rgb(16, 39, 72), blue rgb(0, 69, 119) and ice blue rgb(14, 123, 218) as the colours in use. Separately, the invoice and voucher PDFs define their accent as 0xFF1E78C8 (pdf_branding.dart line 15), a blue that is none of the three brand colours.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "assets/css/site.css",
+    "line": 7,
+    "text": "--gold500:#0E7BDA;"
+   },
+   {
+    "root": "console",
+    "file": "lib/core/design/tokens.dart",
+    "line": 38,
+    "text": "static const gold500 = Color(0xFF0E7BDA);"
+   },
+   {
+    "root": "console",
+    "file": "lib/core/utils/export/pdf_branding.dart",
+    "line": 15,
+    "text": "const mfAccent = PdfColor.fromInt(0xFF1E78C8);"
+   }
+  ],
+  "current": "Nothing looks wrong to a visitor. But anyone who edits the styles reads 'gold' and gets blue, and paper documents use a slightly different blue from the screen.",
+  "why": "Misleading names are how a wrong colour reaches a live page: the next designer told to 'use the gold' will add real gold or misuse these values. It matters when the design system is rebuilt (A04-14).",
+  "solution": "When the design system work is done, rename the tokens by role, not colour: for example --brand-navy (#102748), --brand-blue (#004577), --brand-accent (#0E7BDA) with its tints. Renaming changes no pixel. Set the PDF accent to #0E7BDA at the same time; that one is a visible change to documents and needs the owner's approval of a sample PDF.",
+  "severity": "Low",
+  "status": "verified",
+  "business_benefit": "The brand colours stay exact as more people work on the site and documents.",
+  "technical_benefit": "Colour names that say what they are; one accent blue across web and PDF.",
+  "effort": "S",
+  "approval": "none",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "agent_slug": "02-brand-identity",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
   "id": "A03-25",
   "title": "FAQ page: 24 questions in one ungrouped list, and 15 answers point to a page or guide without linking to it",
   "affected": "/faqs",
@@ -9107,6 +10451,114 @@
   "agent": "05",
   "agent_name": "Technical Architecture & System",
   "agent_slug": "05-architecture",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "CSS and JavaScript are compressed at the weakest setting (gzip level 1) and never with Brotli",
+  "affected": "nginx.conf (gzip on, no gzip_comp_level); /assets/css/site.css and all /assets/js/*.js",
+  "evidence": "LIVE.md: HTML is served with Brotli (Cloudflare re-compresses it) but site.css and every script arrive as gzip. The live sizes match gzip level 1, the nginx default: site.css 11,274 bytes on the wire against 11,037 for gzip -1 of the same file. Measured with node zlib on the repo files: site.css is 8,613 bytes at gzip level 6 and 7,538 with Brotli 11; the stylesheet plus the eleven home-page scripts are 54,400 bytes at level 1, 48,512 at level 6 and 41,298 with Brotli 11.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "nginx.conf",
+    "line": 50,
+    "text": "gzip on;"
+   },
+   {
+    "root": "evidence",
+    "file": "LIVE.md",
+    "line": 336,
+    "text": "| `/assets/css/site.css` | 200 | 41612 | 11274 | gzip | public, max-age=86400 | HIT |"
+   }
+  ],
+  "current": "nginx compresses text files with its default, fastest and weakest level, and Cloudflare passes that through unchanged for CSS and JavaScript.",
+  "why": "The stylesheet blocks first paint; it is 22% bigger on the wire than it needs to be with one extra line of configuration. A small gain, but free.",
+  "solution": "Add `gzip_comp_level 6;` under `gzip on;` in nginx.conf. Better later: pre-compress with Brotli at build time, as the console repository already does for the Flutter app (docs/ARCHITECTURE.md, tool/build/precompress.mjs).",
+  "severity": "Low",
+  "status": "verified",
+  "effort": "S",
+  "approval": "none",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "Slightly faster first paint on slow connections at no cost.",
+  "technical_benefit": "About 6 KB less (11%) for CSS+JS on the home page with gzip 6, 13 KB less (24%) with Brotli.",
+  "id": "A06-12",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "The six old addresses redirect through plain http first, adding a second hop",
+  "affected": "/umrah, /mavensfly, /about-mavensfly, /4-countries-tour, /baku-tour-azerbaijan-travel, /visa-assistancewith-mavensfly (nginx.conf lines 57-62)",
+  "evidence": "LIVE.md routes table: each legacy address answers 301 with a Location that starts http://mavensflytravel.com/..., for example /umrah -> http://mavensflytravel.com/umrah-packages. The host table in the same file shows http:// is then redirected to https://, so a visitor on an old link makes three requests instead of two. Cause: nginx builds an absolute redirect from the scheme it sees behind the proxy (http).",
+  "quotes": [
+   {
+    "root": "evidence",
+    "file": "LIVE.md",
+    "line": 144,
+    "text": "| `/umrah` | 301 | http://mavensflytravel.com/umrah-packages |  | 170 | 170 | 227 | no-cache | DYNAMIC | NO |"
+   },
+   {
+    "root": "site",
+    "file": "nginx.conf",
+    "line": 61,
+    "text": "rewrite ^/umrah$ /umrah-packages permanent;"
+   }
+  ],
+  "current": "Old links and bookmarks go https -> http -> https before the page starts loading.",
+  "why": "Each extra hop is a new connection on a phone, roughly half a second on slow mobile data, for visitors arriving from old links; the technical-SEO review covers the search side.",
+  "solution": "Add `absolute_redirect off;` to the server block in nginx.conf (redirects then keep the visitor's https), or write the six rules as `return 301 https://mavensflytravel.com/...;`.",
+  "severity": "Low",
+  "status": "verified",
+  "effort": "S",
+  "approval": "none",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "Visitors coming from old links and bookmarks reach the page one step sooner.",
+  "technical_benefit": "Single-hop 301 for all six legacy routes; no plain-http request in the chain.",
+  "id": "A06-13",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Scripts load as 4 to 12 separate non-deferred files; Tag Manager (115 KB) is the largest script on every page",
+  "affected": "All 168 pages (scripts at end of <body>); 26 pages load 11-12 files including mf-staging-config.js",
+  "evidence": "inventory.json: 878 external script tags, none with defer or async; 142 pages load 4 files (81 KB raw, about 30 KB compressed), 26 pages load 11-12 files. group-g.js (trip planner) and group-c.js (four service forms) are loaded on all 168 pages but used on 1 and 4. Coverage measured on the local copy (script coverage.cjs): 42-51% of first-party script and 27-44% of site.css is used at load, depending on the page. Lighthouse (live, phone, 28 runs): Google Tag Manager is 115 KB compressed, more than all first-party script together, and uses 108-208 ms of main-thread time on the slowed processor (blocking time median 62 ms, max 105 ms); 67% of it is unused at load. My before/after test: a private copy of the site with the fix applied (in the audit scratch folder, nothing published), served by the same nginx setup over HTTP/2, Lighthouse 12.8.2 phone preset with applied slow-4G throttling (1.47 Mbps, 562 ms added per request, processor slowed 4x), Tag Manager blocked, median of 3 runs. Lab numbers, not real visitors. Adding defer to the first-party scripts: LCP 3.8 to 3.3 s on / (11 scripts), no change on /umrah-packages.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 527,
+    "text": "<script src=\"/assets/js/mf-staging-config.js\"></script>"
+   },
+   {
+    "root": "evidence",
+    "file": "LIGHTHOUSE.md",
+    "line": 82,
+    "text": "Third parties: Google Tag Manager 115 KB, main thread 119 ms; Google Fonts 75 KB, main thread 6 ms; Cloudflare 10 KB, main thread 25 ms"
+   }
+  ],
+  "current": "The scripts are small and sit at the end of the page, which is fine. They are, however, fetched at normal priority alongside the banner photo, and Tag Manager starts downloading from the first line of the page.",
+  "why": "This is not broken: blocking time is low on every tested page. It is listed because it is cheap to tidy and because Tag Manager is the single largest script a phone downloads.",
+  "solution": "Add `defer` to every first-party <script src> (order is preserved). Later merge them into one file per page type. Ask the analytics specialist whether Tag Manager can start after the page has painted; that trades a little bandwidth for possibly missing very short visits, so it is the owner's call.",
+  "severity": "Low",
+  "status": "recommendation",
+  "effort": "S",
+  "approval": "none",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "A little more bandwidth for the banner photo on the pages with the most scripts; cleaner pages to maintain.",
+  "technical_benefit": "Scripts move to low fetch priority and off the parser; fewer requests once bundled.",
+  "id": "A06-14",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
   "verdict": "unverified",
   "verify_note": ""
  },
@@ -9789,6 +11241,84 @@
   "verify_note": ""
  },
  {
+  "title": "Five small interaction defects: menu stays open on an outside tap, stale enquiry message, planner step scrolled out of view",
+  "affected": "Phone menu and enquiry panel on all pages; home enquiry form; /plan on phones",
+  "evidence": "Local copy, t01_chrome.cjs, t04_enquiry.cjs, t11_rest.cjs. 1) Phone menu: tapping the page outside the open menu left it open (out/t01_chrome.json, menuAfterOutsideTap.open true); it closes with the menu button, Escape or a link. 2) After 'Install the app' is tapped in the menu, the menu closes but its button is still labelled 'Close menu' for screen readers (main.js line 48 resets one attribute, not the label). 3) Home form and enquiry panel: after 'Check options', changing the service left the old summary and the old WhatsApp message in place (select said 'Umrah visa only', summary and button still said 'Air ticket · 21 days'); reopening the panel later still shows the previous answer (out/t04_enquiry.json). 4) /plan at 390 px: after each 'Continue' the page does not move, so the new step's heading sat 162 px above the top of the screen and the final 'Plan received' heading 184 px above it (out/t11_rest.json, plan.step2.headTop -162, plan.done.top -184); at 1440 px the heading was on screen (83 px). 5) /track: tapping 'Check status' with an empty box does nothing at all, not even the 'enter a reference' message that is in the page (also noted in A03-09).",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 48,
+    "text": "el.addEventListener('click',function(e){ e.preventDefault(); n.classList.remove('open'); b.setAttribute('aria-expanded','false'); openSheet($('installSheet')); });"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/main.js",
+    "line": 63,
+    "text": "$(resultId).classList.add('show');"
+   },
+   {
+    "root": "site",
+    "file": "assets/js/group-g.js",
+    "line": 10,
+    "text": "function gpShow(n){"
+   }
+  ],
+  "current": "Each of these works 'mostly': the control responds, but leaves the visitor with a wrong or hidden state.",
+  "why": "The stale message matters most: a visitor who changes their mind and taps the green button sends the office a WhatsApp asking for the wrong service. The planner jump hides the 'Plan received' confirmation on a phone.",
+  "solution": "1) Close the phone menu when the page behind it is tapped. 2) Reset the button label to 'Open menu' wherever the menu is closed. 3) Hide the result box as soon as any of the three choices changes, and clear it when the panel is closed. 4) In the planner, after each step change scroll the new step's heading to just below the header. 5) On Track, show the existing 'enter a reference' message on an empty tap.",
+  "severity": "Low",
+  "status": "verified",
+  "business_benefit": "Fewer wrong-service WhatsApp messages; the planner's confirmation is seen.",
+  "technical_benefit": "Consistent open/closed state for menu and panels; correct accessible label.",
+  "effort": "S",
+  "approval": "owner-visual",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "id": "AQC-08",
+  "agent": "QC",
+  "agent_name": "Chief Auditor QC: functional flow testing",
+  "agent_slug": "QC-functional-flows",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "If the page script does not load, the menu button and every form go dead with no message (content and phone links still show)",
+  "affected": "All pages: phone menu button; forms on /, /contact, /hotels, /flights, /group-tickets, /transport, /plan, /track, /book/*, /apply-visa/*",
+  "evidence": "Local copy with JavaScript switched off, 390 px, 13 pages (t12_edge.cjs, out/t12_edge.json, screenshots shots/t12-nojs-mobile-*.png). Good: every page showed its heading and text, 1 to 20 WhatsApp links and 2 to 3 phone links; the bottom bar worked; /umrah-packages still listed its 10 packages; the package page showed name, price and the Book link. Not good: the menu button did nothing; the home enquiry form reloaded the page as /?service=Umrah+package&duration=15+days&city=Lahore with no answer; the booking page showed step 1 only, 'Continue' did nothing, and no bank details appeared (0 bank cards, they are drawn by script); the planner's first 'Continue' stays greyed out for good, the visa form's 'Continue' does nothing and Track just reloads the page. The only <noscript> block on any page is the Tag Manager frame (index.html line 90), so the visitor is told nothing. Few people switch JavaScript off; the realistic case is main.js failing to arrive on a weak connection.",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 90,
+    "text": "<noscript><iframe src=\"https://www.googletagmanager.com/ns.html?id=GTM-55QKTLFW\""
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 111,
+    "text": "<button class=\"burger\" id=\"burger\" aria-label=\"Open menu\" aria-expanded=\"false\" aria-controls=\"mobileNav\">"
+   }
+  ],
+  "current": "The site reads fine without its script, but every button that needs it fails silently.",
+  "why": "A visitor on a poor connection taps 'Check options' or 'Continue', nothing happens, and they assume the site is broken. Low frequency, so low severity.",
+  "solution": "Add one short <noscript> line near the top of each form: 'This form needs JavaScript. Message us on WhatsApp or call +92 325 7359610', with the links. Give the home and panel forms a real fallback destination (the WhatsApp link) so a plain submit still goes somewhere useful. Keep the static content exactly as it is.",
+  "severity": "Low",
+  "status": "verified",
+  "business_benefit": "A visitor on a bad connection is pointed to WhatsApp instead of a dead button.",
+  "technical_benefit": "Graceful fallback for script failure; forms have a meaningful default action.",
+  "effort": "S",
+  "approval": "owner-content",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "id": "AQC-09",
+  "agent": "QC",
+  "agent_name": "Chief Auditor QC: functional flow testing",
+  "agent_slug": "QC-functional-flows",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
   "id": "A01-17",
   "title": "Sell to the season calendar: Ramadan now, last Umrah entry 23 March 2027, then tours, then post-Hajj Umrah",
   "affected": "Home page, /umrah-packages, /ramadan-umrah-packages-2027, /tours, /hajj-packages, the 12 city pages",
@@ -9911,6 +11441,42 @@
   "agent": "01",
   "agent_name": "Business Strategy & Model",
   "agent_slug": "01-business-strategy",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "id": "A02-12",
+  "title": "Opportunity: make the real people and office the brand: founder's photo, signboard, certificate, the team who answer WhatsApp",
+  "affected": "/about, /contact, home page trust section, share image, social profiles",
+  "evidence": "What the site has today: one photograph of the business (assets/office.jpg, shown on 10 pages, with a 'Mavens FLY' banner in it; about--mobile-s04.jpg) and one named person, the founder, quoted on /about with no photograph. Everything else is stock: 96 pages carry a caption on the first screen such as 'photo: Konevi / Pexels' or 'Representative photo — not a MavensFLY group' (grep for class=\"hero-credit\"; A04-06 covers the photos themselves). The site's own best lines already promise people: 'Talk to a person, not a form.', 'A Lahore office you can walk into.', 'A real human by your side'. All ten rivals a colleague studied show reviews or ratings and MavensFLY shows none (A19-02).",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "about/index.html",
+    "line": 164,
+    "text": "Founder &amp; CEO — MavensFly Travel &amp; Tours</p>"
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 137,
+    "text": "<span class=\"hero-credit\">The Kaaba, Makkah — photo: Konevi / Pexels</span>"
+   }
+  ],
+  "current": "The brand promises a person and shows stock photographs with disclaimers.",
+  "why": "For a family sending several hundred thousand rupees by bank transfer, the strongest brand signal is a face, a named office and a document. These cost almost nothing and no competitor can copy them.",
+  "solution": "With the owner's consent and real material only: a proper photograph of the founder beside his message; a clear photo of the office entrance and signboard; a photo of the registration certificate (A02-02); first names and photos of the staff who answer WhatsApp, if they agree; later, real pilgrim photos and reviews with permission. Keep the honest photo captions, but move them to the foot of the page so the first screen carries the brand instead of a stock-photo credit. Nothing is to be invented or staged.",
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "business_benefit": "Trust built from things only MavensFLY has, at the point where customers decide whether to pay.",
+  "technical_benefit": "Original images for the structured data 'image' field and for the share card.",
+  "effort": "M",
+  "approval": "owner-content",
+  "change_type": "content",
+  "fix_repo": "MavensflyHTML",
+  "agent": "02",
+  "agent_name": "Branding & Corporate Identity",
+  "agent_slug": "02-brand-identity",
   "verdict": "unverified",
   "verify_note": ""
  },
@@ -10055,6 +11621,42 @@
   "agent": "05",
   "agent_name": "Technical Architecture & System",
   "agent_slug": "05-architecture",
+  "verdict": "unverified",
+  "verify_note": ""
+ },
+ {
+  "title": "Make the next page instant: prefetch on touch, and give the \"installed app\" a small offline cache",
+  "affected": "All pages (navigation between pages); manifest.json / \"Get the app\" sheet",
+  "evidence": "No page has a preload, prefetch or speculation rule (inventory.json preloads: none). LIVE.md: /sw.js and /service-worker.js return 404, yet every page offers \"Install the app\" with a web manifest (display: standalone). Navigation between pages is a full page load each time; assets are shared, so the cost is mainly the HTML round trip (A06-09).",
+  "quotes": [
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 14,
+    "text": "<link rel=\"manifest\" href=\"/manifest.json\">"
+   },
+   {
+    "root": "site",
+    "file": "index.html",
+    "line": 119,
+    "text": "<a href=\"#\" data-open-install>Install the app ↓</a>"
+   }
+  ],
+  "current": "Tapping a link starts the next page from zero. The installed \"app\" is a home-screen shortcut to the website with nothing stored on the phone.",
+  "why": "Visitors typically open several pages (list, package, booking). On patchy mobile data each step is a fresh wait, and the installed app shows nothing at all without a connection.",
+  "solution": "Step 1 (small): add one <script type=\"speculationrules\"> block that prefetches same-site links when the visitor touches them (prefetch only, so no analytics or scripts run early). Step 2 (later): a small service worker that keeps the stylesheet, scripts, fonts and logo on the phone and shows a \"call or WhatsApp us\" page when offline; pages themselves stay network-first so prices are never stale.",
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "effort": "M",
+  "approval": "none",
+  "change_type": "technical",
+  "fix_repo": "MavensflyHTML",
+  "business_benefit": "Moving from the list to a package to the booking form feels immediate; the installed app keeps working on a bad connection.",
+  "technical_benefit": "Next-page HTML is already in memory when the tap completes (Chrome, the dominant Android browser); repeat-visit assets served from the device.",
+  "id": "A06-16",
+  "agent": "06",
+  "agent_name": "Pre-rendering, SSR & Frontend Performance",
+  "agent_slug": "06-performance",
   "verdict": "unverified",
   "verify_note": ""
  },

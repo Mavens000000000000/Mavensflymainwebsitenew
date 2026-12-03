@@ -1,0 +1,57 @@
+{
+ "agent": "03",
+ "verdicts": [
+  {
+   "id": "A03-01",
+   "verdict": "corrected",
+   "note": "Reproduced on the local copy (scratchpad/agents/03v/v01.cjs, logs/v01.log, 390 px): the page loads only main.js, group-c.js, group-g.js, group-e.js; window.MF is undefined; after pressing 'Submit application' with a passport and a receipt attached the browser made 0 requests of any kind and step 4 showed 'MF-REQ-261203-9194 … Your application is with our team.' with a single link, 'Track this application → /track'. The cash route gives the same screen with 0 requests. main.js line 475 only writes demoRef() into the page. Critical stands: a reachable form (footer 'Umrah Visas' on every page) confirms receipt of something that is saved nowhere. One overstatement corrected: step 3 of this form does carry a WhatsApp link ('WhatsApp +92 325 7359610' with the message 'I have made the bank transfer and I am sending my payment receipt'), so a customer who uses it does reach the office; the form itself sends nothing and step 4 has no WhatsApp button. The live-hash comparison was not re-run by me; BRIEF section 2 states the live pages are byte-identical to the checkout, which supports the same conclusion.",
+   "final_severity": "Critical",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {
+    "evidence": "Replace 'Step 4 has no WhatsApp button, so nothing reaches the office by any route' with: 'Step 4 has no WhatsApp button. The only route to the office is an optional WhatsApp link on step 3 (\"WhatsApp +92 325 7359610\", prefilled \"I have made the bank transfer and I am sending my payment receipt\"); a customer who does not tap it reaches nobody.'",
+    "current": "A visitor can finish all three steps and is told the application is with the team, with a reference to track. The form stores nothing and sends nothing; the reference is a random number that exists nowhere. Only a customer who separately taps the WhatsApp link on the payment step is heard by the office."
+   }
+  },
+  {
+   "id": "A03-02",
+   "verdict": "confirmed",
+   "note": "Reproduced with the site's own test hook, nothing written anywhere (03v/v02.cjs, logs/v02.log). Booking, save takes 1.5 s per write: reference on screen was MF-REQ-261203-8262 for about 2.8 s, then MF-REQ-261203-7015; only …7015 was written ('bookings MF-REQ-261203-7015'). With the save still pending (1 started, 0 done) the page already read 'Booking received! Thank you — your request is with our verification team.' and Copy / WhatsApp message carried the temporary number. Save fails: success screen hidden, scroll position 0, 'Could not submit — please try WhatsApp.' sits 3,207 px down the document, not in view. Visa form, save fails: heading stays 'Application received!', reference stays, the only change is the 14 px line 'Could not submit — please try WhatsApp.' (colour rgb(46,66,92), not red). main.js line 327 holds 'Preview copy - not a live booking.' for the PDF. mf-booking.js lines 28-37 describe this order as intended ('shows Done with a demo ref immediately'). The save path is active on the production host only (mf-production-config.js hostname guard), so this is live behaviour inferred from identical files plus local reproduction, which the specialist states. Note: on the visa form the reference does NOT change on success (the 'number changes' part applies to the booking form only), which the issue text already limits correctly.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A03-12",
+   "verdict": "corrected",
+   "note": "Reproduced (03v/v03b.cjs, logs/v03b.log), measured 2 s after 'Continue' so the smooth scroll has finished: booking form at 390×844 is at scroll position 0 with the step card starting at y=702 and its heading at y=725 (bottom bar at 784), so one line of the new step is visible; at 360×800 the step starts at y=741. main.js line 289 and group-e.js line 168 both call window.scrollTo(0,0). Step 3 is 2,833 px tall with 4 bank cards and 12 copy rows (logs/v03.log). The visa form is worse than the report says: on /apply-visa/uae the new step starts at y=1580 on an 844 px screen (y=1606 at 360×800), almost two full screens below where the visitor is left.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "evidence": "Add: on /apply-visa/uae at 390×844 the page returns to scroll position 0 and step 2 begins at y=1580 (y=1606 at 360×800), nearly two screens down; the '700 px' figure applies to the booking form only."
+   }
+  },
+  {
+   "id": "A03-13",
+   "verdict": "confirmed",
+   "note": "Re-measured (03v/v03.cjs, logs/v03.log): booking step 2 and step 3 page width 394 on a 390 px screen (4 px over), 386 on 360 (26 over), 386 on 320 (66 over), 0 over at 412; form 370 px wide, file control 286 px. /apply-visa/uae: 34 px over at 320 px on step 2 and with 'Bank transfer now', 0 over at 360 px. Step 1 has no overflow, which is why evidence/SWEEP.md lists none. Figures match exactly.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A03-23",
+   "verdict": "reclassified",
+   "note": "Facts reproduced (logs/v03.log): Back on booking step 3 goes to /package/umrah-economy-15, Forward returns to step 1 with the phone number kept; Back with the enquiry panel open on the home page leaves the page, same with the menu open. main.js showStep and openSheet do not touch history. The facts are right; the approval label is not: the proposed fix changes what the Back button does for every visitor and adds a 'Leave this booking?' prompt, which a visitor would notice, so it needs the owner's sign-off rather than 'none'. Also note the files are not lost when leaving (they are simply not kept), and whether real customers press Back here is not measured.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  }
+ ],
+ "added_issues": [],
+ "overall": "IN PROGRESS - verification not finished."
+}
