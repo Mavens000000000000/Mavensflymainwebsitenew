@@ -1,6 +1,6 @@
 # Console problems, blockers first
 
-855 problems from 14 group files: 48 blocker, 431 major, 376 minor. Each one quotes the code it was found in.
+855 problems from 15 group files: 48 blocker, 431 major, 376 minor. Each one quotes the code it was found in.
 
 
 ## Blocker (48)

@@ -33,7 +33,7 @@ def cell(v, n=160):
 
 
 def main():
-    files = sorted(f for f in glob.glob(os.path.join(AUDIT, "G[0-9][0-9]-*.json")))
+    files = sorted(glob.glob(os.path.join(AUDIT, "G[0-9][0-9]-*.json")) + glob.glob(os.path.join(AUDIT, "GX-*.json")))
     if not files:
         sys.exit(f"no group files in {AUDIT}")
     groups, screens, problems, flags, keep, backend = [], [], [], [], [], []

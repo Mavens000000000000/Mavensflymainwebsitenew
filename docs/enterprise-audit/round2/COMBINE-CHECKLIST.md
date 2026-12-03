@@ -16,7 +16,7 @@ Nothing here runs until the owner has answered the round-2 pack. It collects eve
 
 ## 3. Verify the combination (not each proposal alone)
 
-- Every route at 320, 360, 390, 412, 768, 1024, 1366 and 1440 px: no sideways scrolling, no clipped text, no script error, every image loads.
+- Every route at 320, 360, 390, 412, 768, 1024, 1366 and 1440 px: no sideways scrolling, no clipped text, no script error, every image loads. Pre-checked on 3 December with all eight combined after the C1, C5 and C7 fix rounds, at 360 and 1440 px: 336 page views, 0 sideways scrolling, 0 script errors, 0 failed requests (the not-found test page answers 404 as intended).
 - Forms: `sending_state.cjs` and `sending_state_faults.cjs` (22 faults, 0 failures), planner states.
 - Pictures (S1 with C2 and C7): no photograph fetched in two formats on any page; filter and sort taps on `/umrah-packages` fetch nothing new. Pre-checked on 3 December with all eight combined (before the C1, C5 and C7 fix rounds): 336 page views, 0 photographs fetched twice, 0 pictures fetched that today's page does not fetch, picture data 52% of today's.
 - Keyboard: Tab order on the package pages from 1021 px (C7 booking card), the breadcrumb focus ring on every banner (C1), one WhatsApp mark per button (C1 with C3), touch targets of 44 px on the table links (C5).

@@ -1,6 +1,6 @@
 # Console inventory: every screen, dialog and panel
 
-Generated from the 14 group files (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G14). 369 entries. Columns copied from the audit; 'design system' says whether the screen uses the older console kit, the newer one, or a mix.
+Generated from the 15 group files (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G14, GX). 369 entries. Columns copied from the audit; 'design system' says whether the screen uses the older console kit, the newer one, or a mix.
 
 
 ## G01 · Console shell: sign-in, navigation, sidebar, top bar, notifications
@@ -441,3 +441,8 @@ Generated from the 14 group files (G01, G02, G03, G04, G05, G06, G07, G08, G09, 
 | G14-S25 | Connect Google Sheet / Edit "<name>" | dialog | Google Sheets | lib/features/admin/admin_sheets.dart:485 | Save connection | n/a | n/a | raw | risky | old |
 | G14-S26 | Column mapping — <name> | dialog | Google Sheets | lib/features/admin/admin_sheets.dart:623 | Save mapping | none | n/a | raw | risky | old |
 | G14-S27 | Remove sheet connection? | dialog | Google Sheets | lib/features/admin/admin_sheets.dart:401 | Delete | n/a | n/a | raw | ok | old |
+
+## GX · Completeness check: screens the group audits missed
+
+| Id | Name | Kind | Section | Where | Primary action | Loading | Empty | Error | Narrow | Design system |
+|---|---|---|---|---|---|---|---|---|---|---|

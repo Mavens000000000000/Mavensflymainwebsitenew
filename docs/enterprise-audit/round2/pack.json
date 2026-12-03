@@ -93,7 +93,8 @@
    ],
    "questions": [
     "May the seven tour names on /services open their tour pages, as they already do on the home page?"
-   ]
+   ],
+   "checked": "Checked by a reviewer who did not build it, who found the new tour links on /services too small to tap on tablets. That was fixed, and a second check found it ready for you."
   },
   "c6": {
    "tag": "Design",

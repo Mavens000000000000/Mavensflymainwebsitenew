@@ -1,6 +1,6 @@
 {
  "counts": {
-  "groups": 14,
+  "groups": 15,
   "screens": 369,
   "problems": 855,
   "by_severity": {
@@ -464,6 +464,16 @@
    ],
    "screens": 27,
    "problems": 57
+  },
+  {
+   "group": "GX",
+   "title": "Completeness check: screens the group audits missed",
+   "file": "GX-gaps.json",
+   "files": [
+    "lib/features/admin/design/admin_tokens.dart"
+   ],
+   "screens": 0,
+   "problems": 0
   }
  ],
  "screens": [
