@@ -8,15 +8,25 @@ What it changes (and nothing else):
      owns the page, banner included): the three Umrah packages first, as a comparison sheet; search, filter
      and sort folded away; the dead city filter replaced by links to the twelve city pages; the seven tours
      in their own section, as the approved home tour rows, with a link to /tours. One <script defer> tag for
-     assets/js/r2-c2.js is added before </body>, and one stylesheet link in <head> (see 2). Nothing else
-     outside <main> is touched, so the bottom bar may already have been rewritten by another proposal.
-  2. assets/css/site.css        one small block between the round 2 C2 markers (replaced if present, else
-                                appended): only the weightless banner lines, which must sit in the same file
-                                as the shared inner-banner style so that style wins over them.
-     assets/css/r2-c2.css       written by this script: every other C2 rule. Linked only from the page, by one
-                                <link> line directly after its site.css link, with the same ?v= stamp. That
-                                line is the only change to <head>; the script checks the rest stays identical.
+     assets/js/r2-c2.js is added before </body>. <head> is not touched (checked: byte-identical). Nothing
+     else outside <main> is touched, so the bottom bar may already have been rewritten by another proposal.
+  2. assets/css/site.css        every C2 rule, in ONE block between the round 2 C2 markers (replaced in place
+                                if present, else appended at the end of the file). No other stylesheet, no
+                                extra <link>, no extra request. Inside the block, in this order:
+                                a. the weightless banner lines (:where), which must sit in the same file as
+                                   the shared inner-banner style (C1, later in the fixed order) so that style
+                                   wins over them property by property;
+                                b. the page's own rules (CSS_PAGE). They come last in the block and, when the
+                                   block is appended, last in site.css, so they beat every earlier site.css
+                                   rule of equal specificity: the same cascade as the earlier version, where
+                                   they were a separate file loaded after site.css. (Blocks that proposals
+                                   later in the fixed order append after this one follow it, as with every
+                                   other block; check combined copies with the style comparison.)
   3. assets/js/r2-c2.js         written by this script (the page's own filter behaviour).
+
+Leftovers of the earlier version (page rules in assets/css/r2-c2.css, linked from the page's <head>) are
+removed: the <link> line goes (the rest of <head> must stay byte-identical) and the file is deleted. The
+script stops if any other page still links that file.
 
 No existing script is edited. assets/js/main.js keeps its package-list code; it finds none of its ids on
 this page and does nothing there.
@@ -38,7 +48,8 @@ PAGE = "umrah-packages/index.html"
 # sha256 of the <main>...</main> block of the page this proposal was designed against (branch go-4)
 EXPECTED_MAIN_SHA = "618286e7d96d25ec7b1ab2775fc0060ad45686b4ee128bba0a03edab6a3f81b9"
 SCRIPT_SRC = "/assets/js/r2-c2.js"
-CSS_PAGE_SRC = "/assets/css/r2-c2.css"
+OLD_CSS_FILE = "assets/css/r2-c2.css"   # the earlier version's own stylesheet: removed if present
+OLD_LINK_RE = r'\n<link rel="stylesheet" href="/assets/css/r2-c2\.css[^"]*">'
 WA_PLAIN = "https://wa.me/923257359610"
 MAIN_RE = r'<main id="main"(?: data-r2="c2")?>'
 
@@ -233,13 +244,13 @@ def build_main():
     return "\n".join(o)
 
 
-# Two parts.
-# CSS_SITE stays in site.css (C2 markers): only the banner lines. They are written at the weight of the site's
-# own banner rules and no more (:where), so they must sit in the same stylesheet as the shared inner-banner
-# style (C1) for it to take over property by property; in a later file they would beat it.
-# CSS_PAGE goes to assets/css/r2-c2.css, linked only from /umrah-packages: everything else.
+# Two parts, both in site.css between the C2 markers, in this order.
+# CSS_SITE: only the banner lines. They are written at the weight of the site's own banner rules and no more
+# (:where), so the shared inner-banner style (C1), later in the same stylesheet, takes over property by property.
+# CSS_PAGE: everything else. It closes the block, so (appended) it is the last thing in site.css and wins every
+# tie of specificity against the rules above it, exactly as when it was a separate file loaded after site.css.
 CSS_SITE = r"""
-/* /umrah-packages banner, weightless so a shared banner style later here wins; the rest is in r2-c2.css */
+/* /umrah-packages banner, weightless so a shared banner style later here wins; the page's rules follow */
 .page-hero:where(.c2-hero) .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(10,27,51,.82) 46%,rgba(16,39,72,.42) 100%)}
 .page-hero:where(.c2-hero) .hero-in{padding:56px 24px 62px}
 .page-hero:where(.c2-hero) .crumb{color:rgba(255,255,255,.88)}
@@ -262,7 +273,7 @@ CSS_SITE = r"""
 @media (max-width:360px){.page-hero:where(.c2-hero) .hero-in{padding-left:16px;padding-right:16px}}
 """
 
-CSS_PAGE = r"""/* Round 2 C2: /umrah-packages only (linked from that page alone). Phone first.
+CSS_PAGE = r"""/* /umrah-packages, the page's own rules (every class is C2's; they match nothing on other pages). Phone first.
    Corners from the approved set: 10, 12, 14, 16, 24. */
 /* layout need, full weight: room under the chips for the sheet to rise into the photograph */
 .page-hero.c2-hero .hero-in{padding-bottom:46px}
@@ -613,30 +624,37 @@ def main():
     out = out.replace("\n</body>", "\n" + tag + "\n</body>")
     if tag not in out:
         die("%s: could not place the script tag" % PAGE)
-    # the page's own stylesheet: ONE line directly after the site.css link, with the same ?v= stamp.
-    # This is the only change to <head>; everything else in it must stay byte-identical.
-    links = re.findall(r'<link rel="stylesheet" href="/assets/css/site\.css(\?v=[0-9.]+)?">', out)
-    if len(links) != 1:
-        die("%s: expected exactly one site.css link" % PAGE)
-    site_link = '<link rel="stylesheet" href="/assets/css/site.css%s">' % links[0]
-    page_link = '<link rel="stylesheet" href="%s%s">' % (CSS_PAGE_SRC, links[0])
-    out = re.sub(r'\n<link rel="stylesheet" href="/assets/css/r2-c2\.css[^"]*">', "", out)
-    if out.count(site_link + "\n") != 1 or out.index(site_link) > out.index("</head>"):
-        die("%s: the site.css link is not where expected" % PAGE)
-    out = out.replace(site_link + "\n", site_link + "\n" + page_link + "\n", 1)
-    head_old = re.sub(r'\n<link rel="stylesheet" href="/assets/css/r2-c2\.css[^"]*">', "", src[: src.index("</head>")])
+    # <head> is not touched. The earlier version's one stylesheet line (r2-c2.css) is removed if present;
+    # everything else in <head> must stay byte-identical.
+    if out.count("</head>") != 1:
+        die("%s: expected exactly one </head>" % PAGE)
+    if len(re.findall(OLD_LINK_RE, src[: src.index("</head>")])) > 1:
+        die("%s: <head> links r2-c2.css more than once; this script removes only the one line it added" % PAGE)
+    out = re.sub(OLD_LINK_RE, "", out)
+    head_old = re.sub(OLD_LINK_RE, "", src[: src.index("</head>")])
     head_new = out[: out.index("</head>")]
-    if head_new.count(page_link) != 1 or head_new.replace("\n" + page_link, "", 1) != head_old:
-        die("%s: <head> would change beyond the one stylesheet line" % PAGE)
+    if head_new != head_old or "r2-c2.css" in head_new:
+        die("%s: <head> would change beyond removing the earlier version's stylesheet line" % PAGE)
+    if len(re.findall(r'<link rel="stylesheet" href="/assets/css/site\.css(\?v=[0-9.]+)?">', head_new)) != 1:
+        die("%s: expected exactly one site.css link in <head>" % PAGE)
+    # the earlier version's own stylesheet may go only if no other page links it
+    old_css_path = root / OLD_CSS_FILE
+    for h in sorted(root.rglob("*.html")):
+        if ".git" in h.relative_to(root).parts or h == page:
+            continue
+        if "/assets/css/r2-c2.css" in h.read_text(encoding="utf8", errors="replace"):
+            die("%s links /assets/css/r2-c2.css; this script removes that file" % h.relative_to(root))
     if out != src:
         page.write_text(out, encoding="utf8")
         changed.append(PAGE)
 
-    # ---- the stylesheet block
+    # ---- the stylesheet block: banner lines, then the page's own rules, all between the C2 markers
     css = css_path.read_text(encoding="utf8")
-    block = CSS_START + CSS_SITE.rstrip("\n") + "\n" + CSS_END + "\n"
+    block = CSS_START + CSS_SITE.rstrip("\n") + "\n" + CSS_PAGE.rstrip("\n") + "\n" + CSS_END + "\n"
     if css.count(CSS_START) > 1 or css.count(CSS_END) > 1:
         die("site.css: the C2 markers appear more than once")
+    if (CSS_START in css) != (CSS_END in css):
+        die("site.css: one C2 marker without the other")
     if CSS_START in css:
         i = css.index(CSS_START)
         j = css.index(CSS_END, i) + len(CSS_END)
@@ -651,11 +669,10 @@ def main():
         css_path.write_text(new_css, encoding="utf8")
         changed.append("assets/css/site.css")
 
-    # ---- the page's own stylesheet
-    page_css_path = root / "assets/css/r2-c2.css"
-    if not page_css_path.is_file() or page_css_path.read_text(encoding="utf8") != CSS_PAGE:
-        page_css_path.write_text(CSS_PAGE, encoding="utf8")
-        changed.append("assets/css/r2-c2.css")
+    # ---- the earlier version's own stylesheet: its rules are now in site.css
+    if old_css_path.is_file():
+        old_css_path.unlink()
+        changed.append(OLD_CSS_FILE + " (removed)")
 
     # ---- the script file
     if not js_path.is_file() or js_path.read_text(encoding="utf8") != JS:

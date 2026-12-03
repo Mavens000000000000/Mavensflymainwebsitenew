@@ -5,8 +5,8 @@ Usage: c7_apply.py <site_root>
 
 What it changes (and nothing else):
   1. The ten pages package/<name>/index.html (3 Umrah packages, 7 tours).
-       <head>    ONE line is added directly after the site.css link: the link to assets/css/r2-c7.css, with the
-                 same ?v= stamp. Everything else in <head> stays byte-identical (checked before writing).
+       <head>    not touched: byte-identical (checked before writing). The earlier version's one stylesheet line
+                 (assets/css/r2-c7.css) is removed if present.
        <main>    gets data-r2="c7" (this proposal owns the page; C1 and C4 leave it alone).
        banner    the shared inner banner: headline, the facts as the approved dark chips (duration, place),
                  the price line ("From PKR ... per person"), on tour pages the check-marked line. A banner
@@ -33,10 +33,19 @@ What it changes (and nothing else):
   2. assets/js/main.js, function fillDetail only (lines 123 to 142 on branch go-4): it no longer cuts the
      itinerary to seven words, writes list items instead of <details>, and skips an element a page does not
      have.
-  3. assets/css/site.css: one small block between the round 2 C7 markers: only the banner lines, written at
-     the weight of the site's own banner rules (.page-hero:where(.c7-hero) ...), so that the shared inner
-     banner (C1), which comes later in the same stylesheet, wins property by property.
-  4. assets/css/r2-c7.css (new file): every other C7 rule. Linked only from the ten pages.
+  3. assets/css/site.css: every C7 rule, in ONE block between the round 2 C7 markers (replaced in place if
+     present, else appended at the end of the file). No other stylesheet, no extra <link>, no extra request.
+     Inside the block, in this order:
+       a. the banner lines, written at the weight of the site's own banner rules (.page-hero:where(.c7-hero)
+          ...), so that the shared inner banner (C1), which comes later in the same stylesheet, wins property
+          by property;
+       b. the page's own rules (CSS_PAGE). They close the block and, when it is appended, site.css, so they
+          beat every earlier site.css rule of equal specificity: the same cascade as the earlier version, where
+          they were a separate file loaded after site.css. (Blocks that proposals later in the fixed order
+          append after this one follow it, as with every other block; check combined copies with the style
+          comparison.)
+  4. Leftovers of the earlier version: assets/css/r2-c7.css is deleted (the script stops if a page other than
+     the ten still links it).
 
 Idempotent: a second run changes no file. Everything is read and checked first; nothing is written unless all
 ten pages and main.js match. Works on the base alone and after C3 and C2 (the earlier scripts in the order).
@@ -50,7 +59,8 @@ ID = "C7"
 TITLE = "Package page"
 CSS_START = "/* ==== round 2 %s: %s ==== */" % (ID, TITLE)
 CSS_END = "/* ==== end round 2 %s ==== */" % ID
-CSS_PAGE_SRC = "/assets/css/r2-c7.css"
+OLD_CSS_FILE = "assets/css/r2-c7.css"   # the earlier version's own stylesheet: removed if present
+OLD_LINK_RE = r'\n<link rel="stylesheet" href="/assets/css/r2-c7\.css[^"]*">'
 
 UMRAH = ["umrah-economy-15", "umrah-executive-10", "umrah-vip-7"]
 TOURS = ["4-countries-tour", "baku-tour", "dubai-tour", "malaysia-tour", "maldives-honeymoon",
@@ -81,12 +91,12 @@ CHECK = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='
          "fill='none' stroke='%230052A6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
 
 # ---------------------------------------------------------------------------------------------------
-# site.css: the banner lines only. They copy the shared inner-banner recipe (the approved home banner as C1
+# site.css, first part of the C7 block: the banner lines. They copy the shared inner-banner recipe (the approved home banner as C1
 # extends it) at the weight of the site's own banner rules, so this block beats the old banner rules above it
 # and loses, property by property, to the shared banner style (C1) that the fixed order puts after it.
 CSS_SITE = r"""
 /* package banners: the shared inner-banner recipe, weightless (:where) so a shared banner style later in
-   this stylesheet wins; every other C7 rule is in r2-c7.css, linked from the ten package pages only */
+   this stylesheet wins; the package pages' own rules follow */
 .page-hero:where(.c7-hero) .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(10,27,51,.82) 46%,rgba(16,39,72,.42) 100%)}
 .page-hero:where(.c7-hero) .hero-in{padding:56px 24px 62px}
 .page-hero:where(.c7-hero) .crumb{color:rgba(255,255,255,.88)}
@@ -115,10 +125,12 @@ CSS_SITE = r"""
 """
 
 # ---------------------------------------------------------------------------------------------------
-# assets/css/r2-c7.css: everything else, linked from the ten package pages only. Phone first in reading,
-# corners from the approved set only (10 buttons, 12 chips, 14 rows, 16 strips and panels, 24 cards).
-CSS_PAGE = r"""/* Round 2 C7: package page (the ten /package/ pages only). The banner itself is the shared inner
-   banner (site.css); this file adds the price line, the check line, the tablet buttons and the layout. */
+# site.css, second part of the C7 block: everything else. It closes the block, so (appended) it is the last thing
+# in site.css and wins every tie of specificity against the rules above it, exactly as when it was a separate
+# file loaded after site.css. Phone first in reading, corners from the approved set only (10 buttons, 12 chips,
+# 14 rows, 16 strips and panels, 24 cards).
+CSS_PAGE = r"""/* the ten /package/ pages, their own rules (they match nothing on other pages). The banner itself is the
+   shared inner banner; these add the price line, the check line, the tablet buttons and the layout. */
 .c7-hero,.c7-body{--c7-ok:url("__CHECK__")}
 .c7-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
@@ -649,26 +661,25 @@ def main_region(text, page):
 
 
 def head_link(text, page):
-    """One line after the site.css link, same ?v=; everything else in <head> must stay byte-identical."""
+    """<head> is not touched: the earlier version's r2-c7.css line goes, everything else stays byte-identical."""
+    if text.count("</head>") != 1:
+        die("%s: expected exactly one </head>" % page)
     head_end = text.index("</head>")
-    links = re.findall(r'<link rel="stylesheet" href="/assets/css/site\.css(\?v=[0-9.]+)?">', text[:head_end])
-    if len(links) != 1:
+    old_head = text[:head_end]
+    new_head = re.sub(OLD_LINK_RE, "", old_head)
+    if "r2-c7.css" in new_head:
+        die("%s: <head> still names r2-c7.css in a form this script does not expect" % page)
+    if len(re.findall(r'<link rel="stylesheet" href="/assets/css/site\.css(\?v=[0-9.]+)?">', new_head)) != 1:
         die("%s: expected exactly one site.css link in <head>" % page)
-    site_link = '<link rel="stylesheet" href="/assets/css/site.css%s">' % links[0]
-    page_link = '<link rel="stylesheet" href="%s%s">' % (CSS_PAGE_SRC, links[0])
-    old_head = re.sub(r'\n<link rel="stylesheet" href="/assets/css/r2-c7\.css[^"]*">', "", text[:head_end])
-    if old_head.count(site_link + "\n") != 1:
-        die("%s: the site.css link is not on a line of its own" % page)
-    new_head = old_head.replace(site_link + "\n", site_link + "\n" + page_link + "\n", 1)
-    if new_head.replace("\n" + page_link, "", 1) != old_head:
-        die("%s: <head> would change beyond the one stylesheet line" % page)
+    if len(re.findall(OLD_LINK_RE, old_head)) > 1:
+        die("%s: <head> links r2-c7.css more than once; this script removes only the one line it added" % page)
     return new_head + text[head_end:]
 
 
 def run(root):
     root = pathlib.Path(root)
     css_path = root / "assets/css/site.css"
-    page_css_path = root / "assets/css/r2-c7.css"
+    old_css_path = root / OLD_CSS_FILE
     js_path = root / "assets/js/main.js"
     writes = {}
 
@@ -717,7 +728,7 @@ def run(root):
         die("assets/js/main.js: function fillDetail is not the text this script was written against")
 
     css = css_path.read_text(encoding="utf-8")
-    block = CSS_START + CSS_SITE.rstrip("\n") + "\n" + CSS_END + "\n"
+    block = CSS_START + CSS_SITE.rstrip("\n") + "\n" + CSS_PAGE.rstrip("\n") + "\n" + CSS_END + "\n"
     if CSS_START in css:
         if css.count(CSS_START) != 1 or css.count(CSS_END) != 1:
             die("site.css: C7 markers are not there exactly once")
@@ -732,14 +743,28 @@ def run(root):
         new_css = css + ("" if css.endswith("\n") else "\n") + block
     if new_css != css:
         writes[css_path] = new_css
-    if not page_css_path.is_file() or page_css_path.read_text(encoding="utf-8") != CSS_PAGE:
-        writes[page_css_path] = CSS_PAGE
+
+    # the earlier version's own stylesheet: its rules are now in site.css. It may go only if no page other
+    # than the ten (whose line is removed above) links it.
+    removes = []
+    if old_css_path.is_file():
+        ten = {root / "package" / p / "index.html" for p in UMRAH + TOURS}
+        for h in sorted(root.rglob("*.html")):
+            if ".git" in h.relative_to(root).parts or h in ten:
+                continue
+            if "/assets/css/r2-c7.css" in h.read_text(encoding="utf-8", errors="replace"):
+                die("%s links /assets/css/r2-c7.css; this script removes that file" % h.relative_to(root))
+        removes.append(old_css_path)
 
     for path, text in writes.items():
         path.write_text(text, encoding="utf-8")
-    print("c7_apply: %d file(s) written" % len(writes))
+    for path in removes:
+        path.unlink()
+    print("c7_apply: %d file(s) written, %d removed" % (len(writes), len(removes)))
     for path in sorted(writes):
         print("  " + str(path.relative_to(root)))
+    for path in removes:
+        print("  " + str(path.relative_to(root)) + " (removed)")
 
 
 NEW_WORDS = [
