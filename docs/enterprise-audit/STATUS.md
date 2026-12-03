@@ -1,0 +1,154 @@
+# MavensFLY Travel & Tours — status report
+
+3 December 2026.
+
+The 21 items your brief asks the final report to cover, in your order and with your words for status: Completed, Tested, Deployed, Awaiting approval, Not started, Blocked.
+
+Nothing is marked Deployed, because nothing has gone live.
+
+## 1. Pages audited — Completed
+
+All 168 pages of the public site (174 HTML files). Each was read as source, fetched from the live server and opened in a real browser at phone and desktop width; 43 key page types also at tablet width. Full list: `docs/enterprise-audit/WEBSITE-INVENTORY.md`.
+
+## 2. Components audited — Completed
+
+13 forms and every field in them; 1,098 WhatsApp links and 388 call links; the menu, footer, Enquire panel and bottom bar; 15 script files; the structured data on every page; the server configuration; and the booking, visa, planner and tracking journeys in 62 scripted checks on a local copy.
+
+## 3. Findings of all 20 specialists — In progress
+
+20 of 20 reports are in and 12 have been re-checked by an independent skeptic. 324 issues were raised, 0 were thrown out on re-check, and the rest are merged into 181 findings. Each specialist’s summary is under Specialists.
+
+## 4. Critical bugs identified — Completed
+
+One: the Umrah visa form that saves nothing (M-001). 34 findings are high priority. The ones that can lose a booking or a customer’s documents are M-002, M-007, M-006 and M-008.
+
+## 5. Bugs fixed — Tested
+
+17 findings are repaired and tested on two branches. None is live. Each change was proved by opening every page before and after: only the intended differences, no new error.
+
+- Invisible fixes: 8 commits, 336 page views compared, 334 identical.
+- Visible bug fixes A1 to A4: 4 commits.
+- “Book now” on the Umrah cards (A5) and two button repairs: 3 commits, 336 page views compared, 334 identical, the other 2 the restored buttons.
+- The honest sending state on the booking and visa forms (A6): 1 commit, 16 simulated cases, 336 page views compared, all identical.
+
+## 6. Design improvements proposed — Completed
+
+Five proposals (B1 to B5) built as a working prototype, plus the six visible bug fixes (A1 to A6). Each is shown today beside proposed at phone, tablet and desktop width, with what changes, why, and what it does for the customer, the brand, search and existing functions.
+
+## 7. Design improvements approved — Awaiting approval
+
+None yet. Thirteen decisions wait in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um).
+
+## 8. Design improvements implemented — Not started
+
+None on the live site, by your rule. The proposals exist only as a prototype on a private copy. The real build starts from what you approve.
+
+## 9. Technical SEO improvements — Tested
+
+Ready on the fix branch, not live:
+
+- 23 form pages (visa forms, booking forms, sign-in) kept out of Google again.
+- Sitemap rebuilt: 132 addresses, each dated from the page’s real last change; the empty reviews page removed.
+- Three lost redirects restored, and old addresses redirect in one step.
+- The logo address given to Google now exists; share previews no longer print “&amp;amp;”.
+- The fast-notify key for Bing and Yandex restored.
+
+Findings: M-059, M-060, M-061, M-063, M-064, M-120
+
+## 10. AEO improvements (direct answers) — Not started
+
+Audited, nothing changed yet. Every improvement rewrites text customers read, so each needs your approval and, for rules such as mahram, your confirmed fact and its source.
+
+Findings: M-163, M-159, M-161
+
+## 11. GEO improvements (AI answers) — Not started
+
+Audited, nothing changed yet. The first step is one approved statement of who the company is, which only you can give.
+
+Findings: M-164, M-162, M-148
+
+## 12. AIO improvements (AI readiness) — Not started
+
+Audited, nothing changed yet. The basics are right and are kept: every AI crawler tested receives the full page, and pages read the same with scripts switched off. The first repair is the older copy of the site on the staff address, which invites AI crawlers and shows a different Dubai visa fee. `llms.txt` and similar files are ranked last: the specialist found no AI provider that says it reads them.
+
+Findings: M-100, M-060, M-165
+
+## 13. Pre-rendering improvements — Tested
+
+The site is already fully pre-rendered: every one of the 168 pages is complete HTML before any script runs. The improvement was to stop scripts rewriting finished pages. The lists shown twice (M-058) and the deleted “Book now” button (M-047) are repaired on the branch. 31 pages still carry a second copy of their content inside scripts (M-034).
+
+## 14. Performance before and after — Tested
+
+Measured in the lab for the invisible fixes. Not live, so real visitors see no change yet.
+
+| Page | First paint | Main picture | Score |
+|---|---|---|---|
+| Home | 2.61 s → 0.76 s | 7.44 s → 5.26 s | 72 → 80 |
+| Umrah packages | 2.61 s → 0.81 s | 3.81 s → 5.83 s * | 85 → 79 |
+| Package page | 2.45 s → 0.75 s | 3.05 s → 2.55 s | 91 → 97 |
+| Visas | 2.61 s → 0.81 s | 3.09 s → 2.76 s | 90 → 96 |
+
+Before → after the invisible fixes. Lab test on local copies of the site: Lighthouse mobile, simulated slow 4G, processor slowed four times, median of three runs. * The “before” figure on this page is unstable (3.9 to 6.3 s between runs): the banner photograph sets the time and this batch does not change it.
+
+## 15. Core Web Vitals before and after — Blocked
+
+Real-visitor figures are blocked: Google’s field data could not be retrieved, and Search Console and Cloudflare are not open to me. Lab figures stand in for them below. There is no “after” on the live site because nothing has been released.
+
+| Measure | Target | Lab result today | Verdict |
+|---|---|---|---|
+| Main picture (LCP), phone | 2.5 s or less | 3.9 to 7.0 s on the 16 pages tested | Misses the target on all 16 |
+| Main picture (LCP), desktop | 2.5 s or less | 1.1 to 1.7 s on 6 pages | Meets it |
+| Response to a tap (INP) | 200 ms or less | Cannot be measured in a lab. Blocking time 42 to 102 ms | No sign of a problem |
+| Layout shift (CLS) | 0.1 or less | 0.000 on every phone run | Meets it |
+
+Lighthouse 12 against the live site from a cloud server, 2 December 2026. Lab figures, not real visitors.
+
+## 16. Google indexing status — Blocked
+
+Not verified. I state no page as indexed or not indexed. What can be said from outside: nothing on the site blocks Google, all 167 real pages answer correctly and name their official address, and robots.txt and the sitemap are served properly. The risk is in what Google is offered: 47 of the 167 open pages are forms, empty pages, repeats or city copies.
+
+Findings: M-020, M-059
+
+## 17. Search Console findings — Blocked
+
+None: no access. A Google ownership record sits in the domain’s DNS, so a property very probably exists. Its last recorded reading was 16 November, before the new site replaced the old one.
+
+Findings: M-020
+
+## 18. Keyword baseline — Blocked
+
+Positions, impressions and clicks are not measured; they need Search Console. What exists: 24 test searches on 2 December on a US-based tool that is not Google, in which the site never appeared; and a keyword-to-page map for all 167 pages in the keyword specialist’s report (`docs/enterprise-audit/agents/08-onpage-keywords.md`). The Search plan tab covers your thirteen topics.
+
+Findings: M-020
+
+## 19. Remaining problems — Not started
+
+157 of the 181 findings are not started. On the Findings tab choose State: Not started to list them.
+
+## 20. Pending approvals — Awaiting approval
+
+Thirteen decisions in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um), and the facts and choices listed under Your decisions.
+
+## 21. Future 30-day roadmap — Completed
+
+Written. See Roadmap: weeks 2 to 5.
+
+## Task by task
+
+| Status | Task |
+|---|---|
+| Completed | Website inventory: every page, form, button, script and connection. |
+| Completed | Evidence pack: live checks, speed tests, browser sweep, screenshots. |
+| Completed | Twenty specialist audits (20 of 20 in). |
+| In progress | Independent re-check of each specialist report (12 of 20 done). |
+| Completed | One consolidated audit report, one roadmap, this status report. |
+| Completed | Approval pack with today-versus-proposed screenshots. |
+| Tested | Invisible technical fixes (branch `claude/homepage-travel-redesign-lceb3b` of the site repository). |
+| Tested | Visible bug fixes and button repairs (branch `claude/visible-bug-fixes-lceb3b`). |
+| Awaiting approval | Your thirteen decisions in the approval pack. |
+| Not started | Building the approved design on the real site. |
+| Tested | The honest sending state on the booking and visa forms (A6 in the approval pack; its words need your approval). |
+| Not started | Content corrections that need your facts: year, Hajj page, policies, fees, registration number. |
+| Blocked | Search Console, Analytics, Tag Manager, Business Profile, Cloudflare: no access. |
+| Blocked | Database rules and backups: need your explicit go-ahead and your Firebase account. |
+| Not started | Staff console redesign audit (your separate brief). It was interrupted twice, by a usage limit and by a machine restart, and has not been re-run; 17 baseline screenshots exist. It starts once this report is in your hands. |

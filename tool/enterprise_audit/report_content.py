@@ -57,8 +57,9 @@ TOP = [
      "refs": ["A07-01", "A03-05", "A03-15"]},
     {"title": "Customers can see that the site is unfinished or out of date",
      "text": "Builder’s notes on 166 pages (repair ready, A3 and A4). All four policy pages open with a notice that their wording is a placeholder. "
-             "37 titles still say 2026. The Hajj page urges registration before a deadline that passed on 30 November. 14 visa pages show two fees for one visa.",
-     "refs": ["A15-09", "A01-08", "A08-03", "A08-04", "A19-07"]},
+             "37 titles still say 2026. The Hajj page urges registration before a deadline that passed on 30 November. 11 visa pages give two prices for "
+             "one visa, the UK page quotes a government fee that is out of date, and the Umrah visa pages answer the mahram question both ways.",
+     "refs": ["A15-09", "A01-08", "A08-03", "A08-04", "A19-07", "A14-01", "A09-02"]},
     {"title": "Claims with no proof beside them",
      "text": "“Government Registered” is on every page with no register or number named. “Since 2014” and “10K+ travellers” stand unproven. The "
              "reviews page is empty while all ten rival sites compared show reviews or a rating. Only you can supply the proof; nothing may be invented.",
@@ -69,9 +70,9 @@ TOP = [
      "refs": ["A12-01", "A08-16", "A13-10"]},
     {"title": "Risks behind the scenes",
      "text": "The database rules let a stranger set fields only staff should set. No backup of the customer database was found. The staff console’s "
-             "automatic checks have failed on every change since 2 October. Prices are typed by hand into up to 45 files, and the console’s price "
-             "editor no longer changes the website.",
-     "refs": ["A17-03", "A05-18", "A05-10", "A05-03", "A05-04"]},
+             "automatic checks have failed on every change since 2 October. Prices are typed by hand into up to 45 files, the console’s price "
+             "editor no longer changes the website, and campaign pages made in the console show “Page not found” on the public site.",
+     "refs": ["A17-03", "A05-18", "A05-10", "A05-03", "A05-04", "A05-91"]},
     {"title": "Phones on slow data wait for the main picture",
      "text": "In the lab the main picture arrived in 3.9 to 7.0 seconds on a simulated slow phone, against a target of 2.5. The first repairs are "
              "ready and cut the first paint from about 2.6 seconds to 0.8. The rest needs lighter photographs, which is a visible change for you to approve.",
@@ -208,7 +209,7 @@ ROADMAP = [
           "refs": ["A08-03", "A14-11", "A08-04"], "need": "Needs you: what the Hajj page should say now."},
          {"status": "Not started", "text": "Policy pages: final wording in place of the placeholder notices, with real refund amounts.",
           "refs": ["A01-08", "A14-02", "A17-06"], "need": "Needs you: the real refund, payment and privacy terms."},
-         {"status": "Not started", "text": "One fee per visa with a “checked on” date; the UK fee corrected.",
+         {"status": "Not started", "text": "One price per visa with a “checked on” date; the UK government fee corrected to what gov.uk lists.",
           "refs": ["A19-07", "A09-04", "A14-01", "A09-05"], "need": "Needs you: confirm each fee."},
          {"status": "Not started", "text": "Direct answers: the short answer at the top of all 26 guides; the mahram question answered once, the same everywhere.",
           "refs": ["A09-01", "A09-02"], "need": "Needs you: the rule you want stated, with its official source."},
@@ -519,7 +520,8 @@ DECISIONS = [
     {"title": "2027, and the Hajj page", "refs": ["A08-03", "A14-11", "A08-04"],
      "text": "May I change 2026 to 2027 in titles and headings? And what should the Hajj page say now that the 30 November registration deadline has passed?"},
     {"title": "One fee for each visa", "refs": ["A19-07", "A09-04", "A14-01"],
-     "text": "14 visa pages show two different fees for the same visa, and the UK government fee quoted is out of date. Confirm the fee for each country."},
+     "text": "11 visa pages give two different prices for the same visa, and the UK page quotes a government fee of GBP 115 where gov.uk says GBP 135. "
+             "Confirm the fee for each country."},
     {"title": "Should every enquiry form save to your staff console?", "refs": ["A15-03", "A15-05"],
      "text": "Today the hotel, flight, group-ticket, transport and contact forms and the Enquire panel keep nothing unless the visitor sends the WhatsApp "
              "message. Saving them adds records to the live database, so it is your call."},
@@ -549,6 +551,10 @@ DECISIONS = [
     {"title": "Database rules and backups", "refs": ["A17-03", "A05-18"],
      "text": "The rules let a stranger set fields only staff should set on a new record, and no backup was found. You asked that rules are not changed "
              "without approval. Do I have your go-ahead to prepare and test a correction, and to set up a backup?"},
+    {"title": "Campaign pages made in the staff console", "refs": ["A05-91"],
+     "text": "The console’s Marketing Pages gives each campaign an address on the public site (`/promo/…`), and the public site answers “Page not found” "
+             "for it. The pages work only on the staff address. If any advert or message points at one, it is losing visitors today. Should the public "
+             "site serve them, or should the console stop offering those links?"},
     {"title": "The old copies of the site", "refs": ["A05-12"],
      "text": "Three older copies still answer on other addresses, and an old staff console still works on two of them. May they be taken down?"},
     {"title": "Two old promotion addresses", "refs": ["A07-05"],

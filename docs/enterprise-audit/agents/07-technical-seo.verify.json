@@ -134,8 +134,123 @@
     "affected": "Open Graph and Twitter tags on 64 pages: '&amp;amp;' on 63 (title on 30, description on 30, both on 3: home, /hotels, /package/thailand-tour) and '&amp;quot;' in the title tags of /guides/makkah-hotel-distance-explained; list in INVENTORY.md lines 301-364. Also the visible breadcrumb line of /umrah-packages/short-umrah-packages",
     "solution": "In the og:title, og:description, twitter:title and twitter:description tags of the 64 listed pages replace every '&amp;amp;' with '&amp;', and on /guides/makkah-hotel-distance-explained replace '&amp;quot;' with '&quot;' in og:title and twitter:title. Fix the same '&amp;amp;' in the breadcrumb line of /umrah-packages/short-umrah-packages, where visitors see it. Then check that no '&amp;' followed by a letter or '#' and a semicolon remains in any meta tag (grep for '&amp;[a-z#0-9]+;'), and re-check one page with Facebook's Sharing Debugger."
    }
+  },
+  {
+   "id": "A07-15",
+   "verdict": "confirmed",
+   "note": "LIVE.md lines 206-250 read as quoted: for 8 pages the trailing-slash, /index.html and query-string forms return 200 with the same byte count as the clean address, and //umrah-packages returns 200 (27,294 bytes); /Umrah-Packages returns 404. I ran the four proposed rules in a short-lived private nginx against the real site folder: /umrah-packages/, /umrah-packages/index.html, //umrah-packages, /umrah-packages// and /index.html each gave one 301 to the clean https address with the query string kept; /umrah-packages?utm_source=test, /robots.txt, /sitemap.xml, the stylesheet and all 167 real pages stayed 200, the six legacy addresses stayed 301, /admin/ still went to the admin host, and no loop occurred. grep of the site finds no internal link ending in a slash or index.html and only the home entry of the sitemap ends in a slash, so nothing on the site depends on these forms. One caution for the fixer: the rules name the live domain, so on the local copy or a staging host a slash variant is sent to the live site. Today the canonical tag already covers this, so Low and 'recommendation' are the right labels; the change is invisible.",
+   "final_severity": "Low",
+   "final_status": "recommendation",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A07-16",
+   "verdict": "corrected",
+   "note": "reviews/index.html line 137 and news/index.html lines 138 and 164 read as quoted. /reviews is on sitemap.xml line 105 and has 79 words of main text; /news has 126 and is not in the sitemap. Neither has a robots tag; both canonicals point to themselves. No page links to /reviews; the only link to /news is the 'All announcements' button inside its own hidden view. In a browser on the local copy /news?id=zzz returns 200 and shows 'Post not found.' with the canonical of /news. Low is right and the noindex tag is invisible to visitors. One part of the fix is wrong: the hidden 'Post not found' block is not a leftover. It is the template assets/js/group-e.js (lines 41-50 and 322-331) fills when a single announcement is opened; the script writes into its ndCrumb, ndTitle and ndLede elements without checking that they exist. Deleting it is harmless only while the list of posts is empty, and would break the announcement view on the day the first post is published. Same two pages as A03-24, A08-09 and A13-09: the register should carry this once.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "solution": "Until there is real content: add <meta name=\"robots\" content=\"noindex,follow\"> to both pages and drop /reviews from sitemap.xml (the generator rule in A07-06 does this). When the first reviews or announcements are published, remove the tag, add the page to the sitemap and link it from the footer. Leave the hidden single-announcement view in news/index.html in place: assets/js/group-e.js fills it when a post is opened, and the noindex tag already keeps its default 'Post not found.' wording out of search."
+   }
+  },
+  {
+   "id": "A07-17",
+   "verdict": "confirmed",
+   "note": "Counted in the raw HTML: 166 pages hold a <p class=\"crumb\"> line, 167 lines in all (/news has two), none contains an <a> tag, and all 166 pages hold a 'live-url' span. assets/css/site.css lines 268-277 style the label and do not hide it; in a browser on the local copy the trail and the 'Live URL: /visas' label are both visible on /visas, /faqs, /umrah-packages, /visas/turkey, /package/umrah-economy-15, /guides, /tours, /contact and /about, so this is real behaviour, not a screenshot artefact. inventory.json: 137 real pages carry BreadcrumbList data. The 'Live URL' half repeats A03-03, A08-11, A15-09 and A05-15 and should be merged with them in the register; the plain-text trail is this specialist's own finding. Visible change, so owner-visual is right. One thing the fixer needs to know that the issue does not say: on 90 of the 137 pages the hidden trail and the visible trail are not the same trail (see added issue A07-91), so 'make the links match the data' needs a choice per page family.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A07-18",
+   "verdict": "confirmed",
+   "note": "inventory.json and my own link graph: none of the 9 pages is in sitemap.xml; /services is linked only from its 8 sub-pages and each sub-page only from /services; main-text word counts are 632 for /services and 172-259 for the sub-pages, six of them under 200 (INVENTORY.md 'Thin pages'). services/hotels/index.html line 20 holds the 18-character title and line 136 the hidden 'Service not found.' block (in a browser the real content shows on all 8, not the 'not found' state). docker/nginx.conf line 218 in this repository set 'noindex, nofollow' for /services exactly, as the issue says; none of the 9 has a robots tag now. Every proposed redirect target exists as a real page. It is correctly labelled a recommendation needing the owner's decision; the claim that the thin page 'can be the one a search engine picks' is general reasoning, not something measured here. Before redirecting, check that every rate printed on a sub-page also appears on /services or on the target page, so no published price disappears. Overlaps A08-10.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A07-19",
+   "verdict": "corrected",
+   "note": "tool/seo/indexnow.mjs lines 9-11 and docs/OWNER-TODO.md line 3 read as quoted. The key file exists in web/ of this repository and not in the site repository, and my own GET of that file name on https://mavensflytravel.com today returned 404. The static site has no step that sends a notification. What is wrong is the sentence 'nothing sends the pings any more': the staff console's Dockerfile (line 138 in this repository) still runs 'node tool/seo/indexnow.mjs || true' on every console build, and that script still submits the public domain's old list of 145 addresses, 7 of which (/book/<tour>) do not exist on the static site, with a key location that now returns 404. So notifications are still sent, from the wrong place, with a stale list and a key that cannot be confirmed. Low is right (Bing-family only, Google does not use IndexNow); copying a public key file is invisible. Overlaps A12-08 and A05-12.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "current": "A feature the owner was told is live stopped working at the move: the key file that proves ownership returns 404, and the only thing still sending notifications is the staff console's build (Dockerfile line 138 in this repository), which submits the old storefront's list of 145 addresses for the public domain, including 7 /book/<tour> addresses that no longer exist.",
+    "solution": "Copy the key file from web/ in this repository to the root of the site repository (it is a public file by design). Remove the 'node tool/seo/indexnow.mjs' line from the staff console's Dockerfile, so the console build stops submitting a stale list for a site it no longer publishes. Add a small step to the site's own publish routine that posts the list of changed addresses to api.indexnow.org, reusing the logic of tool/seo/indexnow.mjs with the sitemap generator's URL list (A07-06)."
+   }
+  },
+  {
+   "id": "A07-20",
+   "verdict": "confirmed",
+   "note": "Recounted from inventory.json over the 167 real pages: one identical keywords string on all 167 (info/privacy-policy/index.html line 22 reads as quoted); og:image is /og-image.png on 167; og:type is 'website' on 167; no og:locale; no robots meta; lang 'en' and one viewport value on 167; no hreflang. Descriptions under 110 characters: 22, under 70: 5. Title endings: 'MavensFly' 104, 'MavensFLY' 28, 'MavensFly Travel' 12, 'MavensFly Travel & Tours' 5, 15 with no brand and 3 with the brand earlier - every figure matches. favicon.png and favicon.ico are the same 32 x 32 PNG (cmp reports identical); icons/Icon-192.png exists. Nothing here is broken, and it is correctly labelled a Low recommendation. Share images and title spelling are visible wording choices, so owner-content is right. Adding a robots meta for max-image-preview does not clash with A07-16, as long as the two placeholder pages keep a single robots tag.",
+   "final_severity": "Low",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A07-21",
+   "verdict": "confirmed",
+   "note": "Recounted from the parsed structured data in inventory.json: 26 Article blocks, each with headline, description, datePublished 2026-07-04, dateModified 2026-11-18, author and publisher and nothing else; the guide page I opened (guides/ihram-guide) shows no date in its text. 24 Product blocks on 22 pages (21 top-level plus 3 inside the list on /umrah-packages), none with priceValidUntil or image; the Economy product identity is on 7 pages, VIP and Executive on 4 each, as stated. 20 TouristDestination blocks hold only name and description. The main TravelAgency block on 167 pages has no image, hours or map point. One HowTo and 83 FAQPage blocks. Google's update log (read again today) says the FAQ result stopped appearing from 7 May 2026. All blocks parse (0 errors in inventory.json). Correctly labelled a Low recommendation. Two cautions: priceValidUntil and opening hours must be real values supplied by the owner, never guessed; and moving every Product to its own /package/ page is advice, not a rule, since repeating one identity on several pages is valid schema.",
+   "final_severity": "Low",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A07-22",
+   "verdict": "confirmed",
+   "note": "The site repository's Dockerfile line 1 reads as quoted and the repository has no workflow folder, so nothing checks a change before it is published. tool/enterprise_audit/site_inventory.py and gen_sitemap.py exist in this repository, and the specialist's prototype output (proposed-sitemap.xml) is in its scratch folder. My own checks in this review were all script-detectable from the folder alone (orphans, sitemap gaps, double-escaped tags, missing logo file), which supports the proposal. 'Eleven of the defects' is the report's own tally and I did not recount it. It is a new safeguard, not a defect: Enhancement and 'opportunity' are right, nothing a visitor sees changes. Overlaps A05-09; the register should list the checks once.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "none",
+   "corrections": {}
   }
  ],
- "added_issues": [],
- "overall": "IN PROGRESS - interim save; verdicts for the remaining issues are still being checked at the source."
+ "added_issues": [
+  {
+   "id": "A07-91",
+   "title": "Breadcrumb data sent to search engines disagrees with the trail shown on the page on 90 of 137 pages; on 23 the levels differ",
+   "affected": "The BreadcrumbList data on 137 pages. Different levels on 23: the 12 /travel-agency-in-<city> pages, the 4 /info policy pages, the 3 /book pages, /ramadan-umrah-packages-2027, /ramadan-offer, /group-tickets and /umrah-visa-assistance. Different wording on 67: 20 pages under /umrah-packages, /visas and its 20 country pages, 9 /package pages, 5 guides pages, 2 destinations and 10 single pages (/about, /contact, /faqs, /flights, /hotels, /transport, /track, /news, /reviews, /umrah-cost-from-pakistan)",
+   "evidence": "For each of the 137 real pages that carry a BreadcrumbList block I compared the step names in the block with the text of the page's own <p class=\"crumb\"> line (label removed, case ignored). They agree on 47 pages. On 67 the same number of steps carries different names, for example /visas: page 'Home / Visit visas', data 'Home > Visas'; /visas/uae: page '... / United Arab Emirates', data '... > United Arab Emirates (Dubai)'. On 23 the number of steps differs, so the two describe different places in the site. Examples: ramadan-umrah-packages-2027/index.html line 135 shows 'Home / Ramadan Umrah 2027' while line 92 declares Home > Umrah Packages > Ramadan Umrah 2027; /group-tickets shows 'Home / Flights / Group tickets' while the data says Home > Group Tickets; /umrah-visa-assistance shows 'Home / Visit visas / Umrah visa' while the data says Home > Umrah Visa Assistance; the 12 city pages show 'Home / Travel agency / <City>' while the data says Home > Travel Agency in <City>. Every address inside the blocks exists and positions are numbered correctly, so the data is valid; it is the agreement with the visible page that fails. Whether Google shows a breadcrumb line for these pages was not measured (no Search Console access).",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "ramadan-umrah-packages-2027/index.html",
+     "line": 135,
+     "text": "<p class=\"crumb\"><b>Home</b> / Ramadan Umrah 2027 &nbsp;·&nbsp; <span class=\"live-url\">Live URL: /ramadan-umrah-packages-2027</span></p>"
+    },
+    {
+     "root": "site",
+     "file": "ramadan-umrah-packages-2027/index.html",
+     "line": 92,
+     "text": "{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Umrah Packages\",\"item\":\"https://mavensflytravel.com/umrah-packages\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Ramadan Umrah 2027\""
+    },
+    {
+     "root": "site",
+     "file": "travel-agency-in-faisalabad/index.html",
+     "line": 135,
+     "text": "<p class=\"crumb\"><b>Home</b> / Travel agency / Faisalabad"
+    }
+   ],
+   "current": "Each page has two breadcrumb trails written by hand in two places: the one the visitor reads and the one in the hidden data. On two pages in three they do not say the same thing.",
+   "why": "Structured data is meant to describe what is on the page. When the hidden trail names a parent section the visible trail does not show, a search engine is given two different answers to 'where does this page sit', and the planned fix of turning the visible trail into links (A07-17) cannot simply 'follow the data' without first deciding which of the two is right.",
+   "solution": "Do this together with A07-17. Decide one trail per page family, then write the visible line and the BreadcrumbList block from that single decision so the names and the levels are identical. Suggested: Ramadan pages and /umrah-visa-assistance under Umrah packages; /group-tickets under Flights; city pages directly under Home (there is no 'Travel agency' page to link to); policy pages directly under Home; /book pages under their package page. Add the comparison to the pre-publish check (A07-22) so the two cannot drift apart again.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "The trail a customer taps and the trail a search engine may print under the result are the same, so neither is misleading.",
+   "technical_benefit": "BreadcrumbList data matches visible content on all 137 pages; one source of truth for the page hierarchy.",
+   "effort": "S",
+   "approval": "owner-visual",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  }
+ ],
+ "overall": "This is a careful, reliable report: all 22 issues trace to real files or live responses, nearly every count I recomputed from the raw HTML reproduced exactly, the proposed nginx rules worked when I ran them in a private server against the real site folder, and it makes no claim about Google's index, rankings or traffic. 18 issues are confirmed as written and 4 are corrected: the FAQ issue counted its 'answers differ' pages twice (16 pages, not 32), the share-tag fix would miss one page that uses a different escaped character, the news fix would delete a template the announcements script still needs, and the IndexNow entry says nothing sends notifications when the staff console's build still does, with a stale list. The main thing to fix is overlap rather than accuracy: about half of the issues (the orphan pages, the old hosts, the form pages open to Google, the missing logo file, the city-agency data, the empty pages, the 'Live URL' label, /services, IndexNow and the pre-publish check) are also reported by other specialists and should be merged in the register. One finding is added: the hidden breadcrumb data and the visible trail disagree on 90 of 137 pages, which the breadcrumb fix must settle first."
 }

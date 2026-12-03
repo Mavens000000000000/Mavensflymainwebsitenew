@@ -14,12 +14,35 @@ Usage: python3 tool/enterprise_audit/merge_register.py
 import glob
 import json
 import os
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = os.path.abspath(os.path.join(HERE, "..", "..", "docs", "enterprise-audit"))
 AG = os.path.join(BASE, "agents")
 OUT = os.environ.get("MF_AUDIT_REG") or os.path.join(BASE, "register")   # override only for dry runs
 SEV = ["Critical", "High", "Medium", "Low", "Enhancement"]
+
+
+# A skeptic's correction is either the whole corrected text of a field, or a patch note
+# ("Replace 'X' with ...", "Add: ...", "Step 2 should read ..."). A patch must never replace the
+# specialist's text, or the report would print the note where the evidence should be. When in
+# doubt it is treated as a patch: a wrongly appended rewrite only repeats itself, a wrongly
+# applied patch loses the evidence.
+STRICT = re.compile(r"""^(?:(?:Replace|Change|Correct|Remove|Delete|Drop)\s+['"‘“]|Replace\s+the\s+(?:first|second|third|last|final)\s+sentence|"""
+                    r"""Add(?:\s+after[^:]{0,60})?:|As the original, except|(?:Step|Day|Point)\s+\(?\w{1,2}\)?\s*(?::|should read)|"""
+                    r"""In\s+(?:point|step)\s+\(?\w{1,2}\)?|Keep the [^.]{0,40}with these changes)""", re.I)
+LOOSE = re.compile(r"^(?:Add|Also|Note|Replace|Change|Correct|Remove|Insert|Append)\b", re.I)
+LONG_FIELDS = ("evidence", "solution", "why", "current", "business_benefit", "technical_benefit")
+PATCH_LABEL = " Correction from the independent re-check: "
+
+
+def corrected(field, old, new):
+    old_s, new_s = str(old), str(new).strip()
+    if field not in LONG_FIELDS and not STRICT.match(new_s):
+        return new_s                      # titles, affected, labels: the skeptic's text replaces the specialist's
+    ratio = len(new_s) / max(1, len(old_s))
+    patch = bool(STRICT.match(new_s)) or ratio < 0.45 or (bool(LOOSE.match(new_s)) and ratio < 0.9)
+    return (old_s.rstrip() + PATCH_LABEL + new_s) if patch else new_s
 
 
 def main():
@@ -60,8 +83,8 @@ def main():
             it["status"] = vd.get("final_status", it["status"])
             it["approval"] = vd.get("final_approval", it["approval"])
             for k, val in (vd.get("corrections") or {}).items():
-                if k in it and k not in ("id",):
-                    it[k] = val
+                if k in it and k not in ("id", "agent", "quotes") and isinstance(val, str) and val.strip():
+                    it[k] = corrected(k, it[k], val)
             issues.append(it)
         # issues a skeptic adds are taken only from a finished re-check, and only when they carry every field the report prints
         NEED = ("id", "title", "affected", "evidence", "current", "why", "solution", "severity", "status", "business_benefit",

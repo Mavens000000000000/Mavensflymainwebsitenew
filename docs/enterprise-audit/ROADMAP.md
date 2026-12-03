@@ -1,0 +1,148 @@
+# MavensFLY Travel & Tours — implementation roadmap
+
+3 December 2026. One roadmap for the whole programme. Finding numbers refer to `AUDIT-REPORT.md`.
+
+## The seven-day plan
+
+This follows the seven days in your brief. Days 1 and 2 are done as far as they can go without you. Days 3 to 7 list what is ready and what each task is waiting for.
+
+Nothing goes to the live site without your say-so, and no ranking is promised. Seven days is enough to publish repairs and have Google re-read key pages. It is not enough to move positions.
+
+### Day 1 — Audit and report (In progress)
+
+Know everything that is on the site and everything that is wrong with it, from evidence.
+
+| Status | Task | Waiting for | Findings |
+|---|---|---|---|
+| Completed | Inventory of every page, form, button, script and connection: 168 pages in 25 families (`WEBSITE-INVENTORY.md`). |  |  |
+| Completed | Evidence pack: live server checks, 34 speed tests, every page opened at two widths, screenshots. |  |  |
+| Completed | Twenty specialist audits (20 of 20 reports in). |  |  |
+| In progress | Independent re-check of every specialist report (12 of 20 done). |  |  |
+| Completed | One consolidated report: 181 findings from 343 issues. |  |  |
+
+### Day 2 — Priorities and design approval (Awaiting approval)
+
+Agree what comes first, and approve every visible change from screenshots before it is built for real.
+
+| Status | Task | Waiting for | Findings |
+|---|---|---|---|
+| Completed | Priorities set: 1 critical and 34 high-priority findings. |  |  |
+| Completed | Approval pack published: six visible bug fixes and five design proposals, each shown today beside proposed. |  |  |
+| Awaiting approval | Your thirteen decisions in the approval pack. | Needs you: open the approval pack and choose an answer under each item. |  |
+
+### Day 3 — Core technical fixes (Partly done)
+
+Repair what is broken without changing how the site looks.
+
+| Status | Task | Waiting for | Findings |
+|---|---|---|---|
+| Tested | Invisible fixes: security headers, redirects, forms kept out of Google, sitemap, fonts, picture loading. | Needs you: “put them live”. | M-097, M-059, M-060, M-061, M-063, M-064, M-024, M-075, M-099, M-119, M-120 |
+| Tested | Two button repairs: Copy on the visa application pages, and the booking form’s Package list. | Needs you: “put them live”. | M-040, M-041 |
+| Awaiting approval | Six visible bug fixes, A1 to A6. A6 is the honest sending state on the booking and visa forms: “Sending…” until the record is saved, “received” only then, a plain warning if it stalls, and the reason beside the Submit button if it fails. | Needs you: approve or reword the new on-screen words in A6. | M-001, M-058, M-011, M-047, M-002 |
+| Not started | Uploads: shrink photos in the browser so phone pictures fit, and refuse a wrong kind of file when it is chosen, not after Submit. |  | M-006, M-007 |
+| Not started | Form repairs with nothing new to look at: accept numbers typed as +92, keep “Continue on WhatsApp” on screen, stop the jump to the top after “Continue”, show the missing error messages. |  | M-037, M-010, M-039, M-009 |
+| Not started | Staff console: open PDF receipts, and repair the lead panel that fails on leads from the new site. | A console change: built and tested on a branch first. | M-008, M-028 |
+| Blocked | Database rules that let a stranger set staff-only fields on a new record. | Blocked: you asked that database rules are not changed without approval. Needs your explicit go-ahead, then a test away from the live database. | M-029 |
+| Blocked | A backup of the customer database. | Needs your Firebase account and a decision on the plan. | M-030 |
+
+### Day 4 — Approved design (Awaiting approval)
+
+Build exactly what you approved, nothing else.
+
+| Status | Task | Waiting for | Findings |
+|---|---|---|---|
+| Awaiting approval | B1 · Home page first screen (two options). |  | M-026 |
+| Awaiting approval | B2 · Menus and footer that reach every section. |  | M-017 |
+| Awaiting approval | B3 · Proof strip and package cards. |  | M-136 |
+| Awaiting approval | B4 · Tours on phones. |  | M-082 |
+| Awaiting approval | B5 · Visa cards that open the country page. |  | M-018 |
+| Not started | After your approval: build it on a branch, compare every page before and after, send you final screenshots. |  |  |
+
+### Day 5 — Search, answers and content (Not started)
+
+Correct the facts customers and search engines read. Almost every task here needs a fact from you.
+
+| Status | Task | Waiting for | Findings |
+|---|---|---|---|
+| Not started | Year and season: 2027 in titles and headings; the Hajj page corrected after its deadline passed. | Needs you: what the Hajj page should say now. | M-015, M-049 |
+| Not started | Policy pages: final wording in place of the placeholder notices, with real refund amounts. | Needs you: the real refund, payment and privacy terms. | M-012, M-052 |
+| Not started | One price per visa with a “checked on” date; the UK government fee corrected to what gov.uk lists. | Needs you: confirm each fee. | M-048, M-160, M-161 |
+| Not started | Direct answers: the short answer at the top of all 26 guides; the mahram question answered once, the same everywhere. | Needs you: the rule you want stated, with its official source. | M-163, M-159 |
+| Not started | Hidden business data: city pages stop declaring separate agencies; map point and hours added; FAQ data matches what the page shows. |  | M-069, M-070, M-121 |
+| Blocked | Search Console: read it, resubmit the sitemap, ask Google to re-read ten key pages. | Needs your Google account. | M-020 |
+| Blocked | Merging pages that compete with each other: Umrah durations, Umrah visa, city agency pages, services pages. | Blocked until Search Console shows which addresses already get clicks. | M-067, M-066, M-022, M-065 |
+| Not started | Google Business Profile: confirm it exists and complete the checklist. | Needs your Google account. | M-021 |
+
+### Day 6 — Speed and quality control (Not started)
+
+Make phones on slow data see the page sooner, and prove nothing broke.
+
+| Status | Task | Waiting for | Findings |
+|---|---|---|---|
+| Not started | Lighter photographs in the right sizes and formats; lighter logo files. | A visible change: needs your approval of the pictures. | M-023, M-074 |
+| Not started | Longer caching with versioned file names, so returning visitors load nothing twice. |  | M-076 |
+| Not started | Phone layout repairs: booking form wider than the screen, form text that makes iPhones zoom, footer touching the edge. | Visible: screenshots first. | M-078, M-079, M-085 |
+| Not started | A 20-minute release checklist built from the 62 scripted checks. |  | M-108 |
+| Not started | Speed measured again on the same pages with the same settings, before and after. |  |  |
+
+### Day 7 — Review and release (Not started)
+
+Release only what you approved, and only if no critical problem is open.
+
+| Status | Task | Waiting for | Findings |
+|---|---|---|---|
+| Not started | Final regression: every page before and after, forms on a local copy, no new error. |  |  |
+| Not started | Release in order: invisible fixes, button repairs, approved visible fixes, approved design. | Needs you: the go-ahead for each. |  |
+| Not started | After release: live server check, sitemap resubmitted, key pages re-read, first week of counting watched. |  |  |
+| Not started | Final report with before-and-after figures. |  |  |
+
+## The next 30 days
+
+After the first week the work moves from repair to growth. Each block rests on the one before it.
+
+### Week 2 · See what is happening
+
+Count every enquiry and every visit before spending on anything else.
+
+| Status | Task | Waiting for | Findings |
+|---|---|---|---|
+| Not started | Connect Tag Manager to Google Analytics; count WhatsApp taps, call taps and saved forms. One tag, no duplicates. | Needs your Google account. | M-027 |
+| Not started | Save every enquiry form to the staff console with where the visitor came from. | Needs your decision: it adds records to the live database. | M-003, M-004, M-092 |
+| Not started | Read Search Console every week and act on what it reports. |  | M-020 |
+| Not started | Read the visitor and real-speed figures Cloudflare already holds. | Needs your Cloudflare account. | M-095 |
+
+### Week 3 · Put proof beside the claims
+
+Customers choosing an agent compare licences, reviews and hotels before they message anyone.
+
+| Status | Task | Waiting for | Findings |
+|---|---|---|---|
+| Not started | The register and number behind “Government Registered”, and one approved statement of who the company is, used everywhere. | Needs you: the facts. | M-013, M-164 |
+| Not started | Ask real customers for Google reviews; show them on the site once they exist. Never written by us. |  | M-014 |
+| Not started | Real hotels, distances, room prices and dated departures on the package pages. | Needs you: the facts. | M-036, M-154 |
+| Not started | Real photographs of the office and team; pictures of the right place on every page. |  | M-088, M-087 |
+
+### Week 4 · Content that answers
+
+Fix facts first, then the pages that sell this season, then the rest.
+
+| Status | Task | Waiting for | Findings |
+|---|---|---|---|
+| Not started | Ramadan 2027 pages first, with one booking message and clear instalment terms. |  | M-035, M-180 |
+| Not started | Guides: a named author, a date, official sources, and lists and tables that can be quoted. |  | M-162, M-163 |
+| Not started | One page of brand rules and one page of writing rules. |  | M-057 |
+| Not started | New pages only where the service is real: 21-day Umrah, group departure dates, four visa countries that have a form and no page. | Needs you: confirm each service and its facts. | M-146 |
+| Not started | Five key pages in Urdu, properly translated. |  | M-155 |
+
+### Week 5 · Make it safe to run
+
+So a mistake cannot reach customers and a failure cannot lose their data.
+
+| Status | Task | Waiting for | Findings |
+|---|---|---|---|
+| Not started | A staging copy of the site and the console, and written release and roll-back steps for the new site. |  | M-032 |
+| Not started | Repair the console’s automatic checks; add checks to the public site. |  | M-031, M-108 |
+| Not started | One place for each price, feeding every page that shows it. |  | M-034, M-033 |
+| Not started | Take down the three old copies of the website. | Needs your Firebase and hosting accounts. | M-100 |
+| Not started | Stop others sending email in your name (DMARC), and get an alert when the site or a form stops working. |  | M-102, M-105 |
+| Not started | Staff console redesign (your separate brief): audit every admin screen, then a plan for your approval before any change. |  |  |

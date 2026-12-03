@@ -177,16 +177,16 @@
    "Does the Facebook page have a username? What are the exact names on your Facebook, Instagram, TikTok and WhatsApp Business profiles today?"
   ],
   "issues_reported": 12,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
    "confirmed": 1,
-   "corrected": 1,
-   "reclassified": 0,
+   "corrected": 9,
+   "reclassified": 2,
    "refuted": 0,
-   "unverified": 10,
-   "added": 0
+   "unverified": 0,
+   "added": 1
   },
-  "skeptic_overall": "Draft in progress: verdicts are being added one at a time; this text is replaced when the check is complete."
+  "skeptic_overall": "The report is careful with facts: every count I re-ran on the site and every cited console line matched, apart from a few small totals, and it states no licence, review count or search ranking as fact. Its weak point is treating screenshots and source text as the screen: the 'unreadable' logo line is an effect of a low-resolution screenshot and is readable at real phone resolution, the home label is shown in capitals, and the job-board 'advert with a salary' is a closed vacancy with no salary on the profile. Five items carried more weight than their evidence (A02-04, A02-06, A02-08, A02-09, A02-10), and two proposed fixes would make things worse: ice blue for small text falls below readable contrast, and moving the 'representative photo' notes takes them away from the photos they qualify. The two High findings stand and should lead (A02-01 quotations with different numbers, a Gmail address and other payment methods; A02-02 'Government Registered' beside a legal name that differs from the bank titles), and I added the unbacked 'operator filing on Nusuk' claim on 20 pages (A02-91)."
  },
  {
   "agent": "03",
@@ -667,16 +667,16 @@
    "The 12 'Travel agency in <city>' pages describe service by WhatsApp from Lahore. Please confirm there is no branch or representative office in any of those cities, so the hidden data can say 'serves this city' instead of looking like a local branch."
   ],
   "issues_reported": 22,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 12,
-   "corrected": 2,
+   "confirmed": 18,
+   "corrected": 4,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 8,
-   "added": 0
+   "unverified": 0,
+   "added": 1
   },
-  "skeptic_overall": "IN PROGRESS - interim save; verdicts for the remaining issues are still being checked at the source."
+  "skeptic_overall": "This is a careful, reliable report: all 22 issues trace to real files or live responses, nearly every count I recomputed from the raw HTML reproduced exactly, the proposed nginx rules worked when I ran them in a private server against the real site folder, and it makes no claim about Google's index, rankings or traffic. 18 issues are confirmed as written and 4 are corrected: the FAQ issue counted its 'answers differ' pages twice (16 pages, not 32), the share-tag fix would miss one page that uses a different escaped character, the news fix would delete a template the announcements script still needs, and the IndexNow entry says nothing sends notifications when the staff console's build still does, with a stale list. The main thing to fix is overlap rather than accuracy: about half of the issues (the orphan pages, the old hosts, the form pages open to Google, the missing logo file, the city-agency data, the empty pages, the 'Live URL' label, /services, IndexNow and the pre-publish check) are also reported by other specialists and should be merged in the register. One finding is added: the hidden breadcrumb data and the visible trail disagree on 90 of 137 pages, which the breadcrumb fix must settle first."
  },
  {
   "agent": "08",
@@ -762,16 +762,16 @@
    "Do you have your own photos of groups, hotels or the destinations you sell that can replace the stock photos?"
   ],
   "issues_reported": 18,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 2,
-   "corrected": 0,
-   "reclassified": 0,
+   "confirmed": 11,
+   "corrected": 4,
+   "reclassified": 3,
    "refuted": 0,
-   "unverified": 16,
-   "added": 0
+   "unverified": 0,
+   "added": 1
   },
-  "skeptic_overall": "Draft in progress: verdicts are being added as each issue is re-checked at the source; this text is replaced when the check is complete."
+  "skeptic_overall": "This is a reliable report: every count I recomputed from the inventory and the site files matched (89 unreachable pages, 37 titles, 166 labels, 32 cut-off descriptions, 179 near-duplicate pairs), the search observations are honestly labelled as a US tool and not Google, no search volume, ranking or company credential is invented, and the 167 recommended titles contain no duplicates, no over-long text and no unsupported claim. The main thing to fix is one unsafe instruction: deleting the 'Live URL' label as written stops the scripts on 33 pages and leaves the booking page half-filled, and the new headings for the three Umrah package pages are overwritten by a script, so both changes must include the script lines (reproduced on the local copy). Three issues were marked more urgent than the evidence supports - the 2026 titles, the Hajj page and the Umrah packages page are Medium, not High - and the photo counts were uses, not pages. One gap was added: 15 destination guides name a country's visa in the link text and send the reader to the general Visas page instead of the country page that exists."
  },
  {
   "agent": "09",
@@ -1121,16 +1121,16 @@
    "Did the previous website have pages that brought enquiries (for example the free-Umrah page)? Those old addresses should be redirected rather than left as 'not found'."
   ],
   "issues_reported": 9,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 2,
-   "corrected": 3,
+   "confirmed": 3,
+   "corrected": 6,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 4,
-   "added": 0
+   "unverified": 0,
+   "added": 2
   },
-  "skeptic_overall": "DRAFT - verdicts for A12-06 to A12-09 and the missed findings are still being written."
+  "skeptic_overall": "A careful and honest report: it never says a page is or is not in Google, invents no search volume, ranking or score, labels its web searches as weak, and every Google sentence it quotes is word for word in Google's pages. All nine issues are real; three stand as written and six needed a correction, none of them to the central finding. The main thing to fix is the Search Console checklist and sprint: the property covers the staff address too, so the indexing numbers must be read with the 'All submitted pages' filter, the 'before' readings (steps 5, 6 and 10) are missing from Day 1, and the DNS record re-verifies only the Google account that created it. Elsewhere a risk is written as a fact in A12-02 and A12-05, a penalty is overstated in A12-07, and the Product fix in A12-06 would delete the only price data of the Ramadan offer. Two small gaps are added: the staff sign-in address and four old visa addresses."
  },
  {
   "agent": "13",

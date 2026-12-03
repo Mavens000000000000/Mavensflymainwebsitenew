@@ -50,7 +50,7 @@
    "final_approval": "owner-visual",
    "corrections": {
     "why": "This is the page that should answer 'Umrah packages' searches and turn visitors into WhatsApp enquiries. Seven tours in the same list blur what the page is about, and six answers that are already written cannot be read by any customer. (Do not rely on a Google rule here: Google no longer shows the question-and-answer feature in results for sites like this one.)",
-    "solution": "Keep the design and the working filters. 1) Heading that says what the page is, e.g. 'Umrah Packages from Pakistan — Prices and What Is Included' (add the year only once the owner has confirmed 2027 prices). 2) Show the three Umrah packages first; before moving the seven tours to /tours, check that every tour is listed there and that the bottom-bar 'Packages' tab still makes sense. 3) Add a short comparison table and links to the 12 city pages, the Ramadan page and the cost page. 4) Show the six questions and answers on the page. 5) Correct '5–21 days' and '11 cities' to what is actually offered."
+    "solution": "Keep the design and the working filters. 1) Heading that says what the page is, e.g. 'Umrah Packages from Pakistan — Prices and What Is Included' (add the year only once the owner has confirmed 2027 prices). 2) Show the three Umrah packages first; before moving the seven tours to /tours, check that every tour is listed there and that the bottom-bar 'Packages' tab still makes sense. The list is redrawn by assets/js/main.js (renderList, lines 161-214) from its own copy of the ten packages, so the change must be made in that script as well as in the page, or the script will put the tours back. 3) Add a short comparison table and links to the 12 city pages, the Ramadan page and the cost page. 4) Show the six questions and answers on the page. 5) Correct '5–21 days' and '11 cities' to what is actually offered."
    }
   },
   {
@@ -88,8 +88,142 @@
    "final_status": "verified",
    "final_approval": "none",
    "corrections": {}
+  },
+  {
+   "id": "A08-10",
+   "verdict": "confirmed",
+   "note": "inventory.json: /services has 632 words and its eight child pages 172-259; none of the nine is in sitemap.xml, none has a robots tag, each child has one content link in (from /services) and /services is linked only from its children, so the nine pages are an island that no menu, footer or other page reaches. Titles are as quoted ('Hotels — MavensFLY' is 18 characters, the shortest on the site); headings 'Umrah packages.', 'Ramadan Umrah 2027.', 'Visit visas.', 'Hotels.', 'Transport.' repeat the real pages. Re-running the specialist's sim.py gives 49% of /services text also on the home page. /hotels, /transport and /flights each have exactly one content link in, from the matching child page, so the redirect plan must put those links on /services first - the solution does say each row links to the real page. One thing the owner should know before agreeing: the old site deliberately kept /services out of Google (firebase.json in this repository sets 'noindex, nofollow' for /services), so turning it into an indexed price list reverses an earlier choice. That is a business choice and the issue is already marked owner-decision. Same subject as A07-18. 'Google may choose the 190-word rate card' is a risk, not something observed.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A08-11",
+   "verdict": "corrected",
+   "note": "Counts reproduce by grep: 'class=\"live-url\"' in 166 files; '(live SEO copy)' in 14 /visas/<country> files; the placeholder notice on line 137 of all four /info pages and on /guides; 'The list above is the live /visas list' on visas/index.html line 138; the cost-table caption on umrah-cost-from-pakistan line 145. The earlier browser run on the local copy showed each of them displayed (the label at 12.5 px in 65% white). High is right because of the four policy pages (same as A01-08, confirmed High). The fix as written is unsafe on 33 pages. On 19 /apply-visa, 3 /book, 3 /package/umrah-* and 8 /services pages the label has an id (avUrl, bUrl, dUrl, svUrl) and a script writes into it: main.js lines 125, 147 and 152, group-e.js lines 76, 87, 182 and 190 (/news has the same pattern for a single post, line 46). I served one page of each kind on the local copy with the span removed (my scripts strip.cjs and strip2.cjs, 3 Dec 2026): /package/umrah-economy-15, /book/umrah-economy-15, /apply-visa/uae and /services/hotels each threw \"Cannot set properties of null (setting 'textContent')\"; on /book/umrah-economy-15 the script stopped part-way, the chosen-package summary was no longer filled in (page text fell from 1,562 to 1,055 characters) and the 'share the PDF brochure' WhatsApp link lost its message. The label must go, but together with those script lines.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "solution": "Remove the 'Live URL' label from the breadcrumb on all 166 pages AND, in the same change, delete the statements that write into it: assets/js/main.js lines 125, 147 and 152 (dUrl, bUrl) and assets/js/group-e.js lines 46, 76, 87, 182, 190 and 329 (ndUrl, svUrl, avUrl). Removing the label alone makes the script stop with an error on 33 pages (the visa forms, booking forms, Umrah package pages and service pages), and the booking page then fails to fill in the chosen package. Test /book/umrah-economy-15, /package/umrah-economy-15, /apply-visa/uae and /services/hotels on the local copy afterwards. Then: delete '(live SEO copy)' and have the owner say which fee on each visa page is the real one; delete the notes on /guides, /visas and the cost-table caption. For the four policy pages the owner first approves the final wording (with legal advice if he wishes); then remove the 'Please read' note."
+   }
+  },
+  {
+   "id": "A08-12",
+   "verdict": "corrected",
+   "note": "The examples are right: package/4-countries-tour line 135 and guides/umrah-visa-requirements-pakistan line 129 show /assets/visa-paris.jpg (Eiffel Tower); package/baku-tour line 135 and destinations/baku line 129 show /assets/tour-istanbul.jpg (Galata Tower), the latter with the picture description 'Travel — representative photo'; the Dubai, Thailand and Maldives tours share hotel-resort.jpg; /visas/germany, /italy and /spain show the Paris photo. Twelve photo files serve the page content of the whole site, as stated. The four reuse figures are wrong in what they count: they are the number of times each photo is used, not the number of pages. By page: flight-wing.jpg is on 50 pages (68 uses), hotel-resort.jpg on 29 (47 uses), visa-paris.jpg on 42 (43 uses), tour-istanbul.jpg on 13 (23 uses) - counted both from inventory.json and by grep over the HTML. The point stands at Medium. 'Cannot appear in image searches for their own destination' is a judgement, not measured. New photos must be ones the business has the right to use; none should be presented as the agency's own group unless it is.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "evidence": "The photos used in page content across the whole site come from 12 files: flight-wing.jpg is on 50 pages (used 68 times), hotel-resort.jpg on 29 pages (47 times), visa-paris.jpg on 42 pages (43 times), tour-istanbul.jpg on 13 pages (23 times). The examples that follow in the original evidence are correct."
+   }
+  },
+  {
+   "id": "A08-13",
+   "verdict": "corrected",
+   "note": "Checked against inventory.json and the files. Headings as quoted: 'Talk to a person, not a form.' (contact line 130), 'Questions, answered.' (faqs line 133), 'Travel guides.', 'Economy Umrah' / 'Executive Umrah' / 'VIP Umrah', 'United Arab Emirates visa.' under a title that says 'UAE (Dubai) Visa'. All 20 destination pages are headed with the place name alone; 16 are one word ('Dubai.'), four are two or three ('Abu Dhabi.', 'Kuala Lumpur.', 'Makkah Al-Mukarramah.'). Title endings recounted on the 167 pages: '| MavensFly' 103, '— MavensFLY' 28, '| MavensFly Travel' 12, '| MavensFly Travel & Tours' 5, no brand 15, brand elsewhere 4 - exact. 32 descriptions end in '…' (26 guides plus /hajj-packages, /visas, /destinations, /group-tickets, /tours, /info/terms-and-conditions) - exact. One keywords line on every page - exact. I also checked the 167 recommended titles, headings and descriptions in the specialist's map: no duplicates, none over 60 or 160 characters, no 'best' or licence claim about the company, and every price quoted is already on the page concerned. Two things to correct. (1) The cut-off descriptions and the brand spellings are verified facts; whether a slogan heading costs anything is professional judgement; nothing was measured. (2) On the three Umrah package pages the heading cannot be changed in the HTML alone: assets/js/main.js line 125 rewrites it on every load from the script's own package name. I served /package/umrah-economy-15 on the local copy with the heading changed to the recommended text and the browser still showed 'Economy Umrah'.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "evidence": "As the original, except: the 20 destination pages are headed with the place name only (16 of them a single word such as 'Dubai.'), not one word on all 20.",
+    "solution": "Use the recommended heading and description for each page in the keyword map. Keep the friendly slogans as the line under the heading. For the three Umrah package pages (/package/umrah-economy-15, -executive-10, -vip-7) the heading is written by assets/js/main.js line 125 after the page loads, so also remove that statement (or the script will put 'Economy Umrah' back); the same script behaviour is described in A06-10. The owner picks one brand spelling (see A13-07) and one rule: end the title with the brand when it fits within 60 characters, otherwise leave it off. Rewrite the 32 cut-off descriptions as complete sentences. Remove the keywords tag from the template."
+   }
+  },
+  {
+   "id": "A08-14",
+   "verdict": "confirmed",
+   "note": "Quotes checked in the files: ramadan-umrah-packages-2027 line 20 (title) and 'Reserve 3–5 months out — roughly October to December 2026 — for the best hotel choice and fares'; guides/umrah-in-ramadan 'Serious Ramadan planning starts six to nine months out, not six to nine weeks.'; ramadan-offer 'Three hotel tiers, each PKR 550,000 per person — the same installment plan on every tier' and 'The balance follows in 6 monthly installments of PKR 55,000'; the offer's title has no year. The Ramadan page gives '~8 Feb–9 Mar 2027' and has nine question panels; the home page links to it once and it is not in the menu. /services/ramadan-umrah-2027 is 187 words under the heading 'Ramadan Umrah 2027.' The instalment arithmetic and the one-price-for-three-classes point belong to A01-04 (confirmed High there); what this issue adds - two different booking windows on two pages, and that on 3 December the 'October to December 2026' advice is nearly spent - is real and Medium. The suggested line 'limited rooms left for Ramadan 2027' may be used only if the owner confirms it is true, as the specialist says. Adding 'Ramadan 2027' to the menu is a visible change and needs the owner to see it first.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A08-15",
+   "verdict": "confirmed",
+   "note": "index.html line 20: 'MavensFly — Umrah Packages, Tours & Visas from Pakistan'; line 21: 'Umrah packages from Pakistan — economy to VIP, 7–21 days, from Lahore, Karachi & Islamabad...'; line 129 is the small line 'MavensFLY Travel & Tours — Lahore' and line 130 the heading 'Umrah Packages, Tours & Visa Assistance from Pakistan'. umrah-packages line 20: 'Umrah Packages 2026 Pakistan — from PKR 285,000 | MavensFly'. The three fixed packages are 15, 10 and 8 days, so '7–21 days' in the description does not match. I repeated the brand search on 3 Dec 2026 with the same kind of US-based tool: the first result was the mustakbil.com company page and the site itself was not among the results - consistent with the specialist, and still not a statement about Google in Pakistan. The proposed title is 55 characters; 'Township, Lahore' in the proposed description is on the contact page. Correctly labelled as a recommendation: nothing is broken, and whether the two pages actually compete in Google is not measured.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A08-16",
+   "verdict": "corrected",
+   "note": "The specialist's notes (serp_notes.md) list all 24 searches with what came back, and the wording is properly hedged: US-based tool, not Google, not a rank tracker, index status not measured. I repeated two of them on 3 Dec 2026. 'MavensFly Travel and Tours Lahore': 19 results, the mustakbil.com job page first, mavensflytravel.com absent. 'mavensflytravel.com': the domain was not returned at all. So the observation reproduces. It says nothing about what Google holds or shows in Pakistan, and the issue is rightly marked needs-owner-data and sent to Search Console; sitemap.xml does hold 133 addresses. Two of the 24 searches prove nothing and should not be leaned on: the tool does not support 'site:' and read the one-word search 'mavensfly' as the software word 'maven' (both said in the notes). One cross-reference is wrong: the colleague check on A13-14 could not reproduce the claim that a search for the business name still shows old-site addresses - only that two old addresses return 'not found' - so that sentence should go. High is acceptable for the gap it describes and matches A12-01.",
+   "final_severity": "High",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-account",
+   "corrections": {
+    "evidence": "Remove 'A13-14 found that a search for the business name still shows old-site addresses': the check of A13-14 could confirm only that two old addresses return 'Page not found' on the live site. Add: of the 24 searches, the 'site:' search and the one-word 'mavensfly' search were not understood by the tool and show nothing either way. The rest of the evidence stands and was reproduced for two brand searches on 3 Dec 2026."
+   }
+  },
+  {
+   "id": "A08-17",
+   "verdict": "confirmed",
+   "note": "I fetched https://www.trips.pk/umrah/umrah-packages-lahore/ on 3 Dec 2026: title 'Umrah Packages from Lahore 2026–27 | Prices & Hotels', 17 sections, a price table of 7, 10, 14, 15 and 21 days against Economy, 3-, 4- and 5-star, named hotels, 13 questions and a trade licence number on the page - as the specialist describes. I did not re-read the ilmkidunya page, and 'roughly 6,000 words' is the specialist's estimate. On the MavensFLY side: /umrah-packages/lahore has 876 words (inventory.json), package/umrah-economy-15 line 160 says 'No hotel name is promised on this page', and 'Government Registered' appears on the site with no number beside it. Correctly labelled a recommendation, and correctly conditional: every item is 'only with real information from the owner'. The licence line must stay that way - which registrations MavensFLY holds is not established, so nothing may be printed until the owner supplies the number and the body that issued it. 'Google favours the page with the most checkable detail' is a professional view, not a measured fact.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A08-18",
+   "verdict": "confirmed",
+   "note": "Each gap is tied to something checkable and none carries an invented number: the issue says search volumes are 'not reliably available'. Verified: forms exist under /apply-visa for oman, sri-lanka, vietnam and cambodia with no /visas page; umrah-packages/karachi says 'We operate monthly group departures from Karachi with a group leader' and no page lists dates; /news shows 'No announcements yet.'; the site's fixed packages are 15, 10 and 8 days. The six search observations are in the specialist's notes with the same caveats as A08-16. Every proposed page is conditional on the owner confirming the service and supplying the facts, and the issue rules out a page per city-and-duration pair, so it does not breach the no-doorway rule. Urdu pages are also proposed in A03-30 and A19-12; that item is a repeat, the other five are not. Opportunity / Enhancement / owner-decision is the right label.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-decision",
+   "corrections": {}
   }
  ],
- "added_issues": [],
- "overall": "Draft in progress: verdicts are being added as each issue is re-checked at the source; this text is replaced when the check is complete."
+ "added_issues": [
+  {
+   "id": "A08-91",
+   "title": "15 destination guides link \"<Country> visa for Pakistanis\" to the general Visas page, not to the country page it names",
+   "affected": "/destinations/abu-dhabi, /baku, /bangkok, /cairo, /cappadocia, /doha, /dubai, /istanbul, /kuala-lumpur, /langkawi, /london, /paris, /phuket, /singapore, /switzerland (the link 'Visa: …' near the end of each page); the 11 country pages they should reach: /visas/uae, /turkey, /united-kingdom, /schengen, /france, /azerbaijan, /thailand, /malaysia, /singapore, /egypt, /qatar",
+   "evidence": "Counted on 3 Dec 2026 from evidence/inventory.json (pages[*].anchors) and confirmed by grep over the site files. 19 destination pages end with a line 'Visa: <country> visa for Pakistanis'. On the four Saudi pages (Makkah, Madinah, Jeddah, Taif) the link goes to the right page, /visas/saudi-arabia-umrah. On the other 15 the link text names one country's visa - 'United Arab Emirates (Dubai) visa for Pakistanis', 'Turkey visa for Pakistanis', 'United Kingdom visa for Pakistanis' and so on - but the address is the general /visas page. grep: 15 files contain a link to /visas whose text ends 'visa for Pakistanis'; no file under /destinations links to any /visas/<country> page other than the Saudi one. Every one of the 11 country pages named exists (folder check) and uses almost the same words as its title, e.g. 'UAE (Dubai) Visa for Pakistanis 2026 | MavensFly'. inventory.json shows /visas/uae, /visas/turkey and /visas/united-kingdom with 0 links from any page. The destination pages themselves can be reached from the home page, so these 15 links are the shortest existing route to the visa pages. The /visas page the customer lands on today offers only 'Enquire on WhatsApp' for those countries (A08-02). Related: A08-01, A07-01 and A07-02 report that the country visa pages cannot be reached; none of them reports these 15 mis-aimed links.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "destinations/dubai/index.html",
+     "line": 174,
+     "text": "<a href=\"/visas\" style=\"font-weight:700;color:var(--ink800)\">United Arab Emirates (Dubai) visa for Pakistanis</a>"
+    },
+    {
+     "root": "site",
+     "file": "destinations/istanbul/index.html",
+     "line": 172,
+     "text": "<a href=\"/visas\" style=\"font-weight:700;color:var(--ink800)\">Turkey visa for Pakistanis</a>"
+    },
+    {
+     "root": "site",
+     "file": "destinations/makkah/index.html",
+     "line": 173,
+     "text": "<a href=\"/visas/saudi-arabia-umrah\" style=\"font-weight:700;color:var(--ink800)\">Saudi Arabia (Umrah) visa for Pakistanis</a>"
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 20,
+     "text": "<title>UAE (Dubai) Visa for Pakistanis 2026 | MavensFly</title>"
+    }
+   ],
+   "current": "A reader of the Dubai guide taps 'United Arab Emirates (Dubai) visa for Pakistanis' and arrives at a list of 20 countries with a WhatsApp button, not at the Dubai visa page with its fee table and documents. The country visa pages get no link from the pages most closely related to them.",
+   "why": "The words of a link tell both the customer and Google what the page behind it is about. Here 15 links describe one page and open another, so the visa pages - which the report rightly calls substantial - receive neither visitors nor that signal, while the reader is left one step short of the answer.",
+   "solution": "Change the address of each of the 15 links to the page its text names: Dubai and Abu Dhabi to /visas/uae; Istanbul and Cappadocia to /visas/turkey; London to /visas/united-kingdom; Paris to /visas/france; Switzerland to /visas/schengen; Baku to /visas/azerbaijan; Bangkok and Phuket to /visas/thailand; Kuala Lumpur and Langkawi to /visas/malaysia; Singapore to /visas/singapore; Cairo to /visas/egypt; Doha to /visas/qatar. The link text stays as it is. Do it together with A08-02, and after the owner has said which fee on each visa page is the real one (A08-11, A19-07), because this sends readers to those fee tables. No new page and no new wording is needed.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Readers planning a trip to Dubai, Turkey, the UK or Thailand reach the visa page with the fee and documents in one tap instead of a list and a WhatsApp button.",
+   "technical_benefit": "Eleven country visa pages that have few or no links gain links from closely related pages, with link text that matches their titles.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  }
+ ],
+ "overall": "This is a reliable report: every count I recomputed from the inventory and the site files matched (89 unreachable pages, 37 titles, 166 labels, 32 cut-off descriptions, 179 near-duplicate pairs), the search observations are honestly labelled as a US tool and not Google, no search volume, ranking or company credential is invented, and the 167 recommended titles contain no duplicates, no over-long text and no unsupported claim. The main thing to fix is one unsafe instruction: deleting the 'Live URL' label as written stops the scripts on 33 pages and leaves the booking page half-filled, and the new headings for the three Umrah package pages are overwritten by a script, so both changes must include the script lines (reproduced on the local copy). Three issues were marked more urgent than the evidence supports - the 2026 titles, the Hajj page and the Umrah packages page are Medium, not High - and the photo counts were uses, not pages. One gap was added: 15 destination guides name a country's visa in the link text and send the reader to the general Visas page instead of the country page that exists."
 }

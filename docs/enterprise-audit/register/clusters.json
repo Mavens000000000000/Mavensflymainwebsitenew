@@ -33,7 +33,7 @@
   "status": "verified",
   "approval": "owner-content",
   "note": "Five specialists tested the same fault from different angles (slow save, failed save, save that never finishes, quota exhausted); one fix covers all: show success only after the save is confirmed, with a time limit and a WhatsApp fallback. Kept at High, not Critical, because a normal save does succeed; it is the first High because a paying customer can be told 'received' when nothing arrived. Approval is for the new on-screen wording only.",
-  "fix_status": "Not started"
+  "fix_status": "Fixed and tested on the visible-fix branch (approval pack A6); awaiting the owner's approval"
  },
  {
   "mid": "M-003",
@@ -113,7 +113,7 @@
   "status": "verified",
   "approval": "owner-content",
   "note": "Kept separate from the 600 KB limit (M-006): different cause (the file type is not checked when chosen) and a different fix. Lowered from High to Medium by the skeptic, who reproduced every part: how often a customer picks a refused file type was not measured, the three booking pages already filter the picker, and the 19 visa forms have no link to them today. Check the type at the moment of choosing first; test on a real iPhone and Android phone before narrowing the visa boxes.",
-  "fix_status": "Not started"
+  "fix_status": "Partly fixed on the visible-fix branch (approval pack A6): after a save the customer is told which documents were not attached, and a wrong kind of receipt is refused with the reason; a wrong kind of file still gets a tick when it is chosen"
  },
  {
   "mid": "M-008",
@@ -204,12 +204,13 @@
    "A01-11",
    "A19-06",
    "A15-20",
-   "A04-18"
+   "A04-18",
+   "A02-91"
   ],
   "severity": "High",
   "status": "needs-owner-data",
   "approval": "owner-content",
-  "note": "Five reports of one gap: claims with nothing a customer can check. Classed as needing the owner's information, not as a proven fault: the claims may be true, and nothing may be invented. The proposed 'proof strip' design is accepted only for items the owner can evidence; if no registration fits the words, the words change.",
+  "note": "Five reports of one gap: claims with nothing a customer can check. Classed as needing the owner's information, not as a proven fault: the claims may be true, and nothing may be invented. The proposed 'proof strip' design is accepted only for items the owner can evidence; if no registration fits the words, the words change. Added on re-check (A02-91): 20 pages also say MavensFLY itself files Umrah e-visas on Nusuk; no page names a licence or the partner it files through. It is the same question to the owner, so it is settled with the same facts and one approved sentence.",
   "fix_status": "Not started"
  },
  {
@@ -527,7 +528,7 @@
   "severity": "High",
   "status": "verified",
   "approval": "owner-decision",
-  "note": "The defect and the opportunity ('Publish to website' button) are one subject. Accepted now: label or hide the dead editors and write down how a price or bank account is really changed. The publish button is a large build and is not accepted until M-034 is done.",
+  "note": "The defect and the opportunity ('Publish to website' button) are one subject. Accepted now: label or hide the dead editors and write down how a price or bank account is really changed. The publish button is a large build and is not accepted until M-034 is done. Two more console screens have the same disconnect and are ruled elsewhere: Marketing Pages (M-158) and the Reviews tab (M-014).",
   "fix_status": "Not started"
  },
  {
@@ -598,15 +599,16 @@
  {
   "mid": "M-038",
   "theme": "Lead capture and forms",
-  "title": "Booking and visa forms accept and save values that cannot be right: 1.5 travellers, 1,000 travellers, phone 0000000000",
+  "title": "Booking, visa and enquiry forms accept values that cannot be right: 1.5 travellers, phone 0000000000, travel dates in the past",
   "primary": "AQC-05",
   "members": [
-   "AQC-05"
+   "AQC-05",
+   "A03-91"
   ],
   "severity": "Medium",
   "status": "verified",
   "approval": "owner-content",
-  "note": "Kept separate from M-037: there the rule is too strict, here it is too loose, on different forms. The traveller limit is the owner's to set.",
+  "note": "Kept separate from M-037: there the rule is too strict, here it is too loose, on different forms. The traveller limit is the owner's to set. The UI skeptic adds dates: the four service forms accept a travel date in 2021, and a tour booking accepts a return before its departure. Same cause (no sanity check on what is typed) and the same small fix, so it is merged.",
   "fix_status": "Not started"
  },
  {
@@ -742,16 +744,17 @@
  {
   "mid": "M-048",
   "theme": "Trust and accuracy",
-  "title": "14 visa pages show two different fees for the same visa, and the UAE banner's 'from' price is the child rate",
+  "title": "11 visa pages give two prices for one visa: a fee table, then a different range in the text and in the answer block below it",
   "primary": "A19-07",
   "members": [
    "A19-07",
-   "A15-19"
+   "A15-19",
+   "A09-04"
   ],
   "severity": "Medium",
   "status": "verified",
   "approval": "owner-content",
-  "note": "Merged. The visible-fix branch removes the words '(live SEO copy)' but both figures remain; which fee is right is the owner's decision and no fee was changed. The Ramadan one-price point in the second report is under M-035.",
+  "note": "Merged. The skeptic recounted the 14 pages that carry the leftover note: 3 repeat the table, 10 give a range that contains the table's fee, and on Schengen the two do not overlap at all. The answers specialist reached the same 11 pages from the other side: the question-and-answer block, the part a search or AI system is most likely to lift, carries the wider range. The visible-fix branch removes the words '(live SEO copy)' but both figures remain; which fee is right is the owner's decision and no fee was changed. Also here: the UAE banner's 'from' price is the child rate. The Ramadan one-price point in one report is under M-035.",
   "fix_status": "Not started"
  },
  {
@@ -874,17 +877,19 @@
  {
   "mid": "M-057",
   "theme": "Trust and accuracy",
-  "title": "No written brand rules: the tagline is shown on only 3 pages, six service lines describe the company, and About uses a different voice",
+  "title": "No written brand or writing rules: the tagline is on only 3 pages, six service lines describe the company, and About uses a different voice",
   "primary": "A02-11",
   "members": [
    "A02-11",
    "A02-05",
-   "A02-06"
+   "A02-06",
+   "A14-13",
+   "A14-12"
   ],
   "severity": "Medium",
   "status": "verified",
   "approval": "owner-decision",
-  "note": "Three brand findings with one remedy: a one-page rule sheet the owner corrects and approves. Accepted as a reference for the other fixes, not as a rewrite of pages that already read well; the About page is the one page to rewrite.",
+  "note": "Three brand findings with one remedy: a one-page rule sheet the owner corrects and approves. Accepted as a reference for the other fixes, not as a rewrite of pages that already read well; the About page is the one page to rewrite. The content specialist adds a one-page house style sheet (voice, prices, dates, claims) and the evidence for it: 'travellers' and 'travelers' split almost evenly, 'enquiry' and 'inquiry', 1,717 long dashes. Accepted as one sheet together with the brand rules. A site-wide spelling pass is polish and is not accepted as a job of its own; it rides along with changes that touch those pages anyway.",
   "fix_status": "Not started"
  },
  {
@@ -911,12 +916,13 @@
   "primary": "A07-03",
   "members": [
    "A07-03",
-   "A08-09"
+   "A08-09",
+   "A12-02"
   ],
   "severity": "Medium",
   "status": "verified",
   "approval": "none",
-  "note": "Two reports of the same lost rule. The empty reviews and news pages counted in one of them are M-115.",
+  "note": "Two reports of the same lost rule; batch 1 restores it on the 23 form pages. The indexing specialist, recounted by its skeptic, sets this in a wider count: 47 of the 167 pages open to Google are forms, empty pages or repeats. The other 24 are ruled where their fix lies: /reviews and /news (M-115; the old site also kept /news out of search), /services and its 8 pages (M-065), the 11 city pages (M-022) and the 5-day page (M-067). /track is new: keep it out of Google only if the owner agrees. Rated High there; kept Medium here because no effect on this site has been measured and the serious part, the city pages, is already High under M-022.",
   "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
  },
  {
@@ -925,12 +931,13 @@
   "title": "sitemap.xml is an unchanged copy of the old site's file: all 133 dates are older than the pages, and nothing regenerates it",
   "primary": "A07-06",
   "members": [
-   "A07-06"
+   "A07-06",
+   "A11-02"
   ],
   "severity": "Medium",
   "status": "verified",
   "approval": "none",
-  "note": "The fix branch corrects the dates and removes the empty /reviews page. The report also asks for the file to be generated before every publish; that belongs to the release checks (M-108).",
+  "note": "The fix branch corrects the dates and removes the empty /reviews page. The report also asks for the file to be generated before every publish; that belongs to the release checks (M-108). The AI-readiness specialist widens it: nothing tells a crawler when a single page changed. All 167 pages return the same Last-Modified time (the moment the site image was built) and all 26 guides share one hidden date. Batch 1 corrects the sitemap dates only; taking each page's date from its change history at publish time is the same script and is still to be built. Never stamp today's date on a page that did not change.",
   "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
  },
  {
@@ -944,21 +951,22 @@
   "severity": "Medium",
   "status": "verified",
   "approval": "none",
-  "note": "Three redirects are restored on the fix branch. The two old promotion addresses still need a destination from the owner.",
+  "note": "Three redirects are restored on the fix branch. The two old promotion addresses still need a destination from the owner. The console-built campaign pages under /promo/ are a separate finding (M-158).",
   "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
  },
  {
   "mid": "M-062",
   "theme": "Search: technical",
-  "title": "Two old-site addresses that a web index still lists return 'Page not found' on the live site",
+  "title": "Six old-site addresses return 'Page not found' with no redirect: two a web index still lists and four country visa pages",
   "primary": "A13-14",
   "members": [
-   "A13-14"
+   "A13-14",
+   "A12-92"
   ],
   "severity": "Medium",
   "status": "verified",
   "approval": "none",
-  "note": "Different addresses from M-061 and not in batch 1. The owner says whether the free-Umrah programme behind one of them still runs. Title corrected after the skeptic's re-check: the two missing addresses are confirmed; that a customer searching the business name on Google sees them was not reproduced.",
+  "note": "Different addresses from M-061 and not in batch 1. The owner says whether the free-Umrah programme behind one of them still runs. Title corrected after the skeptic's re-check: the two missing addresses are confirmed; that a customer searching the business name on Google sees them was not reproduced. Added on re-check (A12-92): /visas/oman, /visas/vietnam, /visas/cambodia and /visas/sri-lanka were live on the old site and are on neither redirect list. Same cause and same fix as the two addresses already here: add them to the redirect list.",
   "fix_status": "Not started"
  },
  {
@@ -1015,7 +1023,7 @@
   "severity": "Medium",
   "status": "verified",
   "approval": "owner-content",
-  "note": "The disagreement about the mahram rule is the part to correct first, from an official source. Merging pages follows the Umrah visa form fix (M-001).",
+  "note": "The disagreement about the mahram rule is the part to correct first, from an official source. Merging pages follows the Umrah visa form fix (M-001). The contradiction itself, with the other unconfirmed Umrah visa rules, is now ruled under M-159.",
   "fix_status": "Not started"
  },
  {
@@ -1039,12 +1047,13 @@
   "title": "Main headings on key pages are slogans or single words, and 32 page descriptions are cut off mid-word",
   "primary": "A08-13",
   "members": [
-   "A08-13"
+   "A08-13",
+   "A14-05"
   ],
   "severity": "Medium",
   "status": "verified",
   "approval": "owner-content",
-  "note": "Accepted with the specialist's own safeguard: keep the friendly slogans as the line under a descriptive heading. The brand spelling in titles is settled under M-054.",
+  "note": "Accepted with the specialist's own safeguard: keep the friendly slogans as the line under a descriptive heading. The brand spelling in titles is settled under M-054. The content specialist supplies replacement openings for four key pages (Umrah hub, Economy package, visa hub, About) that state the offer, the price and the next step. Accepted as drafts for the owner, using only figures already published; the visa hub's example fees wait for M-048.",
   "fix_status": "Not started"
  },
  {
@@ -1389,12 +1398,13 @@
   "members": [
    "A18-05",
    "A01-20",
-   "A18-08"
+   "A18-08",
+   "A13-92"
   ],
   "severity": "Medium",
   "status": "verified",
   "approval": "owner-decision",
-  "note": "Merged: capture on every page and stamping the source on bookings are done together, as the analytics specialist asks. Rated High twice and Medium once: ruled Medium because the audit could not establish that any advert is running and M-027 comes first. Loading the script everywhere is invisible; stamping bookings is flagged in the code as the owner's decision.",
+  "note": "Merged: capture on every page and stamping the source on bookings are done together, as the analytics specialist asks. Rated High twice and Medium once: ruled Medium because the audit could not establish that any advert is running and M-027 comes first. Loading the script everywhere is invisible; stamping bookings is flagged in the code as the owner's decision. The local-search skeptic adds the case that matters for the Google profile: /travel-agency-in-lahore and /contact do not load the source script, so a visitor sent there from the profile has no source at all; a campaign tag on the profile's website link lets those enquiries be counted without any change to the console. The analytics skeptic adds an order: capturing on every page must ship together with the 'do not store an untagged arrival' rule (M-093), or most visitors are locked to 'website' for 30 days.",
   "fix_status": "Not started"
  },
  {
@@ -1499,18 +1509,21 @@
  {
   "mid": "M-100",
   "theme": "Security and reliability",
-  "title": "Three old copies of the website are still online: on the staff address and on two Google addresses where an old staff console still works",
+  "title": "Three old copies of the website are still online: on the staff address and on two Google addresses that still serve an old staff console",
   "primary": "A05-12",
   "members": [
    "A05-12",
    "A07-07",
    "A07-08",
-   "A17-09"
+   "A17-09",
+   "A12-05",
+   "A11-01",
+   "A12-91"
   ],
   "severity": "Medium",
   "status": "verified",
   "approval": "owner-account",
-  "note": "Architecture, search and security specialists found the same leftovers. The staff-address part is a server change needing no account; the two Google addresses need the owner's Firebase login.",
+  "note": "Architecture, search, security, indexing and AI-readiness specialists found the same leftovers. The staff-address part is a server change needing no account; the two Google addresses need the owner's Firebase login. The later lanes add: the staff-address copy invites AI crawlers by name and shows a different Dubai visa fee, so that host needs its own 'keep out' robots file; Google probably folds that copy into the real site already, so the indexing risk is moderate, not severe. Two skeptic cautions on the fix: the redirect must leave /promo/ working until M-158 is decided, and email-and-password sign-in must not be switched off on Firebase (M-174), or every member of staff is locked out. 'Still works' in one report became 'is still served': nobody signed in. Added on re-check (A12-91): the staff sign-in address is kept out of Google only by a robots.txt block, which does not keep an address out; the staff host needs its own 'noindex' header, done in the same change.",
   "fix_status": "Not started"
  },
  {
@@ -1647,12 +1660,13 @@
   "title": "Keyboard and screen-reader gaps: closed pop-up panels are still reachable, open panels do not hold focus, errors are not announced",
   "primary": "A03-22",
   "members": [
-   "A03-22"
+   "A03-22",
+   "AQC-92"
   ],
   "severity": "Low",
   "status": "verified",
   "approval": "none",
-  "note": "Downgraded from Medium: the lab accessibility scores are 98 to 100 and these are refinements. Announcing errors comes free with M-009.",
+  "note": "Downgraded from Medium: the lab accessibility scores are 98 to 100 and these are refinements. Announcing errors comes free with M-009. The QC skeptic adds that pressing Enter does nothing on step 1 of the booking and visa forms, although it works on Track. Merged as part of the same keyboard pass; Enter must never trigger the final Submit.",
   "fix_status": "Not started"
  },
  {
@@ -1758,16 +1772,18 @@
  },
  {
   "mid": "M-118",
-  "theme": "Navigation and findability",
-  "title": "FAQ page: 24 questions in one ungrouped list, and 15 answers point to a page or guide without linking to it",
-  "primary": "A03-25",
+  "theme": "AI and answer engines",
+  "title": "FAQ page: 14 of 24 answers send the reader to another page, none has a link, and 'When is Ramadan 2027?' is not answered",
+  "primary": "A09-03",
   "members": [
-   "A03-25"
+   "A03-25",
+   "A09-03",
+   "A14-09"
   ],
-  "severity": "Low",
+  "severity": "Medium",
   "status": "verified",
   "approval": "owner-content",
-  "note": "Single report.",
+  "note": "Three specialists read the same page (UI, answers, content) and count slightly differently: 14 or 15 of 24 answers point elsewhere, and 10 read as notes about the website. Raised from Low to Medium and moved under answers: this is the page built to answer questions, the Ramadan date it withholds is printed on the Ramadan page, and the fix needs no new facts. Rewrite each answer in the first person with the answer first, then one link, and group the questions.",
   "fix_status": "Not started"
  },
  {
@@ -1846,15 +1862,19 @@
  {
   "mid": "M-124",
   "theme": "Search: technical",
-  "title": "Hidden data for search engines is valid but minimal: guides lack an image and a visible date, prices lack a validity date",
-  "primary": "A07-21",
+  "title": "Hidden data for search engines: only price, breadcrumb and business data can still earn a display; 84 FAQ and HowTo blocks earn nothing",
+  "primary": "A12-06",
   "members": [
-   "A07-21"
+   "A07-21",
+   "A12-06",
+   "A09-09",
+   "A11-05",
+   "A07-91"
   ],
   "severity": "Low",
   "status": "recommendation",
   "approval": "owner-content",
-  "note": "Optional. A price validity date is a promise: add one only if the owner is willing to honour it.",
+  "note": "Four reports on what the hidden data is worth, agreeing on the main point: Google stopped showing FAQ results in May 2026 and HowTo results in 2023, so no more of that markup is to be added and nobody should promise the owner 'rich results' from it. Accepted: keep product data on the 10 package pages only, add images, and state visa fees as data once there is one fee per visa (M-048) and one price source (M-034). A price validity date is a promise: add one only if the owner will honour it. Whether Google shows any of it is Google's choice. Added on re-check (A07-91): the breadcrumb data sent to search engines disagrees with the trail shown on the page on 90 of 137 pages, and on 23 the levels differ. The visible trail was made into links on the fix branch (A3); the hidden data was not touched. Decide one trail per page family and write both from it.",
   "fix_status": "Not started"
  },
  {
@@ -2184,15 +2204,16 @@
  {
   "mid": "M-148",
   "theme": "Local search",
-  "title": "Opportunity: list the business on Bing Places, Apple Maps and a few real Pakistani directories with the identical name, address and phone",
-  "primary": "A13-17",
+  "title": "Off its own website the company is nearly invisible: 5 searches found one job advert; list it on Bing, Apple Maps and real directories",
+  "primary": "A10-06",
   "members": [
-   "A13-17"
+   "A13-17",
+   "A10-06"
   ],
-  "severity": "Enhancement",
-  "status": "opportunity",
+  "severity": "Medium",
+  "status": "needs-owner-data",
   "approval": "owner-account",
-  "note": "After the name (M-054) and address are settled. Real listings only; no paid bulk submissions.",
+  "note": "An opportunity became a finding when the AI-citation specialist searched: five searches found one job-board page, which spells the name differently and gives another founding year (M-055), and the search tool's own summary could not confirm the company exists. Raised from Enhancement to Medium, not the High the specialist gave: the searches used a US-based tool, not Google Pakistan, so like M-020 this is something for the owner to confirm. Do it after the name (M-054) and address are settled, starting with the Google profile (M-021). Real listings only, identical details, no paid bulk submissions.",
   "fix_status": "Not started"
  },
  {
@@ -2321,6 +2342,357 @@
   "status": "opportunity",
   "approval": "owner-content",
   "note": "Publish only after the registration details exist to answer it (M-013).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-158",
+  "theme": "Architecture and operations",
+  "title": "Campaign pages built in the staff console (/promo/<name>) show 'Page not found' on the public site, though the console calls them live",
+  "primary": "A05-91",
+  "members": [
+   "A05-91"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Added by the architecture skeptic and checked read-only on 3 December. Kept separate from the dead editors (M-033) and the lost redirects (M-061): here a whole page type is missing, and an advert or QR code pointing at one lands on an error page. How many campaign pages are published, and where their links are used, is not known, so it is ruled High, not Critical; the owner lists them first and no advert is changed meanwhile. The clean-up of the old copies (M-100) must leave /promo/ working until this is decided.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-159",
+  "theme": "Trust and accuracy",
+  "title": "Umrah visa pages contradict themselves: the mahram question is answered both ways, three visa lengths are unexplained and no rule is dated",
+  "primary": "A09-02",
+  "members": [
+   "A09-02",
+   "A09-08",
+   "A14-06",
+   "A01-91"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Four reports (two from the answers specialist, one from content, one added by the business skeptic) of one gap: the Umrah visa facts on the site were never confirmed by the person who files the visas. Verified: the mahram question is answered both ways, and 14-, 30- and 90-day visas are sold beside 'stay up to 90 days' with no explanation. Not verified: what the rules are today (validity before entry, vaccination proof, the hotel booking a visa may now require). The public reports cited are not official sources, so nothing is rewritten until the owner confirms each rule and its date; then one wording is used on every page. The five competing Umrah visa pages are M-066.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-160",
+  "theme": "Trust and accuracy",
+  "title": "UK visa page quotes a government fee of GBP 115; gov.uk lists GBP 135 (6 months) and GBP 506 (2 years)",
+  "primary": "A14-01",
+  "members": [
+   "A14-01"
+  ],
+  "severity": "High",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Single report. The Chief Auditor re-read gov.uk on 3 December 2026: the Standard Visitor visa is GBP 135 for six months and GBP 506 for two years, as the specialist says; the page here says GBP 115. Ruled High: the published all-in price of PKR 55,000 is built on a fee that is GBP 20 too low, so the office either absorbs the difference or raises the price after quoting. Only the UK fee was compared with its official source; the US, Canada and Schengen figures are unchecked, not known to be wrong. Kept separate from the two-price pages (M-048): a different cause. The new price is the owner's to set.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-161",
+  "theme": "Trust and accuracy",
+  "title": "No price, fee or processing time says when it was last checked: 50 price tables on 47 pages carry no date",
+  "primary": "A10-05",
+  "members": [
+   "A10-05",
+   "A09-05",
+   "A14-03"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Three lanes (AI citation, answers, content) counted the same absence; one rated it High. Ruled Medium: an undated price is a weakness, not an error, and the three main package prices were found consistent wherever they appear. The date is worth printing only after the owner has gone through the price ledger (about 30 lines) and signed it; it is set by a person when prices are really checked, never automatically, and belongs with the single price source (M-034). The '2026' in headings and questions is M-015.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-162",
+  "theme": "Trust and accuracy",
+  "title": "Rules and fees on 26 guides and 20 visa pages have no source, no visible date and no named author; no page links to an official site",
+  "primary": "A12-04",
+  "members": [
+   "A12-04",
+   "A10-03",
+   "A10-02"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Indexing and AI-citation specialists found the same gap; the indexing report is primary because its skeptic confirmed the counts. Rated High once and Medium twice: ruled Medium, because the pages are honest and readable and nobody checked whether the rules themselves are wrong (the Umrah ones are M-159). Accepted: a 'checked on <date> against <official source>' line with a link, and true dates in the page data instead of one shared date for all 26 guides. A named author only with that person's consent; 'MavensFLY Umrah desk, Lahore' is acceptable. Nothing about a person's experience may be invented.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-163",
+  "theme": "AI and answer engines",
+  "title": "All 26 guides open with a slogan while the short answer sits in hidden data; none has a list, a table or a link in its text",
+  "primary": "A09-01",
+  "members": [
+   "A09-01",
+   "A10-04",
+   "A14-10",
+   "A09-10",
+   "A09-07"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Five reports from three lanes with one remedy: show the short answer that is already written at the top of each guide, mark steps and checklists as real lists, and link each guide to the matching service page. One specialist rated it High; ruled Medium, because the guides read well for people and the gain in answer boxes and AI summaries cannot be measured from here. The 'answer block' pattern is accepted as the house pattern for the 12 pages named, seasonal guides first. Not accepted: lengthening guides for its own sake. Any religious instruction is read by a qualified person before it is published.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-164",
+  "theme": "AI and answer engines",
+  "title": "No page states the company's facts in one place: name, what it sells, founding year, registration and who runs it differ or are missing",
+  "primary": "A10-01",
+  "members": [
+   "A10-01",
+   "A10-09"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Rated High by the specialist; ruled Medium because its serious parts are already counted: the unproven registration (M-013), the seven spellings of the name (M-054) and the founding year (M-055). What this adds is the remedy that ties them together: one 'Company facts' block on the About page, approved by the owner and repeated word for word in the footer, the hidden business data and a short 'questions about MavensFLY' section. Only facts the owner can evidence go in it, and Hajj is described the same way everywhere (M-049).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-165",
+  "theme": "AI and answer engines",
+  "title": "The fact sheet written for AI engines (llms.txt) was lost in the move and the plan still says it is live; no AI provider says it reads one",
+  "primary": "A11-04",
+  "members": [
+   "A11-04",
+   "A10-08"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Two specialists disagreed. One advised restoring the file as a cheap extra; the other showed that Google says it ignores such files, that no AI provider says it reads them, and that the stored copy gives Ramadan dates ten days later than the website. Ruled for the second: correct the line in the plan now; restore the file only if the owner wants it, after the company facts are approved (M-164), with the dates corrected and no prices in it. Not accepted: llms-full.txt, Markdown copies of pages, speakable markup, bulk AI-written pages or paid 'AI indexing'.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-166",
+  "theme": "AI and answer engines",
+  "title": "robots.txt says 'answers allowed, training blocked', yet lets OpenAI's and Anthropic's training crawlers in and shuts Meta's out",
+  "primary": "A11-08",
+  "members": [
+   "A11-08",
+   "A10-07"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Two specialists, one file. Nothing is broken: every search and answer crawler is allowed by name and all tested crawlers received the page. What is wrong is the labelling, and behind it one decision the owner has not been asked to make: may AI companies train on the site's text, yes or no, for all of them alike. Both specialists lean to 'allow', one noting that Meta's assistant sits inside WhatsApp; ruled as the owner's choice, with no measurable result promised either way. The staff address needs its own 'keep out' file (M-100).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-167",
+  "theme": "AI and answer engines",
+  "title": "Cloudflare's AI-crawler switch cannot be seen from outside and has interfered before; all 12 test requests got in, but it needs one look",
+  "primary": "A11-03",
+  "members": [
+   "A11-03"
+  ],
+  "severity": "Low",
+  "status": "needs-owner-data",
+  "approval": "owner-account",
+  "note": "Lowered from Medium to Low: all twelve crawler names tested received the full page and robots.txt is served unaltered, so there is no sign of a fault today. The tests could not imitate a genuine, verified crawler, which is why the setting still needs a five-minute look in the owner's Cloudflare account, in the same sitting as M-095. The repair note the site points to is missing and should be rewritten once the settings are known.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-168",
+  "theme": "AI and answer engines",
+  "title": "Nothing measures AI visibility: what assistants say about MavensFLY, which AI crawlers visit and whether a chat sent a visitor are unknown",
+  "primary": "A10-11",
+  "members": [
+   "A10-11",
+   "A11-06"
+  ],
+  "severity": "Low",
+  "status": "needs-owner-data",
+  "approval": "owner-account",
+  "note": "Two lanes, one gap: there is no starting figure, so no later 'AI' claim could be proved or disproved. Lowered from Medium to Low and placed after Search Console (M-020) and Analytics (M-027), which matter more today. Accepted: the eight-question check on the owner's own phone once a month, and the free Bing and Cloudflare reports once those accounts are open (M-169, M-167). No paid 'AI visibility' tool is recommended.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-169",
+  "theme": "Search: technical",
+  "title": "Bing shows no sign of being set up: no ownership tag or file on the site; it is a five-minute import from Google Search Console",
+  "primary": "A12-08",
+  "members": [
+   "A12-08"
+  ],
+  "severity": "Low",
+  "status": "recommendation",
+  "approval": "owner-account",
+  "note": "'No sign found', not proof it was never done: Bing can also be verified in ways that cannot be seen from outside. Kept separate from the business listings (M-148): this is the webmaster account, which also feeds Microsoft Copilot. Do it after the Search Console check (M-020); the fast-notify key file returns with batch 1 (M-120). Bing's share of searches in Pakistan was not measured.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-170",
+  "theme": "Trust and accuracy",
+  "title": "'19 countries' stands for two different lists: Oman, Sri Lanka, Vietnam and Cambodia have working application forms but are on no visa list",
+  "primary": "A14-07",
+  "members": [
+   "A14-07"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Single report, counted from the site's folders; not yet re-checked by a skeptic. Kept separate from the visa hub (M-018): there the cards do not link to their pages, here four countries have no card at all and a number repeated on 35 pages is not exact. The owner first confirms which countries are really handled. The four hidden forms share the open faults of the other application forms (M-002), which are fixed before any of them is linked.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-171",
+  "theme": "Trust and accuracy",
+  "title": "Promises the team cannot always keep: 'never delays your visa' on 20 pages, 'answer within minutes' on 27, '24/7 human support' on 22",
+  "primary": "A14-08",
+  "members": [
+   "A14-08"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Kept separate from the unproven badges (M-013): those are claims about the company, these are promises about service, and the remedy differs: say what the team does and when. 'Secure checkout' on 22 form pages is included because the site has no checkout. The replacement wording needs the real reply time and office hours from the owner (M-072); none may be assumed.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-172",
+  "theme": "Lead capture and forms",
+  "title": "The document step takes one passport, one CNIC and one photo however many travellers are booked, and does not say whose",
+  "primary": "A15-91",
+  "members": [
+   "A15-91"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Added by the conversion skeptic and run on the local copy. Kept separate from the 600 KB limit (M-006): a different cause. The wording-only remedy is accepted first (the lead traveller's papers here, the others on WhatsApp; visa papers 'we can arrange' marked optional). Boxes that take several files change what is saved and wait for the storage decision (M-107).",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-173",
+  "theme": "Lead capture and forms",
+  "title": "The Umrah booking form never asks the month, departure city or room type that set the price, yet shows a 'Total payable'",
+  "primary": "A15-92",
+  "members": [
+   "A15-92"
+  ],
+  "severity": "Medium",
+  "status": "recommendation",
+  "approval": "owner-decision",
+  "note": "Added by the conversion skeptic, correctly as a recommendation. Related to M-005 but with a different remedy: there a payment choice is missing, here the questions that fix the price are. The owner chooses between two tap-only questions and softer wording ('estimate from'), and says how much is to be transferred at this step. No price changes either way, and the extra answers go into the existing notes field, so the saved record keeps its shape.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-174",
+  "theme": "Security and reliability",
+  "title": "The security rules, the API and the deploy notes assume staff sign in with Google; the console offers only email and password",
+  "primary": "A17-91",
+  "members": [
+   "A17-91"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Added by the security skeptic, read from code; nobody signed in. It corrects advice elsewhere in this report: Google 2-step verification does not protect the console (M-103), and switching off email-and-password sign-in would lock every member of staff out (M-100). The owner chooses: add Google sign-in, or keep passwords and make the verification email work. Whether any new member of staff is locked out today only the owner can say.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-175",
+  "theme": "Security and reliability",
+  "title": "Typing any customer's mobile number into Track shows their hotel, city, price and flight dates; no second fact is asked for",
+  "primary": "A17-92",
+  "members": [
+   "A17-92"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "owner-decision",
+  "note": "Added by the security skeptic, read from code; the live lookup was not called. The developers recorded this risk in the code and left it for the owner. Kept at Medium on the skeptic's judgement: no name or number is returned and lookups are limited to 30 a minute. It should be settled before the Track page is promoted further, and it sits badly beside the privacy page (M-052). Accepted remedy: a phone-only lookup shows the stage and the reference; hotel, price and flight need reference and phone together.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-176",
+  "theme": "Security and reliability",
+  "title": "A stranger can make Track tell any customer 'This request was cancelled', or show a made-up confirmed booking for any number",
+  "primary": "A17-93",
+  "members": [
+   "A17-93"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Added by the security skeptic and demonstrated against a local stand-in, never the live database. Kept separate from the open form writes (M-029): another collection and another fix, in the lookup code as well as the rules. Ruled Medium: it needs a deliberate attacker who knows a customer's number. The order of the fix matters (mark the genuine records first, then filter on the mark), or real lookups stop working; test it on staging.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-177",
+  "theme": "Lead capture and forms",
+  "title": "The visa form drops an attached receipt if the payment choice is switched, then says the receipt is with the verification team",
+  "primary": "AQC-91",
+  "members": [
+   "AQC-91"
+  ],
+  "severity": "Low",
+  "status": "verified",
+  "approval": "owner-content",
+  "note": "Added by the QC skeptic on the local copy. Small today because the 19 application pages have no link to them (M-018); fix it before they are linked. The safe remedy only makes the screen agree with what is saved. Keeping the receipt instead would change the saved record and is the owner's decision.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-178",
+  "theme": "AI and answer engines",
+  "title": "Opportunity: answer this season's questions on existing pages: when the Umrah season ends, vaccination proof, 'can I still book Ramadan?'",
+  "primary": "A09-11",
+  "members": [
+   "A09-11"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-content",
+  "note": "Accepted only after the Umrah rules are confirmed (M-159): each of these answers is a rule or a date the owner must stand behind. Answer blocks on existing pages, not new pages. The question list comes from page titles found with a US-based search tool, not from search volumes. Roman Urdu versions of five questions are the light alternative to M-155.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-179",
+  "theme": "AI and answer engines",
+  "title": "Opportunity: make the cost page one dated 'Umrah from Pakistan: key facts' page built from the company's own prices and official sources",
+  "primary": "A10-10",
+  "members": [
+   "A10-10"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-content",
+  "note": "Accepted as a development of the existing cost page, not as a new address competing with it (M-067). It depends on dated prices (M-161) and sourced rules (M-162); demand for such a page was not measured. A 'last month' comparison column is not accepted until there is a real history to print.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-180",
+  "theme": "Search: content and keywords",
+  "title": "Opportunity: an eight-week writing plan to Ramadan: facts first, then Ramadan pages, packages, FAQ, visas, guides and About",
+  "primary": "A14-14",
+  "members": [
+   "A14-14"
+  ],
+  "severity": "Enhancement",
+  "status": "opportunity",
+  "approval": "owner-content",
+  "note": "Taken as the content specialist's proposed order of work, not as a separate commitment: each week's work is already a finding in this report, and the Chief Auditor's roadmap sets the real order. The principle is accepted: correct the facts before writing anything new. Ramadan dates are forecasts until the moon is sighted, and search demand was not measured.",
+  "fix_status": "Not started"
+ },
+ {
+  "mid": "M-181",
+  "theme": "Navigation and findability",
+  "title": "15 destination guides link '<Country> visa for Pakistanis' to the general Visas page, not to the country page the link names",
+  "primary": "A08-91",
+  "members": [
+   "A08-91"
+  ],
+  "severity": "Medium",
+  "status": "verified",
+  "approval": "none",
+  "note": "Found by the skeptic re-checking the keyword specialist. A link repair: the words on the page do not change, only where the link goes, so it needs no approval to prepare. Each of the 15 target pages must be confirmed to exist before the address is changed.",
   "fix_status": "Not started"
  }
 ]

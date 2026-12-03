@@ -1,53 +1,118 @@
 # MavensFLY Travel & Tours — consolidated audit report
 
-One report for the whole platform. Every finding below was raised by a named specialist from evidence in the project, then merged, ruled on and prioritised by the Chief Auditor. 0 of the 15 specialist reports have also been re-checked line by line by an independent skeptic; each finding says whether it has been.
+One report for the whole platform. Every finding below was raised by a named specialist from evidence in the project, then merged, ruled on and prioritised by the Chief Auditor. 12 of the 20 specialist reports have also been re-checked line by line by an independent skeptic; each finding says whether it has been.
+
+## Read this first
+
+The website is well built and honestly written. It is not yet doing its job, which is to bring you enquiries you can see and follow up.
+
+Three things stand in the way. **Most enquiries leave no trace:** several forms save nothing, WhatsApp and call taps are counted nowhere, and the tracking container on every page is empty (M-003, M-004, M-027). **Customers cannot find what is already written:** the menus reach 7 of the 168 pages (M-017). **Google has not been read:** the site appeared in none of 24 test searches, and the last recorded look at Search Console was on 16 November, before the new site replaced the old one (M-020).
+
+One finding is critical. The Umrah visa card on `/visas/saudi-arabia-umrah` takes a passport copy and a bank receipt, shows a reference number and saves nothing (M-001). The repair is written and tested. It waits for your approval as item A1 of the approval pack.
+
+None of this needs a rebuild. Pages are complete before any script runs, nothing shifts on a phone, there is no broken link on 168 pages and the three core Umrah prices agree everywhere. The work is to connect the forms and the counting, correct what customers can see is unfinished, and put proof beside the claims the site makes.
+
+## What matters most
+
+1. **A visa form that saves nothing.** Critical. A customer can pay, upload a passport and believe they have applied while your team receives nothing. Repaired and tested; waiting for your approval as A1 in the approval pack. (Findings: M-001)
+2. **Booking and visa forms say “received” too early.** “Booking received!” and a reference appear before anything is saved. If the save fails or the connection stalls, nobody is told. That part is now repaired and tested, and waits for your approval as A6. Still open: the same forms refuse photos over 600 KB, tick files of the wrong kind, and accept PDF receipts the staff console cannot open. (Findings: M-002, M-006, M-007, M-008)
+3. **Enquiries that are never saved or counted.** The hotel, flight, group-ticket, transport and contact forms, and the Enquire panel on every page, keep nothing unless the visitor presses Send in WhatsApp. No visit, WhatsApp tap or call tap is counted, so you cannot see where customers come from. (Findings: M-003, M-004, M-027)
+4. **Customers cannot find most of the site.** Menus and footer reach 7 pages. 88 pages, including Hajj, flights, hotels and all four policies, cannot be reached from the home page. On the visa page, 19 of 20 country cards open WhatsApp instead of the country page that shows the fee. Design proposals B2 and B5 answer both. (Findings: M-017, M-018, M-019)
+5. **Customers can see that the site is unfinished or out of date.** Builder’s notes on 166 pages (repair ready, A3 and A4). All four policy pages open with a notice that their wording is a placeholder. 37 titles still say 2026. The Hajj page urges registration before a deadline that passed on 30 November. 11 visa pages give two prices for one visa, the UK page quotes a government fee that is out of date, and the Umrah visa pages answer the mahram question both ways. (Findings: M-011, M-012, M-015, M-049, M-048, M-160, M-159)
+6. **Claims with no proof beside them.** “Government Registered” is on every page with no register or number named. “Since 2014” and “10K+ travellers” stand unproven. The reviews page is empty while all ten rival sites compared show reviews or a rating. Only you can supply the proof; nothing may be invented. (Findings: M-013, M-014)
+7. **Google and Google Maps have not been read.** Nobody knows which pages Google holds today or where the site ranks, and the Business Profile could not be checked from outside. Both need your Google account. Until then every ranking statement would be a guess, so this report makes none. (Findings: M-020, M-021)
+8. **Risks behind the scenes.** The database rules let a stranger set fields only staff should set. No backup of the customer database was found. The staff console’s automatic checks have failed on every change since 2 October. Prices are typed by hand into up to 45 files, the console’s price editor no longer changes the website, and campaign pages made in the console show “Page not found” on the public site. (Findings: M-029, M-030, M-031, M-034, M-033, M-158)
+9. **Phones on slow data wait for the main picture.** In the lab the main picture arrived in 3.9 to 7.0 seconds on a simulated slow phone, against a target of 2.5. The first repairs are ready and cut the first paint from about 2.6 seconds to 0.8. The rest needs lighter photographs, which is a visible change for you to approve. (Findings: M-024, M-023)
+
+## Already working: keep it
+
+- Every page is finished HTML before any script runs, so Google, AI tools and slow phones all receive the whole page.
+- Nothing jumps while a page loads: layout shift measured 0 on all 168 pages on a phone.
+- No broken link on 168 pages and no script error in normal use.
+- Every page has its own title and description, names its official address and carries structured data.
+- The three core Umrah prices are the same on every page, and prices are stated up front.
+- Plain, honest writing on the Umrah, payment and guide pages, including the line that the office is in Lahore on the city pages.
+- 298 question-and-answer rows on 74 pages: a lot of answer material is already written.
+- The trip planner, the three booking pages and the 19 visa application forms are wired to save into your staff console.
+- Accessibility scored 98 to 100 in the lab on all 16 pages tested.
+- Tag Manager is installed once on every page and two clean events already fire after a real save. They need connecting, not rebuilding.
+
+## Already repaired, waiting for your go-ahead
+
+Repairs are written, tested and pushed to two branches. None is live. Each goes live only when you say so in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um).
+
+- **Invisible technical fixes** (Tested). Eight commits covering eleven findings a visitor cannot see: security headers, one-step redirects, forms kept out of Google again, a correct sitemap, fonts served by your own site, the top picture loaded first. Every page was compared before and after at phone and desktop width: 334 of 336 views identical, the other 2 a repaired “&amp;”.
+- **Six bugs visitors can see (A1 to A6)** (Awaiting approval). The Umrah visa form that saves nothing; visa countries and guides listed twice; the “Live URL” note on 166 pages and a breadcrumb that could not be tapped; builder’s notes inside customer text; “Book now” removed from the three Umrah package cards by a script; and booking and visa forms that said “received” before anything was saved.
+- **Two buttons that did nothing** (Tested). The 228 “Copy” buttons beside the bank details on the 19 visa application pages (0 worked, now all 228 do), and the booking form’s Package list, which pointed the address bar at a page that does not exist.
+- **Five design proposals (B1 to B5)** (Awaiting approval). Home page first screen, menus and footer, proof strip and package cards, tours on phones, visa cards that link to the country pages. Built as a working prototype and shown today-versus-proposed at phone, tablet and desktop width.
+
+## What could not be checked
+
+I say what I could not see instead of guessing. Each of these needs access or facts only you hold.
+
+- **Google Search Console, Analytics, Business Profile, Ads, Bing and Clarity.** No account is connected to this session, so no ranking, click, visitor or indexing figure in this report comes from Google.
+- **Real-visitor speed.** Google’s field data could not be retrieved and the Cloudflare dashboard was not open to me. Every speed figure is a lab test run from a cloud server, not a phone in Pakistan.
+- **Search volumes and keyword difficulty.** Not reliably available without a paid tool or Search Console. None is quoted.
+- **A real save into the database.** Submitting on the live site would create real records, and no staging site exists. Saving was tested on a local copy with the site’s own test switch.
+- **Real phones.** Camera uploads, the iPhone keyboard and the hand-off to WhatsApp were tested in an emulated phone browser only.
+- **Whether the site’s claims are true.** Registration, founding year, customer numbers, fees and visa rules are claims on the website. I verified none and invented none.
+- **Cloudflare, Coolify and Firebase settings.** Read from the code and from outside only.
+- **Parts 5, 6 and 7 of your master command** were not in the message I received: it went from Part 4 to Part 8. If they hold requirements, send them and I will fold them in.
+
+## How this audit was done
+
+First an evidence pack: every page listed with its title, links, forms and structured data; every address fetched from the live server; 34 speed tests on 16 live pages; all 168 pages opened in a real browser at phone and desktop width; a screenshot of every first screen.
+
+Twenty specialists then audited one area each from that evidence and from the source code. Each finding had to quote the file and line it rests on, and a checker rejected any report whose quotations were not really in the files.
+
+A second, independent reviewer then tried to disprove each specialist’s findings. 12 of the 20 reports have been through that re-check. Each finding says whether it has been.
+
+As Chief Auditor I merged the 343 issues that survived into 181 findings, one per cause, set each priority and rejected or downgraded recommendations that were fashionable, unproven or outside the rules you set.
+
+Nothing was clicked or submitted on the live site, no test touched the database, and no file of the live site was changed.
 
 ## Findings at a glance
 
 | Priority | Master findings | Verified problems | Recommendations | Opportunities | Need owner information |
 |---|---|---|---|---|---|
 | Critical | 1 | 1 | 0 | 0 | 0 |
-| High | 35 | 31 | 0 | 0 | 4 |
-| Medium | 73 | 63 | 3 | 0 | 7 |
-| Low | 35 | 16 | 19 | 0 | 0 |
-| Enhancement | 13 | 0 | 0 | 13 | 0 |
-| **Total** | **157** | 111 | 22 | 13 | 11 |
+| High | 34 | 30 | 0 | 0 | 4 |
+| Medium | 91 | 78 | 5 | 0 | 8 |
+| Low | 40 | 18 | 20 | 0 | 2 |
+| Enhancement | 15 | 0 | 0 | 15 | 0 |
+| **Total** | **181** | 127 | 25 | 15 | 14 |
 
-The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabelled 0 and added 0 the specialists had missed. The Chief Auditor merged the 271 that survived into 157 master findings and set aside 0 (listed at the end with the reason).
+The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 71, relabelled 24 and added 19 the specialists had missed. The Chief Auditor merged the 343 that survived into 181 master findings and set aside 0 (listed at the end with the reason).
 
 ## Index of master findings
 
 | ID | Priority | Kind | Finding | Area | Effort | Your approval | State |
 |---|---|---|---|---|---|---|---|
 | M-001 | Critical | Verified | The Umrah visa form takes a passport and a payment receipt, shows a reference number and saves nothing | Lead capture and forms | M | yes | Fixed and tested on the visible-fix branch (approval pack A1); awaiting the owner's approval |
-| M-002 | High | Verified | Booking and visa forms say 'received' and show a reference before anything is saved; if the save fails or stalls, the customer is not told | Lead capture and forms | M | yes | Not started |
+| M-002 | High | Verified | Booking and visa forms say 'received' and show a reference before anything is saved; if the save fails or stalls, the customer is not told | Lead capture and forms | M | yes | Fixed and tested on the visible-fix branch (approval pack A6); awaiting the owner's approval |
 | M-003 | High | Verified | Hotel, flight, group-ticket, transport and contact forms never save the enquiry: it survives only if the visitor presses Send in WhatsApp | Lead capture and forms | S | yes | Not started |
 | M-004 | High | Verified | The Enquire panel on every page asks for no contact detail and saves nothing; four taps are needed before staff hear anything | Lead capture and forms | M | yes | Not started |
-| M-005 | High | Verified | 'Book', 'Enquire' and 'Request a quote' all open a form that will not submit without a bank receipt, before any price is confirmed | Lead capture and forms | M | yes | Not started |
-| M-006 | High | Verified | Document and receipt uploads refuse any file over 600 KB, which rules out most phone-camera photos; the receipt has no other route | Lead capture and forms | M | no | Not started |
-| M-007 | High | Verified | Files of the wrong kind get a green tick, then are thrown away or saved empty when the booking is sent | Lead capture and forms | M | yes | Not started |
-| M-008 | High | Verified | The website accepts PDF receipts and documents, but the staff console can only open pictures | Lead capture and forms | S | no | Not started |
-| M-009 | High | Verified | Error messages are broken on four forms: Contact, Track and the Umrah visa form show none; visa uploads show one before any file is chosen | Lead capture and forms | S | yes | Not started |
-| M-010 | High | Verified | After 'Check options', 'Continue on WhatsApp' lands below the screen on the home form and Enquire panel, so the tap seems to do nothing | Lead capture and forms | S | no | Not started |
+| M-005 | High | Verified | 'Book', 'Enquire' and 'Request a quote' all open the booking form, which wants a bank receipt or cash before any price is confirmed | Lead capture and forms | M | yes | Not started |
+| M-006 | High | Verified | Document and receipt uploads refuse any file over 600 KB, which rules out most phone-camera photos; the receipt has no other route | Lead capture and forms | M | yes | Not started |
+| M-010 | High | Verified | After 'Check options', 'Continue on WhatsApp' can land below the screen on short phones and on desktop, so the tap seems to do nothing | Lead capture and forms | S | no | Not started |
 | M-011 | High | Verified | Builder's notes are shown to customers: 'Live URL' on 166 pages, '(live SEO copy)' on 14 visa pages, 'nothing is saved' on the planner | Trust and accuracy | S | yes | Fixed and tested on the visible-fix branch (approval pack A3/A4); awaiting the owner's approval |
-| M-012 | High | Verified | All four policy pages (refund, terms, privacy, payment) open with a notice that their wording is a placeholder | Trust and accuracy | M | yes | Not started |
+| M-012 | High | Verified | All four policy pages (refund, terms, privacy, payment) say their wording is a placeholder, and the refund policy gives no amounts | Trust and accuracy | M | yes | Not started |
 | M-013 | High | Needs | 'Government Registered' is on all 168 pages with no number or register named; 'since 2014', '10K+ travellers' and '24/7' are also unproven | Trust and accuracy | S | yes | Not started |
 | M-014 | High | Verified | The site shows no customer review while all 10 rival sites compared show reviews or a rating; new reviews go to a private WhatsApp chat | Trust and accuracy | S | yes | Not started |
-| M-015 | High | Verified | 37 page titles still say '2026' in December 2026 and only 2 say '2027'; '© 2026' is typed by hand into 168 footers | Trust and accuracy | M | yes | Not started |
+| M-015 | High | Verified | 37 page titles, 20 on-page headings and 5 questions still say '2026'; only 2 titles say '2027' and '© 2026' is typed into 168 footers | Trust and accuracy | M | yes | Not started |
 | M-016 | High | Verified | Customer quotations and vouchers carry two phone numbers, a Gmail address and 'JazzCash / EasyPaisa' that appear nowhere on the website | Trust and accuracy | S | yes | Not started |
 | M-017 | High | Verified | Menus reach only 7 pages: 88 of 167 pages, including Hajj, flights, hotels and all four policies, cannot be reached from the home page | Navigation and findability | M | yes | Design proposal B2 in the approval pack; awaiting the owner's approval |
 | M-018 | High | Verified | Visa hub hides the fees the site publishes: 19 of 20 country cards only open WhatsApp and the 19 application forms have no link | Navigation and findability | M | yes | Design proposal B5 in the approval pack; awaiting the owner's approval |
 | M-019 | High | Verified | Umrah packages page: 7 of the 10 'packages' are tours, the city filter does nothing and the first package is 1.6 phone screens down | Navigation and findability | M | yes | Not started |
-| M-020 | High | Needs | In 24 searches on 2 Dec 2026 the site never appeared, not even for its own name; Google Pakistan and Search Console could not be checked | Search: technical | S | yes | Not started |
+| M-020 | High | Needs | The site never appeared in 24 searches on 2 Dec 2026, and no Search Console reading is on record since the site was replaced | Search: technical | S | yes | Not started |
 | M-021 | High | Needs | The Google Business Profile could not be found or checked from outside: the owner must confirm it exists and complete the checklist | Local search | M | yes | Not started |
 | M-022 | High | Verified | 11 'Travel agency in <city>' pages say MavensFLY is a local agency in cities where it has no office; 88-94% of their text is repeated | Local search | M | yes | Not started |
 | M-023 | High | Verified | Photos are far bigger files than a phone needs: one size, JPEG only; the Kaaba banner is 323 KB on 33 pages | Speed | M | yes | Not started |
 | M-024 | High | Verified | The top picture is marked 'load last' on 166 pages, and 9 home-page pictures below the first screen all load at once | Speed | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
-| M-025 | High | Verified | On a phone, 152 of 167 pages show no enquiry button of their own on the first screen; on 68 the photo banner fills the whole screen | Mobile | M | yes | Not started |
 | M-026 | High | Verified | Home page first screen on a 360 px phone shows no price and no button, and the main button is dark navy on a dark photograph | Visual design | S | yes | Design proposal B1 in the approval pack; awaiting the owner's approval |
-| M-027 | High | Verified | Nothing is counted: the Tag Manager container on every page is empty, so visits, WhatsApp taps and phone taps are recorded nowhere | Analytics and tracking | M | yes | Not started |
+| M-027 | High | Verified | Nothing reaches Google Analytics or Google Ads: the Tag Manager container on every page is empty, so WhatsApp and phone taps go uncounted | Analytics and tracking | M | yes | Not started |
 | M-028 | High | Verified | Trip-planner leads saved by the new site carry a source record the staff console cannot read: its lead panel code throws an error | Analytics and tracking | S | no | Not started |
-| M-029 | High | Verified | Public forms write straight into the live database unchecked: a stranger could set status, price and the server's 'resend' switches | Security and reliability | M | no | Not started |
+| M-029 | High | Verified | Public forms write straight into the live database unchecked: a stranger could set status, price and the server's 'resend' switches | Security and reliability | M | yes | Not started |
 | M-030 | High | Needs | No backup of the customer database was found; on the free plan Google's backup tools are not available | Security and reliability | M | yes | Not started |
 | M-031 | High | Verified | The console's own checks have failed on every push since 2 October; changes go live anyway and database rules are not being published | Architecture and operations | M | yes | Not started |
 | M-032 | High | Verified | No staging site exists, and the written deploy and rollback steps describe the old website | Architecture and operations | M | yes | Not started |
@@ -55,32 +120,39 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 | M-034 | High | Verified | Each price is typed by hand into up to 45 files, and scripts silently overwrite the price written in the page | Architecture and operations | M | no | Not started |
 | M-035 | High | Verified | Ramadan instalment offer: instalments run past the trip, three hotel classes share one price and the enrolment form does not exist | Business and offers | S | yes | Not started |
 | M-036 | High | Verified | Umrah and Ramadan package pages name no hotel, distance, room-type price or date; 5 of 9 rival Umrah sellers show all of these | Competitors and positioning | M | yes | Not started |
+| M-158 | High | Verified | Campaign pages built in the staff console (/promo/<name>) show 'Page not found' on the public site, though the console calls them live | Architecture and operations | M | yes | Not started |
+| M-159 | High | Verified | Umrah visa pages contradict themselves: the mahram question is answered both ways, three visa lengths are unexplained and no rule is dated | Trust and accuracy | S | yes | Not started |
+| M-160 | High | Verified | UK visa page quotes a government fee of GBP 115; gov.uk lists GBP 135 (6 months) and GBP 506 (2 years) | Trust and accuracy | S | yes | Not started |
+| M-007 | Medium | Verified | Files of the wrong kind get a green tick, then are thrown away or saved empty when the booking is sent | Lead capture and forms | M | yes | Partly fixed on the visible-fix branch (approval pack A6): after a save the customer is told which documents were not attached, and a wrong kind of receipt is refused with the reason; a wrong kind of file still gets a tick when it is chosen |
+| M-008 | Medium | Verified | The website accepts PDF receipts and documents, but the staff console can only open pictures | Lead capture and forms | S | no | Not started |
+| M-009 | Medium | Verified | Error messages are broken on four forms: Contact, Track and the Umrah visa form show none; visa uploads show one before any file is chosen | Lead capture and forms | S | yes | Not started |
+| M-025 | Medium | Recommendation | On a phone, 152 of 167 pages show no enquiry button of their own on the first screen; on 68 the photo banner fills the whole screen | Mobile | M | yes | Not started |
 | M-037 | Medium | Verified | Hotel, flight, group-ticket and transport forms reject a number typed as +92... and every overseas number | Lead capture and forms | S | no | Not started |
-| M-038 | Medium | Verified | Booking and visa forms accept and save values that cannot be right: 1.5 travellers, 1,000 travellers, phone 0000000000 | Lead capture and forms | S | yes | Not started |
+| M-038 | Medium | Verified | Booking, visa and enquiry forms accept values that cannot be right: 1.5 travellers, phone 0000000000, travel dates in the past | Lead capture and forms | S | yes | Not started |
 | M-039 | Medium | Verified | After every 'Continue' the booking and visa forms jump to the top of the page, leaving the next step one to two screens below | Lead capture and forms | S | no | Not started |
 | M-040 | Medium | Verified | All 228 'Copy' buttons for the bank details on the 19 visa application pages do nothing | Lead capture and forms | S | no | Fixed and tested on the visible-fix branch (button repairs); goes live when the owner says so |
 | M-041 | Medium | Verified | Choosing a tour in the booking form's Package list moves the visitor to an address that does not exist | Lead capture and forms | S | yes | Partly fixed on the visible-fix branch (button repairs): the address no longer points at a missing page; whether tours can be booked online is the owner's decision |
-| M-042 | Medium | Verified | The phone's Back button leaves the booking form and does not close the Enquire panel or the menu | Lead capture and forms | S | no | Not started |
+| M-042 | Medium | Verified | The phone's Back button leaves the booking form and does not close the Enquire panel or the menu | Lead capture and forms | S | yes | Not started |
 | M-043 | Medium | Verified | Booking form starts 1.9 screens down, a 'Download PDF brochure' button above it opens WhatsApp, and Back or a reload loses everything typed | Lead capture and forms | M | yes | Not started |
 | M-044 | Medium | Recommendation | Payment step is 3.2 phone screens long: four bank accounts, then a 'send receipt on WhatsApp' note directly above a required upload box | Lead capture and forms | M | yes | Not started |
 | M-045 | Medium | Needs | Not confirmed that a new booking or visa reference can be found on the Track page, although the result screens send customers there | Lead capture and forms | S | yes | Not started |
 | M-046 | Medium | Verified | The most prominent WhatsApp buttons open an empty chat: 678 of 1,098 WhatsApp links carry no message or page name | Lead capture and forms | S | yes | Not started |
 | M-047 | Medium | Verified | On /umrah-packages a script deletes the 'Book now' button from the three Umrah package cards | Lead capture and forms | S | yes | Fixed and tested on the visible-fix branch (approval pack A5); awaiting the owner's approval |
-| M-048 | Medium | Verified | 14 visa pages show two different fees for the same visa, and the UAE banner's 'from' price is the child rate | Trust and accuracy | S | yes | Not started |
+| M-048 | Medium | Verified | 11 visa pages give two prices for one visa: a fee table, then a different range in the text and in the answer block below it | Trust and accuracy | S | yes | Not started |
 | M-049 | Medium | Verified | Hajj page still urges registration before a 30 November 2026 deadline that has passed, and its title promises packages it does not sell | Trust and accuracy | S | yes | Not started |
 | M-050 | Medium | Verified | Pages contradict each other on what the price includes: meals, VIP hotels, 11 or 12 departure cities, group size | Trust and accuracy | S | yes | Not started |
 | M-051 | Medium | Verified | Customers are told to pay into two personal 'Owner's accounts' although the payment page says 'official company account' | Trust and accuracy | S | yes | Not started |
-| M-052 | Medium | Verified | The privacy page promises things the system does not do: who sees receipts, where data is kept, and deletion | Trust and accuracy | M | yes | Not started |
+| M-052 | Medium | Verified | The privacy page says receipts are seen 'only by our verification team'; every staff login with booking access can open them | Trust and accuracy | M | yes | Not started |
 | M-053 | Medium | Verified | The Sign In / Create account page is live but not connected: it answers 'Preview: sign-in is not connected in this preview' | Trust and accuracy | S | yes | Not started |
 | M-054 | Medium | Verified | The business name is written at least seven ways: the logo and bank accounts say 'Mavens Fly', the website 'MavensFLY' or 'MavensFly' | Trust and accuracy | S | yes | Not started |
 | M-055 | Medium | Needs | Public facts disagree: founding year (2014 on the site, 2022 on a job board) and the office building's name and road | Trust and accuracy | S | yes | Not started |
 | M-056 | Medium | Needs | City pages promise local operations (monthly Karachi departures, local document collection, Pashto help) only the owner can confirm | Trust and accuracy | S | yes | Not started |
-| M-057 | Medium | Verified | No written brand rules: the tagline is shown on only 3 pages, six service lines describe the company, and About uses a different voice | Trust and accuracy | S | yes | Not started |
+| M-057 | Medium | Verified | No written brand or writing rules: the tagline is on only 3 pages, six service lines describe the company, and About uses a different voice | Trust and accuracy | S | yes | Not started |
 | M-058 | Medium | Verified | A script lists every visa country and every guide twice: /visas shows 40 cards for 20 countries and /faqs shows 52 guide rows for 26 | Navigation and findability | S | yes | Fixed and tested on the visible-fix branch (approval pack A2); awaiting the owner's approval |
 | M-059 | Medium | Verified | The 'keep out of Google' rule on 23 form pages (19 visa forms, 3 booking forms, sign-in) was lost in the move to the new site | Search: technical | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
 | M-060 | Medium | Verified | sitemap.xml is an unchanged copy of the old site's file: all 133 dates are older than the pages, and nothing regenerates it | Search: technical | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
 | M-061 | Medium | Verified | Five old addresses that the previous site redirected (three Umrah, two promotion) now return 'Page not found' | Search: technical | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
-| M-062 | Medium | Verified | A search for the business name still lists old-site pages: two give 'Page not found' and the old About link lands on Tours | Search: technical | S | no | Not started |
+| M-062 | Medium | Verified | Six old-site addresses return 'Page not found' with no redirect: two a web index still lists and four country visa pages | Search: technical | S | no | Not started |
 | M-063 | Medium | Verified | The company logo address in the hidden business data of all 167 pages returns 404 | Search: technical | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
 | M-064 | Medium | Verified | On 64 pages, including the home page, the share-preview tags print '&amp;' instead of '&' | Search: technical | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
 | M-065 | Medium | Verified | /services and its 8 short rate-card pages repeat the real service pages and sit outside the sitemap and the link structure | Search: content and keywords | S | yes | Not started |
@@ -111,23 +183,37 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 | M-090 | Medium | Verified | Package page: one photograph for the whole page, itinerary lines cut off with '...', and the price shown five times | Visual design | L | yes | Not started |
 | M-091 | Medium | Verified | Styling is not on a system: 20 text sizes on a phone and 4,667 inline style attributes in 191 variations across 168 pages | Visual design | L | yes | Not started |
 | M-092 | Medium | Verified | Lead source is captured on only 26 of 168 pages and never on bookings, so the console cannot say which channel sells | Analytics and tracking | M | yes | Not started |
-| M-093 | Medium | Verified | The new site's lead-source rules differ from the original: tagged Facebook or Google ads are filed as 'Another website' | Analytics and tracking | S | no | Not started |
+| M-093 | Medium | Verified | The new site's lead-source rules differ from the original: ad links with UTM labels but no click id are filed as 'Another website' | Analytics and tracking | S | no | Not started |
 | M-094 | Medium | Verified | The same Tag Manager container and the old Google Analytics stream run on the staff console and two old hosts | Analytics and tracking | S | yes | Not started |
 | M-095 | Medium | Needs | Free visitor and real-visitor speed figures already exist in Cloudflare and nobody has read them; the server's location is unknown | Analytics and tracking | S | yes | Not started |
 | M-096 | Medium | Needs | Nine accounts could not be inspected (Analytics, Tag Manager, Ads, Search Console, Business Profile and others): what to check in each | Analytics and tracking | S | yes | Not started |
 | M-097 | Medium | Verified | The public website sends none of the six standard browser-protection headers | Security and reliability | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
 | M-098 | Medium | Verified | The staff console's own pages are served with no security headers, while other pages on that server get them | Security and reliability | S | no | Not started |
 | M-099 | Medium | Verified | Everything in the site repository is published: the server config file and the staging settings can be downloaded | Security and reliability | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
-| M-100 | Medium | Verified | Three old copies of the website are still online: on the staff address and on two Google addresses where an old staff console still works | Security and reliability | M | yes | Not started |
+| M-100 | Medium | Verified | Three old copies of the website are still online: on the staff address and on two Google addresses that still serve an old staff console | Security and reliability | M | yes | Not started |
 | M-101 | Medium | Verified | The API server runs on an out-of-support Node version and has 18 known weaknesses in its building blocks | Security and reliability | M | no | Not started |
 | M-102 | Medium | Verified | Anyone can send email that appears to come from @mavensflytravel.com: the domain has no DMARC record | Security and reliability | S | yes | Not started |
-| M-103 | Medium | Needs | Staff access: accounts with no saved permissions can do everything, and two Google logins are master keys | Security and reliability | S | yes | Not started |
-| M-104 | Medium | Verified | The customer's browser picks the booking reference and the time: references can clash, and a wrong phone clock can hide a booking | Security and reliability | M | no | Not started |
-| M-105 | Medium | Verified | Nobody is alerted if the public website or its booking form stops working; the only monitor checks the API a few times a day | Security and reliability | S | yes | Not started |
+| M-103 | Medium | Needs | Staff access: accounts with no saved permissions can do everything, and two owner logins are master keys protected by a password only | Security and reliability | S | yes | Not started |
+| M-104 | Medium | Verified | The customer's browser picks the booking reference and the time: references can clash, and a wrong phone clock can hide a booking | Security and reliability | M | yes | Not started |
+| M-105 | Medium | Verified | No monitor in either repository watches the public website or its booking form; the only one checks the API a few times a day | Security and reliability | S | yes | Not started |
 | M-106 | Medium | Verified | One WhatsApp number carries the whole business: 1,098 WhatsApp links and 388 call links, with no second line, email or stated hours | Architecture and operations | M | yes | Not started |
 | M-107 | Medium | Verified | Passport scans and payment receipts are stored as text inside database records | Architecture and operations | L | yes | Not started |
 | M-108 | Medium | Verified | The public website has no automated checks: every change goes live untested | Architecture and operations | M | no | Not started |
 | M-109 | Medium | Recommendation | MavensFLY's headline promises are the same ones at least six Lahore rivals make; choose one position and build the proof for it | Competitors and positioning | M | yes | Not started |
+| M-118 | Medium | Verified | FAQ page: 14 of 24 answers send the reader to another page, none has a link, and 'When is Ramadan 2027?' is not answered | AI and answer engines | S | yes | Not started |
+| M-148 | Medium | Needs | Off its own website the company is nearly invisible: 5 searches found one job advert; list it on Bing, Apple Maps and real directories | Local search | L | yes | Not started |
+| M-161 | Medium | Verified | No price, fee or processing time says when it was last checked: 50 price tables on 47 pages carry no date | Trust and accuracy | S | yes | Not started |
+| M-162 | Medium | Verified | Rules and fees on 26 guides and 20 visa pages have no source, no visible date and no named author; no page links to an official site | Trust and accuracy | M | yes | Not started |
+| M-163 | Medium | Verified | All 26 guides open with a slogan while the short answer sits in hidden data; none has a list, a table or a link in its text | AI and answer engines | M | yes | Not started |
+| M-164 | Medium | Verified | No page states the company's facts in one place: name, what it sells, founding year, registration and who runs it differ or are missing | AI and answer engines | M | yes | Not started |
+| M-170 | Medium | Verified | '19 countries' stands for two different lists: Oman, Sri Lanka, Vietnam and Cambodia have working application forms but are on no visa list | Trust and accuracy | S | yes | Not started |
+| M-171 | Medium | Verified | Promises the team cannot always keep: 'never delays your visa' on 20 pages, 'answer within minutes' on 27, '24/7 human support' on 22 | Trust and accuracy | S | yes | Not started |
+| M-172 | Medium | Verified | The document step takes one passport, one CNIC and one photo however many travellers are booked, and does not say whose | Lead capture and forms | S | yes | Not started |
+| M-173 | Medium | Recommendation | The Umrah booking form never asks the month, departure city or room type that set the price, yet shows a 'Total payable' | Lead capture and forms | S | yes | Not started |
+| M-174 | Medium | Verified | The security rules, the API and the deploy notes assume staff sign in with Google; the console offers only email and password | Security and reliability | M | yes | Not started |
+| M-175 | Medium | Verified | Typing any customer's mobile number into Track shows their hotel, city, price and flight dates; no second fact is asked for | Security and reliability | S | yes | Not started |
+| M-176 | Medium | Verified | A stranger can make Track tell any customer 'This request was cancelled', or show a made-up confirmed booking for any number | Security and reliability | S | no | Not started |
+| M-181 | Medium | Verified | 15 destination guides link '<Country> visa for Pakistanis' to the general Visas page, not to the country page the link names | Navigation and findability | S | no | Not started |
 | M-110 | Low | Verified | Keyboard and screen-reader gaps: closed pop-up panels are still reachable, open panels do not hold focus, errors are not announced | Lead capture and forms | M | no | Not started |
 | M-111 | Low | Verified | A dozen small clarity and interaction defects: unlabelled Ramadan prices, a 'tap to copy' that does not copy, a menu that stays open | Lead capture and forms | S | yes | Not started |
 | M-112 | Low | Recommendation | Track result uses hotel-desk wording ('tentative rate... confirming this with the supplier') that will confuse someone who booked a package | Lead capture and forms | S | yes | Not started |
@@ -136,13 +222,12 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 | M-115 | Low | Verified | The empty Reviews and News pages are public and open to Google; hide them until there is real content | Trust and accuracy | S | yes | Not started |
 | M-116 | Low | Verified | No email address or social links are shown on the site, although the contact description promises Facebook, Instagram and TikTok | Trust and accuracy | S | yes | Not started |
 | M-117 | Low | Verified | The address is written six ways; the footer on 168 pages uses a shortened form | Trust and accuracy | S | yes | Not started |
-| M-118 | Low | Verified | FAQ page: 24 questions in one ungrouped list, and 15 answers point to a page or guide without linking to it | Navigation and findability | S | yes | Not started |
 | M-119 | Low | Verified | The six old-address redirects pass through an insecure http:// address first, and with a trailing slash they drop campaign tags | Search: technical | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
 | M-120 | Low | Verified | The Bing/Yandex fast-indexing key file (IndexNow) was not carried over to the new site | Search: technical | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
 | M-121 | Low | Verified | FAQ data for search engines on 16 pages describes 44 questions that do not appear anywhere on the page | Search: technical | M | yes | Not started |
 | M-122 | Low | Recommendation | Every page also answers at three extra addresses (trailing slash, /index.html, double slash) instead of redirecting to the clean one | Search: technical | S | no | Not started |
 | M-123 | Low | Recommendation | Head-tag tidy-up: one identical keywords line on all 167 pages, a 32-pixel favicon, one share image for every page | Search: technical | M | yes | Not started |
-| M-124 | Low | Recommendation | Hidden data for search engines is valid but minimal: guides lack an image and a visible date, prices lack a validity date | Search: technical | M | yes | Not started |
+| M-124 | Low | Recommendation | Hidden data for search engines: only price, breadcrumb and business data can still earn a display; 84 FAQ and HowTo blocks earn nothing | Search: technical | S | yes | Not started |
 | M-125 | Low | Recommendation | Home page and Umrah packages page chase the same phrase; the home title does not say 'Lahore' or 'travel agency' | Search: content and keywords | S | yes | Not started |
 | M-126 | Low | Recommendation | No page is cached at Cloudflare: every page view makes a round trip to the origin server | Speed | S | yes | Not started |
 | M-127 | Low | Verified | CSS and JavaScript are compressed at the weakest setting (gzip level 1) and never with Brotli | Speed | S | no | Not started |
@@ -163,10 +248,15 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 | M-142 | Low | Recommendation | The API's per-visitor limits may be counting Cloudflare's address instead of the visitor's; needs one check | Security and reliability | S | no | Not started |
 | M-143 | Low | Recommendation | Recommended: a small intake service between the public forms and the database | Architecture and operations | L | yes | Not started |
 | M-144 | Low | Recommendation | Recommended: build images away from the server that serves customers, and pin the nginx version | Architecture and operations | M | yes | Not started |
+| M-165 | Low | Verified | The fact sheet written for AI engines (llms.txt) was lost in the move and the plan still says it is live; no AI provider says it reads one | AI and answer engines | S | yes | Not started |
+| M-166 | Low | Verified | robots.txt says 'answers allowed, training blocked', yet lets OpenAI's and Anthropic's training crawlers in and shuts Meta's out | AI and answer engines | S | yes | Not started |
+| M-167 | Low | Needs | Cloudflare's AI-crawler switch cannot be seen from outside and has interfered before; all 12 test requests got in, but it needs one look | AI and answer engines | S | yes | Not started |
+| M-168 | Low | Needs | Nothing measures AI visibility: what assistants say about MavensFLY, which AI crawlers visit and whether a chat sent a visitor are unknown | AI and answer engines | S | yes | Not started |
+| M-169 | Low | Recommendation | Bing shows no sign of being set up: no ownership tag or file on the site; it is a five-minute import from Google Search Console | Search: technical | S | yes | Not started |
+| M-177 | Low | Verified | The visa form drops an attached receipt if the payment choice is switched, then says the receipt is with the verification team | Lead capture and forms | S | yes | Not started |
 | M-145 | Enhancement | Opportunity | Opportunity: keep the visitor's number from the first step of each form and add a one-box 'WhatsApp me back' to follow up drop-offs | Lead capture and forms | M | yes | Not started |
 | M-146 | Enhancement | Opportunity | Opportunity: new pages customers search for (21-day Umrah, group departure dates, Umrah on instalments), each only if really offered | Search: content and keywords | L | yes | Not started |
 | M-147 | Enhancement | Opportunity | Opportunity: make /travel-agency-in-lahore the real local landing page and link it from the home page, contact page and footer | Local search | M | yes | Not started |
-| M-148 | Enhancement | Opportunity | Opportunity: list the business on Bing Places, Apple Maps and a few real Pakistani directories with the identical name, address and phone | Local search | M | yes | Not started |
 | M-149 | Enhancement | Opportunity | Opportunity: make the next page open instantly by prefetching links when the visitor touches them | Speed | M | no | Not started |
 | M-150 | Enhancement | Opportunity | Opportunity, later and only if adverts are run: send 'won' leads back to the advertising platforms | Analytics and tracking | L | yes | Not started |
 | M-151 | Enhancement | Opportunity | Opportunity: the seven tours have prices but no dates, no booking page and no route except a WhatsApp chat | Business and offers | M | yes | Not started |
@@ -176,6 +266,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 | M-155 | Enhancement | Opportunity | Opportunity: offer five key pages in Urdu; one rival has a full Urdu site | Business and offers | L | yes | Not started |
 | M-156 | Enhancement | Opportunity | Opportunity: sell Umrah with a Turkey or Dubai stopover; rivals with the same product mix already package it | Business and offers | M | yes | Not started |
 | M-157 | Enhancement | Opportunity | Opportunity: a 'how to check an Umrah agent before you pay' guide, answered with MavensFLY's own details | Competitors and positioning | S | yes | Not started |
+| M-178 | Enhancement | Opportunity | Opportunity: answer this season's questions on existing pages: when the Umrah season ends, vaccination proof, 'can I still book Ramadan?' | AI and answer engines | M | yes | Not started |
+| M-179 | Enhancement | Opportunity | Opportunity: make the cost page one dated 'Umrah from Pakistan: key facts' page built from the company's own prices and official sources | AI and answer engines | M | yes | Not started |
+| M-180 | Enhancement | Opportunity | Opportunity: an eight-week writing plan to Ramadan: facts first, then Ramadan pages, packages, FAQ, visas, guides and About | Search: content and keywords | XL | yes | Not started |
 
 ## Critical priority (1)
 
@@ -187,20 +280,20 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **4. Actual evidence:** The page loads four scripts only (main.js, group-c.js, group-g.js, group-e.js: lines 318-321) and none of the database scripts (mf-*.js). A search of those four files finds no code that can send data anywhere (no fetch, XMLHttpRequest, sendBeacon or import). main.js lines 471-475 fill the reference with demoRef(), a random number made inside the visitor's own browser. Local run on 2 Dec 2026 at http://127.0.0.1:8188/visas/saudi-arabia-umrah (same files as live): I typed a test WhatsApp number, attached a passport image, attached a receipt image and pressed 'Submit application'. The screen showed 'MF-REQ-261202-2930 … Your application is with our team'. The browser made 0 requests to any other host, WhatsApp was not opened, and window.MF was undefined. evidence/LIVE.md records the live page as byte-identical to this file, and evidence/INVENTORY.md records that 48 pages link to this page in their content and 167 in their header or footer.
   - `site:visas/saudi-arabia-umrah/index.html:203` — "Your application is with our team. We confirm the fee tier in writing and file once payment is verified"
   - `site:visas/saudi-arabia-umrah/index.html:203` — "Your application reference — quote it on WhatsApp or on the Track page."
-- **5. Current condition:** A visitor chooses a visa (PKR 32,000, 38,000 or 55,000), uploads a passport copy, is shown the bank accounts, pays, attaches the receipt and presses 'Submit application'. The page then shows a reference number and says the application is with the team. Nothing has been sent: no record in the staff console, no file, no WhatsApp message. The reference exists only on the visitor's screen, so the Track page cannot find it either.
+- **5. Current condition:** A visitor chooses a visa (PKR 32,000, 38,000 or 55,000), uploads a passport copy, is shown the bank accounts, pays, attaches the receipt and presses 'Submit application'. The page then shows a reference number and says the application is with the team. The form has stored nothing and sent nothing: no record in the staff console, no file. The reference exists only on the visitor's screen, so the Track page cannot find it. The office hears about it only if the customer separately taps the optional 'WhatsApp +92 325 7359610' button inside the bank-details box on the payment step.
 - **6. Why it is a problem:** A customer can pay real money and believe the visa is being filed while the office knows nothing about it. The first the office hears is an angry message days later. In the Umrah market that looks like fraud, even though it is a website fault. Every such application is also a sale the team never got the chance to serve.
-- **7. Recommended solution:** 1) Best fix, no visible change: connect this form to the same saving routine the /apply-visa pages already use (mf-visa.js), so the passport, receipt and reference are stored and staff are notified. 2) If that cannot ship within a day, as a stopgap replace the on-page form with a button to /apply-visa/saudi-arabia-umrah, which does save (this is a visible change, so it needs the owner's approval of a screenshot). 3) Ask the team today whether anyone has said 'I applied on the website and nobody replied', and check the bank statements for unexplained transfers of PKR 32,000 / 38,000 / 55,000 since the new site went live. 4) Afterwards keep one Umrah visa form, not two.
+- **7. Recommended solution:** Owner chooses one of two fixes. A) Quickest and safest: replace the on-page form with a button to /apply-visa/saudi-arabia-umrah, which already saves the application, the documents and the receipt (visible change - approve a screenshot first). B) Keep the form and wire it to the database: the saving code in mf-visa.js is written for the apply page's field names, so it has to be adapted to this form and tested on the local copy before going live; keep the 600 KB file limit, because files are stored inside database records. Either way: ask the team today whether anyone has said 'I applied on the website and nobody replied', check the bank statements for unexplained transfers of PKR 32,000 / 38,000 / 55,000 since the new site went live, and afterwards keep one Umrah visa form, not two.
 - **8. Priority:** Critical — Verified problem
 - **9. Expected business benefit:** No customer pays and is then ignored. Every Umrah visa application reaches the team, and the reference the customer is given really works on the Track page.
 - **10. Expected technical or SEO benefit:** One visa application path instead of two; the reference shown is the one stored in the database.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Fixed and tested on the visible-fix branch (approval pack A1); awaiting the owner's approval
-- **Independent re-check:** 5 not yet re-checked (of 5 specialist findings merged here)
+- **Independent re-check:** 3 confirmed with corrections; 2 confirmed (of 5 specialist findings merged here)
 - **Chief Auditor's ruling:** Five specialists reported this one defect independently; it is one finding. They disagreed on approval (three said none, two said owner decision): ruled owner-visual, because the fix that was built replaces the dead form with a button to the application form that does save, which a visitor sees. The only Critical finding: a customer can pay and believe they have applied while staff receive nothing.
 - **Merged from:** A01-01 (Business Strategy & Model): Umrah visa application form takes a passport and a payment receipt, shows a reference number, and saves nothing; A03-01 (UI/UX): Umrah visa form shows 'Your application is with our team' and a reference number, but saves and sends nothing; A05-01 (Technical Architecture & System): Umrah visa form takes a passport and a payment receipt, shows a reference and saves nothing; the 19 forms that do save have no link; A15-01 (Conversion Rate Optimization): Umrah visa page form shows a reference and 'Your application is with our team' but sends and saves nothing; A18-03 (Analytics, Tracking & MarTech): Umrah visa 'Apply in three steps' form shows 'Your application is with our team' but sends nothing anywhere
 
-## High priority (35)
+## High priority (34)
 
 ### M-002 — Booking and visa forms say 'received' and show a reference before anything is saved; if the save fails or stalls, the customer is not told
 
@@ -218,10 +311,10 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **10. Expected technical or SEO benefit:** The success screen is tied to the confirmed save; one reference per booking; failures are visible instead of silent.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
-- **State:** Not started
-- **Independent re-check:** 5 not yet re-checked (of 5 specialist findings merged here)
+- **State:** Fixed and tested on the visible-fix branch (approval pack A6); awaiting the owner's approval
+- **Independent re-check:** 4 confirmed; 1 confirmed with corrections (of 5 specialist findings merged here)
 - **Chief Auditor's ruling:** Five specialists tested the same fault from different angles (slow save, failed save, save that never finishes, quota exhausted); one fix covers all: show success only after the save is confirmed, with a time limit and a WhatsApp fallback. Kept at High, not Critical, because a normal save does succeed; it is the first High because a paying customer can be told 'received' when nothing arrived. Approval is for the new on-screen wording only.
-- **Merged from:** A05-02 (Technical Architecture & System): 'Booking received!' and a reference number appear before the booking is saved; the number then changes; A03-02 (UI/UX): Booking and visa forms say 'received' with a reference before anything is saved; the number then changes, or the save fails unseen; A15-02 (Conversion Rate Optimization): Booking and visa forms say 'received' before anything is saved; the reference then changes and a failed save is hidden; A17-04 (Security & Reliability): On a weak phone signal or when the free database allowance runs out, the booking is lost while the page says 'received'; AQC-02 (Chief Auditor QC: functional flow testing): No time limit on saving: on a stalled connection 'Booking received!' and a made-up reference stay on screen for good
+- **Merged from:** A05-02 (Technical Architecture & System): 'Booking received!' and a reference number appear before the booking is saved; the number then changes; A03-02 (UI/UX): Booking and visa forms say 'received' with a reference before anything is saved; the number then changes, or the save fails unseen; A15-02 (Conversion Rate Optimization): Booking and visa forms say 'received' before anything is saved; the reference then changes and a failed save is hidden; A17-04 (Security & Reliability): On a weak phone signal or when the database refuses a save, the booking is lost while the page says 'received'; AQC-02 (Chief Auditor QC: functional flow testing): No time limit on saving: on a stalled connection 'Booking received!' and a made-up reference stay on screen for good
 
 ### M-003 — Hotel, flight, group-ticket, transport and contact forms never save the enquiry: it survives only if the visitor presses Send in WhatsApp
 
@@ -240,7 +333,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 7 not yet re-checked (of 7 specialist findings merged here)
+- **Independent re-check:** 4 confirmed; 1 confirmed, relabelled; 1 confirmed with corrections; 1 not yet re-checked (of 7 specialist findings merged here)
 - **Chief Auditor's ruling:** Seven reports of one cause: the enquiry-saving scripts are loaded on 26 pages and on none of the pages that hold these forms; the contact form has no save at all although the page promises 'every enquiry gets a reference'. One specialist rated it Medium; ruled High because a WhatsApp number is collected and then thrown away. Owner decision first, because saved enquiries enter the staff pipeline. The Enquire panel is M-004 and lead source is M-092.
 - **Merged from:** A15-03 (Conversion Rate Optimization): Hotel, flight, group-ticket and transport forms ask for a WhatsApp number but never save the enquiry; A01-02 (Business Strategy & Model): Most enquiry routes leave no record: only the trip planner, 3 booking pages and 19 unlinked visa pages save anything; A05-05 (Technical Architecture & System): Lead-saving scripts load on only 26 of 168 pages: four enquiry forms never reach the CRM and the ad source is lost; A18-04 (Analytics, Tracking & MarTech): Hotel, flight, group-ticket, transport and contact forms never reach the staff console or analytics; A06-11 (Pre-rendering, SSR & Frontend Performance): Lead-capture scripts are on the wrong pages: the four service enquiry forms never load the code that saves an enquiry; A15-14 (Conversion Rate Optimization): Contact page promises 'every enquiry gets a reference', but its form sends no reference, saves nothing and confirms nothing; A03-18 (UI/UX): Contact page promises 'every enquiry gets a reference' but the form creates none; no map link, opening hours or email anywhere
 
@@ -261,13 +354,13 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 2 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** The verified defect and the proposed remedy (add one WhatsApp-number field and switch the existing save on) are the same piece of work. Accepted with the condition one specialist set: measure whether the extra field reduces completed enquiries before keeping it.
 - **Merged from:** A15-05 (Conversion Rate Optimization): The Enquire button on every phone page builds a generic Umrah message, asks for no contact detail and saves nothing; A03-29 (UI/UX): Opportunity: save each enquiry before WhatsApp opens by adding one field (WhatsApp number) to the enquiry panel
 
-### M-005 — 'Book', 'Enquire' and 'Request a quote' all open a form that will not submit without a bank receipt, before any price is confirmed
+### M-005 — 'Book', 'Enquire' and 'Request a quote' all open the booking form, which wants a bank receipt or cash before any price is confirmed
 
-- **1. Issue:** 'Book', 'Enquire' and 'Request a quote' all open a form that will not submit without a bank receipt, before any price is confirmed
+- **1. Issue:** 'Book', 'Enquire' and 'Request a quote' all open the booking form, which wants a bank receipt or cash before any price is confirmed
 - **2. Affected page or component:** /book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7; the 'Request a quote' and 'Enquire' buttons on the three /package/umrah-* pages
 - **3. Responsible specialist:** Conversion Rate Optimization (Agent 15); Business Strategy & Model (Agent 01); UI/UX (Agent 03)
 - **4. Actual evidence:** Playwright on the local copy (agents/15/t03_book.cjs). Step 3 offers two choices only: 'Bank transfer' (pre-selected) and 'Cash at our Lahore office'. With bank transfer, Submit without a file shows 'Please attach your bank transfer receipt.' and the form does not go on. The summary shows 'Total payable PKR 570,000' (two travellers by default) beside 'Final quote confirmed by our team'. The visa form has a third choice, 'Decide with our team (recommended)', that the booking form lacks. On the package page three different labels lead to this one form: 'Book this package', 'Request a quote' and the sticky 'Enquire'.
@@ -282,9 +375,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 3 not yet re-checked (of 3 specialist findings merged here)
-- **Chief Auditor's ruling:** Three specialists, one cause, one remedy: add a third payment choice, 'confirm the price with me first', as the visa form already has. This changes how bookings are taken, so it is the owner's decision; no price is changed.
-- **Merged from:** A15-07 (Conversion Rate Optimization): Package booking will not submit without a bank receipt or a cash-at-Lahore choice, though it promises 'before you pay anything'; A01-05 (Business Strategy & Model): 'Book this package' demands a payment receipt before any price is confirmed, and saves nothing until the last step; A03-07 (UI/UX): 'Enquire', 'Request a quote — free, no obligation' and 'Book' all open a form that demands passport, CNIC and a bank-transfer receipt
+- **Independent re-check:** 2 confirmed with corrections; 1 confirmed (of 3 specialist findings merged here)
+- **Chief Auditor's ruling:** Three specialists, one cause, one remedy: add a third payment choice, 'confirm the price with me first', as the visa form already has. This changes how bookings are taken, so it is the owner's decision; no price is changed. Title corrected after the skeptics' re-checks: the form can be finished without a receipt by choosing cash at the Lahore office, and documents can be sent on WhatsApp instead; the defect is the gap between the button's words, the default path and the promise 'before you pay anything'.
+- **Merged from:** A15-07 (Conversion Rate Optimization): Package booking will not submit without a bank receipt or a cash-at-Lahore choice, though it promises 'before you pay anything'; A01-05 (Business Strategy & Model): 'Book this package' demands a payment receipt before any price is confirmed, and saves nothing until the last step; A03-07 (UI/UX): 'Enquire', 'Request a quote — free, no obligation' and 'Book' all open the full booking form; by default it asks for ID documents and a bank receipt
 
 ### M-006 — Document and receipt uploads refuse any file over 600 KB, which rules out most phone-camera photos; the receipt has no other route
 
@@ -301,78 +394,15 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **9. Expected business benefit:** Customers can finish a paid booking with an ordinary photo of their passport and receipt.
 - **10. Expected technical or SEO benefit:** Smaller, uniform uploads: faster saves on mobile data and no rejected files.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
-- **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
-- **Chief Auditor's ruling:** Merged: both tested the same 600 KB limit. Accepted fix is to shrink photos in the browser before upload, which changes nothing on screen; offering 'send the receipt on WhatsApp' is a visible addition and needs separate approval. How the files are stored is M-107.
-- **Merged from:** A15-08 (Conversion Rate Optimization): Uploads over 600 KB are refused with the advice 'a phone photo works best'; the bank receipt upload has no alternative; A03-08 (UI/UX): Document and receipt uploads refuse normal phone photos: anything over 600 KB is rejected, with a message saying a phone photo works best
-
-### M-007 — Files of the wrong kind get a green tick, then are thrown away or saved empty when the booking is sent
-
-- **1. Issue:** Files of the wrong kind get a green tick, then are thrown away or saved empty when the booking is sent
-- **2. Affected page or component:** /book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 and all 19 /apply-visa/<country> pages (document and receipt uploads)
-- **3. Responsible specialist:** Chief Auditor QC: functional flow testing (Agent QC)
-- **4. Actual evidence:** Local copy http://127.0.0.1:8188, 390 px and 1440 px, scripts t06_booking.cjs, t07_booking_sim.cjs, t09_visa.cjs, t13_sim2.cjs in the QC scratch folder. 1) Choosing a file: a Word file (.docx), a text file (.txt), a program (.exe), an iPhone-format photo (.heic) and an empty 0-byte .jpg were each shown as accepted, e.g. '✓ wrong-type-program.exe (30 KB)', '✓ iphone-photo.heic (200 KB)', '✓ empty-zero-bytes.jpg (0 KB)'. Only size is checked at this point (main.js line 241; group-e.js line 9). 2) Saved path, simulated with the site's own test hook (mf-firebase.js line 40; nothing left the browser): with .exe, .heic and .docx as the three documents and a good receipt, the booking record was written but 0 of 3 document records were (1 write instead of 4), and the screen still said 'Booking received!' and 'Your payment and documents are with our verification team'. The cause is mf-booking.js line 163 and mf-visa.js line 148: a document that fails the type check is dropped with no message. 3) A wrong-kind RECEIPT on the booking form: the page jumped back to the top of step 3; the message 'Could not submit — please try WhatsApp.' was 3,118 px down the page with the screen at 29 px (phone) and 2,737 px down (desktop), so nothing visible changed (screenshot shots/t07-mobile-book-wrong-type-receipt-after-submit-viewport.png). The useful message that exists in the code, 'Please choose a photo (PNG/JPG/WebP) or a PDF.' (mf-config.js line 144), is never shown. 4) A wrong-kind receipt on /apply-visa/uae: the result screen kept 'Application received!', reference MF-REQ-261202-9169, three green ticks and 'Track this application', with one grey line reading 'Could not submit — please try WhatsApp.' (screenshot shots/t09-mobile-applyvisa-wrong-type-receipt-result.png). 5) The empty 0-byte receipt was saved as an empty receipt ('data:image/jpeg;base64,' and nothing after it) on a booking marked 'paymentReview' (out/t13_sim2.json). The visa pages invite the problem: their upload boxes accept every image type (accept="image/*,.pdf"), while the save step allows only PNG, JPG, WebP and PDF. Not measured: what a real iPhone hands over from its photo library (it often converts to JPG; from the Files app it does not).
-  - `site:assets/js/mf-booking.js:163` — "}).catch(function () { return null; });"
-  - `site:assets/js/mf-config.js:144` — "reject({ code: 'mf-file-type', message: 'Please choose a photo (PNG/JPG/WebP) or a PDF.' });"
-- **5. Current condition:** A customer who picks the wrong kind of file sees a green tick. If it is a document, the booking is saved without it and the customer is told the documents arrived. If it is the bank receipt, the booking form silently returns to the top of the payment step, and the visa form shows 'Application received!' with a reference next to 'Could not submit'.
-- **6. Why it is a problem:** Staff open a booking marked 'payment under review' and find no passport, no CNIC or an empty receipt, while the customer believes everything was sent. That is a phone call to chase papers on every such booking, and an argument about whether the receipt was sent. The customer with the wrong receipt taps Submit again and again with no visible answer, or leaves with a reference number that was never saved.
-- **7. Recommended solution:** 1) Check the file when it is chosen, with the same list the save step uses (mf-config.js lines 49-50): refuse a wrong kind or an empty file there and show the message that already exists, 'Please choose a photo (PNG/JPG/WebP) or a PDF.', under that upload box. No tick for a refused file. 2) Make the visa upload boxes ask for the same types as the booking boxes (.png,.jpg,.jpeg,.webp,.pdf). 3) At save time never drop a document silently: if one fails, save a note on the booking ('CNIC not received') and tell the customer which one to send on WhatsApp. 4) Show any submit error next to the Submit button and scroll to it; on the visa form go back to the payment step instead of showing 'Application received!'. 5) If the owner wants iPhone HEIC photos accepted, the shrink-in-the-browser step proposed in A03-08 and A15-08 also converts them to JPG, which removes this case.
-- **8. Priority:** High — Verified problem
-- **9. Expected business benefit:** Every saved booking arrives with the papers the customer thinks they sent, or with a clear note of what is missing. No dead Submit button at the payment step.
-- **10. Expected technical or SEO benefit:** One validation rule shared by the picker and the save step; no swallowed upload errors; no empty receipt strings in the bookings collection.
-- **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Kept separate from the 600 KB limit (M-006): different cause (the file type is not checked when chosen) and a different fix.
-- **Source:** AQC-01
+- **Independent re-check:** 1 confirmed; 1 confirmed, relabelled (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Merged: both tested the same 600 KB limit. Accepted fix is to shrink photos in the browser before upload, which changes nothing on screen; offering 'send the receipt on WhatsApp' is a visible addition and needs separate approval. How the files are stored is M-107. Approval changed on the skeptic's ruling: shrinking the photo in the browser is invisible and can be prepared first, but the new message and a WhatsApp route for the receipt are wording a visitor sees. Raising the limit is not the fix: the files are stored inside database records (M-107).
+- **Merged from:** A15-08 (Conversion Rate Optimization): Uploads over 600 KB are refused with the advice 'a phone photo works best'; the bank receipt upload has no alternative; A03-08 (UI/UX): Document and receipt uploads refuse normal phone photos: anything over 600 KB is rejected, with a message saying a phone photo works best
 
-### M-008 — The website accepts PDF receipts and documents, but the staff console can only open pictures
+### M-010 — After 'Check options', 'Continue on WhatsApp' can land below the screen on short phones and on desktop, so the tap seems to do nothing
 
-- **1. Issue:** The website accepts PDF receipts and documents, but the staff console can only open pictures
-- **2. Affected page or component:** /book/* and /apply-visa/* upload boxes; lib/features/admin/admin_leads.dart (receipt button and Documents list)
-- **3. Responsible specialist:** Security & Reliability (Agent 17)
-- **4. Actual evidence:** The upload boxes invite PDFs: book/umrah-economy-15/index.html line 200 accept=".png,.jpg,.jpeg,.webp,.pdf", and mf-config.js lines 49-50 accept application/pdf. On the local copy a booking with a PDF receipt went through to 'Booking received!' (failure_test.cjs, scenario S5). In the console the receipt is only ever read in admin_leads.dart: the 'Receipt' button (lines 1234-1246) passes the file straight to Image.memory, which can draw PNG, JPG and WebP but not a PDF. In the Documents list (lines 1557-1586) a file that is not an image gets a PDF icon and no tap action ('onTap: isImage ? … : null'). I searched lib/features/admin for every use of receiptUrl: lines 1079-1243 of that file are the only place it is shown. The other document viewer, booking_documents_panel.dart, says in its own comment that 'a PDF is offered as a card' (lines 278-280), and the card is an icon with a Close button (lines 318-327). Read from code; I did not sign in to the console to watch it fail.
-  - `site:book/umrah-economy-15/index.html:200` — "accept=".png,.jpg,.jpeg,.webp,.pdf""
-  - `console:lib/features/admin/admin_leads.dart:1243` — "child: Image.memory(base64Decode(receipt"
-- **5. Current condition:** A customer who uploads the PDF receipt their banking app produced, or a scanned PDF passport, is told it was received. Staff see a Receipt button that cannot draw it and a document row that does nothing when tapped.
-- **6. Why it is a problem:** Payment is by bank transfer and the receipt is the proof. Pakistani banking apps commonly export the receipt as a PDF. Staff then have to ask the customer to send it again on WhatsApp, which looks careless and delays the booking; worse, they may assume no receipt was sent.
-- **7. Recommended solution:** In admin_leads.dart: if the stored file starts with 'data:application/pdf', offer 'Open PDF' (open it in a new browser tab or download it); keep Image.memory for pictures only, and show a clear 'cannot preview, download' message for anything else. The console's second viewer (booking_documents_panel.dart) has the same gap. The console already saves its own PDFs to the staff member's device (quotations, vouchers), so a download helper exists; use it in both viewers. Until that ships, the quickest safe stop-gap is to remove .pdf from the upload boxes and from mf-config.js and say 'photo or screenshot' (owner's choice). Moving files out of database records (A05-08) is the long-term fix.
-- **8. Priority:** High — Verified problem
-- **9. Expected business benefit:** Staff can see every receipt and document a customer sends; no second request for proof of payment.
-- **10. Expected technical or SEO benefit:** File type is handled explicitly in the lead panel instead of assuming every upload is an image.
-- **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
-- **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Single report, read from the code of both sides. A fix in the staff console only; nothing a customer sees changes.
-- **Source:** A17-05
-
-### M-009 — Error messages are broken on four forms: Contact, Track and the Umrah visa form show none; visa uploads show one before any file is chosen
-
-- **1. Issue:** Error messages are broken on four forms: Contact, Track and the Umrah visa form show none; visa uploads show one before any file is chosen
-- **2. Affected page or component:** /contact, /track, /visas/saudi-arabia-umrah and all 19 /apply-visa/<country> pages
-- **3. Responsible specialist:** UI/UX (Agent 03); Conversion Rate Optimization (Agent 15)
-- **4. Actual evidence:** Local test at phone width (scratchpad/agents/03/t08_errors.cjs, logs/t08_errors.log). Contact: pressing 'Send on WhatsApp →' with empty fields — all three messages get the class 'err show' but stay display:none; nothing appears and WhatsApp does not open. Same result on desktop with Enter (logs/t10_keyboard.log). Umrah visa form, step 1 with the number '123': the message stays hidden and the form does not move. Track with an empty box: nothing happens at all (no message, no request). /apply-visa/uae step 2: 'This file is larger than 600 KB — please choose a smaller file.' is visible under all five upload boxes before any file is chosen; step 3 'Bank transfer now' shows 'Please attach your bank transfer receipt…' immediately. The Umrah visa form shows three such messages before any mistake. Cause: the only style rule for error text is limited to the booking wizard (.wstep), and two different show/hide methods are used. Screenshots: scratchpad/agents/03/shots/proof-09a-contact-empty-submit-shows-nothing.jpg, scratchpad/agents/03/shots/proof-09b-visa-form-errors-before-any-file-chosen.jpg.
-  - `site:assets/css/site.css:361` — ".wstep .err{display:none;font-size:13.5px;font-weight:700;color:var(--err);margin-top:6px}"
-  - `site:contact/index.html:152` — "<p class="err" id="eCName" style="display:none;font-size:13.5px;font-weight:700;color:var(--err);margin-top:6px">Please enter your name.</p>"
-- **5. Current condition:** On the contact form a visitor who misses a field, or types a short phone number, presses the button and nothing happens. On the visa forms a visitor is told their file is too large before they have chosen one.
-- **6. Why it is a problem:** A button that does nothing looks broken, and the visitor cannot tell what to fix. Error text shown in advance is confusing and reads like an accusation. Both lose enquiries on pages that exist to collect them.
-- **7. Recommended solution:** Use one rule for error text everywhere: hidden until needed, shown in the existing red style, announced to screen readers (role="alert"), with focus moved to the first field that needs fixing. Remove the inline 'display:none' from the contact, track and Umrah visa messages. On Track, show 'Please enter your reference or WhatsApp number' when the box is empty.
-- **8. Priority:** High — Verified problem
-- **9. Expected business benefit:** Visitors are told what to fix and complete the form; the contact form no longer silently refuses people.
-- **10. Expected technical or SEO benefit:** One validation and error-display helper instead of three; errors exposed to assistive technology.
-- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
-- **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
-- **Chief Auditor's ruling:** Two specialists found the same faulty error rule; they rated it High and Medium. Ruled High because on the contact form a mistyped number gives a dead button with no explanation. The messages already exist on the pages; approval is asked because visitors will now see them.
-- **Merged from:** A03-09 (UI/UX): Error messages are broken on four forms: Contact, Track and the Umrah visa form show nothing; visa forms show errors before any mistake; A15-11 (Conversion Rate Optimization): Buttons that seem dead: errors never show on the contact form, always show on visa uploads, and the planner's Continue is inert
-
-### M-010 — After 'Check options', 'Continue on WhatsApp' lands below the screen on the home form and Enquire panel, so the tap seems to do nothing
-
-- **1. Issue:** After 'Check options', 'Continue on WhatsApp' lands below the screen on the home form and Enquire panel, so the tap seems to do nothing
+- **1. Issue:** After 'Check options', 'Continue on WhatsApp' can land below the screen on short phones and on desktop, so the tap seems to do nothing
 - **2. Affected page or component:** The Enquire panel (round button in the bottom bar) on all 168 pages, at visible heights of 720 px or less
 - **3. Responsible specialist:** Mobile & Responsive (Agent 16); UI/UX (Agent 03)
 - **4. Actual evidence:** Local test, /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/sheet2.cjs (results in sheet2.json) and interact.cjs (interact.json): I opened the panel and pressed 'Check options →' at nine screen heights. The 'Continue on WhatsApp →' button is drawn at y = 714-772 when the visible height is 640, 672, 700 or 720 px: 0 px of it is on screen. At 760 px only 31 of its 48 px show; it is fully visible only from about 780 px. The panel does not scroll to the result (panel scroll position stays 0) and focus does not move. At 320x568 nothing visible changes at all after the tap: no part of the result shows, the WhatsApp button is 187 px below the bottom of the screen, and even the panel's own 'Close' button is off-screen (y = 569-613). A phone sold as 360x800 never gives the browser all 800 px: the address bar and system bars take part of it (their exact height on customers' phones was not measured here). StatCounter, read 2 Dec 2026 (https://gs.statcounter.com/screen-resolution-stats/mobile/pakistan), lists 360x800 as the most common phone screen in Pakistan in November 2026 (19.84%), followed by 360x820 and 360x806. Screenshots: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/agents/16/shots/enquiry-sheet-result-360x700.png, enquiry-sheet-result-360x640.png, enquiry-sheet-result-320x568.png.
@@ -387,9 +417,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
-- **Chief Auditor's ruling:** Same two-step form, measured on the home page by one specialist and in the Enquire panel by another. The smallest fix (scroll the result into view) needs no approval; turning it into one step, 'Send on WhatsApp', is the better change but is visible and belongs with M-004.
-- **Merged from:** A16-01 (Mobile & Responsive): On most phones the 'Continue on WhatsApp' button in the Enquire panel opens below the screen; on small phones nothing seems to happen; A03-10 (UI/UX): Home page enquiry form: after 'Check options' the result appears below the visible screen, so the tap looks as if it did nothing
+- **Independent re-check:** 1 not yet re-checked; 1 confirmed with corrections (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Same two-step form, measured on the home page by one specialist and in the Enquire panel by another. The smallest fix (scroll the result into view) needs no approval; turning it into one step, 'Send on WhatsApp', is the better change but is visible and belongs with M-004. Title narrowed after the skeptic's re-check: on tall phones the result is hidden only when the button rests just above the bottom bar; on a 375 by 667 phone and on desktop it is cut off as loaded.
+- **Merged from:** A16-01 (Mobile & Responsive): On most phones the 'Continue on WhatsApp' button in the Enquire panel opens below the screen; on small phones nothing seems to happen; A03-10 (UI/UX): Home page enquiry form: after 'Check options' the result can land below the visible screen (short phones, desktop, button near the bottom bar)
 
 ### M-011 — Builder's notes are shown to customers: 'Live URL' on 166 pages, '(live SEO copy)' on 14 visa pages, 'nothing is saved' on the planner
 
@@ -408,15 +438,15 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Fixed and tested on the visible-fix branch (approval pack A3/A4); awaiting the owner's approval
-- **Independent re-check:** 7 not yet re-checked (of 7 specialist findings merged here)
+- **Independent re-check:** 4 confirmed; 3 confirmed with corrections (of 7 specialist findings merged here)
 - **Chief Auditor's ruling:** Seven reports of leftover preview text; the plain-text breadcrumb is included because it is the same line and the same fix. Not covered by this fix and tracked separately: the 'placeholder wording' notice on the policy pages (M-012), the dead sign-in page (M-053) and the two fee figures on 14 visa pages (M-048).
 - **Merged from:** A15-09 (Conversion Rate Optimization): Build notes are shown to customers: 'Live URL' on 166 pages, 'nothing is saved in this preview', a PDF saying 'not a live booking'; A01-09 (Business Strategy & Model): Builder's notes are shown to customers as they convert: 'nothing is saved in this preview', 'not a live booking'; A03-03 (UI/UX): Internal developer notes are shown to customers: 'Live URL' on 166 pages, 'placeholder wording' on the policy pages, 'Preview' messages; A08-11 (On-page SEO & Keyword Strategy): Builder's notes are shown to customers: "Live URL" on 166 pages, "(live SEO copy)" on 14 visa pages, "placeholder wording" on 4 policy pages; A05-15 (Technical Architecture & System): Preview leftovers are live: a false 'nothing is saved' note, a 'Preview copy' booking PDF, a dead sign-in page and debug labels; A18-12 (Analytics, Tracking & MarTech): Trip planner tells visitors 'nothing is saved in this preview', but on the live site the plan, name and WhatsApp number are saved; A07-17 (Technical SEO): The breadcrumb trail on 166 pages is plain text with no links, and each prints a leftover 'Live URL:' label next to it
 
-### M-012 — All four policy pages (refund, terms, privacy, payment) open with a notice that their wording is a placeholder
+### M-012 — All four policy pages (refund, terms, privacy, payment) say their wording is a placeholder, and the refund policy gives no amounts
 
-- **1. Issue:** All four policy pages (refund, terms, privacy, payment) open with a notice that their wording is a placeholder
+- **1. Issue:** All four policy pages (refund, terms, privacy, payment) say their wording is a placeholder, and the refund policy gives no amounts
 - **2. Affected page or component:** /info/payment-methods, /info/privacy-policy, /info/refund-policy, /info/terms-and-conditions; the payment steps on /book/*, /apply-visa/* and /visas/saudi-arabia-umrah
-- **3. Responsible specialist:** Business Strategy & Model (Agent 01)
+- **3. Responsible specialist:** Business Strategy & Model (Agent 01); Content Strategy & Copywriting (Agent 14)
 - **4. Actual evidence:** Line 137 of each of the four files carries the same notice. It is visible: in my local run on 2 Dec 2026 the box measured 342 x 164 px on a phone screen, and it appears at the top of evidence screenshot info__refund-policy--mobile-s01.jpg. A search of every page shows the four policies are linked only from each other; the footer has no policy links, and /faqs says 'see our refund policy page' without a link. The refund policy says nothing about instalment plans, and the owner's own compliance checklist marks the complaints route as 'not stated'.
   - `site:info/refund-policy/index.html:137` — "The source file marks it as placeholder wording for the owner to review with counsel and refine via the admin panel"
   - `site:info/refund-policy/index.html:138` — "Cancellations within 15 days of departure are not eligible for a refund"
@@ -429,36 +459,36 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Split from the builder's notes (M-011) because the fix is different: the owner, with legal advice if he wishes, must approve real wording before the notice can go. Linking the policies from the footer and the payment step is part of M-017; the wording should be approved first.
-- **Source:** A01-08
+- **Independent re-check:** 1 confirmed; 1 not yet re-checked (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Split from the builder's notes (M-011) because the fix is different: the owner, with legal advice if he wishes, must approve real wording before the notice can go. Linking the policies from the footer and the payment step is part of M-017; the wording should be approved first. The content specialist adds what the placeholder hides: no service charge or deposit is stated as a number, the FAQ points to refund terms 'per fare and season' that do not exist, and the instalment offer (M-035) has no cancellation terms. It is the same job, real policy wording from the owner, so it is merged. The proposed refund table needs figures only the owner can set; none may be drafted as if decided.
+- **Merged from:** A01-08 (Business Strategy & Model): All four policy pages tell customers their wording is a placeholder, and no page a buyer visits links to them; A14-02 (Content Strategy & Copywriting): Refund policy gives no amounts, the FAQ promises terms 'per fare and season' that do not exist, and the instalment offer has none
 
 ### M-013 — 'Government Registered' is on all 168 pages with no number or register named; 'since 2014', '10K+ travellers' and '24/7' are also unproven
 
 - **1. Issue:** 'Government Registered' is on all 168 pages with no number or register named; 'since 2014', '10K+ travellers' and '24/7' are also unproven
 - **2. Affected page or component:** All 168 pages (top bar and footer), 15 hero pills, /, /about, /contact status rows, 22 payment steps, 12 city pages, og-image.png
 - **3. Responsible specialist:** Branding & Corporate Identity (Agent 02); Business Strategy & Model (Agent 01); Competitor & Market Intelligence (Agent 19); Conversion Rate Optimization (Agent 15); Creative Director & Visual Design (Agent 04)
-- **4. Actual evidence:** Counts over the site's HTML on 2 Dec 2026: the two words appear 360 times in the visible text of 168 pages. Top bar 'Government Registered' 168 pages; footer sentence ending 'Government Registered.' 168 pages; hero pill 15 pages; 'Status: Government Registered — MavensFly Travel And Tours Pvt Ltd.' on /, /about and /contact; a home page tile; the badge 'Pvt Ltd company' on 22 payment steps; 'Is MavensFly a registered travel agency in <City>?' 24 times on 12 city pages; 'As a registered travel company we file your Nusuk application' on 6 pages. The phrase is also drawn into the share image og-image.png. Nowhere does the site say which body registered the company, give a number, show a certificate or link to a public register (colleagues found 0 matches for SECP, DTS, IATA or CUIN: A01-11, A15-20, A19-06). The legal name printed beside the claim is 'MavensFly Travel And Tours Pvt Ltd' (206 times on 167 pages). On the payment step the two company bank accounts are titled 'MAVENS FLY TRAVEL AND TOURS (SMC-PRIVATE)' and 'MAVENS FLY TRAVEL AND TOURS SMC PVT LTD' (main.js lines 299-300), so the page that asks for money shows a company name that does not match the 'Status' line. The project's own rule (app_constants.dart lines 7-13) allows the status only, 'no licence number, no department', until the owner supplies one. One public list a careful customer could open, the Punjab Department of Tourist Services file https://dts.punjab.gov.pk/system/files/RENEWED.pdf (downloaded 2 Dec 2026; 12 pages, dated 27 Feb 2026, 398 licence rows), contains no row with 'Maven' in the name. That proves nothing by itself: it is one list of renewed licences, and the claim may refer to company registration, which is a different register. I am not judging whether the claim is true.
+- **4. Actual evidence:** Counts over the site's HTML, re-run 3 Dec 2026: 'Government Registered' appears 360 times in the visible text of 168 pages: top bar 168 pages, footer sentence 168 pages, hero pill 15 pages, 'Status: Government Registered — MavensFly Travel And Tours Pvt Ltd.' on /, /about and /contact, a home page tile. Related wording: the badge 'Pvt Ltd company' on 22 payment steps (3 booking pages and 19 visa application pages), beside 'Secure checkout' on the same 22 and 'Bank-verified payments' on the 3 booking pages; 'Is MavensFly a registered travel agency in <City>?' 24 times on 12 city pages; 'As a registered travel company we file your Nusuk application' on 5 pages. The phrase is also drawn into og-image.png. The site names no registering body, gives no number, shows no certificate and links to no register (0 matches for SECP, DTS, IATA or CUIN). The legal name beside the claim is 'MavensFly Travel And Tours Pvt Ltd' (206 times on 167 pages); the two company bank accounts on the payment step are titled 'MAVENS FLY TRAVEL AND TOURS (SMC-PRIVATE)' and 'MAVENS FLY TRAVEL AND TOURS SMC PVT LTD' (main.js lines 299-300). The project's own rule (app_constants.dart lines 7-13) allows the status only until the owner supplies a number. Whether the claim is true was not judged. One public list of renewed Punjab tourist-service licences (dts.punjab.gov.pk, saved 2 Dec 2026) has no row with 'Maven' in the name; that is one list of one kind of licence and proves nothing about company registration.
   - `site:index.html:97` — "<span class="reg">Government Registered</span>"
   - `site:index.html:385` — "<b>Status</b><span>Government Registered — MavensFly Travel And Tours Pvt Ltd.</span>"
 - **5. Current condition:** A sceptical customer can verify nothing from the site. He can check: the phone number (by calling), the office (by visiting) and that the bank account title contains the words 'Mavens Fly Travel and Tours'. He cannot check: which government body, any registration or licence number, the exact registered name, or who is behind the two personal accounts (A01-15).
 - **6. Why it is a problem:** A trust line repeated on every page with nothing behind it reads as decoration, and in the Umrah trade customers are told by the authorities to ask for a licence number. The mismatch between 'Pvt Ltd' and 'SMC-PRIVATE' is small, but it sits on the one screen where the customer is deciding whether to transfer money.
-- **7. Recommended solution:** The owner supplies the facts, then the trust line is rewritten once and reused everywhere. Recommended form: 'Registered with <body> — No. <number>' linked to a 'Company details' block on /about that shows the exact registered name (as on the certificate, including 'SMC' if that is the legal form), the registration number, the tourist-services licence number if one is held, the office address and a photo of the certificate. Use the exact registered name in the 'Status' row and on the payment step so it matches the bank account titles letter for letter. Reduce the repeats: one line in the footer, one on /about and /contact, one beside the bank details. Until a number can be shown, keep the two words only and drop 'Secure checkout' and 'Bank-verified payments', which describe nothing a customer can test. Related: A01-11, A04-18, A13-07, A15-20, A19-06.
+- **7. Recommended solution:** The owner supplies the facts, then the trust line is rewritten once and reused everywhere. Recommended form: 'Registered with <body> — No. <number>' linked to a 'Company details' block on /about that shows the exact registered name (as on the certificate, including 'SMC' if that is the legal form), the registration number, the tourist-services licence number if one is held, the office address and a photo of the certificate. Use the exact registered name in the 'Status' row and on the payment step so it matches the bank account titles letter for letter. Reduce the repeats: one line in the footer, one on /about and /contact, one beside the bank details. Until a number can be shown, keep the two words only. Drop 'Secure checkout' (22 pages: the 3 booking pages and the 19 visa application pages) and 'Bank-verified payments' (the 3 booking pages), which describe nothing a customer can test; no payment is taken on the site. Related: A01-11, A04-18, A13-07, A15-20, A19-06.
 - **8. Priority:** High — Needs information from the owner
 - **9. Expected business benefit:** The trust line becomes proof a customer can check in one minute, at the moment he is asked to pay.
 - **10. Expected technical or SEO benefit:** One legal name for structured data ('legalName'), the footer and the payment step.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 5 not yet re-checked (of 5 specialist findings merged here)
-- **Chief Auditor's ruling:** Five reports of one gap: claims with nothing a customer can check. Classed as needing the owner's information, not as a proven fault: the claims may be true, and nothing may be invented. The proposed 'proof strip' design is accepted only for items the owner can evidence; if no registration fits the words, the words change.
-- **Merged from:** A02-02 (Branding & Corporate Identity): 'Government Registered' appears 360 times and names no register; the legal name beside it differs from the bank account titles; A01-11 (Business Strategy & Model): Trust claims stand without proof beside them: 'since 2014', '10K+ travellers', '24/7', 'Government Registered' — and zero reviews; A19-06 (Competitor & Market Intelligence): 'Government Registered' appears on 168 pages with no number; showing one would put MavensFLY ahead of 8 of 10 rivals; A15-20 (Conversion Rate Optimization): At the moment of paying, the site shows no registration number, no customer reviews and no opening hours, only unproven badges; A04-18 (Creative Director & Visual Design): Trust is typed, not shown: 'Government Registered' is an 11-pixel line and the proof row has no number, face, document or rating
+- **Independent re-check:** 3 confirmed; 1 confirmed with corrections; 1 not yet re-checked; 1 added by the skeptic (of 6 specialist findings merged here)
+- **Chief Auditor's ruling:** Five reports of one gap: claims with nothing a customer can check. Classed as needing the owner's information, not as a proven fault: the claims may be true, and nothing may be invented. The proposed 'proof strip' design is accepted only for items the owner can evidence; if no registration fits the words, the words change. Added on re-check (A02-91): 20 pages also say MavensFLY itself files Umrah e-visas on Nusuk; no page names a licence or the partner it files through. It is the same question to the owner, so it is settled with the same facts and one approved sentence.
+- **Merged from:** A02-02 (Branding & Corporate Identity): 'Government Registered' appears 360 times and names no register; the legal name beside it differs from the bank account titles; A01-11 (Business Strategy & Model): Trust claims stand without proof beside them: 'since 2014', '10K+ travellers', '24/7', 'Government Registered' — and zero reviews; A19-06 (Competitor & Market Intelligence): 'Government Registered' appears on 168 pages with no number; showing one would put MavensFLY ahead of 8 of 10 rivals; A15-20 (Conversion Rate Optimization): At the moment of paying, the site shows no registration number, no customer reviews and no opening hours, only unproven badges; A04-18 (Creative Director & Visual Design): Trust is typed, not shown: 'Government Registered' is an 11-pixel line and the proof row has no number, face, document or rating; A02-91 (Branding & Corporate Identity): 20 pages say MavensFLY itself files Umrah visas on Nusuk ('Pakistani operator…'); no page names a licence or the partner it files through
 
 ### M-014 — The site shows no customer review while all 10 rival sites compared show reviews or a rating; new reviews go to a private WhatsApp chat
 
 - **1. Issue:** The site shows no customer review while all 10 rival sites compared show reviews or a rating; new reviews go to a private WhatsApp chat
 - **2. Affected page or component:** /reviews, /about, the whole site
-- **3. Responsible specialist:** Local SEO & Google Business (Agent 13); Competitor & Market Intelligence (Agent 19)
+- **3. Responsible specialist:** Local SEO & Google Business (Agent 13); Competitor & Market Intelligence (Agent 19); Google Search & Indexing (Agent 12)
 - **4. Actual evidence:** reviews/index.html line 137: 'No reviews published yet.' Both 'Share Your Review' buttons (lines 140 and 149) open a WhatsApp chat with a pre-filled message; nothing on the site points to a Google review page. evidence/inventory.json: /reviews has 0 inbound links, so it is reachable only from sitemap.xml (evidence/INVENTORY.md line 394 lists it as an orphan). /about shows '10K+ Happy Travelers' (line 150). grep: no star ratings and no review markup anywhere, which is correct. The owner's to-do file says the Google profile already holds reviews: 'You have 4 — aim for 20+' (docs/OWNER-TODO.md line 144) — a note in the repository that I could not verify. Web search on 2 Dec 2026 found no reviews of the business on Google, Trustpilot or Tripadvisor.
   - `site:reviews/index.html:137` — "<h3>No reviews published yet.</h3>"
   - `site:reviews/index.html:140` — "want%20to%20share%20my%20review%3A%20" target="_blank" rel="noopener">Share Your Review →</a>"
@@ -471,20 +501,20 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
-- **Chief Auditor's ruling:** Merged: the defect on the site and the market comparison. Accepted only as an honest routine: real reviews collected on the Google profile and quoted word for word; no written, paraphrased, selected or rewarded reviews. Depends on M-021.
-- **Merged from:** A13-09 (Local SEO & Google Business): Reviews: the site says 'No reviews published yet', sends new reviews to a private WhatsApp chat, and nothing links to /reviews; A19-02 (Competitor & Market Intelligence): All 10 rival sites display customer reviews or a rating; MavensFLY displays none while claiming '10K+ Happy Travelers'
+- **Independent re-check:** 2 confirmed with corrections; 1 confirmed; 1 added by the skeptic (of 4 specialist findings merged here)
+- **Chief Auditor's ruling:** Merged: the defect on the site and the market comparison. Accepted only as an honest routine: real reviews collected on the Google profile and quoted word for word; no written, paraphrased, selected or rewarded reviews. Depends on M-021. Two additions. The local-search skeptic found that the staff console still collects and approves reviews which the fixed-text Reviews page can never show: the owner should count what is stored there, as a second honest source, and that console tab needs the same 'does not change the website' label as M-033. The indexing specialist's rule is adopted: no star-rating data for the agency's own reviews, which Google does not display and may penalise.
+- **Merged from:** A13-09 (Local SEO & Google Business): Reviews: the site says 'No reviews published yet', sends new reviews to a private WhatsApp chat, and nothing links to /reviews; A19-02 (Competitor & Market Intelligence): All 10 rival sites display customer reviews or a rating; MavensFLY displays none while claiming '10K+ Happy Travelers'; A13-91 (Local SEO & Google Business): The staff console still collects and approves customer reviews, but the public Reviews page is fixed text and can never show one; A12-07 (Google Search & Indexing): When reviews go on the site, do not mark the agency's own score for Google stars: Google excludes it, and an untrue rating risks a penalty
 
-### M-015 — 37 page titles still say '2026' in December 2026 and only 2 say '2027'; '© 2026' is typed by hand into 168 footers
+### M-015 — 37 page titles, 20 on-page headings and 5 questions still say '2026'; only 2 titles say '2027' and '© 2026' is typed into 168 footers
 
-- **1. Issue:** 37 page titles still say '2026' in December 2026 and only 2 say '2027'; '© 2026' is typed by hand into 168 footers
+- **1. Issue:** 37 page titles, 20 on-page headings and 5 questions still say '2026'; only 2 titles say '2027' and '© 2026' is typed into 168 footers
 - **2. Affected page or component:** /umrah-packages, /package/umrah-executive-10, /package/umrah-vip-7, /tours, /umrah-cost-from-pakistan, the 12 /umrah-packages/<city> pages and the 20 /visas/<country> pages (titles); 13 of their descriptions; "prices 2026" sub-headings on 20 pages; home and /services question "…in 2026?"
-- **3. Responsible specialist:** On-page SEO & Keyword Strategy (Agent 08); Business Strategy & Model (Agent 01); Competitor & Market Intelligence (Agent 19); Branding & Corporate Identity (Agent 02)
+- **3. Responsible specialist:** On-page SEO & Keyword Strategy (Agent 08); Business Strategy & Model (Agent 01); Competitor & Market Intelligence (Agent 19); Branding & Corporate Identity (Agent 02); Content Strategy & Copywriting (Agent 14)
 - **4. Actual evidence:** Counted from evidence/inventory.json on 2 Dec 2026: 37 indexable pages have "2026" in the title, 13 in the description, 20 in a sub-heading; only /ramadan-umrah-packages-2027 and /services/ramadan-umrah-2027 have "2027" in the title. The Umrah season people are booking now runs into 2027 (the site's own Ramadan page gives 8 Feb–9 Mar 2027). Search observation, 2 Dec 2026, made with a US-based web search tool — not Google Pakistan and not a rank tracker. For "Umrah packages from Lahore" and "Umrah package price in Pakistan 2027" the results I saw carried both years, e.g. https://www.trips.pk/umrah/umrah-packages-lahore/ (title read as "Umrah Packages from Lahore 2026–27 | Prices & Hotels") and https://www.trips.pk/umrah/umrah-packages/ ("COMPLETE 2026/2027 GUIDE"). Related findings by colleagues: A01-13 reports the same 37 titles. What this report adds: the replacement title for every page (keyword map) and what competing results show.
   - `site:umrah-packages/index.html:20` — "<title>Umrah Packages 2026 Pakistan — from PKR 285,000 | MavensFly</title>"
   - `site:umrah-packages/lahore/index.html:20` — "<title>Umrah Packages from Lahore 2026 | MavensFly Travel</title>"
 - **5. Current condition:** Someone searching in December 2026 for a January–March 2027 Umrah, or a 2027 visa fee, sees MavensFLY results labelled 2026 next to competitors labelled 2026–27 or 2027.
-- **6. Why it is a problem:** A stale year reads as stale prices. Searchers add the coming year to their query at exactly this time of year; a title with last year in it is the weaker match and the less clicked result.
+- **6. Why it is a problem:** From 1 January 2027 a title that says 2026 will read as last year's price. People booking a January-March 2027 Umrah are searching now, and the competing pages seen already say 2026-27. Whether this costs clicks today has not been measured (no Search Console access).
 - **7. Recommended solution:** 1) Owner confirms which prices hold for 2027. 2) Change the year to 2027 in the 37 titles, 13 descriptions, the "prices 2026" sub-headings and the two "…in 2026?" questions (the keyword map in the report gives the new title for every page), and update each page's date in sitemap.xml. 3) Add a visible line "Prices last checked: <month year>" to price pages. 4) Put a "year roll-over" task in the calendar for every 1 November so this does not recur — or drop the year from the 20 visa titles if nobody will maintain them.
 - **8. Priority:** High — Verified problem
 - **9. Expected business benefit:** Listings look current at the moment customers are choosing an agent for the 2027 season, including Ramadan.
@@ -492,9 +522,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 4 not yet re-checked (of 4 specialist findings merged here)
-- **Chief Auditor's ruling:** Three specialists counted the same 37 titles; the hand-typed footer year is added because it is the same year roll-over pass. Ratings were High, Medium, Medium and Low: ruled High because the date is 2 December and nearly every trip sold from now travels in 2027. The owner confirms which prices hold for 2027 before a year is printed beside them.
-- **Merged from:** A08-03 (On-page SEO & Keyword Strategy): 37 page titles still say "2026" in December 2026; only 2 say "2027", while pages seen in search results already say 2026–27; A01-13 (Business Strategy & Model): 37 page titles say 2026 and the Ramadan page says to book in 'October to December 2026' — both are out of date within weeks; A19-08 (Competitor & Market Intelligence): Rival titles already say '2026-27' or '2027' while 37 MavensFLY titles say '2026' only; A02-09 (Branding & Corporate Identity): '© 2026' is typed by hand into the footer of 168 pages and will be out of date on 1 January 2027
+- **Independent re-check:** 3 confirmed, relabelled; 1 confirmed; 1 not yet re-checked (of 5 specialist findings merged here)
+- **Chief Auditor's ruling:** Three specialists counted the same 37 titles; the hand-typed footer year is added because it is the same year roll-over pass. Ratings were High, Medium, Medium and Low: ruled High because the date is 2 December and nearly every trip sold from now travels in 2027. The owner confirms which prices hold for 2027 before a year is printed beside them. The content specialist adds the visible headings and questions (22 pages) and the Ramadan page's advice to book in 'October to December 2026'. Its remedy is adopted: take the year out of headings unless the year is the subject, and show freshness as a 'prices checked on' date instead (M-161). A skeptic relabelled one member (A01-13) a recommendation; the titles themselves are verified.
+- **Merged from:** A08-03 (On-page SEO & Keyword Strategy): 37 page titles still say "2026" in December 2026; only 2 say "2027", while pages seen in search results already say 2026–27; A01-13 (Business Strategy & Model): 37 page titles say 2026 and the Ramadan page says to book in 'October to December 2026' — both are out of date within weeks; A19-08 (Competitor & Market Intelligence): Rival titles already say '2026-27' or '2027' while 37 MavensFLY titles say '2026' only; A02-09 (Branding & Corporate Identity): '© 2026' is typed by hand into the footer of 168 pages and will be out of date on 1 January 2027; A14-11 (Content Strategy & Copywriting): '2026' is written into 20 on-page headings and 5 questions, and the Ramadan page still advises booking in 'October to December 2026'
 
 ### M-016 — Customer quotations and vouchers carry two phone numbers, a Gmail address and 'JazzCash / EasyPaisa' that appear nowhere on the website
 
@@ -513,7 +543,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Read in the staff console's code; no PDF was generated for this audit. The owner confirms one set of company details and both document families read it. Whether JazzCash or EasyPaisa are accepted is decided under M-051.
 - **Source:** A02-01
 
@@ -521,7 +551,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 
 - **1. Issue:** Menus reach only 7 pages: 88 of 167 pages, including Hajj, flights, hotels and all four policies, cannot be reached from the home page
 - **2. Affected page or component:** Unreachable from home: /about, /hajj-packages, /flights, /hotels, /transport, /group-tickets, /plan, /reviews, 4 /info policy pages, 12 /travel-agency-in-<city>, 12 /umrah-packages/<city>, 19 of 20 /visas/<country>, /umrah-cost-from-pakistan, /umrah-visa-assistance, /travel-assistant, /services and its 8 sub-pages, 19 /apply-visa pages, /account, /news
-- **3. Responsible specialist:** Technical SEO (Agent 07); Business Strategy & Model (Agent 01); UI/UX (Agent 03); On-page SEO & Keyword Strategy (Agent 08); Conversion Rate Optimization (Agent 15)
+- **3. Responsible specialist:** Technical SEO (Agent 07); Business Strategy & Model (Agent 01); UI/UX (Agent 03); On-page SEO & Keyword Strategy (Agent 08); Conversion Rate Optimization (Agent 15); Google Search & Indexing (Agent 12)
 - **4. Actual evidence:** Crawl map computed from every <a href> in evidence/inventory.json (header, footer, tab bar and content), excluding the 6 redirect stubs and the 404 page as starting points: home 1 page; 1 click 22 pages; 2 clicks 45; 3 clicks 2; 4 clicks 9; not reachable at all 88 of 167 (53%). I repeated it on the pages as a browser renders them (all 168 pages, local copy): scripts add no internal link on any page, so the result is the same for a crawler that runs scripts. 40 of the 88 have no link from any real page (INVENTORY.md lists 38; /about is linked only from the redirect stub /about-mavensfly, which the server never serves, and /hajj-packages only from the 404 page). The other 48 sit in closed groups that only link to each other: each /umrah-packages/<city> and its /travel-agency-in-<city> (24 pages), the four /info pages, /services with its 8 sub-pages and the four pages only they link to (/flights, /hotels, /transport, /group-tickets), /visas/schengen with five country pages, and /plan (linked only from /about). Cause: the header, footer and tab bar on all 168 pages link to the same 7 pages only (/, /umrah-packages, /visas, /visas/saudi-arabia-umrah, /track, /faqs, /contact), and the home page links to 22 pages in total. 58 of the 133 sitemap URLs (44%) are among the unreachable pages, so the sitemap is the only way a search engine can find them. grep confirms: href="/hajj-packages" appears in 1 file (404.html), href="/about" in 1 file (the redirect stub), href="/visas/uae" and href="/reviews" in 0 files. Related: A01-06 gives the business view of the same gap and A08-01 the keyword view (its 89 of 168 counts the 404 page); this entry adds the click-depth map, the closed groups and the simulated link plan.
   - `site:index.html:104` — "<a href="/umrah-packages">Umrah Packages</a> <a href="/visas">Visas</a> <a href="/track">Track</a> <a href="/faqs">FAQ</a> <a href="/contact">Contact</a>"
   - `site:index.html:434` — "<h4>Services</h4> <a href="/umrah-packages">Umrah Packages</a> <a href="/visas/saudi-arabia-umrah">Umrah Visas</a> <a href="/visas">Visit Visas</a> <a href="/track">Track</a>"
@@ -534,15 +564,15 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Design proposal B2 in the approval pack; awaiting the owner's approval
-- **Independent re-check:** 6 not yet re-checked (of 6 specialist findings merged here)
-- **Chief Auditor's ruling:** Four specialists crawled the site and agree (one counts 89 of 168). The policy pages and the trip planner having no links are the same cause and the same fix, so they are merged here. The planner saying 'Plan received' after a failed save belongs to M-002. The Hajj page must be corrected (M-049) before a menu points to it.
-- **Merged from:** A07-01 (Technical SEO): 88 of 167 pages cannot be reached by links from the home page; 40 have no link from any page; A01-06 (Business Strategy & Model): 88 of 167 pages cannot be reached from the home page — including flights, hotels, transport, group tickets, Hajj and the planner; A03-04 (UI/UX): The menus link to only 7 pages; 88 of the 167 real pages cannot be reached by tapping from the home page; A08-01 (On-page SEO & Keyword Strategy): 89 of 168 pages cannot be reached by links from the home page — including most pages built for priority searches; A15-15 (Conversion Rate Optimization): Refund, terms, privacy and payment pages are linked from no other page — not from the footer and not from the payment step; A15-16 (Conversion Rate Optimization): The trip planner is the best lead capture on the site, yet only the About page links to it; it says 'Plan received' even if the save failed
+- **Independent re-check:** 6 confirmed; 1 confirmed with corrections (of 7 specialist findings merged here)
+- **Chief Auditor's ruling:** Four specialists crawled the site and agree (one counts 89 of 168). The policy pages and the trip planner having no links are the same cause and the same fix, so they are merged here. The planner saying 'Plan received' after a failed save belongs to M-002. The Hajj page must be corrected (M-049) before a menu points to it. The indexing specialist, confirmed by its skeptic, adds that the About page, the only page that names a person, has no link from any live page, and that the footer links 'Track' twice. A 'Company' column in the footer belongs with proposal B2. The policy wording (M-012) is approved before those links go live.
+- **Merged from:** A07-01 (Technical SEO): 88 of 167 pages cannot be reached by links from the home page; 40 have no link from any page; A01-06 (Business Strategy & Model): 88 of 167 pages cannot be reached from the home page — including flights, hotels, transport, group tickets, Hajj and the planner; A03-04 (UI/UX): The menus link to only 7 pages; 88 of the 167 real pages cannot be reached by tapping from the home page; A08-01 (On-page SEO & Keyword Strategy): 89 of 168 pages cannot be reached by links from the home page — including most pages built for priority searches; A15-15 (Conversion Rate Optimization): Refund, terms, privacy and payment pages are linked from no other page — not from the footer and not from the payment step; A15-16 (Conversion Rate Optimization): The trip planner is the best lead capture on the site, yet only the About page links to it; it says 'Plan received' even if the save failed; A12-03 (Google Search & Indexing): The About page has no link from any live page; the footer on every page links 'Track' twice and no page that says who runs the business
 
 ### M-018 — Visa hub hides the fees the site publishes: 19 of 20 country cards only open WhatsApp and the 19 application forms have no link
 
 - **1. Issue:** Visa hub hides the fees the site publishes: 19 of 20 country cards only open WhatsApp and the 19 application forms have no link
 - **2. Affected page or component:** /visas (hub), 19 of 20 /visas/<country> pages and all 19 /apply-visa/<country> pages
-- **3. Responsible specialist:** UI/UX (Agent 03); Business Strategy & Model (Agent 01); Technical SEO (Agent 07); On-page SEO & Keyword Strategy (Agent 08); Conversion Rate Optimization (Agent 15); Competitor & Market Intelligence (Agent 19)
+- **3. Responsible specialist:** UI/UX (Agent 03); Business Strategy & Model (Agent 01); Technical SEO (Agent 07); On-page SEO & Keyword Strategy (Agent 08); Conversion Rate Optimization (Agent 15); Competitor & Market Intelligence (Agent 19); AIO & AI Search Readiness (Agent 11)
 - **4. Actual evidence:** Rendered /visas at phone width (scratchpad/agents/03/t06_visa.cjs, logs/t06_visa.log): links to country pages = only /visas/saudi-arabia-umrah; links to /apply-visa = 0. The UAE card reads 'Visit visa — requirements, fees and processing time confirmed on enquiry.' with 'Enquire on WhatsApp →'. Yet /visas/uae has a full fee table (30 days single entry PKR 27,000 …), a document list and questions, and /apply-visa/uae has a working three-step form with 'Decide with our team (recommended)' as the default payment choice. /visas/uae describes 'Apply — 3 steps' in detail but its only buttons are 'Apply on WhatsApp →' and 'All 19 countries →'; it has no link to /apply-visa/uae. evidence/INVENTORY.md shows inbound links '0 / 0' for /visas/uae and for every /apply-visa page. Screenshot: scratchpad/agents/03/shots/proof-05-visa-cards-no-fee-whatsapp-only.jpg.
   - `site:visas/index.html:139` — "Other countries’ fees and processing times are confirmed when you enquire — they are never guessed on this page."
   - `site:assets/js/main.js:224` — "Visit visa — requirements, fees and processing time confirmed on enquiry."
@@ -555,9 +585,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Design proposal B5 in the approval pack; awaiting the owner's approval
-- **Independent re-check:** 6 not yet re-checked (of 6 specialist findings merged here)
-- **Chief Auditor's ruling:** Six reports of one defect, kept separate from the menus (M-017) because the fix is in the visa cards, not the navigation. The proposal links each card to its country page; printing a 'from' fee on the cards and linking the application forms wait for the owner to confirm the fees and that those forms are meant to be public. The list shown twice is M-058.
-- **Merged from:** A03-05 (UI/UX): Visa hub hides the 19 country pages that list fees and the 19 application forms; every country card only says 'Enquire on WhatsApp'; A01-07 (Business Strategy & Model): Visa hub hides the fees the site already publishes and never links to the country pages or the working apply flow; A07-02 (Technical SEO): Visa hub sends 19 countries to WhatsApp instead of its own country pages; 19 visa pages and 19 application pages get no link from it; A08-02 (On-page SEO & Keyword Strategy): Visas page sends 19 of its 20 country cards to WhatsApp instead of the country pages, and lists every country twice; A15-10 (Conversion Rate Optimization): Visa hub shows no fees, and the 19 working application forms and 13 visa fee pages are linked from nowhere; A19-03 (Competitor & Market Intelligence): MavensFLY's Dubai visa fee (PKR 27,000) undercuts Trips.pk (50,000) and Travels Scope (40,000+), but the page that shows it has no link
+- **Independent re-check:** 4 confirmed; 1 confirmed, relabelled; 1 confirmed with corrections; 1 not yet re-checked (of 7 specialist findings merged here)
+- **Chief Auditor's ruling:** Six reports of one defect, kept separate from the menus (M-017) because the fix is in the visa cards, not the navigation. The proposal links each card to its country page; printing a 'from' fee on the cards and linking the application forms wait for the owner to confirm the fees and that those forms are meant to be public. The list shown twice is M-058. The AI-readiness specialist proposes one plain table on the hub (country, fee from, processing time, date checked). Accepted as the form the fees should take once the owner has confirmed them (M-048): today the hub repeats 'confirmed on enquiry' 19 times. The skeptic relabelled the primary's approval a business decision for the fees and the public forms; the card links in proposal B5 remain a visual approval.
+- **Merged from:** A03-05 (UI/UX): Visa hub hides the 19 country pages that list fees and the 19 application forms; every country card only says 'Enquire on WhatsApp'; A01-07 (Business Strategy & Model): Visa hub hides the fees the site already publishes and never links to the country pages or the working apply flow; A07-02 (Technical SEO): Visa hub sends 19 countries to WhatsApp instead of its own country pages; 19 visa pages and 19 application pages get no link from it; A08-02 (On-page SEO & Keyword Strategy): Visas page sends 19 of its 20 country cards to WhatsApp instead of the country pages, and lists every country twice; A15-10 (Conversion Rate Optimization): Visa hub shows a fee for the Umrah visa only; the 19 working application forms and 13 visa fee pages are linked from nowhere; A19-03 (Competitor & Market Intelligence): MavensFLY's Dubai visa fee (PKR 27,000) undercuts Trips.pk (50,000) and Travels Scope (40,000+), but the page that shows it has no link; A11-07 (AIO & AI Search Readiness): Opportunity: one visa table on /visas (20 countries, fee, processing time). The hub tells machines 'confirmed on enquiry' 19 times
 
 ### M-019 — Umrah packages page: 7 of the 10 'packages' are tours, the city filter does nothing and the first package is 1.6 phone screens down
 
@@ -576,16 +606,16 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 4 not yet re-checked (of 4 specialist findings merged here)
+- **Independent re-check:** 2 not yet re-checked; 1 confirmed; 1 confirmed, relabelled (of 4 specialist findings merged here)
 - **Chief Auditor's ruling:** Merged: usability, design and search specialists describe the same page and the same remedy (show the three Umrah packages first, move the tours to /tours, remove the dummy filter, give the page a descriptive heading). Rated High once and Medium twice: ruled High because every menu and 61 pages point here. The full new layout proposed by the design specialist is not accepted as a whole; keep the cards, which work, and change only what is listed.
 - **Merged from:** A03-15 (UI/UX): Umrah packages page: 'Departure city' filter does nothing, 7 of 10 'Umrah packages' are tours, first package is 1.6 screens down; A08-05 (On-page SEO & Keyword Strategy): Umrah packages page — the most-linked sales page — has a slogan for a heading, no sub-headings, 7 tours mixed in and its 6 questions hidden; A04-11 (Creative Director & Visual Design): Umrah packages page: on a phone the search-and-filter panel fills a whole screen and the first package appears 1.6 screens down; A04-16 (Creative Director & Visual Design): Proposed Umrah packages page layout, section by section, for phone and desktop
 
-### M-020 — In 24 searches on 2 Dec 2026 the site never appeared, not even for its own name; Google Pakistan and Search Console could not be checked
+### M-020 — The site never appeared in 24 searches on 2 Dec 2026, and no Search Console reading is on record since the site was replaced
 
-- **1. Issue:** In 24 searches on 2 Dec 2026 the site never appeared, not even for its own name; Google Pakistan and Search Console could not be checked
+- **1. Issue:** The site never appeared in 24 searches on 2 Dec 2026, and no Search Console reading is on record since the site was replaced
 - **2. Affected page or component:** Whole site; Google Search Console (not connected)
-- **3. Responsible specialist:** On-page SEO & Keyword Strategy (Agent 08); Branding & Corporate Identity (Agent 02)
-- **4. Actual evidence:** I ran 24 searches with a US-based web search tool (19 customer queries such as "Umrah packages from Lahore", "Ramadan Umrah package 2027 Pakistan", "Dubai visa price in Pakistan", "travel agency in Lahore", "15 days Umrah package from Pakistan price", and 5 brand or site checks such as "MavensFly Travel and Tours Lahore" and the exact title of the Ramadan page). mavensflytravel.com was in none of the result lists. Results were dominated by https://www.trips.pk/umrah/umrah-packages-lahore/ and other trips.pk pages, https://www.ilmkidunya.com/umrah-packages/lahore, blog.wego.com guides, pakobserver.net and arynews.tv price articles and apricottours.pk visa pages. Each query, the sites returned and the kind of page that led is listed in the report (section "Priority searches"). This is an observation, not a ranking report: the tool is not Google, is not located in Pakistan and shows about 15–20 results. I also tried to read Bing and Google result pages directly; both returned no results to an automated reader even for a control query, so index status is not measured. Related findings by colleagues: A13-14 found that a search for the business name still shows old-site addresses, and A13-10 could not find the Google Business Profile from outside; A18-16 lists the accounts the owner needs to open.
+- **3. Responsible specialist:** On-page SEO & Keyword Strategy (Agent 08); Branding & Corporate Identity (Agent 02); Google Search & Indexing (Agent 12)
+- **4. Actual evidence:** I ran 24 searches with a US-based web search tool (19 customer queries such as "Umrah packages from Lahore", "Ramadan Umrah package 2027 Pakistan", "Dubai visa price in Pakistan", "travel agency in Lahore", "15 days Umrah package from Pakistan price", and 5 brand or site checks such as "MavensFly Travel and Tours Lahore" and the exact title of the Ramadan page). mavensflytravel.com was in none of the result lists. Results were dominated by https://www.trips.pk/umrah/umrah-packages-lahore/ and other trips.pk pages, https://www.ilmkidunya.com/umrah-packages/lahore, blog.wego.com guides, pakobserver.net and arynews.tv price articles and apricottours.pk visa pages. Each query, the sites returned and the kind of page that led is listed in the report (section "Priority searches"). This is an observation, not a ranking report: the tool is not Google, is not located in Pakistan and shows about 15–20 results. I also tried to read Bing and Google result pages directly; both returned no results to an automated reader even for a control query, so index status is not measured. Related findings by colleagues: A13-14 found that a search for the business name still shows old-site addresses, and A13-10 could not find the Google Business Profile from outside; A18-16 lists the accounts the owner needs to open. Correction from the independent re-check: Remove 'A13-14 found that a search for the business name still shows old-site addresses': the check of A13-14 could confirm only that two old addresses return 'Page not found' on the live site. Add: of the 24 searches, the 'site:' search and the one-word 'mavensfly' search were not understood by the tool and show nothing either way. The rest of the evidence stands and was reproduced for two brand searches on 3 Dec 2026.
 - **5. Current condition:** There is no evidence available to this audit that the site is visible for any priority search, including its own name. Whether Google has indexed the pages, and what they rank for in Pakistan, is unknown.
 - **6. Why it is a problem:** Every recommendation here assumes Google has the pages. If it does not, indexing is the first job (another specialist covers it). And before merging or redirecting any page, the owner needs to know which addresses already earn clicks.
 - **7. Recommended solution:** Owner connects Google Search Console for mavensflytravel.com (and Bing Webmaster Tools), then: 1) check Pages → Indexed count against the 133 sitemap addresses; 2) export Performance → Queries and Pages for the last 3 months; 3) search Google on a phone in Pakistan for "mavensfly" and for "Mavens Fly travel Lahore" and note what appears; 4) share the exports so the keyword map can be updated with real positions before any redirect is made.
@@ -595,9 +625,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Google
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
-- **Chief Auditor's ruling:** Two specialists searched with a US-based tool and neither found the site; this is an unknown, not a proven fault, because Google Pakistan could not be queried. Nothing in the search findings can be ranked reliably until the owner connects Search Console.
-- **Merged from:** A08-16 (On-page SEO & Keyword Strategy): In 24 searches on 2 Dec 2026 the site never appeared, not even for its own name — Google Pakistan could not be checked from here; A02-08 (Branding & Corporate Identity): Searching the brand name on 2 Dec 2026 showed a job advert, not the company: the website did not appear in three searches
+- **Independent re-check:** 4 confirmed with corrections (of 4 specialist findings merged here)
+- **Chief Auditor's ruling:** Two specialists searched with a US-based tool and neither found the site; this is an unknown, not a proven fault, because Google Pakistan could not be queried. The indexing specialist supplies the remedy, a 12-step Search Console checklist the owner can do on a phone; its skeptic corrected one point (16 November is the last reading written down in the project, not proof of when the owner last looked). Its seven-day 'indexing sprint' is accepted as the order of work, not as a separate finding: publish batch 1 first, then resubmit the sitemap and ask Google once to re-read ten key pages. Repeated requests do not help and no result can be promised.
+- **Merged from:** A08-16 (On-page SEO & Keyword Strategy): In 24 searches on 2 Dec 2026 the site never appeared, not even for its own name — Google Pakistan could not be checked from here; A02-08 (Branding & Corporate Identity): What customers find when they search the brand name is unknown; one public profile shows another spelling and 'Founded Jan 2022'; A12-01 (Google Search & Indexing): Which pages Google holds is unknown: the last Search Console reading recorded in the project is 16 Nov, before the site was replaced on 21-28 Nov; A12-09 (Google Search & Indexing): Seven-day indexing sprint: publish the ready fixes, resubmit the sitemap, ask Google to re-read 10 key pages, then watch, not chase
 
 ### M-021 — The Google Business Profile could not be found or checked from outside: the owner must confirm it exists and complete the checklist
 
@@ -608,14 +638,14 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `console:docs/OWNER-TODO.md:133` — "Your profile already exists (5★, verified). It just needs a description, regular posts, and more reviews."
 - **5. Current condition:** Unknown. The profile may be live and verified; I cannot see its name, category, map pin, hours, photos, description or reviews, and I cannot see where MavensFLY ranks on the map in Lahore.
 - **6. Why it is a problem:** For 'travel agent near me' and 'Umrah agent in Lahore', Google shows a map with three businesses before any website. Only the profile can put MavensFLY there; the website can only support it. An unfinished profile, or one whose details differ from the website, wastes the one real advantage the business has: an actual office.
-- **7. Recommended solution:** The owner opens the profile and works through the checklist in my report (section 'Google Business Profile checklist'). In short: confirm it is verified and who owns it; the name exactly as on the signboard, with no city or keywords; first category 'Travel agency'; the exact address with the pin on the building; real hours; phone +92 325 7359610; the website link; services with the same prices as the site; a truthful description; ten or more real photos including the building and signboard; a weekly post; the review routine from A13-09; the cities served added as a service area, never as extra addresses; and a check for duplicate profiles. Then send screenshots, or add a manager, so the website can be matched to it.
+- **7. Recommended solution:** The owner opens the profile and works through the checklist in my report (section 'Google Business Profile checklist'). In short: confirm it is verified and who owns it; the name exactly as on the signboard, with no city or keywords; first category 'Travel agency'; the exact address with the pin on the building; real hours (none if visits are strictly by appointment); phone +92 325 7359610; the website link; services with the same prices as the site; a truthful description; ten or more real photos including the building and signboard; a weekly post; the review routine from A13-09; and a check for duplicate profiles. Do NOT add Karachi, Quetta, Peshawar or other distant cities as a service area: Google's guideline is that a service area should not extend farther than about two hours' drive from where the business is based, and it is meant for businesses that travel to their customers. Say 'we serve customers across Pakistan by WhatsApp and courier' in the description and in posts instead, and never add an address for a city without an office. Then send screenshots, or add a manager, so the website can be matched to it.
 - **8. Priority:** High — Needs information from the owner
 - **9. Expected business benefit:** A complete, accurate profile is the single biggest lever for local enquiries, and it costs nothing.
 - **10. Expected technical or SEO benefit:** The website structured data can then be matched to the profile exactly: name, address, map pin, hours and Maps link.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: Google
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Unknown, not a proven fault. Kept apart from the general list of accounts to inspect (M-096) because for a walk-in office in Lahore this profile is the main local listing and the review routine (M-014) depends on it.
 - **Source:** A13-10
 
@@ -636,7 +666,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 3 not yet re-checked (of 3 specialist findings merged here)
+- **Independent re-check:** 2 confirmed with corrections; 1 confirmed (of 3 specialist findings merged here)
 - **Chief Auditor's ruling:** Search and local specialists reached the same verdict: keep the Lahore page and fold the other 11 into the matching 'Umrah packages from <city>' pages, or at least reword them as 'served from Lahore' this week. This is a doorway-page risk as well as an accuracy problem. The hidden business data on the same pages is a separate technical fix (M-069).
 - **Merged from:** A08-07 (On-page SEO & Keyword Strategy): 11 "Travel agency in <city>" pages present MavensFLY as a local agency where it has no office, and compete with the Umrah city pages; A13-01 (Local SEO & Google Business): Eleven city pages say MavensFLY is a local travel agency in cities where it has no office; A13-02 (Local SEO & Google Business): The 11 non-Lahore 'travel agency in <city>' pages are 88–94% repeated text and nothing links to them: merge them
 
@@ -682,32 +712,11 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **Chief Auditor's ruling:** Two reports of the same loading attribute used the wrong way round; fixed together.
 - **Merged from:** A06-03 (Pre-rendering, SSR & Frontend Performance): The top picture is marked "load last" on 166 of 167 pages, so the largest element starts downloading late; A06-02 (Pre-rendering, SSR & Frontend Performance): Home page downloads 1.17 MB of pictures at once: 9 pictures below the first screen are not lazy-loaded
 
-### M-025 — On a phone, 152 of 167 pages show no enquiry button of their own on the first screen; on 68 the photo banner fills the whole screen
-
-- **1. Issue:** On a phone, 152 of 167 pages show no enquiry button of their own on the first screen; on 68 the photo banner fills the whole screen
-- **2. Affected page or component:** 12 city Umrah pages (first button 7.7 to 8.2 screens down), 20 visa country pages (2.7 to 4.9), 8 Umrah duration pages (3.1 to 4.0), 20 destination guides, 26 travel guides, /tours (8.4), /services (8.6), /hotels (5.5), /flights (4.4); /umrah-packages and /faqs have none
-- **3. Responsible specialist:** Conversion Rate Optimization (Agent 15); Creative Director & Visual Design (Agent 04)
-- **4. Actual evidence:** Playwright on the local copy at 390x844, all 167 real pages (agents/15/t10_ctamap.cjs, results in ctamap.json): for each page I listed every visible WhatsApp link, phone link, booking link, /plan or /contact link and form button inside the page content, with its position. Only 5 pages have one on the first screen (/, /reviews, /account, /news, /track). The 10 package and tour pages have the sticky price bar. The other 152 have neither. The middle value for the first button is 2.75 screens down; 18 pages need 5 screens or more. /umrah-packages and /faqs have none in their content. The evidence pack agrees: in evidence/sweep.json the first phone screen of 146 of 168 pages contains only the eight header and bottom-bar items (phone number, logo, menu, Home, Packages, Enquire, Track, Contact). On /umrah-packages the HTML holds a 'Book now' button on each card, but main.js rebuilds the cards without it.
-  - `evidence:SWEEP.md:322` — "- `/umrah-packages/lahore` — H1 "Umrah packages from Lahore." at y=248: "+92 325 7359610", "MavensFLY Travel & Tours — home", "Open menu", "Home", "Packages", "Enquire", "Track", "Contact""
-  - `evidence:SWEEP.md:164` — "| `/umrah-packages/lahore` | 10 | 44 | 20 | 3 | 52 | 17% | yes | 0 | img /assets/kaaba-hero.jpg |"
-- **5. Current condition:** A visitor who lands from Google on 'Umrah packages from Lahore' sees a photo, a headline and price chips. Without scrolling, the only ways to enquire are the small phone number at the very top and the round Enquire button, which opens the generic sheet. The page's own 'Get a quote on WhatsApp' button is eight screens down, on a page ten screens long.
-- **6. Why it is a problem:** Whoever does not scroll that far is never asked. How many that is cannot be measured today, but the pages that search brings people to do not ask for the enquiry at the moment interest is highest.
-- **7. Recommended solution:** Add one clear button under the headline of every landing template, for example 'WhatsApp for today's price', with a ready-made message that names the page (city, duration or visa country). Repeat it after the price table and at the end of the page. Put a 'Book' or WhatsApp button back on the package cards. This is a visible change: prepare before and after screenshots for approval.
-- **8. Priority:** High — Verified problem
-- **9. Expected business benefit:** Visitors can enquire about exactly what they are reading without hunting for a button.
-- **10. Expected technical or SEO benefit:** One reusable hero button per template; page-specific WhatsApp messages make enquiries easier to sort.
-- **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
-- **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
-- **Chief Auditor's ruling:** Merged because the cause and the remedy are one: the banner carries the page's whole introduction, so no button fits; a shorter banner with one main button fixes both. Both specialists rated it High. The home page's own first screen is M-026.
-- **Merged from:** A15-06 (Conversion Rate Optimization): On a phone, 152 of 167 pages show no enquiry button of their own on the first screen; it is typically 2.75 screens down; A04-04 (Creative Director & Visual Design): On phones the photo-and-text banner fills the whole first screen on 68 of 167 pages; on desktop its lines run to 144 characters
-
 ### M-026 — Home page first screen on a 360 px phone shows no price and no button, and the main button is dark navy on a dark photograph
 
 - **1. Issue:** Home page first screen on a 360 px phone shows no price and no button, and the main button is dark navy on a dark photograph
 - **2. Affected page or component:** Home page hero button 'WhatsApp Enquiry'; home page 'See Ramadan packages' button on the Ramadan photo band; the solid navy button style wherever it sits on a dark background
-- **3. Responsible specialist:** Creative Director & Visual Design (Agent 04); UI/UX (Agent 03)
+- **3. Responsible specialist:** Creative Director & Visual Design (Agent 04); UI/UX (Agent 03); Content Strategy & Copywriting (Agent 14)
 - **4. Actual evidence:** Measured on the local copy on 2 Dec 2026 (script ring.cjs in my scratch folder): the button's fill colour rgb(16,39,72) was compared with the pixels just outside the button. 'WhatsApp Enquiry': contrast 1.17 to 1 on a 390 px phone and 1.10 to 1 at 1440 px; 100% of the surrounding pixels are under 3 to 1, the level accessibility guidelines ask for the shape of a button. 'See Ramadan packages': 1.41 to 1 (phone), 1.84 to 1 (desktop). The same button on a white card ('Check options') measures 14.94 to 1. Visible in screenshots home--mobile-fold.jpg, home--desktop-fold.jpg and home--desktop-s06.jpg: only the white words can be seen, the button itself cannot.
   - `site:assets/css/site.css:41` — ".btn-primary{background:var(--ink800);color:#fff}"
   - `site:index.html:133` — "rel="noopener">WhatsApp Enquiry</a>"
@@ -720,13 +729,13 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Design proposal B1 in the approval pack; awaiting the owner's approval
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
-- **Chief Auditor's ruling:** Merged: one specialist measured the button (contrast 1.17 to 1), the other that at 360 by 800 no price or usable button is on the first screen. The second report also covers inner pages, which are M-025; it was rated Medium, ruled High for the home page. The proposal offers two options.
-- **Merged from:** A04-01 (Creative Director & Visual Design): Home page's main button 'WhatsApp Enquiry' is dark navy on a dark photo and almost disappears; A03-11 (UI/UX): First screens give no way to act: home button hidden at 360×800; on city, visa and hotel pages the first button is 3–5.5 screens down
+- **Independent re-check:** 2 not yet re-checked; 1 confirmed with corrections (of 3 specialist findings merged here)
+- **Chief Auditor's ruling:** Merged: one specialist measured the button (contrast 1.17 to 1), the other that at 360 by 800 no price or usable button is on the first screen. The second report also covers inner pages, which are M-025; it was rated Medium, ruled High for the home page. The proposal offers two options. The content specialist adds the words: the opening is 54 words in two sentences, quotes 'about 2 million pilgrims' with no source and spells the name a third way (M-054). Its 33-word replacement uses only facts already on the site and is offered as the text for proposal B1; the owner confirms PKR 285,000 is still the from-price, and the unsourced figure goes unless a dated source is named.
+- **Merged from:** A04-01 (Creative Director & Visual Design): Home page's main button 'WhatsApp Enquiry' is dark navy on a dark photo and almost disappears; A03-11 (UI/UX): First screens show no offer and no page-specific button: home button hidden at 360×800; elsewhere the first button is 2–5.5 screens down; A14-04 (Content Strategy & Copywriting): Home page opening: 54 words in two sentences, no price, an unsourced '2 million pilgrims' figure and a third spelling of the name
 
-### M-027 — Nothing is counted: the Tag Manager container on every page is empty, so visits, WhatsApp taps and phone taps are recorded nowhere
+### M-027 — Nothing reaches Google Analytics or Google Ads: the Tag Manager container on every page is empty, so WhatsApp and phone taps go uncounted
 
-- **1. Issue:** Nothing is counted: the Tag Manager container on every page is empty, so visits, WhatsApp taps and phone taps are recorded nowhere
+- **1. Issue:** Nothing reaches Google Analytics or Google Ads: the Tag Manager container on every page is empty, so WhatsApp and phone taps go uncounted
 - **2. Affected page or component:** All 168 pages (Tag Manager container GTM-55QKTLFW); owner instructions in docs/OWNER-TODO.md
 - **3. Responsible specialist:** Analytics, Tracking & MarTech (Agent 18); Business Strategy & Model (Agent 01); Conversion Rate Optimization (Agent 15)
 - **4. Actual evidence:** Fetched the public container once: curl -s 'https://www.googletagmanager.com/gtm.js?id=GTM-55QKTLFW' on 2 Dec 2026, 22:55 UTC (HTTP 200, 332,572 bytes, container version 3). Its data block lists 0 tags and 0 triggers ("tags":[], "predicates":[], "rules":[]) and only the 5 built-in variables (page URL, hostname, path, referrer, event). No id of any tool appears anywhere in the file (searched for G-, AW-, UA-, DC-, GT-, Facebook, TikTok, Clarity, Hotjar, Bing, LinkedIn). Cross-check in evidence/lighthouse-raw: in all 34 live lab runs the browser made exactly one request to googletagmanager.com (gtm.js) and none to google-analytics.com or any ad host. The website never loads gtag.js or defines gtag, and contains no G- or AW- id (grep over all HTML and JS; the only mention of gtag is the optional wrapper in mf-analytics.js). The owner to-do sheet still says the site sends 4 signals to Google Analytics.
@@ -741,9 +750,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: Google
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 4 not yet re-checked (of 4 specialist findings merged here)
-- **Chief Auditor's ruling:** Three specialists fetched the public container and found no tags; the uncounted WhatsApp and phone taps are merged here because the fastest fix is in the same container (two click triggers), in the owner's Google account. Do the privacy wording (M-052) in the same week.
-- **Merged from:** A18-01 (Analytics, Tracking & MarTech): Tag Manager is on every page but its container is empty: no Google Analytics, ad or pixel tag is collecting anything; A01-03 (Business Strategy & Model): No visitor data is being collected: the Google Tag Manager container on the site is empty; A15-04 (Conversion Rate Optimization): Nothing is counted: the Tag Manager container is empty and WhatsApp and phone taps are not tracked at all; A18-02 (Analytics, Tracking & MarTech): WhatsApp and phone taps, the main way customers enquire, are counted nowhere (1,098 WhatsApp links, 388 phone links)
+- **Independent re-check:** 3 confirmed; 1 confirmed with corrections; 1 added by the skeptic (of 5 specialist findings merged here)
+- **Chief Auditor's ruling:** Three specialists fetched the public container and found no tags; the uncounted WhatsApp and phone taps are merged here because the fastest fix is in the same container (two click triggers), in the owner's Google account. Do the privacy wording (M-052) in the same week. Title corrected after the skeptic's re-check: Cloudflare's own visit counter does load (M-095), so what is established is that nothing reaches Google. A precaution from the analytics skeptic is merged: form-built WhatsApp links carry the visitor's name and number, so when the tag is published 'outbound clicks' must be switched off or the message text redacted, or personal details would be sent to Google against its terms.
+- **Merged from:** A18-01 (Analytics, Tracking & MarTech): Tag Manager is on every page but its container is empty: no Google Analytics, ad or pixel tag is collecting anything; A01-03 (Business Strategy & Model): Nothing reaches Google Analytics or Google Ads: the Tag Manager container on every page is published empty; A15-04 (Conversion Rate Optimization): Nothing is counted: the Tag Manager container is empty and WhatsApp and phone taps are not tracked at all; A18-02 (Analytics, Tracking & MarTech): WhatsApp and phone taps, the main way customers enquire, are counted nowhere (1,098 WhatsApp links, 388 phone links); A18-91 (Analytics, Tracking & MarTech): Form-built WhatsApp links carry the visitor's name and number; GA4's default click tracking would send them to Google
 
 ### M-028 — Trip-planner leads saved by the new site carry a source record the staff console cannot read: its lead panel code throws an error
 
@@ -755,14 +764,14 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `site:assets/js/mf-attribution.js:126` — "referrerHost: a.referrerHost || '', landingPath: a.landingPath || '', at: a.at };"
 - **5. Current condition:** When staff open a lead that the new site saved with a source record, the function that draws the 'where did this lead come from' panel fails. In Flutter an error while drawing replaces that part of the screen with an error box, so the lead's detail window may not open properly. Even without the crash the panel would lose its 'Came from' line, because the new site does not store the source inside the record.
 - **6. Why it is a problem:** Trip-planner leads carry a name and a WhatsApp number: real enquiries. If the detail window fails, staff cannot change the status, add notes or read the brief from there. And the one place that shows which advert produced a lead is unreadable for every lead from the new site.
-- **7. Recommended solution:** Two small fixes. Staff console (protects records already saved): read the fields defensively, converting any value to text and accepting a number for the time. Website: store the time as an ISO date string and put source and campaign inside the record, exactly as the original Attribution.toMap does. Then open one trip-planner lead saved after 28 November in the console to confirm.
+- **7. Recommended solution:** Two small fixes. Staff console (protects records already saved): read the fields defensively, converting any value to text and accepting a number for the time. Website: keep the value stored in the browser as a number, because line 86 subtracts it to apply the 30-day rule (a text date there would break the rule and overwrite the first touch on every page load); convert it to an ISO date string only when it is copied into the lead (line 126), and put source and campaign inside that copied record as the original Attribution.toMap does. Then open one trip-planner lead saved after 28 November in the console to confirm.
 - **8. Priority:** High — Verified problem
 - **9. Expected business benefit:** Staff can open and work every lead, and can see which advert or page produced it.
 - **10. Expected technical or SEO benefit:** The website and the console agree on one record shape; a malformed record can no longer break a screen.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Single report, from the code and a locally captured record; the specialist says the lead window 'may not open properly' and asks for one real trip-planner lead to be opened to confirm. High because it concerns real enquiries already in the console.
 - **Source:** A18-07
 
@@ -771,20 +780,20 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **1. Issue:** Public forms write straight into the live database unchecked: a stranger could set status, price and the server's 'resend' switches
 - **2. Affected page or component:** firestore.rules (bookings, bookings/documents, inquiries, hotelRequests, hotelRequests/documents, payments, counters); server/triggers.js; functions/customer-email.js; functions/central-leads.js
 - **3. Responsible specialist:** Security & Reliability (Agent 17); Technical Architecture & System (Agent 05)
-- **4. Actual evidence:** This adds the security detail to A05-06, which already reports that the six public create rules check nothing. Read from code; nothing was sent to the live database. (1) The rules accept any field names and values on a new record: 'allow create: if true' at firestore.rules lines 283, 293, 849, 860, 880 and 968. (2) The server treats some fields on those same records as staff buttons. server/triggers.js line 341: a record carrying fanoutRetry: true is sent to suppliers again with manual: true, which the code says releases requests the owner has put on hold. Line 475: a hotel request carrying notifyCustomerRetry: true makes the server email and WhatsApp the 'customer'. functions/customer-email.js lines 104-121 take the address, the phone number and the price from the record itself. So a record written by a stranger could make the company's own mailbox and WhatsApp number send an 'approved offer' with any price to any person, if customer emails are switched on in settings (a setting I cannot see). (3) The website sends status and the total price from the browser (mf-booking.js lines 101 and 106), so both are whatever the sender says. (4) counters: line 262 lets anyone add 1 to any counter, and the same collection holds the invoice and quotation number series (server/app.js line 1203, functions/quotation-native.js line 30), so a stranger can burn invoice numbers and leave gaps. (5) functions/central-leads.js copies every field it does not recognise into the Central Leads Google Sheet (a skip list at lines 75-83, not an allow list), and I found no code that neutralises text beginning with '=' before it reaches a sheet. (6) No App Check, CAPTCHA or hidden trap field exists in the site's scripts (searched assets/js for appcheck, recaptcha, turnstile, honeypot: no match). SECURITY.md lines 52-56 call abuse protection 'a standing review item, not a finished control'.
+- **4. Actual evidence:** This adds the security detail to A05-06, which already reports that the six public create rules check nothing. Read from code; nothing was sent to the live database. (1) The rules accept any field names and values on a new record: 'allow create: if true' at firestore.rules lines 283, 293, 849, 860, 880 and 968. (2) The server treats some fields on those same records as staff buttons. server/triggers.js line 341: a record carrying fanoutRetry: true is sent to suppliers again with manual: true, which the code says releases requests the owner has put on hold. Line 475: a hotel request carrying notifyCustomerRetry: true makes the server email and WhatsApp the 'customer'. functions/customer-email.js lines 104-121 take the address, the phone number and the price from the record itself. So a record written by a stranger could make the company's own mailbox and WhatsApp number send an 'approved offer' with any price to any person, if customer emails are switched on in settings (a setting I cannot see). (3) The website sends status and the total price from the browser (mf-booking.js lines 101 and 106), so both are whatever the sender says. (4) counters: line 262 lets anyone add 1 to any counter, and the same collection holds the invoice and quotation number series (server/app.js line 1203, functions/quotation-native.js line 30), so a stranger can burn invoice numbers and leave gaps. (5) functions/central-leads.js copies every field it does not recognise into the Central Leads Google Sheet (a skip list at lines 75-83, not an allow list), and I found no code that neutralises text beginning with '=' before it reaches a sheet. (6) No App Check, CAPTCHA or hidden trap field exists in the site's scripts (searched assets/js for appcheck, recaptcha, turnstile, honeypot: no match). SECURITY.md lines 52-56 call abuse protection 'a standing review item, not a finished control'. Correction from the independent re-check: In point (4) replace 'the same collection holds the invoice and quotation number series (server/app.js line 1203, functions/quotation-native.js line 30), so a stranger can burn invoice numbers and leave gaps' with: the same collection holds the voucher and quotation number series (functions/doc-number.js line 65, used at server/app.js lines 957 and 1051 and functions/quotation-number.js line 80), so a stranger can burn voucher and quotation numbers and leave gaps. The invoice allocator at server/app.js line 1228 exists but the console does not call it yet. Add to point (2): a stranger-created hotelRequests record can also carry its own pdfKey and price, and /quote-pdf/:id (server/app.js lines 842-858) will then render a company quotation PDF for it.
   - `console:firestore.rules:860` — "allow create: if true;"
   - `console:firestore.rules:262` — "allow update: if request.resource.data.n == resource.data.n + 1;"
 - **5. Current condition:** Anyone who can open the website can write a booking, enquiry, hotel request, payment record or document with any contents, as often as they like, and some contents are instructions the server obeys.
-- **6. Why it is a problem:** The realistic harm is not a hacker reading data; reading is well protected. It is a competitor or a bored teenager: filling the staff console with fake bookings, using up the free daily database allowance so real customers cannot book (see A17-04), making the business message its suppliers or strangers from its own WhatsApp number (WhatsApp lowers the quality rating of numbers that get blocked or reported), and leaving gaps in invoice numbers. Likelihood today: low while the site is little known, rising with every advert.
-- **7. Recommended solution:** Three steps, cheapest first. (a) Today, in firestore.rules, for each public create list the exact fields the form sends and refuse the rest, for example on bookings: request.resource.data.keys().hasOnly([...the 17 keys mf-booking.js writes...]) && request.resource.data.status == 'paymentReview' && request.resource.data.crmStatus == 'new' && request.resource.data.requestRef.matches('^MF-REQ-[0-9]{6}-[0-9]{4}$') && request.resource.data.phone is string && request.resource.data.phone.size() < 25. The rules file already does this for hotelRequestStatus (line 337), so the pattern is in house. This alone stops fanoutRetry, notifyCustomerRetry, rowRepair, selectedQuoteId and sellingPkr arriving from outside. Limit counters to the request-number ids the public forms use and make the invoice and quotation series staff-only. Add cases to the existing rule tests in tool/rules. (b) In server/triggers.js act on the retry and repair flags only when the record's last change came from staff, and work out the price on the server from the package id. Prefix sheet values that start with =, +, - or @ with an apostrophe. (c) Turn on Firebase App Check or a Cloudflare Turnstile check on the forms, then move the forms behind the intake service in A05-20. Publishing the rules depends on A05-10 (the publishing job has been failing).
+- **6. Why it is a problem:** The realistic harm is not a hacker reading data; reading is well protected. It is a competitor or a bored teenager: filling the staff console with fake bookings, using up the free daily database allowance so real customers cannot book (see A17-04), making the business message its suppliers or strangers from its own WhatsApp number (WhatsApp lowers the quality rating of numbers that get blocked or reported), and leaving gaps in invoice numbers. Likelihood today: low while the site is little known, rising with every advert. Correction from the independent re-check: Replace 'using up the free daily database allowance so real customers cannot book (see A17-04)' with: running up database usage (an outage for every visitor if the project is still on the free plan, a bill if it is on the paid plan; the repository says both, so the owner must confirm which).
+- **7. Recommended solution:** Three steps, cheapest first. (a) Today, in firestore.rules, for each public create list the exact fields the form sends and refuse the rest, for example on bookings: request.resource.data.keys().hasOnly([...the 17 keys mf-booking.js writes...]) && request.resource.data.status == 'paymentReview' && request.resource.data.crmStatus == 'new' && request.resource.data.requestRef.matches('^MF-REQ-[0-9]{6}-[0-9]{4}$') && request.resource.data.phone is string && request.resource.data.phone.size() < 25. The rules file already does this for hotelRequestStatus (line 337), so the pattern is in house. This alone stops fanoutRetry, notifyCustomerRetry, rowRepair, selectedQuoteId and sellingPkr arriving from outside. Limit counters to the request-number ids the public forms use and make the invoice and quotation series staff-only. Add cases to the existing rule tests in tool/rules. (b) In server/triggers.js act on the retry and repair flags only when the record's last change came from staff, and work out the price on the server from the package id. Prefix sheet values that start with =, +, - or @ with an apostrophe. (c) Turn on Firebase App Check or a Cloudflare Turnstile check on the forms, then move the forms behind the intake service in A05-20. Publishing the rules depends on A05-10 (the publishing job has been failing). Correction from the independent re-check: Keep the three steps, with these changes to step (a). Write each public create as two branches: a staff branch (the existing permission, for example hasPerm('crm.edit') on inquiries and hasPerm('procurement.manage') on hotelRequests) that stays unrestricted, OR the public branch with the field list and value checks. Build each public field list from every legitimate writer, not only the static site: mf-booking.js and mf-visa.js (the same 17 keys), the Flutter booking model (adds an optional taxPkr), mf-enquiry.js and mf-plan.js with the attribution block, and the campaign form on hotelRequests. Add rule tests in tool/rules for each real form payload and for a staff create before publishing, so no working form is refused. Limit public counter writes to the request-number ids and make every other counter staff or server only. Steps (b) and (c) as written.
 - **8. Priority:** High — Verified problem
 - **9. Expected business benefit:** Fake records cannot trigger messages to suppliers or customers, block real bookings or spoil invoice numbering.
 - **10. Expected technical or SEO benefit:** Field-level validation on every public write; server control flags unreachable from outside; counters split by purpose.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: Mavensflymainwebsitenew
-- **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
+- **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
-- **Chief Auditor's ruling:** Architecture and security specialists read the same six open rules; merged, with the security report as primary because it gives the exact rule change. Read from code and not tested against the live database (the audit rules forbid it), and the live rules may be older than the file (M-031), so it is ruled High, not Critical; it is the first security job. The larger intake-service proposal is M-143.
+- **Independent re-check:** 1 confirmed with corrections; 1 confirmed, relabelled (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Architecture and security specialists read the same six open rules; merged, with the security report as primary because it gives the exact rule change. Read from code and not tested against the live database (the audit rules forbid it), and the live rules may be older than the file (M-031), so it is ruled High, not Critical; it is the first security job. The larger intake-service proposal is M-143. Approval changed: the rule change is invisible, but publishing rules and turning on App Check or Turnstile need the owner's Firebase or Cloudflare account (skeptic). The stricter field list must still accept every writer that exists today, including the campaign form (M-158); test each form on staging first.
 - **Merged from:** A17-03 (Security & Reliability): A stranger can set the server's own switches on a new record: resend to suppliers, 'notify customer', status and price; A05-06 (Technical Architecture & System): Public forms write straight into the production database with no checks, no limits and no server in between
 
 ### M-030 — No backup of the customer database was found; on the free plan Google's backup tools are not available
@@ -795,7 +804,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **4. Actual evidence:** A search of both repositories (server/, functions/, tool/, scripts/, .github/workflows, docs/) for backup or export jobs finds none; where the word 'backup' appears in code it means backup suppliers or backup tabs in Google Sheets, not the database. The rollback runbook says a release rollback does not restore data. Several files in this repository (docs/COOLIFY-DEPLOY.md, server/index.js, .github/workflows/deploy.yml) say the project is on the free Spark plan. Firebase's documentation, read on 2 December 2026 (https://firebase.google.com/docs/firestore/backups and https://firebase.google.com/docs/firestore/use-pitr), says scheduled backups and managed export need the paid Blaze plan and point-in-time recovery needs billing enabled. I have no access to the Firebase or Google Cloud console, so the plan and any backup configured there could not be checked.
   - `console:docs/ROLLBACK-RUNBOOK.md:32` — "- It does **not** roll back Firestore data. Bookings, inquiries and"
   - `console:docs/COOLIFY-DEPLOY.md:17` — "Step 10. Firestore and Auth stay on Firebase (Spark plan); Firebase Storage and"
-- **5. Current condition:** Every booking, customer document, enquiry and finance record lives in one Google database. Nothing in either repository copies it anywhere. If the project is on the free plan, Google's own backup features cannot be switched on.
+- **5. Current condition:** Every booking, customer document, enquiry and finance record lives in one Google database. Nothing in either repository takes a backup of it. The server does copy one row per lead into a 'Central Leads' Google Sheet, which would help rebuild a contact list but holds no documents, payments or settings and cannot restore the database. If the project is on the free plan, Google's own backup features cannot be switched on.
 - **6. Why it is a problem:** A mistaken bulk delete, a faulty migration script or a compromised staff account could remove records with no way to get them back. For a business that holds customers' passports and payments this is the largest single risk to continuity.
 - **7. Recommended solution:** Owner: confirm the Firebase plan and whether any backup exists. If none: either move to the Blaze plan with a small monthly budget alert and turn on daily scheduled backups, or add a nightly export job on the API server that writes a dated copy to Google Drive. Test one restore.
 - **8. Priority:** High — Needs information from the owner
@@ -804,7 +813,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: Firebase
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Unknown until the owner confirms the Firebase plan and whether a backup exists outside the repositories.
 - **Source:** A05-18
 
@@ -825,7 +834,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Read from GitHub's run history. It blocks the database-rules fix (M-029): tightened rules cannot reach production until this job runs green.
 - **Source:** A05-10
 
@@ -846,9 +855,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Kept separate from the missing automatic checks (M-108): this one needs a DNS record and a second application in the owner's accounts.
-- **Source:** A05-11
+- **Independent re-check:** 1 confirmed; 1 added by the skeptic (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Kept separate from the missing automatic checks (M-108): this one needs a DNS record and a second application in the owner's accounts. Added by the skeptic: the staff console's own version file reads 'unknown' because Coolify does not pass the commit number to the build, so nobody can tell from outside which change is live or whether a rollback worked. One setting in the owner's Coolify account; do the same for the public site.
+- **Merged from:** A05-11 (Technical Architecture & System): No staging site exists, and the written deploy and rollback steps describe the old website; A05-92 (Technical Architecture & System): The live staff console cannot say which version it is running: its version file reads 'unknown'
 
 ### M-033 — Price, bank-account and content editors in the staff console no longer change the public website
 
@@ -867,8 +876,8 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
-- **Chief Auditor's ruling:** The defect and the opportunity ('Publish to website' button) are one subject. Accepted now: label or hide the dead editors and write down how a price or bank account is really changed. The publish button is a large build and is not accepted until M-034 is done.
+- **Independent re-check:** 2 confirmed (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** The defect and the opportunity ('Publish to website' button) are one subject. Accepted now: label or hide the dead editors and write down how a price or bank account is really changed. The publish button is a large build and is not accepted until M-034 is done. Two more console screens have the same disconnect and are ruled elsewhere: Marketing Pages (M-158) and the Reviews tab (M-014).
 - **Merged from:** A05-04 (Technical Architecture & System): Price, bank-account and content editors in the staff console no longer change the public website; A05-22 (Technical Architecture & System): Opportunity: let the staff console publish prices and content to the static site with one button
 
 ### M-034 — Each price is typed by hand into up to 45 files, and scripts silently overwrite the price written in the page
@@ -888,7 +897,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 4 not yet re-checked (of 4 specialist findings merged here)
+- **Independent re-check:** 2 confirmed; 1 confirmed, relabelled; 1 not yet re-checked (of 4 specialist findings merged here)
 - **Chief Auditor's ruling:** Four reports of one cause: no single source for prices, fees and bank details. Accepted: one small data file, scripts stop overwriting the page, and a check that fails on a mismatched price; no price is changed. The full template build step one specialist recommends is a sound direction but an owner decision of several days, not required to fix this.
 - **Merged from:** A05-03 (Technical Architecture & System): One price is written in up to 45 files, and scripts silently overwrite the price written in the page; A01-10 (Business Strategy & Model): Prices and bank details are typed by hand into 45+ files; the admin 'Packages' editor no longer changes the website; A05-19 (Technical Architecture & System): Recommended: one data file plus shared templates that generate the same static pages; A06-10 (Pre-rendering, SSR & Frontend Performance): Scripts hold a second copy of page content and rewrite finished pages at load, on 31 pages
 
@@ -909,7 +918,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 3 not yet re-checked (of 3 specialist findings merged here)
+- **Independent re-check:** 2 confirmed; 1 confirmed, relabelled (of 3 specialist findings merged here)
 - **Chief Auditor's ruling:** Merged: the defects in the offer, the conflicting booking advice on the Ramadan pages, and the competitor view that no rival publishes an instalment plan. The opportunity is not accepted until the owner has confirmed the real terms; promote it only after the page is correct.
 - **Merged from:** A01-04 (Business Strategy & Model): Ramadan instalment offer: instalments run past the trip, three hotel classes share one price, the enrolment form does not exist; A08-14 (On-page SEO & Keyword Strategy): Ramadan pages disagree on when to book, and the installment offer shows one price for 3-, 4- and 5-star hotels; A19-05 (Competitor & Market Intelligence): No rival agency of the ten publishes a monthly instalment plan: MavensFLY's could be its most distinctive offer once the terms are confirmed
 
@@ -917,12 +926,12 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 
 - **1. Issue:** Umrah and Ramadan package pages name no hotel, distance, room-type price or date; 5 of 9 rival Umrah sellers show all of these
 - **2. Affected page or component:** /package/umrah-economy-15, /package/umrah-executive-10, /package/umrah-vip-7 and the cards on /umrah-packages
-- **3. Responsible specialist:** Competitor & Market Intelligence (Agent 19); On-page SEO & Keyword Strategy (Agent 08)
-- **4. Actual evidence:** All three package files carry the sentence 'No hotel name is promised on this page.' and give one quad-sharing 'from' price. Compared on 2 Dec 2026 with the 9 rival sites that sell Umrah: 5 name the hotel on the package (Trips.pk, Sastaticket, Muhammad Travels 'or similar', Hisar Travel, Pak Tours; a sixth, Travels Scope, lists hotels but not per package), 5 state the distance to the Haram, 5 price by room type (quad, triple, double), 2 publish dated departures (Hisar, D'Travel) and 2 say when prices were last checked (Trips.pk 'updated on 02-Dec-2026', Muhammad Travels 'checked October 2026'). Displayed prices for about 15 days economy from Lahore with flights: D'Travel PKR 260,000, Muhammad Travels 270,000-280,000, MavensFLY 285,000, Pak Tours 285,000 (14 days), Trips.pk 295,000 - so MavensFLY is mid-market on price. At the top end MavensFLY VIP (8 days, PKR 695,000) is the highest price in the survey, 23% above the next highest (Hisar 9 days, two named 5-star hotels 150 m from the mosques, half-board, PKR 563,815), with nothing named to explain it. The VIP page also says 'no sharing' two lines above 'quad-sharing basis', and the package pages list meals as not included while /umrah-cost-from-pakistan says breakfast, half-board and board are included (the contradiction itself is colleague issue A01-14; double and triple prices are A01-19; A08-17 notes the same gap from the search side). Rival figures are what each public page displayed on 2 Dec 2026 (pages saved in the scratch folder agents/19/pages, fetch list in notes/fetch-log.txt); none was confirmed by enquiry.
+- **3. Responsible specialist:** Competitor & Market Intelligence (Agent 19); On-page SEO & Keyword Strategy (Agent 08); Answer Engine Optimization (Agent 09)
+- **4. Actual evidence:** All three package files carry the sentence 'No hotel name is promised on this page.' and give one quad-sharing 'from' price. Compared on 2 Dec 2026 with the 9 rival sites that sell Umrah: 5 name the hotel on the package (Trips.pk, Sastaticket, Muhammad Travels 'or similar', Hisar Travel, Pak Tours; a sixth, Travels Scope, lists hotels but not per package), 5 state the distance to the Haram, 5 price by room type (quad, triple, double), 2 publish dated departures (Hisar, D'Travel) and 2 say when prices were last checked (Trips.pk 'updated on 02-Dec-2026', Muhammad Travels 'checked October 2026'). Displayed prices for about 15 days economy from Lahore with flights: D'Travel PKR 260,000, Muhammad Travels 270,000-280,000, MavensFLY 285,000, Pak Tours 285,000 (14 days), Trips.pk 295,000 - so MavensFLY is mid-market on price. At the top end MavensFLY VIP (8 days, PKR 695,000) is the highest price in the survey, 23% above the next highest (Hisar 9 days, two named 5-star hotels 150 m from the mosques, half-board, PKR 563,815), with nothing named to explain it. The VIP page also says 'no sharing' two lines above 'quad-sharing basis', and the package pages list meals as not included while /umrah-cost-from-pakistan says breakfast, half-board and board are included (the contradiction itself is colleague issue A01-14; double and triple prices are A01-19; A08-17 notes the same gap from the search side). Rival figures are what each public page displayed on 2 Dec 2026 (pages saved in the scratch folder agents/19/pages, fetch list in notes/fetch-log.txt); none was confirmed by enquiry. Correction from the independent re-check: Replace 'MavensFLY VIP (8 days, PKR 695,000) is the highest price in the survey, 23% above the next highest (Hisar ...)' with: 'Among 7-9 day quad-sharing packages MavensFLY VIP (8 days, PKR 695,000) is the highest displayed price: 23% above Hisar's 9-day package with two named 5-star hotels 150 m from the mosques (PKR 563,815), and about 70-76% above the 7-day 5-star quad prices shown by Trips.pk (PKR 407,850) and Muhammad Travels (PKR 395,000, hotel 0-100 m). Longer rival packages cost more (Trips.pk 5-star up to PKR 801,500; Muhammad Travels 15-day 5-star double PKR 665,000).' Replace 'Pak Tours 285,000 (14 days)' with 'Pak Tours 285,000 (14 days, its Standard package with a 4-star hotel shown as 50 m from the Haram - a higher class than MavensFLY Economy at the same price)'.
   - `site:package/umrah-economy-15/index.html:160` — "No hotel name is promised on this page."
   - `site:package/umrah-vip-7/index.html:162` — "no rushing, no sharing."
 - **5. Current condition:** A buyer comparing MavensFLY with a rival sees a price on both sites, but only the rival tells him which hotel, how far it is from the Haram, how many share the room and when the group leaves. On the VIP page he also reads two statements that cannot both be true.
-- **6. Why it is a problem:** The price is not the problem; the missing detail is. Every advice page that appeared in the searches (Wego, ilmkidunya, Trips.pk, Basma's blog) tells buyers to get hotel names, room type and nights in writing before paying. A page that says no hotel is promised reads as the weaker offer even when the price is fair, and the highest VIP price in the market with nothing named is very hard to defend.
+- **6. Why it is a problem:** The price is not the problem; the missing detail is. Every advice page that appeared in the searches (Wego, ilmkidunya, Trips.pk, Basma's blog) tells buyers to get hotel names, room type and nights in writing before paying. A page that says no hotel is promised reads as the weaker offer even when the price is fair, and the highest VIP price in the market with nothing named is very hard to defend. Correction from the independent re-check: Replace 'the highest VIP price in the market with nothing named' with 'the highest price displayed for a trip of about a week, with nothing named'.
 - **7. Recommended solution:** For each tier publish: the usual hotel in Makkah and in Madinah as 'X or similar', the distance in metres or minutes, nights in each city, the meal plan, the price for quad, triple and double, and 'prices checked <month year>'. Settle the wording on meals and on VIP sharing so every page agrees. The owner supplies the facts (questions 3 to 7). Do not publish a hotel name the business cannot actually deliver.
 - **8. Priority:** High — Verified problem
 - **9. Expected business benefit:** Removes the main reason a price-comparing family would pick Muhammad Travels, Hisar or Trips.pk over MavensFLY at a similar price, and gives the VIP price a reason.
@@ -930,11 +939,158 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 3 not yet re-checked (of 3 specialist findings merged here)
-- **Chief Auditor's ruling:** Merged: the same missing detail on the three package pages and the Ramadan page, and the same remedy. What is verified is the absence and the comparison; the remedy needs real facts from the owner and nothing may be invented or promised that the business cannot honour. The search observation behind one report came from a US-based tool and is treated as supporting colour only.
-- **Merged from:** A19-01 (Competitor & Market Intelligence): Umrah package pages name no hotel, distance, room-type price or date; 5 of 9 rival Umrah sellers show all of these; A19-04 (Competitor & Market Intelligence): Ramadan 2027 page gives price ranges with no days, hotel class or room type; three rivals publish all three; A08-17 (On-page SEO & Keyword Strategy): Pages that win Umrah searches show details MavensFLY pages lack: prices by duration and hotel class, named hotels, a licence number
+- **Independent re-check:** 2 confirmed with corrections; 1 confirmed; 1 not yet re-checked (of 4 specialist findings merged here)
+- **Chief Auditor's ruling:** Merged: the same missing detail on the three package pages and the Ramadan page, and the same remedy. What is verified is the absence and the comparison; the remedy needs real facts from the owner and nothing may be invented or promised that the business cannot honour. The search observation behind one report came from a US-based tool and is treated as supporting colour only. The answers specialist adds that the comparison a buyer most needs, hotel distance bands for Economy, Executive and VIP, exists only in hidden data on /umrah-packages, where it also calls VIP 'five-star, Haram-view', which the VIP page declines to promise (M-050). One visible table once the owner confirms each band; until then the unconfirmed hidden figures should not stand either (M-121).
+- **Merged from:** A19-01 (Competitor & Market Intelligence): Umrah package pages name no hotel, distance, room-type price or date; 5 of 9 rival Umrah sellers show all of these; A19-04 (Competitor & Market Intelligence): Ramadan 2027 page gives price ranges per ten-day slot with no trip length in nights, hotel class or room type; two rivals publish all three with a price; A08-17 (On-page SEO & Keyword Strategy): Pages that win Umrah searches show details MavensFLY pages lack: prices by duration and hotel class, named hotels, a licence number; A09-06 (Answer Engine Optimization): The Economy / Executive / VIP comparison exists only in hidden data; no page shows the three tiers side by side
 
-## Medium priority (73)
+### M-158 — Campaign pages built in the staff console (/promo/<name>) show 'Page not found' on the public site, though the console calls them live
+
+- **1. Issue:** Campaign pages built in the staff console (/promo/<name>) show 'Page not found' on the public site, though the console calls them live
+- **2. Affected page or component:** Staff console > Marketing Pages; every https://mavensflytravel.com/promo/<slug> address; the campaign lead form (hotelRequests) and its page-view counter
+- **3. Responsible specialist:** Technical Architecture & System (Agent 05)
+- **4. Actual evidence:** The console's Marketing Pages screen tells staff 'Ads land on /promo/<slug>' and its 'Preview / open live page' button opens https://mavensflytravel.com/promo/<slug> (admin_marketing.dart lines 124 and 329). That page type exists only in the old Flutter app (app_router.dart line 119). The static site that now answers on mavensflytravel.com has no /promo folder and its nginx config says the /promo hub was removed. Read-only checks on 3 December 2026: curl https://mavensflytravel.com/promo/saudi-promo-tickets -> 404, https://mavensflytravel.com/promo/test-slug -> 404, local copy http://127.0.0.1:8188/promo/test-slug -> 404; https://admin.mavensflytravel.com/promo/test-slug -> 200 (the Flutter app, 29,767 bytes). /promo/saudi-promo-tickets is a real old address: the Flutter router sent /saudi-airline-promo-2026 to it (app_router.dart line 278). Not known: how many campaign pages are published in the database, and whether any advert, QR code or shared link still points at a /promo address. I did not look at any ad account.
+  - `console:lib/features/admin/admin_marketing.dart:124` — "'Ads land on /promo/<slug>; leads carry the campaign and '"
+  - `console:lib/features/admin/admin_marketing.dart:329` — "'https://mavensflytravel.com/promo/${p.slug}'),"
+- **5. Current condition:** Staff can still build and publish a campaign landing page in the console, and the console still says ads land on mavensflytravel.com/promo/<name>. Since the public site became static HTML that address shows 'Page not found'. The campaign page, its lead form and its view counter now work only on the admin address and the two old Firebase addresses.
+- **6. Why it is a problem:** Any advert, QR code or message that sends people to a /promo address lands on an error page, so that click is paid for and lost. Staff have no warning: the console shows the page as published. The fix proposed for the old copies of the site (A05-12) would also remove the last place these pages still open.
+- **7. Recommended solution:** Do not change any advert. First the owner lists which campaign pages are published and where their links are used. Then choose one: (a) rebuild the campaign page as a static template on the public site that writes the same lead record, or (b) as a stop-gap, have the public site's nginx forward /promo/<slug> (keeping the tracking tags) to the host that still renders it, or (c) if campaigns are no longer used, hide the Marketing Pages screen. Until one is done, put a plain warning on that console screen and keep /promo/ out of the redirect in A05-12.
+- **8. Priority:** High — Verified problem
+- **9. Expected business benefit:** Paid and shared campaign links reach a working page again, and staff stop publishing pages nobody can open.
+- **10. Expected technical or SEO benefit:** One known home for campaign pages; the old Flutter storefront can then be retired without breaking them.
+- **11. Estimated effort:** Medium (half a day to a day); fix lives in: Mavensflymainwebsitenew
+- **12. Approval required:** Yes: a business decision
+- **State:** Not started
+- **Independent re-check:** 1 added by the skeptic (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Added by the architecture skeptic and checked read-only on 3 December. Kept separate from the dead editors (M-033) and the lost redirects (M-061): here a whole page type is missing, and an advert or QR code pointing at one lands on an error page. How many campaign pages are published, and where their links are used, is not known, so it is ruled High, not Critical; the owner lists them first and no advert is changed meanwhile. The clean-up of the old copies (M-100) must leave /promo/ working until this is decided.
+- **Source:** A05-91
+
+### M-159 — Umrah visa pages contradict themselves: the mahram question is answered both ways, three visa lengths are unexplained and no rule is dated
+
+- **1. Issue:** Umrah visa pages contradict themselves: the mahram question is answered both ways, three visa lengths are unexplained and no rule is dated
+- **2. Affected page or component:** /umrah-visa-assistance, /visas/saudi-arabia-umrah, /apply-visa/saudi-arabia-umrah, /faqs, /destinations/taif against /guides/umrah-for-women and /guides/umrah-visa-requirements-pakistan
+- **3. Responsible specialist:** Answer Engine Optimization (Agent 09); Content Strategy & Copywriting (Agent 14); Business Strategy & Model (Agent 01)
+- **4. Actual evidence:** grep for 'mahram' across the site. /umrah-visa-assistance line 162 asks 'Do women under 45 need a mahram for Umrah from Pakistan?' and answers 'For women under 45: mahram details per current policy.' That is neither yes nor no. The same phrase is in the document lists on /visas/saudi-arabia-umrah (line 158), /apply-visa/saudi-arabia-umrah, /faqs (line 152) and /destinations/taif, which implies a mahram document is needed. /guides/umrah-visa-requirements-pakistan line 141 says 'Women no longer require a mahram under current Saudi rules' and /guides/umrah-for-women line 141 says 'Saudi rules were changed to allow women to perform Umrah without a mahram'. A web search on 3 Dec 2026 ('can women perform Umrah without mahram from Pakistan') returned Arab News reporting that Saudi Arabia allowed women to perform Umrah and Hajj without a mahram in October 2022; I did not verify the current rule with a Saudi or Pakistani official source. The same pages also give three different document lists: the guide lists hotel and return-flight bookings and no CNIC; the visa pages list a CNIC and no bookings; /ramadan-offer says 'Only your CNIC and passport for now'.
+  - `site:umrah-visa-assistance/index.html:162` — "<summary>Do women under 45 need a mahram for Umrah from Pakistan?</summary><p>For women under 45: mahram details per current policy."
+  - `site:visas/saudi-arabia-umrah/index.html:158` — "For women under 45: mahram details per current policy"
+- **5. Current condition:** A woman, or the family booking for her, gets a non-answer on the page where she applies and a clear 'not required' in the guides. An answer engine reading the site can quote either.
+- **6. Why it is a problem:** This is one of the most asked Umrah questions in Pakistan and it decides whether a family books. A site that answers it both ways looks unsure of the rules, and the wrong version repeated by an assistant in the company's name is a real risk.
+- **7. Recommended solution:** The owner states the rule the office applies today and the date it was last checked. Write one answer that starts with yes or no, in 40 to 60 words, and use the same words on the visa page, the application page, the FAQ page and both guides. Remove 'For women under 45: mahram details per current policy' from the document lists, or replace it with the exact document that is really asked for. Do the same for the documents list: one list, one wording, everywhere.
+- **8. Priority:** High — Verified problem
+- **9. Expected business benefit:** Women travellers and their families get a straight answer and a reason to trust the office that gave it.
+- **10. Expected technical or SEO benefit:** One consistent, quotable answer across seven pages instead of two conflicting ones.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 3 not yet re-checked; 1 added by the skeptic (of 4 specialist findings merged here)
+- **Chief Auditor's ruling:** Four reports (two from the answers specialist, one from content, one added by the business skeptic) of one gap: the Umrah visa facts on the site were never confirmed by the person who files the visas. Verified: the mahram question is answered both ways, and 14-, 30- and 90-day visas are sold beside 'stay up to 90 days' with no explanation. Not verified: what the rules are today (validity before entry, vaccination proof, the hotel booking a visa may now require). The public reports cited are not official sources, so nothing is rewritten until the owner confirms each rule and its date; then one wording is used on every page. The five competing Umrah visa pages are M-066.
+- **Merged from:** A09-02 (Answer Engine Optimization): 'Do women under 45 need a mahram for Umrah?' is asked on the visa page and not answered; two guides say the opposite; A09-08 (Answer Engine Optimization): Umrah visa, health and season rules are stated as current with no date or source; public reports suggest some have changed; A14-06 (Content Strategy & Copywriting): Umrah visa is sold as '14-day', '30-day' and '90-day' at three prices while the same pages say the visa allows a stay of up to 90 days; A01-91 (Business Strategy & Model): Umrah 'visa only' is sold for a flat fee with no mention of the hotel booking the site's own guide says must come first
+
+### M-160 — UK visa page quotes a government fee of GBP 115; gov.uk lists GBP 135 (6 months) and GBP 506 (2 years)
+
+- **1. Issue:** UK visa page quotes a government fee of GBP 115; gov.uk lists GBP 135 (6 months) and GBP 506 (2 years)
+- **2. Affected page or component:** /visas/united-kingdom, /apply-visa/united-kingdom, /destinations/london; the same undated habit on /visas/united-states, /visas/canada, /visas/schengen and /hajj-packages
+- **3. Responsible specialist:** Content Strategy & Copywriting (Agent 14)
+- **4. Actual evidence:** Read https://www.gov.uk/standard-visitor/apply-standard-visitor-visa on 3 December 2026: Standard Visitor visa GBP 135 for 6 months, GBP 506 for the 2-year visa. The MavensFLY page says 'Visa fee approx GBP 115 (~PKR 40,000)' and sells the total at PKR 55,000 (6 months) and PKR 195,000 (2 years). Using the page's own exchange rate (40,000 / 115 = about PKR 348 to the pound), the government fee alone is now about PKR 47,000 for 6 months and about PKR 176,000 for 2 years, before the visa-centre fee and MavensFLY's own charge. The same sentence is repeated on the London destination page, and the application form offers '6 months — PKR 55,000'. None of the third-party figures on the site carries a date: USD 185 (US), CAD 100 + CAD 85 (Canada), EUR 90 (Schengen), and the Hajj scheme numbers. Only the UK fee was checked against its official source; the others were not checked.
+  - `site:visas/united-kingdom/index.html:156` — "Visa fee approx GBP 115 (~PKR 40,000) plus VFS &amp; service fee; total PKR 55,000 (6 months) / PKR 195,000 (2 years, multiple entry)"
+  - `site:destinations/london/index.html:161` — "Visa fee approx GBP 115 (~PKR 40,000) plus VFS &amp; service fee"
+- **5. Current condition:** The UK visa page states a government fee that is GBP 20 below today's official fee, and publishes all-in prices built on it. No fee copied from a government or embassy says when it was last checked.
+- **6. Why it is a problem:** A customer who checks gov.uk sees a different number in one minute and stops trusting every other price on the site. Worse, staff either absorb the difference or raise the price after quoting, which the site promises never to do.
+- **7. Recommended solution:** 1) Re-price the UK visa today and replace 'GBP 115' with the current fee and the words 'UK government fee, checked on <date>'. 2) Check the US, Canada and Schengen government fees against their official pages and add the same 'checked on' line. 3) Rule for the house style sheet: any figure that belongs to someone else (embassy, ministry, airline) names its source and the date it was checked, and is re-checked on the first working day of each month. 4) On the Hajj page, keep the Ministry figures but add 'as announced by the Ministry on <date>'.
+- **8. Priority:** High — Verified problem
+- **9. Expected business benefit:** No customer catches the site out on a price they can check themselves, and staff stop quoting a UK visa at a figure that may no longer cover the government fee.
+- **10. Expected technical or SEO benefit:** One dated source line per third-party figure makes monthly price checks a ten-minute job.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Single report. The Chief Auditor re-read gov.uk on 3 December 2026: the Standard Visitor visa is GBP 135 for six months and GBP 506 for two years, as the specialist says; the page here says GBP 115. Ruled High: the published all-in price of PKR 55,000 is built on a fee that is GBP 20 too low, so the office either absorbs the difference or raises the price after quoting. Only the UK fee was compared with its official source; the US, Canada and Schengen figures are unchecked, not known to be wrong. Kept separate from the two-price pages (M-048): a different cause. The new price is the owner's to set.
+- **Source:** A14-01
+
+## Medium priority (91)
+
+### M-007 — Files of the wrong kind get a green tick, then are thrown away or saved empty when the booking is sent
+
+- **1. Issue:** Files of the wrong kind get a green tick, then are thrown away or saved empty when the booking is sent
+- **2. Affected page or component:** /book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 and all 19 /apply-visa/<country> pages (document and receipt uploads)
+- **3. Responsible specialist:** Chief Auditor QC: functional flow testing (Agent QC)
+- **4. Actual evidence:** Local copy http://127.0.0.1:8188, 390 px and 1440 px, scripts t06_booking.cjs, t07_booking_sim.cjs, t09_visa.cjs, t13_sim2.cjs in the QC scratch folder. 1) Choosing a file: a Word file (.docx), a text file (.txt), a program (.exe), an iPhone-format photo (.heic) and an empty 0-byte .jpg were each shown as accepted, e.g. '✓ wrong-type-program.exe (30 KB)', '✓ iphone-photo.heic (200 KB)', '✓ empty-zero-bytes.jpg (0 KB)'. Only size is checked at this point (main.js line 241; group-e.js line 9). 2) Saved path, simulated with the site's own test hook (mf-firebase.js line 40; nothing left the browser): with .exe, .heic and .docx as the three documents and a good receipt, the booking record was written but 0 of 3 document records were (1 write instead of 4), and the screen still said 'Booking received!' and 'Your payment and documents are with our verification team'. The cause is mf-booking.js line 163 and mf-visa.js line 148: a document that fails the type check is dropped with no message. 3) A wrong-kind RECEIPT on the booking form: the page jumped back to the top of step 3; the message 'Could not submit — please try WhatsApp.' was 3,118 px down the page with the screen at 29 px (phone) and 2,737 px down (desktop), so nothing visible changed (screenshot shots/t07-mobile-book-wrong-type-receipt-after-submit-viewport.png). The useful message that exists in the code, 'Please choose a photo (PNG/JPG/WebP) or a PDF.' (mf-config.js line 144), is never shown. 4) A wrong-kind receipt on /apply-visa/uae: the result screen kept 'Application received!', reference MF-REQ-261202-9169, three green ticks and 'Track this application', with one grey line reading 'Could not submit — please try WhatsApp.' (screenshot shots/t09-mobile-applyvisa-wrong-type-receipt-result.png). 5) The empty 0-byte receipt was saved as an empty receipt ('data:image/jpeg;base64,' and nothing after it) on a booking marked 'paymentReview' (out/t13_sim2.json). The visa pages invite the problem: their upload boxes accept every image type (accept="image/*,.pdf"), while the save step allows only PNG, JPG, WebP and PDF. Not measured: what a real iPhone hands over from its photo library (it often converts to JPG; from the Files app it does not).
+  - `site:assets/js/mf-booking.js:163` — "}).catch(function () { return null; });"
+  - `site:assets/js/mf-config.js:144` — "reject({ code: 'mf-file-type', message: 'Please choose a photo (PNG/JPG/WebP) or a PDF.' });"
+- **5. Current condition:** A customer who picks the wrong kind of file sees a green tick. If it is a document, the booking is saved without it and the customer is told the documents arrived. If it is the bank receipt, the booking form silently returns to the top of the payment step, and the visa form shows 'Application received!' with a reference next to 'Could not submit'.
+- **6. Why it is a problem:** Staff open a booking marked 'payment under review' and find no passport, no CNIC or an empty receipt, while the customer believes everything was sent. That is a phone call to chase papers on every such booking, and an argument about whether the receipt was sent. The customer with the wrong receipt taps Submit again and again with no visible answer, or leaves with a reference number that was never saved.
+- **7. Recommended solution:** 1) Check the file when it is chosen, with the same list the save step uses (mf-config.js lines 49-50): refuse a wrong kind or an empty file there and show the message that already exists, 'Please choose a photo (PNG/JPG/WebP) or a PDF.', under that upload box. No tick for a refused file. 2) Make the visa upload boxes ask for the same types as the booking boxes (.png,.jpg,.jpeg,.webp,.pdf). 3) At save time never drop a document silently: if one fails, save a note on the booking ('CNIC not received') and tell the customer which one to send on WhatsApp. 4) Show any submit error next to the Submit button and scroll to it; on the visa form go back to the payment step instead of showing 'Application received!'. 5) If the owner wants iPhone HEIC photos accepted, the shrink-in-the-browser step proposed in A03-08 and A15-08 also converts them to JPG, which removes this case.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** Every saved booking arrives with the papers the customer thinks they sent, or with a clear note of what is missing. No dead Submit button at the payment step.
+- **10. Expected technical or SEO benefit:** One validation rule shared by the picker and the save step; no swallowed upload errors; no empty receipt strings in the bookings collection.
+- **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Partly fixed on the visible-fix branch (approval pack A6): after a save the customer is told which documents were not attached, and a wrong kind of receipt is refused with the reason; a wrong kind of file still gets a tick when it is chosen
+- **Independent re-check:** 1 confirmed, relabelled (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Kept separate from the 600 KB limit (M-006): different cause (the file type is not checked when chosen) and a different fix. Lowered from High to Medium by the skeptic, who reproduced every part: how often a customer picks a refused file type was not measured, the three booking pages already filter the picker, and the 19 visa forms have no link to them today. Check the type at the moment of choosing first; test on a real iPhone and Android phone before narrowing the visa boxes.
+- **Source:** AQC-01
+
+### M-008 — The website accepts PDF receipts and documents, but the staff console can only open pictures
+
+- **1. Issue:** The website accepts PDF receipts and documents, but the staff console can only open pictures
+- **2. Affected page or component:** /book/* and /apply-visa/* upload boxes; lib/features/admin/admin_leads.dart (receipt button and Documents list)
+- **3. Responsible specialist:** Security & Reliability (Agent 17)
+- **4. Actual evidence:** The upload boxes invite PDFs: book/umrah-economy-15/index.html line 200 accept=".png,.jpg,.jpeg,.webp,.pdf", and mf-config.js lines 49-50 accept application/pdf. On the local copy a booking with a PDF receipt went through to 'Booking received!' (failure_test.cjs, scenario S5). In the console the receipt is only ever read in admin_leads.dart: the 'Receipt' button (lines 1234-1246) passes the file straight to Image.memory, which can draw PNG, JPG and WebP but not a PDF. In the Documents list (lines 1557-1586) a file that is not an image gets a PDF icon and no tap action ('onTap: isImage ? … : null'). I searched lib/features/admin for every use of receiptUrl: lines 1079-1243 of that file are the only place it is shown. The other document viewer, booking_documents_panel.dart, says in its own comment that 'a PDF is offered as a card' (lines 278-280), and the card is an icon with a Close button (lines 318-327). Read from code; I did not sign in to the console to watch it fail.
+  - `site:book/umrah-economy-15/index.html:200` — "accept=".png,.jpg,.jpeg,.webp,.pdf""
+  - `console:lib/features/admin/admin_leads.dart:1243` — "child: Image.memory(base64Decode(receipt"
+- **5. Current condition:** A customer who uploads the PDF receipt their banking app produced, or a scanned PDF passport, is told it was received. Staff see a Receipt button that cannot draw it and a document row that does nothing when tapped.
+- **6. Why it is a problem:** Payment is by bank transfer and the receipt is the proof. When a customer uploads a PDF, staff cannot open it and have to ask for it again on WhatsApp, which looks careless and delays the booking. How many customers upload PDFs is not known; the form invites them.
+- **7. Recommended solution:** In admin_leads.dart: if the stored file starts with 'data:application/pdf', offer 'Open PDF' (open it in a new browser tab or download it); keep Image.memory for pictures only, and show a clear 'cannot preview, download' message for anything else. The console's second viewer (booking_documents_panel.dart) has the same gap. The console already saves its own PDFs to the staff member's device (quotations, vouchers), so a download helper exists; use it in both viewers. Until that ships, the quickest safe stop-gap is to remove .pdf from the upload boxes and from mf-config.js and say 'photo or screenshot' (owner's choice). Moving files out of database records (A05-08) is the long-term fix.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** Staff can see every receipt and document a customer sends; no second request for proof of payment.
+- **10. Expected technical or SEO benefit:** File type is handled explicitly in the lead panel instead of assuming every upload is an image.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
+- **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
+- **State:** Not started
+- **Independent re-check:** 1 confirmed, relabelled (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Single report, read from the code of both sides. A fix in the staff console only; nothing a customer sees changes. Lowered from High to Medium by the skeptic: the code facts hold, but the file is stored, not lost, and the cost is one WhatsApp follow-up for a customer who uploads a PDF. How many do is not known.
+- **Source:** A17-05
+
+### M-009 — Error messages are broken on four forms: Contact, Track and the Umrah visa form show none; visa uploads show one before any file is chosen
+
+- **1. Issue:** Error messages are broken on four forms: Contact, Track and the Umrah visa form show none; visa uploads show one before any file is chosen
+- **2. Affected page or component:** /contact, /track, /visas/saudi-arabia-umrah and all 19 /apply-visa/<country> pages
+- **3. Responsible specialist:** UI/UX (Agent 03); Conversion Rate Optimization (Agent 15)
+- **4. Actual evidence:** Local test at phone width (scratchpad/agents/03/t08_errors.cjs, logs/t08_errors.log). Contact: pressing 'Send on WhatsApp →' with empty fields — all three messages get the class 'err show' but stay display:none; nothing appears and WhatsApp does not open. Same result on desktop with Enter (logs/t10_keyboard.log). Umrah visa form, step 1 with the number '123': the message stays hidden and the form does not move. Track with an empty box: nothing happens at all (no message, no request). /apply-visa/uae step 2: 'This file is larger than 600 KB — please choose a smaller file.' is visible under all five upload boxes before any file is chosen; step 3 'Bank transfer now' shows 'Please attach your bank transfer receipt…' immediately. The Umrah visa form shows three such messages before any mistake. Cause: the only style rule for error text is limited to the booking wizard (.wstep), and two different show/hide methods are used. Screenshots: scratchpad/agents/03/shots/proof-09a-contact-empty-submit-shows-nothing.jpg, scratchpad/agents/03/shots/proof-09b-visa-form-errors-before-any-file-chosen.jpg.
+  - `site:assets/css/site.css:361` — ".wstep .err{display:none;font-size:13.5px;font-weight:700;color:var(--err);margin-top:6px}"
+  - `site:contact/index.html:152` — "<p class="err" id="eCName" style="display:none;font-size:13.5px;font-weight:700;color:var(--err);margin-top:6px">Please enter your name.</p>"
+- **5. Current condition:** On the contact form a visitor who misses a field, or types a short phone number, presses the button and nothing happens. On the visa forms a visitor is told their file is too large before they have chosen one.
+- **6. Why it is a problem:** A button that does nothing looks broken, and the visitor cannot tell what to fix. Error text shown in advance is confusing and reads like an accusation. Both lose enquiries on pages that exist to collect them.
+- **7. Recommended solution:** Use one rule for error text everywhere: hidden until needed, shown in the existing red style, announced to screen readers (role="alert"), with focus moved to the first field that needs fixing. Remove the inline 'display:none' from the contact, track and Umrah visa messages. On Track, show 'Please enter your reference or WhatsApp number' when the box is empty.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** Visitors are told what to fix and complete the form; the contact form no longer silently refuses people.
+- **10. Expected technical or SEO benefit:** One validation and error-display helper instead of three; errors exposed to assistive technology.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: visible change, screenshots must be approved first
+- **State:** Not started
+- **Independent re-check:** 2 confirmed, relabelled (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Two specialists found the same faulty error rule and rated it High and Medium. First ruled High; the skeptic reproduced it and lowered it to Medium, and that is adopted: only a visitor who presses with an empty or wrong field is affected, the contact page still offers Call and WhatsApp beside the form, and the visa forms are not linked from anywhere. The messages already exist on the pages; approval is asked because visitors will now see them.
+- **Merged from:** A03-09 (UI/UX): Error messages are broken on four forms: Contact, Track and the Umrah visa form show nothing; visa forms show errors before any mistake; A15-11 (Conversion Rate Optimization): Buttons that seem dead: errors never show on the contact form, always show on visa uploads, and the planner's Continue is inert
+
+### M-025 — On a phone, 152 of 167 pages show no enquiry button of their own on the first screen; on 68 the photo banner fills the whole screen
+
+- **1. Issue:** On a phone, 152 of 167 pages show no enquiry button of their own on the first screen; on 68 the photo banner fills the whole screen
+- **2. Affected page or component:** 12 city Umrah pages (first button 7.7 to 8.2 screens down), 20 visa country pages (2.7 to 4.9), 8 Umrah duration pages (3.1 to 4.0), 20 destination guides, 26 travel guides, /tours (8.4), /services (8.6), /hotels (5.5), /flights (4.4); /umrah-packages and /faqs have none
+- **3. Responsible specialist:** Conversion Rate Optimization (Agent 15); Creative Director & Visual Design (Agent 04)
+- **4. Actual evidence:** Playwright on the local copy at 390x844, all 167 real pages (agents/15/t10_ctamap.cjs, results in ctamap.json): for each page I listed every visible WhatsApp link, phone link, booking link, /plan or /contact link and form button inside the page content, with its position. Only 5 pages have one on the first screen (/, /reviews, /account, /news, /track). The 10 package and tour pages have the sticky price bar. The other 152 have neither. The middle value for the first button is 2.75 screens down; 18 pages need 5 screens or more. /umrah-packages and /faqs have none in their content. The evidence pack agrees: in evidence/sweep.json the first phone screen of 146 of 168 pages contains only the eight header and bottom-bar items (phone number, logo, menu, Home, Packages, Enquire, Track, Contact). On /umrah-packages the HTML holds a 'Book now' button on each card, but main.js rebuilds the cards without it. Correction from the independent re-check: Middle value for the first in-content button is about 2.8 to 2.9 screens depending on what is counted (specialist 2.75, verifier 2.9). All 152 pages still show the bottom-bar Enquire button and the top-bar phone link on the first screen.
+  - `evidence:SWEEP.md:322` — "- `/umrah-packages/lahore` — H1 "Umrah packages from Lahore." at y=248: "+92 325 7359610", "MavensFLY Travel & Tours — home", "Open menu", "Home", "Packages", "Enquire", "Track", "Contact""
+  - `evidence:SWEEP.md:164` — "| `/umrah-packages/lahore` | 10 | 44 | 20 | 3 | 52 | 17% | yes | 0 | img /assets/kaaba-hero.jpg |"
+- **5. Current condition:** A visitor who lands from Google on 'Umrah packages from Lahore' sees a photo, a headline and price chips. Without scrolling, the only ways to enquire are the small phone number at the very top and the round Enquire button, which opens the generic sheet. The page's own 'Get a quote on WhatsApp' button is eight screens down, on a page ten screens long.
+- **6. Why it is a problem:** Whoever does not scroll that far is never asked. How many that is cannot be measured today, but the pages that search brings people to do not ask for the enquiry at the moment interest is highest.
+- **7. Recommended solution:** Add one clear button under the headline of every landing template, for example 'WhatsApp for today's price', with a ready-made message that names the page (city, duration or visa country). Repeat it after the price table and at the end of the page. Put a 'Book' or WhatsApp button back on the package cards. This is a visible change: prepare before and after screenshots for approval.
+- **8. Priority:** Medium — Recommendation
+- **9. Expected business benefit:** Visitors can enquire about exactly what they are reading without hunting for a button.
+- **10. Expected technical or SEO benefit:** One reusable hero button per template; page-specific WhatsApp messages make enquiries easier to sort.
+- **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: visible change, screenshots must be approved first
+- **State:** Not started
+- **Independent re-check:** 1 confirmed, relabelled; 1 not yet re-checked (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Merged because the cause and the remedy are one: the banner carries the page's whole introduction, so no button fits; a shorter banner with one main button fixes both. Both specialists rated it High and called it verified. The skeptic confirmed the count (152 of 167 pages) but relabelled it, and that is adopted: every first screen already carries the round Enquire button and the phone link, nothing is broken, and the loss cannot be measured today, so this is a Medium recommendation. The banner measurement (68 pages) has not yet been re-checked. The home page's own first screen is M-026; the lost 'Book now' is M-047.
+- **Merged from:** A15-06 (Conversion Rate Optimization): On a phone, 152 of 167 pages have no page-specific enquiry button on the first screen; the page's own button is about 3 screens down; A04-04 (Creative Director & Visual Design): On phones the photo-and-text banner fills the whole first screen on 68 of 167 pages; on desktop its lines run to 144 characters
 
 ### M-037 — Hotel, flight, group-ticket and transport forms reject a number typed as +92... and every overseas number
 
@@ -946,22 +1102,22 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `site:assets/js/main.js:236` — "function validPK(v){ var d=String(v||'').replace(/[^0-9]/g,''); return d.length>=10; }"
 - **5. Current condition:** A visitor who types their number the way you print yours (+92 …) is told it is invalid on four service forms. An overseas Pakistani cannot use those forms at all.
 - **6. Why it is a problem:** Overseas relatives often arrange and pay for Umrah and hotel bookings. Refusing their number refuses their business. Inconsistent rules also let nonsense numbers through elsewhere.
-- **7. Recommended solution:** Use one shared rule on every form: accept 03xx xxxxxxx, +92 / 92 / 0092 followed by 3xx xxxxxxx, and any international number of 8 to 15 digits that starts with +. Show one example under the field and store the number in one format.
+- **7. Recommended solution:** Use one shared acceptance rule on every form: 03xx xxxxxxx, +92 / 92 / 0092 followed by 3xx xxxxxxx, and any international number of 8 to 15 digits that starts with +. Show one example under the field. Do not change the format in which numbers are saved until the staff console and the tracker (which looks bookings up by phone number) are checked against the same rule.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** Nobody is turned away for typing a correct number; staff receive numbers in one format.
 - **10. Expected technical or SEO benefit:** One validation function instead of three.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 confirmed with corrections; 1 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two specialists, same test, same result. One phone rule for every form; the impossible values the booking form accepts are M-038.
 - **Merged from:** A03-16 (UI/UX): Hotel, flight, group-ticket and transport forms reject +92 and overseas numbers; three different phone rules are used across the site; A15-13 (Conversion Rate Optimization): Hotel, flight, group and transport forms reject a number typed as +92… and every overseas number
 
-### M-038 — Booking and visa forms accept and save values that cannot be right: 1.5 travellers, 1,000 travellers, phone 0000000000
+### M-038 — Booking, visa and enquiry forms accept values that cannot be right: 1.5 travellers, phone 0000000000, travel dates in the past
 
-- **1. Issue:** Booking and visa forms accept and save values that cannot be right: 1.5 travellers, 1,000 travellers, phone 0000000000
+- **1. Issue:** Booking, visa and enquiry forms accept values that cannot be right: 1.5 travellers, phone 0000000000, travel dates in the past
 - **2. Affected page or component:** Step 1 of the booking form (3 /book pages) and of the visa application form (19 /apply-visa pages)
-- **3. Responsible specialist:** Chief Auditor QC: functional flow testing (Agent QC)
+- **3. Responsible specialist:** Chief Auditor QC: functional flow testing (Agent QC); UI/UX (Agent 03)
 - **4. Actual evidence:** Local copy, 14 input sets on the booking form and 10 on the visa form, at both widths (t06_booking.cjs, t09_visa.cjs; out/t06_booking.json, out/t09_visa.json), and one simulated save (out/t13_sim2.json). Booking form: travellers '1.5' was accepted and priced as 1; '1000' was accepted and the summary showed 'Total payable PKR 285,000,000'; WhatsApp number '0000000000' and '1234567890' were accepted; '03001234567 call after 6pm' was accepted whole; email 'not-an-email' and 'a@b' were accepted. The rule is only 'at least 10 digits somewhere in the text' (main.js line 236). In the simulated save the record held customerName '0000000000', phone '0000000000', email 'not-an-email', travelers 1. Visa form: travellers '0', '-3' and blank silently became 1, and '250' silently became 99 ('Total for 99 travelers: PKR 2,673,000'); no message in any case (group-e.js line 151). The visa form does check the email ('Enter a valid email'); the booking form does not. Correctly refused: an empty number and 'abc' on both forms, '12345' and '030012345' on the booking form. The visa form also accepted '0000000000'. A03-16 and A15-13 cover the separate, stricter rule on the hotel, flight, group and transport forms.
   - `site:assets/js/main.js:236` — "function validPK(v){ var d=String(v||'').replace(/[^0-9]/g,''); return d.length>=10; }"
   - `site:assets/js/main.js:254` — "function bkTravN(){ var n=parseInt($('bkTravN').value,10); return isNaN(n)?0:n; }"
@@ -974,16 +1130,16 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Kept separate from M-037: there the rule is too strict, here it is too loose, on different forms. The traveller limit is the owner's to set.
-- **Source:** AQC-05
+- **Independent re-check:** 1 confirmed; 1 added by the skeptic (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Kept separate from M-037: there the rule is too strict, here it is too loose, on different forms. The traveller limit is the owner's to set. The UI skeptic adds dates: the four service forms accept a travel date in 2021, and a tour booking accepts a return before its departure. Same cause (no sanity check on what is typed) and the same small fix, so it is merged.
+- **Merged from:** AQC-05 (Chief Auditor QC: functional flow testing): Booking and visa forms accept and save values that cannot be right: 1.5 travellers, 1,000 travellers, phone 0000000000; A03-91 (UI/UX): Hotel, flight, transport and group-ticket forms accept travel dates in the past; a tour booking accepts a return before its departure
 
 ### M-039 — After every 'Continue' the booking and visa forms jump to the top of the page, leaving the next step one to two screens below
 
 - **1. Issue:** After every 'Continue' the booking and visa forms jump to the top of the page, leaving the next step one to two screens below
 - **2. Affected page or component:** /book/ (3 pages) and /apply-visa/ (19 pages)
 - **3. Responsible specialist:** UI/UX (Agent 03); Conversion Rate Optimization (Agent 15)
-- **4. Actual evidence:** Local test (scratchpad/agents/03/t03_overflow.cjs, t02_umrah.cjs): after 'Continue' on step 1 the page is at scroll position 0 and the step card begins about 700 px down an 844 px screen; the photo header and title fill the view (scratchpad/agents/03/shots/proof-12-after-continue-page-is-back-at-top.jpg). The visitor scrolls past the same header three times in one booking. Step 3 of the booking is 2,833 px tall on a phone, 3.3 screens: four bank accounts with twelve 'Copy' rows sit between the payment choice and the receipt upload and 'Submit booking' button (logs/t02_umrah.log). On desktop step 3 is 2.5 screens (logs/t14_desktop.log).
+- **4. Actual evidence:** Local test (scratchpad/agents/03/t03_overflow.cjs, t02_umrah.cjs): after 'Continue' on step 1 the page is at scroll position 0 and the step card begins about 700 px down an 844 px screen; the photo header and title fill the view (scratchpad/agents/03/shots/proof-12-after-continue-page-is-back-at-top.jpg). The visitor scrolls past the same header three times in one booking. Step 3 of the booking is 2,833 px tall on a phone, 3.3 screens: four bank accounts with twelve 'Copy' rows sit between the payment choice and the receipt upload and 'Submit booking' button (logs/t02_umrah.log). On desktop step 3 is 2.5 screens (logs/t14_desktop.log). Correction from the independent re-check: Add: on /apply-visa/uae at 390×844 the page returns to scroll position 0 and step 2 begins at y=1580 (y=1606 at 360×800), nearly two screens down; the '700 px' figure applies to the booking form only.
   - `site:assets/js/main.js:289` — "window.scrollTo(0,0);"
   - `site:assets/js/group-e.js:168` — "window.scrollTo(0,0);"
 - **5. Current condition:** Each step ends with the visitor looking at the page header again and having to find the form. The payment step is long enough that the Submit button is three screens below its heading.
@@ -995,7 +1151,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 confirmed with corrections; 1 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Merged. Accepted: scroll to the step, not the page top, which needs no approval. The shorter photo header one specialist adds is a design change and is not part of this fix.
 - **Merged from:** A03-12 (UI/UX): After every 'Continue' the booking and visa forms jump to the page top; on a phone the next step is off-screen behind the photo header; A15-12 (Conversion Rate Optimization): After each step of the visa application the page jumps to the top; after Submit the confirmation is about two screens below
 
@@ -1016,7 +1172,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Fixed and tested on the visible-fix branch (button repairs); goes live when the owner says so
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Single report with a one-line fix and a repeatable test.
 - **Source:** AQC-03
 
@@ -1037,7 +1193,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Partly fixed on the visible-fix branch (button repairs): the address no longer points at a missing page; whether tours can be booked online is the owner's decision
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The address no longer changes to a missing page on the fix branch. Still open, and the owner's choice: remove the 7 tours from the list, or allow tours to be booked online (M-151).
 - **Source:** AQC-04
 
@@ -1056,10 +1212,10 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **9. Expected business benefit:** Fewer bookings abandoned by accident.
 - **10. Expected technical or SEO benefit:** Wizard state reflected in history; predictable Back/Forward.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
-- **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
+- **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Single report; no visible change.
+- **Independent re-check:** 1 confirmed, relabelled (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Single report; no visible change. Approval changed on the skeptic's ruling: the fix alters what the Back button does and adds a 'Leave this booking?' prompt, which a visitor notices.
 - **Source:** A03-23
 
 ### M-043 — Booking form starts 1.9 screens down, a 'Download PDF brochure' button above it opens WhatsApp, and Back or a reload loses everything typed
@@ -1079,7 +1235,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Kept separate from M-039: this is where the form sits on the page and what survives a reload, not the jump between steps.
 - **Source:** A15-18
 
@@ -1100,7 +1256,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** A recommendation, not a fault. Which accounts are shown is decided under M-051; the layout follows from that decision.
 - **Source:** A15-17
 
@@ -1114,14 +1270,14 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `console:functions/booking-track-mirror.js:13` — "booking did not exist (`{found:false}`, confirmed live 2026-11-28 —"
 - **5. Current condition:** Unknown. If the server piece is not live, every customer who books and then taps 'Track this application' is told 'No request found'.
 - **6. Why it is a problem:** 'Track' has five places in the menus. If it fails for the customers who have just paid, it does harm instead of good.
-- **7. Recommended solution:** The owner or developer makes one real test booking on the live site, notes the reference, enters it on /track within a few minutes, and then deletes the test record in the staff console. If it is not found, deploy the server module before promoting Track any further.
+- **7. Recommended solution:** The owner or a staff member opens a recent real package booking and a recent visa application in the staff console, copies each reference and enters it on /track. If both are found, nothing more is needed. If either shows 'No request found', deploy the server module before promoting Track any further. Only if there is no recent booking to try, make one clearly labelled test booking and cancel it in the console afterwards (do not delete records).
 - **8. Priority:** Medium — Needs information from the owner
 - **9. Expected business benefit:** Certainty that the tracking promise on the success screens is kept.
 - **10. Expected technical or SEO benefit:** Confirms the booking-to-track mirror is deployed and working end to end.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 confirmed with corrections; 1 confirmed, relabelled (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Merged because the second report (carry the reference in the link so it need not be retyped) is explicitly conditional on the first. One real test booking by the owner or developer settles it; the audit could not make one.
 - **Merged from:** A03-28 (UI/UX): Not confirmed: does a new booking or visa reference show up on the Track page? Both success screens send customers there; AQC-06 (Chief Auditor QC: functional flow testing): Result screens make the customer retype an 18-character reference on Track; a link that carries it is ignored
 
@@ -1142,7 +1298,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 3 not yet re-checked (of 3 specialist findings merged here)
+- **Independent re-check:** 1 confirmed; 1 confirmed, relabelled; 1 confirmed with corrections (of 3 specialist findings merged here)
 - **Chief Auditor's ruling:** Three reports, rated Medium, Low and Enhancement: ruled Medium because staff cannot tell which page a chat came from and nothing else records it (M-027). The wording of the first line is the owner's to approve.
 - **Merged from:** A03-17 (UI/UX): The most prominent WhatsApp buttons open an empty chat; button names vary (50 labels; 'Download PDF brochure' opens WhatsApp); A15-22 (Conversion Rate Optimization): Menu, header and footer WhatsApp links and the home page's main button open an empty chat with no message or page name; A18-14 (Analytics, Tracking & MarTech): Make WhatsApp chats say where they came from: 678 of 1,098 WhatsApp links open an empty chat
 
@@ -1167,33 +1323,33 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **Chief Auditor's ruling:** Downgraded from High: the cards still lead to the package page, which has the booking button, so one extra tap is added and no route is lost. The owner confirms the button is wanted.
 - **Source:** A06-06
 
-### M-048 — 14 visa pages show two different fees for the same visa, and the UAE banner's 'from' price is the child rate
+### M-048 — 11 visa pages give two prices for one visa: a fee table, then a different range in the text and in the answer block below it
 
-- **1. Issue:** 14 visa pages show two different fees for the same visa, and the UAE banner's 'from' price is the child rate
-- **2. Affected page or component:** 14 /visas/<country> pages, including /visas/uae
-- **3. Responsible specialist:** Competitor & Market Intelligence (Agent 19); Conversion Rate Optimization (Agent 15)
-- **4. Actual evidence:** The leftover note is recorded by A08-11 (14 files contain 'live SEO copy'). This lane adds the pricing consequence. On /visas/uae the table gives the 30-day single-entry adult fee as PKR 27,000 and the 60-day as PKR 40,000; the next paragraph gives 'approx PKR 20,000-32,000' and 'approx PKR 32,000-52,000' for the same two visas. A customer comparing with Sastaticket (from PKR 26,400) or Trips.pk (PKR 50,000) cannot tell which MavensFLY figure applies.
+- **1. Issue:** 11 visa pages give two prices for one visa: a fee table, then a different range in the text and in the answer block below it
+- **2. Affected page or component:** 14 /visas/<country> pages carry the note; 11 show a different figure from the table (worst: /visas/schengen, then /visas/uae)
+- **3. Responsible specialist:** Competitor & Market Intelligence (Agent 19); Conversion Rate Optimization (Agent 15); Answer Engine Optimization (Agent 09)
+- **4. Actual evidence:** The leftover note is recorded by A08-11 (14 files contain 'live SEO copy'). This lane adds the pricing consequence. On /visas/uae the table gives the 30-day single-entry adult fee as PKR 27,000 and the 60-day as PKR 40,000; the next paragraph gives 'approx PKR 20,000-32,000' and 'approx PKR 32,000-52,000' for the same two visas. A customer comparing with Sastaticket (from PKR 26,400) or Trips.pk (PKR 50,000) cannot tell which MavensFLY figure applies. Correction from the independent re-check: Add: 'Of the 14 pages with the note, 3 repeat the table figures (Azerbaijan, Singapore, United Kingdom), 10 give a range that contains the table fee (UAE, Canada, China, Egypt, Indonesia, Malaysia, Qatar, Thailand, Turkey, United States) and 1 contradicts it: /visas/schengen shows PKR 42,000 in the table and "total approx PKR 45,000-70,000" in the note.'
   - `site:visas/uae/index.html:156` — "Indicative fee (live SEO copy): 30-day single-entry approx PKR 20,000–32,000"
   - `site:visas/uae/index.html:155` — "<td>30 days · single entry (adult)</td><td class="num">PKR 27,000</td>"
 - **5. Current condition:** One visa, two prices, one of them introduced by a note meant for the person who built the page.
 - **6. Why it is a problem:** Visa buyers compare on price and speed. Two prices on one page invite the customer to expect the lower one and to distrust the page. It also undoes the benefit of surfacing the fee in A19-03.
-- **7. Recommended solution:** Delete the 'Indicative fee (live SEO copy)' sentence on the 14 pages and keep the fee table as the only price, after the owner confirms the table (question 10).
+- **7. Recommended solution:** Delete the words 'Indicative fee (live SEO copy)' and the duplicate price on all 14 pages and keep the fee table as the only price, after the owner confirms each table (question 10). On /visas/schengen the owner first decides whether PKR 42,000 or PKR 45,000-70,000 is right.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** One clear price per visa, which is what the cheaper rivals already show.
 - **10. Expected technical or SEO benefit:** Removes text that contradicts the page's own fee data.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
-- **Chief Auditor's ruling:** Merged. The visible-fix branch removes the words '(live SEO copy)' but both figures remain; which fee is right is the owner's decision and no fee was changed. The Ramadan one-price point in the second report is under M-035.
-- **Merged from:** A19-07 (Competitor & Market Intelligence): 14 visa pages show two different prices for the same visa: the fee table and a leftover 'live SEO copy' range; A15-19 (Conversion Rate Optimization): Two different fees for one visa on the same page, a 'from' price that is the child rate, and three Ramadan hotel classes at one price
+- **Independent re-check:** 2 confirmed with corrections; 1 not yet re-checked (of 3 specialist findings merged here)
+- **Chief Auditor's ruling:** Merged. The skeptic recounted the 14 pages that carry the leftover note: 3 repeat the table, 10 give a range that contains the table's fee, and on Schengen the two do not overlap at all. The answers specialist reached the same 11 pages from the other side: the question-and-answer block, the part a search or AI system is most likely to lift, carries the wider range. The visible-fix branch removes the words '(live SEO copy)' but both figures remain; which fee is right is the owner's decision and no fee was changed. Also here: the UAE banner's 'from' price is the child rate. The Ramadan one-price point in one report is under M-035.
+- **Merged from:** A19-07 (Competitor & Market Intelligence): 11 of 14 visa pages show a second, different price beside the fee table in a leftover 'live SEO copy' note; on the Schengen page the two do not overlap; A15-19 (Conversion Rate Optimization): Two different fees for one visa on the same page, a 'from' price that is the child rate, and three Ramadan hotel classes at one price; A09-04 (Answer Engine Optimization): Visa pages: the fee given in the question-and-answer block differs from the fee table on 11 of 19 country pages
 
 ### M-049 — Hajj page still urges registration before a 30 November 2026 deadline that has passed, and its title promises packages it does not sell
 
 - **1. Issue:** Hajj page still urges registration before a 30 November 2026 deadline that has passed, and its title promises packages it does not sell
 - **2. Affected page or component:** /hajj-packages
 - **3. Responsible specialist:** On-page SEO & Keyword Strategy (Agent 08); Business Strategy & Model (Agent 01); Conversion Rate Optimization (Agent 15)
-- **4. Actual evidence:** Read on 2 Dec 2026. The page states three times that the private-scheme selection-and-payment deadline "is Monday 30 November 2026" and tells readers to register "now rather than after that window closes"; it also says the government quota "was reported full in September 2026". By the page's own dates both routes for Hajj 2027 have closed, yet the main button is still "Register your interest for Hajj 2027". One news report I read gives a different date for the same deadline — 20 November (https://www.arabnews.pk/pakistan/pakistan-sets-nov-20-deadline-to-select-and-pay-for-private-hajj-packages-3000305, published 4 Sep 2026) — so the date itself needs checking; either way it is in the past. Separately, the title and heading target "Hajj Packages Pakistan" while the page says "Explainer only — no Hajj packages sold here". The only page that links to it is /404.html. Related findings by colleagues: A01-12 reports the passed deadline. What this report adds: the title promises "packages" on a page that sells none, and what kind of page the searcher expects.
+- **4. Actual evidence:** Read on 2 Dec 2026. The page states three times that the private-scheme selection-and-payment deadline "is Monday 30 November 2026" and tells readers to register "now rather than after that window closes"; it also says the government quota "was reported full in September 2026". By the page's own dates both routes for Hajj 2027 have closed, yet the main button is still "Register your interest for Hajj 2027". One news report I read gives a different date for the same deadline — 20 November (https://www.arabnews.pk/pakistan/pakistan-sets-nov-20-deadline-to-select-and-pay-for-private-hajj-packages-3000305, published 4 Sep 2026) — so the date itself needs checking; either way it is in the past. Separately, the title and heading target "Hajj Packages Pakistan" while the page says "Explainer only — no Hajj packages sold here". The only page that links to it is /404.html. Related findings by colleagues: A01-12 reports the passed deadline. What this report adds: the title promises "packages" on a page that sells none, and what kind of page the searcher expects. Correction from the independent re-check: The page gives the deadline 'Monday 30 November 2026' four times in the visible text (lines 158, 163, 167, 175) and twice in the hidden question-and-answer data (line 86), not three times. Everything else in the evidence stands.
   - `site:hajj-packages/index.html:20` — "<title>Hajj Packages Pakistan — Scheme &amp; Registration | MavensFly</title>"
   - `site:hajj-packages/index.html:158` — "selection-and-payment deadline is <b>Monday 30 November 2026</b>."
 - **5. Current condition:** A visitor today is urged to act before a date that has already gone, on a page whose title suggests packages for sale and whose text says none are sold.
@@ -1205,7 +1361,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 3 not yet re-checked (of 3 specialist findings merged here)
+- **Independent re-check:** 2 confirmed; 1 confirmed, relabelled (of 3 specialist findings merged here)
 - **Chief Auditor's ruling:** Three reports, rated High, Medium and Medium: ruled Medium because the page is linked only from the 404 page today. It becomes urgent the moment the new menus (M-017) link to it, so correct it first. The deadline itself must be checked against the Ministry's notice; one specialist found press reports of 20 November.
 - **Merged from:** A08-04 (On-page SEO & Keyword Strategy): Hajj page still urges visitors to register before a deadline that passed on 30 Nov 2026, and its title promises "packages" it does not sell; A01-12 (Business Strategy & Model): Hajj page still urges registration before a 30 November 2026 deadline that has passed; press reports give 20 November; A15-23 (Conversion Rate Optimization): The Hajj page urges visitors to register before a deadline of 30 November 2026, which passed two days before this audit
 
@@ -1226,7 +1382,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Kept separate from the missing hotel detail (M-036): here two pages give two different answers. The owner states once, per tier, what is included.
 - **Source:** A01-14
 
@@ -1247,19 +1403,19 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 confirmed; 1 not yet re-checked (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Merged with the competitor view, which makes the same recommendation (show company-name accounts only, or explain the personal ones). The suggestion to add JazzCash, Easypaisa or cards is noted as the owner's choice and not recommended as a need: bank transfer or cash matches most rivals of this size.
 - **Merged from:** A01-15 (Business Strategy & Model): Customers are told to pay into two personal 'Owner's accounts' although the payment page says 'official company account'; A19-10 (Competitor & Market Intelligence): Three of ten rivals take JazzCash, Easypaisa or cards and the leader publishes company-name accounts; decide MavensFLY's payment stance
 
-### M-052 — The privacy page promises things the system does not do: who sees receipts, where data is kept, and deletion
+### M-052 — The privacy page says receipts are seen 'only by our verification team'; every staff login with booking access can open them
 
-- **1. Issue:** The privacy page promises things the system does not do: who sees receipts, where data is kept, and deletion
+- **1. Issue:** The privacy page says receipts are seen 'only by our verification team'; every staff login with booking access can open them
 - **2. Affected page or component:** /info/privacy-policy; mf-booking.js and mf-visa.js; firestore.rules; functions/central-leads.js; functions/document-extract.js
 - **3. Responsible specialist:** Security & Reliability (Agent 17); Analytics, Tracking & MarTech (Agent 18)
 - **4. Actual evidence:** What the page says (info/privacy-policy/index.html lines 138-141): it collects 'passport and CNIC information, photographs and payment receipts'; 'Payment receipts you upload are visible only to our verification team'; records are on 'secured systems'; customers may ask for deletion. What the code does: (1) the receipt image is written inside the booking record itself (mf-booking.js line 103), and that record is readable by every staff account with booking view rights and by the customer's own login (firestore.rules line 861). Passport, CNIC and photo go into bookings/<id>/documents, also on booking view (line 881). No 'verification team' group exists in the rules. (2) firestore.rules lines 115-117: a staff account whose permissions were never saved passes every permission check, a fallback the file itself calls deliberate and temporary. (3) The page does not say that the data is stored with Google (Firebase), in which country, or for how long. I found no clean-up job: server/crons.js has no deletion of old bookings or documents, and only the owner account may delete (rules lines 863 and 882). (4) Each lead is also copied to a Google Sheet (functions/central-leads.js) and supplier confirmations carrying passenger names are sent to an outside AI service to be read (functions/document-extract.js line 340). The page names no such processors. (5) The page tells readers its own wording is a placeholder (line 137; reported as A01-08). (6) docs/COMPLIANCE.md covers licences only; it has no section on personal data. Not checked: the database's region and what the staff permission screen actually holds (no Firebase access). Which Pakistani law applies is a question for a lawyer; I make no legal claim.
   - `site:info/privacy-policy/index.html:140` — "Payment receipts you upload are visible only to our verification team."
   - `site:assets/js/mf-booking.js:103` — "receiptUrl: v.receiptDataUri || null,"
-- **5. Current condition:** The site takes the most sensitive documents a person has (passport, CNIC, bank receipt), keeps them indefinitely in database records, and publishes a privacy page that describes a tighter set-up than the one that exists.
+- **5. Current condition:** The site takes the most sensitive documents a person has (passport, CNIC, bank receipt) and keeps them in database records with no retention period. The privacy page promises a narrower audience for receipts than the access rules enforce, and does not say that data is stored on Google's cloud service, copied to a Google Sheet, or how long it is kept. Deletion on request is possible by hand (the owner account can delete), but there is no routine for it.
 - **6. Why it is a problem:** A privacy promise that the system does not keep is a trust and legal exposure, most of all for Umrah and visa customers who hand over identity documents. If a staff account is ever misused or a complaint is made, the published promise is what the business will be measured against.
 - **7. Recommended solution:** Owner decisions first: how long to keep documents after travel (for example 90 days), and who may see them. Then: (1) in the console, save permissions for every staff account so the fallback no longer applies, and give receipt and document access only to the people who verify payments; (2) move the receipt out of the booking record into the documents list (first step of A05-08) so list screens never carry it; (3) add a monthly job on the API server that deletes document records older than the agreed period and logs what it removed; (4) rewrite the privacy page to match: what is collected, that it is stored on Google's cloud service, the retention period, who it is shared with (airlines, hotels, visa authorities, the Google Sheet used for supplier requests, the AI reading service for supplier documents), and how to ask for deletion; have a lawyer review it. Combine with A18-13 (website statistics and consent) and A15-15 (link the page from the payment step).
 - **8. Priority:** Medium — Verified problem
@@ -1268,9 +1424,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
-- **Chief Auditor's ruling:** Merged with the analytics specialist's point that the page must also describe website statistics before any tag is switched on: one page, one rewrite. Downgraded from High because the page already declares itself placeholder wording and is rewritten under M-012; the retention period and who may see documents are owner decisions. This is professional advice, not legal advice.
-- **Merged from:** A17-06 (Security & Reliability): The privacy page promises things the system does not do: who sees receipts, where data is kept, and deletion; A18-13 (Analytics, Tracking & MarTech): Before analytics or ad tags go live: add a website-statistics section to the privacy page and decide on consent for UK and EU visitors
+- **Independent re-check:** 1 confirmed with corrections; 1 confirmed (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Merged with the analytics specialist's point that the page must also describe website statistics before any tag is switched on: one page, one rewrite. Downgraded from High because the page already declares itself placeholder wording and is rewritten under M-012; the retention period and who may see documents are owner decisions. This is professional advice, not legal advice. Title corrected after the skeptic's re-check: the page is silent on where data is kept, for how long and which outside services process it, which are omissions to fill, not promises broken.
+- **Merged from:** A17-06 (Security & Reliability): Privacy page says receipts are seen 'only by our verification team'; the system shows them to every staff account with booking access, and the page names no storage, retention or processors; A18-13 (Analytics, Tracking & MarTech): Before analytics or ad tags go live: add a website-statistics section to the privacy page and decide on consent for UK and EU visitors
 
 ### M-053 — The Sign In / Create account page is live but not connected: it answers 'Preview: sign-in is not connected in this preview'
 
@@ -1289,7 +1445,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Not fixed by the builder's-notes fix (M-011). The owner decides whether customer accounts are wanted at all; until then send /account to /track.
 - **Source:** A03-19
 
@@ -1310,9 +1466,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 confirmed; 1 confirmed with corrections (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Brand and local specialists counted the same variants. The owner confirms the registered name, the signboard name and the Google profile name; then two forms only, one public and one legal.
-- **Merged from:** A13-07 (Local SEO & Google Business): The business name is written at least seven ways; the registered name on the bank accounts differs from the one given to Google; A02-03 (Branding & Corporate Identity): The name is written three ways on the first screen of the home page: 'Mavens FLY' (logo), 'MavensFLY' (label), 'MavensFly' (first sentence)
+- **Merged from:** A13-07 (Local SEO & Google Business): The business name is written at least seven ways; the registered name on the bank accounts differs from the one given to Google; A02-03 (Branding & Corporate Identity): The name appears three ways on the first screen of the home page: 'Mavens FLY' (logo), 'MAVENSFLY' (capitals label), 'MavensFly' (first sentence)
 
 ### M-055 — Public facts disagree: founding year (2014 on the site, 2022 on a job board) and the office building's name and road
 
@@ -1330,7 +1486,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Only the owner knows which is right. Related to M-013, kept separate because it also concerns listings outside the website.
 - **Source:** A13-15
 
@@ -1351,29 +1507,29 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** These are the 'Umrah packages from <city>' pages, not the 'travel agency in <city>' pages of M-022. Keep what is true, reword the rest.
 - **Source:** A13-12
 
-### M-057 — No written brand rules: the tagline is shown on only 3 pages, six service lines describe the company, and About uses a different voice
+### M-057 — No written brand or writing rules: the tagline is on only 3 pages, six service lines describe the company, and About uses a different voice
 
-- **1. Issue:** No written brand rules: the tagline is shown on only 3 pages, six service lines describe the company, and About uses a different voice
+- **1. Issue:** No written brand or writing rules: the tagline is on only 3 pages, six service lines describe the company, and About uses a different voice
 - **2. Affected page or component:** Both repositories, all customer documents and all profiles
-- **3. Responsible specialist:** Branding & Corporate Identity (Agent 02)
+- **3. Responsible specialist:** Branding & Corporate Identity (Agent 02); Content Strategy & Copywriting (Agent 14)
 - **4. Actual evidence:** I searched the console repository's docs folder and the site repository for a brand or style guide: there is none. The nearest things are code comments in lib/core/constants/app_constants.dart and lib/core/design/typography.dart. The inconsistencies in A02-01 to A02-07 and those colleagues found (A13-07 name, A13-08 address, A08-13 titles, A04-08 type sizes) all come from the same gap: each page and document was written without a shared reference. The proposed sheet is in my report under 'Brand rule sheet for approval'.
   - `console:lib/core/constants/app_constants.dart:1` — "/// Company-wide constants for MavensFly Travel & Tours."
 - **5. Current condition:** Brand decisions live in programmers' comments and in people's memory.
 - **6. Why it is a problem:** Without one approved page, every new web page, PDF, post or listing re-opens the same choices, and the results drift apart again within weeks of any clean-up.
-- **7. Recommended solution:** The owner reviews the one-page rule sheet in the report, corrects it and approves it. It then becomes docs/BRAND.md in the console repository and the reference for every fix in this audit. It fixes: the written name and the legal name; which logo version is used at which size; the three brand colours and what each is for; the two typefaces; five voice rules and the spelling list; the exact trust line; the one address, phone, email and service line. Items that need the owner's facts are marked on the sheet.
+- **7. Recommended solution:** The owner reviews the one-page rule sheet in the report, corrects it and approves it. It then becomes docs/BRAND.md in the console repository and the reference for every fix in this audit. It fixes: the written name and the legal name; which logo version is used at which size; the three brand colours and what each is for; the two typefaces; voice rules and the spelling list; the exact trust line; the one address, phone, email and service line. Three conditions: merge it with the house style sheet proposed in A14-13 so there is one document; take the trust-line rules from docs/COMPLIANCE.md and app_constants.dart as they stand; and change the colour rule so that small text and labels on white or pale backgrounds use the darker accent #0063BE (as the site does now), keeping #0E7BDA for large text, icons, borders and text on navy.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** The owner decides the brand once instead of correcting it page by page.
 - **10. Expected technical or SEO benefit:** A single reference that automated checks can test pages against.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 3 not yet re-checked (of 3 specialist findings merged here)
-- **Chief Auditor's ruling:** Three brand findings with one remedy: a one-page rule sheet the owner corrects and approves. Accepted as a reference for the other fixes, not as a rewrite of pages that already read well; the About page is the one page to rewrite.
-- **Merged from:** A02-11 (Branding & Corporate Identity): No written brand rules exist: approve a one-page rule sheet (name, logo, colours, type, voice, trust line, contact details); A02-05 (Branding & Corporate Identity): The tagline 'Where Devotion Meets Destination' is declared on 167 pages but shown on 3; six different service lines describe the company; A02-06 (Branding & Corporate Identity): Two voices: most pages are plain and honest, the About page is brochure language with American spelling and unproven superlatives
+- **Independent re-check:** 2 confirmed with corrections; 2 not yet re-checked; 1 confirmed, relabelled (of 5 specialist findings merged here)
+- **Chief Auditor's ruling:** Three brand findings with one remedy: a one-page rule sheet the owner corrects and approves. Accepted as a reference for the other fixes, not as a rewrite of pages that already read well; the About page is the one page to rewrite. The content specialist adds a one-page house style sheet (voice, prices, dates, claims) and the evidence for it: 'travellers' and 'travelers' split almost evenly, 'enquiry' and 'inquiry', 1,717 long dashes. Accepted as one sheet together with the brand rules. A site-wide spelling pass is polish and is not accepted as a job of its own; it rides along with changes that touch those pages anyway.
+- **Merged from:** A02-11 (Branding & Corporate Identity): No written brand rules exist: approve a one-page rule sheet (name, logo, colours, type, voice, trust line, contact details); A02-05 (Branding & Corporate Identity): The tagline 'Where Devotion Meets Destination' is declared on 167 pages but shown on 3; six different service lines describe the company; A02-06 (Branding & Corporate Identity): Two voices: most pages are plain and honest, the About page is brochure language with American spelling and unproven superlatives; A14-13 (Content Strategy & Copywriting): Adopt a one-page house style sheet: voice, words to use and avoid, how to write prices, dates and claims; A14-12 (Content Strategy & Copywriting): No house style: 'travellers' and 'travelers' split almost evenly, 'enquiry' and 'inquiry', 'Turkey' and 'Türkiye', 1,717 long dashes
 
 ### M-058 — A script lists every visa country and every guide twice: /visas shows 40 cards for 20 countries and /faqs shows 52 guide rows for 26
 
@@ -1392,7 +1548,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Fixed and tested on the visible-fix branch (approval pack A2); awaiting the owner's approval
-- **Independent re-check:** 4 not yet re-checked (of 4 specialist findings merged here)
+- **Independent re-check:** 2 confirmed; 1 not yet re-checked; 1 confirmed, relabelled (of 4 specialist findings merged here)
 - **Chief Auditor's ruling:** Four reports, two rated High and two Medium: ruled Medium because nothing is lost, the pages are only twice as long and look unfinished.
 - **Merged from:** A07-12 (Technical SEO): A script adds the visa list and the guides list a second time, so /visas shows 40 cards and /faqs shows 52 guide rows; A03-06 (UI/UX): Visa hub shows all 20 visa entries twice (40 cards) and the FAQ page lists all 26 guides twice, each with a raw web address under it; A06-05 (Pre-rendering, SSR & Frontend Performance): /visas shows every country card twice (40 cards) and /faqs lists every guide twice (52 rows); A15-25 (Conversion Rate Optimization): The visa hub and the FAQ page show their lists twice: 40 visa cards for 20 countries, 52 guide links for 26
 
@@ -1400,7 +1556,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 
 - **1. Issue:** The 'keep out of Google' rule on 23 form pages (19 visa forms, 3 booking forms, sign-in) was lost in the move to the new site
 - **2. Affected page or component:** 19 /apply-visa/<country> pages, 3 /book/<package> pages, /account (and /services, which the old site also excluded)
-- **3. Responsible specialist:** Technical SEO (Agent 07); On-page SEO & Keyword Strategy (Agent 08)
+- **3. Responsible specialist:** Technical SEO (Agent 07); On-page SEO & Keyword Strategy (Agent 08); Google Search & Indexing (Agent 12)
 - **4. Actual evidence:** The old storefront marked these addresses 'noindex, nofollow' with an X-Robots-Tag header: firebase.json lines 133-153 and docker/nginx.conf lines 216-222 in this repository, with the reason written in the comment above them ('application forms; the /visas/* country pages are the indexable surface, not the form'). The new site's nginx.conf sets only a Cache-Control header and has no X-Robots-Tag line. evidence/live.json: 0 of 174 live routes return an x-robots-tag header. inventory.json: the only pages with a robots meta tag are the 6 redirect stubs and 404.html; /apply-visa/turkey, /book/umrah-economy-15 and /account each carry a canonical tag pointing to themselves and return 200. These pages are near-copies of each other: 169 of the 171 pairs of apply-visa pages are at least 50% identical (median 0.59, highest 0.75) and the three booking pages are 94% identical (INVENTORY.md lines 430-434). Each also ships a hidden 'not found' message in its HTML (for example 'Visa not found.' in apply-visa/uae/index.html line 135). Related: A08-09 lists the same pages from the content side; this entry adds that the previous site excluded them on purpose and gives the tested header rule.
   - `console:docker/nginx.conf:216` — "~^/apply-visa/[^/]+$ "noindex, nofollow";"
   - `console:firebase.json:133` — ""source": "/apply-visa/**", "headers": [ { "key": "X-Robots-Tag", "value": "noindex, nofollow" }"
@@ -1413,15 +1569,15 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Fixed and tested on the fix branch (batch 1); goes live when the owner says so
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
-- **Chief Auditor's ruling:** Two reports of the same lost rule. The empty reviews and news pages counted in one of them are M-115.
-- **Merged from:** A07-03 (Technical SEO): The 'keep out of Google' rule on 23 form pages was lost in the move to the static site; A08-09 (On-page SEO & Keyword Strategy): 24 form and empty pages (19 visa forms, 3 booking forms, sign-in, news) are open to Google; an empty reviews page is in the sitemap
+- **Independent re-check:** 2 confirmed; 1 confirmed with corrections (of 3 specialist findings merged here)
+- **Chief Auditor's ruling:** Two reports of the same lost rule; batch 1 restores it on the 23 form pages. The indexing specialist, recounted by its skeptic, sets this in a wider count: 47 of the 167 pages open to Google are forms, empty pages or repeats. The other 24 are ruled where their fix lies: /reviews and /news (M-115; the old site also kept /news out of search), /services and its 8 pages (M-065), the 11 city pages (M-022) and the 5-day page (M-067). /track is new: keep it out of Google only if the owner agrees. Rated High there; kept Medium here because no effect on this site has been measured and the serious part, the city pages, is already High under M-022.
+- **Merged from:** A07-03 (Technical SEO): The 'keep out of Google' rule on 23 form pages was lost in the move to the static site; A08-09 (On-page SEO & Keyword Strategy): 24 form and empty pages (19 visa forms, 3 booking forms, sign-in, news) are open to Google; an empty reviews page is in the sitemap; A12-02 (Google Search & Indexing): 47 of the 167 pages open to Google are forms, empty pages, repeats or city copies; the fix waiting on the branch covers 23
 
 ### M-060 — sitemap.xml is an unchanged copy of the old site's file: all 133 dates are older than the pages, and nothing regenerates it
 
 - **1. Issue:** sitemap.xml is an unchanged copy of the old site's file: all 133 dates are older than the pages, and nothing regenerates it
 - **2. Affected page or component:** sitemap.xml (133 URLs)
-- **3. Responsible specialist:** Technical SEO (Agent 07)
+- **3. Responsible specialist:** Technical SEO (Agent 07); AIO & AI Search Readiness (Agent 11)
 - **4. Actual evidence:** diff -q between sitemap.xml in the site repository and web/sitemap.xml in this (old storefront) repository reports no difference: the file was copied across, not rebuilt. Every one of the 133 lastmod dates lies between 2026-10-29 and 2026-11-18. git log in the site repository shows every page file was first committed on 2026-11-21 and last changed on 2026-11-22 (130 files) or 2026-11-28 (3 files), so 133 of 133 dates are earlier than the file they describe. The old project produced these dates with a build step (tool/seo/lastmod.json in this repository); the static site has no build step and no script that writes the sitemap, so the dates can never change by themselves. Coverage: 34 of the 167 real pages are not in the file. 25 of them are forms, utility pages or an empty page and are rightly left out (19 /apply-visa, 3 /book, /account, /track, /news); the other 9 are /services and its 8 sub-pages (A07-18). No other page that deserves a place is missing. The file also lists /reviews (line 105), a page whose content is 'No reviews published yet'. Google's sitemap documentation (read 2 December 2026) says it uses lastmod only 'if it's consistently and verifiably accurate' and that the value 'should reflect the date and time of the last significant update to the page'.
   - `site:sitemap.xml:3` — "<url><loc>https://mavensflytravel.com/</loc><lastmod>2026-11-13</lastmod></url>"
   - `site:sitemap.xml:105` — "<url><loc>https://mavensflytravel.com/reviews</loc><lastmod>2026-11-09</lastmod></url>"
@@ -1434,9 +1590,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Fixed and tested on the fix branch (batch 1); goes live when the owner says so
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** The fix branch corrects the dates and removes the empty /reviews page. The report also asks for the file to be generated before every publish; that belongs to the release checks (M-108).
-- **Source:** A07-06
+- **Independent re-check:** 1 confirmed; 1 not yet re-checked (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** The fix branch corrects the dates and removes the empty /reviews page. The report also asks for the file to be generated before every publish; that belongs to the release checks (M-108). The AI-readiness specialist widens it: nothing tells a crawler when a single page changed. All 167 pages return the same Last-Modified time (the moment the site image was built) and all 26 guides share one hidden date. Batch 1 corrects the sitemap dates only; taking each page's date from its change history at publish time is the same script and is still to be built. Never stamp today's date on a page that did not change.
+- **Merged from:** A07-06 (Technical SEO): sitemap.xml is an unchanged copy of the old site's file: all 133 dates are older than the pages, and nothing regenerates it; A11-02 (AIO & AI Search Readiness): No page tells a machine when it last changed: all 167 pages carry the same date stamp, the day the site was published
 
 ### M-061 — Five old addresses that the previous site redirected (three Umrah, two promotion) now return 'Page not found'
 
@@ -1455,29 +1611,29 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Fixed and tested on the fix branch (batch 1); goes live when the owner says so
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Three redirects are restored on the fix branch. The two old promotion addresses still need a destination from the owner.
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Three redirects are restored on the fix branch. The two old promotion addresses still need a destination from the owner. The console-built campaign pages under /promo/ are a separate finding (M-158).
 - **Source:** A07-05
 
-### M-062 — A search for the business name still lists old-site pages: two give 'Page not found' and the old About link lands on Tours
+### M-062 — Six old-site addresses return 'Page not found' with no redirect: two a web index still lists and four country visa pages
 
-- **1. Issue:** A search for the business name still lists old-site pages: two give 'Page not found' and the old About link lands on Tours
+- **1. Issue:** Six old-site addresses return 'Page not found' with no redirect: two a web index still lists and four country visa pages
 - **2. Affected page or component:** Old addresses /umrah-packagesdetails, /donate-and-apply-umrah-for-free and /mavensfly; the redirect list in nginx.conf
-- **3. Responsible specialist:** Local SEO & Google Business (Agent 13)
-- **4. Actual evidence:** Web searches on 2 Dec 2026 for the business name and for its phone number returned mavensflytravel.com pages with old titles and addresses: /umrah-packagesdetails ('Umrah Packages with Mavensfly Travel'), /donate-and-apply-umrah-for-free, /mavensfly and /about-mavensfly (both 'About MavensFly'), and the home page as 'Mavensfly Travel: Umrah Packages & Tours'. Live check with curl the same day: https://mavensflytravel.com/umrah-packagesdetails → 404; https://mavensflytravel.com/donate-and-apply-umrah-for-free → 404; https://mavensflytravel.com/mavensfly → 301 to /tours, although the old page was an About page (nginx.conf line 60). The search tool is a general web index, not Google itself: it shows what one index still holds. Search Console would show Google's own view; that belongs to the indexing specialist.
+- **3. Responsible specialist:** Local SEO & Google Business (Agent 13); Google Search & Indexing (Agent 12)
+- **4. Actual evidence:** Live check with curl (2 and 3 Dec 2026): https://mavensflytravel.com/umrah-packagesdetails → 404; https://mavensflytravel.com/donate-and-apply-umrah-for-free → 404; https://mavensflytravel.com/mavensfly → 301 to /tours (nginx.conf line 60); /about-mavensfly → 301 to /about. The specialist's web searches on 2 Dec 2026 for the business name and phone number, in a general web index that is not Google, returned mavensflytravel.com pages with old titles and addresses, including the two that now give 404 and /mavensfly titled 'About MavensFly'. This was not reproduced by the reviewer, and another specialist's brand searches the same day (A02-08) did not show the website at all. Neither 404 address is mentioned in the source of either repository. What Google itself still lists is not measured: that needs Search Console.
   - `site:nginx.conf:60` — "rewrite ^/mavensfly$ /tours permanent;"
-- **5. Current condition:** Someone who searches the business name can land on a dead page, or click 'About MavensFly' and arrive on the tours list.
+- **5. Current condition:** Two addresses from the previous website return 'Page not found'. If a search engine still lists them, a person who clicks one lands on a dead page. How often that happens is not measured.
 - **6. Why it is a problem:** A name search is made by people who have already heard of the business — the warmest visitors there are. A 'Page not found' at that moment looks like a business that has closed or moved.
-- **7. Recommended solution:** Add permanent redirects in nginx.conf: /umrah-packagesdetails → /umrah-packages, and /mavensfly → /about (not /tours). For /donate-and-apply-umrah-for-free the owner says whether the free-Umrah programme still runs: if yes it needs a page, if no redirect it to /umrah-packages. Then check the 'Not found' report in Search Console for other old addresses.
+- **7. Recommended solution:** Add two permanent redirects in nginx.conf, written as absolute https:// returns: /umrah-packagesdetails → /umrah-packages, and /donate-and-apply-umrah-for-free → /umrah-packages unless the owner says the free-Umrah programme still runs, in which case it needs its own page. Leave /mavensfly → /tours as it is until Search Console or the owner shows what the old page was: both the old and the new server configuration send it to /tours on purpose, and the only sign that it was an About page is one search-result title. Then check the 'Not found' report in Search Console for other old addresses.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** People who search for the business by name always land on a working page.
 - **10. Expected technical or SEO benefit:** Old indexed URLs pass their value to live pages instead of returning 404.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Different addresses from M-061 and not in batch 1. The owner says whether the free-Umrah programme behind one of them still runs.
-- **Source:** A13-14
+- **Independent re-check:** 1 confirmed with corrections; 1 added by the skeptic (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Different addresses from M-061 and not in batch 1. The owner says whether the free-Umrah programme behind one of them still runs. Title corrected after the skeptic's re-check: the two missing addresses are confirmed; that a customer searching the business name on Google sees them was not reproduced. Added on re-check (A12-92): /visas/oman, /visas/vietnam, /visas/cambodia and /visas/sri-lanka were live on the old site and are on neither redirect list. Same cause and same fix as the two addresses already here: add them to the redirect list.
+- **Merged from:** A13-14 (Local SEO & Google Business): Two old-site addresses that a web index still lists return 'Page not found' on the live site; A12-92 (Google Search & Indexing): Four country visa addresses the old site served now return 'Page not found' and are on neither old-address redirect list
 
 ### M-063 — The company logo address in the hidden business data of all 167 pages returns 404
 
@@ -1495,29 +1651,29 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Fixed and tested on the fix branch (batch 1); goes live when the owner says so
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Fixed on its own; the other gaps in the same data block are M-070.
 - **Source:** A07-09
 
 ### M-064 — On 64 pages, including the home page, the share-preview tags print '&amp;' instead of '&'
 
 - **1. Issue:** On 64 pages, including the home page, the share-preview tags print '&amp;' instead of '&'
-- **2. Affected page or component:** Open Graph and Twitter tags on 64 pages: title on 31, description on 30, both on 3 (home, /hotels, /package/thailand-tour); list in INVENTORY.md lines 301-364
+- **2. Affected page or component:** Open Graph and Twitter tags on 64 pages: '&amp;amp;' on 63 (title on 30, description on 30, both on 3: home, /hotels, /package/thailand-tour) and '&amp;quot;' in the title tags of /guides/makkah-hotel-distance-explained; list in INVENTORY.md lines 301-364. Also the visible breadcrumb line of /umrah-packages/short-umrah-packages
 - **3. Responsible specialist:** Technical SEO (Agent 07)
 - **4. Actual evidence:** index.html line 26: the og:title is written with '&amp;amp;' where the normal page title on line 20 correctly has '&amp;'. The ampersand was escaped twice. After a standard HTML parser decodes the tag once, the value is 'MavensFly — Umrah Packages, Tours &amp; Visas from Pakistan', which is what a link-preview reader receives. INVENTORY.md line 299 counts 64 pages with this fault. The <title> and meta description used by Google are not affected. I did not view the preview inside WhatsApp or Facebook themselves.
   - `site:index.html:26` — "<meta property="og:title" content="MavensFly — Umrah Packages, Tours &amp;amp; Visas from Pakistan">"
   - `evidence:INVENTORY.md:299` — "## Pages whose meta tags contain double-escaped entities (e.g. `&amp;amp;`) (64)"
 - **5. Current condition:** When someone pastes the home page link into WhatsApp, Facebook or X, the preview card is built from a title that reads 'Tours &amp; Visas' with the code showing.
 - **6. Why it is a problem:** Most enquiries happen on WhatsApp, where links to the site are shared all day. A preview with stray code looks careless at the exact moment a customer decides whether to tap.
-- **7. Recommended solution:** In the og:title, og:description, twitter:title and twitter:description tags of the 64 listed pages replace every '&amp;amp;' with '&amp;'. A single search-and-replace limited to lines containing 'og:' or 'twitter:' does it. Then re-check one page with Facebook's Sharing Debugger.
+- **7. Recommended solution:** In the og:title, og:description, twitter:title and twitter:description tags of the 64 listed pages replace every '&amp;amp;' with '&amp;', and on /guides/makkah-hotel-distance-explained replace '&amp;quot;' with '&quot;' in og:title and twitter:title. Fix the same '&amp;amp;' in the breadcrumb line of /umrah-packages/short-umrah-packages, where visitors see it. Then check that no '&amp;' followed by a letter or '#' and a semicolon remains in any meta tag (grep for '&amp;[a-z#0-9]+;'), and re-check one page with Facebook's Sharing Debugger.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** Clean, professional link previews in WhatsApp and social apps.
 - **10. Expected technical or SEO benefit:** Social meta tags match the page title and description exactly.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Fixed and tested on the fix branch (batch 1); goes live when the owner says so
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Seen when a page link is pasted into WhatsApp or Facebook.
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Seen when a page link is pasted into WhatsApp or Facebook. The skeptic found two cases a plain search-and-replace would miss: one page prints '&quot;' in the same way, and one breadcrumb shows '&amp;' to visitors. Check that the branch fix covers both before it goes live.
 - **Source:** A07-14
 
 ### M-065 — /services and its 8 short rate-card pages repeat the real service pages and sit outside the sitemap and the link structure
@@ -1537,7 +1693,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 2 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two specialists, the same recommendation: keep /services as one price list and redirect the 8 sub-pages to the real pages.
 - **Merged from:** A08-10 (On-page SEO & Keyword Strategy): /services and its 8 rate-card pages repeat the home page and the real service pages under near-identical headings; A07-18 (Technical SEO): /services and its 8 short sub-pages duplicate the subjects of the main pages and sit outside the sitemap and the link structure
 
@@ -1558,8 +1714,8 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** The disagreement about the mahram rule is the part to correct first, from an official source. Merging pages follows the Umrah visa form fix (M-001).
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** The disagreement about the mahram rule is the part to correct first, from an official source. Merging pages follows the Umrah visa form fix (M-001). The contradiction itself, with the other unconfirmed Umrah visa rules, is now ruled under M-159.
 - **Source:** A08-08
 
 ### M-067 — Three Umrah products are spread across ten competing pages; the 5-day and 7-day pages are the same page with one digit changed
@@ -1579,7 +1735,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 2 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Merged: the near-identical 5-day and 7-day pages are part of the same overlap and the same remedy (one page per real product, one page for short requests). Any redirect of a live address is the owner's decision.
 - **Merged from:** A08-06 (On-page SEO & Keyword Strategy): Three Umrah products are spread across ten competing pages that contradict each other on the shortest package and on 21 days; A07-13 (Technical SEO): The 5-day and 7-day Umrah pages are the same page with one digit changed
 
@@ -1587,22 +1743,22 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 
 - **1. Issue:** Main headings on key pages are slogans or single words, and 32 page descriptions are cut off mid-word
 - **2. Affected page or component:** Headings: /umrah-packages, /contact, /faqs, /guides, 3 Umrah /package pages, 20 /destinations pages, /visas/uae. Titles: all 167 pages (brand ending). Descriptions: 26 guides plus /hajj-packages, /visas, /destinations, /group-tickets, /tours, /info/terms-and-conditions
-- **3. Responsible specialist:** On-page SEO & Keyword Strategy (Agent 08)
-- **4. Actual evidence:** From evidence/inventory.json. Headings: "Talk to a person, not a form." (/contact), "Questions, answered." (/faqs), "Travel guides." (/guides), "Economy Umrah" / "Executive Umrah" / "VIP Umrah" (package pages — no "package", days or price), one word such as "Dubai." on all 20 destination pages, and "United Arab Emirates visa." on the page whose title says "UAE (Dubai) Visa" — "Dubai" is the word people type. Title endings: "| MavensFly" on 103 pages, "— MavensFLY" on 28, "| MavensFly Travel" on 12, "| MavensFly Travel & Tours" on 5, no brand on 15, brand in another position on 4. Descriptions: 32 end in "…" part-way through a word or phrase (all 26 guides were cut at 153 characters). All 167 pages carry the same keywords tag, which mentions "Baku tour" on every page; Google ignores this tag, so it only adds clutter. Related findings by colleagues: A07-20 and A13-07 report the uneven brand spelling and the keywords line. What this report adds: the headings and the 32 cut-off descriptions, with replacement text for each page in the keyword map.
+- **3. Responsible specialist:** On-page SEO & Keyword Strategy (Agent 08); Content Strategy & Copywriting (Agent 14)
+- **4. Actual evidence:** From evidence/inventory.json. Headings: "Talk to a person, not a form." (/contact), "Questions, answered." (/faqs), "Travel guides." (/guides), "Economy Umrah" / "Executive Umrah" / "VIP Umrah" (package pages — no "package", days or price), one word such as "Dubai." on all 20 destination pages, and "United Arab Emirates visa." on the page whose title says "UAE (Dubai) Visa" — "Dubai" is the word people type. Title endings: "| MavensFly" on 103 pages, "— MavensFLY" on 28, "| MavensFly Travel" on 12, "| MavensFly Travel & Tours" on 5, no brand on 15, brand in another position on 4. Descriptions: 32 end in "…" part-way through a word or phrase (all 26 guides were cut at 153 characters). All 167 pages carry the same keywords tag, which mentions "Baku tour" on every page; Google ignores this tag, so it only adds clutter. Related findings by colleagues: A07-20 and A13-07 report the uneven brand spelling and the keywords line. What this report adds: the headings and the 32 cut-off descriptions, with replacement text for each page in the keyword map. Correction from the independent re-check: As the original, except: the 20 destination pages are headed with the place name only (16 of them a single word such as 'Dubai.'), not one word on all 20.
   - `site:contact/index.html:130` — "<h1 style="margin-top:14px">Talk to a person, not a form.</h1>"
   - `site:faqs/index.html:133` — "<h1 style="margin-top:14px">Questions, answered.</h1>"
 - **5. Current condition:** Titles are generally good, but the big heading a visitor sees — and Google weighs — often does not say what the page is. The company name appears in five different forms across search listings.
 - **6. Why it is a problem:** The main heading confirms to a visitor arriving from Google that they are in the right place. A slogan does not. Inconsistent brand spelling weakens searches for the company name.
-- **7. Recommended solution:** Use the recommended heading and description for each page in the keyword map (report). Keep the friendly slogans as the line under the heading. Pick one brand spelling (the map uses "MavensFLY") and one rule: end the title with " | MavensFLY" when it fits within 60 characters, otherwise leave the brand off. Rewrite the 32 cut-off descriptions as complete sentences (suggested text is in the map). Remove the keywords tag from the template.
+- **7. Recommended solution:** Use the recommended heading and description for each page in the keyword map. Keep the friendly slogans as the line under the heading. For the three Umrah package pages (/package/umrah-economy-15, -executive-10, -vip-7) the heading is written by assets/js/main.js line 125 after the page loads, so also remove that statement (or the script will put 'Economy Umrah' back); the same script behaviour is described in A06-10. The owner picks one brand spelling (see A13-07) and one rule: end the title with the brand when it fits within 60 characters, otherwise leave it off. Rewrite the 32 cut-off descriptions as complete sentences. Remove the keywords tag from the template.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** Visitors recognise at once that the page answers their search; the brand looks the same everywhere.
 - **10. Expected technical or SEO benefit:** Headings that match titles and queries; consistent site name; complete descriptions that Google is less likely to rewrite.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Accepted with the specialist's own safeguard: keep the friendly slogans as the line under a descriptive heading. The brand spelling in titles is settled under M-054.
-- **Source:** A08-13
+- **Independent re-check:** 1 confirmed with corrections; 1 not yet re-checked (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Accepted with the specialist's own safeguard: keep the friendly slogans as the line under a descriptive heading. The brand spelling in titles is settled under M-054. The content specialist supplies replacement openings for four key pages (Umrah hub, Economy package, visa hub, About) that state the offer, the price and the next step. Accepted as drafts for the owner, using only figures already published; the visa hub's example fees wait for M-048.
+- **Merged from:** A08-13 (On-page SEO & Keyword Strategy): Main headings on key pages are slogans or single words, the brand is written five ways in titles, and 32 descriptions are cut off mid-word; A14-05 (Content Strategy & Copywriting): Four more high-value openings do not state offer, price and next step: Umrah hub, Economy package, visa hub, About (rewrites supplied)
 
 ### M-069 — 24 city pages tell Google there is a separate travel agency called 'MavensFly Travel & Tours - <City>'
 
@@ -1621,7 +1777,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 2 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two specialists propose the same replacement (a Service offered to that city by the Lahore agency). Invisible; can go ahead of the owner's decision on the city pages (M-022).
 - **Merged from:** A13-03 (Local SEO & Google Business): 24 city pages tell Google there is a separate travel agency called 'MavensFly Travel & Tours — <City>'; A07-11 (Technical SEO): 22 city pages declare a separate local travel agency for a city where the site says there is no office
 
@@ -1642,7 +1798,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The broken logo link in the same report is already fixed (M-063). The rest needs facts from the owner (map pin, hours: M-072) before it can be added; nothing visible changes.
 - **Source:** A13-06
 
@@ -1655,7 +1811,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `site:contact/index.html:140` — "<div class="row"><b>Address</b><span>3rd Floor, City Star Centre, 51-B Main Maulana Shaukat Ali Rd, Township Block 1 Sector B1, Lahore 54770</span></div>"
   - `console:lib/features/contact/contact_screen.dart:153` — "onTap: () => openExternal(AppConstants.mapsUrl),"
 - **5. Current condition:** The address is printed as text. A customer on a phone cannot tap it to open Maps, sees no map, and is told nothing about which entrance, lift or floor to use, what is nearby, or where to park.
-- **6. Why it is a problem:** The site's own promise is 'A Lahore office you can walk into', with cash payment at the office. A third-floor office is hard to find from a line of text. For Google, a map link, a matching address and real photos on the website are the proof that the business really is at that address — the base of any 'near me' visibility.
+- **6. Why it is a problem:** The site's own promise is 'A Lahore office you can walk into', with cash payment at the office. A third-floor office is hard to find from a line of text, and the old storefront let a visitor open the office in a map app with one tap; that was lost in the move to the static site. A visible map link, the same address as the Google profile and real photos also help customers (and anyone checking the listing) see that the office is real. How much weight Google itself gives to a map link on the website is not documented and was not measured.
 - **7. Recommended solution:** On /contact, the home 'Visit us' block, the footer and /travel-agency-in-lahore: (1) make the address a 'Get directions' link to the business's own Google Maps listing — the owner copies the 'Share' link from the profile; until then use a Maps search link for the name and address, as the old storefront did; (2) add a small map picture that opens Maps when tapped (a picture, not an embedded live map, so the page stays fast); (3) add three short lines: the nearest landmarks, which entrance and lift to take to the 3rd floor, and where to park — the owner supplies these; (4) add 4–6 real photos: the building from the road, the entrance and signboard, the reception desk, the team. Show the design to the owner before it goes live.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** Customers who want to pay cash or meet the team can find the office in one tap; fewer 'where exactly are you?' calls.
@@ -1663,7 +1819,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed, relabelled (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Downgraded from High: the address is printed correctly and most enquiries end on WhatsApp or a call. A 'Get directions' link is small and worth doing with M-072.
 - **Source:** A13-04
 
@@ -1684,7 +1840,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The owner decides the real pattern; the specialist rightly suggested no hours. The '24/7' claim is also under M-013.
 - **Source:** A13-05
 
@@ -1705,7 +1861,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The text is in this repository's owner instructions; whether it was pasted into the live Google profile is not known (M-021).
 - **Source:** A13-11
 
@@ -1768,7 +1924,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 not yet re-checked; 1 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Speed and architecture specialists describe the two sides of one cause (no version in file names); one fix, versioned names with a long cache. Caching whole pages at Cloudflare is a separate, lower-priority idea (M-126).
 - **Merged from:** A06-08 (Pre-rendering, SSR & Frontend Performance): Browser and Cloudflare caches are short and reset on every deploy; in the live check no photo or logo was served from Cloudflare's cache; A05-14 (Technical Architecture & System): Scripts and styles are cached for a day under fixed names, so a change can take up to 24 hours to reach every visitor
 
@@ -1789,7 +1945,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Single measured report.
 - **Source:** A03-14
 
@@ -1810,7 +1966,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Single measured report; a layout fix on the form the business depends on.
 - **Source:** A03-13
 
@@ -1894,7 +2050,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Design proposal B4 in the approval pack; awaiting the owner's approval
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 confirmed; 1 not yet re-checked (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two specialists measured the same 560 px table. The proposal built shows each tour as one tappable row with its price; the photo-card version one specialist prefers depends on new photographs (M-087).
 - **Merged from:** A03-21 (UI/UX): Home page tour list is a table wider than the phone: the price column is off-screen and the tour links are 20 px tall; A04-10 (Creative Director & Visual Design): Home page shows the seven tours as a plain table; on a phone the price column is off-screen
 
@@ -1934,7 +2090,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** A recommendation to test, not a fault: the bar works. Not accepted as a straight replacement; try it only with before-and-after screenshots.
 - **Source:** A15-21
 
@@ -1955,7 +2111,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 not yet re-checked; 1 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two specialists measured the same missing side padding; a one-rule fix.
 - **Merged from:** A04-05 (Creative Director & Visual Design): Footer text touches the left edge of the screen on phones and is out of line with the page on desktop, on all 168 pages; A03-20 (UI/UX): Footer text touches the left edge of the screen on phones and tablets on every page (no side padding)
 
@@ -1985,7 +2141,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **1. Issue:** Twelve stock photos carry 168 pages and some show the wrong place: Paris on the Umrah-visa guide, Istanbul on the Baku pages
 - **2. Affected page or component:** 7 /package tour pages, 20 /destinations pages, 20 /visas pages, several guides
 - **3. Responsible specialist:** On-page SEO & Keyword Strategy (Agent 08); Creative Director & Visual Design (Agent 04)
-- **4. Actual evidence:** evidence/inventory.json: the photos used in page content across the whole site come from 12 files: flight-wing.jpg appears on 68 pages, hotel-resort.jpg on 47, visa-paris.jpg on 43, tour-istanbul.jpg on 23. Examples: the 4 Countries tour (Sri Lanka, Thailand, Indonesia, Malaysia) and the Umrah-visa requirements guide show the Eiffel Tower; the Baku tour and the Baku guide show Galata Tower in Istanbul (described on the guide only as "Travel — representative photo"); the Dubai, Thailand and Maldives tours share one "Beach resort pool at sunset" photo; the Germany, Italy and Spain visa pages show Paris. The photos are honestly labelled "representative photo", which should be kept.
+- **4. Actual evidence:** evidence/inventory.json: the photos used in page content across the whole site come from 12 files: flight-wing.jpg appears on 68 pages, hotel-resort.jpg on 47, visa-paris.jpg on 43, tour-istanbul.jpg on 23. Examples: the 4 Countries tour (Sri Lanka, Thailand, Indonesia, Malaysia) and the Umrah-visa requirements guide show the Eiffel Tower; the Baku tour and the Baku guide show Galata Tower in Istanbul (described on the guide only as "Travel — representative photo"); the Dubai, Thailand and Maldives tours share one "Beach resort pool at sunset" photo; the Germany, Italy and Spain visa pages show Paris. The photos are honestly labelled "representative photo", which should be kept. Correction from the independent re-check: The photos used in page content across the whole site come from 12 files: flight-wing.jpg is on 50 pages (used 68 times), hotel-resort.jpg on 29 pages (47 times), visa-paris.jpg on 42 pages (43 times), tour-istanbul.jpg on 13 pages (23 times). The examples that follow in the original evidence are correct.
   - `site:package/4-countries-tour/index.html:135` — "<img src="/assets/visa-paris.jpg" alt="The Eiffel Tower in Paris — representative photo""
   - `site:package/baku-tour/index.html:135` — "<img src="/assets/tour-istanbul.jpg" alt="Galata Tower, Istanbul — representative photo""
 - **5. Current condition:** A customer looking at a PKR 240,000 Baku tour sees Istanbul; a pilgrim reading about the Umrah visa sees the Eiffel Tower.
@@ -1997,7 +2153,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 confirmed with corrections; 1 not yet re-checked (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Search and design specialists counted the same 12 files. Rated Medium and High: ruled Medium overall, with the wrong-place pictures to be corrected first. A 40-image library is a direction, not a requirement; licensed or the business's own photographs only.
 - **Merged from:** A08-12 (On-page SEO & Keyword Strategy): Tour, visa and guide pages show photos of other places: Paris on the Asia tour and the Umrah-visa guide, Istanbul on the Baku pages; A04-06 (Creative Director & Visual Design): Twelve stock photos carry 168 pages: four of them open 120 pages, three are near-identical, two banners are stretched about 3x
 
@@ -2018,7 +2174,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 not yet re-checked; 1 confirmed with corrections (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** The defect and the brand opportunity ask for the same thing: a short, planned set of real photographs supplied by the owner, with consent from anyone shown.
 - **Merged from:** A04-07 (Creative Director & Visual Design): The only photo of the real business is washed out, and as a banner on five pages its office sign is cut in half; A02-12 (Branding & Corporate Identity): Opportunity: make the real people and office the brand: founder's photo, signboard, certificate, the team who answer WhatsApp
 
@@ -2027,19 +2183,19 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **1. Issue:** One logo drawing serves every size: its second line is 5 px tall on phones and the browser-tab icon is a fragment of the plane
 - **2. Affected page or component:** assets/logo.png, assets/logo-white.png, favicon.png, favicon.ico, icons/Icon-192.png, Icon-512.png, Icon-maskable-192.png, Icon-maskable-512.png; header and footer on all 168 pages
 - **3. Responsible specialist:** Branding & Corporate Identity (Agent 02)
-- **4. Actual evidence:** Files opened and measured with ImageMagick on 2 Dec 2026. assets/logo.png is 568 x 225 px; assets/logo-white.png is 1200 x 438 px with the drawing touching all four edges (no margin); the console holds a 1200 x 443 original (web/logo.png). The navy file is a cut-out with a pale glow left around the letters (zoom saved as logo_zoom4x.png in my scratch folder): invisible on white, a visible halo on any tint or photo. No vector logo exists in either repository (find for *logo*.svg, .ai, .eps, .psd: nothing). In logo.png the line 'TRAVEL AND TOURS' occupies rows 187-212, 25 of 225 px; the header shows the logo 44 px tall on phones (site.css line 239, SWEEP.md line 224), which makes that line about 4.9 px tall, and 40 px tall in the footer. In home--mobile-fold.jpg it is a grey smear. favicon.png is 32 x 32: only the aeroplane and part of its trail (21 x 22 px of drawing) on a white square, with no letter; favicon.ico is the same file renamed (A07-20). The four app icons are the whole logo shrunk onto a white square: in Icon-512.png the drawing fills 409 x 149 px, the name is 71 px tall and the second line 19 px. On a phone home screen icon of about 48 px that is a name under 7 px tall and a second line under 2 px (appicon_at_48_x4.png in my scratch folder). The site's bars and the manifest background are navy #102748, but every icon is white. 'Install the app' and 'Get the app' are offered on all 168 pages, so this icon is what a customer would keep on his phone.
+- **4. Actual evidence:** Files measured with ImageMagick, 3 Dec 2026. assets/logo.png is 568 x 225 px; assets/logo-white.png is 1200 x 438 px with 4 px of margin; the console holds a 1200 x 443 original (web/logo.png). The navy file is a cut-out with a pale outline left round the letters: invisible on white, a visible halo on navy, a tint or a photo. No vector logo exists in either repository. favicon.png is 32 x 32: the aeroplane and part of its trail on a white square, no letter; favicon.ico is the same file (A07-20). The four app icons are the whole two-line logo shrunk onto a white square: in Icon-512.png the drawing fills about 407 x 149 px, so at a 48 px home-screen icon the whole two-line logo is about 38 x 14 px. The site's bars and the manifest background are navy #102748; every icon is white. 'Get the app' is offered on all 168 pages. The phone header shows the logo 44 px tall (site.css line 239); the second line 'TRAVEL AND TOURS' is then about 5 layout units tall, which is 10 to 15 real pixels on a phone screen: small but readable (rendered at pixel densities 2 and 3 on the local copy). The blurred second line in home--mobile-fold.jpg is an effect of that screenshot's low resolution.
   - `site:index.html:102` — "<img src="/assets/logo.png" alt="MavensFLY Travel &amp; Tours" height="56">"
   - `site:index.html:12` — "<link rel="icon" type="image/png" href="/favicon.png">"
-- **5. Current condition:** The company has one logo layout, the wide two-line one, and the site uses it for everything from a 16 px browser tab to the share card. At large sizes it looks good (og-image.png). At the sizes phones use, half of it cannot be read and the small icons do not say MavensFLY at all.
+- **5. Current condition:** The company has one logo layout, the wide two-line one, used for everything from a 16 px browser tab to the share card. It looks good at large sizes and is readable in the phone header. The browser-tab icon and the home-screen icon do not say MavensFLY.
 - **6. Why it is a problem:** Most customers meet the brand at small sizes: a browser tab, a WhatsApp link preview, a home screen icon, the phone header. A premium brand is recognisable there. An unreadable strip under the name and an anonymous plane on a white square look unfinished.
-- **7. Recommended solution:** Ask the designer for the original vector file (the owner may already have it). From it produce a small family, without redrawing the logo: (1) the full two-line logo, for sizes 60 px tall and above; (2) a one-line version, name and plane without 'TRAVEL AND TOURS', for the phone header and footer; (3) a square symbol, the plane and trail or an 'MF' monogram in white on navy #102748, for the favicon (48 px and larger, A07-20), the app icons and social profile pictures. Export the navy logo cleanly without the glow and keep a margin around the white one. Show the owner before and after screenshots of the phone header, a browser tab and a home screen icon before anything goes live.
+- **7. Recommended solution:** Ask the designer for the original vector file (the owner may already have it). From it produce, without redrawing the logo: (1) a square symbol, the plane and trail or an 'MF' monogram in white on navy #102748, for the favicon (48 px and larger, A07-20), the app icons and social profile pictures; (2) a clean export of the navy logo without the halo, and the white one with a margin. A one-line version of the logo for the phone header is optional: the present header is readable, so change it only if the owner prefers the look. Show the owner before and after pictures of a browser tab and a home-screen icon before anything goes live.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** The brand is readable and recognisable where customers actually see it: on a phone.
 - **10. Expected technical or SEO benefit:** A vector master and correctly sized icons; smaller files than a 1200 px image shown at 110 px.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Accepted as producing sizes from the existing artwork, not a redesign of the logo. Needs the original vector file from the owner.
 - **Source:** A02-04
 
@@ -2081,7 +2237,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Large (2 to 5 days); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 4 not yet re-checked (of 4 specialist findings merged here)
+- **Independent re-check:** 3 not yet re-checked; 1 confirmed with corrections (of 4 specialist findings merged here)
 - **Chief Auditor's ruling:** Two measured findings, the proposed design system and the mis-named colour variables are one piece of work. Accepted as tidying what exists into named styles with the same navy, blue and typefaces; not accepted as a restyle. Any pixel that moves needs before-and-after screenshots.
 - **Merged from:** A04-09 (Creative Director & Visual Design): Component styling is copied into the pages: 4,667 inline style attributes in 191 variations across all 168 pages; A04-08 (Creative Director & Visual Design): Type is not on a scale: 20 text sizes on a phone, the home headline is smaller than inner-page headlines, and one button falls back to Arial; A04-14 (Creative Director & Visual Design): Proposed design system: one type scale, colour roles, spacing, corners, shadows, buttons, cards, images, icons and motion, with exact values; A02-10 (Branding & Corporate Identity): The brand blues are stored under the name 'gold' in the site and the console, and PDFs use a fourth blue that is not a brand colour
 
@@ -2089,11 +2245,11 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 
 - **1. Issue:** Lead source is captured on only 26 of 168 pages and never on bookings, so the console cannot say which channel sells
 - **2. Affected page or component:** 142 pages without mf-attribution.js, including /umrah-packages and all package, visa, city, offer and guide pages
-- **3. Responsible specialist:** Analytics, Tracking & MarTech (Agent 18); Business Strategy & Model (Agent 01)
+- **3. Responsible specialist:** Analytics, Tracking & MarTech (Agent 18); Business Strategy & Model (Agent 01); Local SEO & Google Business (Agent 13)
 - **4. Actual evidence:** grep -rl 'mf-attribution.js' over the site: 26 pages (home, 404, /plan, /track, 3 /book, 19 /apply-visa). Local test on http://127.0.0.1:8188 (scratch folder agents/18, scripts/attr_test.js, test T1): landed on /umrah-packages?utm_source=facebook&utm_medium=cpc&utm_campaign=ramadan_test&gclid=TESTCLICK123 and nothing was stored (window.MF undefined). Clicked through to /package/umrah-economy-15: nothing stored. Clicked Book to /book/umrah-economy-15: the first record was created there, with source 'referral', referrerHost = the site's own host, landingPath '/book/umrah-economy-15', campaign tags empty and click id empty. The original logic ignores a referrer from the site itself (attribution.dart lines 197 and 198); the new script has no such check (mf-attribution.js line 103).
   - `site:assets/js/mf-attribution.js:103` — "else if (host) { source = 'referral'; }"
   - `site:assets/js/mf-attribution.js:162` — "try { MF.captureAttribution(); } catch (e) { /* never break the page */ }"
-- **5. Current condition:** The visitor's source is recorded only if the first page they open is one of 26. Otherwise the campaign tags and click id are gone by the time they reach a form, and the lead is stamped 'referral' from mavensflytravel.com itself, which the staff console shows as 'Another website'.
+- **5. Current condition:** The visitor's source is recorded only if the first page they open is one of 26. On any other landing page the campaign tags and click id are gone by the time the visitor reaches a page that records, and the record created there names the site itself as the referrer (source 'referral', which the console labels 'Another website'). Today that wrong record reaches only the detail record of trip-planner leads, because the planner sets its own label ('trip-planner') and bookings and visa applications store no source at all (A18-08). It will mislabel every lead as soon as bookings or the service forms start being stamped.
 - **6. Why it is a problem:** Adverts and shared links normally point at package, visa, offer or city pages, not the home page. Those are the pages that do not capture the source, so the leads they produce cannot be credited to what brought them.
 - **7. Recommended solution:** Load the small attribution script (with mf-config.js, which it needs) on every page, and add the original's own-site check: ignore a referrer whose host equals the site's host. No visible change.
 - **8. Priority:** Medium — Verified problem
@@ -2102,19 +2258,19 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 3 not yet re-checked (of 3 specialist findings merged here)
-- **Chief Auditor's ruling:** Merged: capture on every page and stamping the source on bookings are done together, as the analytics specialist asks. Rated High twice and Medium once: ruled Medium because the audit could not establish that any advert is running and M-027 comes first. Loading the script everywhere is invisible; stamping bookings is flagged in the code as the owner's decision.
-- **Merged from:** A18-05 (Analytics, Tracking & MarTech): Lead-source capture runs on only 26 of 168 pages: an ad or campaign click landing anywhere else is lost; A01-20 (Business Strategy & Model): Lead source is captured on only 26 of 168 pages and never on bookings, so the console cannot say which channel sells; A18-08 (Analytics, Tracking & MarTech): Bookings and visa applications carry no source: every one shows as 'website booking' in the money report
+- **Independent re-check:** 2 confirmed with corrections; 1 confirmed; 1 added by the skeptic (of 4 specialist findings merged here)
+- **Chief Auditor's ruling:** Merged: capture on every page and stamping the source on bookings are done together, as the analytics specialist asks. Rated High twice and Medium once: ruled Medium because the audit could not establish that any advert is running and M-027 comes first. Loading the script everywhere is invisible; stamping bookings is flagged in the code as the owner's decision. The local-search skeptic adds the case that matters for the Google profile: /travel-agency-in-lahore and /contact do not load the source script, so a visitor sent there from the profile has no source at all; a campaign tag on the profile's website link lets those enquiries be counted without any change to the console. The analytics skeptic adds an order: capturing on every page must ship together with the 'do not store an untagged arrival' rule (M-093), or most visitors are locked to 'website' for 30 days.
+- **Merged from:** A18-05 (Analytics, Tracking & MarTech): Lead-source capture runs on only 26 of 168 pages: an ad or campaign click landing anywhere else is lost; A01-20 (Business Strategy & Model): Lead source is captured on only 26 of 168 pages and never on bookings, so the console cannot say which channel sells; A18-08 (Analytics, Tracking & MarTech): Bookings and visa applications carry no source: every one shows as 'website booking' in the money report; A13-92 (Local SEO & Google Business): Enquiries that come from the Google profile cannot be told apart from ordinary Google visits, and the Lahore page records no source at all
 
-### M-093 — The new site's lead-source rules differ from the original: tagged Facebook or Google ads are filed as 'Another website'
+### M-093 — The new site's lead-source rules differ from the original: ad links with UTM labels but no click id are filed as 'Another website'
 
-- **1. Issue:** The new site's lead-source rules differ from the original: tagged Facebook or Google ads are filed as 'Another website'
+- **1. Issue:** The new site's lead-source rules differ from the original: ad links with UTM labels but no click id are filed as 'Another website'
 - **2. Affected page or component:** assets/js/mf-attribution.js (the source label stamped on every saved enquiry)
 - **3. Responsible specialist:** Analytics, Tracking & MarTech (Agent 18)
 - **4. Actual evidence:** Local test on http://127.0.0.1:8188 (scratch folder agents/18, scripts/attr_test.js, tests T2 to T4), landing on the home page: ?utm_source=facebook&utm_medium=cpc gives source 'referral' (original rule: meta-ads); ?utm_source=google&utm_medium=cpc gives 'referral' (original: google-ads); ?utm_source=instagram&utm_medium=social gives 'referral' (original: social-organic); a visit from bing.com or duckduckgo.com gives 'referral' (original: organic search). A first visit with no tags stores source 'website'; a later visit by the same browser with ?gclid= and campaign tags leaves 'website' in place and discards the click id for 30 days (original: an untagged arrival is never stored, so the first advert click is kept). The click id is stored without its type (original stores 'gclid=...'). The trip planner also sets the label to 'trip-planner' and 'pakistan-market' or 'overseas-market' (test E1), so a planner lead's advert can only be read from the detail record.
   - `site:assets/js/mf-attribution.js:101` — "if (SOURCES.indexOf(source) < 0) { source = 'referral'; }"
   - `site:assets/js/mf-attribution.js:86` — "if (existing && existing.at && (now - existing.at) < TTL_MS) { return existing; }"
-- **5. Current condition:** The file header says it matches the original logic, but four rules were dropped. Leads from adverts tagged the usual way (utm_source=facebook or google with utm_medium=cpc) are filed under 'referral'. A person who first typed the address and later clicked an advert is filed under 'website'.
+- **5. Current condition:** The file header says it matches the original logic, but four rules were dropped. A link tagged utm_source=facebook or google with utm_medium=cpc is filed under 'referral' when the address carries no click id; when the click id is present (gclid from Google Ads auto-tagging, fbclid from Meta) the label is right, because the click id is read first. A person who first arrived untagged and clicked an advert within 30 days is filed under 'website', and that click id is discarded.
 - **6. Why it is a problem:** The source column in the staff console decides which channel gets the credit, and the rupee totals follow it. Wrong labels move paid results into 'Another website' and 'Website (no ad)', so paid channels look weaker than they are.
 - **7. Recommended solution:** Port the four missing rules from lib/core/marketing/attribution.dart: the paid-medium rule and source aliases, the search-engine host list, 'do not store an untagged arrival', and click id stored with its type. Re-run the same test table until the labels match the original. Caution for the owner: Facebook adds fbclid to unpaid links too, so tag paid adverts with utm_medium=cpc or paid to keep paid and unpaid apart.
 - **8. Priority:** Medium — Verified problem
@@ -2123,8 +2279,8 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** A different defect in the same script as M-092; fix in the same change.
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** A different defect in the same script as M-092; fix in the same change. Title narrowed after the skeptic's test: links carrying Google's or Meta's own click id are filed correctly; only hand-tagged links are not.
 - **Source:** A18-06
 
 ### M-094 — The same Tag Manager container and the old Google Analytics stream run on the staff console and two old hosts
@@ -2144,7 +2300,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Google
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Matters once tags are published (M-027): staff activity would be counted as visitors. Removing the old hosts is M-100.
 - **Source:** A18-09
 
@@ -2157,14 +2313,14 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `evidence:LIGHTHOUSE.md:82` — "Cloudflare 10 KB, main thread 25 ms"
 - **5. Current condition:** A cookieless visitor counter has been running on the live site all along, switched on from the Cloudflare side. I cannot see its data, and nothing in the project notes mentions it.
 - **6. Why it is a problem:** It is the only record of visits since the cutover. It gives a before-number for traffic, top pages, referrers and countries at no cost. It cannot count WhatsApp taps, forms or campaigns, so it does not replace A18-01.
-- **7. Recommended solution:** Open the Cloudflare dashboard, Analytics and Logs, Web Analytics. Filter Host = mavensflytravel.com. Note visits, page views, top pages, referrers and countries for the last 30 days and send a screenshot. Keep it switched on.
+- **7. Recommended solution:** Open the Cloudflare dashboard, Analytics and Logs, Web Analytics. Filter Host = mavensflytravel.com. Note visits, page views, top pages, referrers and countries for the last 30 days and send a screenshot. When reading it, set aside 2 December 2026: at least 34 page loads that day were this audit's own speed tests from a cloud server (evidence/lighthouse-raw shows each one reporting to the Cloudflare counter). Keep it switched on.
 - **8. Priority:** Medium — Needs information from the owner
 - **9. Expected business benefit:** An immediate, free picture of how many people visit and from where, including the days since the new site went live.
 - **10. Expected technical or SEO benefit:** An independent second count to sanity-check Google Analytics once it is connected, plus real-visitor speed data.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Cloudflare
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 confirmed with corrections; 1 not yet re-checked (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Analytics and speed specialists ask the owner to open the same Cloudflare screen. Every speed figure in this audit is a lab figure until this is read.
 - **Merged from:** A18-11 (Analytics, Tracking & MarTech): A free visitor report already runs in Cloudflare: use it as the baseline until Google Analytics is connected; A06-15 (Pre-rendering, SSR & Frontend Performance): Real-visitor speed data exists in Cloudflare but has not been read; the server location is unknown
 
@@ -2184,7 +2340,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Google
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** A checklist for the owner. The two that matter most have their own findings: M-020 and M-021.
 - **Source:** A18-16
 
@@ -2193,19 +2349,19 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **1. Issue:** The public website sends none of the six standard browser-protection headers
 - **2. Affected page or component:** Every response from mavensflytravel.com (all 168 pages, scripts, images, 404s); nginx.conf in the site repository
 - **3. Responsible specialist:** Security & Reliability (Agent 17)
-- **4. Actual evidence:** evidence/LIVE.md, 'Response headers on the home page': strict-transport-security, x-content-type-options, x-frame-options, content-security-policy, referrer-policy and permissions-policy are all absent. I re-read the headers on 2 December 2026 with $ curl -s -o /dev/null -D - https://mavensflytravel.com/book/umrah-economy-15 (saved in scratchpad/agents/17/live-headers.txt): the booking page, which shows the bank accounts, also has none. The site's nginx.conf has only Cache-Control lines. Shown on the local copy (frame_test.cjs, out/frame-test.json, out/framing-current.png): a page on another address loaded /book/umrah-economy-15 inside a frame and the booking form rendered ('Book your Umrah.'). With my recommended config on a private port the same frame was refused. I then loaded 36 page types under the recommended config and ran the menu, the enquiry form, the booking wizard, the visa wizard, the trip planner and the Track lookup: 0 pages blocked anything they need (out/csp-test.json). Nine things that should be blocked were blocked (a script from another host, an inline script, eval, a form posting to another site, a <base> hijack, fonts, images and styles from other hosts: out/csp-probe2.json). Source scan of all 174 HTML files: one inline script (the Tag Manager snippet, identical on 168 pages), no onclick-style handlers, no javascript: links, 4,667 style= attributes. Limit of the test: outside hosts were blocked in my rig, so a real save to the database under the policy was not exercised.
+- **4. Actual evidence:** evidence/LIVE.md, 'Response headers on the home page': strict-transport-security, x-content-type-options, x-frame-options, content-security-policy, referrer-policy and permissions-policy are all absent. I re-read the headers on 2 December 2026 with $ curl -s -o /dev/null -D - https://mavensflytravel.com/book/umrah-economy-15 (saved in scratchpad/agents/17/live-headers.txt): the booking page, which shows the bank accounts, also has none. The site's nginx.conf has only Cache-Control lines. Shown on the local copy (frame_test.cjs, out/frame-test.json, out/framing-current.png): a page on another address loaded /book/umrah-economy-15 inside a frame and the booking form rendered ('Book your Umrah.'). With my recommended config on a private port the same frame was refused. I then loaded 36 page types under the recommended config and ran the menu, the enquiry form, the booking wizard, the visa wizard, the trip planner and the Track lookup: 0 pages blocked anything they need (out/csp-test.json). Nine things that should be blocked were blocked (a script from another host, an inline script, eval, a form posting to another site, a <base> hijack, fonts, images and styles from other hosts: out/csp-probe2.json). Source scan of all 174 HTML files: one inline script (the Tag Manager snippet, identical on 168 pages), no onclick-style handlers, no javascript: links, 4,667 style= attributes. Limit of the test: outside hosts were blocked in my rig, so a real save to the database under the policy was not exercised. Correction from the independent re-check: Change 'one inline script (the Tag Manager snippet, identical on 168 pages)' to: seven distinct inline scripts: the Tag Manager snippet (identical on 168 pages) and a one-line location.replace(...) on each of the six redirect stub pages (4-countries-tour, about-mavensfly, baku-tour-azerbaijan-travel, mavensfly, umrah, visa-assistancewith-mavensfly, line 12 of each index.html). The policy blocks those six; the stubs still redirect through their meta refresh tag.
   - `evidence:LIVE.md:195` — "`strict-transport-security`: **absent**"
   - `evidence:LIVE.md:198` — "`content-security-policy`: **absent**"
 - **5. Current condition:** Browsers get no instructions from the site: any other website can show MavensFLY's booking and payment pages inside its own page, nothing limits where scripts may be loaded from, and nothing tells browsers to always use the secure address.
-- **6. Why it is a problem:** The booking page shows the bank accounts customers pay into and collects passports and CNICs. Without these headers a fake site can wrap the real pages (customers see the real MavensFLY form inside a scam page), and if any script is ever tampered with, nothing stops it sending customer details elsewhere or changing an account number on screen. These headers are the cheapest protection there is and browsers enforce them for free.
-- **7. Recommended solution:** Use the tested file scratchpad/agents/17/recommended-nginx.conf (full text in my report). It adds, on every response: Strict-Transport-Security "max-age=31536000"; X-Content-Type-Options "nosniff"; X-Frame-Options "SAMEORIGIN"; Referrer-Policy "strict-origin-when-cross-origin"; Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()"; and Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-VD/1rYPD38bsTnpr/PvOLDptD0DKhHsfGRjD3h1Tjaw=' https://www.googletagmanager.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' https://api.mavensflytravel.com https://firestore.googleapis.com https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com; frame-src https://www.googletagmanager.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; manifest-src 'self'; upgrade-insecure-requests". Important trap: in nginx an add_header inside a location cancels every header set above it, and this file has add_header in its image and CSS/JS locations. So the recommended file chooses Cache-Control with a map and keeps all headers at server level (cache times unchanged). It also sets server_tokens off, absolute_redirect off (fixes A07-04) and returns 404 for /nginx.conf and dot-files (part of A05-13). Roll-out: ship the five simple headers at once. Ship the content policy first as Content-Security-Policy-Report-Only for a week, make one real test booking and watch the browser console, then switch it to enforcing. When a tag is later added in Tag Manager (Meta Pixel, Google Ads), add its host to the policy in the same change.
+- **6. Why it is a problem:** The booking page shows the bank accounts customers pay into and collects passports and CNICs. Without these headers a fake site can wrap the real pages (customers see the real MavensFLY form inside a scam page), and if any script is ever tampered with, nothing stops it sending customer details elsewhere or changing an account number on screen. These headers are the cheapest protection there is and browsers enforce them for free. Correction from the independent re-check: Replace the second sentence with: Without these headers nothing limits where scripts may be loaded from if a script or the Tag Manager container is ever tampered with, nothing tells browsers to always use the secure address, and another website can show the real pages inside its own. No attack was demonstrated; these are standard low-cost protections that browsers enforce for free.
+- **7. Recommended solution:** Use the tested file scratchpad/agents/17/recommended-nginx.conf (full text in my report). It adds, on every response: Strict-Transport-Security "max-age=31536000"; X-Content-Type-Options "nosniff"; X-Frame-Options "SAMEORIGIN"; Referrer-Policy "strict-origin-when-cross-origin"; Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()"; and Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-VD/1rYPD38bsTnpr/PvOLDptD0DKhHsfGRjD3h1Tjaw=' https://www.googletagmanager.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' https://api.mavensflytravel.com https://firestore.googleapis.com https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com; frame-src https://www.googletagmanager.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; manifest-src 'self'; upgrade-insecure-requests". Important trap: in nginx an add_header inside a location cancels every header set above it, and this file has add_header in its image and CSS/JS locations. So the recommended file chooses Cache-Control with a map and keeps all headers at server level (cache times unchanged). It also sets server_tokens off, absolute_redirect off (fixes A07-04) and returns 404 for /nginx.conf and dot-files (part of A05-13). Roll-out: ship the five simple headers at once. Ship the content policy first as Content-Security-Policy-Report-Only for a week, make one real test booking and watch the browser console, then switch it to enforcing. When a tag is later added in Tag Manager (Meta Pixel, Google Ads), add its host to the policy in the same change. Correction from the independent re-check: Add after the roll-out sentence: the six redirect stub pages each hold a one-line inline script that the policy will block. They keep working through their meta refresh tag, but they will appear in the report-only log. Either delete that script line from the six stubs or accept the log entries; do not add 'unsafe-inline' to script-src for them.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** Customers cannot be shown the real payment page inside a fake site, and a tampered script cannot quietly send passports or change bank details.
 - **10. Expected technical or SEO benefit:** HSTS, clickjacking protection, MIME sniffing protection and a script allow-list on every response; one header block instead of three.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Fixed and tested on the fix branch (batch 1); goes live when the owner says so
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed, relabelled (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Downgraded from High: this is hardening, not an open door. Fixed for the public site only; the staff console is M-098.
 - **Source:** A17-01
 
@@ -2218,7 +2374,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `console:docker/nginx.conf:518` — "add_header X-Robots-Tag $robots_tag always;"
   - `console:docker/nginx.conf:313` — "add_header Strict-Transport-Security "max-age=31536000";"
 - **5. Current condition:** The page where staff sign in, and the console itself, can be placed inside a frame on any other website and is sent with no caching rule and no secure-address rule. The old public pages on the same server are protected; the part that matters is not.
-- **6. Why it is a problem:** The console holds every customer's phone number, passport scan and payment record. Framing protection on a sign-in page is the standard defence against tricking a logged-in member of staff into clicking something they cannot see. A missing cache rule on the app shell also means a browser may keep an old copy of the console after a release.
+- **6. Why it is a problem:** The console holds every customer's phone number, passport scan and payment record, so its sign-in page should carry the same protections the old public pages on that server already get. The practical framing risk is limited (current browsers do not share a signed-in session with a page shown inside another site's frame), but the headers were intended and were lost by accident. A missing cache rule on the app shell also means a browser may keep an old copy of the console after a release.
 - **7. Recommended solution:** In 'location @mf_fallback' repeat the five server-level lines (Cache-Control "no-cache", X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Strict-Transport-Security) next to the X-Robots-Tag line, exactly as the file already does for /404.html and /logo.png. Add 'always' to the Strict-Transport-Security line so error pages carry it too. Add a line to the existing check script (check_spa_fallback.sh is named in the comments) that fails if /admin answers without X-Frame-Options, so it cannot regress. A content policy for the Flutter console is a separate, larger job; do the headers first.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** The door to all customer data gets the same basic protection the public pages on that server already have.
@@ -2226,7 +2382,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed, relabelled (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Not part of batch 1. Downgraded from High for the same reason as M-097; a few lines in the console's server file.
 - **Source:** A17-02
 
@@ -2247,30 +2403,30 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Fixed and tested on the fix branch (batch 1); goes live when the owner says so
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The fix branch stops /nginx.conf being downloaded. The structural remedy (serve only a 'public' folder; stop sending staging settings) is not in batch 1.
 - **Source:** A05-13
 
-### M-100 — Three old copies of the website are still online: on the staff address and on two Google addresses where an old staff console still works
+### M-100 — Three old copies of the website are still online: on the staff address and on two Google addresses that still serve an old staff console
 
-- **1. Issue:** Three old copies of the website are still online: on the staff address and on two Google addresses where an old staff console still works
+- **1. Issue:** Three old copies of the website are still online: on the staff address and on two Google addresses that still serve an old staff console
 - **2. Affected page or component:** admin.mavensflytravel.com/<public paths>, mavensfly.web.app, mavensfly.firebaseapp.com; this repository's Dockerfile, deploy.yml, tool/seo and lib/features (non-admin)
-- **3. Responsible specialist:** Technical Architecture & System (Agent 05); Technical SEO (Agent 07); Security & Reliability (Agent 17)
+- **3. Responsible specialist:** Technical Architecture & System (Agent 05); Technical SEO (Agent 07); Security & Reliability (Agent 17); Google Search & Indexing (Agent 12); AIO & AI Search Readiness (Agent 11)
 - **4. Actual evidence:** evidence/LIVE.md: admin.mavensflytravel.com/umrah-packages, /visas, /contact and /package/umrah-economy-15 return 200 with the old storefront pages; mavensfly.web.app and mavensfly.firebaseapp.com return 200 on all seven paths tested, with their own robots.txt and sitemap. This repository's workflow is written to publish the Flutter build to Firebase Hosting on every push and then to wait for https://mavensflytravel.com/version.txt, which no longer exists (404 on 2 December 2026); because that workflow has not completed since 2 October (A05-10), the two Firebase addresses serve whatever was last published. Its Dockerfile still prerenders the old pages (tool/seo/routes.mjs lists 145 routes) and runs tool/seo/indexnow.mjs, which sends that list to IndexNow in the name of mavensflytravel.com with a key file that returns 404 on mavensflytravel.com and 200 on the admin host (checked 2 December 2026; I did not send a ping). Size: 30,948 lines of Dart in lib/features outside admin and 4,914 lines in tool/seo are still built with the console. The old storefront's booking code writes to the same database (lib/data/repositories.dart line 134); I did not exercise it.
   - `evidence:LIVE.md:368` — "| admin.mavensflytravel.com | `/umrah-packages` | 200 |"
   - `evidence:LIVE.md:375` — "| mavensfly.web.app | `/umrah-packages` | 200 |  | 18302 |"
 - **5. Current condition:** The old Flutter storefront is still served on the admin address for public paths (all four tested), and on two Firebase addresses. It shows prices from the database rather than from the new site. Every build of the console still prepares those old pages, runs their search checks and tells search engines about them in the public site's name.
-- **6. Why it is a problem:** Customers and search engines can still reach an older website with its own prices and its own booking form. Work and build time go into pages nobody should see. Messages to search engines about the public site come from a system that no longer runs it.
-- **7. Recommended solution:** On the admin address, redirect every path that is not part of the console to the same path on mavensflytravel.com (a few nginx lines). Replace the Firebase Hosting content with one redirect to mavensflytravel.com, or stop publishing there. Remove the IndexNow step and the version check from the console's build; if IndexNow is wanted, add its key file and ping to the static site's release. Then plan the removal of the storefront screens and tool/seo from the console so it builds faster.
+- **6. Why it is a problem:** Customers and search engines can still reach an older website with its own booking form that writes to the same database. Work and build time go into pages nobody should see. The IndexNow step no longer does anything useful for the public site (its key file is not on that site).
+- **7. Recommended solution:** First decide what happens to campaign pages (A05-91). Then, on the admin address, redirect only the old storefront paths that have a page on mavensflytravel.com to the same path there, and leave /admin, its assets, /version.txt, /healthz and (until replaced) /promo/ alone; test the console sign-in and one campaign page after the change. Replace the Firebase Hosting content with a redirect to mavensflytravel.com or stop publishing there, with the same exception. Remove the IndexNow step and the public-site version check from the console's build. Then plan the removal of the storefront screens and tool/seo from the console.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** One website, one set of prices, one booking flow. Less build time and less to maintain.
 - **10. Expected technical or SEO benefit:** No duplicate hosts, a console image that contains only the console, and build steps that match what each system owns.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 4 not yet re-checked (of 4 specialist findings merged here)
-- **Chief Auditor's ruling:** Architecture, search and security specialists found the same leftovers. The staff-address part is a server change needing no account; the two Google addresses need the owner's Firebase login.
-- **Merged from:** A05-12 (Technical Architecture & System): Three old copies of the website are still online, and the console's build still acts as the public site's publisher; A07-07 (Technical SEO): An October copy of the old app still answers 200 for every address on mavensfly.web.app and mavensfly.firebaseapp.com; A07-08 (Technical SEO): The staff address admin.mavensflytravel.com still serves the old public storefront pages to anyone; A17-09 (Security & Reliability): A two-month-old copy of the staff console and the customer sign-up still works at two Google web addresses
+- **Independent re-check:** 3 confirmed with corrections; 2 confirmed; 1 not yet re-checked; 1 added by the skeptic (of 7 specialist findings merged here)
+- **Chief Auditor's ruling:** Architecture, search, security, indexing and AI-readiness specialists found the same leftovers. The staff-address part is a server change needing no account; the two Google addresses need the owner's Firebase login. The later lanes add: the staff-address copy invites AI crawlers by name and shows a different Dubai visa fee, so that host needs its own 'keep out' robots file; Google probably folds that copy into the real site already, so the indexing risk is moderate, not severe. Two skeptic cautions on the fix: the redirect must leave /promo/ working until M-158 is decided, and email-and-password sign-in must not be switched off on Firebase (M-174), or every member of staff is locked out. 'Still works' in one report became 'is still served': nobody signed in. Added on re-check (A12-91): the staff sign-in address is kept out of Google only by a robots.txt block, which does not keep an address out; the staff host needs its own 'noindex' header, done in the same change.
+- **Merged from:** A05-12 (Technical Architecture & System): Three old copies of the website are still online, and the console's build still acts as the public site's publisher; A07-07 (Technical SEO): An October copy of the old app still answers 200 for every address on mavensfly.web.app and mavensfly.firebaseapp.com; A07-08 (Technical SEO): The staff address admin.mavensflytravel.com still serves the old public storefront pages to anyone; A17-09 (Security & Reliability): A two-month-old copy of the staff console and the customer sign-up is still served at two Google web addresses; A12-05 (Google Search & Indexing): Four hosts answer for the same pages; the Firebase copy's HTML names no official address, and it answers 200 for any address; A11-01 (AIO & AI Search Readiness): The staff address serves a second, older copy of the site that AI crawlers are invited to read, with different visa fees; A12-91 (Google Search & Indexing): The staff sign-in address is kept out of Google only by a robots.txt block, the one method Google says does not keep an address out
 
 ### M-101 — The API server runs on an out-of-support Node version and has 18 known weaknesses in its building blocks
 
@@ -2289,7 +2445,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Single report from the package audit tool; run the existing server tests after upgrading.
 - **Source:** A17-07
 
@@ -2300,21 +2456,21 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **3. Responsible specialist:** Security & Reliability (Agent 17)
 - **4. Actual evidence:** Public DNS read on 2 December 2026 through Cloudflare's DNS-over-HTTPS service ($ curl -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=_dmarc.mavensflytravel.com&type=TXT'): Status 3, no such record. The domain's SPF record ends in '~all' (soft fail) and names one mailing service. The domain has no MX record, so it cannot receive mail. Output saved in scratchpad/agents/17/dns-checks.txt. The public website shows no email address at all (searched every HTML and JS file for mailto: and @mavensflytravel.com: no match). Which mailbox the server uses for customer emails is a console setting I cannot see.
 - **5. Current condition:** Mail servers have no instruction to reject messages that falsely claim to be from the business's domain. A forged 'our bank details have changed' email showing the business's own domain as the sender would not be refused on that ground.
-- **6. Why it is a problem:** Customers pay by bank transfer to account numbers they are given. Swapping the account number in a convincing email is the most common fraud against agencies that work this way, and the customer's money is not recoverable. The fix costs nothing.
-- **7. Recommended solution:** In Cloudflare DNS add a TXT record named _dmarc with 'v=DMARC1; p=none; rua=mailto:<a mailbox the owner reads>' for two weeks to see who sends mail as the domain, then change p to quarantine and later reject. First confirm with whoever set up the mailing service that it signs mail with DKIM for this domain, otherwise real mail would be caught. If the business never sends email from this domain, go straight to 'v=DMARC1; p=reject' and 'v=spf1 -all'. Also add one sentence to the payment page and the WhatsApp greeting: 'Our bank details are only on mavensflytravel.com/info/payment-methods. We never change them by message.'
+- **6. Why it is a problem:** Customers pay by bank transfer to account numbers they are given. A forged email that shows the business's own domain and a different account number is a known way such payments are stolen, and money sent to the wrong account is hard to recover. The fix costs nothing.
+- **7. Recommended solution:** In Cloudflare DNS add a TXT record named _dmarc with 'v=DMARC1; p=none; rua=mailto:<a mailbox the owner reads>' for two weeks to see who sends mail as the domain, then change p to quarantine and later reject. First confirm with whoever set up the mailing service that it signs mail with DKIM for this domain, otherwise real mail (including the console's customer emails, if switched on) would be caught. Only if the owner confirms that nothing sends email from this domain, go straight to 'v=DMARC1; p=reject' and 'v=spf1 -all'. The booking payment step already says 'We never change bank details over a call or message' (assets/js/main.js line 313); the same sentence can be added to /info/payment-methods, which today lists no accounts, and to the WhatsApp greeting (owner's wording).
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** Closes the cheapest route to payment-redirection fraud against customers and protects the brand name in inboxes.
 - **10. Expected technical or SEO benefit:** DMARC enforcement and a strict SPF policy; reports show every system sending as the domain.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Cloudflare
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Start in report-only mode, as the specialist says, so real mail is not blocked.
 - **Source:** A17-08
 
-### M-103 — Staff access: accounts with no saved permissions can do everything, and two Google logins are master keys
+### M-103 — Staff access: accounts with no saved permissions can do everything, and two owner logins are master keys protected by a password only
 
-- **1. Issue:** Staff access: accounts with no saved permissions can do everything, and two Google logins are master keys
+- **1. Issue:** Staff access: accounts with no saved permissions can do everything, and two owner logins are master keys protected by a password only
 - **2. Affected page or component:** firestore.rules (hasPerm, isSuperAdmin); the Staff screen in the console; the owner's Google accounts
 - **3. Responsible specialist:** Security & Reliability (Agent 17)
 - **4. Actual evidence:** firestore.rules lines 105-118: a permission check passes for the owner accounts, for system admins, for a staff account that holds the permission, and also for any enabled staff account that has no permission list and was never 'configured'. The comment above it (lines 59-104) calls this fallback deliberate and temporary, so that nobody was locked out on the day it shipped. Lines 28-35: two named Google addresses are super admin everywhere in the rules; whoever can sign in to either one can read, change and delete everything. The rules do require a verified email (lines 25-28), which is a real protection. What I cannot see without access: how many staff accounts still have no saved permissions, whether 2-step verification is on for the two owner accounts and for staff, whether staff share logins, and whether the web API key is restricted to the business's own domains in Google Cloud.
@@ -2322,15 +2478,15 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `console:firestore.rules:117` — "&& myStaff().get('perms', {}).keys().size() == 0)));"
 - **5. Current condition:** The permission system is enforced on the server, but an account nobody has reviewed is treated as allowed to do everything, including opening passport scans.
 - **6. Why it is a problem:** The most likely way customer data leaves a small business is one staff login being misused or stolen, not an outside attack. The fallback means the least-reviewed accounts are the most powerful ones.
-- **7. Recommended solution:** Owner, about 30 minutes: (1) open the Staff screen and press Save on the permissions of every account, even if nothing changes; that marks it as configured and ends the fallback for that person. Disable accounts of people who have left. (2) Turn on 2-step verification for the two owner Google accounts and require it for staff (Google Account → Security). (3) Tell me the answers to the four unknowns above. Developer, after step 1: delete the fallback lines from hasPerm so an unconfigured account gets nothing, and add a rule test for it.
+- **7. Recommended solution:** Owner, about 30 minutes: (1) open the Staff screen and press Save on the permissions of every account, even if nothing changes; that marks it as configured and ends the fallback for that person. Disable accounts of people who have left. (2) The console is entered with an email and a password, not with Google sign-in. Give the two owner logins long, unique passwords kept in a password manager, and turn on 2-step verification on the two Gmail mailboxes, because a password-reset link sent there opens the console. (3) Tell me the answers to the four unknowns above. Developer, after step 1: delete the fallback from hasPerm and from the API's matching check (server/app.js line 754) so an unconfigured account gets nothing, add a rule test, and consider Firebase's multi-factor sign-in or Google sign-in for the console (A17-91).
 - **8. Priority:** Medium — Needs information from the owner
 - **9. Expected business benefit:** Each member of staff can see only what their job needs; a stolen password opens far less.
 - **10. Expected technical or SEO benefit:** Removes a permissive default from the rules; least privilege is enforced for every account.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Firebase
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** The rule is read from code; which accounts are affected only the owner can see. About 30 minutes in the Staff screen.
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** The rule is read from code; which accounts are affected only the owner can see. About 30 minutes in the Staff screen. Corrected by the skeptic: the console has no Google sign-in, so Google 2-step verification protects the mailbox and the password-reset route, not the console itself (M-174).
 - **Source:** A17-11
 
 ### M-104 — The customer's browser picks the booking reference and the time: references can clash, and a wrong phone clock can hide a booking
@@ -2343,26 +2499,26 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `site:assets/js/mf-config.js:129` — "MF.nowIso = function () { return new Date().toISOString(); };"
 - **5. Current condition:** Each booking, visa application and trip plan gets a reference made on the customer's phone: the date and four random digits. The time of the booking is the phone's clock. The server and the console trust both.
 - **6. Why it is a problem:** With a few bookings a day a clash is rare. At 50 a day it would happen about one day in eight. When it happens, one customer sees another customer's package, amount and status on the Track page, and staff find two bookings under one number. A phone with a badly wrong date makes a booking the server never notices and that sits out of sight in the console.
-- **7. Recommended solution:** Let the server issue the reference and the time. This comes with the intake service (A05-20); hotel requests are already numbered in sequence with a counter. Until then: make the random part six letters and digits, have the server stamp its own 'received' time on every new record and use that for its 60-day window, the six-hour rule and console sorting, and make the tracker copy refuse to overwrite a record that belongs to a different phone number.
+- **7. Recommended solution:** Do not change the shape of the reference without the owner's decision: the console and the site both validate MF-REQ-<date>-<4 digits>. Changes that need no new numbering: have the server stamp its own 'received' time on every new record and use that for the 60-day window, the six-hour rule and console sorting; make the tracker copy refuse to overwrite a record that carries a different phone number and flag the clash to staff. Longer term, let the server issue the reference and the time (A05-20), in a format the owner approves.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** Every reference is unique, so tracking and payment matching stay correct as bookings grow. No booking is lost because of a phone's clock.
 - **10. Expected technical or SEO benefit:** Server-issued identifiers and timestamps; listeners and list windows no longer depend on client-supplied values.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: Mavensflymainwebsitenew
-- **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
+- **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Accepted in its interim form (longer random part, server-stamped time). The full remedy depends on the intake service (M-143), which is not accepted yet.
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Accepted in its interim form (longer random part, server-stamped time). The full remedy depends on the intake service (M-143), which is not accepted yet. Approval changed: the skeptic found the interim fix (a longer random part) alters the shape of the booking number, which the console checks in three places. Numbering is the owner's decision.
 - **Source:** A05-07
 
-### M-105 — Nobody is alerted if the public website or its booking form stops working; the only monitor checks the API a few times a day
+### M-105 — No monitor in either repository watches the public website or its booking form; the only one checks the API a few times a day
 
-- **1. Issue:** Nobody is alerted if the public website or its booking form stops working; the only monitor checks the API a few times a day
+- **1. Issue:** No monitor in either repository watches the public website or its booking form; the only one checks the API a few times a day
 - **2. Affected page or component:** .github/workflows/uptime.yml in this repository; mavensflytravel.com has no monitor
 - **3. Responsible specialist:** Technical Architecture & System (Agent 05)
 - **4. Actual evidence:** The only monitor in either repository is uptime.yml. It checks one address, the API's /healthz, and is scheduled every 10 minutes. GitHub's run history ($ gh api "repos/<owner>/Mavensflymainwebsitenew/actions/workflows/uptime.yml/runs?per_page=100", read 2 December 2026) shows it actually ran 1 to 5 times a day from 9 November to 2 December, for example 4 runs on 28 November, 2 on 1 December and 1 on 2 December. Nothing checks the public home page, a booking page or the admin address. The public site has no /healthz and no /version.txt (both 404 on 2 December 2026). Whether the owner uses an outside monitoring service is not known.
   - `console:.github/workflows/uptime.yml:11` — "- cron: "*/10 * * * *""
   - `console:.github/workflows/uptime.yml:2` — "# proxy answered "no available server" for 30+ minutes and nobody was"
-- **5. Current condition:** One automatic check exists. It looks at the API only, and although it is set to run every 10 minutes GitHub runs it a few times a day. The public website, the booking form and the staff console address are not watched at all.
+- **5. Current condition:** One automatic check exists in the repositories. It looks at the API only, and although it is set to run every 10 minutes GitHub runs it 1 to 5 times a day. Nothing in the repositories watches the public website, the booking form or the staff console address. Whether Coolify, Cloudflare or an outside service alerts the owner is not known.
 - **6. Why it is a problem:** If the website or the booking form stops working at night or on a weekend, the first person to notice will be a customer. The repository's own notes describe an API outage of more than 30 minutes in August 2026 that nobody was alerted to.
 - **7. Recommended solution:** Use an outside uptime service (many are free) to check the home page, one package page, the API health address and the admin address every few minutes, and to alert two people by SMS, WhatsApp or email. Add one automatic test booking a day against a staging database. Do not rely on GitHub's scheduler for alerts.
 - **8. Priority:** Medium — Verified problem
@@ -2371,8 +2527,8 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Other
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** An outside uptime service in the owner's name; the daily test booking waits for staging (M-032).
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** An outside uptime service in the owner's name; the daily test booking waits for staging (M-032). Title corrected after the skeptic's re-check: that 'nobody is alerted' is not established, because Coolify, Cloudflare or an outside service may send alerts and none of those dashboards could be read.
 - **Source:** A05-17
 
 ### M-106 — One WhatsApp number carries the whole business: 1,098 WhatsApp links and 388 call links, with no second line, email or stated hours
@@ -2392,7 +2548,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: Other
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** A business-continuity point, not a website fault: the single number is consistent everywhere, which is a strength. Hours are M-072 and the map link is M-071.
 - **Source:** A01-16
 
@@ -2406,14 +2562,14 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `site:assets/js/mf-booking.js:162` — "{ title: f.title, fileName: file.name, data: data, uploadedAt: MF.nowIso() });"
 - **5. Current condition:** A customer's receipt is saved as a long text string inside the booking record. Passport, CNIC and photo are saved the same way in linked records. Every time the console lists bookings it downloads the receipts too, even though the list never shows them.
 - **6. Why it is a problem:** The console downloads more and more as receipts pile up in its lists, so it gets slower and uses more of the free monthly data-transfer allowance. If the project is on the free plan, as the repository's documents say, the 1 GiB of storage is used up after a few hundred to a couple of thousand bookings (my estimate from the file limit), and new records can then be refused. Identity documents sit inside ordinary records, which makes it harder to limit who can see them and to delete them when a customer asks.
-- **7. Recommended solution:** Store files in file storage (Firebase Storage, or Google Drive through the intake service in A05-20) and keep only a link in the record. As a first step with less work: stop putting the receipt inside the booking record; save it as one more document record, so lists no longer download it. Plan a one-time move of existing files. Ask the security specialist to set the access and deletion rules for identity documents.
+- **7. Recommended solution:** Store files in file storage and keep only a link in the record (first confirm that Firebase Storage is available on the project's plan; the deploy guide says the project is on the free plan and Storage is unused; the server already has a Google Drive module). If the receipt is moved out of the booking record as a first step, change the three readers of receiptUrl in the same release (admin_leads.dart line 1079, functions/central-leads.js line 77, functions/request-fanout.js line 492) and keep reading the old field for existing bookings. Plan a one-time move of existing files. Ask the security specialist to set access and deletion rules for identity documents.
 - **8. Priority:** Medium — Verified problem
 - **9. Expected business benefit:** The staff console stays fast as bookings grow. Customer identity documents are held in one controlled place and can be deleted on request.
 - **10. Expected technical or SEO benefit:** Small records, cheap list queries, no 1 GiB ceiling on documents, clearer access control for personal data.
 - **11. Estimated effort:** Large (2 to 5 days); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Related to the 600 KB upload limit (M-006). Accepted first step: stop putting the receipt inside the booking record. Moving to file storage changes where identity documents are kept and is the owner's decision.
 - **Source:** A05-08
 
@@ -2434,9 +2590,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 3 not yet re-checked (of 3 specialist findings merged here)
+- **Independent re-check:** 2 confirmed; 1 confirmed with corrections (of 3 specialist findings merged here)
 - **Chief Auditor's ruling:** Three specialists propose the same guard from three sides (forbidden words and prices, links and sitemap, the form tests). Downgraded from High: it prevents the next regression but repairs nothing a customer meets today. The 18 QC scripts from this audit are a ready start.
-- **Merged from:** A05-09 (Technical Architecture & System): The public website has no automated checks: every change goes live untested; A07-22 (Technical SEO): Add an automatic check before every publish so orphan pages, sitemap gaps and broken tags cannot ship again; AQC-07 (Chief Auditor QC: functional flow testing): Turn this test run into a 20-minute release check, and test the real save on staging before each change to the forms
+- **Merged from:** A05-09 (Technical Architecture & System): The public website has no automated checks: every change goes live untested; A07-22 (Technical SEO): Add an automatic check before every publish so orphan pages, sitemap gaps and broken tags cannot ship again; AQC-07 (Chief Auditor QC: functional flow testing): Turn this test run into a repeatable release check, and test the real save on staging before each change to the forms
 
 ### M-109 — MavensFLY's headline promises are the same ones at least six Lahore rivals make; choose one position and build the proof for it
 
@@ -2459,14 +2615,307 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **Chief Auditor's ruling:** The specialist marks the advice as judgement, not a finding. Worth deciding only after the proof exists (M-013, M-014).
 - **Source:** A19-09
 
-## Low priority (35)
+### M-118 — FAQ page: 14 of 24 answers send the reader to another page, none has a link, and 'When is Ramadan 2027?' is not answered
+
+- **1. Issue:** FAQ page: 14 of 24 answers send the reader to another page, none has a link, and 'When is Ramadan 2027?' is not answered
+- **2. Affected page or component:** /faqs
+- **3. Responsible specialist:** UI/UX (Agent 03); Answer Engine Optimization (Agent 09); Content Strategy & Copywriting (Agent 14)
+- **4. Actual evidence:** Read all 24 visible questions in faqs/index.html (from line 141). (1) 'When is Ramadan 2027?' is answered 'Ramadan 2027 departure dates are confirmed when you enquire', while /ramadan-umrah-packages-2027 line 202 answers the same question with dates: 'about 8 February to 9 March 2027, subject to the sighting of the moon'. (2) 14 of the 24 answers refer to a page or a guide and there are 0 links inside the answers (colleague A03-25 counted 15 by a slightly different rule). Several open with the pointer instead of the answer: 'The documents list is published on MavensFLY's Umrah visa page — check that page, not a general blog list', 'The Ihram guide lists the restrictions'. (3) 5 answers speak about the company in the third person ('MavensFLY offers', 'MavensFLY's packing guide'), which reads as text written for a machine. (4) 'What should men and women wear in Ihram?' answers for men only: 'Men wear the two unstitched cloths.' What works: the first five answers (visa time, visa fees, payment, what is included, departure cities) are direct and 13 to 32 words long.
+  - `site:faqs/index.html:145` — "<details><summary>When is Ramadan 2027?</summary><p>Ramadan 2027 departure dates are confirmed when you enquire"
+  - `site:ramadan-umrah-packages-2027/index.html:202` — "<summary>When is Ramadan 2027 for Umrah?</summary><p>Ramadan 1448 AH is expected to run from about 8 February to 9 March 2027, subject to the sighting of the moon."
+- **5. Current condition:** The page called 'Questions, answered.' answers about half of its questions and sends the reader to find the rest, without a link to tap.
+- **6. Why it is a problem:** An answer that begins 'see the guide' cannot be quoted by an answer box or read aloud by an assistant, and a person on a phone will not go looking. The Ramadan date is being searched now, ten weeks before Ramadan.
+- **7. Recommended solution:** Rewrite each answer so the first sentence is the answer itself, in the company's own voice ('we', not 'MavensFLY'). Copy the Ramadan dates from the Ramadan page. Complete the Ihram clothing answer for women from the Ihram guide. After the answer, add one link to the fuller page. Group the questions as A03-25 proposes. All text can come from pages that already exist; no new facts.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** The FAQ page becomes the one place a customer, or an assistant answering for them, gets a complete reply in one tap.
+- **10. Expected technical or SEO benefit:** 24 self-contained question-and-answer pairs with internal links to 10 or more deeper pages that today have few links.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 2 not yet re-checked; 1 confirmed (of 3 specialist findings merged here)
+- **Chief Auditor's ruling:** Three specialists read the same page (UI, answers, content) and count slightly differently: 14 or 15 of 24 answers point elsewhere, and 10 read as notes about the website. Raised from Low to Medium and moved under answers: this is the page built to answer questions, the Ramadan date it withholds is printed on the Ramadan page, and the fix needs no new facts. Rewrite each answer in the first person with the answer first, then one link, and group the questions.
+- **Merged from:** A03-25 (UI/UX): FAQ page: 24 questions in one ungrouped list, and 15 answers point to a page or guide without linking to it; A09-03 (Answer Engine Optimization): FAQ page: 'When is Ramadan 2027?' is not answered, 14 of 24 answers send the reader elsewhere, and none has a link; A14-09 (Content Strategy & Copywriting): FAQ page: 10 of 23 answers talk about the website instead of answering, and three key questions get no answer at all
+
+### M-148 — Off its own website the company is nearly invisible: 5 searches found one job advert; list it on Bing, Apple Maps and real directories
+
+- **1. Issue:** Off its own website the company is nearly invisible: 5 searches found one job advert; list it on Bing, Apple Maps and real directories
+- **2. Affected page or component:** The brand's presence on other websites: profiles, maps, directories, review sites, news, public registers
+- **3. Responsible specialist:** Local SEO & Google Business (Agent 13); Generative Engine Optimization (Agent 10)
+- **4. Actual evidence:** Five web searches on 3 December 2026 with the search tool available to me, which searches from the United States and writes its own AI summary of the results. It is not Google Pakistan (full log: research-log.txt in my scratch folder). (1) "MavensFly" Travel Tours Lahore: no result about the company; the tool's summary said 'I found no results ... I can't confirm whether it exists'. (2) "Mavens Fly" travel and tours Lahore Township: first result the job-board profile https://www.mustakbil.com/companies/company/138370; the summary described the company from that job advert alone and added 'I found no evidence that it operates in Lahore Township'. (3) The phone number in three formats: no page carrying it. (4) mavensflytravel.com: the website itself was not returned; unrelated businesses with 'Maven' in the name were. (5) The two social handles from the site's hidden data: no profile returned. By kind of place: own website, not returned; social profiles, none returned (three addresses exist in the hidden data, index.html line 63; a colleague could not open them, A02-07); map or Google Business Profile, none (A13-10); business directories, none (A13-17); review sites, none (A13-09); news or press, none; encyclopaedia or knowledge-base entry, none; job board, one. The second search also returned a public list from the Punjab tourist-services department, https://dts.punjab.gov.pk/system/files/RENEWED.pdf (created 27 Feb 2026, serial numbers to 404). I extracted its text: no entry contains 'Maven'. That file lists renewed licences only and proves nothing by itself about MavensFLY; I record it because an assistant will read the same file. This matches colleagues' 34 searches on 2 Dec (A02-08, A08-16, A13-10).
+  - `site:index.html:63` — ""https://www.facebook.com/profile.php?id=61570379166128","
+- **5. Current condition:** A search-fed assistant asked about the company today has one third-party page to go on, a job advert that spells the name differently and gives 2022 as the founding year (A13-15). In my test the assistant's own summary said it could not confirm the company exists or that it is in Township.
+- **6. Why it is a problem:** Generative engines do not take a company's word for itself. They look for the same name, address and phone on independent places, and they repeat what those places say. With almost no footprint, the honest answer an assistant gives a customer is 'I could not verify this agency', which for a pilgrimage payment is a lost enquiry. The cure is slow, legitimate and entirely in the owner's hands.
+- **7. Recommended solution:** Steps the owner can take himself, in this order, always with the one approved name, address and phone (A13-07). (1) Confirm on a phone in Pakistan what Google shows for the name, and complete the Google Business Profile (A13-10). (2) Bing: verify the site in Bing Webmaster Tools and create Bing Places (docs/OWNER-TODO.md, Task 4 and line 159); Microsoft's Copilot answers from Bing's index. (3) Correct the job-board profile: name, founding year, address, website. (4) Make the Facebook, Instagram and TikTok profiles carry the same name, address, phone and website link, and link them visibly from the site (A13-13). (5) Create a LinkedIn company page and link the founder's own profile to it. (6) If the company holds a Punjab tourist-services licence, check that the public list shows the same name and address, and publish the licence number on /about (A02-02). (7) Bing Places, Apple Business Connect and two or three real Pakistani directories (A13-17). (8) Ask every returning customer for a Google review (A13-09). (9) Earn mentions: answer real questions in the company's own name where Pakistani pilgrims ask them (docs/BACKLINKS.md line 101 lists places), and offer local reporters a short factual note each season built from the company's own dated prices. Do not: buy reviews or 'directory packages', pay for articles presented as news, or write a Wikipedia page about the company (a small agency is unlikely to meet its rules for inclusion, and pages written by the subject are usually removed).
+- **8. Priority:** Medium — Needs information from the owner
+- **9. Expected business benefit:** When a customer asks an assistant or a search engine whether MavensFLY is real, independent places answer yes, with the same details the website gives.
+- **10. Expected technical or SEO benefit:** Consistent third-party references to one name, address and phone, which is what search and answer engines use to confirm an organisation.
+- **11. Estimated effort:** Large (2 to 5 days); fix lives in: Other
+- **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
+- **State:** Not started
+- **Independent re-check:** 1 confirmed with corrections; 1 not yet re-checked (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** An opportunity became a finding when the AI-citation specialist searched: five searches found one job-board page, which spells the name differently and gives another founding year (M-055), and the search tool's own summary could not confirm the company exists. Raised from Enhancement to Medium, not the High the specialist gave: the searches used a US-based tool, not Google Pakistan, so like M-020 this is something for the owner to confirm. Do it after the name (M-054) and address are settled, starting with the Google profile (M-021). Real listings only, identical details, no paid bulk submissions.
+- **Merged from:** A13-17 (Local SEO & Google Business): List the business on the other map services and a few real Pakistani directories, with the identical name, address and phone; A10-06 (Generative Engine Optimization): Off its own website the company is nearly invisible: 5 searches on 3 Dec 2026 found one job advert; an AI summary could not confirm it
+
+### M-161 — No price, fee or processing time says when it was last checked: 50 price tables on 47 pages carry no date
+
+- **1. Issue:** No price, fee or processing time says when it was last checked: 50 price tables on 47 pages carry no date
+- **2. Affected page or component:** Price tables on /, /umrah-cost-from-pakistan, /services, /flights, /hotels, /transport, /ramadan-umrah-packages-2027, 20 /visas/<country> pages and 20 /umrah-packages/<city or length> pages
+- **3. Responsible specialist:** Generative Engine Optimization (Agent 10); Answer Engine Optimization (Agent 09); Content Strategy & Copywriting (Agent 14)
+- **4. Actual evidence:** Script citable.py over the site's HTML: 50 tables on 47 pages, all of them price or fee tables. I looked 400 characters either side of every table for a month and year, 'as of', 'updated', 'checked on' or 'valid until': 1 of 50 matched, the Ramadan table, and those are travel dates, not the date the prices were set. 10 tables on 9 pages have a caption; the caption on the cost page reads 'indicative PKR figures already published on this site'. No Product block has a price validity date (0 uses of priceValidUntil in the HTML; A07-21). The only year attached to a price is in a question on the home page, 'How much does an Umrah package cost from Pakistan in 2026?', which will be wrong in four weeks (A01-13). The tables themselves are useful first-hand data, for example the Economy price by departure city: PKR 285,000 from Lahore, 295,000 from Multan and Peshawar, 298,000 from Faisalabad.
+  - `site:umrah-cost-from-pakistan/index.html:145` — "<caption>Umrah cost components — indicative PKR figures already published on this site</caption>"
+  - `site:index.html:404` — "<summary>How much does an Umrah package cost from Pakistan in 2026?</summary>"
+- **5. Current condition:** Prices are published as 'indicative' with no date. Nobody reading a table, person or machine, can tell whether it was checked last week or last season.
+- **6. Why it is a problem:** Price is the most asked Umrah question, and the answer an assistant gives is a figure with a date and a source: 'from PKR 285,000 as of December 2026, according to ...'. A table without a date is either skipped in favour of a rival that prints 'prices in November 2026' (A08-17), or quoted long after it is stale, which then makes the company look wrong. A date also helps the owner: it shows at a glance which tables have not been reviewed.
+- **7. Recommended solution:** Under every price table add one line: 'Prices checked on <day month year>. Per person, from <city>. Confirmed in writing before you pay.' Set the date only when someone has actually checked the prices; never let it update by itself. Keep the date in one place so it changes everywhere together (this fits the single price source proposed in A05-03 and A01-10). Give each table a plain caption that says what it is, for example 'Umrah package prices from Lahore, per person'. Add the matching price validity date to the product data (A07-21). Replace 'in 2026' in the home-page question with the season, for example '2026-27'.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** The company's prices can be quoted with a date and its name, and stale prices become visible to the owner before a customer finds them.
+- **10. Expected technical or SEO benefit:** Dated, captioned tables; price validity present in both the visible page and the structured data.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 3 not yet re-checked (of 3 specialist findings merged here)
+- **Chief Auditor's ruling:** Three lanes (AI citation, answers, content) counted the same absence; one rated it High. Ruled Medium: an undated price is a weakness, not an error, and the three main package prices were found consistent wherever they appear. The date is worth printing only after the owner has gone through the price ledger (about 30 lines) and signed it; it is set by a person when prices are really checked, never automatically, and belongs with the single price source (M-034). The '2026' in headings and questions is M-015.
+- **Merged from:** A10-05 (Generative Engine Optimization): 50 price tables on 47 pages show no date the prices were checked, so a quoted price cannot be dated; A09-05 (Answer Engine Optimization): No price, fee or processing time on the site carries a 'checked on' date; four questions still ask about '2026'; A14-03 (Content Strategy & Copywriting): 99 different rupee amounts appear on 122 of 174 pages and not one says when it was last checked
+
+### M-162 — Rules and fees on 26 guides and 20 visa pages have no source, no visible date and no named author; no page links to an official site
+
+- **1. Issue:** Rules and fees on 26 guides and 20 visa pages have no source, no visible date and no named author; no page links to an official site
+- **2. Affected page or component:** 26 /guides/<topic> pages, 20 /visas/<country> pages; outbound links on all 167 pages
+- **3. Responsible specialist:** Google Search & Indexing (Agent 12); Generative Engine Optimization (Agent 10)
+- **4. Actual evidence:** evidence/inventory.json lists 6,775 links across the site: 4,949 internal, 1,098 WhatsApp, 388 phone and 340 in-page. Not one goes to another website. A direct search of the HTML agrees: the only outside address in any link is wa.me. The 26 guides give rules that change (vaccinations, the mahram rule, visa validity, overstay penalties) in 198-380 words each; the 20 visa pages give fees and processing times. In the hidden data of all 26 guides the publication date is the same day, 2026-07-04, the modified date is the same day, 2026-11-18, and the author is the company, not a person (for example guides/umrah-visa-requirements-pakistan/index.html line 86). Neither date is shown to the reader (A07-21). Wording counts in evidence/main_text.json: 'official' appears on 5 guides and 'embassy' on 9 visa pages, never with a link. 14 visa pages still print a builder's label inside the fee sentence (visas/uae/index.html line 156; A08-11, A19-07). Google's helpful-content questions (read 3 December 2026) include 'Does the content present information in a way that makes you want to trust it, such as clear sourcing', 'Is it self-evident to your visitors who authored your content?' and 'Are you changing the date of pages to make them seem fresh when the content has not substantially changed?'.
+  - `site:guides/umrah-visa-requirements-pakistan/index.html:86` — ""datePublished":"2026-07-04","dateModified":"2026-11-18","author":{"@type":"Organization","name":"MavensFly Travel & Tours"}"
+  - `site:guides/umrah-visa-requirements-pakistan/index.html:141` — "Women no longer require a mahram under current Saudi rules, though some airlines"
+- **5. Current condition:** A reader is told what Saudi or embassy rules are and what a visa costs, with nothing to show where the statement comes from, when it was last checked or who checked it. All 26 guides claim the same two dates in data only Google sees.
+- **6. Why it is a problem:** Visa and pilgrimage rules affect people's money and travel plans, the class of topic where Google says it gives most weight to trust. An unsourced, undated rule is also a business risk: if it is out of date the customer blames the agency. I could not check the accuracy of the rules themselves; that needs the owner or the official sources.
+- **7. Recommended solution:** On each of the 46 pages add one visible line under the heading: 'Checked on <date> by <name, role> against <official source>', with a link to that source (for Umrah: the Saudi Ministry of Hajj and Umrah and the Nusuk platform; for each visa: the embassy, consulate or official visa centre page). Put the true publication and last-check dates in the page data instead of one date for all 26, and change a date only when the text was really re-checked. Name a real person as author or reviewer and link the name to the About page. Start with the 10 pages the owner sells from most. Remove the '(live SEO copy)' label and settle on one fee per visa (A19-07).
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** Customers can see the advice is current and checked; fewer disputes when a rule changes.
+- **10. Expected technical or SEO benefit:** Pages meet the 'who, how, sourcing' points of Google's own guidance; dates in the data become truthful and match what the reader sees.
+- **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 2 not yet re-checked; 1 confirmed (of 3 specialist findings merged here)
+- **Chief Auditor's ruling:** Indexing and AI-citation specialists found the same gap; the indexing report is primary because its skeptic confirmed the counts. Rated High once and Medium twice: ruled Medium, because the pages are honest and readable and nobody checked whether the rules themselves are wrong (the Umrah ones are M-159). Accepted: a 'checked on <date> against <official source>' line with a link, and true dates in the page data instead of one shared date for all 26 guides. A named author only with that person's consent; 'MavensFLY Umrah desk, Lahore' is acceptable. Nothing about a person's experience may be invented.
+- **Merged from:** A12-04 (Google Search & Indexing): No page links to an official source: 26 guides and 20 visa pages state rules and fees with no source, no visible date and no named author; A10-03 (Generative Engine Optimization): Not one of the 168 pages links to an outside source: vaccination, visa and Hajj facts and a '2 million pilgrims' figure stand unsupported; A10-02 (Generative Engine Optimization): All 26 guides are anonymous and undated on the page: no named person, no visible date, one shared publish date in the hidden data
+
+### M-163 — All 26 guides open with a slogan while the short answer sits in hidden data; none has a list, a table or a link in its text
+
+- **1. Issue:** All 26 guides open with a slogan while the short answer sits in hidden data; none has a list, a table or a link in its text
+- **2. Affected page or component:** All 26 /guides/<topic> pages
+- **3. Responsible specialist:** Answer Engine Optimization (Agent 09); Generative Engine Optimization (Agent 10); Content Strategy & Copywriting (Agent 14)
+- **4. Actual evidence:** Measured from the 26 guide files (script: scratchpad/agents/09/struct.py, results in struct.json). The first line under the main heading is 4 to 11 words on every guide, for example 'What is actually needed, and what is not' and 'The four pillars of Umrah explained simply'. Each file also holds a ready-made summary of 37 to 87 words that answers the topic directly, but only inside the Article data block that visitors never see; the page description shows it cut off at about 153 characters. On 22 of the 26 guides the opening sentence of that summary appears nowhere in the visible page; on the other 4 it appears further down. Across the 26 guides: 0 tables, 0 numbered lists, 0 visible dates, 0 visible question-and-answer blocks, and 2 section headings written as a question ('Train or road?', 'Ground floor or upper?'). Guides are 199 to 386 words long. The phone screenshot guides__umrah-visa-requirements-pakistan--mobile-fold.jpg shows the first screen: heading, slogan, three chips, no answer.
+  - `site:guides/umrah-visa-requirements-pakistan/index.html:135` — "<p class="lede">What is actually needed, and what is not</p>"
+  - `site:guides/umrah-visa-requirements-pakistan/index.html:86` — ""description":"You need a machine-readable passport valid six months beyond travel, a white-background photo, proof of meningococcal ACWY and polio vaccination"
+- **5. Current condition:** A visitor, a voice assistant or an AI summary that opens a guide meets a slogan first. The two or three sentences that actually answer the question exist, but only in data meant for machines, and Google's own rules say hidden data should mirror the page, not replace it.
+- **6. Why it is a problem:** Answer boxes and AI summaries lift a short, complete passage that sits directly under a clear heading. The guides are the pages that match what people ask ('Umrah visa requirements for Pakistanis', 'how to perform Umrah'), and they are the pages least able to be quoted. The text is already written, so this is the cheapest gain in the whole area.
+- **7. Recommended solution:** On each guide, show the existing summary as the first paragraph under the heading (keep the slogan as a small line above it if the owner likes it). Check each summary against the body first: a few differ slightly from the section text. Then turn the section headings that hide a question into the question itself, for example 'The documents' becomes 'What documents do Pakistanis need for an Umrah visa?' and 'How long it takes' becomes 'How long does an Umrah visa take?'. Add a visible 'Checked on <date>' line (see A09-05). No new facts are needed.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** The 26 guides start working as answers that carry the MavensFLY name, instead of pages a reader has to dig through.
+- **10. Expected technical or SEO benefit:** Visible text and hidden data say the same thing; each guide gains a 40 to 90 word passage under its heading that a search or AI system can quote.
+- **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 5 not yet re-checked (of 5 specialist findings merged here)
+- **Chief Auditor's ruling:** Five reports from three lanes with one remedy: show the short answer that is already written at the top of each guide, mark steps and checklists as real lists, and link each guide to the matching service page. One specialist rated it High; ruled Medium, because the guides read well for people and the gain in answer boxes and AI summaries cannot be measured from here. The 'answer block' pattern is accepted as the house pattern for the 12 pages named, seasonal guides first. Not accepted: lengthening guides for its own sake. Any religious instruction is read by a qualified person before it is published.
+- **Merged from:** A09-01 (Answer Engine Optimization): All 26 guides open with a slogan; the short direct answer already written for each one sits in hidden data; A10-04 (Generative Engine Optimization): Guides hold nothing a machine can lift whole: 26 guides, 0 tables, 0 lists; the 'Packing Checklist' is four paragraphs; A14-10 (Content Strategy & Copywriting): 26 guides are well written but short (82 to 268 words), have no links in the text, show no date and never mention what MavensFLY sells; A09-10 (Answer Engine Optimization): Adopt one answer-block pattern on the 12 pages that match what people ask: question heading, 40–60 word answer, table or list, date; A09-07 (Answer Engine Optimization): Steps are never marked as a numbered list: 0 of 168 pages use one, and the Umrah visa steps are written inside a sentence
+
+### M-164 — No page states the company's facts in one place: name, what it sells, founding year, registration and who runs it differ or are missing
+
+- **1. Issue:** No page states the company's facts in one place: name, what it sells, founding year, registration and who runs it differ or are missing
+- **2. Affected page or component:** /, /about, the footer on 168 pages, and the TravelAgency structured data on 167 pages
+- **3. Responsible specialist:** Generative Engine Optimization (Agent 10)
+- **4. Actual evidence:** I compared the four places a machine reads first, on 3 Dec 2026. NAME: the home page label reads 'MavensFLY Travel & Tours — Lahore' (index.html line 129), the first sentence 'MavensFly Travel & Tours' (line 131) and the hidden business data 'MavensFly Travel And Tours Pvt Ltd' (line 47); colleagues counted seven spellings site-wide (A13-07). WHAT IT SELLS: home sentence 'Umrah packages, Umrah visa processing, international tours and visit visas'; About page 'We specialize in Umrah & Hajj packages, international tours ... visa services and flight bookings' (about/index.html line 144), while the Hajj page says 'Explainer only — no Hajj packages sold here' (hajj-packages/index.html line 135); footer on 168 pages 'Umrah packages, visas and air ticketing'; the hidden data lists three offers only: Umrah Packages, International Tours, Visa Assistance (index.html lines 68-70), although the site also has pages selling flights, hotels, transport and group tickets. SINCE WHEN: 'Trusted since 2014' and '10+ Years of Expertise' appear only on /about; the hidden data has no founding year; a public job-board profile says 2022 (A13-15). REGISTRATION: 'Government Registered' with no register and no number (A02-02). PEOPLE: the founder is named once, on /about line 163, with no photograph, no description and no link. A search of all 174 HTML files for foundingDate, legalName, founder or a Person entry in the structured data found 0 files. PHONE AND ADDRESS: these do agree everywhere (see strengths).
+  - `site:index.html:47` — ""name": "MavensFly Travel And Tours Pvt Ltd","
+  - `site:index.html:131` — "MavensFly Travel &amp; Tours is a Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas."
+- **5. Current condition:** An AI system reading the site can reliably learn the phone number, the Lahore address and the three Umrah prices. It cannot learn one agreed name, the year the business started, which body registered it and under what number, or who runs it. It will also find Hajj described both as a speciality and as something not sold here.
+- **6. Why it is a problem:** Assistants such as ChatGPT, Gemini, Copilot and Meta AI build their description of a business from statements that agree with each other, on the site and across the web. Where the statements disagree, the assistant picks one, hedges ('I could not confirm') or leaves the business out. For a purchase the size of an Umrah, the questions people put to an assistant are exactly these: is it registered, since when, who runs it, where is the office. Today the site gives no answer a machine can quote with confidence.
+- **7. Recommended solution:** Write the company's facts once, have the owner approve them, and reuse the same words everywhere. (1) Open /about with a plain two-sentence definition, for example: 'MavensFLY Travel & Tours is a travel agency in Township, Lahore, Pakistan. It sells Umrah packages, Umrah and visit visas, air tickets, hotels, transport and international tours to customers across Pakistan.' (2) Under it, a 'Company facts' table: public name; registered name exactly as on the certificate; registering body and number; tourist-services licence number if one is held; year the business started; founder and role; office address; phone and WhatsApp; opening hours; what is sold; what is not sold (Hajj: information only); how payment works; the date these facts were last checked. A row the owner cannot confirm is left out, never guessed. (3) Put the same facts in the hidden TravelAgency data: legalName, foundingDate, founder (a Person with name and jobTitle), the registration number, a description identical to the visible definition, and every service actually sold. (4) Use the same definition sentence in the footer and on the home page, and change 'Umrah & Hajj packages' on /about to match what is sold. A drafted fact sheet already exists in this repository (web/llms.txt, see A10-08). This depends on the owner's answers to A02-02, A13-07 and A13-15.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** An assistant asked 'is MavensFLY a registered travel agency in Lahore?' has one consistent, checkable answer to repeat, instead of a hedge or a rival's name.
+- **10. Expected technical or SEO benefit:** One entity description that is identical in the visible text and in the structured data, with the fields (legal name, founding date, founder, identifier) that knowledge graphs use to recognise an organisation.
+- **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Rated High by the specialist; ruled Medium because its serious parts are already counted: the unproven registration (M-013), the seven spellings of the name (M-054) and the founding year (M-055). What this adds is the remedy that ties them together: one 'Company facts' block on the About page, approved by the owner and repeated word for word in the footer, the hidden business data and a short 'questions about MavensFLY' section. Only facts the owner can evidence go in it, and Hajj is described the same way everywhere (M-049).
+- **Merged from:** A10-01 (Generative Engine Optimization): No single statement of who the company is: home page, About page, footer and hidden data describe it four different ways; A10-09 (Generative Engine Optimization): Questions about the company itself are answered on no main page; the only 'Is it registered?' answer says 'Yes' and names no register
+
+### M-170 — '19 countries' stands for two different lists: Oman, Sri Lanka, Vietnam and Cambodia have working application forms but are on no visa list
+
+- **1. Issue:** '19 countries' stands for two different lists: Oman, Sri Lanka, Vietnam and Cambodia have working application forms but are on no visa list
+- **2. Affected page or component:** /visas, / (enquiry box), /services/visit-visas, 12 /travel-agency-in-<city> pages, 19 /apply-visa/<country> pages
+- **3. Responsible specialist:** Content Strategy & Copywriting (Agent 14)
+- **4. Actual evidence:** Listed the folders in /home/user/mavensflyhtml/visas and /apply-visa and the 20 card headings in visas/index.html. The visa list has 20 cards: Saudi Arabia (Umrah), 13 other countries, five Schengen members shown one by one (Italy, France, Spain, Germany, Greece) and one 'Schengen' card. The application forms cover a different 19: they include Cambodia, Oman, Sri Lanka and Vietnam, which appear on no visa list, card or menu, and they have no form for the five Schengen members (the Schengen form covers them). The home enquiry box offers 'Umrah visa only' and, separately, 'Visit visa (19 countries)', so a reader counts 19 besides Saudi Arabia; neither list gives that. Put together, the site holds pages for 22 visit-visa countries besides Saudi Arabia.
+  - `site:visas/index.html:138` — "The list above is the live /visas list — 19 countries, plus Schengen (Europe) as one region entry."
+  - `site:apply-visa/oman/index.html:127` — "Oman Visa"
+- **5. Current condition:** The number 19 is repeated on 35 pages but stands for two different sets. Four destinations the site can take an application for are invisible to visitors.
+- **6. Why it is a problem:** A figure repeated this often should be exactly right. And Oman, Sri Lanka, Vietnam and Cambodia are trips Pakistani travellers search for; if MavensFLY handles them, hiding them loses enquiries.
+- **7. Recommended solution:** Owner to confirm the true list of countries handled. Then: (1) show every country that has a form as a card on /visas; (2) stop repeating a count in the copy and say 'visit visas for Dubai, Turkey, Malaysia, the UK, Schengen and more', with the full list on /visas; (3) if a number is kept, state it once, on /visas, and make it match the cards. Delete the sentence 'The list above is the live /visas list', which is a note about the website and not information for the customer.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** Four more visa products become visible, and a repeated headline number can no longer be shown to be wrong.
+- **10. Expected technical or SEO benefit:** One list of countries feeds the visa hub, the forms and the copy, so they cannot drift apart again.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Single report, counted from the site's folders; not yet re-checked by a skeptic. Kept separate from the visa hub (M-018): there the cards do not link to their pages, here four countries have no card at all and a number repeated on 35 pages is not exact. The owner first confirms which countries are really handled. The four hidden forms share the open faults of the other application forms (M-002), which are fixed before any of them is linked.
+- **Source:** A14-07
+
+### M-171 — Promises the team cannot always keep: 'never delays your visa' on 20 pages, 'answer within minutes' on 27, '24/7 human support' on 22
+
+- **1. Issue:** Promises the team cannot always keep: 'never delays your visa' on 20 pages, 'answer within minutes' on 27, '24/7 human support' on 22
+- **2. Affected page or component:** 20 /visas pages; 26 guides and /guides; 19 /apply-visa forms and 3 /book forms; /contact
+- **3. Responsible specialist:** Content Strategy & Copywriting (Agent 14)
+- **4. Actual evidence:** Counted exact phrases in evidence/main_text.json: 'never delays your visa' on 20 pages; 'answer within minutes' on 27; 'Secure checkout' and '24/7 human support' on 22 form pages (the site has no checkout: payment is by bank transfer or cash); 'usually same day' on 23; 'quotes within the day' on 9; 'no lead is ever dropped' on the contact page. The site's own best line contradicts the absolutes: the travel-assistant page says 'No honest agency can guarantee a visa'. Opening hours are stated nowhere (A13-05) and the unproven badges are reported in A01-11; this issue is about the promise wording.
+  - `site:visas/saudi-arabia-umrah/index.html:159` — "We check every document before filing, so a missing paper never delays your visa."
+  - `site:guides/umrah-budget-breakdown/index.html:145` — "Our travel assistants answer within minutes"
+- **5. Current condition:** The copy promises outcomes with 'never', 'ever', 'within minutes' and '24/7' on pages where the real service is a small Lahore team answering WhatsApp.
+- **6. Why it is a problem:** The first message sent at 2 a.m. and answered at 10 a.m. breaks a written promise before the relationship starts. Embassies delay visas for reasons no agent controls, so 'never delays' is a promise about someone else's work.
+- **7. Recommended solution:** Replace each absolute with what the team does and when. Examples: 'We check every document before filing, so your application is not held up by a missing paper.' 'We reply on WhatsApp during office hours, <hours>, usually within <time the owner can stand behind>.' 'Pay by bank transfer or cash. No card payments online.' in place of 'Secure checkout'. 'Your enquiry gets a reference number' only once the form really issues one (A15-14). Owner to supply the real reply time and hours.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** Promises the team keeps every time build more trust than bigger promises it sometimes breaks.
+- **10. Expected technical or SEO benefit:** Removes claims that could be challenged as misleading advertising.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Kept separate from the unproven badges (M-013): those are claims about the company, these are promises about service, and the remedy differs: say what the team does and when. 'Secure checkout' on 22 form pages is included because the site has no checkout. The replacement wording needs the real reply time and office hours from the owner (M-072); none may be assumed.
+- **Source:** A14-08
+
+### M-172 — The document step takes one passport, one CNIC and one photo however many travellers are booked, and does not say whose
+
+- **1. Issue:** The document step takes one passport, one CNIC and one photo however many travellers are booked, and does not say whose
+- **2. Affected page or component:** Step 2 of /book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 and of all 19 /apply-visa/<country> pages
+- **3. Responsible specialist:** Conversion Rate Optimization (Agent 15)
+- **4. Actual evidence:** Playwright on the local copy at 390x844 (verifier script agents/15v/v15_multitrav.cjs, 3 Dec 2026). Booking form with 'Number of travelers' set to 4: the summary showed 'Travelers x 4 ... Total payable PKR 1,140,000', and step 2 still offered exactly three upload boxes, 'Passport-size photograph', 'Passport (front page scan)' and 'CNIC (front & back)'. None accepts more than one file (input.multiple is false on all three; giving the passport box two files was refused by the browser with 'Non-multiple file input can only accept single file'). The step's text does not mention travellers at all, and with one file in each box the form went on to the payment step. The form opens with travellers pre-set to 2. /apply-visa/uae with travellers set to 3: five single-file boxes, again no word about the other travellers. 'CNIC front & back' is two sides of a card in one single-file box on both forms. On the visa form every listed paper counts as missing until uploaded (group-e.js line 250-257), including 'Hotel booking & air ticket (we can arrange)' and the bank statement; the only way past is to tick 'send on WhatsApp instead', which is offered for all papers together. Not in docs/enterprise-audit/register/titles.tsv.
+  - `site:book/umrah-economy-15/index.html:161` — "<input type="number" id="bkTravN" value="2" min="1" step="1" inputmode="numeric">"
+  - `site:book/umrah-economy-15/index.html:174` — "<input type="file" id="bkPass" accept=".png,.jpg,.jpeg,.webp,.pdf">"
+- **5. Current condition:** A family of four chooses 4 travellers, is quoted for four, and is then asked for one passport, one CNIC and one photo. The form does not say whose. It cannot take the other three, and it lets the booking through with one. A CNIC has two sides but the box takes one file. On the visa form a visitor who has a passport and photo ready but no hotel booking yet cannot continue with what he has, although the label says the agency can arrange it.
+- **6. Why it is a problem:** Most Umrah and visa customers travel as a family. At the documents step they must guess: upload the father's passport only, stop and ask on WhatsApp, or give up. Staff then receive a 'complete' booking for four people with papers for one and must chase the rest, which is the work the form was meant to save. How many visitors stop at this step is not measured (no analytics).
+- **7. Recommended solution:** Smallest change, wording only: under the step heading say what is wanted, for example 'Upload the lead traveller's documents here. Send the other travellers' documents on WhatsApp after you submit', and ask for the CNIC as two photos or say 'both sides in one photo'. Better: let each box take several files (one per traveller) and show the count against the number of travellers. On the visa form mark 'Hotel booking & air ticket' and other 'we can arrange' papers as optional. Keep the 600 KB limit per file and the existing WhatsApp alternative. Wording and layout are visible, so the owner approves them first.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** Families can finish the form without stopping to ask, and staff get a booking whose papers match the number of travellers.
+- **10. Expected technical or SEO benefit:** Saved bookings carry the right set of documents; fewer half-complete records to chase.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 1 added by the skeptic (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Added by the conversion skeptic and run on the local copy. Kept separate from the 600 KB limit (M-006): a different cause. The wording-only remedy is accepted first (the lead traveller's papers here, the others on WhatsApp; visa papers 'we can arrange' marked optional). Boxes that take several files change what is saved and wait for the storage decision (M-107).
+- **Source:** A15-91
+
+### M-173 — The Umrah booking form never asks the month, departure city or room type that set the price, yet shows a 'Total payable'
+
+- **1. Issue:** The Umrah booking form never asks the month, departure city or room type that set the price, yet shows a 'Total payable'
+- **2. Affected page or component:** /book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 (step 1, the booking summary and the confirmation screen); the booking record staff receive
+- **3. Responsible specialist:** Conversion Rate Optimization (Agent 15)
+- **4. Actual evidence:** Playwright on the local copy at 390x844 with an in-memory stand-in for the database (verifier script agents/15v/v13_bookfields.cjs, 3 Dec 2026). Step 1 of /book/umrah-economy-15 shows four boxes only: Package, Number of travelers (pre-set to 2), Email (optional), WhatsApp number. The 'Preferred travel dates (optional)' boxes exist in the page but are hidden for Umrah packages (computed display 'none'; main.js line 156 shows them only for tours). There is no box for departure city, room sharing, adults and children, or free-text notes. The summary shows 'Total payable PKR 570,000' and the confirmation screen shows 'Amount: PKR 570,000'; neither the payment step nor the confirmation says whether to transfer the whole amount or a deposit. The record written on Submit (cash path, so no receipt) held: packageId umrah-economy-15, travelers 2, totalPkr 570000, customerName equal to the phone number, notes null, checkIn null, checkOut null. The package page states that the price depends on exactly the things the form does not ask. This is a different point from A15-07 (receipt demanded before a quote): it is about what the form fails to collect.
+  - `site:book/umrah-economy-15/index.html:155` — "<div class="field" id="bkDatesField" style="display:none"><label>Preferred travel dates (optional)</label>"
+  - `site:assets/js/main.js:156` — "$('bkDatesField').style.display=p.kind==='tour'?'block':'none';"
+- **5. Current condition:** A visitor books 'Economy Umrah' for two, is shown 'Total payable PKR 570,000' and submits. Staff receive a phone number, a package name, a head count and that total. They do not know the month, the city the family flies from, or the room they want, so the first WhatsApp message from staff has to ask what the form could have asked, and the figure the customer was shown cannot be the confirmed price.
+- **6. Why it is a problem:** The form looks like a booking but gives staff less than the trip planner does (the planner saves month, nights, adults, children, city and budget). The reply is slower because it starts with questions, and a customer who was shown a 'Total payable' may feel misled when the confirmed price differs. Whether to keep the form this short is a business choice: the code notes that the owner asked for no name field.
+- **7. Recommended solution:** Owner decision. Option A (keeps the form short): add two tap-only choices to step 1, travel month and departure city, both already used by the trip planner and the Enquire sheet, and show the hidden 'Preferred travel dates' box for Umrah as well. Option B: leave the fields and change the wording so no figure reads as final: 'Estimate from PKR 570,000 — confirmed on WhatsApp before you pay'. In both cases say on the payment step how much to transfer now (full amount or deposit), as the owner decides. Do not change any price. The extra answers can go into the notes field the booking record already has (it is saved empty today); check that the staff console shows that field before relying on it.
+- **8. Priority:** Medium — Recommendation
+- **9. Expected business benefit:** Staff can answer a new booking with a confirmed price in the first message, and customers are not surprised by a different figure.
+- **10. Expected technical or SEO benefit:** Booking records carry the travel month and city (in the existing notes or date fields), so leads can be sorted and quoted without a round of questions.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: a business decision
+- **State:** Not started
+- **Independent re-check:** 1 added by the skeptic (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Added by the conversion skeptic, correctly as a recommendation. Related to M-005 but with a different remedy: there a payment choice is missing, here the questions that fix the price are. The owner chooses between two tap-only questions and softer wording ('estimate from'), and says how much is to be transferred at this step. No price changes either way, and the extra answers go into the existing notes field, so the saved record keeps its shape.
+- **Source:** A15-92
+
+### M-174 — The security rules, the API and the deploy notes assume staff sign in with Google; the console offers only email and password
+
+- **1. Issue:** The security rules, the API and the deploy notes assume staff sign in with Google; the console offers only email and password
+- **2. Affected page or component:** Staff console sign-in (lib/features/admin/admin_screen.dart), staff account creation (admin_staff.dart), firestore.rules verifiedEmail(), server/app.js staff checks, docs/COOLIFY-DEPLOY.md
+- **3. Responsible specialist:** Security & Reliability (Agent 17)
+- **4. Actual evidence:** Read from code; I did not sign in. The console's sign-in calls signInWithEmailAndPassword (admin_screen.dart line 230). A search of lib/ for GoogleAuthProvider, signInWithPopup, signInWithRedirect and google_sign_in finds nothing, and pubspec.yaml lists firebase_auth only. New staff logins are created from the Staff screen with createUserWithEmailAndPassword and a generated temporary password (admin_staff.dart lines 33-62). The database rules and the API accept a staff identity only when the email is verified (firestore.rules lines 26-29; server/app.js lines 726 and 740-743), and both explain it with 'Staff sign in with Google, which sets it true on every token' (rules lines 22-24; app.js line 739). The API's refusal message is 'email not verified — sign in with Google' (lines 742, 1152 and 1398). docs/COOLIFY-DEPLOY.md line 177 also says sign-in uses a Google-style popup. An account created with a password is not verified. No code under lib/features/admin sends a verification email; the only call is on the customer /account page (lib/features/account/account_screen.dart lines 118 and 240). The likely route by which staff become verified today is the 'Send password-reset email' button (admin_staff.dart lines 257-269), because completing a reset link verifies the address in Firebase; I could not test that.
+  - `console:lib/features/admin/admin_screen.dart:230` — "await FirebaseAuth.instance.signInWithEmailAndPassword("
+  - `console:firestore.rules:23` — "by a client. Staff sign in with Google, which sets it true on"
+- **5. Current condition:** Staff enter the console with an email and a password. The security checks behind it were written on the belief that they use Google sign-in. A new staff login created from the Staff screen is refused by the database and the API until its email is verified, the console has no button for that, and the message staff would see tells them to do something the console cannot do.
+- **6. Why it is a problem:** Three practical effects. A newly added member of staff may be unable to work until someone discovers the password-reset trick. The master logins and every staff login are protected by a password alone, with no second step, while the written security notes (and A17-11's advice to use Google 2-step verification) assume otherwise. And any change made on the Google assumption, such as switching off Email/Password sign-in as A17-09 suggested, would lock every member of staff out.
+- **7. Recommended solution:** Owner decision, then a small developer job. Either (a) add 'Sign in with Google' to the console and keep email and password as a fallback, which makes the existing rules and messages true; or (b) keep email and password, and make it work properly: after creating a staff login, send the verification or password-set email automatically, show an unverified user a clear 'check your inbox' screen with a resend button, and change the three API messages. In both cases correct the comments in firestore.rules and server/app.js and line 177 of docs/COOLIFY-DEPLOY.md, and ask the owner whether any staff member is currently unable to sign in. Consider Firebase multi-factor sign-in for the two owner logins.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** New staff can start work on day one, and the owner knows what really protects the console.
+- **10. Expected technical or SEO benefit:** Sign-in code, rules, API messages and documentation agree; later security changes are made on the true model.
+- **11. Estimated effort:** Medium (half a day to a day); fix lives in: Mavensflymainwebsitenew
+- **12. Approval required:** Yes: a business decision
+- **State:** Not started
+- **Independent re-check:** 1 added by the skeptic (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Added by the security skeptic, read from code; nobody signed in. It corrects advice elsewhere in this report: Google 2-step verification does not protect the console (M-103), and switching off email-and-password sign-in would lock every member of staff out (M-100). The owner chooses: add Google sign-in, or keep passwords and make the verification email work. Whether any new member of staff is locked out today only the owner can say.
+- **Source:** A17-91
+
+### M-175 — Typing any customer's mobile number into Track shows their hotel, city, price and flight dates; no second fact is asked for
+
+- **1. Issue:** Typing any customer's mobile number into Track shows their hotel, city, price and flight dates; no second fact is asked for
+- **2. Affected page or component:** /track on the public site (assets/js/mf-track.js); GET /trackRequest on the API (server/app.js); functions/track.js; SECURITY.md
+- **3. Responsible specialist:** Security & Reliability (Agent 17)
+- **4. Actual evidence:** Read from code; I did not call the live endpoint. The Track page sends either ?ref= or ?phone= (mf-track.js lines 105-106). With a phone number alone, trackByPhone returns the most recent request for those last nine digits (functions/track.js lines 139-153). The reply is an allow-list with no name, phone or email, as the specialist says, but it does contain the reference, the hotel, the city, the tentative and confirmed price and the approved flight (publicView, lines 113-130): airline, flight number, airports, departure and return dates and times (functions/ticket-extract.js lines 28-35). The server's own comment states the risk: 'A hit returns the destination city, the hotel, the sanitised flight, the price and the booking reference' and 'This RAISES THE COST; it does not make the endpoint private' (server/app.js lines 602-620). The only brake is 30 lookups a minute per address (line 628), and that address may be Cloudflare's rather than the visitor's (A17-13). SECURITY.md lines 57-60 record this as an open owner decision with a written proposal (docs/PROPOSALS/TRACKER-PROPOSAL.md). The specialist's report lists the Track page as a strength and says it 'gives away nothing personal'; that is true of names and numbers, not of travel plans.
+  - `console:server/app.js:602` — "And the answer is not nothing. A hit returns the destination"
+  - `console:server/app.js:616` — "This RAISES THE COST; it does not make the endpoint private. A"
+- **5. Current condition:** Anyone who knows a customer's mobile number (a relative, a neighbour, a rival agent, someone holding a marketing list) can type it into the Track page and read where that customer is going, which hotel, what they were quoted and on which dates and flights they leave and return. No second fact is asked for.
+- **6. Why it is a problem:** For an Umrah or family trip this tells an outsider exactly when a home will be empty and what the family paid. It also sits badly beside the privacy page's promise that information is shared only with the partners needed to deliver the booking (A17-06). The developers saw this and left it for the owner; the audit should put the question in front of him rather than record the page as finished.
+- **7. Recommended solution:** Owner decision, using docs/PROPOSALS/TRACKER-PROPOSAL.md. The lightest option that keeps 'I lost my reference' working: a phone-only lookup returns the progress stage and the reference only ('Booking confirmed', MF-REQ-...), and the hotel, price and flight are shown only when the reference and the phone number are entered together. The reply's shape stays the same with fewer fields filled, so the page keeps working; the Track page wording needs one line explaining it. Add a Cloudflare rate-limit rule on /trackRequest (A17-13) either way.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** Customers' travel dates and prices are no longer readable by anyone who has their number; the privacy promise becomes true.
+- **10. Expected technical or SEO benefit:** The per-address limit stops being the only protection for personal travel data.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
+- **12. Approval required:** Yes: a business decision
+- **State:** Not started
+- **Independent re-check:** 1 added by the skeptic (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Added by the security skeptic, read from code; the live lookup was not called. The developers recorded this risk in the code and left it for the owner. Kept at Medium on the skeptic's judgement: no name or number is returned and lookups are limited to 30 a minute. It should be settled before the Track page is promoted further, and it sits badly beside the privacy page (M-052). Accepted remedy: a phone-only lookup shows the stage and the reference; hotel, price and flight need reference and phone together.
+- **Source:** A17-92
+
+### M-176 — A stranger can make Track tell any customer 'This request was cancelled', or show a made-up confirmed booking for any number
+
+- **1. Issue:** A stranger can make Track tell any customer 'This request was cancelled', or show a made-up confirmed booking for any number
+- **2. Affected page or component:** firestore.rules (hotelRequestStatus create); functions/track.js (trackByPhone); the /track page
+- **3. Responsible specialist:** Security & Reliability (Agent 17)
+- **4. Actual evidence:** Read from code and run locally; nothing was sent to the live database. The Track page reads a mirror collection, hotelRequestStatus. Anyone may create a record in it: the rule checks only that the field names are among status, hotel, city, updatedAt and phoneKey (firestore.rules lines 337-338). It does not check the values, the record's id or that a real request exists. A17-03 cites this rule as the good pattern; the name list is not enough. A phone lookup takes up to five records with that phone key and returns the one with the latest updatedAt (functions/track.js lines 139-152), a text field the creator sets. I ran the real trackByPhone function against an in-memory stand-in holding one genuine record (PAYMENT_PENDING) and one record of the kind the rule admits (status CANCELLED, updatedAt in 2099, the same phone key): it returned the forged one, with 'customerStatus: Cancelled, cancelled: true' (scratchpad/agents/17v/track_forged_mirror.cjs). The Track page then shows 'This request was cancelled. Nothing is booked and no payment is due.' (mf-track.js lines 145-147). With status CONFIRMED it would show the stranger's hotel text and 'Booking Confirmed' for a number that never booked. Text is escaped, so no script can be injected, and prices cannot be forged (those field names are refused). The server already repairs a forged record that sits on a real request's own number (functions/request-fanout.js lines 1346-1394); a record under any other id is never looked at.
+  - `console:firestore.rules:337` — "allow create: if request.resource.data.keys().hasOnly("
+  - `console:firestore.rules:338` — "['status', 'hotel', 'city', 'updatedAt', 'phoneKey']);"
+- **5. Current condition:** The page customers are sent to after every booking ('track your request') will repeat whatever status a stranger has written for a phone number, on the company's own website.
+- **6. Why it is a problem:** A customer who has paid and then reads 'cancelled, nothing is booked' on the official site will panic or dispute the payment. The opposite case helps a fraudster: 'check the official MavensFLY site with your number, your booking is confirmed, now pay the balance into this account'. It needs a deliberate, targeted act, so the likelihood is low, but the cost is one database write and the fix is small.
+- **7. Recommended solution:** Two small changes in the console repository, no visible change. (1) In functions/track.js return a mirror record only if the server or staff have marked it, for example a field such as 'server: true'; the public create rule already refuses any field name outside its list, so a stranger cannot set the mark. Do it in this order or genuine lookups will stop working: first make reconcileMirror stamp the mark on every request it checks (today it writes only when something differs), stamp it in the booking mirror and the staff desk's writes, and run a one-off job that marks the existing records; only then make the tracker require it. (2) In firestore.rules tighten the public create: the id must match the request-number pattern, status must be one of the values the form itself writes, and each field must be a short string. The new static site does not write this collection at all (only the old storefront form and the staff desk do), and the server creates a missing mirror on first touch, so once the old storefront is retired the public create can be removed. Add a case to tool/rules/track.test.mjs. Publishing the rules depends on A05-10.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** The Track page can be trusted: it only ever repeats what staff or the server recorded.
+- **10. Expected technical or SEO benefit:** Closes the remaining write path into the public tracking mirror; the tracker no longer trusts client-written records.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
+- **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
+- **State:** Not started
+- **Independent re-check:** 1 added by the skeptic (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Added by the security skeptic and demonstrated against a local stand-in, never the live database. Kept separate from the open form writes (M-029): another collection and another fix, in the lookup code as well as the rules. Ruled Medium: it needs a deliberate attacker who knows a customer's number. The order of the fix matters (mark the genuine records first, then filter on the mark), or real lookups stop working; test it on staging.
+- **Source:** A17-93
+
+### M-181 — 15 destination guides link '<Country> visa for Pakistanis' to the general Visas page, not to the country page the link names
+
+- **1. Issue:** 15 destination guides link '<Country> visa for Pakistanis' to the general Visas page, not to the country page the link names
+- **2. Affected page or component:** /destinations/abu-dhabi, /baku, /bangkok, /cairo, /cappadocia, /doha, /dubai, /istanbul, /kuala-lumpur, /langkawi, /london, /paris, /phuket, /singapore, /switzerland (the link 'Visa: …' near the end of each page); the 11 country pages they should reach: /visas/uae, /turkey, /united-kingdom, /schengen, /france, /azerbaijan, /thailand, /malaysia, /singapore, /egypt, /qatar
+- **3. Responsible specialist:** On-page SEO & Keyword Strategy (Agent 08)
+- **4. Actual evidence:** Counted on 3 Dec 2026 from evidence/inventory.json (pages[*].anchors) and confirmed by grep over the site files. 19 destination pages end with a line 'Visa: <country> visa for Pakistanis'. On the four Saudi pages (Makkah, Madinah, Jeddah, Taif) the link goes to the right page, /visas/saudi-arabia-umrah. On the other 15 the link text names one country's visa - 'United Arab Emirates (Dubai) visa for Pakistanis', 'Turkey visa for Pakistanis', 'United Kingdom visa for Pakistanis' and so on - but the address is the general /visas page. grep: 15 files contain a link to /visas whose text ends 'visa for Pakistanis'; no file under /destinations links to any /visas/<country> page other than the Saudi one. Every one of the 11 country pages named exists (folder check) and uses almost the same words as its title, e.g. 'UAE (Dubai) Visa for Pakistanis 2026 | MavensFly'. inventory.json shows /visas/uae, /visas/turkey and /visas/united-kingdom with 0 links from any page. The destination pages themselves can be reached from the home page, so these 15 links are the shortest existing route to the visa pages. The /visas page the customer lands on today offers only 'Enquire on WhatsApp' for those countries (A08-02). Related: A08-01, A07-01 and A07-02 report that the country visa pages cannot be reached; none of them reports these 15 mis-aimed links.
+  - `site:destinations/dubai/index.html:174` — "<a href="/visas" style="font-weight:700;color:var(--ink800)">United Arab Emirates (Dubai) visa for Pakistanis</a>"
+  - `site:destinations/istanbul/index.html:172` — "<a href="/visas" style="font-weight:700;color:var(--ink800)">Turkey visa for Pakistanis</a>"
+- **5. Current condition:** A reader of the Dubai guide taps 'United Arab Emirates (Dubai) visa for Pakistanis' and arrives at a list of 20 countries with a WhatsApp button, not at the Dubai visa page with its fee table and documents. The country visa pages get no link from the pages most closely related to them.
+- **6. Why it is a problem:** The words of a link tell both the customer and Google what the page behind it is about. Here 15 links describe one page and open another, so the visa pages - which the report rightly calls substantial - receive neither visitors nor that signal, while the reader is left one step short of the answer.
+- **7. Recommended solution:** Change the address of each of the 15 links to the page its text names: Dubai and Abu Dhabi to /visas/uae; Istanbul and Cappadocia to /visas/turkey; London to /visas/united-kingdom; Paris to /visas/france; Switzerland to /visas/schengen; Baku to /visas/azerbaijan; Bangkok and Phuket to /visas/thailand; Kuala Lumpur and Langkawi to /visas/malaysia; Singapore to /visas/singapore; Cairo to /visas/egypt; Doha to /visas/qatar. The link text stays as it is. Do it together with A08-02, and after the owner has said which fee on each visa page is the real one (A08-11, A19-07), because this sends readers to those fee tables. No new page and no new wording is needed.
+- **8. Priority:** Medium — Verified problem
+- **9. Expected business benefit:** Readers planning a trip to Dubai, Turkey, the UK or Thailand reach the visa page with the fee and documents in one tap instead of a list and a WhatsApp button.
+- **10. Expected technical or SEO benefit:** Eleven country visa pages that have few or no links gain links from closely related pages, with link text that matches their titles.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
+- **State:** Not started
+- **Independent re-check:** 1 added by the skeptic (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Found by the skeptic re-checking the keyword specialist. A link repair: the words on the page do not change, only where the link goes, so it needs no approval to prepare. Each of the 15 target pages must be confirmed to exist before the address is changed.
+- **Source:** A08-91
+
+## Low priority (40)
 
 ### M-110 — Keyboard and screen-reader gaps: closed pop-up panels are still reachable, open panels do not hold focus, errors are not announced
 
 - **1. Issue:** Keyboard and screen-reader gaps: closed pop-up panels are still reachable, open panels do not hold focus, errors are not announced
 - **2. Affected page or component:** All 168 pages (enquiry and install panels); all forms
-- **3. Responsible specialist:** UI/UX (Agent 03)
-- **4. Actual evidence:** Local keyboard test at 1440 px (scratchpad/agents/03/t10_keyboard.cjs, logs/t10_keyboard.log): the home page has 62 Tab stops; the last six are inside the two closed panels and are off-screen (y = 1056–1378 on a 900 px screen) — three menus, 'Check options', 'Close' and 'Not now' — on a screen size where those panels cannot even be opened. With the enquiry panel open, focus stays on the button behind it and Tab walks into the page underneath, although the panel is marked aria-modal. There is no 'skip to content' link (crawl.json: 0 of 168 pages). Error messages carry no aria-invalid, aria-describedby or alert role (logs/t02_umrah.log). Desktop menu items do not mark the current page. Automated check in evidence/SWEEP.md: heading levels skip on 80 pages; a scrolling table is unreachable by keyboard on 3 pages. What is already right: a clear 3 px focus outline everywhere, a visible label on every field, and text contrast (see strengths). Screenshot: scratchpad/agents/03/shots/proof-22-desktop-focus-is-inside-a-hidden-panel.jpg (focus is on a control that is not on screen).
+- **3. Responsible specialist:** UI/UX (Agent 03); Chief Auditor QC: functional flow testing (Agent QC)
+- **4. Actual evidence:** Local keyboard test at 1440 px (scratchpad/agents/03/t10_keyboard.cjs, logs/t10_keyboard.log): the home page has 62 Tab stops; the last six are inside the two closed panels and are off-screen (y = 1056–1378 on a 900 px screen) — three menus, 'Check options', 'Close' and 'Not now' — on a screen size where those panels cannot even be opened. With the enquiry panel open, focus stays on the button behind it and Tab walks into the page underneath, although the panel is marked aria-modal. There is no 'skip to content' link (crawl.json: 0 of 168 pages). Error messages carry no aria-invalid, aria-describedby or alert role (logs/t02_umrah.log). Desktop menu items do not mark the current page. Automated check in evidence/SWEEP.md: heading levels skip on 80 pages; a scrolling table is unreachable by keyboard on 3 pages. What is already right: a clear 3 px focus outline everywhere, a visible label on every field, and text contrast (see strengths). Screenshot: scratchpad/agents/03/shots/proof-22-desktop-focus-is-inside-a-hidden-panel.jpg (focus is on a control that is not on screen). Correction from the independent re-check: Replace 'on a screen size where those panels cannot even be opened' with: 'on a screen size where the enquiry panel has no visible opener (the install panel can still be opened from the footer link "Get the app ↓")'. Tab stops counted: 61-62.
   - `site:index.html:466` — "<div class="sheet" id="enquirySheet" role="dialog" aria-modal="true" aria-labelledby="enquirySheetTitle">"
   - `site:assets/css/site.css:196` — ".sheet{position:fixed;left:0;right:0;bottom:0;z-index:130;background:#fff;border-radius:20px 20px 0 0;box-shadow:var(--shadow-e3);max-width:640px;margin:0 auto;"
 - **5. Current condition:** A person using a keyboard loses the focus marker for six key presses at the end of every page, and a screen-reader user hears two hidden forms on every page and is not told when a form field is wrong.
@@ -2478,9 +2927,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Downgraded from Medium: the lab accessibility scores are 98 to 100 and these are refinements. Announcing errors comes free with M-009.
-- **Source:** A03-22
+- **Independent re-check:** 1 confirmed with corrections; 1 added by the skeptic (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Downgraded from Medium: the lab accessibility scores are 98 to 100 and these are refinements. Announcing errors comes free with M-009. The QC skeptic adds that pressing Enter does nothing on step 1 of the booking and visa forms, although it works on Track. Merged as part of the same keyboard pass; Enter must never trigger the final Submit.
+- **Merged from:** A03-22 (UI/UX): Keyboard and screen-reader gaps: closed pop-up panels are still reachable, open panels do not hold focus, errors are not announced; AQC-92 (Chief Auditor QC: functional flow testing): Pressing Enter in the booking and visa forms does nothing: no step change and no message
 
 ### M-111 — A dozen small clarity and interaction defects: unlabelled Ramadan prices, a 'tap to copy' that does not copy, a menu that stays open
 
@@ -2499,7 +2948,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 2 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two specialists' lists of minor defects (seven and five) are kept as one polish item; none blocks an enquiry.
 - **Merged from:** A03-26 (UI/UX): Seven small clarity defects: unlabelled Ramadan prices, a 'tap to copy' that does not copy, a bank title split mid-word, and others; AQC-08 (Chief Auditor QC: functional flow testing): Five small interaction defects: menu stays open on an outside tap, stale enquiry message, planner step scrolled out of view
 
@@ -2519,7 +2968,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Tested with a simulated answer, not the real service. Do after M-045 is settled.
 - **Source:** A03-27
 
@@ -2540,7 +2989,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The content and phone links still show, which is a strength. One fallback line per form is enough.
 - **Source:** AQC-09
 
@@ -2582,7 +3031,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 confirmed; 1 confirmed with corrections (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Merged. Batch 1 already takes /reviews out of the sitemap; hiding or keeping the two pages is the owner's choice. Never fill them with invented content; the route to real reviews is M-014.
 - **Merged from:** A03-24 (UI/UX): Reviews and News pages are public but empty ('No reviews published yet'); hide them until there is real content; A07-16 (Technical SEO): Two empty placeholder pages are open to Google: /reviews (in the sitemap) and /news
 
@@ -2603,7 +3052,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 confirmed; 1 confirmed with corrections (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Merged with the brand report that documents use two email addresses and the social profiles have three different names. The single phone number is consistent everywhere and should stay so.
 - **Merged from:** A13-13 (Local SEO & Google Business): The contact description promises Facebook, Instagram and TikTok, but the site shows no social links and no email address; A02-07 (Branding & Corporate Identity): Contact identity is split: no email on the site, a Gmail and a domain address on documents, three differently named social profiles
 
@@ -2624,30 +3073,9 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The same address every time, differently punctuated. Settle after M-055.
 - **Source:** A13-08
-
-### M-118 — FAQ page: 24 questions in one ungrouped list, and 15 answers point to a page or guide without linking to it
-
-- **1. Issue:** FAQ page: 24 questions in one ungrouped list, and 15 answers point to a page or guide without linking to it
-- **2. Affected page or component:** /faqs
-- **3. Responsible specialist:** UI/UX (Agent 03)
-- **4. Actual evidence:** Rendered page (scratchpad/agents/03/logs/t13_misc.log): 24 questions, no group headings, no search; links inside answers: 0; answers that mention a 'page' or 'guide' without a link: 15 (for example the refund policy, the Umrah visa page, the Ihram guide, the packing guide). The policy pages are in no menu, so 'see our refund policy page' leads nowhere. The page is 13.8 phone screens long, partly because of the repeated guide list (A03-06).
-  - `site:faqs/index.html:149` — "see our refund policy page for exact terms per fare and season."
-  - `evidence:SWEEP.md:74` — "| `/faqs` | 13.8 | 107 | 16 | 3 | 52 | 17% | yes | 0 | img /assets/madinah.jpg |"
-- **5. Current condition:** Answers tell the reader to look at another page and leave them to find it.
-- **6. Why it is a problem:** The FAQ is where undecided visitors go. Each unlinked reference is a dead end at the moment they are looking for reassurance.
-- **7. Recommended solution:** Group the questions under four headings (Booking & payment, Umrah visa, During Umrah, Changes & refunds), link every page or guide an answer mentions, and end each group with a WhatsApp button.
-- **8. Priority:** Low — Verified problem
-- **9. Expected business benefit:** Visitors find the answer and the next step in one place.
-- **10. Expected technical or SEO benefit:** More internal links to policy and guide pages.
-- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
-- **12. Approval required:** Yes: wording, prices, claims or new pages
-- **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Single report.
-- **Source:** A03-25
 
 ### M-119 — The six old-address redirects pass through an insecure http:// address first, and with a trailing slash they drop campaign tags
 
@@ -2666,7 +3094,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Fixed and tested on the fix branch (batch 1); goes live when the owner says so
-- **Independent re-check:** 4 not yet re-checked (of 4 specialist findings merged here)
+- **Independent re-check:** 3 confirmed; 1 not yet re-checked (of 4 specialist findings merged here)
 - **Chief Auditor's ruling:** Four specialists met the same six redirects; rated Medium once and Low three times, ruled Low. The tested fix returns one https redirect, accepts a trailing slash and keeps the query string.
 - **Merged from:** A07-04 (Technical SEO): The six old-address redirects point to an insecure http:// address first, adding an extra hop; A06-13 (Pre-rendering, SSR & Frontend Performance): The six old addresses redirect through plain http first, adding a second hop; A05-16 (Technical Architecture & System): Old-address redirects are defined three times and behave differently; one sends visitors to an http:// address; A18-17 (Analytics, Tracking & MarTech): Old short links with a trailing slash (for example /umrah/) drop campaign tags on the way to the new page
 
@@ -2678,36 +3106,36 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **4. Actual evidence:** The old project notified Bing and Yandex of new and changed pages through IndexNow and proved ownership with a key file served from the site root (tool/seo/indexnow.mjs lines 9-11; the file is in web/ of this repository). The site repository has no such file (0 matching files in its root), and my request for that file name on https://mavensflytravel.com on 2 December 2026 returned 404. The static site also has no step that sends the notification. The owner notes still describe IndexNow as live (docs/OWNER-TODO.md line 3). Related: A05-12 notes that the console's build still runs the old IndexNow step for the public domain.
   - `console:tool/seo/indexnow.mjs:9` — "// Verification: the key below is also served as a static file at"
   - `console:docs/OWNER-TODO.md:3` — "sitemap, GA4 code and IndexNow are all live"
-- **5. Current condition:** A feature the owner was told is live stopped working at the move: Bing cannot confirm the site's key, and nothing sends the pings any more.
+- **5. Current condition:** A feature the owner was told is live stopped working at the move: the key file that proves ownership returns 404, and the only thing still sending notifications is the staff console's build (Dockerfile line 138 in this repository), which submits the old storefront's list of 145 addresses for the public domain, including 7 /book/<tour> addresses that no longer exist.
 - **6. Why it is a problem:** Bing feeds Copilot, DuckDuckGo and other assistants. IndexNow is the quick way to tell it about a price change or a new page; without it Bing waits for its own schedule. Google does not use IndexNow, so this affects Bing-family search only.
-- **7. Recommended solution:** Copy the key file from web/ in this repository to the root of the site repository (it is a public file by design), and add a small step to the publish routine that posts the list of changed addresses to api.indexnow.org, reusing the logic of tool/seo/indexnow.mjs with the sitemap generator's URL list (A07-06).
+- **7. Recommended solution:** Copy the key file from web/ in this repository to the root of the site repository (it is a public file by design). Remove the 'node tool/seo/indexnow.mjs' line from the staff console's Dockerfile, so the console build stops submitting a stale list for a site it no longer publishes. Add a small step to the site's own publish routine that posts the list of changed addresses to api.indexnow.org, reusing the logic of tool/seo/indexnow.mjs with the sitemap generator's URL list (A07-06).
 - **8. Priority:** Low — Verified problem
 - **9. Expected business benefit:** New packages and price changes reach Bing and Copilot within hours.
 - **10. Expected technical or SEO benefit:** Restores a working IndexNow key location and submission path.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Fixed and tested on the fix branch (batch 1); goes live when the owner says so
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The key file is restored on the fix branch. Sending the notification on each publish is not automated.
 - **Source:** A07-19
 
 ### M-121 — FAQ data for search engines on 16 pages describes 44 questions that do not appear anywhere on the page
 
 - **1. Issue:** FAQ data for search engines on 16 pages describes 44 questions that do not appear anywhere on the page
-- **2. Affected page or component:** /umrah-packages (6 questions), /package/umrah-economy-15, /package/umrah-executive-10, /package/umrah-vip-7 (2 each), /visas/saudi-arabia-umrah (4), 11 guides (28 in total), plus 1 of 18 on /faqs; answer wording differs on 32 pages
+- **2. Affected page or component:** /umrah-packages (6 questions), /package/umrah-economy-15, /package/umrah-executive-10, /package/umrah-vip-7 (2 each), /visas/saudi-arabia-umrah (4), 11 guides (28 in total), plus 1 of 18 on /faqs; separately, one marked-up answer differs from the visible answer on 16 further pages (/faqs, /package/dubai-tour, /package/malaysia-tour, /ramadan-umrah-packages-2027, /tours and 11 /visas/<country> pages)
 - **3. Responsible specialist:** Technical SEO (Agent 07)
-- **4. Actual evidence:** 83 pages carry an FAQPage block with 300 questions in total. I compared each question with the page's own text, first in the HTML and then in the page as rendered by a browser, including collapsed and hidden parts: 249 appear word for word, 6 appear reworded, and 45 do not appear at all. On 16 pages none of the marked-up questions is on the page. Example: umrah-packages/index.html line 89 marks up 'What is the cheapest Umrah package from Pakistan?' and five more, and that text occurs only inside the script block. On 32 pages at least one marked-up answer differs from the visible answer (53 answers), for example the document list on /visas/uae. Google's general structured data guidelines (read 2 December 2026) say 'Don't mark up content that is not visible to readers of the page' and 'Your structured data must be a true representation of the page content'. Google's documentation updates page (read the same day) records that the FAQ rich result stopped appearing in Google Search on 7 May 2026 and its documentation was removed on 15 June 2026, so this markup earns nothing in Google today.
+- **4. Actual evidence:** 83 pages carry an FAQPage block with 300 questions in total. Compared with each page's own text (HTML and rendered, including collapsed parts): 249 questions appear word for word, 6 reworded, 45 not at all. On 16 pages none of the marked-up questions is on the page (44 questions); the 45th is on /faqs. Where the question is visible, the marked-up answer differs from the visible answer on 16 pages (16 answers), for example the document list on /visas/uae. (The earlier figure of 32 pages and 53 answers counted the 16 pages with missing questions twice.) Google's structured data guidelines say 'Don't mark up content that is not visible to readers of the page'. Google's Search Central update log records that the FAQ rich result stopped appearing from 7 May 2026 and its documentation was removed on 15 June 2026, so this markup earns nothing in Google today.
   - `site:umrah-packages/index.html:89` — "{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the cheapest Umrah package from Pakistan?""
 - **5. Current condition:** Sixteen pages tell search engines 'this page answers these questions' while the visitor sees no such questions or answers.
 - **6. Why it is a problem:** Markup that does not match the visible page breaks Google's structured-data rules; the penalty is losing rich results for the page, and four of these pages also carry the price markup worth protecting. The questions themselves are good content that visitors and AI answer engines would benefit from seeing.
-- **7. Recommended solution:** Preferred: show the questions and answers on those 16 pages as a normal 'Questions, answered' section, using the exact wording in the markup (the three package pages and /umrah-packages gain useful content). Otherwise delete the FAQPage block from those pages. On the 32 pages where answers differ, make the markup and the visible answer the same text. Keep the FAQ blocks that already match.
+- **7. Recommended solution:** Preferred: show the questions and answers on those 16 pages as a normal 'Questions, answered' section, using the exact wording in the markup (the three package pages and /umrah-packages gain useful content). Otherwise delete the FAQPage block from those pages. On the 16 other pages where one answer differs, make the markup and the visible answer the same text. Keep the FAQ blocks that already match.
 - **8. Priority:** Low — Verified problem
 - **9. Expected business benefit:** Visitors on the main package pages see answers to common questions; the site's price markup is not put at risk by a rule breach.
 - **10. Expected technical or SEO benefit:** Structured data becomes a true description of each page.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Preferred remedy: show the questions on the page, which also answers part of M-019.
 - **Source:** A07-10
 
@@ -2728,7 +3156,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Not a fault: each page's canonical tag already tells search engines which address counts. Optional tidy-up; no need to do it now.
 - **Source:** A07-15
 
@@ -2748,29 +3176,30 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The specialist says nothing here is broken. Do it only alongside other work on the page heads.
 - **Source:** A07-20
 
-### M-124 — Hidden data for search engines is valid but minimal: guides lack an image and a visible date, prices lack a validity date
+### M-124 — Hidden data for search engines: only price, breadcrumb and business data can still earn a display; 84 FAQ and HowTo blocks earn nothing
 
-- **1. Issue:** Hidden data for search engines is valid but minimal: guides lack an image and a visible date, prices lack a validity date
-- **2. Affected page or component:** Article data on 26 guides; Product data on 22 pages (24 blocks); TouristDestination on 20; the main TravelAgency block on 167
-- **3. Responsible specialist:** Technical SEO (Agent 07)
-- **4. Actual evidence:** inventory.json: all 26 Article blocks carry headline, description, datePublished 2026-07-04, dateModified 2026-11-18, author and publisher, but no image and no page address, and the guide pages show no date to the reader. All Product blocks have name, description, brand and an offer with price, currency and availability, which meets Google's required set for a product snippet (read 2 December 2026: name plus offers, with price), but none has priceValidUntil, which Google lists as recommended. The Economy package product, with the identity of /package/umrah-economy-15, is declared on 7 different pages (its own page, /umrah-packages, /umrah-cost-from-pakistan, the 14-, 15- and 21-day pages and the family page); the VIP and Executive products on 4 each. The 20 TouristDestination blocks hold a name and a description only. The main TravelAgency block has no image, opening hours or map coordinates, which Google lists as recommended for a local business. One HowTo block (/guides/how-to-perform-umrah) and 83 FAQPage blocks produce no special display in Google any more; Google's update log records the FAQ result as retired on 7 May 2026. Related: A13-06 covers the missing map point, hours and photo in the main business block.
-  - `site:guides/ihram-guide/index.html:86` — "{"@context":"https://schema.org","@type":"Article","headline":"Ihram: Rules, Miqat Points & Common Mistakes""
-- **5. Current condition:** The structured data is valid and honest about prices, but it is the minimum version.
-- **6. Why it is a problem:** Fuller data gives search engines and AI assistants more to work with: an image for article results, a date that proves a price is current, opening hours for the business. Declaring one product on seven pages blurs which page is 'the' page for that package.
-- **7. Recommended solution:** Guides: add image and mainEntityOfPage to each Article and show the 'Updated' date on the page. Packages: add priceValidUntil (a date the owner is willing to honour) and an image to each Product, and declare each Product only on its own /package/ page; on other pages refer to it by link, not by repeating the block. Destinations: add image and url. Main agency block: add image, openingHoursSpecification and geo once the owner confirms the hours (Agent 13). Leave the FAQ and HowTo blocks where the text is visible; they cost nothing and other engines read them.
+- **1. Issue:** Hidden data for search engines: only price, breadcrumb and business data can still earn a display; 84 FAQ and HowTo blocks earn nothing
+- **2. Affected page or component:** Product data on 22 pages, BreadcrumbList on 137, TravelAgency on 167, Article on 26, FAQPage on 83, HowTo on 1
+- **3. Responsible specialist:** Technical SEO (Agent 07); Google Search & Indexing (Agent 12); Answer Engine Optimization (Agent 09); AIO & AI Search Readiness (Agent 11)
+- **4. Actual evidence:** Google's structured data gallery, read 3 December 2026 (developers.google.com/search/docs/appearance/structured-data/search-gallery), lists 25 features. FAQ, HowTo and the sitelinks search box are not among them; Article, Breadcrumb, Local business, Organization, Product, Review snippet and Vacation rental are. Set against evidence/inventory.json: (a) Product, 22 pages. Google's product-snippet page (read the same day) requires a name plus one of review, aggregateRating or offers, and supports 'pages that focus on a single product'. The 10 /package/<name> pages meet this and the price in the data equals the price on the page on all 10 (my check against main_text.json). The other 12 pages are lists, guides or offers that repeat a package's block, in each case with the address of a different page as its identity (for example umrah-packages/10-days-umrah/index.html line 86 declares the product of /package/umrah-executive-10); Google 'recommend[s] focusing on adding markup to product pages instead of pages that list products'. No Product block has priceValidUntil (A07-21). (b) Breadcrumb, 137 pages, required fields present; Google states the feature 'is available on desktop'. 30 pages have none: the home page (correct), the 19 apply-visa forms, /account and the 9 /services pages. (c) Local business: the TravelAgency block on 167 pages has the two required fields, name and address; logo address answers 404 (A07-09, fixed in batch 1); hours and map point missing (A13-06). (d) Article on 26 guides: no image (A07-21). (e) FAQPage on 83 pages and HowTo on 1: no Google display any more (A07-10 gives the retirement dates). (f) Review stars: 0 pages carry rating data, which is correct (see A12-07). TouristTrip (7 pages), TouristDestination (20) and Service (20) are valid schema.org types with no Google rich result. Correction from the independent re-check: Replace 'The other 12 pages are lists, guides or offers that repeat a package's block, in each case with the address of a different page as its identity' with: 10 of the other 12 pages repeat a package's block under the identity of a /package page (/umrah-packages, /umrah-cost-from-pakistan and eight /umrah-packages/<length> pages). The remaining two, /ramadan-offer and /ramadan-umrah-packages-2027, carry their own Product with their own offer (PKR 550,000; PKR 450,000 to 1,200,000) and no borrowed identity.
+  - `site:package/umrah-economy-15/index.html:86` — ""@type":"Product","@id":"https://mavensflytravel.com/package/umrah-economy-15""
+  - `site:umrah-packages/10-days-umrah/index.html:86` — ""@type":"Product","@id":"https://mavensflytravel.com/package/umrah-executive-10","name":"Executive Umrah Package""
+- **5. Current condition:** The site carries nine kinds of hidden data for search engines. Three can still change how a result looks in Google: a price under the 10 package pages, a breadcrumb trail in place of the raw address on desktop, and business facts for the company panel. The rest is harmless but earns no display.
+- **6. Why it is a problem:** Effort should go where a visible result is possible. A price line under a package result is the one extra this site can honestly show today. The same three products are also declared on 10 other pages; whether that weakens the price line is not known, but one product on one page is what Google's rule describes. Whether Google shows any rich result is Google's choice and cannot be promised.
+- **7. Recommended solution:** 1) Keep Product data only on the 10 /package pages; remove the repeated blocks from the 12 other pages (A07-21 has the detail), and add an image and a priceValidUntil date the owner will honour. Google notes a snippet 'may not display if the priceValidUntil property indicates a past date', so the date must be kept current. 2) Publish batch 1 so the logo address works; add hours and the map point once the owner confirms them (A13-06). 3) Add an image to the 26 Article blocks. 4) Leave FAQ and HowTo blocks where the same text is visible on the page; delete those that describe text the page does not show (A07-10). Do not spend time adding more FAQ markup. 5) After publishing, open each template once in Google's Rich Results Test and check the Product snippets and Breadcrumbs reports in Search Console (A12-01 step 11). Correction from the independent re-check: Step 1 should read: keep Product data on the 10 /package pages and on /ramadan-offer, which is a single offer at one price that matches the page. Remove the repeated blocks from the 10 pages that borrow a /package identity (A07-21). For /ramadan-umrah-packages-2027, a page of three price bands, the owner decides: keep the range or remove it; if kept, the top figure must match the page, which says '1,200,000+'. Add an image and a price-validity date the owner will honour to the blocks that stay. Steps 2 to 5 stand.
 - **8. Priority:** Low — Recommendation
-- **9. Expected business benefit:** Better-looking, more informative listings wherever search engines choose to show them.
-- **10. Expected technical or SEO benefit:** Structured data moves from required-only to recommended properties; one page per Product entity.
-- **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
+- **9. Expected business benefit:** The package results can show their price in Google, which is what price-comparing Umrah shoppers look for; no effort wasted on markup Google has retired.
+- **10. Expected technical or SEO benefit:** One product per page, valid against Google's current product-snippet rules; structured data that matches the page.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** Optional. A price validity date is a promise: add one only if the owner is willing to honour it.
-- **Source:** A07-21
+- **Independent re-check:** 2 not yet re-checked; 1 confirmed; 1 confirmed with corrections; 1 added by the skeptic (of 5 specialist findings merged here)
+- **Chief Auditor's ruling:** Four reports on what the hidden data is worth, agreeing on the main point: Google stopped showing FAQ results in May 2026 and HowTo results in 2023, so no more of that markup is to be added and nobody should promise the owner 'rich results' from it. Accepted: keep product data on the 10 package pages only, add images, and state visa fees as data once there is one fee per visa (M-048) and one price source (M-034). A price validity date is a promise: add one only if the owner will honour it. Whether Google shows any of it is Google's choice. Added on re-check (A07-91): the breadcrumb data sent to search engines disagrees with the trail shown on the page on 90 of 137 pages, and on 23 the levels differ. The visible trail was made into links on the fix branch (A3); the hidden data was not touched. Decide one trail per page family and write both from it.
+- **Merged from:** A07-21 (Technical SEO): Structured data is valid but minimal: guides lack an image and a visible date, prices lack a validity date, one product sits on 7 pages; A12-06 (Google Search & Indexing): Rich results: three kinds are within reach today (price line, breadcrumb trail, business facts); 84 FAQ and HowTo blocks earn nothing; A09-09 (Answer Engine Optimization): FAQ and HowTo data can no longer earn a special display in Google: put effort into the visible answers, not more markup; A11-05 (AIO & AI Search Readiness): Only package prices exist as data; visa fees, processing times and trip lengths are sentences a machine has to interpret; A07-91 (Technical SEO): Breadcrumb data sent to search engines disagrees with the trail shown on the page on 90 of 137 pages; on 23 the levels differ
 
 ### M-125 — Home page and Umrah packages page chase the same phrase; the home title does not say 'Lahore' or 'travel agency'
 
@@ -2789,7 +3218,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Downgraded from Medium and held: the home page title should not be changed on the strength of searches run from a US-based tool. Decide when Search Console data exists (M-020).
 - **Source:** A08-15
 
@@ -3081,7 +3510,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Downgraded from Medium: nothing receives the events until M-027 is done. Refine them in the same change.
 - **Source:** A18-10
 
@@ -3095,14 +3524,14 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `site:index.html:13` — "googletagmanager.com/gtm.js?id="
 - **5. Current condition:** Three Google services supply code or styles to the pages. One of them, Tag Manager, exists precisely to let someone add scripts without touching the website's files.
 - **6. Why it is a problem:** Whoever controls the Tag Manager login controls what every visitor's browser runs. A stolen Google password, or a freelancer who still has publish rights, could change the account numbers shown on the payment page or copy what customers type, and no file in the repository would change.
-- **7. Recommended solution:** (1) Owner: in Tag Manager → Admin → User Management, list who has access; keep Publish for one or two people; turn on 2-step verification for those Google accounts. (2) Ship the content policy in A17-01: it limits Tag Manager to the hosts on the list, so even a rogue tag cannot send data to an unknown server or load code from one. (3) Copy the two Firebase files (firebase-app.js, firebase-firestore.js, version 10.14.1) into /assets/js and import them from there; the form then needs only the site and the database to be reachable, and www.gstatic.com can come off the script allow-list. (4) Optional: self-host the two fonts (also a speed gain; see the performance specialist). Keep the versions pinned as they are.
+- **7. Recommended solution:** (1) Owner: in Tag Manager, Admin, User Management, list who has access; keep Publish for one or two people; turn on 2-step verification for those Google accounts. (2) Ship the content policy in A17-01; it blocks inline and unknown-host scripts, which removes most of what a rogue tag could do, though not everything. (3) Optional and only with a test: to self-host Firebase 10.14.1, copy firebase-app.js and firebase-firestore.js into /assets/js AND change the import line at the top of firebase-firestore.js from the full gstatic address to './firebase-app.js' (the console repository's web/vendor/firebase/ copies show the pattern). Make one real save on a staging project before removing www.gstatic.com from the policy; a plain copy without that edit breaks every form save. (4) Optional: self-host the two fonts. Keep the versions pinned as they are.
 - **8. Priority:** Low — Recommendation
 - **9. Expected business benefit:** A lost password or a careless tag cannot quietly change payment details or copy customer data.
 - **10. Expected technical or SEO benefit:** Fewer third-party origins at submit time, a tighter script allow-list, controlled publishing rights.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Downgraded from Medium: Tag Manager is a standard tool and is not being replaced. The action accepted is the access review and two-step verification on the Google accounts that can publish.
 - **Source:** A17-10
 
@@ -3123,7 +3552,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** A one-page sheet; small.
 - **Source:** A17-12
 
@@ -3144,7 +3573,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** A suspicion the specialist could not confirm; a 15-minute check for a developer.
 - **Source:** A17-13
 
@@ -3158,14 +3587,14 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `console:server/app.js:2366` — "app.post("/campaign/track", async (req, res, next) => {"
 - **5. Current condition:** Public forms talk to the database directly from the customer's phone. Reading the tracker already goes through the API server.
 - **6. Why it is a problem:** Putting writes behind the same server fixes several problems at once: every record is checked, numbered and time-stamped by the business's own code, files go to file storage, abuse can be limited, and the public pages no longer need the database library.
-- **7. Recommended solution:** Add three public routes to the existing API (booking, visa application, enquiry). Each checks the fields, limits requests per address, stores files in file storage, issues the next reference in sequence, stamps the time and answers with the real reference. The website shows 'Booking received' only after that answer (A05-02). Run it side by side with the current path on staging, switch one form at a time, then close public writes in firestore.rules. Keep the WhatsApp fallback exactly as it is.
+- **7. Recommended solution:** Add three public routes to the existing API (booking, visa application, enquiry). Each checks the fields, limits requests per address, stores files in file storage, stamps the time, issues the reference and answers with it. Keep today's reference format unless the owner approves a new one; uniqueness can be had by checking the number is free before answering. The website shows 'Booking received' only after that answer (A05-02). Run it side by side with the current path on staging and switch one form at a time. Close public writes in firestore.rules only after every other writer (old storefront, campaign form) has been retired or moved, and with the rule tests green. Keep the WhatsApp fallback exactly as it is.
 - **8. Priority:** Low — Recommendation
 - **9. Expected business benefit:** Bookings are checked, numbered and stored by the business's own server, so they are reliable and hard to abuse.
 - **10. Expected technical or SEO benefit:** One validated write path; unique server-issued references; files out of the database; a smaller, simpler public site.
 - **11. Estimated effort:** Large (2 to 5 days); fix lives in: Mavensflymainwebsitenew
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Downgraded from Medium and not accepted for now: it would replace a save path that works and changes a backend contract. Tightened database rules (M-029) and the save-then-confirm fix (M-002) come first; revisit if those prove insufficient.
 - **Source:** A05-20
 
@@ -3186,11 +3615,136 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: Coolify
 - **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Based on the repository's documents; the specialist asks that the present set-up be confirmed with whoever manages Coolify first.
 - **Source:** A05-21
 
-## Enhancement priority (13)
+### M-165 — The fact sheet written for AI engines (llms.txt) was lost in the move and the plan still says it is live; no AI provider says it reads one
+
+- **1. Issue:** The fact sheet written for AI engines (llms.txt) was lost in the move and the plan still says it is live; no AI provider says it reads one
+- **2. Affected page or component:** /llms.txt (404 today), web/llms.txt in this repository, docs/SEO-PLAN.md
+- **3. Responsible specialist:** AIO & AI Search Readiness (Agent 11); Generative Engine Optimization (Agent 10)
+- **4. Actual evidence:** A10-08 records that llms.txt was lost in the move. My lane adds the honest value of the file. Read on 3 Dec 2026: Google's 'AI features and your website' page says 'You don't need to create new machine readable files, AI text files, markup, or Markdown to appear in Google Search' and that creating llms.txt 'will neither harm nor help', 'as Google Search ignores them'. OpenAI's crawler page (developers.openai.com/api/docs/bots), Anthropic's crawler article and Perplexity's crawler page each describe robots.txt as the control and do not mention llms.txt as something their crawlers read. An industry study found by search the same day (Ahrefs, 137,000 sites) is titled '97% of llms.txt Files Never Get Read'; I did not check its method. Second point: the stored file must not be published as it is. It gives Ramadan 2027 as '18 February to 19 March 2027'; the website says 8 February to 9 March 2027 on every page that mentions it. It also repeats the instalment figures (PKR 220,000 and PKR 55,000), which would make it one more place a price must be changed by hand (A05-03). The plan in docs/SEO-PLAN.md still lists the file as 'served live'. The other five tasks I looked for and found no provider statement supporting: a longer llms-full.txt; Markdown copies of pages; more FAQ, HowTo or 'speakable' markup (Google retired the FAQ display, A09-09); pages written in bulk for AI; paid 'AI submission' services. Google's page says structured data 'isn't required for generative AI search, and there's no special schema.org markup you need to add'.
+  - `evidence:LIVE.md:296` — "| `/llms.txt` | 404 | text/html | 11184 | no-cache |"
+  - `console:web/llms.txt:17` — "> 18 February to 19 March 2027, subject to the sighting of the moon; Ramadan"
+- **5. Current condition:** The file is missing, the plan says it is live, and the stored copy contradicts the website on the Ramadan dates.
+- **6. Why it is a problem:** Time is short and this is the item most often sold as an AI quick win. Publishing the stored file would add a wrong Ramadan date to the internet under the company's name; skipping it costs nothing measurable.
+- **7. Recommended solution:** Treat llms.txt as optional and last. If the owner wants it back (A10-08): first correct the Ramadan dates to match the website, remove every price and instalment figure (link to the price pages instead), keep it under about 40 lines, and publish it in the same change as the company-facts fix (A10-01). Correct the 'served live' line in docs/SEO-PLAN.md either way. Do not build llms-full.txt, Markdown copies, extra FAQ/HowTo/speakable markup, bulk AI-written pages, or pay for 'AI indexing'. Spend the time on the items colleagues rank higher: one fee per visa (A09-04), dated prices (A09-05, A10-05), direct answers on the page (A09-01).
+- **8. Priority:** Low — Verified problem
+- **9. Expected business benefit:** Protects the budget for the work that changes what AI assistants say, and stops a wrong Ramadan date being published.
+- **10. Expected technical or SEO benefit:** Avoids one more hand-maintained copy of prices and dates; keeps the plan document truthful.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: a business decision
+- **State:** Not started
+- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Two specialists disagreed. One advised restoring the file as a cheap extra; the other showed that Google says it ignores such files, that no AI provider says it reads them, and that the stored copy gives Ramadan dates ten days later than the website. Ruled for the second: correct the line in the plan now; restore the file only if the owner wants it, after the company facts are approved (M-164), with the dates corrected and no prices in it. Not accepted: llms-full.txt, Markdown copies of pages, speakable markup, bulk AI-written pages or paid 'AI indexing'.
+- **Merged from:** A11-04 (AIO & AI Search Readiness): llms.txt and five other fashionable 'AI SEO' tasks: no AI provider says it reads them; do them last or not at all; A10-08 (Generative Engine Optimization): The fact sheet written for AI engines (llms.txt) was lost in the move to the new site: 'not found', while the plan says it is live
+
+### M-166 — robots.txt says 'answers allowed, training blocked', yet lets OpenAI's and Anthropic's training crawlers in and shuts Meta's out
+
+- **1. Issue:** robots.txt says 'answers allowed, training blocked', yet lets OpenAI's and Anthropic's training crawlers in and shuts Meta's out
+- **2. Affected page or component:** robots.txt lines 12-76 (public site; the same file is served on the staff address)
+- **3. Responsible specialist:** AIO & AI Search Readiness (Agent 11); Generative Engine Optimization (Agent 10)
+- **4. Actual evidence:** Read rule by rule against the crawler pages of the providers on 3 Dec 2026. The file has two groups. Group one, 'AI answer engines (explicitly allowed)', lists GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, Perplexity-User, ClaudeBot, Claude-User, Google-Extended and Bingbot. Group two, 'Pure-training crawlers ... blocked', lists CCBot, Bytespider, Applebot-Extended, Amazonbot, Diffbot, cohere-ai, meta-externalagent, MistralAI-Training and GoogleOther. The providers describe three kinds, not two. Search index: OAI-SearchBot ('OAI-SearchBot is for search'), Claude-SearchBot, PerplexityBot, Bingbot. Fetch on a user's request: ChatGPT-User, Claude-User, Perplexity-User. Training: OpenAI's page says 'Disallowing GPTBot indicates a site's content should not be used in training generative AI foundation models'; Anthropic's article describes ClaudeBot as collecting web content that could contribute to training; Google-Extended is Google's switch for use in its Gemini models (not re-read today). The file's own comment (line 50) calls the first group 'retrieval/dual-use', and OpenAI does say one crawl may serve both uses when both of its crawlers are allowed; even so, the provider's stated purpose for GPTBot and ClaudeBot is training. So three training crawlers sit in the 'allowed answer engines' group while other companies' training crawlers are blocked as 'contributing nothing'. Anthropic's search crawler, Claude-SearchBot, is not named at all; it is still allowed by the general rule on line 8. Nothing is broken for visibility: every search and user-request crawler is allowed, and my live requests under those names got the full page (A11-03). The fault is that the file does not do what its own headings say, so the training decision A10-07 puts to the owner is today half applied.
+  - `site:robots.txt:12` — "# --- AI answer engines (explicitly allowed for GEO/AIO visibility) ---"
+  - `site:robots.txt:13` — "User-agent: GPTBot"
+- **5. Current condition:** OpenAI, Anthropic and Google may use the pages for training; Meta, Apple, Amazon and Common Crawl may not. The file presents this as 'answers allowed, training blocked', which is not what it does.
+- **6. Why it is a problem:** The owner cannot make the training choice (A10-07) from a file that mislabels it. Whoever edits the file next will trust the headings and may block or allow the wrong crawler.
+- **7. Recommended solution:** Keep every current 'Allow'. Re-group the file under three plain headings that use the providers' own descriptions: 1) Search indexes (OAI-SearchBot, Claude-SearchBot, PerplexityBot, Bingbot): always allow. 2) Fetch on a user's request (ChatGPT-User, Claude-User, Perplexity-User): always allow. 3) Training (GPTBot, ClaudeBot, Google-Extended, CCBot, meta-externalagent, Applebot-Extended, Amazonbot, Bytespider and the rest): one decision by the owner for the whole group, allow all or block all. My advice for a small agency that wants to be known: allow all; blocking training does not protect any secret here, since every fact is a public price. Add Claude-SearchBot by name. Remove the pointer to the missing note on line 5 or restore the note (A11-03). Blocking GPTBot would not remove the site from ChatGPT search; OpenAI's page says each setting is independent.
+- **8. Priority:** Low — Verified problem
+- **9. Expected business benefit:** One clear, deliberate decision on AI training instead of an accidental half-and-half, and a file the next person can edit safely.
+- **10. Expected technical or SEO benefit:** robots.txt grouped by documented crawler purpose; Claude-SearchBot named; comments match behaviour.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: a business decision
+- **State:** Not started
+- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Two specialists, one file. Nothing is broken: every search and answer crawler is allowed by name and all tested crawlers received the page. What is wrong is the labelling, and behind it one decision the owner has not been asked to make: may AI companies train on the site's text, yes or no, for all of them alike. Both specialists lean to 'allow', one noting that Meta's assistant sits inside WhatsApp; ruled as the owner's choice, with no measurable result promised either way. The staff address needs its own 'keep out' file (M-100).
+- **Merged from:** A11-08 (AIO & AI Search Readiness): robots.txt sorts crawlers into 'answer engines' and 'training', but files GPTBot and ClaudeBot on the wrong side by their owners' own words; A10-07 (Generative Engine Optimization): robots.txt shuts out Meta's AI crawler and Common Crawl as 'contributing nothing to AI answers'; worth a second look for a WhatsApp business
+
+### M-167 — Cloudflare's AI-crawler switch cannot be seen from outside and has interfered before; all 12 test requests got in, but it needs one look
+
+- **1. Issue:** Cloudflare's AI-crawler switch cannot be seen from outside and has interfered before; all 12 test requests got in, but it needs one look
+- **2. Affected page or component:** Cloudflare account for mavensflytravel.com (AI bot settings, managed robots.txt); robots.txt lines 4-6
+- **3. Responsible specialist:** AIO & AI Search Readiness (Agent 11)
+- **4. Actual evidence:** What I could test: on 3 Dec 2026 I requested https://mavensflytravel.com/visas/uae once under each of 12 crawler names (OAI-SearchBot, ChatGPT-User, Claude-User, Claude-SearchBot, Perplexity-User, DuckAssistBot, Applebot, meta-externalagent, meta-externalfetcher, Amazonbot, CCBot, Bytespider). All 12 received status 200 and a page byte-for-byte identical to the file in the repository (results in live/bots.txt in my scratch folder). LIVE.md lines 406-414 show the same for GPTBot, ClaudeBot and PerplexityBot. The robots.txt served today is identical to the repository file, with no block added by Cloudflare. What I could not test: my requests came from a data-centre address using the crawler's name only. Cloudflare can treat a genuine, verified crawler differently from a look-alike, and its dashboard is not available to me. Why it needs a look: robots.txt itself records that Cloudflare used to add its own block to the file and refers to a note, ROBOTS-CLOUDFLARE-FIX.md; that note exists in neither repository (searched both). Cloudflare's change log of 1 July 2026 (read 3 Dec 2026) describes new AI controls that sort crawlers into Search, Agent and Training, each set to allow, block, or block on pages with adverts, with new defaults for domains added from 15 September 2026. That page does not say how existing domains were treated.
+  - `site:robots.txt:5` — "# prepending its Managed robots.txt block (see ROBOTS-CLOUDFLARE-FIX.md §5)."
+  - `evidence:LIVE.md:406` — "| GPTBot | `/` | 200 | 31319 | cloudflare |"
+- **5. Current condition:** Everything measurable says AI crawlers get in. The one control that could silently shut them out sits in an account I cannot see, has interfered before, and the written instructions for it are gone.
+- **6. Why it is a problem:** If a Cloudflare switch blocks AI search or agent crawlers, the careful robots.txt is worthless and nobody would notice: no error appears on the site.
+- **7. Recommended solution:** Owner, 5 minutes in Cloudflare, send two screenshots: 1) Security > Settings > the AI bot policy screen (older name 'Block AI bots'; newer name 'Configure AI bot traffic policies'): Search and Agent should be 'allow'; Training is the owner's choice (see A10-07). 2) The managed robots.txt switch: it should be off, as the comment in robots.txt requires. While there, open the AI crawler report (called 'AI Crawl Control' when last documented): it lists which AI crawlers really visited and how often, which is the only crawl record this audit has no access to. Then write the settings down in docs (a short CLOUDFLARE-AI-SETTINGS.md) and correct the pointer in robots.txt line 5.
+- **8. Priority:** Low — Needs information from the owner
+- **9. Expected business benefit:** Certainty that ChatGPT, Perplexity, Claude and Copilot can read the site, and a first real count of which of them do.
+- **10. Expected technical or SEO benefit:** Closes the only unverified layer between crawlers and the pages; documents a setting that has already caused one fault.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: Cloudflare
+- **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
+- **State:** Not started
+- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Lowered from Medium to Low: all twelve crawler names tested received the full page and robots.txt is served unaltered, so there is no sign of a fault today. The tests could not imitate a genuine, verified crawler, which is why the setting still needs a five-minute look in the owner's Cloudflare account, in the same sitting as M-095. The repair note the site points to is missing and should be rewritten once the settings are known.
+- **Source:** A11-03
+
+### M-168 — Nothing measures AI visibility: what assistants say about MavensFLY, which AI crawlers visit and whether a chat sent a visitor are unknown
+
+- **1. Issue:** Nothing measures AI visibility: what assistants say about MavensFLY, which AI crawlers visit and whether a chat sent a visitor are unknown
+- **2. Affected page or component:** ChatGPT, Google Gemini and AI Overviews, Microsoft Copilot, Meta AI in WhatsApp, Perplexity
+- **3. Responsible specialist:** Generative Engine Optimization (Agent 10); AIO & AI Search Readiness (Agent 11)
+- **4. Actual evidence:** Not measured. I have no access to these assistants as a user in Pakistan sees them, and no Search Console or Bing Webmaster account is connected (A08-16), so I cannot see whether any assistant has ever shown or cited the site. The one data point I have is the AI summary written by my own search tool on 3 Dec 2026, which said it could not confirm the company exists (A10-06). The project's plan names this goal ('AI answer engines (ChatGPT, Gemini, Perplexity, Google AI Overviews)', docs/SEO-PLAN.md line 4) but records no baseline.
+  - `console:docs/SEO-PLAN.md:4` — "and AI answer engines (ChatGPT, Gemini, Perplexity, Google AI Overviews)."
+- **5. Current condition:** Nobody knows what an assistant answers when a customer asks about the company or about Umrah from Lahore, so nobody can tell whether any of this work is helping.
+- **6. Why it is a problem:** Without a starting point every later change is guesswork. The check costs nothing and only the owner, on a Pakistani phone, sees what his customers see.
+- **7. Recommended solution:** Once now, then on the first of each month, the owner asks each assistant he can reach (Meta AI inside WhatsApp, ChatGPT, Gemini or Google's AI answer, Copilot) the same eight questions and saves a screenshot of each answer: (1) What is MavensFLY Travel & Tours? (2) Is MavensFLY Travel and Tours in Lahore a registered travel agency? (3) Which travel agencies in Township, Lahore arrange Umrah? (4) How much does a 15-day Umrah cost from Lahore? (5) Umrah visa requirements for Pakistanis? (6) Which vaccinations do Pakistanis need for Umrah? (7) Best time to go for Umrah from Pakistan? (8) The same as question 4 in Roman Urdu: 'Lahore se 15 din ka Umrah kitne ka hai?'. Note for each: was MavensFLY named, were the facts right, which sites were cited. Keep the screenshots in one folder. This is reading only: do not type the company's phone number or any customer detail into an assistant.
+- **8. Priority:** Low — Needs information from the owner
+- **9. Expected business benefit:** The owner sees with his own eyes what customers are told about his company, and can watch it change month by month.
+- **10. Expected technical or SEO benefit:** A repeatable baseline for AI visibility where no tool or account currently provides one.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: None
+- **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
+- **State:** Not started
+- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Chief Auditor's ruling:** Two lanes, one gap: there is no starting figure, so no later 'AI' claim could be proved or disproved. Lowered from Medium to Low and placed after Search Console (M-020) and Analytics (M-027), which matter more today. Accepted: the eight-question check on the owner's own phone once a month, and the free Bing and Cloudflare reports once those accounts are open (M-169, M-167). No paid 'AI visibility' tool is recommended.
+- **Merged from:** A10-11 (Generative Engine Optimization): What the AI assistants say about MavensFLY today is unknown: the owner can find out in ten minutes with eight questions; A11-06 (AIO & AI Search Readiness): Nothing measures AI today: which crawlers visit, whether any assistant cites the site, or whether a chat sent a visitor
+
+### M-169 — Bing shows no sign of being set up: no ownership tag or file on the site; it is a five-minute import from Google Search Console
+
+- **1. Issue:** Bing shows no sign of being set up: no ownership tag or file on the site; it is a five-minute import from Google Search Console
+- **2. Affected page or component:** Bing Webmaster Tools (also feeds Microsoft Copilot answers); site root of mavensflytravel.com
+- **3. Responsible specialist:** Google Search & Indexing (Agent 12)
+- **4. Actual evidence:** 0 of 174 HTML files contain a Bing ownership tag (msvalidate.01). My requests on 3 December 2026: https://mavensflytravel.com/BingSiteAuth.xml returned 404, and the IndexNow key file from the old project returned 404 (A07-19; restored in batch 1, not yet live). The public DNS lookup of the domain's text records showed a Google ownership record and a mail record only. Bing can also be verified through a DNS alias I cannot see, or by importing from Search Console, so this is 'no sign found', not proof it was never done. The owner's task list files it as 'optional but easy' (docs/OWNER-TODO.md line 169-170) and no note records it as done. robots.txt already welcomes Bingbot by name and live.json shows a Bingbot-labelled request receiving the same 200 page as a visitor.
+  - `console:docs/OWNER-TODO.md:170` — "Import from Google Search Console"
+  - `site:robots.txt:78` — "Sitemap: https://mavensflytravel.com/sitemap.xml"
+- **5. Current condition:** The site is technically open to Bing, but as far as the project shows nobody has told Bing it exists or can see what Bing has done with it.
+- **6. Why it is a problem:** Bing is a small share of searches in Pakistan (share not measured), but its index also feeds Microsoft Copilot, and the site's robots.txt shows the owner wants to be found by answer engines. Setting it up is a five-minute job that reuses the Google verification.
+- **7. Recommended solution:** After the Search Console check: open bing.com/webmasters, sign in, choose 'Import from Google Search Console', pick mavensflytravel.com and confirm the sitemap came across. Screenshot the 'Site Explorer' page count after a week. Publish batch 1 so the IndexNow key file is back; a later publish step can then notify Bing of changed pages (A07-19).
+- **8. Priority:** Low — Recommendation
+- **9. Expected business benefit:** A second source of free search visitors and presence in Copilot answers for almost no effort.
+- **10. Expected technical or SEO benefit:** Second crawl and index report to cross-check Google's; IndexNow gives same-day pickup of changed pages on Bing.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: Other
+- **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
+- **State:** Not started
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** 'No sign found', not proof it was never done: Bing can also be verified in ways that cannot be seen from outside. Kept separate from the business listings (M-148): this is the webmaster account, which also feeds Microsoft Copilot. Do it after the Search Console check (M-020); the fast-notify key file returns with batch 1 (M-120). Bing's share of searches in Pakistan was not measured.
+- **Source:** A12-08
+
+### M-177 — The visa form drops an attached receipt if the payment choice is switched, then says the receipt is with the verification team
+
+- **1. Issue:** The visa form drops an attached receipt if the payment choice is switched, then says the receipt is with the verification team
+- **2. Affected page or component:** All 19 /apply-visa/<country> pages: step 3 (payment) and the result screen
+- **3. Responsible specialist:** Chief Auditor QC: functional flow testing (Agent QC)
+- **4. Actual evidence:** Local copy http://127.0.0.1:8188, 390 px and 1440 px, script v4.cjs in the QCv scratch folder, save simulated with the site's test hook (mf-firebase.js line 40; nothing left the browser). Steps on /apply-visa/uae: number 0300 1234567, Continue; tick 'send documents on WhatsApp', Continue; tap 'Bank transfer now'; attach a 90 KB JPG receipt (tick shown: '✓ ok-receipt-90kb.jpg (90 KB)'); tap 'Decide with our team (recommended)' (the bank box and the receipt box disappear); Submit. Result at both widths: 'Application received!' and 'Your receipt and documents are with our verification team — you will get a WhatsApp confirmation shortly.' The record written held receiptUrl 'Payment: decide with team after quote' and no receipt image; 2 writes in total (the application and the 'Documents via WhatsApp' note). Cause: the result text is chosen by whether a file sits in the hidden receipt box (group-e.js line 272), while the save step ignores that file whenever 'decide with our team' or 'cash' is selected (mf-visa.js lines 115-119). With 'Cash at our Lahore office' selected the receipt is dropped in the same way, but the result text speaks of cash, so only the 'decide with our team' case tells the customer something untrue. Not measured: how often a visitor switches option after attaching.
+  - `site:assets/js/group-e.js:272` — ":(avPayLater&&!geFileOK(ge$('avReceipt'),'eAvReceipt','pAvReceipt'))"
+  - `site:assets/js/mf-visa.js:117` — "? Promise.resolve('Payment: decide with team after quote')"
+- **5. Current condition:** A customer who attaches a transfer receipt and then taps 'Decide with our team' (it is labelled 'recommended') is told the receipt is with the verification team. The receipt was never sent; the record says the payment is still to be decided.
+- **6. Why it is a problem:** The customer has paid and believes the office holds the proof. Staff see an application with no receipt. That is an argument about money at the start of the relationship. The exposure is small today because the 19 pages have no links to them, but colleagues recommend linking them.
+- **7. Recommended solution:** Make the screen and the save agree, without changing what is saved for the normal cases: when the visitor leaves 'Bank transfer now', clear the chosen receipt and its tick, and choose the result sentence from the selected option only (the existing sentence 'Our visa team is reviewing your application…' for 'decide with our team'). If the owner would rather keep a receipt that was attached, that is a change to what the record holds and needs the owner's decision and a staging test first. Re-run v4.cjs: the result text must match what the record holds in all three options.
+- **8. Priority:** Low — Verified problem
+- **9. Expected business benefit:** No customer is told a receipt was received when it was not.
+- **10. Expected technical or SEO benefit:** Result text is derived from the same state the save step uses.
+- **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 1 added by the skeptic (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Added by the QC skeptic on the local copy. Small today because the 19 application pages have no link to them (M-018); fix it before they are linked. The safe remedy only makes the screen agree with what is saved. Keeping the receipt instead would change the saved record and is the owner's decision.
+- **Source:** AQC-91
+
+## Enhancement priority (15)
 
 ### M-145 — Opportunity: keep the visitor's number from the first step of each form and add a one-box 'WhatsApp me back' to follow up drop-offs
 
@@ -3208,7 +3762,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Only after M-002 and M-003. The form must say that staff will message the number; whether to follow up unfinished forms is the owner's choice.
 - **Source:** A15-24
 
@@ -3227,7 +3781,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Large (2 to 5 days); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Accepted only as a list for the owner to choose from. No page for a service that is not sold, and none until the existing overlaps (M-067, M-022) are resolved.
 - **Source:** A08-18
 
@@ -3241,36 +3795,16 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
   - `evidence:INVENTORY.md:131` — "Travel agency in Lahore. | 578 | yes | 1 / 0 |"
 - **5. Current condition:** The one page that truthfully answers 'travel agency in Lahore' is hidden: no visitor browsing the site can reach it, and Google sees only one page pointing to it.
 - **6. Why it is a problem:** This is the search the business can actually win, because the office is really there. A Lahore page that the site itself treats as unimportant will be treated the same way by Google.
-- **7. Recommended solution:** Link the Lahore page from the home page 'Visit us' block, from /contact and from the footer ('Our Lahore office'). Give it the map, directions, landmarks, parking, hours and photos from A13-04 and A13-05, plus 'Read our Google reviews'. Add neighbourhood detail that is true: how to reach the office from Township, Johar Town, Model Town, Faisal Town and Garden Town. Consider adding 'Lahore' to the home page title (a decision for the on-page specialist). Point the Google profile's website link at the home page or at this page, and keep that choice.
+- **7. Recommended solution:** Link the Lahore page from the home page 'Visit us' block, from /contact and from the footer ('Our Lahore office'). Give it the map, directions, landmarks, parking, hours and photos from A13-04 and A13-05, plus 'Read our Google reviews'. Add real route directions from nearby areas only where they are true and useful (for example which road to take from Model Town or Johar Town); do not add a list of neighbourhood names. Consider adding 'Lahore' to the home page title (A08-15). Point the Google profile's website link at the home page for now, with a campaign tag (see A13-92): the home page loads the lead-source script and the Lahore page does not. Switch the profile link to the Lahore page only after that page loads the same script, then keep the choice.
 - **8. Priority:** Enhancement — Opportunity
 - **9. Expected business benefit:** A strong, findable page for the one city where MavensFLY can win local searches.
 - **10. Expected technical or SEO benefit:** Internal links and local content are concentrated on the one true local page.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The one truthful city page; it should carry the map (M-071) and hours (M-072) once they exist.
 - **Source:** A13-16
-
-### M-148 — Opportunity: list the business on Bing Places, Apple Maps and a few real Pakistani directories with the identical name, address and phone
-
-- **1. Issue:** Opportunity: list the business on Bing Places, Apple Maps and a few real Pakistani directories with the identical name, address and phone
-- **2. Affected page or component:** Bing Places, Apple Business Connect, OpenStreetMap, BusinessList.pk and the other targets in docs/BACKLINKS.md
-- **3. Responsible specialist:** Local SEO & Google Business (Agent 13)
-- **4. Actual evidence:** Web searches on 2 Dec 2026 for the business name and for its phone number returned no directory, map or review-site listing — only the company's own pages and one job-board profile. OpenStreetMap has no entry for the building. docs/BACKLINKS.md already lists sensible targets (from line 33: Bing Places, Apple Business Connect, Trustpilot, Tripadvisor, BusinessList.pk and others) and warns against bulk submissions. Whether any listing was ever created: unknown.
-  - `console:docs/BACKLINKS.md:33` — "**Bing Places for Business**"
-- **5. Current condition:** As far as web search shows, the business is listed nowhere except its own site, its social pages and one job board.
-- **6. Why it is a problem:** Other maps and directories are where Google and AI assistants double-check that a business exists at its address. A handful of real listings with identical details is enough; dozens of thin ones do harm.
-- **7. Recommended solution:** After the name and address are settled (A13-07, A13-15): create Bing Places (it can import from the Google profile) and Apple Business Connect first, then BusinessList.pk and two or three others from docs/BACKLINKS.md — one a day, pasting the same details, the same category and the same photos. Add the building and the business to OpenStreetMap. Never pay for bulk 'directory submission' packages.
-- **8. Priority:** Enhancement — Opportunity
-- **9. Expected business benefit:** The business appears on Apple Maps, Bing and the Pakistani directories that customers and AI assistants consult.
-- **10. Expected technical or SEO benefit:** Consistent third-party listings that support the Google profile.
-- **11. Estimated effort:** Medium (half a day to a day); fix lives in: Other
-- **12. Approval required:** Yes: needs your Google, Cloudflare, Coolify, Firebase or other account
-- **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
-- **Chief Auditor's ruling:** After the name (M-054) and address are settled. Real listings only; no paid bulk submissions.
-- **Source:** A13-17
 
 ### M-149 — Opportunity: make the next page open instantly by prefetching links when the visitor touches them
 
@@ -3310,7 +3844,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Large (2 to 5 days); fix lives in: Other
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Not for now: nothing is counted yet (M-027) and no advertising is confirmed.
 - **Source:** A18-15
 
@@ -3331,7 +3865,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 2 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Merged: business and architecture specialists both propose booking pages for the tours. Only after the booking save is fixed (M-002); it also settles M-041.
 - **Merged from:** A01-18 (Business Strategy & Model): Seven tours have prices but no dates and no way to book except a WhatsApp chat — and Tours is not in the menu; A05-23 (Technical Architecture & System): Opportunity: online booking pages for the seven tours (the booking form already supports them)
 
@@ -3352,7 +3886,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The calendar dates are forecasts from public sources; the owner confirms before any date is published.
 - **Source:** A01-17
 
@@ -3373,7 +3907,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Prices are the owner's to supply; none may be invented. Overlaps with the room-type prices asked for in M-036.
 - **Source:** A01-19
 
@@ -3413,7 +3947,7 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **11. Estimated effort:** Large (2 to 5 days); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
 - **State:** Not started
-- **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
+- **Independent re-check:** 1 not yet re-checked; 1 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two specialists propose the same five-page trial. Written by a native speaker, not machine-translated, and kept only if enquiries justify it.
 - **Merged from:** A19-12 (Competitor & Market Intelligence): Offer five key pages in Urdu: one rival has a full Urdu site, MavensFLY has one Roman Urdu paragraph; A03-30 (UI/UX): Opportunity: offer the key journey in Urdu (home, Umrah packages, one package page, booking form, contact)
 
@@ -3455,13 +3989,74 @@ The 15 specialists reported 271 issues. Skeptics refuted 0, corrected 0, relabel
 - **Chief Auditor's ruling:** Publish only after the registration details exist to answer it (M-013).
 - **Source:** A19-14
 
+### M-178 — Opportunity: answer this season's questions on existing pages: when the Umrah season ends, vaccination proof, 'can I still book Ramadan?'
+
+- **1. Issue:** Opportunity: answer this season's questions on existing pages: when the Umrah season ends, vaccination proof, 'can I still book Ramadan?'
+- **2. Affected page or component:** New answer blocks on /umrah-visa-assistance, /ramadan-umrah-packages-2027, /guides/umrah-health-and-vaccinations, /guides/umrah-for-women, /visas/uae; Roman Urdu versions on /umrah-cost-from-pakistan and /faqs
+- **3. Responsible specialist:** Answer Engine Optimization (Agent 09)
+- **4. Actual evidence:** Nine web searches on 3 Dec 2026 with a US-based search tool (not Google Pakistan, no 'People also ask' data, no search volumes). Question phrasings taken from the titles of pages returned: 'How Much Money Is Required for Umrah from Pakistan?' (trips.pk), 'can i book ramadan umrah packages 2027 now' (trips.pk), 'Umrah During Ramadan 2027: Dates, Packages, Rules & What to Watch Out For' (Wego), 'Final Date Announced for Umrah Visas and Pilgrims Departure' (ProPakistani), 'When Does Umrah Start After Hajj? 2026-27 Season Dates' (trips.pk), 'Umrah Without Mahram: A Complete Guide for Women Travelling Solo in 2026' (Wego), 'NADRA vaccination certificate made mandatory for Hajj, Umrah pilgrims' (Express Tribune), 'Dubai Visa Price in Pakistan' (Apricot Tours), 'dubai visa processing time' (Wego), 'Turkey Visit Visa from Pakistan - Fee & Requirements' (trips.pk). Mapped against evidence/main_text.json: no page answers when the Umrah season ends or the last date to travel; no page mentions the vaccination certificate format; the Ramadan page tells readers to book in 'October to December 2026' and does not say whether booking is still possible in December; the mahram question is not answered (A09-02); the UAE page says 'Dubai' in its title but in no visible heading or question. The full question map is in the report.
+- **5. Current condition:** The site covers cost, visa time, visa fee and Ramadan prices well. It is silent on several questions that news sites and the largest rival answer in their page titles.
+- **6. Why it is a problem:** Each unanswered question is a search where MavensFLY cannot appear and a WhatsApp chat that starts with a rival's answer. Roman Urdu matters because that is how many customers type and speak; the site already has one such answer and it reads naturally.
+- **7. Recommended solution:** Once the owner confirms the facts (A09-08), add these as answer blocks on existing pages, not new pages: 'When does the Umrah season end in 2027?', 'What vaccination proof do I need for Umrah from Pakistan?', 'Can I still book Ramadan 2027 Umrah?', 'Can a woman go for Umrah without a mahram?', 'How much is a Dubai visa from Pakistan and how long does it take?'. Add Roman Urdu versions of the five most asked questions beside 'Umrah ka kharcha kitna hai?' (Umrah visa kitne din mein lagta hai, Umrah visa ki fees, Ramadan Umrah package price). Colleague A19-12 proposes full Urdu pages; this is the smaller first step. Confirm real demand in Search Console before writing more.
+- **8. Priority:** Enhancement — Opportunity
+- **9. Expected business benefit:** More of the questions that lead to a booking are answered by MavensFLY first, in the language customers use.
+- **10. Expected technical or SEO benefit:** Five to ten new question-and-answer passages on pages that already rank or are indexed, with no new thin pages.
+- **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Accepted only after the Umrah rules are confirmed (M-159): each of these answers is a rule or a date the owner must stand behind. Answer blocks on existing pages, not new pages. The question list comes from page titles found with a US-based search tool, not from search volumes. Roman Urdu versions of five questions are the light alternative to M-155.
+- **Source:** A09-11
+
+### M-179 — Opportunity: make the cost page one dated 'Umrah from Pakistan: key facts' page built from the company's own prices and official sources
+
+- **1. Issue:** Opportunity: make the cost page one dated 'Umrah from Pakistan: key facts' page built from the company's own prices and official sources
+- **2. Affected page or component:** New page; draws on /umrah-cost-from-pakistan, /hajj-packages, /visas/saudi-arabia-umrah and the 12 /umrah-packages/<city> pages
+- **3. Responsible specialist:** Generative Engine Optimization (Agent 10)
+- **4. Actual evidence:** The raw material is already on the site but scattered and undated. Own prices: Economy 15 days from PKR 285,000, Executive 10 days from 425,000, VIP 8 days from 695,000 (home page); Economy by departure city in the 12 city tables (285,000 from Lahore, 295,000 from Multan and Peshawar, 298,000 from Faisalabad); Umrah visa fees for 14, 30 and 90 days (PKR 32,000, 38,000, 55,000 on /visas/saudi-arabia-umrah); transfer prices by vehicle on /transport; hotel price bands by distance on /hotels. Official figures: the Hajj page already gives Pakistan's 179,210 places, the 60:40 split and the scheme prices with dates. The cost page has two captioned tables but describes them as 'indicative PKR figures already published on this site', with no date. Rival pages that led a colleague's searches publish a dated price section (A08-17). I did not measure demand for such a page; no keyword tool is connected.
+  - `site:umrah-cost-from-pakistan/index.html:147` — "<caption>Umrah packages — indicative per-person prices</caption>"
+- **5. Current condition:** The site holds first-hand price data that few others publish by departure city, but no single page presents it as dated facts.
+- **6. Why it is a problem:** Assistants cite pages that give a number, a date and a source in one place. A small agency cannot out-publish the large portals, but it can be the page that says, each month, what an Umrah from Lahore actually costs, from its own price sheet.
+- **7. Recommended solution:** Turn /umrah-cost-from-pakistan into the reference page (or add /umrah-facts and link the two). Sections, each a small table with a 'checked on' date: (1) what an Umrah costs this month by package and by departure city, from MavensFLY's own price sheet, with last month's figure beside it once there is a history; (2) what moves the price: hotel distance bands, season, room sharing; (3) visa: durations, fees, documents, with the official source; (4) vaccinations, with the official source; (5) season calendar: Ramadan dates, last Umrah entry before Hajj (A01-17); (6) Hajj quota and scheme prices, linked to the Ministry. One sentence above each table that states the answer in words. A line at the top: 'Figures are MavensFLY's own prices unless a source is named. Checked on <date> by <name>.' Update it on the first working day of each month and keep the old figures, so the page becomes a price record. Never fill a gap with an estimate.
+- **8. Priority:** Enhancement — Opportunity
+- **9. Expected business benefit:** A page other people and AI answers have a reason to quote and link to, which also answers the customer's first question: how much, from my city, this month.
+- **10. Expected technical or SEO benefit:** One canonical, dated data page for price and rule facts, replacing copies of the same table on seven or more pages.
+- **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Accepted as a development of the existing cost page, not as a new address competing with it (M-067). It depends on dated prices (M-161) and sourced rules (M-162); demand for such a page was not measured. A 'last month' comparison column is not accepted until there is a real history to print.
+- **Source:** A10-10
+
+### M-180 — Opportunity: an eight-week writing plan to Ramadan: facts first, then Ramadan pages, packages, FAQ, visas, guides and About
+
+- **1. Issue:** Opportunity: an eight-week writing plan to Ramadan: facts first, then Ramadan pages, packages, FAQ, visas, guides and About
+- **2. Affected page or component:** /, /ramadan-umrah-packages-2027, /ramadan-offer, /umrah-packages, 3 Umrah package pages, /umrah-cost-from-pakistan, /faqs, /visas, 8 guides, /about, /info/refund-policy, /hajj-packages
+- **3. Responsible specialist:** Content Strategy & Copywriting (Agent 14)
+- **4. Actual evidence:** Season dates, web search on 3 December 2026 (query: 'Ramadan 2027 expected start date 1448 AH and Hajj 2027 Day of Arafah expected date'): Khaleej Times, 22 August 2026, citing the UAE's Astronomy Centre, https://www.khaleejtimes.com/uae/ramadan-eid-al-fitr-eid-al-adha-2027-likely-dates gives Ramadan from 8 February 2027, Eid al-Fitr 9 or 10 March, Day of Arafah 15 or 16 May, Eid al-Adha 16 or 17 May 2027. All are forecasts until the moon is sighted. The site's own Ramadan dates (about 8 February to 9 March 2027) agree with this. Eight weeks from today ends on 28 January 2027, eleven days before Ramadan. Search volumes were not measured: no keyword tool or Search Console is connected, so the search needs below are stated as needs, not as numbers.
+  - `site:ramadan-umrah-packages-2027/index.html:89` — "Ramadan 1448 AH is expected to run from about 8 February to 9 March 2027"
+- **5. Current condition:** There is no publishing plan. The Ramadan pages were written for a booking window that is now closing, and the highest-value pages still carry the problems listed in this report.
+- **6. Why it is a problem:** The eight weeks before Ramadan are when Ramadan Umrah is bought. The order of work should follow the money: correct facts, then the pages buyers land on, then the pages that bring new readers.
+- **7. Recommended solution:** Week 1 (3–9 Dec): facts. Owner signs the price ledger; fix the UK fee; add 'Prices checked on'; new home opening. Week 2 (10–16 Dec): /ramadan-umrah-packages-2027 and /ramadan-offer for the need 'Ramadan Umrah 2027 price from Pakistan': days, hotel class and room basis for each range, last date to book, instalment terms. Week 3 (17–23 Dec): /umrah-packages opening and the three package summaries for 'Umrah package price, what is included'. Week 4 (24–30 Dec): remove '2026' from 25 headings and questions; refresh /umrah-cost-from-pakistan for 'Umrah cost from Pakistan' (English and Roman Urdu). Week 5 (31 Dec–6 Jan): rewrite the 23 FAQ answers; refund page as a table once the owner supplies the numbers. Week 6 (7–13 Jan): /visas opening with fees, and cards for Oman, Sri Lanka, Vietnam and Cambodia if offered, for 'Dubai visa price', '<country> visa from Pakistan'. Week 7 (14–20 Jan): deepen four guides: Umrah in Ramadan, visa requirements, health and vaccinations, Umrah for women. Week 8 (21–27 Jan): About page; four more guides; a dated 'last places for Ramadan' note on the Ramadan page; rewrite the Hajj page for people who missed the 30 November deadline. After Ramadan: Shawwal Umrah and summer tours, then Hajj. The Day of Arafah is expected on 15 or 16 May 2027.
+- **8. Priority:** Enhancement — Opportunity
+- **9. Expected business benefit:** The team's limited writing time goes to the pages that decide Ramadan bookings, in the weeks when those bookings are made.
+- **10. Expected technical or SEO benefit:** Each week's work is a small, reviewable batch of pages on existing addresses; no new page is needed until week 6.
+- **11. Estimated effort:** Very large (over a week); fix lives in: MavensflyHTML
+- **12. Approval required:** Yes: wording, prices, claims or new pages
+- **State:** Not started
+- **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
+- **Chief Auditor's ruling:** Taken as the content specialist's proposed order of work, not as a separate commitment: each week's work is already a finding in this report, and the Chief Auditor's roadmap sets the real order. The principle is accepted: correct the facts before writing anything new. Ramadan dates are forecasts until the moon is sighted, and search demand was not measured.
+- **Source:** A14-14
+
 ## What each of the 20 specialists found
 
 ### Agent 01 — Business Strategy & Model
 
 MavensFLY has a clear offer and honest pricing for Umrah, visas and tours, and a capable staff console behind it, but the new website loses buyers between the offer and the office. One form (the Umrah visa application linked from every page) accepts a passport and a payment receipt and saves nothing; most other enquiry routes leave no record; and no visitor statistics are being collected. With Ramadan forecast to start on 8 February 2027 — 68 days away — the first jobs are to stop those leaks, fix the Ramadan instalment offer, and put flights, hotels, transport, tours, the planner and the policies where a visitor can find them. After that the gains are in opening the visa pages that already hold prices, showing checkable proof, and running the site to the season calendar.
 
-Reported 20 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/01-business-strategy.md`.
+Reported 20 issues. Skeptic: 12 confirmed, 6 corrected, 2 relabelled, 0 refuted, 1 added. Full report: `docs/enterprise-audit/agents/01-business-strategy.md`.
+
+Skeptic's view of this report: This is a reliable report. Every count I re-ran reproduced (148 pages with no saving script, 79 of 167 pages reachable from the home page, 40 visa cards, 204 copies of one price in 45 files, the empty Tag Manager container, the Umrah visa form that saves nothing), the calendar dates match public reports, and I found no invented figure, no claim about what Google has indexed and no licence or review stated as fact. Nothing was refuted. The corrections are overstatements and fix details rather than wrong facts: the Umrah visa payment step does carry an optional WhatsApp button, 678 (not 875) WhatsApp links open an empty chat, and 'no visitor data' should read 'nothing reaches Google'. The main things to fix are in the remedies: do not raise the 600 KB upload limit (files are stored inside database records), do not put the empty reviews page and the placeholder policies in the menu before they are mended, mend the lead source record before loading it on every page, and treat wiring the Umrah visa form to the database and the visible 'prices checked on' line as owner-approved changes rather than silent technical ones; the 2026-in-titles item is a job to do before 1 January, not a fault that exists today.
 
 Working well, keep it:
 - Prices are published for every main product and the basis is stated — more open than 'call for price'. (evidence/main_text.json: /umrah-packages 'From PKR 285,000'; package pages 'Prices shown are “from” rates per person on a quad-sharing basis'; seven tours with prices; three Ramadan price bands; Umrah)
@@ -3479,7 +4074,9 @@ Could not check: Real numbers — enquiries, bookings, revenue, margins, refunds
 
 MavensFLY looks like one company: the same navy and blue, the same two typefaces and the same phone number on every page, and a plain, honest way of speaking on most of them. It does not yet read like one company. The name is spelled three ways on the first screen, the tagline is hidden, and the quotation a customer receives from the office shows different phone numbers, a Gmail address and payment methods the website never mentions. The trust line 'Government Registered' is repeated 360 times with nothing a customer can check, beside a legal name that differs from the bank account titles. The fix is mostly a set of decisions by the owner, written on one page, then applied everywhere.
 
-Reported 12 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/02-brand-identity.md`.
+Reported 12 issues. Skeptic: 1 confirmed, 9 corrected, 2 relabelled, 0 refuted, 1 added. Full report: `docs/enterprise-audit/agents/02-brand-identity.md`.
+
+Skeptic's view of this report: The report is careful with facts: every count I re-ran on the site and every cited console line matched, apart from a few small totals, and it states no licence, review count or search ranking as fact. Its weak point is treating screenshots and source text as the screen: the 'unreadable' logo line is an effect of a low-resolution screenshot and is readable at real phone resolution, the home label is shown in capitals, and the job-board 'advert with a salary' is a closed vacancy with no salary on the profile. Five items carried more weight than their evidence (A02-04, A02-06, A02-08, A02-09, A02-10), and two proposed fixes would make things worse: ice blue for small text falls below readable contrast, and moving the 'representative photo' notes takes them away from the photos they qualify. The two High findings stand and should lead (A02-01 quotations with different numbers, a Gmail address and other payment methods; A02-02 'Government Registered' beside a legal name that differs from the bank titles), and I added the unbacked 'operator filing on Nusuk' claim on 20 pages (A02-91).
 
 Working well, keep it:
 - One colour scheme and two typefaces, exactly the stated brand, on every page and in the staff console. Keep it. (site.css lines 5-9 define navy #102748, blue #004577 and ice blue #0E7BDA; SWEEP.md 'Design language' lists the same three as the colours rendered and Nunito (615,709 characters) and Montserrat (36,93)
@@ -3497,7 +4094,9 @@ Could not check: The live Facebook, Instagram and TikTok profiles: all three ref
 
 The site looks consistent and calm, prices are shown openly, buttons are large and text is readable; the weak point is not the look but what happens when a visitor tries to act. The Umrah visa form that every footer links to tells the customer 'your application is with our team' while saving and sending nothing, and the booking and visa forms show 'received' before anything is saved. The menus reach only 7 of 167 pages, so Hajj, flights, hotels, the policies, 19 visa fee pages and 19 visa application forms cannot be found by browsing. Developer notes ('Live URL', 'placeholder wording', 'Preview') are printed on customer pages, and several forms either hide their error messages or show them before any mistake.
 
-Reported 30 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/03-ui-ux.md`.
+Reported 30 issues. Skeptic: 18 confirmed, 8 corrected, 4 relabelled, 0 refuted, 1 added. Full report: `docs/enterprise-audit/agents/03-ui-ux.md`.
+
+Skeptic's view of this report: This is a reliable report: I re-ran the specialist's tests on the local copy and every measured figure I checked reproduced, often to the pixel (the Umrah visa form that saves nothing, 'received' shown before the save, the 79-of-168 reach count, the 40 visa cards, the overflow widths, the StatCounter shares), and no invented figure, credential or claim about Google was found. Nothing was refuted; the corrections are overstatements in wording rather than wrong facts: the booking form does not strictly 'demand' documents and a receipt (both have a skip route), the home form's result is hidden only in some screen positions, and first screens are not without any way to act. The main thing to fix is one item under 'what is working': the bottom-bar Enquire panel is praised as showing its result, but on screens shorter than about 780 px its WhatsApp button opens below the screen (my test at 640 and 667 px; reported as A16-01), and all phone tests used the full screen size as the browser window, so first-screen findings are slightly understated. Three approvals were tightened (visa hub is an owner decision, the upload fix adds visible wording, the Back-button change is visible), one severity lowered (error messages, High to Medium), and two fixes need care not to disturb saved data: keep the 600 KB cap and the stored phone format, and check Track with an existing reference instead of creating and deleting a live booking.
 
 Working well, keep it:
 - One clear headline on every page, visible on the first phone screen; no sideways scrolling and no layout jumping when any page loads (evidence/SWEEP.md: 'H1 in first screen: yes' and 'Layout shift 0' on all 168 pages; 'Horizontal overflow at mobile width (0 pages)')
@@ -3533,7 +4132,9 @@ Could not check: The staff console's design: outside this charter (public site o
 
 The public site is fast, simple static HTML and its shared parts are still identical on all 168 pages, so the base is worth keeping. But it was promoted from a preview by hand-editing files, and that shows: the Umrah visa form customers can reach takes a passport and a receipt and saves nothing, while the 19 visa forms that do save have no link to them; the booking page says 'Booking received' before anything is saved; each price lives in up to 45 files and the scripts overwrite what the page says. Behind it, the staff console's price and bank editors no longer change the public site, public forms write into the database unchecked, the public site has no automated checks or staging, and the console's own checks have failed on every push since 2 October. The fix is not a rewrite: repair the two broken journeys, add a safety net of checks, then move to one data file with templates and a small intake service.
 
-Reported 23 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/05-architecture.md`.
+Reported 23 issues. Skeptic: 14 confirmed, 8 corrected, 1 relabelled, 0 refuted, 2 added. Full report: `docs/enterprise-audit/agents/05-architecture.md`.
+
+Skeptic's view of this report: This report is reliable: I re-ran or re-read the evidence for all 23 issues and found no invented figure, no claim about Google indexing, no unverified company credential and no lab number passed off as field data; both customer-facing failures (the Umrah visa form that saves nothing and 'Booking received' shown before the save) reproduce on the local copy. Fourteen issues stand as written, nine need a change and none is refuted. The main thing to fix is in the remedies, not the findings: several fixes were marked as needing no approval or were written so that they would change booking numbering, record fields or the database rules, or break something that works (loading the wiring on the Umrah visa page does nothing because the script listens to a different form; moving the receipt field hides receipts from staff; redirecting the admin host kills campaign pages). The specialist also missed that campaign pages made in the console now lead to 'Page not found' on the public site.
 
 Working well, keep it:
 - Static HTML with clean addresses: every page is a plain file, fast to serve and fully readable by search engines without scripts. Keep this. (evidence/LIVE.md: 167 routes return 200, 'live body equals repo file: 168 of 174' (the other six are the redirects); median time to first byte 246 ms from the audit container.)
@@ -3569,7 +4170,9 @@ Could not check: Real-visitor (field) Core Web Vitals: no CrUX data and no acces
 
 The foundations are sound: every one of the 167 real pages has one title, one description, one main heading and one correct canonical address, unknown addresses return a true 404, and all text and links are in the HTML without needing scripts. The biggest problem is linking: 88 of the 167 pages (53%) cannot be reached by following links from the home page, 40 of them have no link from any page, and the visa page sends 19 countries to WhatsApp instead of to the site's own 19 country pages. The move from the old storefront to the static site on 21-28 November 2026 also dropped several protections: the 'keep out of Google' rule on 23 form pages, four old-address redirects, the logo file named in the structured data and a sitemap with correct dates, while the six redirects that survived now pass through an insecure http hop. Old copies of the site still answer on three other hostnames. I have no Search Console access, so nothing here is a statement about what Google has actually indexed.
 
-Reported 22 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/07-technical-seo.md`.
+Reported 22 issues. Skeptic: 18 confirmed, 4 corrected, 0 relabelled, 0 refuted, 1 added. Full report: `docs/enterprise-audit/agents/07-technical-seo.md`.
+
+Skeptic's view of this report: This is a careful, reliable report: all 22 issues trace to real files or live responses, nearly every count I recomputed from the raw HTML reproduced exactly, the proposed nginx rules worked when I ran them in a private server against the real site folder, and it makes no claim about Google's index, rankings or traffic. 18 issues are confirmed as written and 4 are corrected: the FAQ issue counted its 'answers differ' pages twice (16 pages, not 32), the share-tag fix would miss one page that uses a different escaped character, the news fix would delete a template the announcements script still needs, and the IndexNow entry says nothing sends notifications when the staff console's build still does, with a stale list. The main thing to fix is overlap rather than accuracy: about half of the issues (the orphan pages, the old hosts, the form pages open to Google, the missing logo file, the city-agency data, the empty pages, the 'Live URL' label, /services, IndexNow and the pre-publish check) are also reported by other specialists and should be merged in the register. One finding is added: the hidden breadcrumb data and the visible trail disagree on 90 of 137 pages, which the breadcrumb fix must settle first.
 
 Working well, keep it:
 - Every real page has exactly one title, one meta description, one H1 and one canonical tag that points to itself in the clean https form; no duplicate titles, none over 60 characters, no description over 160. (inventory.json, 167 real pages: canonical count 1 on all, canonical_self false on none, 0 canonicals with a trailing slash or non-https, og:url equals canonical on 167; INVENTORY.md sections 'Duplicat)
@@ -3587,7 +4190,9 @@ Could not check: What Google or Bing has actually indexed, crawl statistics, and
 
 The writing on most pages is honest, specific and well titled: every page has its own title and description, prices are stated up front, and the Ramadan 2027 and city Umrah pages are aimed at real searches. The problem is structure, not prose: 89 of the 168 pages cannot be reached by links from the home page, the Visas page sends customers to WhatsApp instead of the 19 country pages (and lists every country twice), and several search needs are split across competing pages — ten pages for three Umrah products, five for the Umrah visa, two per city. In December 2026, 37 titles still say 2026, the Hajj page urges action before a deadline that passed on 30 November, and builder's notes such as "Live URL" and "placeholder wording" are shown to customers. In 24 searches run on 2 December 2026 the site did not appear once, not even for its own name; that was a US-based search tool, so the owner needs Google Search Console to see the true picture in Pakistan.
 
-Reported 18 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/08-onpage-keywords.md`.
+Reported 18 issues. Skeptic: 11 confirmed, 4 corrected, 3 relabelled, 0 refuted, 1 added. Full report: `docs/enterprise-audit/agents/08-onpage-keywords.md`.
+
+Skeptic's view of this report: This is a reliable report: every count I recomputed from the inventory and the site files matched (89 unreachable pages, 37 titles, 166 labels, 32 cut-off descriptions, 179 near-duplicate pairs), the search observations are honestly labelled as a US tool and not Google, no search volume, ranking or company credential is invented, and the 167 recommended titles contain no duplicates, no over-long text and no unsupported claim. The main thing to fix is one unsafe instruction: deleting the 'Live URL' label as written stops the scripts on 33 pages and leaves the booking page half-filled, and the new headings for the three Umrah package pages are overwritten by a script, so both changes must include the script lines (reproduced on the local copy). Three issues were marked more urgent than the evidence supports - the 2026 titles, the Hajj page and the Umrah packages page are Medium, not High - and the photo counts were uses, not pages. One gap was added: 15 destination guides name a country's visa in the link text and send the reader to the general Visas page instead of the country page that exists.
 
 Working well, keep it:
 - Every page has its own title, description and exactly one main heading; no title is over 60 characters and no description over 160. (evidence/INVENTORY.md: Duplicate titles (0 groups), Missing title (0), Missing meta description (0), No H1 (0), More than one H1 (0), Title longer than 60 characters (0), Description longer than 160 c)
@@ -3601,11 +4206,87 @@ Working well, keep it:
 
 Could not check: Real rankings, impressions and clicks: Google Search Console, Bing Webmaster Tools and Google Analytics are not connected; What a customer in Pakistan sees on Google: the search tool available is US-based and is not Google; Bing and Google result pages could not be read by an automated reader; Whether Google has indexed the pages at all (another specialist covers indexing); Search volume and difficulty for any keyword: not reliably available without a paid keyword tool or Search Console; Whether the prices, fees, visa rules, Hajj dates, "monthly group departures" and "Government Registered" statements on the site are true — these are claims on the website, not facts I could verify; Structured data correctness, page speed, mobile layout, security and the booking and visa forms — covered by other specialists; mentioned here only where they change keyword targeting
 
+### Agent 09 — Answer Engine Optimization
+
+The site already has a lot of answer material: 298 visible question-and-answer rows on 74 pages, consistent Umrah prices and visa timings, a strong cost page, a strong Ramadan page and a Hajj page that dates and sources its figures. AI crawlers are allowed in and receive the pages. What holds it back is form and trust, not volume: all 26 guides open with a slogan while their ready-made answer sits in hidden data, one important question (mahram) is asked and not answered, visa fee answers contradict the fee tables on 11 pages, and no price or rule anywhere shows when it was last checked. Google removed the FAQ display in May 2026 and the HowTo display in 2023, so the marked-up questions cannot earn extra space; the gain is in visible, dated, direct answers under question headings.
+
+Reported 11 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/09-aeo.md`.
+
+Working well, keep it:
+- The cost page is a model answer page: the answer comes first, then tables, then the same answer in Roman Urdu (umrah-cost-from-pakistan/index.html line 137: a 48-word opening that states the price, the package and what is included; two captioned tables; heading 'Umrah ka kharcha kitna hai?')
+- The Hajj page dates and sources its figures inside the sentence, under a question heading (hajj-packages/index.html line 156: 'as announced by the Ministry of Religious Affairs in August 2026'; heading 'How much does Hajj cost from Pakistan?')
+- Core facts are consistent across the site (PKR 285,000 appears on 42 pages and the national prices 285,000 / 425,000 / 695,000 never vary; three city pages (Peshawar, Multan, Faisalabad) give a slightly higher city price and say why. '3–7 work)
+- The Ramadan 2027 page answers the season's questions directly (ramadan-umrah-packages-2027/index.html: nine questions, dates given 'subject to the sighting of the moon', three price bands each labelled 'Indicatively' and 'confirmed before booking')
+- Every visa page opens with the three facts people ask for (visas/uae/index.html line 137: 'Visit visa (30/60 day) for Pakistani passport holders — 3–5 working days, stay 30 or 60 days', followed by a fee table and a documents list; same pattern on all 19 coun)
+- Questions and answers are plain text in the page, not loaded by script (298 question rows (<details>) in the HTML of 74 pages; readable by any crawler without running JavaScript)
+- AI answer engines are deliberately let in and receive the real pages (evidence/live-robots.txt allows GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, ClaudeBot and Google-Extended; evidence/LIVE.md lines 406–414: each receives status 200 and the full page)
+- No page blocks snippets (inventory.json: no page carries nosnippet or max-snippet; 7 pages are noindex, none of them answer pages)
+
+Could not check: Which questions actually bring visitors, and whether any page appears in an answer box or AI summary: needs Google Search Console (not connected); Google Pakistan results and 'People also ask' boxes as seen from Pakistan: the search tool available is US-based; question phrasings come from the titles of pages it returned, not from Google's questi; Search volumes for any question: needs a paid keyword tool or Search Console; How ChatGPT, Perplexity, Gemini or voice assistants currently answer questions about MavensFLY or its topics: not tested (would need accounts and repeated prompts; results vary by user and day); Whether the rules the site states (visa validity, vaccination proof, mahram, self-service) are correct today: only the owner or an official source can confirm; I compared with public news and travel p; Urdu-script queries: not researched
+
+### Agent 10 — Generative Engine Optimization
+
+An AI system can open and read every page of the site, and what it reads is honest and plainly written. But it cannot learn who MavensFLY is with any confidence: the name, what is sold and the starting year are stated differently in four places, no register or number backs 'Government Registered', and outside the website the only page I could find about the company on 3 Dec 2026 was a job advert. The 26 guides, the pages most worth quoting, show no author, no date and no source, and not one page on the site links to an official body. The three things that matter most: one approved 'Company facts' statement used everywhere (A10-01), names, dates and sources on the guides and price tables (A10-02, A10-03, A10-05), and a slow, legitimate build-up of independent places that confirm the company exists (A10-06).
+
+Reported 11 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/10-geo.md`.
+
+Working well, keep it:
+- AI answer engines are invited in by name and receive the full page, the same as a visitor. (robots.txt lines 12-46 allow GPTBot, ChatGPT-User, OAI-SearchBot, PerplexityBot, Perplexity-User, ClaudeBot, Claude-User, Google-Extended and Bingbot; evidence/LIVE.md lines 406-414 show GPTBot, Claud)
+- Everything is in the page itself; nothing important needs JavaScript to appear. Keep the static pages. (Comparing evidence/sweep.json (words a browser renders) with evidence/inventory.json (words in the HTML): no page gains meaningful text from scripts except /visas, where a script repeats the list (A07)
+- One phone number and one office address, the same on every page and in the hidden business data. (+92 325 7359610 in all 1,098 WhatsApp links and 388 call links (A02-07); one identical TravelAgency block with a stable identity '#agency' on 167 pages (index.html lines 43-72).)
+- The home page opens with a clean one-sentence definition of the business. (index.html line 131: 'MavensFly Travel & Tours is a Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas.')
+- The guides are honest, specific and written from experience, and they warn against the tricks of the trade. This voice is worth more than any markup; keep it. ('no agent — including us — can issue a Rawdah permit outside the official system. Anyone who offers to sell you one is selling something they do not have' (/guides/nusuk-app-guide); 'No honest agency )
+- The Hajj page is the model for citable content: figures, dates, the source named, and a clear line between national prices and the company's own. (/hajj-packages: 'Hajj Policy 2027–2030 was announced on 29 July 2026', '179,210 places', 'These are the national scheme prices, not ours'. It needs only a link to the Ministry and the expired deadline)
+- No invented reviews, ratings or awards in the structured data. (Type census of evidence/inventory.json: 0 Review, 0 AggregateRating; /reviews says 'No reviews published yet'.)
+- Outside /about, the wording avoids empty superlatives. ('most trusted', '10K+', '10+ Years' and 'since 2014' each appear on one page only, /about (A01-11, A02-06). Of 57 uses of 'best' on 34 pages, almost all are 'best time to visit' or 'a screenshot works)
+
+Could not check: What ChatGPT, Gemini, Google AI Overviews, Copilot, Meta AI or Perplexity actually say about MavensFLY to a user in Pakistan: I have no access to them as a customer sees them (A10-11); Whether any AI crawler has visited the site, and how often: needs server logs or the Cloudflare dashboard, neither available; Whether Google or Bing have the pages in their index: needs Search Console and Bing Webmaster Tools (A08-16); Google Pakistan results: my search tool searches from the United States and is not Google; The three social profiles and the Google Business Profile: they did not appear in search and colleagues could not open them (A02-07, A13-10); Whether each rule stated in the guides is correct today: I confirmed official sources exist but did not check every sentence against them
+
+### Agent 11 — AIO & AI Search Readiness
+
+The basics are right and should be kept: every AI crawler I could test receives the full page, and the pages read the same with scripts switched off, so nothing is hidden from machines. The weaknesses are about trust in the facts, not access: an older copy of the site with a different Dubai visa fee is still served on the staff address and welcomes AI crawlers by name; no page gives a machine a true 'last changed' date; and visa fees exist as data only in sentences that disagree with the page's own table. One layer could not be checked, Cloudflare's AI-crawler switches, and nothing measures AI visits or citations yet. llms.txt and similar fashionable files are not worth priority: Google says it ignores them and no other provider says it reads them.
+
+Reported 8 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/11-ai-readiness.md`.
+
+Working well, keep it:
+- Every AI crawler name tested receives the full, identical page. Keep robots.txt's named 'Allow' entries. (LIVE.md lines 400-414 (Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot: 200, same bytes). My 12 extra names on 3 Dec 2026 (OAI-SearchBot, ChatGPT-User, Claude-User, Claude-SearchBot, Perplexity-U)
+- robots.txt names the crawlers that matter for answers and blocks none of them. Crawlers it does not name (Claude-SearchBot, DuckAssistBot, Applebot, Meta's user-request fetcher) are allowed by the general rule. (robots.txt lines 8-46; OpenAI's page says OAI-SearchBot 'is for search' and ChatGPT-User is for user actions; Anthropic's lists ClaudeBot, Claude-User and Claude-SearchBot; Perplexity's lists Perplexi)
+- The site does not need scripts to be read. This is the single most valuable property for AI crawlers, which fetch HTML and do not run scripts. Do not move content into scripts. (20 key pages compared on the local copy with scripts off and on: 17 identical line for line; the only differences are the doubled lists on /visas and /faqs and three removed 'Book now' links on /umrah)
+- FAQ answers are in the HTML even though they are folded shut on screen, so machines can read all of them. (faqs/index.html: 24 answer panels (details elements) hold about 790 words of answers in the HTML while folded shut on screen. inventory.json counts 1,394 words in the HTML; sweep.json counts 811 visib)
+- Every typed price in the hidden data matches a price shown on the same page. (Script over inventory.json and main_text.json for all pages: every Offer price, low price and high price is present in the page's visible text (0 mismatches).)
+- Prices and visa fees sit in real HTML tables with header cells, and all 20 visa country pages have a fee table. (grep for class="fee-table" finds 20 of 20 country pages; visas/uae/index.html line 155 has thead, th and six fee rows.)
+- Phone and WhatsApp are plain links on every page, so an assistant or agent can hand the customer the contact directly. (inventory.json: 0 pages without a wa.me link; tel:+923257359610 present in header and footer.)
+- Pages are small and fast for crawlers, and the server answers 'not changed' correctly. (live.json: home 31 KB, Umrah hub 27 KB, first byte in 0.23-0.44 s; If-Modified-Since request on 3 Dec 2026 returned 304.)
+
+Could not check: Cloudflare dashboard (AI bot policies, managed robots.txt, AI crawler report): no access; see A11-03; Whether real, verified AI crawlers are treated like my look-alike requests: needs Cloudflare's report or server logs; Which AI crawlers have actually visited, and how often: no server logs; Whether Bing has the site in its index: my one public check returned unrelated results and proves nothing; needs Bing Webmaster Tools; What ChatGPT, Gemini, Copilot, Perplexity or Meta AI say about MavensFLY today: not tested here; A10-11 gives the owner the eight questions; Google AI Overviews for Pakistan: cannot be viewed from this location; needs Search Console
+
+### Agent 12 — Google Search & Indexing
+
+Nothing on the site blocks Google: all 167 real pages answer 200, name themselves as the official address, can be read without scripts, and robots.txt and the sitemap are served correctly. A Google ownership record sits in the domain's DNS, so a Search Console property very probably exists, but its last recorded reading was 16 November, before the site was replaced on 21-28 November; nobody knows which pages Google holds today, and I state none as indexed or not indexed. The risks are in what Google is offered: 47 of 167 open pages are forms, empty pages, repeats or city copies; 58 of the 133 sitemap addresses have no link path from the home page; the About and policy pages have no links; advice pages cite no source; and three older copies still answer on other addresses. Seven days is enough to publish the ready fixes, resubmit the sitemap and get about ten key pages re-read; it is not enough to move rankings, and none is promised.
+
+Reported 9 issues. Skeptic: 3 confirmed, 6 corrected, 0 relabelled, 0 refuted, 2 added. Full report: `docs/enterprise-audit/agents/12-google-indexing.md`.
+
+Skeptic's view of this report: A careful and honest report: it never says a page is or is not in Google, invents no search volume, ranking or score, labels its web searches as weak, and every Google sentence it quotes is word for word in Google's pages. All nine issues are real; three stand as written and six needed a correction, none of them to the central finding. The main thing to fix is the Search Console checklist and sprint: the property covers the staff address too, so the indexing numbers must be read with the 'All submitted pages' filter, the 'before' readings (steps 5, 6 and 10) are missing from Day 1, and the DNS record re-verifies only the Google account that created it. Elsewhere a risk is written as a fact in A12-02 and A12-05, a penalty is overstated in A12-07, and the Product fix in A12-06 would delete the only price data of the Ramadan offer. Two small gaps are added: the staff sign-in address and four old visa addresses.
+
+Working well, keep it:
+- Nothing blocks Google. Every real page answers 200, declares its own address as canonical and has no accidental 'noindex'. (inventory.json: 167 real pages, 167 with a self-referencing canonical, robots tag present only on the 6 redirect files and 404.html; live.json: 167 answer 200.)
+- Unknown addresses return a true 'not found' (404), not a 200 page. (LIVE.md 'Paths that should not exist': /this-page-does-not-exist-zz9, /package/no-such-id and /apply-visa/nowhere all 404.)
+- The page text is in the HTML itself. Google does not need to run scripts to read it. (SWEEP.md 'Words in the HTML file against words visible': only /visas gains a large block of text from a script (+371 words, the duplicate list in A07-12); on the other pages the HTML holds as many wor)
+- robots.txt is served exactly as written in the repository, welcomes Googlebot and Bingbot, and names the sitemap. (LIVE.md 'Crawler and well-known files': /robots.txt 200, 1,547 bytes, '= repo yes'; robots.txt line 78.)
+- http and www addresses reach the real address in one permanent redirect. (LIVE.md 'Host and protocol variants': http://mavensflytravel.com/ and https://www.mavensflytravel.com/ each 301 in one hop to https://mavensflytravel.com/.)
+- Internal links are clean: none uses a tagged address, a trailing slash or an address that redirects. (My count over inventory.json: 0 of 4,949 internal links carry a query string or trailing slash or point to one of the 6 redirect files.)
+- Every page has its own title and description; no two titles are the same. (INVENTORY.md: Missing title 0, Missing meta description 0, Duplicate titles 0 groups.)
+- Prices in the product data match the prices people see on all 10 package pages. (My comparison of each Product block's price in inventory.json with the page text in main_text.json: 10 of 10 match.)
+
+Could not check: Whether any page is or is not in Google's index: no Search Console access; a 'site:' query in the available search tool is not Google and returned nothing usable; Google Search Console reports of any kind (indexing, crawl stats, manual actions, performance, structured data): no account connected; Bing Webmaster Tools: no account connected; What Google Pakistan shows for the brand name on a phone in Lahore: the search tool is US-based; Whether Cloudflare challenges or slows the real Googlebot: only a request labelled as Googlebot from a cloud server was tested (it received 200); the Cloudflare dashboard and server logs are not avail; Accuracy of the visa and Umrah rules stated on the 46 advice pages: needs the official sources and the owner
+
 ### Agent 13 — Local SEO & Google Business
 
 MavensFLY has the right raw material for local search: one real Lahore office address and one phone number, written the same way on every page, and no fake reviews or fake branch addresses anywhere. What is missing is proof: the site has no map, no directions link, no opening hours, one office photo and a reviews page that says there are none, and the Google Business Profile could not be seen from outside (not found in web search on 2 December 2026), so the owner must confirm its state. The biggest risk is the set of eleven 'travel agency in <city>' pages: they say MavensFLY is a local agency in cities where it has no office, are 88–94% repeated text and are linked from nowhere else on the site; they should be merged into the more honest 'Umrah packages from <city>' pages, keeping only the Lahore page. The name of the business is also written in at least seven ways, including a mismatch between the site and the bank accounts.
 
-Reported 17 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/13-local-seo.md`.
+Reported 17 issues. Skeptic: 10 confirmed, 6 corrected, 1 relabelled, 0 refuted, 2 added. Full report: `docs/enterprise-audit/agents/13-local-seo.md`.
+
+Skeptic's view of this report: This is a careful, honest report: every count I re-ran (name, address and phone variants, city-page similarity, inbound links, the broken logo address, the missing map, hours and social links) came out as stated, nothing about Google's index, rankings, reviews or licences is asserted as fact, and no advice involves fake reviews, fake addresses or new doorway pages. Its weak points are few: the 'no map' finding was rated High on an undocumented claim about how Google proves a location (now Medium), the old-address finding leans on web-index searches I could not reproduce and proposes changing a redirect on that evidence alone, and the profile checklist tells the owner to add distant cities as a service area, which Google's own guideline (about two hours' drive) does not support. The main thing to fix is that service-area advice, together with the two fixes that would lose working behaviour if applied as written (the city-page redirects that leave 11 self-pointing links, and sending profile visitors to a page with no lead-source script). Several findings repeat colleagues' work (A07-09, A07-11, A08-07, A03-18, A02-03) and should be merged, and the report missed that the staff console still holds a review queue the public page cannot show (A13-91).
 
 Working well, keep it:
 - One phone number, written the same way everywhere. Keep it. (grep over all 174 HTML files: '+92 325 7359610' appears 502 times on 168 pages; all 388 tap-to-call links and all 1,098 WhatsApp links use the same number; no second number exists anywhere on the site)
@@ -3619,11 +4300,31 @@ Working well, keep it:
 
 Could not check: The Google Business Profile itself: no account access, and Google Maps returns only a script shell to audit tools. Its name, category, map pin, hours, photos, description and reviews were not seen.; Where MavensFLY ranks on the map or in results for 'near me' searches in Lahore: not measured. It needs Search Console, the profile's own statistics or a rank tracker set to Lahore; my search tool is ; The Facebook, Instagram and TikTok pages: login wall or rate limit, so their name, address and phone fields were not read.; Whether Google has indexed, ignored or penalised the city pages: needs Search Console.; Whether the office is staffed during fixed hours, has a permanent sign, and what the building is called on its own signboard: only the owner knows.; Licence or registration numbers: not verified. One public Punjab DTS file (RENEWED.pdf, created 27 Feb 2026, 404 entries) has no entry containing "Maven"; it is a list of renewals, not the full regist
 
+### Agent 14 — Content Strategy & Copywriting
+
+The writing is better than most agency sites in one respect that matters: on the Umrah, payment and guide pages it is plain and honest, and the three core Umrah prices are the same on every page. The weak points are accuracy and upkeep. 99 different rupee amounts sit on 122 pages with no date; the one government fee I checked (UK visa) is out of date; the refund terms contain no numbers; and the instalment offer has no cancellation terms. The home page spends its first screen on a 54-word description with no price. The fixes are mostly rewriting, not new pages: correct and date the facts, state offer and price in the first lines of five key pages, replace promises such as 'never' and '24/7' with what the team really does, and write to one style sheet.
+
+Reported 14 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/14-content.md`.
+
+Working well, keep it:
+- An honest voice on the pages that sell Umrah. Keep it and make it the house voice. (/umrah-packages/21-days-umrah: 'we do not publish a figure we cannot stand behind'. /package/umrah-economy-15: 'No hotel name is promised on this page.' /guides/umrah-budget-breakdown: a from-price 'i)
+- The three core Umrah prices are the same wherever they appear. (evidence/main_text.json: PKR 285,000 on 42 pages, PKR 425,000 on 29, PKR 695,000 on 29, always Economy 15 days, Executive 10 days, VIP 8 days. City surcharges match between /umrah-packages/<city> and )
+- Secondary price ranges agree between pages. (/umrah-cost-from-pakistan gives return air fare PKR 150,000–230,000, sedan transfers PKR 15,000–25,000 and 45,000–70,000, Makkah hotels PKR 8,000–120,000+; /flights, /transport and /hotels give the sa)
+- The payment message is clear and repeated consistently: bank transfer or cash, never a card online. ('We do not take online card payments — if a page ever asks for card details, it is not us.' appears word for word on 19 pages; 'No online card payment.' on 21.)
+- Ramadan 2027 dates on the site agree with published forecasts and are correctly hedged. (/ramadan-umrah-packages-2027: 'an estimated 8 February to 9 March 2027, subject to the sighting of the moon'. Khaleej Times, 22 August 2026 (UAE Astronomy Centre): Ramadan expected from 8 February 202)
+- The Hajj page says plainly that it does not sell Hajj and that the prices are the government's. (/hajj-packages: 'Explainer only — no Hajj packages sold here' and 'These are the national scheme prices, not ours'.)
+- Guides are the plainest writing on the site and their WhatsApp button carries the guide's title into the chat. (Article text of 26 guides: 18 words a sentence, Flesch reading ease 58. The button link on /guides/best-time-for-umrah pre-fills 'I was reading your guide "Best Time for Umrah: Season by Season" and h)
+- Visa processing times match between the information page and the application form. (Compared /visas/<country> with /apply-visa/<country> for 13 countries (UAE, Turkey, Schengen, UK, Malaysia, Thailand, Azerbaijan, Saudi Arabia, Singapore, Qatar, Egypt, China, Indonesia): identical wo)
+
+Could not check: Whether any price, fee or processing time is correct: only the owner can confirm. One figure (UK visa fee) was checked against gov.uk; the US, Canada, Schengen and Hajj figures were not checked; Search demand for any topic: no keyword tool, Search Console or analytics data is connected, so the content plan is ordered by season and by sales value, not by search volume; Legal adequacy of the refund, terms and privacy wording: that needs a lawyer; Correctness of religious guidance in the guides: that needs a qualified reviewer; Quality of the Roman Urdu paragraphs beyond noting where they are; no Urdu-script content exists to review; WhatsApp message templates, quotation documents and social posts: not in the evidence pack (A02-01 covers the quotation identity)
+
 ### Agent 15 — Conversion Rate Optimization
 
 The site is built to end every enquiry in WhatsApp, and most WhatsApp buttons inside pages carry a ready-made message, which suits the business. But only three paths save anything for staff (package booking, the trip planner and the visa application forms), two of those are almost impossible to find, and one visible form, the Umrah visa form, confirms an application and saves nothing. On a phone most landing pages show no enquiry button until two to eight screens down, the booking form demands payment proof before a price is confirmed, and nothing is measured because the Tag Manager container is empty. No conversion rate can be stated: there is no analytics access and no data is being collected.
 
-Reported 25 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/15-cro.md`.
+Reported 25 issues. Skeptic: 18 confirmed, 2 corrected, 5 relabelled, 0 refuted, 2 added. Full report: `docs/enterprise-audit/agents/15-cro.md`.
+
+Skeptic's view of this report: This is a reliable report. I re-ran every conversion path on the local copy with my own scripts and all 25 issues describe behaviour that is really there: 18 are confirmed as written, 2 need a figure or a title corrected (A15-10, A15-19) and 5 keep their facts but change label (A15-03, A15-06, A15-11, A15-22, A15-25). No conversion rate, traffic figure, ranking, credential or review count is invented, lab speed is called lab speed, and nothing proposed breaks a hard rule or changes a price. The main thing to fix is labelling: A15-06 is presented as a verified High defect although every one of the 152 pages still shows the Enquire button and the phone link on its first screen and the loss is unmeasured, so it is a Medium recommendation; and four fixes marked as needing no approval either change what visitors see or start saving visitors' numbers into the production CRM, so they need the owner's go-ahead. Two gaps are added: the document step takes one passport however many travellers are booked, and the Umrah booking form never asks the month, city or room type that set the price.
 
 Working well, keep it:
 - WhatsApp buttons inside pages arrive with a written message naming the package, tour or visa. (evidence/inventory.json: 223 of 258 WhatsApp links inside page content have pre-filled text, e.g. on /package/umrah-economy-15 'I am interested in the Economy Umrah package (15 days, from PKR 285,000))
@@ -3659,7 +4360,9 @@ Could not check: Real devices: nothing was tested on a physical Android phone or
 
 Reading customer data from outside is well protected: the database rules are careful, the Track page gives away nothing personal, and no secret is published. The weak side is everything a stranger can write and what happens when things fail. The public site sends none of the standard browser-protection headers (a tested set is ready to deploy), the staff sign-in page has lost its headers through one line of server config, and a stranger can create records that the server treats as staff instructions. The forms say 'received' when the database is slow, refused or over quota, staff cannot open PDF receipts, and the privacy page promises more than the system does with passports and receipts.
 
-Reported 13 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/17-security.md`.
+Reported 13 issues. Skeptic: 3 confirmed, 7 corrected, 3 relabelled, 0 refuted, 3 added. Full report: `docs/enterprise-audit/agents/17-security.md`.
+
+Skeptic's view of this report: A careful, honest report: every factual claim I re-checked at source held, including the live headers, the nginx inheritance fault, the failure scenarios (re-run locally) and the dependency audit, and the specialist says plainly what was not tested. Its weaknesses are severity and fixes. Four of six Highs are Medium on the brief's scale (missing headers on both hosts, PDF receipts, the privacy page), and several recommended fixes would break working behaviour as written: switching off Email/Password sign-in would lock all staff out because the console has no Google sign-in, a plain copy of the Firebase files would stop every form saving, the example database rule would refuse staff-created records, and one proposed customer sentence is untrue. The free-plan quota is stated as fact although the repository contradicts itself. The main thing to fix is the sign-in assumption, and the report missed two tracker problems: a phone number alone reveals a customer's hotel, price and flight dates, and a stranger can write a false 'cancelled' status that the Track page will show.
 
 Working well, keep it:
 - Customer data cannot be read by outsiders through the database rules: bookings, enquiries, payments and document scans are readable only by staff with the right permission, or by the customer's own verified login. (firestore.rules lines 848-884 and 967-975; passports gated on bookings.view (line 881) with a comment explaining why not every staff account.)
@@ -3677,7 +4380,9 @@ Could not check: The database rules that are actually live: I read the file in t
 
 Today the owner cannot see where leads come from or what they are worth. Tag Manager is on every page, but its container (GTM-55QKTLFW) is empty, so no Google Analytics, ad or pixel tag is collecting; the only visitor count is Cloudflare's basic report. WhatsApp and phone taps, the main way customers enquire, are recorded nowhere; the Umrah visa form confirms an application that is never sent; most enquiry forms never reach the staff console; and bookings are saved without a source. The good news is that the hard parts already exist (Tag Manager installed once per page, two clean events that fire only after a real save, a lead-source stamp, and Source and Campaign money tables in the staff console): they need connecting and a handful of code faults fixed, not a rebuild.
 
-Reported 17 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/18-analytics.md`.
+Reported 17 issues. Skeptic: 11 confirmed, 6 corrected, 0 relabelled, 0 refuted, 1 added. Full report: `docs/enterprise-audit/agents/18-analytics.md`.
+
+Skeptic's view of this report: This is a reliable report: every one of the 17 issues stands, and I reproduced each High and Critical finding myself on the local copy, in the code, in the public container or with the Dart SDK. No figure, id, credential or indexing claim is invented, lab numbers are labelled as lab numbers, and what could not be seen is said plainly. Six issues need a correction rather than a change of verdict; the one that matters is A18-07, whose website fix as worded (store the time as text) would break the 30-day first-touch rule it sits beside. The gap worth closing before any tag is published is A18-91: the report advises leaving GA4 Enhanced measurement on, which would send the names and phone numbers held in the form-built WhatsApp links to Google.
 
 Working well, keep it:
 - Tag Manager is installed correctly: once per page, high in the head, on all 168 pages including the 404 page, with the noscript fallback; the 6 redirect stubs are left out. (grep: 'gtm.start' appears exactly once in 168 files (always line 15) and zero times in the 6 stubs; index.html line 19 and 404.html line 19.)
@@ -3697,6 +4402,8 @@ MavensFLY is not losing on price: its Economy Umrah (PKR 285,000, 15 days) sits 
 
 Reported 14 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/19-competitors.md`.
 
+Skeptic's view of this report: PLACEHOLDER
+
 Working well, keep it:
 - Request tracking against a reference number, with six named stages. None of the 8 Lahore-sized rivals showed anything like it; only the nationals come close. (site track/index.html line 144 'every request moves through six stages'; rival home and package pages read 2 Dec 2026.)
 - Booking in three steps with no account, using the WhatsApp number as the identifier. Rivals stop at a lead form or a WhatsApp button. (Colleagues A01-05 and A05-02 list faults in the flow; the idea is the strength.) (site book/umrah-economy-15/index.html line 131 'Your WhatsApp number is your booking identifier — no account, no password.')
@@ -3713,7 +4420,9 @@ Could not check: Where anyone ranks on Google in Pakistan: the search tool is US
 
 I ran 62 scripted checks of every menu, panel, form and wizard on the local copy at phone (390 px) and desktop (1440 px) width, and simulated the 'saved' path with the site's own test hook, without touching the live site. The basics are sound: no broken link on 168 pages, no script errors, menus, filters, accordions, the planner and the Track messages all work. The serious failures are all at the moment of sending a booking: files of the wrong kind are ticked and then thrown away or saved empty, a stalled connection leaves 'Booking received!' on screen for good with nothing saved, and the 228 'Copy' buttons for bank details on the 19 visa application pages do nothing. Colleagues had already found most other failures; the test matrix lists each one with its issue number.
 
-Reported 9 issues. Not yet re-checked by a skeptic. Full report: `docs/enterprise-audit/agents/QC-functional-flows.md`.
+Reported 9 issues. Skeptic: 6 confirmed, 1 corrected, 2 relabelled, 0 refuted, 2 added. Full report: `docs/enterprise-audit/agents/QC-functional-flows.md`.
+
+Skeptic's view of this report: This is a reliable report: I re-ran every failure myself on the local copy and all nine issues reproduced, with citations that match the source and no invented figures, no claims about Google, and no advice that breaks a hard rule. Its limits are stated honestly: the saved path was simulated through the site's own test hook, never the real database. Two labels were too strong (the wrong-file-type issue is Medium, not High, because how often it happens was not measured and the pickers already filter; the Track link idea is Low), and the test-pack recommendation must add its tests folder to .dockerignore or the scripts would be published, and must not offer a live test submit under approval 'none'. Two small failures were missed and are added: the visa form confirms a receipt it discarded, and Enter does nothing in the booking and visa forms.
 
 Working well, keep it:
 - No broken internal link anywhere, and unknown addresses return a real 'not found' (t02_sweep.cjs: 129 link targets rendered across 168 pages, 0 broken. /book/does-not-exist, /apply-visa/italy, /news/anything and /services/nope all return 404 with the site's own page, whose 9 interna)
@@ -3816,6 +4525,37 @@ Could not check: A real save into the database, and what the staff console shows
 - (On-page SEO & Keyword Strategy) Have you approved the final wording of the refund, payment, privacy and terms pages? They currently tell customers the wording is a placeholder.
 - (On-page SEO & Keyword Strategy) Can you connect Google Search Console and share the last three months of queries and pages? Nothing should be redirected until we see which addresses already get clicks.
 - (On-page SEO & Keyword Strategy) Do you have your own photos of groups, hotels or the destinations you sell that can replace the stock photos?
+- (Answer Engine Optimization) Mahram: what does your office tell a woman under 45 today who wants to go for Umrah without a mahram, and when did you last check the rule?
+- (Answer Engine Optimization) Umrah visa: after the visa is issued, how many days does the pilgrim have to enter Saudi Arabia, and how long can they stay? What exactly do the 14-day, 30-day and 90-day fees (PKR 32,000 / 38,000 / 55,000) buy?
+- (Answer Engine Optimization) Vaccination: what proof are airlines asking your Umrah customers for at Lahore, Karachi and Islamabad this month (which vaccines, which certificate, how long before travel)?
+- (Answer Engine Optimization) Season: what are the last dates to get a visa, to enter and to leave for Umrah this season, as your suppliers have told you?
+- (Answer Engine Optimization) Ramadan 2027: can a customer still book in December, and for which of the three ten-day periods?
+- (Answer Engine Optimization) Tiers: for Economy, Executive and VIP, what hotel distance from the Haram, hotel class and meals are you willing to state in a public comparison table?
+- (Answer Engine Optimization) Visa fees: is the fee table on each visa page the current price? (The question-and-answer block on 11 pages gives a different range.)
+- (Answer Engine Optimization) On what date were the Umrah package prices last reviewed, and who will update the 'Prices checked on' date in future?
+- (Answer Engine Optimization) Is there a registration or licence number customers can check? An answer to 'Is MavensFLY registered?' needs one.
+- (Generative Engine Optimization) What is the exact registered name on the company certificate, which body registered it, and what is the number? May it be published?
+- (Generative Engine Optimization) Does the company hold a Punjab tourist-services (DTS) licence or any other travel licence? If yes, what is the number and under what exact name and address is it listed?
+- (Generative Engine Optimization) In which year did the business actually start: 2014 as the About page says, or 2022 as the job-board profile says?
+- (Generative Engine Optimization) Who should be named as the author or checker of the guides? Is the founder willing to be named with a photograph and two lines about his experience? Is any staff member?
+- (Generative Engine Optimization) Who on the team will check the rule pages against the official sources, and how often (monthly is enough)?
+- (Generative Engine Optimization) Who sets the prices, and can that person confirm a 'prices checked on' date on the first working day of each month?
+- (Generative Engine Optimization) Does the company sell Hajj packages or only advise on Hajj? The About page and the Hajj page disagree.
+- (Generative Engine Optimization) Do you want AI companies to be able to learn from the website's text (which helps assistants know the company), or to keep it out of AI training? robots.txt currently blocks Meta and Common Crawl.
+- (Generative Engine Optimization) Do the Facebook, Instagram and TikTok profiles and the Google profile show the same name, address and phone as the website? Please send a screenshot of each.
+- (Generative Engine Optimization) Will you run the eight-question AI check on your own phone and send the screenshots (A10-11)?
+- (AIO & AI Search Readiness) In Cloudflare, what are the AI bot settings today (Search, Agent, Training), and is the managed robots.txt switch off? Two screenshots are enough (A11-03).
+- (AIO & AI Search Readiness) Do you want your pages used to train AI models (Meta, Apple, Amazon, Common Crawl are blocked today; OpenAI, Anthropic and Google are allowed)? A10-07 sets out the choice; either answer is fine, but it should be one decision.
+- (AIO & AI Search Readiness) Do you want llms.txt back at all? My advice is last or never; if yes, without prices and with the Ramadan dates corrected (A11-04).
+- (AIO & AI Search Readiness) Are the visa fees printed on the 20 country pages current, and may they be shown together in one table on /visas (A11-07)?
+- (AIO & AI Search Readiness) Will you set up Bing Webmaster Tools (about 10 minutes, by import from Search Console) so AI citations can be counted (A11-06)?
+- (Google Search & Indexing) Can you sign in to Google Search Console with the business Google account, and is 'mavensflytravel.com' listed there? If not, who set it up?
+- (Google Search & Indexing) Does anyone else (a developer, an agency, a former employee) have access to that Search Console property? Step 2 of the checklist shows the list.
+- (Google Search & Indexing) Was Bing Webmaster Tools ever set up?
+- (Google Search & Indexing) Is mavensfly.web.app still needed for anything, or can it be redirected to the real site this week?
+- (Google Search & Indexing) Who should be named on the visa and Umrah advice pages as the person who checks them, and how often can they be re-checked?
+- (Google Search & Indexing) Do you want 'Track your booking' to appear in Google results, or should it be a page customers reach only from the site?
+- (Google Search & Indexing) Did the previous website have pages that brought enquiries (for example the free-Umrah page)? Those old addresses should be redirected rather than left as 'not found'.
 - (Local SEO & Google Business) What is the exact registered company name on your SECP certificate (the bank accounts say 'Mavens Fly Travel And Tours (SMC-Private)'), and what exact name is on your office signboard and on your Google profile?
 - (Local SEO & Google Business) Is the Google Business Profile live and verified today? Which Google account owns it, how many reviews does it have, and what name, category, hours and description does it show? Please send screenshots or add a manager.
 - (Local SEO & Google Business) What are the real office days and hours? Can customers walk in, or only come by appointment? Is a person really available on WhatsApp 24 hours a day?
@@ -3828,6 +4568,18 @@ Could not check: A real save into the database, and what the staff console shows
 - (Local SEO & Google Business) Do you hold a DTS licence number or another registration number that can be shown on the Google profile and the site?
 - (Local SEO & Google Business) Have Bing Places, Apple Business Connect or any directory listing been created already, and under which name?
 - (Local SEO & Google Business) Can you supply 6–10 real photos: the building from the road, the entrance and signboard, the reception desk, the team, and real groups (with their permission)?
+- (Content Strategy & Copywriting) Are PKR 285,000, 425,000 and 695,000 today's from-prices? On what date were they last checked?
+- (Content Strategy & Copywriting) What separates the 14-day, 30-day and 90-day Umrah visa (PKR 32,000 / 38,000 / 55,000)? Which one does a normal 15-day pilgrim need?
+- (Content Strategy & Copywriting) UK visa: gov.uk now lists GBP 135 (6 months) and GBP 506 (2 years). What should the all-in prices of PKR 55,000 and PKR 195,000 become?
+- (Content Strategy & Copywriting) On cancellation, how much is the service charge (a fixed sum or a percentage)? How much is the deposit? How is a cash payment refunded, and what is the longest a refund can take?
+- (Content Strategy & Copywriting) Ramadan instalment offer: what happens if a customer cancels or misses a payment, and must all six payments be made before travel?
+- (Content Strategy & Copywriting) Do you process visas for Oman, Sri Lanka, Vietnam and Cambodia? The site has application forms for them but never lists them.
+- (Content Strategy & Copywriting) Is breakfast included in the Economy package? The cost page says yes; the package page says meals are not included unless quoted.
+- (Content Strategy & Copywriting) During which hours does the team answer WhatsApp, and how fast in practice? The site promises 'within minutes' and '24/7'.
+- (Content Strategy & Copywriting) What is the source for 'Pakistan sends about 2 million pilgrims for Umrah every year'? If there is none, may it be removed?
+- (Content Strategy & Copywriting) Which facts about the company can be shown with a document: founding year, registration number and register, number of travellers served?
+- (Content Strategy & Copywriting) Who will check prices on the first working day of each month, and who approves new wording before it goes live?
+- (Content Strategy & Copywriting) Who can review the religious guidance in the guides before they are expanded?
 - (Conversion Rate Optimization) Has any customer quoted an 'MF-REQ' reference for an Umrah visa that staff could not find? The form on the Umrah visa page gives a reference but saves nothing.
 - (Conversion Rate Optimization) May the Enquire form ask for the visitor's WhatsApp number, so the enquiry is kept even if they never press Send? The code is waiting for this decision.
 - (Conversion Rate Optimization) Should package booking allow 'confirm the price first, pay after', as the visa form does? Today it needs a bank receipt or a cash-at-Lahore choice.
@@ -3899,4 +4651,127 @@ The Chief Auditor does not accept every recommendation. These were raised and re
 
 ### Set aside by the Chief Auditor (0)
 
+
+## Search plan
+
+Where you rank is not known. The site appeared in none of 24 test searches on 2 December, including its own name. That tool is US-based and is not Google, so it shows what kind of page wins, not your position in Pakistan.
+
+No first-page position is promised, in seven days or after. What seven days can do: publish the repairs that are ready, resubmit the sitemap, have Google re-read about ten key pages, and correct the titles and facts those pages show.
+
+Nothing here uses bought links, fake reviews, copied pages, hidden text or pages made only to catch a search. Two groups of existing pages come close to that line and are flagged for your decision: the 11 city agency pages (M-022) and the near-identical 5-day and 7-day Umrah pages (M-067).
+
+### Your priority searches
+
+The thirteen topics in your brief. Search volume and difficulty are not quoted because neither could be measured honestly: both need Search Console or a paid keyword tool.
+
+| Topic | Intent | Page that should win it | Where you stand today | Who fills the results now | What to do | Why it is worth it | Findings |
+|---|---|---|---|---|---|---|---|
+| Umrah packages | Compare, buy | `/umrah-packages`, with `/umrah-packages/lahore` and the three package pages | Not measured. Not among the results of the test searches on 2 December (a US-based tool, not Google Pakistan). Needs Search Console. | Price guides and city pages with a table of prices by days and hotel class: trips.pk, a Wego blog, ilmkidunya.com, news sites. | Rework the packages page so Umrah comes first and its questions are visible; 2027 in the titles; link the city pages from the menu; name hotels and room prices. | The widest Umrah search, on the page every other page links to. | M-019, M-015, M-017, M-036 |
+| Umrah visa services | Know, buy | `/visas/saudi-arabia-umrah` | Not measured. Not among the results of the test searches on 2 December (a US-based tool, not Google Pakistan). Needs Search Console. | Guides that state the fee, the requirements and the year. | Put the repaired form live (A1). Make one Umrah visa page out of five. Answer the mahram question once, with its source. | Sold on its own; the site quotes three prices for it. | M-001, M-066, M-159 |
+| Hajj services | Know | `/hajj-packages` | Not measured. Not among the results of the test searches on 2 December (a US-based tool, not Google Pakistan). Needs Search Console. | News sites and the Ministry of Religious Affairs. No travel agent. | Correct the passed deadline and retitle the page as what it is. Aim to be accurate, not to outrank the news. | Trust, and a list of interested people for the next season. | M-049 |
+| Air ticketing | Compare, buy | `/flights` and `/group-tickets` | Not measured. Not among the results of the test searches on 2 December (a US-based tool, not Google Pakistan). Needs Search Console. | Airlines and booking engines with live fares. | Do not chase fare searches. Aim these pages at Umrah tickets and Umrah group tickets, link them from the menu, and save the enquiry form. | Useful to customers already on the site; low for search. | M-017, M-003 |
+| International flights | Compare, buy | `/flights` | Not measured. Not among the results of the test searches on 2 December (a US-based tool, not Google Pakistan). Needs Search Console. | flydubai, Turkish Airlines, Expedia, Skyscanner, Booking.com, Trip.com. | The same page as air ticketing. An agent without live fares will not win this search; do not build pages for it. | Low. Effort is better spent on Umrah and visas. | M-017 |
+| Hotel reservations | Buy | `/hotels` | Not measured and not among the 24 test searches. Needs Search Console. | Not examined. | Link the page from the menu, save its enquiry form, and name the hotels you really book with their distance from the Haram. | Sells with every Umrah package. | M-017, M-003, M-036 |
+| Visit visas | Know, buy | `/visas` and its country pages | Not measured. Not among the results of the test searches on 2 December (a US-based tool, not Google Pakistan). Needs Search Console. | Pages titled exactly “Dubai Visa Price in Pakistan” with fee tables; news sites that post each fee change. | Link the country pages from the visa cards (B5). Lead each title with the fee and 2027. Show one fee per visa with the date it was checked. | The pages already hold fee tables in rupees. They need to be found. | M-018, M-048, M-161 |
+| Saudi Arabia travel services | Know, buy | No single page: Umrah packages, the Umrah visa page and the Saudi guides together | Not measured and not among the 24 test searches. Needs Search Console. | Not examined. | Link these pages to each other. Do not create a new page only to carry this phrase. | Carried by the Umrah and visa work. | M-017 |
+| Makkah and Madinah hotels | Compare | `/hotels`, the hotel-distance guide and the Makkah and Madinah pages | Not measured and not among the 24 test searches. Needs Search Console. | Not examined. | Publish real hotel names, distances and room prices. Five of nine rival Umrah sellers compared already do. | The detail customers compare before they message an agent. | M-036 |
+| International tours | Buy | `/tours` and the tour pages | Not measured. Not among the results of the test searches on 2 December (a US-based tool, not Google Pakistan). Needs Search Console. | Tour pages by number of nights with a price per person. | A real picture of each place (the Baku page shows Istanbul), “from Pakistan” in the titles, and dates. | Seven tours with prices and no dates or booking route today. | M-087, M-151 |
+| Northern Pakistan tours | Buy | No page exists | No page, so nothing to rank. | Not examined. | Create a page only if you sell these tours, with real routes, prices and dates from you. | Only if the service is real. | M-146 |
+| B2B travel services | Buy | No page exists | No page, so nothing to rank. | Not examined. | Create a page only if you serve agents or companies, with your real terms. | Only if the service is real. | M-153 |
+| Travel agency services | Local | The home page, `/travel-agency-in-lahore` and your Google Business Profile | Not measured. Not among the results of the test searches on 2 December (a US-based tool, not Google Pakistan). Needs Search Console. | A list article, Google Business Profiles, the Punjab tourism department’s licensed list, directories. | Say Lahore and travel agency in the home title. Make the Lahore page the real office page. Complete the Business Profile. Show the licence number and real reviews. | Walk-in and phone customers from your own city. | M-125, M-147, M-021, M-013, M-014 |
+
+### What to do first for Google
+
+- Put the invisible fixes live: 23 form pages go back out of Google, the sitemap is correct, lost addresses redirect again.
+- Open Search Console, resubmit the sitemap and ask for about ten key pages to be re-read.
+- Change 2026 to 2027 in titles and headings, and correct the Hajj page.
+- Link the 88 unreachable pages (B2) and the visa country pages (B5).
+- Confirm and complete the Google Business Profile.
+- Put the repaired Umrah visa form live (A1).
+
+Findings: M-059, M-060, M-020, M-015, M-017, M-018, M-021, M-001
+
+### Direct answers (AEO)
+
+The answers are mostly written already. They are in the wrong place: all 26 guides open with a slogan while the short answer sits in hidden data, the mahram question is asked and not answered, and no price or rule shows when it was last checked.
+
+The specialist reports that Google no longer gives FAQ or how-to markup a special display, so the effort belongs in visible, dated answers under question headings, not in more markup.
+
+
+Findings: M-163, M-159, M-161, M-124
+
+### AI assistants (GEO and AIO)
+
+An AI tool can open and read every page. It cannot learn who MavensFLY is with confidence: the company is described four different ways, no register backs “Government Registered”, the guides show no author, date or source, and outside the website a search found one job advert.
+
+Access is not the problem: every AI crawler tested receives the full page. Trust in the facts is. An older copy of the site with a different Dubai visa fee is still served on the staff address, every page carries the same “last changed” date, and visa fees exist only in sentences that disagree with the page’s own table.
+
+Two specialists looked at `llms.txt`, the fact sheet some sites publish for AI tools. The site’s old one was lost in the move. Neither found an AI provider that says it reads such a file. My ruling: last in the queue, and only with the approved company facts in it.
+
+
+Findings: M-164, M-162, M-148, M-100, M-060, M-165
+
+### Google Maps and local search
+
+The Business Profile could not be found or checked from outside. On the site, 24 city pages tell Google there is a separate agency in each city, 11 pages present MavensFLY as a local agency where it has no office, and no page shows a map, directions or opening hours.
+
+
+Findings: M-021, M-069, M-022, M-071, M-072
+
+### Pages that compete with each other
+
+Ten pages share three Umrah products, five share the Umrah visa, and each city has two pages. Merging them is right, but only after Search Console shows which address already gets clicks. Redirecting the wrong one would lose them.
+
+
+Findings: M-067, M-066, M-022, M-065
+
+## Accounts and access
+
+For each account: what I found from outside, why it matters, what you gain and what I need. I change nothing in any account without your approval, I install no second copy of any tag, and I do not touch advertising campaigns or budgets.
+
+| Account | Status | What I found | Why it matters | What you gain | Access I need | Your approval |
+|---|---|---|---|---|---|---|
+| Google Search Console | Blocked | A Google ownership record is in the domain’s DNS, so a property very probably exists. I have no access. Its last recorded reading was 16 November, before the new site. | It is the only place that shows which pages Google holds, which searches show the site and what Google could not read. | A true starting point, the sitemap resubmitted, and key pages re-read within days. | Add me as a user, connect it to this session, or send screenshots of Pages, Sitemaps and Performance. | Reading needs none. Submitting the sitemap and asking for re-reads: your go-ahead. |
+| Google Tag Manager | Blocked | Container GTM-55QKTLFW loads on every page and is empty: no tags and no triggers. I read the published container file to confirm it (M-027). | It is the switchboard for all counting. Empty, it counts nothing. | Visits, WhatsApp taps, call taps and saved forms counted, with where each visitor came from. | Publish rights on the container, or you publish a container I prepare. | Yes, before anything is published. |
+| Google Analytics | Blocked | No Analytics tag fires on the public site. An old Analytics stream still runs on the staff console and two old addresses (M-094). | Without it you cannot tell which page or channel brings enquiries. | Weekly numbers you can act on. | Editor access to the Analytics property. | Yes. One tag, installed once through Tag Manager. |
+| Google Business Profile | Blocked | Could not be found or checked from outside (M-021). | For “travel agency in Lahore” the map listing matters more than the website. | Calls, directions and reviews from your own city. | Manager access, or screenshots of the profile. | Yes, for every edit to the profile. |
+| Google Ads | Not started | No Ads tag or conversion on the site. No account access. No campaign was seen or touched. | If adverts run, they are running blind: no enquiry can be traced back to an advert. | Only after counting works: knowing which advert sells. | Read access, if you advertise. | No campaign or budget change is proposed. Conversion tracking only with your approval. |
+| Bing Webmaster Tools | Not started | No ownership tag or file on the site. The fast-notify key is restored on the fix branch (M-120). | Bing also feeds several AI assistants. | A second search engine reading the correct sitemap. About ten minutes of work. | A Microsoft account; it can import from Search Console. | Yes. |
+| Microsoft Clarity | Not started | Not installed. | Free recordings of where visitors tap and where they give up. | Shows why a form is abandoned, which numbers alone cannot. | A Microsoft account. | Yes: it adds a script to every page. Recommended only after Analytics is counting. |
+| Social profiles | Not started | The site shows no social link although its contact description promises them, and three differently named profiles were found (M-116). | Customers and search engines use them to confirm the company is real. | One consistent identity. | Tell me which profiles are official. | Yes, before any link is added. |
+| Conversion tracking | Not started | Two events already fire after a real save (a booking and a visa application), with nothing listening. WhatsApp and call taps are not counted (M-139). | These are your conversions. Today none is recorded. | A weekly count of real enquiries by source. | Comes with Tag Manager and Analytics. | Yes. |
+| Cloudflare | Blocked | It sits in front of the site. Visitor and real-speed figures already exist there and have not been read (M-095). | It holds the only real-visitor speed data available today. | True speed for visitors in Pakistan, free. | Read access to the dashboard, or screenshots. | Reading needs none. Any setting change: your go-ahead. |
+| Coolify (hosting) and Firebase (database) | Blocked | No access. No backup of the customer database was found (M-030). | This is where bookings, passports and receipts are kept. | A backup, and a safe place to test before release. | Read access first. | Yes, for any change. Nothing is ever deleted. |
+
+## Decisions only the owner can make
+
+Facts and choices nobody else can supply. Each one unlocks the findings beside it.
+
+1. **Which register, and what number?** “Government Registered” is on every page. Tell me the register and the number, and whether “since 2014” and “10K+ travellers” are right. If a claim cannot be backed, it should come off. (Findings: M-013, M-164)
+2. **The real policy wording** Refund, terms, privacy and payment pages each open with a notice that the wording is a placeholder, and the refund policy gives no amounts. I need your real terms. (Findings: M-012, M-052)
+3. **2027, and the Hajj page** May I change 2026 to 2027 in titles and headings? And what should the Hajj page say now that the 30 November registration deadline has passed? (Findings: M-015, M-049)
+4. **One fee for each visa** 11 visa pages give two different prices for the same visa, and the UK page quotes a government fee of GBP 115 where gov.uk says GBP 135. Confirm the fee for each country. (Findings: M-048, M-160)
+5. **Should every enquiry form save to your staff console?** Today the hotel, flight, group-ticket, transport and contact forms and the Enquire panel keep nothing unless the visitor sends the WhatsApp message. Saving them adds records to the live database, so it is your call. (Findings: M-003, M-004)
+6. **Should “Book” ask for a bank receipt first?** Book, Enquire and Request a quote all open a form that will not submit without a bank receipt, before any price is confirmed. And should the seven tours be bookable online at all? Today they are offered in the booking form with no booking page. (Findings: M-005, M-041)
+7. **The words the booking form shows while it sends** Built, tested and shown as A6 in the approval pack. While sending: “Sending your booking… Please keep this page open until you see your booking reference.” After 20 seconds with no save: “This is taking longer than usual. Your booking is not confirmed yet. Keep this page open, or send your details to us on WhatsApp now.” If the save is refused: “We could not send your booking. Your details are still on this page. Please try again, or send them to us on WhatsApp.” Customers will read these words, so approve or reword them. (Findings: M-002)
+8. **The mahram rule, and the other rules stated as current** The visa page asks whether women under 45 need a mahram and does not answer; two guides say the opposite of each other. Tell me the rule you want stated and its official source. (Findings: M-159)
+9. **City agency pages** 11 pages present MavensFLY as a travel agency in cities where it has no office. Redirect them into the Umrah city pages, or reword them as “serving the city from Lahore”? Decide after Search Console shows whether they get clicks. (Findings: M-022, M-056)
+10. **Personal accounts on the payment step** Customers are told to pay into two personal “Owner’s accounts” while the page says “official company account”. Keep, relabel or remove? (Findings: M-051)
+11. **The sign-in page** Sign In and Create account are live and answer “sign-in is not connected in this preview”. Remove the page until it works, or connect it? (Findings: M-053)
+12. **One spelling of the name, one set of contact details** The name is written at least seven ways, and customer quotations carry two phone numbers and a Gmail address that appear nowhere on the website. Tell me the one name, number and email to use everywhere. (Findings: M-054, M-016)
+13. **The Ramadan instalment offer** Instalments run past the trip, three hotel classes share one price and the enrolment form does not exist. Confirm the real terms or pause the offer. (Findings: M-035)
+14. **Database rules and backups** The rules let a stranger set fields only staff should set on a new record, and no backup was found. You asked that rules are not changed without approval. Do I have your go-ahead to prepare and test a correction, and to set up a backup? (Findings: M-029, M-030)
+15. **Campaign pages made in the staff console** The console’s Marketing Pages gives each campaign an address on the public site (`/promo/…`), and the public site answers “Page not found” for it. The pages work only on the staff address. If any advert or message points at one, it is losing visitors today. Should the public site serve them, or should the console stop offering those links? (Findings: M-158)
+16. **The old copies of the site** Three older copies still answer on other addresses, and an old staff console still works on two of them. May they be taken down? (Findings: M-100)
+17. **Two old promotion addresses** `/mavensfly-umrah-packages` and `/28-days-umrah-packages` used to exist. In the fix branch they forward to `/umrah-packages`. Is that the right destination? (Findings: M-061)
+18. **How you want to collect reviews** Real reviews from real customers, on Google first. I will not write, buy or adapt any. Tell me who asks customers and when. (Findings: M-014)
+
+## Waiting for approval
+
+Thirteen choices wait in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um). Each shows today beside proposed. Choose under each item, then copy your answers into our chat.
+
+- **Invisible fixes:** put them live, or not yet.
+- **Two button repairs:** put them live, or not yet.
+- **A1** Umrah visa form · **A2** lists shown twice · **A3** “Live URL” note and breadcrumb · **A4** builder’s notes · **A5** “Book now” on the Umrah cards · **A6** “Sending…” until a booking is really saved.
+- **B1** home first screen (two options) · **B2** menus and footer · **B3** proof strip and package cards · **B4** tours on phones · **B5** visa cards.
 
