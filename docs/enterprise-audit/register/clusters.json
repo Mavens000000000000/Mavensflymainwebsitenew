@@ -15,7 +15,7 @@
   "status": "verified",
   "approval": "owner-visual",
   "note": "Five specialists reported this one defect independently; it is one finding. They disagreed on approval (three said none, two said owner decision): ruled owner-visual, because the fix that was built replaces the dead form with a button to the application form that does save, which a visitor sees. The only Critical finding: a customer can pay and believe they have applied while staff receive nothing.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, approval pack A1); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, approval pack A1)"
  },
  {
   "mid": "M-002",
@@ -33,7 +33,7 @@
   "status": "verified",
   "approval": "owner-content",
   "note": "Five specialists tested the same fault from different angles (slow save, failed save, save that never finishes, quota exhausted); one fix covers all: show success only after the save is confirmed, with a time limit and a WhatsApp fallback. Kept at High, not Critical, because a normal save does succeed; it is the first High because a paying customer can be told 'received' when nothing arrived. Approval is for the new on-screen wording only.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, approval pack A6); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, approval pack A6)"
  },
  {
   "mid": "M-003",
@@ -113,7 +113,7 @@
   "status": "verified",
   "approval": "owner-content",
   "note": "Kept separate from the 600 KB limit (M-006): different cause (the file type is not checked when chosen) and a different fix. Lowered from High to Medium by the skeptic, who reproduced every part: how often a customer picks a refused file type was not measured, the three booking pages already filter the picker, and the 19 visa forms have no link to them today. Check the type at the moment of choosing first; test on a real iPhone and Android phone before narrowing the visa boxes.",
-  "fix_status": "Partly fixed in release 1 (approval pack A6, approved 3 December): after a save the customer is told which documents were not attached, and a wrong kind of receipt is refused with the reason; a wrong kind of file still gets a tick when it is chosen"
+  "fix_status": "Partly fixed, live since 3 December 2026 (release 1, approval pack A6): after a save the customer is told which documents were not attached, and a wrong kind of receipt is refused with the reason; a wrong kind of file still gets a tick when it is chosen"
  },
  {
   "mid": "M-008",
@@ -177,7 +177,7 @@
   "status": "verified",
   "approval": "owner-content",
   "note": "Seven reports of leftover preview text; the plain-text breadcrumb is included because it is the same line and the same fix. Not covered by this fix and tracked separately: the 'placeholder wording' notice on the policy pages (M-012), the dead sign-in page (M-053) and the two fee figures on 14 visa pages (M-048).",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, approval pack A3/A4); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, approval pack A3/A4)"
  },
  {
   "mid": "M-012",
@@ -280,7 +280,7 @@
   "status": "verified",
   "approval": "owner-visual",
   "note": "Four specialists crawled the site and agree (one counts 89 of 168). The policy pages and the trip planner having no links are the same cause and the same fix, so they are merged here. The planner saying 'Plan received' after a failed save belongs to M-002. The Hajj page must be corrected (M-049) before a menu points to it. The indexing specialist, confirmed by its skeptic, adds that the About page, the only page that names a person, has no link from any live page, and that the footer links 'Track' twice. A 'Company' column in the footer belongs with proposal B2. The policy wording (M-012) is approved before those links go live.",
-  "fix_status": "Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B2); tested; goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 2, approval pack B2)"
  },
  {
   "mid": "M-018",
@@ -300,7 +300,7 @@
   "status": "verified",
   "approval": "owner-visual",
   "note": "Six reports of one defect, kept separate from the menus (M-017) because the fix is in the visa cards, not the navigation. The proposal links each card to its country page; printing a 'from' fee on the cards and linking the application forms wait for the owner to confirm the fees and that those forms are meant to be public. The list shown twice is M-058. The AI-readiness specialist proposes one plain table on the hub (country, fee from, processing time, date checked). Accepted as the form the fees should take once the owner has confirmed them (M-048): today the hub repeats 'confirmed on enquiry' 19 times. The skeptic relabelled the primary's approval a business decision for the fees and the public forms; the card links in proposal B5 remain a visual approval.",
-  "fix_status": "Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B5); tested; goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 2, approval pack B5)"
  },
  {
   "mid": "M-019",
@@ -393,7 +393,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Two reports of the same loading attribute used the wrong way round; fixed together.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, invisible fixes)"
  },
  {
   "mid": "M-025",
@@ -424,7 +424,7 @@
   "status": "verified",
   "approval": "owner-visual",
   "note": "Merged: one specialist measured the button (contrast 1.17 to 1), the other that at 360 by 800 no price or usable button is on the first screen. The second report also covers inner pages, which are M-025; it was rated Medium, ruled High for the home page. The proposal offers two options. The content specialist adds the words: the opening is 54 words in two sentences, quotes 'about 2 million pilgrims' with no source and spells the name a third way (M-054). Its 33-word replacement uses only facts already on the site and is offered as the text for proposal B1; the owner confirms PKR 285,000 is still the from-price, and the unsourced figure goes unless a dated source is named.",
-  "fix_status": "Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B1); tested; goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 2, approval pack B1)"
  },
  {
   "mid": "M-027",
@@ -594,7 +594,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Two specialists, same test, same result. One phone rule for every form; the impossible values the booking form accepts are M-038.",
-  "fix_status": "Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so"
+  "fix_status": "Fixed; live since 3 December 2026 (release 3, small repairs)"
  },
  {
   "mid": "M-038",
@@ -638,7 +638,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Single report with a one-line fix and a repeatable test.",
-  "fix_status": "Fixed and tested on the visible-fix branch (button repairs); goes live when the owner says so"
+  "fix_status": "Fixed; live since 3 December 2026 (release 3, button repairs)"
  },
  {
   "mid": "M-041",
@@ -652,7 +652,7 @@
   "status": "verified",
   "approval": "owner-decision",
   "note": "The address no longer changes to a missing page on the fix branch. Still open, and the owner's choice: remove the 7 tours from the list, or allow tours to be booked online (M-151).",
-  "fix_status": "Partly fixed on the visible-fix branch (button repairs): the address no longer points at a missing page; whether tours can be booked online is the owner's decision"
+  "fix_status": "Partly fixed, live since 3 December 2026 (release 3, button repairs): the address no longer points at a missing page; whether tours can be booked online is the owner's decision"
  },
  {
   "mid": "M-042",
@@ -739,7 +739,7 @@
   "status": "verified",
   "approval": "owner-visual",
   "note": "Downgraded from High: the cards still lead to the package page, which has the booking button, so one extra tap is added and no route is lost. The owner confirms the button is wanted.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, approval pack A5); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, approval pack A5)"
  },
  {
   "mid": "M-048",
@@ -771,7 +771,7 @@
   "status": "verified",
   "approval": "owner-decision",
   "note": "Three reports, rated High, Medium and Medium: ruled Medium because the page is linked only from the 404 page today. It becomes urgent the moment the new menus (M-017) link to it, so correct it first. The deadline itself must be checked against the Ministry's notice; one specialist found press reports of 20 November.",
-  "fix_status": "Not started"
+  "fix_status": "Partly fixed, live since 3 December 2026 (release 3): a dated note on the page says the 30 November deadline has passed; the page's own text, its title and two answers still state the old deadline and need the owner's facts"
  },
  {
   "mid": "M-050",
@@ -907,7 +907,7 @@
   "status": "verified",
   "approval": "owner-visual",
   "note": "Four reports, two rated High and two Medium: ruled Medium because nothing is lost, the pages are only twice as long and look unfinished.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, approval pack A2); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, approval pack A2)"
  },
  {
   "mid": "M-059",
@@ -923,7 +923,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Two reports of the same lost rule; batch 1 restores it on the 23 form pages. The indexing specialist, recounted by its skeptic, sets this in a wider count: 47 of the 167 pages open to Google are forms, empty pages or repeats. The other 24 are ruled where their fix lies: /reviews and /news (M-115; the old site also kept /news out of search), /services and its 8 pages (M-065), the 11 city pages (M-022) and the 5-day page (M-067). /track is new: keep it out of Google only if the owner agrees. Rated High there; kept Medium here because no effect on this site has been measured and the serious part, the city pages, is already High under M-022.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, invisible fixes)"
  },
  {
   "mid": "M-060",
@@ -938,7 +938,7 @@
   "status": "verified",
   "approval": "none",
   "note": "The fix branch corrects the dates and removes the empty /reviews page. The report also asks for the file to be generated before every publish; that belongs to the release checks (M-108). The AI-readiness specialist widens it: nothing tells a crawler when a single page changed. All 167 pages return the same Last-Modified time (the moment the site image was built) and all 26 guides share one hidden date. Batch 1 corrects the sitemap dates only; taking each page's date from its change history at publish time is the same script and is still to be built. Never stamp today's date on a page that did not change.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, invisible fixes)"
  },
  {
   "mid": "M-061",
@@ -952,7 +952,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Three redirects are restored on the fix branch. The two old promotion addresses still need a destination from the owner. The console-built campaign pages under /promo/ are a separate finding (M-158).",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, invisible fixes)"
  },
  {
   "mid": "M-062",
@@ -967,7 +967,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Different addresses from M-061 and not in batch 1. The owner says whether the free-Umrah programme behind one of them still runs. Title corrected after the skeptic's re-check: the two missing addresses are confirmed; that a customer searching the business name on Google sees them was not reproduced. Added on re-check (A12-92): /visas/oman, /visas/vietnam, /visas/cambodia and /visas/sri-lanka were live on the old site and are on neither redirect list. Same cause and same fix as the two addresses already here: add them to the redirect list.",
-  "fix_status": "Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so"
+  "fix_status": "Fixed; live since 3 December 2026 (release 3, small repairs)"
  },
  {
   "mid": "M-063",
@@ -981,7 +981,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Fixed on its own; the other gaps in the same data block are M-070.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, invisible fixes)"
  },
  {
   "mid": "M-064",
@@ -995,7 +995,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Seen when a page link is pasted into WhatsApp or Facebook. The skeptic found two cases a plain search-and-replace would miss: one page prints '&quot;' in the same way, and one breadcrumb shows '&amp;' to visitors. Check that the branch fix covers both before it goes live.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, invisible fixes)"
  },
  {
   "mid": "M-065",
@@ -1153,7 +1153,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Same two typefaces, now served by the site itself.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, invisible fixes)"
  },
  {
   "mid": "M-076",
@@ -1254,7 +1254,7 @@
   "status": "verified",
   "approval": "owner-visual",
   "note": "Two specialists measured the same 560 px table. The proposal built shows each tour as one tappable row with its price; the photo-card version one specialist prefers depends on new photographs (M-087).",
-  "fix_status": "Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B4); tested; goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 2, approval pack B4)"
  },
  {
   "mid": "M-083",
@@ -1297,7 +1297,7 @@
   "status": "verified",
   "approval": "owner-visual",
   "note": "Two specialists measured the same missing side padding; a one-rule fix.",
-  "fix_status": "Fixed in release 2: the new footer keeps at least 16 px clear of both screen edges at every width; tested; goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 2: the new footer keeps at least 16 px clear of both screen edges at every width)"
  },
  {
   "mid": "M-086",
@@ -1476,7 +1476,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Downgraded from High: this is hardening, not an open door. Fixed for the public site only; the staff console is M-098.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, invisible fixes)"
  },
  {
   "mid": "M-098",
@@ -1504,7 +1504,7 @@
   "status": "verified",
   "approval": "none",
   "note": "The fix branch stops /nginx.conf being downloaded. The structural remedy (serve only a 'public' folder; stop sending staging settings) is not in batch 1.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, invisible fixes)"
  },
  {
   "mid": "M-100",
@@ -1801,7 +1801,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Four specialists met the same six redirects; rated Medium once and Low three times, ruled Low. The tested fix returns one https redirect, accepts a trailing slash and keeps the query string.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, invisible fixes)"
  },
  {
   "mid": "M-120",
@@ -1815,7 +1815,7 @@
   "status": "verified",
   "approval": "none",
   "note": "The key file is restored on the fix branch. Sending the notification on each publish is not automated.",
-  "fix_status": "Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 1, invisible fixes)"
  },
  {
   "mid": "M-121",
@@ -1946,7 +1946,7 @@
   "status": "verified",
   "approval": "owner-visual",
   "note": "Two landscape defects fixed by one small set of rules. Downgraded from Medium: few visitors read or fill a form with the phone sideways.",
-  "fix_status": "Partly fixed in release 2: the open phone menu now scrolls inside itself, so every link can be reached on a sideways phone; the header and bottom bar still take much of a sideways screen"
+  "fix_status": "Partly fixed, live since 3 December 2026 (release 2): the open phone menu scrolls inside itself, so every link can be reached on a sideways phone; the header and bottom bar still take much of a sideways screen"
  },
  {
   "mid": "M-130",
@@ -2045,7 +2045,7 @@
   "status": "recommendation",
   "approval": "owner-visual",
   "note": "The designer's full home-page layout. The specialist says the page 'has the right ingredients in a sensible order', so a full rebuild is not accepted. Its first screen (M-026) and tours (M-082) have their own proposals; the proof strip and package cards are proposal B3.",
-  "fix_status": "Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B3); tested; goes live when the owner gives the go-ahead to change the live branch"
+  "fix_status": "Fixed; live since 3 December 2026 (release 2, approval pack B3)"
  },
  {
   "mid": "M-137",
@@ -2695,7 +2695,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Found by the skeptic re-checking the keyword specialist. A link repair: the words on the page do not change, only where the link goes, so it needs no approval to prepare. Each of the 15 target pages must be confirmed to exist before the address is changed.",
-  "fix_status": "Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so"
+  "fix_status": "Fixed; live since 3 December 2026 (release 3, small repairs)"
  },
  {
   "mid": "M-182",
@@ -2709,7 +2709,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Found by the independent forms reviewer of release 1 and reproduced by the Chief Auditor in a browser (5 of 24 cases fail on today's code, none with the repair). A one-word repair that changes nothing a visitor sees. It waits for the owner's yes only because it was not among the items the owner answered on 3 December.",
-  "fix_status": "Fixed and tested on branch claude/fix-email-lceb3b; goes live when the owner says so"
+  "fix_status": "Fixed; live since 3 December 2026 (release 3)"
  },
  {
   "mid": "M-183",

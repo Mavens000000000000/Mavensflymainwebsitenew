@@ -99,7 +99,7 @@ Facts and choices nobody else can supply. Each one unlocks the findings beside i
 4. **One fee for each visa** 11 visa pages give two different prices for the same visa, and the UK page quotes a government fee of GBP 115 where gov.uk says GBP 135. Confirm the fee for each country. (Findings: {{A19-07, A09-04, A14-01}})
 5. **Should every enquiry form save to your staff console?** Today the hotel, flight, group-ticket, transport and contact forms and the Enquire panel keep nothing unless the visitor sends the WhatsApp message. Saving them adds records to the live database, so it is your call. (Findings: {{A15-03, A15-05}})
 6. **Should “Book” ask for a bank receipt first?** Book, Enquire and Request a quote all open a form that will not submit without a bank receipt, before any price is confirmed. And should the seven tours be bookable online at all? Today they are offered in the booking form with no booking page. (Findings: {{A15-07, AQC-04}})
-7. **The words the booking form shows while it sends** You approved A6 on 3 December; tell me if you want any word changed. While sending: “Sending your booking… Please keep this page open until you see your booking reference.” After 20 seconds with no save: “This is taking longer than usual. Your booking is not confirmed yet. Keep this page open, or send your details to us on WhatsApp now.” If the save is refused: “We could not send your booking. Your details are still on this page. Please try again, or send them to us on WhatsApp.” The remaining wording is quoted in the approval pack under A6. (Findings: {{A05-02}})
+7. **The words the booking form shows while it sends** Live since 3 December as you approved in A6; tell me if you want any word changed. While sending: “Sending your booking… Please keep this page open until you see your booking reference.” After 20 seconds with no save: “This is taking longer than usual. Your booking is not confirmed yet. Keep this page open, or send your details to us on WhatsApp now.” If the save is refused: “We could not send your booking. Your details are still on this page. Please try again, or send them to us on WhatsApp.” The remaining wording is quoted in the approval pack under A6. (Findings: {{A05-02}})
 8. **The mahram rule, and the other rules stated as current** The visa page asks whether women under 45 need a mahram and does not answer; two guides say the opposite of each other. Tell me the rule you want stated and its official source. (Findings: {{A09-02, A09-08}})
 9. **City agency pages** 11 pages present MavensFLY as a travel agency in cities where it has no office. Redirect them into the Umrah city pages, or reword them as “serving the city from Lahore”? Decide after Search Console shows whether they get clicks. (Findings: {{A08-07, A13-12}})
 10. **Personal accounts on the payment step** Customers are told to pay into two personal “Owner’s accounts” while the page says “official company account”. Keep, relabel or remove? (Findings: {{A01-15}})
@@ -114,11 +114,8 @@ Facts and choices nobody else can supply. Each one unlocks the findings beside i
 
 ## Waiting for approval
 
-You answered twelve choices on 3 December. Five answers are open in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um). The first decides whether anything goes live. Choose under each item, then copy your answers into our chat.
+You answered every item of the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) on 3 December, and all of it is live. Nothing there waits for you now.
 
-- **Go live:** “Yes, push to main”, or pull requests that you merge, or not yet. Without this, nothing you approved reaches the site.
-- **Email repair on the visa forms:** put it live, or not yet. Today the forms refuse addresses such as first.last@gmail.com.
-- **Two button repairs:** put them live, or not yet.
-- **Three more small repairs:** put them live, or not yet.
-- **Hajj page note:** one dated line saying the 30 November deadline has passed. Put it live, change the words, or not now.
-- Already decided on 3 December: the invisible fixes (put them live); **A1** to **A6** approved; **B1** approved as Option A; **B2** to **B5** approved.
+- **One real test booking**, please: Umrah Economy, your own WhatsApp number, “Send documents on WhatsApp instead”, “Cash at our Lahore office”. You should see “Sending your booking…” and then “Booking received!” with a reference, and find it in your staff console.
+- **The second design round** will come to you as today-versus-proposed screenshots, as the first did. Nothing from it goes live without your approval.
+- Decided on 3 December and live: the invisible fixes; **A1** to **A6**; **B1** (Option A) to **B5**; the two button repairs; the three small repairs; the email repair; the Hajj page note.

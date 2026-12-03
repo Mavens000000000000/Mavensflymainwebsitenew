@@ -20,7 +20,7 @@ Know everything that is on the site and everything that is wrong with it, from e
 | In progress | Independent re-check of every specialist report (16 of 20 done). |  |  |
 | Completed | One consolidated report: 187 findings from 352 issues. |  |  |
 
-### Day 2 — Priorities and design approval (Partly done)
+### Day 2 — Priorities and design approval (Completed)
 
 Agree what comes first, and approve every visible change from screenshots before it is built for real.
 
@@ -28,8 +28,7 @@ Agree what comes first, and approve every visible change from screenshots before
 |---|---|---|---|
 | Completed | Priorities set: 1 critical and 35 high-priority findings. |  |  |
 | Completed | Approval pack published: six visible bug fixes and five design proposals, each shown today beside proposed. |  |  |
-| Completed | Your decisions of 3 December: invisible fixes go live; A1 to A6 approved; B1 (Option A) and B2 to B5 approved. |  |  |
-| Awaiting approval | Five answers still open: the go-ahead to change the live branch, the email repair on the visa forms, the two button repairs, the three small repairs and the Hajj page note. | Needs you: open the approval pack; the open items are first. |  |
+| Completed | Your decisions of 3 December: everything in the approval pack approved (B1 as Option A), and the go-ahead to change the live site. |  |  |
 
 ### Day 3 — Core technical fixes (Partly done)
 
@@ -37,29 +36,30 @@ Repair what is broken without changing how the site looks.
 
 | Status | Task | Waiting for | Findings |
 |---|---|---|---|
-| Tested | Invisible fixes: security headers, redirects, forms kept out of Google, sitemap, fonts, picture loading. | Approved. Needs your explicit go-ahead to change the live branch: “Yes, push to main”. | M-097, M-059, M-060, M-061, M-063, M-064, M-024, M-075, M-099, M-119, M-120 |
-| Tested | Five small repairs: Copy buttons on the visa application pages, the booking form’s Package list, visa links on 15 destination guides, six old addresses, and +92 numbers on four enquiry forms. | Needs you: “put them live”. | M-040, M-041, M-181, M-062, M-037 |
-| Tested | Six visible bug fixes, A1 to A6, approved 3 December. A6 is the honest sending state on the booking and visa forms: “Sending…” until the record is saved, “received” only then, a plain warning if it stalls, and the reason beside the Submit button if it fails. | Approved. Goes live with the invisible fixes once you give the go-ahead. | M-001, M-058, M-011, M-047, M-002 |
-| Tested | Email field on the 19 visa forms and the sign-in page: accepts an address with a dot before the @. Found in the release review. | Needs you: “put it live”. |  |
+| Deployed | Invisible fixes: security headers, redirects, forms kept out of Google, sitemap, fonts, picture loading. |  | M-097, M-059, M-060, M-061, M-063, M-064, M-024, M-075, M-099, M-119, M-120 |
+| Deployed | Five small repairs: Copy buttons on the visa application pages, the booking form’s Package list, visa links on 15 destination guides, six old addresses, and +92 numbers on four enquiry forms. |  | M-040, M-041, M-181, M-062, M-037 |
+| Deployed | Six visible bug fixes, A1 to A6. A6 is the honest sending state on the booking and visa forms: “Sending…” until the record is saved, “received” only then, a plain warning if it stalls, and the reason beside the Submit button if it fails. | Needs you: one real test booking on the live site, to prove the sending state against the real database. | M-001, M-058, M-011, M-047, M-002 |
+| Deployed | Email field on the 19 visa forms and the sign-in page: accepts an address with a dot before the @. Found in the release review. |  | M-182 |
 | Not started | Uploads: shrink photos in the browser so phone pictures fit, and refuse a wrong kind of file when it is chosen, not after Submit. |  | M-006, M-007 |
 | Not started | Form repairs with nothing new to look at: keep “Continue on WhatsApp” on screen, stop the jump to the top after “Continue”, show the missing error messages. |  | M-010, M-039, M-009 |
 | Not started | Staff console: open PDF receipts, and repair the lead panel that fails on leads from the new site. | A console change: built and tested on a branch first. | M-008, M-028 |
 | Blocked | Database rules that let a stranger set staff-only fields on a new record. | Blocked: you asked that database rules are not changed without approval. Needs your explicit go-ahead, then a test away from the live database. | M-029 |
 | Blocked | A backup of the customer database. | Needs your Firebase account and a decision on the plan. | M-030 |
 
-### Day 4 — Approved design (Partly done)
+### Day 4 — Approved design (Completed)
 
 Build exactly what you approved, nothing else.
 
 | Status | Task | Waiting for | Findings |
 |---|---|---|---|
-| Tested | B1 · Home page first screen, Option A as you chose. |  | M-026 |
-| Tested | B2 · Menus and footer that reach every section. |  | M-017 |
-| Tested | B3 · Proof strip and package cards. |  | M-136 |
-| Tested | B4 · Tours on phones. |  | M-082 |
-| Tested | B5 · Visa cards that open the country page. |  | M-018 |
+| Deployed | B1 · Home page first screen, Option A as you chose. |  | M-026 |
+| Deployed | B2 · Menus and footer that reach every section. |  | M-017 |
+| Deployed | B3 · Proof strip and package cards. |  | M-136 |
+| Deployed | B4 · Tours on phones. |  | M-082 |
+| Deployed | B5 · Visa cards that open the country page. |  | M-018 |
 | Completed | Built on a branch from the approved prototype, checked by independent reviewers in three rounds, final screenshots in the approval pack. |  |  |
-| Blocked | Put the two releases live, fixes first, then the design. | Blocked: this workspace will not let me change the live branch without your explicit word. Reply “Yes, push to main”, or ask for pull requests and press Merge on each. |  |
+| Deployed | Released on 3 December after your go-ahead: fixes first, then the design, then the repairs, each verified on the live site. |  |  |
+| Tested | Second design round: seven further proposals are being built as prototypes with the installed design skills. Nothing from it goes live without your approval. |  |  |
 
 ### Day 5 — Search, answers and content (Not started)
 

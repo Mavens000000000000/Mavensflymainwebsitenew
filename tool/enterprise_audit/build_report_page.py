@@ -90,7 +90,7 @@ def view_summary():
              ("", str(c["masters"]), f"findings, merged from {c['issues']} raised"),
              ("crit", str(c["Critical"]), "critical"),
              ("", str(c["High"]), "high priority"),
-             ("ok", str(c["fixed"]), "already fixed, waiting for your go-ahead")]
+             ("ok", str(c["fixed"]), "fixed, waiting for your go-ahead" if c.get("awaiting") else "fixed and live")]
     h = ['<section class="view" id="v-summary">',
          f'<div class="block verdict"><h2>The verdict</h2>{paras(C.VERDICT)}</div>',
          '<div class="stats">' + "".join(f'<div class="stat {k}"><b>{n}</b><span>{html.escape(t)}</span></div>' for k, n, t in stats) + "</div>",
@@ -98,7 +98,7 @@ def view_summary():
          "".join(f'<li><div class="body"><span class="t">{fmt(t["title"])}</span><span>{fmt(t["text"])}</span>{refs_line(t.get("refs"))}</div></li>' for t in C.TOP) +
          "</ol></div>",
          f'<div class="block"><h2>Already working. Keep it.</h2>{ul(C.KEEP)}</div>',
-         '<div class="block"><h2>Already fixed, waiting for your go-ahead</h2>' +
+         f'<div class="block"><h2>{"Already fixed, waiting for your go-ahead" if c.get("awaiting") else "Done and live"}</h2>' +
          f'<p class="sub">{fmt(C.DONE_INTRO)}</p><div class="records">' +
          "".join(f'<div class="rec"><div class="rec-head"><h3>{fmt(d["title"])}</h3>{pill(d["status"])}</div><p>{fmt(d["text"])}</p></div>' for d in C.DONE) +
          "</div></div>",

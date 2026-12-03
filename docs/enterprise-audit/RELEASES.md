@@ -138,5 +138,33 @@ served on six polls in a row, ten seconds apart; the site answered 200 on every 
 |---|---|---|---|---|---|
 | 0 server rule | 06:31:55 | 06:32:32 | 06:33:24 | `d1f20fd` | A stylesheet or script asked with a new `?v=` answers `no-store` and Cloudflare reports BYPASS; without `?v=` one day as before; six pages byte-identical to the branch. This was also the first proof that the new server directives start on the production image. |
 | 1 release 1 | 06:36:29 | 06:36:56 | 06:37:49 | `f30e1bc` (merge) | 21 pages and 16 versioned stylesheets and scripts byte-identical to the reviewed release; six security headers present once each; `/nginx.conf` 404; redirects in one step; `X-Robots-Tag` on the form pages only; fonts served with a one-year cache; another release's version answered `no-store`. 0 problems. |
+| 2 release 2 (design) | 07:00:33 | 07:01:19 | 07:02:11 | `2760f15` (merge) | 21 pages and 16 versioned stylesheets and scripts byte-identical to the reviewed release; the home page carries the new first screen, the new footer and the three menu groups; 19 visa cards link to their country page; the stylesheet travels as 12.3 KB; all 168 pages requested, none with an unexpected status. 0 problems. |
+| 3 release 3 (repairs) | 07:03:34 | 07:03:55 | 07:04:47 | `c00bbbf` (merge) | 21 pages, 16 versioned files and 11 further changed files byte-identical to the reviewed release; the six old addresses redirect in one step; the Hajj note is on the page; a destination guide's visa link opens the country page; all 168 pages requested. 0 problems. |
+
+Each deploy took 21 to 37 seconds from push to first sight, and the site answered 200 on every poll.
+
+Independent review before release: release 1, three reviewers plus a final re-check; release 2, four
+reviewers, a re-check by three and a final acceptance; release 3, one reviewer on all seven repairs
+and the release mechanics. None found a blocking problem in what was released; what they did find
+was corrected first (see `fixes/README.md`).
+
+Known and accepted, from the last reviews (none blocks; all are candidates for the next batch):
+
+- A Copy button tapped twice within two seconds keeps the label "Copied" until the page reloads.
+- The phone check on the four enquiry forms is the booking form's rule, "at least ten digits": it
+  accepts some things that are not phone numbers, and its hint still shows only the local format.
+- The email check accepts a few malformed addresses (two @ signs, a trailing dot).
+- On a phone held sideways the home page buttons are below the first screen (older, improved).
+- The Hajj page's own text still states the deadline in four places; only the dated note is new.
 
 Still to confirm by the owner: one real test booking (see above).
+
+## Undo, with today's commits
+
+```bash
+git revert -m 1 c00bbbf    # undo the repairs: back to the design release exactly
+git revert -m 1 2760f15    # then the design: back to release 1 exactly
+git revert -m 1 f30e1bc    # then release 1: back to the server rule only
+git revert d1f20fd         # then the server rule: back to the site of 28 November
+git push origin HEAD:main
+```

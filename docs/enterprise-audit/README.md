@@ -1,9 +1,9 @@
 # MavensFLY enterprise audit — where everything is
 
 Audit of the public website `mavensflytravel.com` and the business around it, 2 to 3 December 2026.
-Nothing on the live site has been changed yet. On 3 December the owner approved the invisible fixes, the bug
-fixes A1 to A6 and the design B1 (Option A) and B2 to B5. Both releases are built and independently checked.
-They wait for the owner's explicit go-ahead to change the live branch: see `RELEASES.md`.
+Everything the owner approved went live on 3 December 2026 in four steps (a server rule, the fixes,
+the design, the repairs), each compared with the reviewed release on the live site before the next.
+The release log, the checks and the undo commands are in `RELEASES.md`.
 
 ## Read these first
 
@@ -37,16 +37,16 @@ hand-written section refers to a finding that no longer exists.
 
 ## Repairs: where they live
 
-Public site repository (`MavensflyHTML`). Nothing is merged to `main`; the live branch is still `8d59e6a`.
+Public site repository (`MavensflyHTML`). `main` is at `c00bbbf` and is what is live.
 
 | Branch | What it holds | State |
 |---|---|---|
-| `claude/stage-a-lceb3b` | One cache rule in `nginx.conf` that goes live first (no page changes) | Ready |
-| `claude/release-1-lceb3b` | Release 1: invisible fixes and bug fixes A1 to A6, with the forms correction found in review | Approved 3 December, ready |
-| `claude/release-2-lceb3b` | Release 2: the approved design B1 (Option A) and B2 to B5 on all 168 pages | Approved 3 December, ready |
-| `claude/visible-bug-fixes-lceb3b` | The two button repairs and the three small repairs | Waiting for the owner's answer |
-| `claude/fix-email-lceb3b` | Email field on the visa forms accepts a dot before the @ | Waiting for the owner's answer |
-| `claude/homepage-travel-redesign-lceb3b` | The first batch of invisible fixes on its own (now part of release 1) | Superseded |
+| `claude/stage-a-lceb3b` | The cache rule that went first | Live 3 December (`d1f20fd`) |
+| `claude/release-1-lceb3b` | Release 1: invisible fixes and bug fixes A1 to A6 | Live 3 December (merge `f30e1bc`) |
+| `claude/release-2-lceb3b` | Release 2: the approved design B1 (Option A) and B2 to B5 | Live 3 December (merge `2760f15`) |
+| `claude/release-3-lceb3b` | Release 3: two button repairs, three small repairs, the email field, the Hajj note | Live 3 December (merge `c00bbbf`) |
+| `claude/visible-bug-fixes-lceb3b`, `claude/fix-email-lceb3b`, `claude/homepage-travel-redesign-lceb3b` | Earlier working branches | Superseded by the releases |
+| `r2-c1` to `r2-c7` (local only) | Prototypes of the second design round | Not live; for the owner's approval |
 
 The design is built by `tool/enterprise_audit/design/apply_design.py` from the same functions that built the
 approved prototype (`build_proposal.py`, `design-proposals/proposal.css`).
@@ -65,7 +65,7 @@ Tests (all run on local copies; none touches the live site or its database):
 ## Rules this audit kept
 
 - Nothing clicked or submitted on the live site; no write to the production database.
-- No file of the live site changed; nothing merged to `main`. The one attempt to push the first step, after the owner's
-  "put them live", was refused by the workspace's safety rule and is waiting for the owner's explicit word.
+- Nothing reached `main` before the owner's explicit go-ahead ("Go live: Yes, push to main", 3 December 2026); each release is
+  exactly the tree that was reviewed.
 - No invented fact: no ranking, search volume, traffic figure, licence, review or price that was not measured or read.
 - Visible changes wait for approval from screenshots.

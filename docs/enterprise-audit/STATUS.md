@@ -4,7 +4,7 @@
 
 The 21 items your brief asks the final report to cover, in your order and with your words for status: Completed, Tested, Deployed, Awaiting approval, Not started, Blocked.
 
-Nothing is marked Deployed, because nothing has gone live: the two releases are approved, built and tested, and wait for your go-ahead to change the live branch.
+Deployed means live on mavensflytravel.com and compared there, file by file, with the reviewed release. Everything you approved was deployed on 3 December 2026.
 
 ## 1. Pages audited — Completed
 
@@ -22,13 +22,13 @@ All 168 pages of the public site (174 HTML files). Each was read as source, fetc
 
 One: the Umrah visa form that saves nothing (M-001). 35 findings are high priority. The ones that can lose a booking or a customer’s documents are M-002, M-007, M-006 and M-008.
 
-## 5. Bugs fixed — Tested
+## 5. Bugs fixed — Deployed
 
-27 findings are repaired and tested. None is live yet. Each change was proved by opening every page before and after: only the intended differences, no new error.
+27 findings are repaired and live since 3 December. Each change was proved by opening every page before and after: only the intended differences, no new error. Still to prove, by you: one real test booking.
 
-- Release 1, approved by you on 3 December and ready: the invisible fixes and the bug fixes A1 to A6. 336 page views compared before and after; the forms tested in 16 normal cases and 22 injected-fault cases; three independent reviews.
+- Release 1: the invisible fixes and the bug fixes A1 to A6. 336 page views compared before and after; the forms tested in 16 normal cases and 22 injected-fault cases; three independent reviews.
 - Found and fixed during those reviews: a booking or visa application that was saved could be reported as not sent, and a second press saved a duplicate.
-- Waiting for your answer and in neither release: the two button repairs, the three small repairs (guide links, old addresses, +92 numbers), and a new one, the email field on the visa forms.
+- Release 3: the two button repairs, the three small repairs (guide links, old addresses, +92 numbers), the email field on the visa forms and the dated note on the Hajj page. 304 of 336 page views identical; the other 32 are the corrected links and the note.
 
 ## 6. Design improvements proposed — Completed
 
@@ -38,20 +38,20 @@ Five proposals (B1 to B5) built as a working prototype, plus the six visible bug
 
 All five, on 3 December: B1 as Option A, and B2 to B5. The six visible bug fixes A1 to A6 were approved the same day.
 
-## 8. Design improvements implemented — Tested
+## 8. Design improvements implemented — Deployed
 
-Built on all 168 pages from the approved prototype and checked by independent reviewers in three rounds. The final screenshots are in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um). It is not on the live site yet: it goes out after the fixes, once you give the go-ahead to change the live branch. The reviews found a real fault in my prototype, a phone menu that could not be scrolled on short screens, and several smaller slips. All are corrected and listed in the pack under each item.
+Live on all 168 pages since 3 December (release 2), built from the approved prototype and checked by independent reviewers in four rounds. The final screenshots are in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um). The reviews found a real fault in my prototype, a phone menu that could not be scrolled on short screens, and several smaller slips. All are corrected and listed in the pack under each item.
 
-## 9. Technical SEO improvements — Tested
+## 9. Technical SEO improvements — Deployed
 
-Approved on 3 December and ready in release 1, not live yet:
+Live since 3 December:
 
 - 23 form pages (visa forms, booking forms, sign-in) kept out of Google again.
 - Sitemap rebuilt: 132 addresses, each dated from the page’s real last change; the empty reviews page removed.
 - Three lost redirects restored, and old addresses redirect in one step.
 - The logo address given to Google now exists; share previews no longer print “&amp;amp;”.
 - The fast-notify key for Bing and Yandex restored.
-- In release 2: the new menus and footer link to every section. Pages reachable from the home page by following links rise from 80 to 111 of 168, and sitemap addresses with no link pointing at them fall from 17 to 2.
+- The new menus and footer link to every section. Pages reachable from the home page by following links rise from 80 to 111 of 168, and sitemap addresses with no link pointing at them fall from 17 to 2.
 
 Findings: M-059, M-060, M-061, M-063, M-064, M-120
 
@@ -73,13 +73,13 @@ Audited, nothing changed yet. The basics are right and are kept: every AI crawle
 
 Findings: M-100, M-060, M-165
 
-## 13. Pre-rendering improvements — Tested
+## 13. Pre-rendering improvements — Deployed
 
-The site is already fully pre-rendered: every one of the 168 pages is complete HTML before any script runs. The improvement was to stop scripts rewriting finished pages. The lists shown twice (M-058) and the deleted “Book now” button (M-047) are repaired in release 1. 31 pages still carry a second copy of their content inside scripts (M-034).
+The site is already fully pre-rendered: every one of the 168 pages is complete HTML before any script runs. The improvement was to stop scripts rewriting finished pages. The lists shown twice (M-058) and the deleted “Book now” button (M-047) are repaired and live. 31 pages still carry a second copy of their content inside scripts (M-034).
 
-## 14. Performance before and after — Tested
+## 14. Performance before and after — Deployed
 
-Measured in the lab for the invisible fixes. Not live, so real visitors see no change yet. The design release was measured against release 1 on four pages: first paint and score are the same, and its stylesheet is smaller on the wire (12.0 KB against 12.4 KB) because the server now compresses harder.
+Measured in the lab on local copies, before and after the invisible fixes, which are now live. The design release was measured against release 1 on four pages: first paint and score are the same, and its stylesheet is smaller on the wire because the server now compresses harder (12.3 KB as served by the live site). A fresh lab run against the live site is the next measurement to make.
 
 | Page | First paint | Main picture | Score |
 |---|---|---|---|
@@ -92,7 +92,7 @@ Before → after the invisible fixes. Lab test on local copies of the site: Ligh
 
 ## 15. Core Web Vitals before and after — Blocked
 
-Real-visitor figures are blocked: Google’s field data could not be retrieved, and Search Console and Cloudflare are not open to me. Lab figures stand in for them below. There is no “after” on the live site because nothing has been released.
+Real-visitor figures are blocked: Google’s field data could not be retrieved, and Search Console and Cloudflare are not open to me. Lab figures stand in for them below; they were taken on 2 December, before the releases, and are due to be repeated.
 
 | Measure | Target | Lab result today | Verdict |
 |---|---|---|---|
@@ -123,11 +123,11 @@ Findings: M-020
 
 ## 19. Remaining problems — Not started
 
-157 of the 187 findings are not started. On the Findings tab choose State: Not started to list them.
+156 of the 187 findings are not started. On the Findings tab choose State: Not started to list them.
 
 ## 20. Pending approvals — Awaiting approval
 
-Five answers in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um): the go-ahead to change the live branch, the email repair on the visa forms, the two button repairs, the three small repairs and the Hajj page note. And the facts and choices listed under Your decisions.
+Nothing in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) is waiting: you answered every item on 3 December and all of it is live. What waits now is one real test booking by you, the facts and choices listed under Your decisions, and, when it is ready, the second design round.
 
 ## 21. Future 30-day roadmap — Completed
 
@@ -143,11 +143,11 @@ Written. See Roadmap: weeks 2 to 5.
 | In progress | Independent re-check of each specialist report (16 of 20 done). |
 | Completed | One consolidated audit report, one roadmap, this status report. |
 | Completed | Approval pack with today-versus-proposed screenshots. |
-| Tested | Release 1: invisible fixes and bug fixes A1 to A6, approved 3 December (branch `claude/release-1-lceb3b` of the site repository). |
-| Tested | Release 2: the approved design on all 168 pages (branch `claude/release-2-lceb3b`). |
-| Blocked | Putting the releases live: this workspace needs your explicit word before I change the live branch. |
-| Tested | Five small repairs and the email repair, waiting for your answer (branches `claude/visible-bug-fixes-lceb3b` and `claude/fix-email-lceb3b`). |
-| Awaiting approval | Your five open answers in the approval pack. |
+| Deployed | Release 1: invisible fixes and bug fixes A1 to A6. Live 3 December, 11:37 Lahore time. |
+| Deployed | Release 2: the approved design on all 168 pages. Live 3 December, 12:01. |
+| Deployed | Release 3: the two button repairs, the three small repairs, the email field and the Hajj note. Live 3 December, 12:04. |
+| Awaiting approval | One real test booking by you on the live site. |
+| Tested | Second design round: seven proposals being built as prototypes for your approval. |
 | Not started | Content corrections that need your facts: year, Hajj page, policies, fees, registration number. |
 | Blocked | Search Console, Analytics, Tag Manager, Business Profile, Cloudflare: no access. |
 | Blocked | Database rules and backups: need your explicit go-ahead and your Firebase account. |

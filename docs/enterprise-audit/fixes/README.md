@@ -145,8 +145,8 @@ one at a time. To undo: revert the merge commit.
 The owner decided on 3 December: the invisible fixes go live, A1 to A6 are approved, and the design
 B1 (Option A) and B2 to B5 is approved. The two button repairs and the three small repairs got no
 answer and are in neither release. How the releases go live and how to undo them is in
-`../RELEASES.md`. Nothing is live yet: the push to `main` was refused by the workspace's safety rule
-and waits for the owner's explicit word.
+`../RELEASES.md`. Later the same day the owner gave the go-ahead and approved the remaining repairs,
+and everything went live: see the release log there.
 
 ## Release 1: branch `claude/release-1-lceb3b` (`dadd9e1`)
 
@@ -202,3 +202,12 @@ Kept out of release 2 although built: a dated note on the Hajj page (the owner h
   address with a dot before the @. Live today; not caused by the releases. 24 test cases.
 - The trip planner says 'Plan received' whether or not the plan was saved (finding M-183). Not fixed:
   the remedy puts new words on screen.
+
+## Release 3: branch `claude/release-3-lceb3b` (`05b058f`), live 3 December
+
+Release 2 + the seven repair commits the owner approved on 3 December (Copy buttons, booking address
+guard, 15 guide links, six redirects, +92 numbers, email field, Hajj note) + version `20261203.3`.
+Proof: `email_field.cjs` 24 cases; `small_repairs.cjs`; `batch3_functional.cjs` (228 of 228 Copy
+buttons); 22 fault cases; every page against release 2 at phone and desktop width: 304 of 336 views
+identical, the other 32 the 15 corrected links and the Hajj note; one independent reviewer on all
+seven repairs and the merge and undo mechanics: no blocking problem.

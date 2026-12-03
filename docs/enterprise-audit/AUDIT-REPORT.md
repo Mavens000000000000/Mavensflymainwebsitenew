@@ -8,14 +8,14 @@ The website is well built and honestly written. It is not yet doing its job, whi
 
 Three things stand in the way. **Most enquiries leave no trace:** several forms save nothing, WhatsApp and call taps are counted nowhere, and the tracking container on every page is empty (M-003, M-004, M-027). **Customers cannot find what is already written:** the menus reach 7 of the 168 pages (M-017). **Google has not been read:** the site appeared in none of 24 test searches, and the last recorded look at Search Console was on 16 November, before the new site replaced the old one (M-020).
 
-One finding is critical. The Umrah visa card on `/visas/saudi-arabia-umrah` takes a passport copy and a bank receipt, shows a reference number and saves nothing (M-001). You approved the repair on 3 December as item A1. It is tested and ready to go live.
+One finding is critical. The Umrah visa card on `/visas/saudi-arabia-umrah` takes a passport copy and a bank receipt, shows a reference number and saves nothing (M-001). You approved the repair as item A1 and it has been live since 3 December.
 
 None of this needs a rebuild. Pages are complete before any script runs, nothing shifts on a phone, there is no broken link on 168 pages and the three core Umrah prices agree everywhere. The work is to connect the forms and the counting, correct what customers can see is unfinished, and put proof beside the claims the site makes.
 
 ## What matters most
 
-1. **A visa form that saves nothing.** Critical. A customer can pay, upload a passport and believe they have applied while your team receives nothing. Repaired and tested; approved by you as A1 on 3 December and ready to go live. (Findings: M-001)
-2. **Booking and visa forms say “received” too early.** “Booking received!” and a reference appear before anything is saved. If the save fails or the connection stalls, nobody is told. That part is repaired, tested and approved by you as A6; it is ready to go live. Still open: the same forms refuse photos over 600 KB, tick files of the wrong kind, and accept PDF receipts the staff console cannot open. (Findings: M-002, M-006, M-007, M-008)
+1. **A visa form that saves nothing.** Critical. A customer can pay, upload a passport and believe they have applied while your team receives nothing. Repaired and tested; approved by you as A1 and live since 3 December. (Findings: M-001)
+2. **Booking and visa forms say “received” too early.** “Booking received!” and a reference appear before anything is saved. If the save fails or the connection stalls, nobody is told. That part is repaired, approved by you as A6 and live since 3 December. Still open: the same forms refuse photos over 600 KB, tick files of the wrong kind, and accept PDF receipts the staff console cannot open. (Findings: M-002, M-006, M-007, M-008)
 3. **Enquiries that are never saved or counted.** The hotel, flight, group-ticket, transport and contact forms, and the Enquire panel on every page, keep nothing unless the visitor presses Send in WhatsApp. No visit, WhatsApp tap or call tap is counted, so you cannot see where customers come from. (Findings: M-003, M-004, M-027)
 4. **Customers cannot find most of the site.** Menus and footer reach 7 pages. 88 pages, including Hajj, flights, hotels and all four policies, cannot be reached from the home page. On the visa page, 19 of 20 country cards open WhatsApp instead of the country page that shows the fee. Design proposals B2 and B5 answer both. (Findings: M-017, M-018, M-019)
 5. **Customers can see that the site is unfinished or out of date.** Builder’s notes on 166 pages (repair ready, A3 and A4). All four policy pages open with a notice that their wording is a placeholder. 37 titles still say 2026. The Hajj page urges registration before a deadline that passed on 30 November. 11 visa pages give two prices for one visa, the UK page quotes a government fee that is out of date, and the Umrah visa pages answer the mahram question both ways. (Findings: M-011, M-012, M-015, M-049, M-048, M-160, M-159)
@@ -39,13 +39,14 @@ None of this needs a rebuild. Pages are complete before any script runs, nothing
 
 ## Already repaired, waiting for your go-ahead
 
-On 3 December you decided: the invisible fixes and the six bug fixes go live, and all five design proposals are approved, B1 as Option A. Both releases are built and were checked by independent reviewers in three rounds. **They are not live yet:** this workspace would not let me change the live branch without your explicit word. The [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) shows each item, the final screenshots and the answers I still need.
+On 3 December you approved everything in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) and gave the go-ahead to change the live site. It went out the same day in four steps, each compared with the reviewed release on the live site, file by file, before the next: a server rule at 11:32 Lahore time, the fixes at 11:37, the design at 12:01 and the repairs at 12:04. The site stayed up throughout.
 
-- **Invisible technical fixes** (Tested). Approved to go live on 3 December; in release 1. Eight commits covering eleven findings a visitor cannot see: security headers, one-step redirects, forms kept out of Google again, a correct sitemap, fonts served by your own site, the top picture loaded first. Every page was compared before and after at phone and desktop width: 334 of 336 views identical, the other 2 a repaired “&amp;”.
-- **Six bugs visitors can see (A1 to A6)** (Tested). Approved on 3 December; in release 1. One more fault was found and fixed in review: a booking that was saved could be reported as not sent if the visit counter failed, and a second press saved a duplicate. The six: the Umrah visa form that saves nothing; visa countries and guides listed twice; the “Live URL” note on 166 pages and a breadcrumb that could not be tapped; builder’s notes inside customer text; “Book now” removed from the three Umrah package cards by a script; and booking and visa forms that said “received” before anything was saved.
-- **Five small repairs** (Tested). No answer from you yet, so they are in neither release. The 228 “Copy” buttons beside the bank details on the 19 visa application pages (0 worked, now all 228 do); the booking form’s Package list, which pointed the address bar at a page that does not exist; visa links on 15 destination guides that opened the wrong page; six old addresses that answered “Page not found”; and four enquiry forms that refused a number typed as +92.
-- **The approved design (B1 to B5)** (Tested). Approved on 3 December, B1 as Option A; release 2. Home page first screen, menus and footer, proof strip and package cards, tours on phones, visa cards that link to the country pages, built on all 168 pages. Independent reviewers found a real fault in my prototype: the longer phone menu could not be scrolled on short screens, so WhatsApp and Call could not be reached. That and several smaller slips are corrected. On the approved screen sizes the built pages match the approved pictures pixel for pixel.
-- **Email addresses on the visa forms** (Tested). Found in the release review, on the live site today: all 19 visa application forms and the sign-in page refuse an address with a dot before the @, such as first.last@gmail.com. Repaired and tested with 24 cases. Waiting for your yes; in neither release.
+- **Invisible technical fixes** (Deployed). Live since 3 December (release 1). Eight commits covering eleven findings a visitor cannot see: security headers, one-step redirects, forms kept out of Google again, a correct sitemap, fonts served by your own site, the top picture loaded first. Every page was compared before and after at phone and desktop width: 334 of 336 views identical, the other 2 a repaired “&amp;”.
+- **Six bugs visitors can see (A1 to A6)** (Deployed). Live since 3 December (release 1). One more fault was found and fixed in review: a booking that was saved could be reported as not sent if the visit counter failed, and a second press saved a duplicate. The six: the Umrah visa form that saves nothing; visa countries and guides listed twice; the “Live URL” note on 166 pages and a breadcrumb that could not be tapped; builder’s notes inside customer text; “Book now” removed from the three Umrah package cards by a script; and booking and visa forms that said “received” before anything was saved.
+- **Five small repairs** (Deployed). Approved and live since 3 December (release 3). The 228 “Copy” buttons beside the bank details on the 19 visa application pages (0 worked, now all 228 do); the booking form’s Package list, which pointed the address bar at a page that does not exist; visa links on 15 destination guides that opened the wrong page; six old addresses that answered “Page not found”; and four enquiry forms that refused a number typed as +92.
+- **The approved design (B1 to B5)** (Deployed). Live since 3 December (release 2); B1 as Option A. Home page first screen, menus and footer, proof strip and package cards, tours on phones, visa cards that link to the country pages, built on all 168 pages. Independent reviewers found a real fault in my prototype: the longer phone menu could not be scrolled on short screens, so WhatsApp and Call could not be reached. That and several smaller slips are corrected. On the approved screen sizes the built pages match the approved pictures pixel for pixel.
+- **Email addresses on the visa forms** (Deployed). Found in the release review: all 19 visa application forms and the sign-in page refused an address with a dot before the @, such as first.last@gmail.com. Repaired, tested with 24 cases, approved by you and live since 3 December (release 3).
+- **A dated note on the Hajj page** (Deployed). One line saying the 30 November deadline has passed, approved by you and live since 3 December (release 3). The page’s own text about the deadline is unchanged and still needs the facts from you.
 
 ## What could not be checked
 
@@ -89,28 +90,28 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 
 | ID | Priority | Kind | Finding | Area | Effort | Your approval | State |
 |---|---|---|---|---|---|---|---|
-| M-001 | Critical | Verified | The Umrah visa form takes a passport and a payment receipt, shows a reference number and saves nothing | Lead capture and forms | M | yes | Fixed and tested; approved by the owner on 3 December (release 1, approval pack A1); goes live when the owner gives the go-ahead to change the live branch |
-| M-002 | High | Verified | Booking and visa forms say 'received' and show a reference before anything is saved; if the save fails or stalls, the customer is not told | Lead capture and forms | M | yes | Fixed and tested; approved by the owner on 3 December (release 1, approval pack A6); goes live when the owner gives the go-ahead to change the live branch |
+| M-001 | Critical | Verified | The Umrah visa form takes a passport and a payment receipt, shows a reference number and saves nothing | Lead capture and forms | M | yes | Fixed; live since 3 December 2026 (release 1, approval pack A1) |
+| M-002 | High | Verified | Booking and visa forms say 'received' and show a reference before anything is saved; if the save fails or stalls, the customer is not told | Lead capture and forms | M | yes | Fixed; live since 3 December 2026 (release 1, approval pack A6) |
 | M-003 | High | Verified | Hotel, flight, group-ticket, transport and contact forms never save the enquiry: it survives only if the visitor presses Send in WhatsApp | Lead capture and forms | S | yes | Not started |
 | M-004 | High | Verified | The Enquire panel on every page asks for no contact detail and saves nothing; four taps are needed before staff hear anything | Lead capture and forms | M | yes | Not started |
 | M-005 | High | Verified | 'Book', 'Enquire' and 'Request a quote' all open the booking form, which wants a bank receipt or cash before any price is confirmed | Lead capture and forms | M | yes | Not started |
 | M-006 | High | Verified | Document and receipt uploads refuse any file over 600 KB, which rules out most phone-camera photos; the receipt has no other route | Lead capture and forms | M | yes | Not started |
 | M-010 | High | Verified | After 'Check options', 'Continue on WhatsApp' can land below the screen on short phones and on desktop, so the tap seems to do nothing | Lead capture and forms | S | no | Not started |
-| M-011 | High | Verified | Builder's notes are shown to customers: 'Live URL' on 166 pages, '(live SEO copy)' on 14 visa pages, 'nothing is saved' on the planner | Trust and accuracy | S | yes | Fixed and tested; approved by the owner on 3 December (release 1, approval pack A3/A4); goes live when the owner gives the go-ahead to change the live branch |
+| M-011 | High | Verified | Builder's notes are shown to customers: 'Live URL' on 166 pages, '(live SEO copy)' on 14 visa pages, 'nothing is saved' on the planner | Trust and accuracy | S | yes | Fixed; live since 3 December 2026 (release 1, approval pack A3/A4) |
 | M-012 | High | Verified | All four policy pages (refund, terms, privacy, payment) say their wording is a placeholder, and the refund policy gives no amounts | Trust and accuracy | M | yes | Not started |
 | M-013 | High | Needs | 'Government Registered' is on all 168 pages with no number or register named; 'since 2014', '10K+ travellers' and '24/7' are also unproven | Trust and accuracy | S | yes | Not started |
 | M-014 | High | Verified | The site shows no customer review while all 10 rival sites compared show reviews or a rating; new reviews go to a private WhatsApp chat | Trust and accuracy | S | yes | Not started |
 | M-015 | High | Verified | 37 page titles, 20 on-page headings and 5 questions still say '2026'; only 2 titles say '2027' and '© 2026' is typed into 168 footers | Trust and accuracy | M | yes | Not started |
 | M-016 | High | Verified | Customer quotations and vouchers carry two phone numbers, a Gmail address and 'JazzCash / EasyPaisa' that appear nowhere on the website | Trust and accuracy | S | yes | Not started |
-| M-017 | High | Verified | Menus reach only 7 pages: 88 of 167 pages, including Hajj, flights, hotels and all four policies, cannot be reached from the home page | Navigation and findability | M | yes | Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B2); tested; goes live when the owner gives the go-ahead to change the live branch |
-| M-018 | High | Verified | Visa hub hides the fees the site publishes: 19 of 20 country cards only open WhatsApp and the 19 application forms have no link | Navigation and findability | M | yes | Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B5); tested; goes live when the owner gives the go-ahead to change the live branch |
+| M-017 | High | Verified | Menus reach only 7 pages: 88 of 167 pages, including Hajj, flights, hotels and all four policies, cannot be reached from the home page | Navigation and findability | M | yes | Fixed; live since 3 December 2026 (release 2, approval pack B2) |
+| M-018 | High | Verified | Visa hub hides the fees the site publishes: 19 of 20 country cards only open WhatsApp and the 19 application forms have no link | Navigation and findability | M | yes | Fixed; live since 3 December 2026 (release 2, approval pack B5) |
 | M-019 | High | Verified | Umrah packages page: 7 of the 10 'packages' are tours, the city filter does nothing and the first package is 1.6 phone screens down | Navigation and findability | M | yes | Not started |
 | M-020 | High | Needs | The site never appeared in 24 searches on 2 Dec 2026, and no Search Console reading is on record since the site was replaced | Search: technical | S | yes | Not started |
 | M-021 | High | Needs | The Google Business Profile could not be found or checked from outside: the owner must confirm it exists and complete the checklist | Local search | M | yes | Not started |
 | M-022 | High | Verified | 11 'Travel agency in <city>' pages say MavensFLY is a local agency in cities where it has no office; 88-94% of their text is repeated | Local search | M | yes | Not started |
 | M-023 | High | Verified | Photos are far bigger files than a phone needs: one size, JPEG only; the Kaaba banner is 323 KB on 33 pages | Speed | M | yes | Not started |
-| M-024 | High | Verified | The top picture is marked 'load last' on 166 pages, and 9 home-page pictures below the first screen all load at once | Speed | S | no | Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch |
-| M-026 | High | Verified | Home page first screen on a 360 px phone shows no price and no button, and the main button is dark navy on a dark photograph | Visual design | S | yes | Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B1); tested; goes live when the owner gives the go-ahead to change the live branch |
+| M-024 | High | Verified | The top picture is marked 'load last' on 166 pages, and 9 home-page pictures below the first screen all load at once | Speed | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
+| M-026 | High | Verified | Home page first screen on a 360 px phone shows no price and no button, and the main button is dark navy on a dark photograph | Visual design | S | yes | Fixed; live since 3 December 2026 (release 2, approval pack B1) |
 | M-027 | High | Verified | Nothing reaches Google Analytics or Google Ads: the Tag Manager container on every page is empty, so WhatsApp and phone taps go uncounted | Analytics and tracking | M | yes | Not started |
 | M-028 | High | Verified | Trip-planner leads saved by the new site carry a source record the staff console cannot read: its lead panel code throws an error | Analytics and tracking | S | no | Not started |
 | M-029 | High | Verified | Public forms write straight into the live database unchecked: a stranger could set status, price and the server's 'resend' switches | Security and reliability | M | yes | Not started |
@@ -124,24 +125,24 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 | M-158 | High | Verified | Campaign pages built in the staff console (/promo/<name>) show 'Page not found' on the public site, though the console calls them live | Architecture and operations | M | yes | Not started |
 | M-159 | High | Verified | Umrah visa pages contradict themselves: the mahram question is answered both ways, three visa lengths are unexplained and no rule is dated | Trust and accuracy | S | yes | Not started |
 | M-160 | High | Verified | UK visa page quotes a government fee of GBP 115; gov.uk lists GBP 135 (6 months) and GBP 506 (2 years) | Trust and accuracy | S | yes | Not started |
-| M-182 | High | Verified | Visa application forms and the sign-in page refuse an email address with a dot before the @, such as first.last@gmail.com | Lead capture and forms | S | no | Fixed and tested on branch claude/fix-email-lceb3b; goes live when the owner says so |
-| M-007 | Medium | Verified | Files of the wrong kind get a green tick, then are thrown away or saved empty when the booking is sent | Lead capture and forms | M | yes | Partly fixed in release 1 (approval pack A6, approved 3 December): after a save the customer is told which documents were not attached, and a wrong kind of receipt is refused with the reason; a wrong kind of file still gets a tick when it is chosen |
+| M-182 | High | Verified | Visa application forms and the sign-in page refuse an email address with a dot before the @, such as first.last@gmail.com | Lead capture and forms | S | no | Fixed; live since 3 December 2026 (release 3) |
+| M-007 | Medium | Verified | Files of the wrong kind get a green tick, then are thrown away or saved empty when the booking is sent | Lead capture and forms | M | yes | Partly fixed, live since 3 December 2026 (release 1, approval pack A6): after a save the customer is told which documents were not attached, and a wrong kind of receipt is refused with the reason; a wrong kind of file still gets a tick when it is chosen |
 | M-008 | Medium | Verified | The website accepts PDF receipts and documents, but the staff console can only open pictures | Lead capture and forms | S | no | Not started |
 | M-009 | Medium | Verified | Error messages are broken on four forms: Contact, Track and the Umrah visa form show none; visa uploads show one before any file is chosen | Lead capture and forms | S | yes | Not started |
 | M-025 | Medium | Recommendation | On a phone, 152 of 167 pages show no enquiry button of their own on the first screen; on 68 the photo banner fills the whole screen | Mobile | M | yes | Not started |
-| M-037 | Medium | Verified | Hotel, flight, group-ticket and transport forms reject a number typed as +92... and every overseas number | Lead capture and forms | S | no | Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so |
+| M-037 | Medium | Verified | Hotel, flight, group-ticket and transport forms reject a number typed as +92... and every overseas number | Lead capture and forms | S | no | Fixed; live since 3 December 2026 (release 3, small repairs) |
 | M-038 | Medium | Verified | Booking, visa and enquiry forms accept values that cannot be right: 1.5 travellers, phone 0000000000, travel dates in the past | Lead capture and forms | S | yes | Not started |
 | M-039 | Medium | Verified | After every 'Continue' the booking and visa forms jump to the top of the page, leaving the next step one to two screens below | Lead capture and forms | S | no | Not started |
-| M-040 | Medium | Verified | All 228 'Copy' buttons for the bank details on the 19 visa application pages do nothing | Lead capture and forms | S | no | Fixed and tested on the visible-fix branch (button repairs); goes live when the owner says so |
-| M-041 | Medium | Verified | Choosing a tour in the booking form's Package list moves the visitor to an address that does not exist | Lead capture and forms | S | yes | Partly fixed on the visible-fix branch (button repairs): the address no longer points at a missing page; whether tours can be booked online is the owner's decision |
+| M-040 | Medium | Verified | All 228 'Copy' buttons for the bank details on the 19 visa application pages do nothing | Lead capture and forms | S | no | Fixed; live since 3 December 2026 (release 3, button repairs) |
+| M-041 | Medium | Verified | Choosing a tour in the booking form's Package list moves the visitor to an address that does not exist | Lead capture and forms | S | yes | Partly fixed, live since 3 December 2026 (release 3, button repairs): the address no longer points at a missing page; whether tours can be booked online is the owner's decision |
 | M-042 | Medium | Verified | The phone's Back button leaves the booking form and does not close the Enquire panel or the menu | Lead capture and forms | S | yes | Not started |
 | M-043 | Medium | Verified | Booking form starts 1.9 screens down, a 'Download PDF brochure' button above it opens WhatsApp, and Back or a reload loses everything typed | Lead capture and forms | M | yes | Not started |
 | M-044 | Medium | Recommendation | Payment step is 3.2 phone screens long: four bank accounts, then a 'send receipt on WhatsApp' note directly above a required upload box | Lead capture and forms | M | yes | Not started |
 | M-045 | Medium | Needs | Not confirmed that a new booking or visa reference can be found on the Track page, although the result screens send customers there | Lead capture and forms | S | yes | Not started |
 | M-046 | Medium | Verified | The most prominent WhatsApp buttons open an empty chat: 678 of 1,098 WhatsApp links carry no message or page name | Lead capture and forms | S | yes | Not started |
-| M-047 | Medium | Verified | On /umrah-packages a script deletes the 'Book now' button from the three Umrah package cards | Lead capture and forms | S | yes | Fixed and tested; approved by the owner on 3 December (release 1, approval pack A5); goes live when the owner gives the go-ahead to change the live branch |
+| M-047 | Medium | Verified | On /umrah-packages a script deletes the 'Book now' button from the three Umrah package cards | Lead capture and forms | S | yes | Fixed; live since 3 December 2026 (release 1, approval pack A5) |
 | M-048 | Medium | Verified | 11 visa pages give two prices for one visa: a fee table, then a different range in the text and in the answer block below it | Trust and accuracy | S | yes | Not started |
-| M-049 | Medium | Verified | Hajj page still urges registration before a 30 November 2026 deadline that has passed, and its title promises packages it does not sell | Trust and accuracy | S | yes | Not started |
+| M-049 | Medium | Verified | Hajj page still urges registration before a 30 November 2026 deadline that has passed, and its title promises packages it does not sell | Trust and accuracy | S | yes | Partly fixed, live since 3 December 2026 (release 3): a dated note on the page says the 30 November deadline has passed; the page's own text, its title and two answers still state the old deadline and need the owner's facts |
 | M-050 | Medium | Verified | Pages contradict each other on what the price includes: meals, VIP hotels, 11 or 12 departure cities, group size | Trust and accuracy | S | yes | Not started |
 | M-051 | Medium | Verified | Customers are told to pay into two personal 'Owner's accounts' although the payment page says 'official company account' | Trust and accuracy | S | yes | Not started |
 | M-052 | Medium | Verified | The privacy page says receipts are seen 'only by our verification team'; every staff login with booking access can open them | Trust and accuracy | M | yes | Not started |
@@ -150,13 +151,13 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 | M-055 | Medium | Needs | Public facts disagree: founding year (2014 on the site, 2022 on a job board) and the office building's name and road | Trust and accuracy | S | yes | Not started |
 | M-056 | Medium | Needs | City pages promise local operations (monthly Karachi departures, local document collection, Pashto help) only the owner can confirm | Trust and accuracy | S | yes | Not started |
 | M-057 | Medium | Verified | No written brand or writing rules: the tagline is on only 3 pages, six service lines describe the company, and About uses a different voice | Trust and accuracy | S | yes | Not started |
-| M-058 | Medium | Verified | A script lists every visa country and every guide twice: /visas shows 40 cards for 20 countries and /faqs shows 52 guide rows for 26 | Navigation and findability | S | yes | Fixed and tested; approved by the owner on 3 December (release 1, approval pack A2); goes live when the owner gives the go-ahead to change the live branch |
-| M-059 | Medium | Verified | The 'keep out of Google' rule on 23 form pages (19 visa forms, 3 booking forms, sign-in) was lost in the move to the new site | Search: technical | S | no | Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch |
-| M-060 | Medium | Verified | sitemap.xml is an unchanged copy of the old site's file: all 133 dates are older than the pages, and nothing regenerates it | Search: technical | S | no | Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch |
-| M-061 | Medium | Verified | Five old addresses that the previous site redirected (three Umrah, two promotion) now return 'Page not found' | Search: technical | S | no | Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch |
-| M-062 | Medium | Verified | Six old-site addresses return 'Page not found' with no redirect: two a web index still lists and four country visa pages | Search: technical | S | no | Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so |
-| M-063 | Medium | Verified | The company logo address in the hidden business data of all 167 pages returns 404 | Search: technical | S | no | Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch |
-| M-064 | Medium | Verified | On 64 pages, including the home page, the share-preview tags print '&amp;' instead of '&' | Search: technical | S | no | Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch |
+| M-058 | Medium | Verified | A script lists every visa country and every guide twice: /visas shows 40 cards for 20 countries and /faqs shows 52 guide rows for 26 | Navigation and findability | S | yes | Fixed; live since 3 December 2026 (release 1, approval pack A2) |
+| M-059 | Medium | Verified | The 'keep out of Google' rule on 23 form pages (19 visa forms, 3 booking forms, sign-in) was lost in the move to the new site | Search: technical | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
+| M-060 | Medium | Verified | sitemap.xml is an unchanged copy of the old site's file: all 133 dates are older than the pages, and nothing regenerates it | Search: technical | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
+| M-061 | Medium | Verified | Five old addresses that the previous site redirected (three Umrah, two promotion) now return 'Page not found' | Search: technical | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
+| M-062 | Medium | Verified | Six old-site addresses return 'Page not found' with no redirect: two a web index still lists and four country visa pages | Search: technical | S | no | Fixed; live since 3 December 2026 (release 3, small repairs) |
+| M-063 | Medium | Verified | The company logo address in the hidden business data of all 167 pages returns 404 | Search: technical | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
+| M-064 | Medium | Verified | On 64 pages, including the home page, the share-preview tags print '&amp;' instead of '&' | Search: technical | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
 | M-065 | Medium | Verified | /services and its 8 short rate-card pages repeat the real service pages and sit outside the sitemap and the link structure | Search: content and keywords | S | yes | Not started |
 | M-066 | Medium | Verified | Five pages compete for 'Umrah visa from Pakistan'; the most complete one has no links to it, and two pages disagree about the mahram rule | Search: content and keywords | M | yes | Not started |
 | M-067 | Medium | Verified | Three Umrah products are spread across ten competing pages; the 5-day and 7-day pages are the same page with one digit changed | Search: content and keywords | M | yes | Not started |
@@ -167,17 +168,17 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 | M-072 | Medium | Verified | Opening hours are stated nowhere, and the site contradicts itself: 'walk into', 'by appointment', '24/7' | Local search | S | yes | Not started |
 | M-073 | Medium | Verified | The Google profile text the owner was told to paste says 'licensed' and '15+ countries'; both conflict with the website | Local search | S | yes | Not started |
 | M-074 | Medium | Verified | Two logo files weigh 129 KB to draw a 111x44 px logo, on every page, and are fetched before the banner photo | Speed | S | yes | Not started |
-| M-075 | Medium | Verified | Fonts come through a Google stylesheet that blocks first paint on all 168 pages | Speed | S | no | Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch |
+| M-075 | Medium | Verified | Fonts come through a Google stylesheet that blocks first paint on all 168 pages | Speed | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
 | M-076 | Medium | Verified | Scripts, styles and pictures are cached briefly under fixed names: returning visitors reload them, yet a change can take 24 hours to arrive | Speed | M | no | Not started |
 | M-077 | Medium | Verified | On the 10 package pages the price bar covers the bottom navigation on phones and leaves a blank strip at the end of the page | Mobile | S | yes | Not started |
 | M-078 | Medium | Verified | Booking form becomes wider than the phone screen from the Documents step: 26 px too wide on a 360 px phone, 66 px on a 320 px phone | Mobile | S | yes | Not started |
 | M-079 | Medium | Verified | Every text box and drop-down uses 15 px text, the size at which iPhones zoom the page in when a field is tapped | Mobile | S | yes | Not started |
 | M-080 | Medium | Verified | More than half of everything tappable on a phone is under the 44 px finger size, and the smallest text on every page is 10 to 12 px | Mobile | M | yes | Not started |
 | M-081 | Medium | Verified | Price tables on Flights, Hotels and Transport run off the side of a phone with no sign that they slide; the price column is the one cut off | Mobile | M | yes | Not started |
-| M-082 | Medium | Verified | Home page shows the seven tours as a table wider than the phone: the price column is off-screen | Mobile | S | yes | Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B4); tested; goes live when the owner gives the go-ahead to change the live branch |
+| M-082 | Medium | Verified | Home page shows the seven tours as a table wider than the phone: the price column is off-screen | Mobile | S | yes | Fixed; live since 3 December 2026 (release 2, approval pack B4) |
 | M-083 | Medium | Needs | Four things could only be judged on real phones: keyboard over the forms, camera uploads, iPhone zoom, and the home-screen install | Mobile | S | no | Not started |
 | M-084 | Medium | Recommendation | The phone bottom bar offers 'Track' but no one-tap WhatsApp or Call, and the phone number is 12 px and scrolls away | Mobile | S | yes | Not started |
-| M-085 | Medium | Verified | Footer text touches the left edge of the screen on phones and tablets on all 168 pages | Visual design | S | yes | Fixed in release 2: the new footer keeps at least 16 px clear of both screen edges at every width; tested; goes live when the owner gives the go-ahead to change the live branch |
+| M-085 | Medium | Verified | Footer text touches the left edge of the screen on phones and tablets on all 168 pages | Visual design | S | yes | Fixed; live since 3 December 2026 (release 2: the new footer keeps at least 16 px clear of both screen edges at every width) |
 | M-086 | Medium | Verified | Text laid over the banner photographs falls below readable contrast on many pages, and a small blue label cannot be read on 40 | Visual design | M | yes | Not started |
 | M-087 | Medium | Verified | Twelve stock photos carry 168 pages and some show the wrong place: Paris on the Umrah-visa guide, Istanbul on the Baku pages | Visual design | M | yes | Not started |
 | M-088 | Medium | Verified | The only photo of the real business is washed out, with the office sign cut in half on five pages; the founder has no photograph | Visual design | M | yes | Not started |
@@ -189,9 +190,9 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 | M-094 | Medium | Verified | The same Tag Manager container and the old Google Analytics stream run on the staff console and two old hosts | Analytics and tracking | S | yes | Not started |
 | M-095 | Medium | Needs | Free visitor and real-visitor speed figures already exist in Cloudflare and nobody has read them; the server's location is unknown | Analytics and tracking | S | yes | Not started |
 | M-096 | Medium | Needs | Nine accounts could not be inspected (Analytics, Tag Manager, Ads, Search Console, Business Profile and others): what to check in each | Analytics and tracking | S | yes | Not started |
-| M-097 | Medium | Verified | The public website sends none of the six standard browser-protection headers | Security and reliability | S | no | Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch |
+| M-097 | Medium | Verified | The public website sends none of the six standard browser-protection headers | Security and reliability | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
 | M-098 | Medium | Verified | The staff console's own pages are served with no security headers, while other pages on that server get them | Security and reliability | S | no | Not started |
-| M-099 | Medium | Verified | Everything in the site repository is published: the server config file and the staging settings can be downloaded | Security and reliability | S | no | Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch |
+| M-099 | Medium | Verified | Everything in the site repository is published: the server config file and the staging settings can be downloaded | Security and reliability | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
 | M-100 | Medium | Verified | Three old copies of the website are still online: on the staff address and on two Google addresses that still serve an old staff console | Security and reliability | M | yes | Not started |
 | M-101 | Medium | Verified | The API server runs on an out-of-support Node version and has 18 known weaknesses in its building blocks | Security and reliability | M | no | Not started |
 | M-102 | Medium | Verified | Anyone can send email that appears to come from @mavensflytravel.com: the domain has no DMARC record | Security and reliability | S | yes | Not started |
@@ -215,7 +216,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 | M-174 | Medium | Verified | The security rules, the API and the deploy notes assume staff sign in with Google; the console offers only email and password | Security and reliability | M | yes | Not started |
 | M-175 | Medium | Verified | Typing any customer's mobile number into Track shows their hotel, city, price and flight dates; no second fact is asked for | Security and reliability | S | yes | Not started |
 | M-176 | Medium | Verified | A stranger can make Track tell any customer 'This request was cancelled', or show a made-up confirmed booking for any number | Security and reliability | S | no | Not started |
-| M-181 | Medium | Verified | 15 destination guides link '<Country> visa for Pakistanis' to the general Visas page, not to the country page the link names | Navigation and findability | S | no | Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so |
+| M-181 | Medium | Verified | 15 destination guides link '<Country> visa for Pakistanis' to the general Visas page, not to the country page the link names | Navigation and findability | S | no | Fixed; live since 3 December 2026 (release 3, small repairs) |
 | M-183 | Medium | Verified | Trip planner says 'Plan received' whether or not the plan was saved | Lead capture and forms | S | yes | Not started |
 | M-184 | Medium | Verified | On desktop, reading text runs 100 to 160 characters a line on 96 of 167 pages, including every guide and policy page | Visual design | S | yes | Not started |
 | M-185 | Medium | Verified | Health guide names 'the two required jabs'; the official Saudi document also requires COVID-19 proof for over-65s and other risk groups | Trust and accuracy | S | yes | Not started |
@@ -228,8 +229,8 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 | M-115 | Low | Verified | The empty Reviews and News pages are public and open to Google; hide them until there is real content | Trust and accuracy | S | yes | Not started |
 | M-116 | Low | Verified | No email address or social links are shown on the site, although the contact description promises Facebook, Instagram and TikTok | Trust and accuracy | S | yes | Not started |
 | M-117 | Low | Verified | The address is written six ways; the footer on 168 pages uses a shortened form | Trust and accuracy | S | yes | Not started |
-| M-119 | Low | Verified | The six old-address redirects pass through an insecure http:// address first, and with a trailing slash they drop campaign tags | Search: technical | S | no | Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch |
-| M-120 | Low | Verified | The Bing/Yandex fast-indexing key file (IndexNow) was not carried over to the new site | Search: technical | S | no | Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch |
+| M-119 | Low | Verified | The six old-address redirects pass through an insecure http:// address first, and with a trailing slash they drop campaign tags | Search: technical | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
+| M-120 | Low | Verified | The Bing/Yandex fast-indexing key file (IndexNow) was not carried over to the new site | Search: technical | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
 | M-121 | Low | Verified | FAQ data for search engines on 16 pages describes 44 questions that do not appear anywhere on the page | Search: technical | M | yes | Not started |
 | M-122 | Low | Recommendation | Every page also answers at three extra addresses (trailing slash, /index.html, double slash) instead of redirecting to the clean one | Search: technical | S | no | Not started |
 | M-123 | Low | Recommendation | Head-tag tidy-up: one identical keywords line on all 167 pages, a 32-pixel favicon, one share image for every page | Search: technical | M | yes | Not started |
@@ -238,14 +239,14 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 | M-126 | Low | Recommendation | No page is cached at Cloudflare: every page view makes a round trip to the origin server | Speed | S | yes | Not started |
 | M-127 | Low | Verified | CSS and JavaScript are compressed at the weakest setting (gzip level 1) and never with Brotli | Speed | S | no | Not started |
 | M-128 | Low | Recommendation | Scripts load as 4 to 12 separate non-deferred files; Tag Manager (115 KB) is the largest script on every page | Speed | S | no | Not started |
-| M-129 | Low | Verified | Phone held sideways: the open menu cannot be scrolled, and the header and bottom bar cover 39-48% of the screen | Mobile | S | yes | Partly fixed in release 2: the open phone menu now scrolls inside itself, so every link can be reached on a sideways phone; the header and bottom bar still take much of a sideways screen |
+| M-129 | Low | Verified | Phone held sideways: the open menu cannot be scrolled, and the header and bottom bar cover 39-48% of the screen | Mobile | S | yes | Partly fixed, live since 3 December 2026 (release 2): the open phone menu scrolls inside itself, so every link can be reached on a sideways phone; the header and bottom bar still take much of a sideways screen |
 | M-130 | Low | Verified | 15 destination pages squeeze 'Nearby destinations' into two columns on phones: place names are cut off | Mobile | S | yes | Not started |
 | M-131 | Low | Verified | About 310 buttons, including 'Check options', 'Continue' and 'Submit', show in the phone's default font, not the site font | Mobile | S | yes | Not started |
 | M-132 | Low | Verified | Smallest phones (320 px): the News headline is cut off at the edge and inner-page headlines run to four or five lines | Mobile | S | yes | Not started |
 | M-133 | Low | Recommendation | iPhones with a notch: only the bottom bar keeps clear of the hardware; the top bar and sides do not | Mobile | S | yes | Not started |
 | M-134 | Low | Recommendation | Tablets (768 px) get a working two-column layout with the phone menu and bottom bar; optional polish only | Mobile | S | yes | Not started |
 | M-135 | Low | Verified | 'Get the MavensFLY app' gives only a home-screen shortcut: no install button, nothing works offline, and it promises a 'finder' | Mobile | S | yes | Not started |
-| M-136 | Low | Recommendation | Home page is 15 phone screens long: the three package cards alone take about three screens | Visual design | L | yes | Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B3); tested; goes live when the owner gives the go-ahead to change the live branch |
+| M-136 | Low | Recommendation | Home page is 15 phone screens long: the three package cards alone take about three screens | Visual design | L | yes | Fixed; live since 3 December 2026 (release 2, approval pack B3) |
 | M-137 | Low | Recommendation | No WhatsApp button looks like WhatsApp: all use the same navy or outline style with no WhatsApp mark | Visual design | S | yes | Not started |
 | M-138 | Low | Recommendation | The palette is one cool hue: every colour is navy or blue | Visual design | S | yes | Not started |
 | M-139 | Low | Recommendation | The two analytics events that exist are thin: bookings and visa applications share one name and carry no value | Analytics and tracking | S | no | Not started |
@@ -295,7 +296,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** One visa application path instead of two; the reference shown is the one stored in the database.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, approval pack A1); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, approval pack A1)
 - **Independent re-check:** 3 confirmed with corrections; 2 confirmed (of 5 specialist findings merged here)
 - **Chief Auditor's ruling:** Five specialists reported this one defect independently; it is one finding. They disagreed on approval (three said none, two said owner decision): ruled owner-visual, because the fix that was built replaces the dead form with a button to the application form that does save, which a visitor sees. The only Critical finding: a customer can pay and believe they have applied while staff receive nothing.
 - **Merged from:** A01-01 (Business Strategy & Model): Umrah visa application form takes a passport and a payment receipt, shows a reference number, and saves nothing; A03-01 (UI/UX): Umrah visa form shows 'Your application is with our team' and a reference number, but saves and sends nothing; A05-01 (Technical Architecture & System): Umrah visa form takes a passport and a payment receipt, shows a reference and saves nothing; the 19 forms that do save have no link; A15-01 (Conversion Rate Optimization): Umrah visa page form shows a reference and 'Your application is with our team' but sends and saves nothing; A18-03 (Analytics, Tracking & MarTech): Umrah visa 'Apply in three steps' form shows 'Your application is with our team' but sends nothing anywhere
@@ -318,7 +319,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** The success screen is tied to the confirmed save; one reference per booking; failures are visible instead of silent.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, approval pack A6); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, approval pack A6)
 - **Independent re-check:** 4 confirmed; 1 confirmed with corrections (of 5 specialist findings merged here)
 - **Chief Auditor's ruling:** Five specialists tested the same fault from different angles (slow save, failed save, save that never finishes, quota exhausted); one fix covers all: show success only after the save is confirmed, with a time limit and a WhatsApp fallback. Kept at High, not Critical, because a normal save does succeed; it is the first High because a paying customer can be told 'received' when nothing arrived. Approval is for the new on-screen wording only.
 - **Merged from:** A05-02 (Technical Architecture & System): 'Booking received!' and a reference number appear before the booking is saved; the number then changes; A03-02 (UI/UX): Booking and visa forms say 'received' with a reference before anything is saved; the number then changes, or the save fails unseen; A15-02 (Conversion Rate Optimization): Booking and visa forms say 'received' before anything is saved; the reference then changes and a failed save is hidden; A17-04 (Security & Reliability): On a weak phone signal or when the database refuses a save, the booking is lost while the page says 'received'; AQC-02 (Chief Auditor QC: functional flow testing): No time limit on saving: on a stalled connection 'Booking received!' and a made-up reference stay on screen for good
@@ -444,7 +445,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Removes leftover scaffolding text from 166 pages and from the booking PDF.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, approval pack A3/A4); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, approval pack A3/A4)
 - **Independent re-check:** 4 confirmed; 3 confirmed with corrections (of 7 specialist findings merged here)
 - **Chief Auditor's ruling:** Seven reports of leftover preview text; the plain-text breadcrumb is included because it is the same line and the same fix. Not covered by this fix and tracked separately: the 'placeholder wording' notice on the policy pages (M-012), the dead sign-in page (M-053) and the two fee figures on 14 visa pages (M-048).
 - **Merged from:** A15-09 (Conversion Rate Optimization): Build notes are shown to customers: 'Live URL' on 166 pages, 'nothing is saved in this preview', a PDF saying 'not a live booking'; A01-09 (Business Strategy & Model): Builder's notes are shown to customers as they convert: 'nothing is saved in this preview', 'not a live booking'; A03-03 (UI/UX): Internal developer notes are shown to customers: 'Live URL' on 166 pages, 'placeholder wording' on the policy pages, 'Preview' messages; A08-11 (On-page SEO & Keyword Strategy): Builder's notes are shown to customers: "Live URL" on 166 pages, "(live SEO copy)" on 14 visa pages, "placeholder wording" on 4 policy pages; A05-15 (Technical Architecture & System): Preview leftovers are live: a false 'nothing is saved' note, a 'Preview copy' booking PDF, a dead sign-in page and debug labels; A18-12 (Analytics, Tracking & MarTech): Trip planner tells visitors 'nothing is saved in this preview', but on the live site the plan, name and WhatsApp number are saved; A07-17 (Technical SEO): The breadcrumb trail on 166 pages is plain text with no links, and each prints a leftover 'Live URL:' label next to it
@@ -570,7 +571,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Every indexable page gets internal links and a click depth of 2 or less; the sitemap stops being the only discovery route for 44% of its URLs.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B2); tested; goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 2, approval pack B2)
 - **Independent re-check:** 6 confirmed; 1 confirmed with corrections (of 7 specialist findings merged here)
 - **Chief Auditor's ruling:** Four specialists crawled the site and agree (one counts 89 of 168). The policy pages and the trip planner having no links are the same cause and the same fix, so they are merged here. The planner saying 'Plan received' after a failed save belongs to M-002. The Hajj page must be corrected (M-049) before a menu points to it. The indexing specialist, confirmed by its skeptic, adds that the About page, the only page that names a person, has no link from any live page, and that the footer links 'Track' twice. A 'Company' column in the footer belongs with proposal B2. The policy wording (M-012) is approved before those links go live.
 - **Merged from:** A07-01 (Technical SEO): 88 of 167 pages cannot be reached by links from the home page; 40 have no link from any page; A01-06 (Business Strategy & Model): 88 of 167 pages cannot be reached from the home page — including flights, hotels, transport, group tickets, Hajj and the planner; A03-04 (UI/UX): The menus link to only 7 pages; 88 of the 167 real pages cannot be reached by tapping from the home page; A08-01 (On-page SEO & Keyword Strategy): 89 of 168 pages cannot be reached by links from the home page — including most pages built for priority searches; A15-15 (Conversion Rate Optimization): Refund, terms, privacy and payment pages are linked from no other page — not from the footer and not from the payment step; A15-16 (Conversion Rate Optimization): The trip planner is the best lead capture on the site, yet only the About page links to it; it says 'Plan received' even if the save failed; A12-03 (Google Search & Indexing): The About page has no link from any live page; the footer on every page links 'Track' twice and no page that says who runs the business
@@ -591,7 +592,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Connects 38 orphan pages to the site structure.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B5); tested; goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 2, approval pack B5)
 - **Independent re-check:** 4 confirmed; 1 confirmed, relabelled; 1 confirmed with corrections; 1 not yet re-checked (of 7 specialist findings merged here)
 - **Chief Auditor's ruling:** Six reports of one defect, kept separate from the menus (M-017) because the fix is in the visa cards, not the navigation. The proposal links each card to its country page; printing a 'from' fee on the cards and linking the application forms wait for the owner to confirm the fees and that those forms are meant to be public. The list shown twice is M-058. The AI-readiness specialist proposes one plain table on the hub (country, fee from, processing time, date checked). Accepted as the form the fees should take once the owner has confirmed them (M-048): today the hub repeats 'confirmed on enquiry' 19 times. The skeptic relabelled the primary's approval a business decision for the fees and the public forms; the card links in proposal B5 remain a visual approval.
 - **Merged from:** A03-05 (UI/UX): Visa hub hides the 19 country pages that list fees and the 19 application forms; every country card only says 'Enquire on WhatsApp'; A01-07 (Business Strategy & Model): Visa hub hides the fees the site already publishes and never links to the country pages or the working apply flow; A07-02 (Technical SEO): Visa hub sends 19 countries to WhatsApp instead of its own country pages; 19 visa pages and 19 application pages get no link from it; A08-02 (On-page SEO & Keyword Strategy): Visas page sends 19 of its 20 country cards to WhatsApp instead of the country pages, and lists every country twice; A15-10 (Conversion Rate Optimization): Visa hub shows a fee for the Umrah visa only; the 19 working application forms and 13 visa fee pages are linked from nowhere; A19-03 (Competitor & Market Intelligence): MavensFLY's Dubai visa fee (PKR 27,000) undercuts Trips.pk (50,000) and Travels Scope (40,000+), but the page that shows it has no link; A11-07 (AIO & AI Search Readiness): Opportunity: one visa table on /visas (20 countries, fee, processing time). The hub tells machines 'confirmed on enquiry' 19 times
@@ -714,7 +715,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Passes the Lighthouse "LCP image lazily loaded" and "LCP request discovery" checks on every template; removes 0.3-0.5 s of resource load delay measured unthrottled and 0.44 s of LCP on the package page in the lab rig.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, invisible fixes)
 - **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two reports of the same loading attribute used the wrong way round; fixed together.
 - **Merged from:** A06-03 (Pre-rendering, SSR & Frontend Performance): The top picture is marked "load last" on 166 of 167 pages, so the largest element starts downloading late; A06-02 (Pre-rendering, SSR & Frontend Performance): Home page downloads 1.17 MB of pictures at once: 9 pictures below the first screen are not lazy-loaded
@@ -735,7 +736,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Meets the 3 to 1 non-text contrast guideline for controls; one reusable button variant instead of page-by-page fixes.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B1); tested; goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 2, approval pack B1)
 - **Independent re-check:** 2 confirmed with corrections; 1 confirmed, relabelled (of 3 specialist findings merged here)
 - **Chief Auditor's ruling:** Merged: one specialist measured the button (contrast 1.17 to 1), the other that at 360 by 800 no price or usable button is on the first screen. The second report also covers inner pages, which are M-025; it was rated Medium, ruled High for the home page. The proposal offers two options. The content specialist adds the words: the opening is 54 words in two sentences, quotes 'about 2 million pilgrims' with no source and spells the name a third way (M-054). Its 33-word replacement uses only facts already on the site and is offered as the text for proposal B1; the owner confirms PKR 285,000 is still the from-price, and the unsourced figure goes unless a dated source is named.
 - **Merged from:** A04-01 (Creative Director & Visual Design): Home page's main button 'WhatsApp Enquiry' is dark navy on a dark photo and almost disappears; A03-11 (UI/UX): First screens show no offer and no page-specific button: home button hidden at 360×800; elsewhere the first button is 2–5.5 screens down; A14-04 (Content Strategy & Copywriting): Home page opening: 54 words in two sentences, no price, an unsourced '2 million pilgrims' figure and a third spelling of the name
@@ -1029,7 +1030,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** One validation rule that matches how email addresses are actually written; covered by a browser test.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested on branch claude/fix-email-lceb3b; goes live when the owner says so
+- **State:** Fixed; live since 3 December 2026 (release 3)
 - **Independent re-check:** 1 added by the skeptic (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Found by the independent forms reviewer of release 1 and reproduced by the Chief Auditor in a browser (5 of 24 cases fail on today's code, none with the repair). A one-word repair that changes nothing a visitor sees. It waits for the owner's yes only because it was not among the items the owner answered on 3 December.
 - **Source:** AQC-95
@@ -1052,7 +1053,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** One validation rule shared by the picker and the save step; no swallowed upload errors; no empty receipt strings in the bookings collection.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: wording, prices, claims or new pages
-- **State:** Partly fixed in release 1 (approval pack A6, approved 3 December): after a save the customer is told which documents were not attached, and a wrong kind of receipt is refused with the reason; a wrong kind of file still gets a tick when it is chosen
+- **State:** Partly fixed, live since 3 December 2026 (release 1, approval pack A6): after a save the customer is told which documents were not attached, and a wrong kind of receipt is refused with the reason; a wrong kind of file still gets a tick when it is chosen
 - **Independent re-check:** 1 confirmed, relabelled (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Kept separate from the 600 KB limit (M-006): different cause (the file type is not checked when chosen) and a different fix. Lowered from High to Medium by the skeptic, who reproduced every part: how often a customer picks a refused file type was not measured, the three booking pages already filter the picker, and the 19 visa forms have no link to them today. Check the type at the moment of choosing first; test on a real iPhone and Android phone before narrowing the visa boxes.
 - **Source:** AQC-01
@@ -1136,7 +1137,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** One validation function instead of three.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so
+- **State:** Fixed; live since 3 December 2026 (release 3, small repairs)
 - **Independent re-check:** 1 confirmed with corrections; 1 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two specialists, same test, same result. One phone rule for every form; the impossible values the booking form accepts are M-038.
 - **Merged from:** A03-16 (UI/UX): Hotel, flight, group-ticket and transport forms reject +92 and overseas numbers; three different phone rules are used across the site; A15-13 (Conversion Rate Optimization): Hotel, flight, group and transport forms reject a number typed as +92… and every overseas number
@@ -1199,7 +1200,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** One copy handler covers every bank-details block on the site.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested on the visible-fix branch (button repairs); goes live when the owner says so
+- **State:** Fixed; live since 3 December 2026 (release 3, button repairs)
 - **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Single report with a one-line fix and a repeatable test.
 - **Source:** AQC-03
@@ -1220,7 +1221,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Every address the site puts in the address bar is a real page; removes 7 soft-broken URLs.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
-- **State:** Partly fixed on the visible-fix branch (button repairs): the address no longer points at a missing page; whether tours can be booked online is the owner's decision
+- **State:** Partly fixed, live since 3 December 2026 (release 3, button repairs): the address no longer points at a missing page; whether tours can be booked online is the owner's decision
 - **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The address no longer changes to a missing page on the fix branch. Still open, and the owner's choice: remove the 7 tours from the list, or allow tours to be booked online (M-151).
 - **Source:** AQC-04
@@ -1346,7 +1347,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** The rendered page matches the HTML file; removes a full re-build of ten cards on every load of the listing page.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, approval pack A5); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, approval pack A5)
 - **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Downgraded from High: the cards still lead to the package page, which has the booking button, so one extra tap is added and no route is lost. The owner confirms the button is wanted.
 - **Source:** A06-06
@@ -1388,7 +1389,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Title, heading and content agree on one search need (information about Hajj 2027 cost and schemes).
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: a business decision
-- **State:** Not started
+- **State:** Partly fixed, live since 3 December 2026 (release 3): a dated note on the page says the 30 November deadline has passed; the page's own text, its title and two answers still state the old deadline and need the owner's facts
 - **Independent re-check:** 2 confirmed; 1 confirmed, relabelled (of 3 specialist findings merged here)
 - **Chief Auditor's ruling:** Three reports, rated High, Medium and Medium: ruled Medium because the page is linked only from the 404 page today. It becomes urgent the moment the new menus (M-017) link to it, so correct it first. The deadline itself must be checked against the Ministry's notice; one specialist found press reports of 20 November.
 - **Merged from:** A08-04 (On-page SEO & Keyword Strategy): Hajj page still urges visitors to register before a deadline that passed on 30 Nov 2026, and its title promises "packages" it does not sell; A01-12 (Business Strategy & Model): Hajj page still urges registration before a 30 November 2026 deadline that has passed; press reports give 20 November; A15-23 (Conversion Rate Optimization): The Hajj page urges visitors to register before a deadline of 30 November 2026, which passed two days before this audit
@@ -1575,7 +1576,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Rendered page equals the HTML; no duplicated links or text for crawlers that run scripts.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, approval pack A2); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, approval pack A2)
 - **Independent re-check:** 3 confirmed; 1 confirmed, relabelled (of 4 specialist findings merged here)
 - **Chief Auditor's ruling:** Four reports, two rated High and two Medium: ruled Medium because nothing is lost, the pages are only twice as long and look unfinished.
 - **Merged from:** A07-12 (Technical SEO): A script adds the visa list and the guides list a second time, so /visas shows 40 cards and /faqs shows 52 guide rows; A03-06 (UI/UX): Visa hub shows all 20 visa entries twice (40 cards) and the FAQ page lists all 26 guides twice, each with a raw web address under it; A06-05 (Pre-rendering, SSR & Frontend Performance): /visas shows every country card twice (40 cards) and /faqs lists every guide twice (52 rows); A15-25 (Conversion Rate Optimization): The visa hub and the FAQ page show their lists twice: 40 visa cards for 20 countries, 52 guide links for 26
@@ -1596,7 +1597,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Removes 23 thin near-duplicate URLs from the indexable set and restores a rule the project had already decided on.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, invisible fixes)
 - **Independent re-check:** 2 confirmed; 1 confirmed with corrections (of 3 specialist findings merged here)
 - **Chief Auditor's ruling:** Two reports of the same lost rule; batch 1 restores it on the 23 form pages. The indexing specialist, recounted by its skeptic, sets this in a wider count: 47 of the 167 pages open to Google are forms, empty pages or repeats. The other 24 are ruled where their fix lies: /reviews and /news (M-115; the old site also kept /news out of search), /services and its 8 pages (M-065), the 11 city pages (M-022) and the 5-day page (M-067). /track is new: keep it out of Google only if the owner agrees. Rated High there; kept Medium here because no effect on this site has been measured and the serious part, the city pages, is already High under M-022.
 - **Merged from:** A07-03 (Technical SEO): The 'keep out of Google' rule on 23 form pages was lost in the move to the static site; A08-09 (On-page SEO & Keyword Strategy): 24 form and empty pages (19 visa forms, 3 booking forms, sign-in, news) are open to Google; an empty reviews page is in the sitemap; A12-02 (Google Search & Indexing): 47 of the 167 pages open to Google are forms, empty pages, repeats or city copies; the fix waiting on the branch covers 23
@@ -1617,7 +1618,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Accurate, self-maintaining sitemap; pages can no longer be forgotten or left in by mistake.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, invisible fixes)
 - **Independent re-check:** 1 confirmed; 1 not yet re-checked (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** The fix branch corrects the dates and removes the empty /reviews page. The report also asks for the file to be generated before every publish; that belongs to the release checks (M-108). The AI-readiness specialist widens it: nothing tells a crawler when a single page changed. All 167 pages return the same Last-Modified time (the moment the site image was built) and all 26 guides share one hidden date. Batch 1 corrects the sitemap dates only; taking each page's date from its change history at publish time is the same script and is still to be built. Never stamp today's date on a page that did not change.
 - **Merged from:** A07-06 (Technical SEO): sitemap.xml is an unchanged copy of the old site's file: all 133 dates are older than the pages, and nothing regenerates it; A11-02 (AIO & AI Search Readiness): No page tells a machine when it last changed: all 167 pages carry the same date stamp, the day the site was published
@@ -1638,7 +1639,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Restores redirect coverage to what the previous platform had; recovers any link value still attached to those URLs.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, invisible fixes)
 - **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Three redirects are restored on the fix branch. The two old promotion addresses still need a destination from the owner. The console-built campaign pages under /promo/ are a separate finding (M-158).
 - **Source:** A07-05
@@ -1658,7 +1659,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Old indexed URLs pass their value to live pages instead of returning 404.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so
+- **State:** Fixed; live since 3 December 2026 (release 3, small repairs)
 - **Independent re-check:** 1 confirmed with corrections; 1 added by the skeptic (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Different addresses from M-061 and not in batch 1. The owner says whether the free-Umrah programme behind one of them still runs. Title corrected after the skeptic's re-check: the two missing addresses are confirmed; that a customer searching the business name on Google sees them was not reproduced. Added on re-check (A12-92): /visas/oman, /visas/vietnam, /visas/cambodia and /visas/sri-lanka were live on the old site and are on neither redirect list. Same cause and same fix as the two addresses already here: add them to the redirect list.
 - **Merged from:** A13-14 (Local SEO & Google Business): Two old-site addresses that a web index still lists return 'Page not found' on the live site; A12-92 (Google Search & Indexing): Four country visa addresses the old site served now return 'Page not found' and are on neither old-address redirect list
@@ -1678,7 +1679,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Fixes a broken image reference in the Organization markup on every page with one file.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, invisible fixes)
 - **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Fixed on its own; the other gaps in the same data block are M-070.
 - **Source:** A07-09
@@ -1699,7 +1700,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Social meta tags match the page title and description exactly.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, invisible fixes)
 - **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Seen when a page link is pasted into WhatsApp or Facebook. The skeptic found two cases a plain search-and-replace would miss: one page prints '&quot;' in the same way, and one breadcrumb shows '&amp;' to visitors. Check that the branch fix covers both before it goes live.
 - **Source:** A07-14
@@ -1930,7 +1931,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Removes one render-blocking third-party request and two third-party connections from every page; fonts become cacheable for a year instead of the stylesheet expiring daily.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, invisible fixes)
 - **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Same two typefaces, now served by the site itself.
 - **Source:** A06-07
@@ -2077,7 +2078,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** No sideways-scrolling region; passes the keyboard-access check.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B4); tested; goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 2, approval pack B4)
 - **Independent re-check:** 2 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two specialists measured the same 560 px table. The proposal built shows each tour as one tappable row with its price; the photo-card version one specialist prefers depends on new photographs (M-087).
 - **Merged from:** A03-21 (UI/UX): Home page tour list is a table wider than the phone: the price column is off-screen and the tour links are 20 px tall; A04-10 (Creative Director & Visual Design): Home page shows the seven tours as a plain table; on a phone the price column is off-screen
@@ -2138,7 +2139,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** One-line stylesheet fix that corrects all 168 pages.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Fixed in release 2: the new footer keeps at least 16 px clear of both screen edges at every width; tested; goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 2: the new footer keeps at least 16 px clear of both screen edges at every width)
 - **Independent re-check:** 2 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two specialists measured the same missing side padding; a one-rule fix.
 - **Merged from:** A04-05 (Creative Director & Visual Design): Footer text touches the left edge of the screen on phones and is out of line with the page on desktop, on all 168 pages; A03-20 (UI/UX): Footer text touches the left edge of the screen on phones and tablets on every page (no side padding)
@@ -2388,7 +2389,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** HSTS, clickjacking protection, MIME sniffing protection and a script allow-list on every response; one header block instead of three.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, invisible fixes)
 - **Independent re-check:** 1 confirmed, relabelled (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Downgraded from High: this is hardening, not an open door. Fixed for the public site only; the staff console is M-098.
 - **Source:** A17-01
@@ -2430,7 +2431,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** An allow-list web root, environment-specific configuration, and no reliance on undocumented platform behaviour.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, invisible fixes)
 - **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The fix branch stops /nginx.conf being downloaded. The structural remedy (serve only a 'public' folder; stop sending staging settings) is not in batch 1.
 - **Source:** A05-13
@@ -2931,7 +2932,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Eleven country visa pages that have few or no links gain links from closely related pages, with link text that matches their titles.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so
+- **State:** Fixed; live since 3 December 2026 (release 3, small repairs)
 - **Independent re-check:** 1 added by the skeptic (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Found by the skeptic re-checking the keyword specialist. A link repair: the words on the page do not change, only where the link goes, so it needs no approval to prepare. Each of the 15 target pages must be confirmed to exist before the address is changed.
 - **Source:** A08-91
@@ -3205,7 +3206,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** One-hop https redirects for all legacy URLs; removes the http downgrade and the contradictory stub pages.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, invisible fixes)
 - **Independent re-check:** 4 confirmed (of 4 specialist findings merged here)
 - **Chief Auditor's ruling:** Four specialists met the same six redirects; rated Medium once and Low three times, ruled Low. The tested fix returns one https redirect, accepts a trailing slash and keeps the query string.
 - **Merged from:** A07-04 (Technical SEO): The six old-address redirects point to an insecure http:// address first, adding an extra hop; A06-13 (Pre-rendering, SSR & Frontend Performance): The six old addresses redirect through plain http first, adding a second hop; A05-16 (Technical Architecture & System): Old-address redirects are defined three times and behave differently; one sends visitors to an http:// address; A18-17 (Analytics, Tracking & MarTech): Old short links with a trailing slash (for example /umrah/) drop campaign tags on the way to the new page
@@ -3226,7 +3227,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Restores a working IndexNow key location and submission path.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 1, invisible fixes)
 - **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The key file is restored on the fix branch. Sending the notification on each publish is not automated.
 - **Source:** A07-19
@@ -3413,7 +3414,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Removes a dead end in the shared header; two CSS declarations.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Partly fixed in release 2: the open phone menu now scrolls inside itself, so every link can be reached on a sideways phone; the header and bottom bar still take much of a sideways screen
+- **State:** Partly fixed, live since 3 December 2026 (release 2): the open phone menu scrolls inside itself, so every link can be reached on a sideways phone; the header and bottom bar still take much of a sideways screen
 - **Independent re-check:** 2 not yet re-checked (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two landscape defects fixed by one small set of rules. Downgraded from Medium: few visitors read or fill a form with the phone sideways.
 - **Merged from:** A16-02 (Mobile & Responsive): Phone held sideways: the open menu cannot be scrolled, so Contact, 'Install the app' and 'WhatsApp Enquiry' can never be reached; A16-03 (Mobile & Responsive): Phone held sideways: the header and bottom bar cover 39-48% of the screen and the page headline is off the first screen
@@ -3559,7 +3560,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Roughly 40% less scrolling on phones; reuses existing blocks, so it is a restyle, not a rebuild.
 - **11. Estimated effort:** Large (2 to 5 days); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B3); tested; goes live when the owner gives the go-ahead to change the live branch
+- **State:** Fixed; live since 3 December 2026 (release 2, approval pack B3)
 - **Independent re-check:** 1 confirmed with corrections (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The designer's full home-page layout. The specialist says the page 'has the right ingredients in a sensible order', so a full rebuild is not accepted. Its first screen (M-026) and tours (M-082) have their own proposals; the proof strip and package cards are proposal B3.
 - **Source:** A04-15
@@ -4896,7 +4897,7 @@ Facts and choices nobody else can supply. Each one unlocks the findings beside i
 4. **One fee for each visa** 11 visa pages give two different prices for the same visa, and the UK page quotes a government fee of GBP 115 where gov.uk says GBP 135. Confirm the fee for each country. (Findings: M-048, M-160)
 5. **Should every enquiry form save to your staff console?** Today the hotel, flight, group-ticket, transport and contact forms and the Enquire panel keep nothing unless the visitor sends the WhatsApp message. Saving them adds records to the live database, so it is your call. (Findings: M-003, M-004)
 6. **Should “Book” ask for a bank receipt first?** Book, Enquire and Request a quote all open a form that will not submit without a bank receipt, before any price is confirmed. And should the seven tours be bookable online at all? Today they are offered in the booking form with no booking page. (Findings: M-005, M-041)
-7. **The words the booking form shows while it sends** You approved A6 on 3 December; tell me if you want any word changed. While sending: “Sending your booking… Please keep this page open until you see your booking reference.” After 20 seconds with no save: “This is taking longer than usual. Your booking is not confirmed yet. Keep this page open, or send your details to us on WhatsApp now.” If the save is refused: “We could not send your booking. Your details are still on this page. Please try again, or send them to us on WhatsApp.” The remaining wording is quoted in the approval pack under A6. (Findings: M-002)
+7. **The words the booking form shows while it sends** Live since 3 December as you approved in A6; tell me if you want any word changed. While sending: “Sending your booking… Please keep this page open until you see your booking reference.” After 20 seconds with no save: “This is taking longer than usual. Your booking is not confirmed yet. Keep this page open, or send your details to us on WhatsApp now.” If the save is refused: “We could not send your booking. Your details are still on this page. Please try again, or send them to us on WhatsApp.” The remaining wording is quoted in the approval pack under A6. (Findings: M-002)
 8. **The mahram rule, and the other rules stated as current** The visa page asks whether women under 45 need a mahram and does not answer; two guides say the opposite of each other. Tell me the rule you want stated and its official source. (Findings: M-159)
 9. **City agency pages** 11 pages present MavensFLY as a travel agency in cities where it has no office. Redirect them into the Umrah city pages, or reword them as “serving the city from Lahore”? Decide after Search Console shows whether they get clicks. (Findings: M-022, M-056)
 10. **Personal accounts on the payment step** Customers are told to pay into two personal “Owner’s accounts” while the page says “official company account”. Keep, relabel or remove? (Findings: M-051)
@@ -4911,12 +4912,9 @@ Facts and choices nobody else can supply. Each one unlocks the findings beside i
 
 ## Waiting for approval
 
-You answered twelve choices on 3 December. Five answers are open in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um). The first decides whether anything goes live. Choose under each item, then copy your answers into our chat.
+You answered every item of the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) on 3 December, and all of it is live. Nothing there waits for you now.
 
-- **Go live:** “Yes, push to main”, or pull requests that you merge, or not yet. Without this, nothing you approved reaches the site.
-- **Email repair on the visa forms:** put it live, or not yet. Today the forms refuse addresses such as first.last@gmail.com.
-- **Two button repairs:** put them live, or not yet.
-- **Three more small repairs:** put them live, or not yet.
-- **Hajj page note:** one dated line saying the 30 November deadline has passed. Put it live, change the words, or not now.
-- Already decided on 3 December: the invisible fixes (put them live); **A1** to **A6** approved; **B1** approved as Option A; **B2** to **B5** approved.
+- **One real test booking**, please: Umrah Economy, your own WhatsApp number, “Send documents on WhatsApp instead”, “Cash at our Lahore office”. You should see “Sending your booking…” and then “Booking received!” with a reference, and find it in your staff console.
+- **The second design round** will come to you as today-versus-proposed screenshots, as the first did. Nothing from it goes live without your approval.
+- Decided on 3 December and live: the invisible fixes; **A1** to **A6**; **B1** (Option A) to **B5**; the two button repairs; the three small repairs; the email repair; the Hajj page note.
 

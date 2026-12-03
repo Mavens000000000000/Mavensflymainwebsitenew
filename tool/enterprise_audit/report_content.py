@@ -21,8 +21,8 @@ PACK = "https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um"
 DATE = "3 December 2026"
 PAGES_AUDITED = 168
 INTRO = ("One report for the whole public website: what was checked, what is wrong, what is already repaired and what needs you. "
-         "**Nothing on the live site has been changed yet.** On 3 December you approved the fixes and the design; both are built and tested and "
-         "wait for one more word from you, because this workspace will not let me change the live branch without it (see Your decisions).")
+         "**Everything you approved went live on 3 December 2026:** the invisible fixes, the bug fixes A1 to A6, the design B1 to B5 and the "
+         "repairs. Each step was checked on the live site, file by file, before the next. One thing is left for you: a real test booking (see Status).")
 
 # ---------------------------------------------------------------------------- summary
 VERDICT = [
@@ -32,7 +32,7 @@ VERDICT = [
     "the 168 pages ({{A07-01}}). **Google has not been read:** the site appeared in none of 24 test searches, and the last recorded look at Search "
     "Console was on 16 November, before the new site replaced the old one ({{A08-16, A12-01}}).",
     "One finding is critical. The Umrah visa card on `/visas/saudi-arabia-umrah` takes a passport copy and a bank receipt, shows a reference number "
-    "and saves nothing ({{A01-01}}). You approved the repair on 3 December as item A1. It is tested and ready to go live.",
+    "and saves nothing ({{A01-01}}). You approved the repair as item A1 and it has been live since 3 December.",
     "None of this needs a rebuild. Pages are complete before any script runs, nothing shifts on a phone, there is no broken link on 168 pages and the "
     "three core Umrah prices agree everywhere. The work is to connect the forms and the counting, correct what customers can see is unfinished, and "
     "put proof beside the claims the site makes.",
@@ -41,11 +41,11 @@ VERDICT = [
 TOP = [
     {"title": "A visa form that saves nothing",
      "text": "Critical. A customer can pay, upload a passport and believe they have applied while your team receives nothing. Repaired and tested; "
-             "approved by you as A1 on 3 December and ready to go live.",
+             "approved by you as A1 and live since 3 December.",
      "refs": ["A01-01"]},
     {"title": "Booking and visa forms say “received” too early",
      "text": "“Booking received!” and a reference appear before anything is saved. If the save fails or the connection stalls, nobody is told. "
-             "That part is repaired, tested and approved by you as A6; it is ready to go live. Still open: the same forms refuse photos over 600 KB, tick "
+             "That part is repaired, approved by you as A6 and live since 3 December. Still open: the same forms refuse photos over 600 KB, tick "
              "files of the wrong kind, and accept PDF receipts the staff console cannot open.",
      "refs": ["A05-02", "A15-08", "AQC-01", "A17-05"]},
     {"title": "Enquiries that are never saved or counted",
@@ -93,32 +93,34 @@ KEEP = [
     "Tag Manager is installed once on every page and two clean events already fire after a real save. They need connecting, not rebuilding.",
 ]
 
-DONE_INTRO = (f"On 3 December you decided: the invisible fixes and the six bug fixes go live, and all five design proposals are approved, B1 as "
-              f"Option A. Both releases are built and were checked by independent reviewers in three rounds. **They are not live yet:** this "
-              f"workspace would not let me change the live branch without your explicit word. The [approval pack]({PACK}) shows each item, the "
-              f"final screenshots and the answers I still need.")
+DONE_INTRO = (f"On 3 December you approved everything in the [approval pack]({PACK}) and gave the go-ahead to change the live site. It went "
+              f"out the same day in four steps, each compared with the reviewed release on the live site, file by file, before the next: a server "
+              f"rule at 11:32 Lahore time, the fixes at 11:37, the design at 12:01 and the repairs at 12:04. The site stayed up throughout.")
 DONE = [
-    {"title": "Invisible technical fixes", "status": "Tested",
-     "text": "Approved to go live on 3 December; in release 1. Eight commits covering eleven findings a visitor cannot see: security headers, one-step redirects, forms kept out of Google again, a "
+    {"title": "Invisible technical fixes", "status": "Deployed",
+     "text": "Live since 3 December (release 1). Eight commits covering eleven findings a visitor cannot see: security headers, one-step redirects, forms kept out of Google again, a "
              "correct sitemap, fonts served by your own site, the top picture loaded first. Every page was compared before and after at phone and "
              "desktop width: 334 of 336 views identical, the other 2 a repaired “&amp;”."},
-    {"title": "Six bugs visitors can see (A1 to A6)", "status": "Tested",
-     "text": "Approved on 3 December; in release 1. One more fault was found and fixed in review: a booking that was saved could be reported as not "
+    {"title": "Six bugs visitors can see (A1 to A6)", "status": "Deployed",
+     "text": "Live since 3 December (release 1). One more fault was found and fixed in review: a booking that was saved could be reported as not "
              "sent if the visit counter failed, and a second press saved a duplicate. The six: the Umrah visa form that saves nothing; visa countries and guides listed twice; the “Live URL” note on 166 pages and a breadcrumb that "
              "could not be tapped; builder’s notes inside customer text; “Book now” removed from the three Umrah package cards by a script; and "
              "booking and visa forms that said “received” before anything was saved."},
-    {"title": "Five small repairs", "status": "Tested",
-     "text": "No answer from you yet, so they are in neither release. The 228 “Copy” buttons beside the bank details on the 19 visa application pages (0 worked, now all 228 do); the booking form’s "
+    {"title": "Five small repairs", "status": "Deployed",
+     "text": "Approved and live since 3 December (release 3). The 228 “Copy” buttons beside the bank details on the 19 visa application pages (0 worked, now all 228 do); the booking form’s "
              "Package list, which pointed the address bar at a page that does not exist; visa links on 15 destination guides that opened the wrong "
              "page; six old addresses that answered “Page not found”; and four enquiry forms that refused a number typed as +92."},
-    {"title": "The approved design (B1 to B5)", "status": "Tested",
-     "text": "Approved on 3 December, B1 as Option A; release 2. Home page first screen, menus and footer, proof strip and package cards, tours on "
+    {"title": "The approved design (B1 to B5)", "status": "Deployed",
+     "text": "Live since 3 December (release 2); B1 as Option A. Home page first screen, menus and footer, proof strip and package cards, tours on "
              "phones, visa cards that link to the country pages, built on all 168 pages. Independent reviewers found a real fault in my prototype: "
              "the longer phone menu could not be scrolled on short screens, so WhatsApp and Call could not be reached. That and several smaller "
              "slips are corrected. On the approved screen sizes the built pages match the approved pictures pixel for pixel."},
-    {"title": "Email addresses on the visa forms", "status": "Tested",
-     "text": "Found in the release review, on the live site today: all 19 visa application forms and the sign-in page refuse an address with a dot "
-             "before the @, such as first.last@gmail.com. Repaired and tested with 24 cases. Waiting for your yes; in neither release."},
+    {"title": "Email addresses on the visa forms", "status": "Deployed",
+     "text": "Found in the release review: all 19 visa application forms and the sign-in page refused an address with a dot before the @, such as "
+             "first.last@gmail.com. Repaired, tested with 24 cases, approved by you and live since 3 December (release 3)."},
+    {"title": "A dated note on the Hajj page", "status": "Deployed",
+     "text": "One line saying the 30 November deadline has passed, approved by you and live since 3 December (release 3). The page’s own text "
+             "about the deadline is unchanged and still needs the facts from you."},
 ]
 
 LIMITS_INTRO = "I say what I could not see instead of guessing. Each of these needs access or facts only you hold."
@@ -170,31 +172,29 @@ ROADMAP = [
           "text": f"Independent re-check of every specialist report ({N_RECHECKED} of {N_AGENTS} done)."},
          {"status": "Completed", "text": "One consolidated report: {{count:masters}} findings from {{count:issues}} issues."},
      ]},
-    {"day": 2, "title": "Priorities and design approval", "status": "Partly done",
+    {"day": 2, "title": "Priorities and design approval", "status": "Completed",
      "goal": "Agree what comes first, and approve every visible change from screenshots before it is built for real.",
      "tasks": [
          {"status": "Completed", "text": "Priorities set: {{count:Critical}} critical and {{count:High}} high-priority findings."},
          {"status": "Completed", "text": "Approval pack published: six visible bug fixes and five design proposals, each shown today beside proposed."},
-         {"status": "Completed", "text": "Your decisions of 3 December: invisible fixes go live; A1 to A6 approved; B1 (Option A) and B2 to B5 approved."},
-         {"status": "Awaiting approval", "text": "Five answers still open: the go-ahead to change the live branch, the email repair on the visa forms, "
-                                                 "the two button repairs, the three small repairs and the Hajj page note.",
-          "need": "Needs you: open the approval pack; the open items are first."},
+         {"status": "Completed", "text": "Your decisions of 3 December: everything in the approval pack approved (B1 as Option A), and the go-ahead to change the live site."},
      ]},
     {"day": 3, "title": "Core technical fixes", "status": "Partly done",
      "goal": "Repair what is broken without changing how the site looks.",
      "tasks": [
-         {"status": "Tested", "text": "Invisible fixes: security headers, redirects, forms kept out of Google, sitemap, fonts, picture loading.",
+         {"status": "Deployed", "text": "Invisible fixes: security headers, redirects, forms kept out of Google, sitemap, fonts, picture loading.",
           "refs": ["A17-01", "A07-03", "A07-06", "A07-05", "A07-09", "A07-14", "A06-03", "A06-07", "A05-13", "A07-04", "A07-19"],
-          "need": "Approved. Needs your explicit go-ahead to change the live branch: “Yes, push to main”."},
-         {"status": "Tested", "text": "Five small repairs: Copy buttons on the visa application pages, the booking form’s Package list, visa links on "
+          },
+         {"status": "Deployed", "text": "Five small repairs: Copy buttons on the visa application pages, the booking form’s Package list, visa links on "
                                       "15 destination guides, six old addresses, and +92 numbers on four enquiry forms.",
-          "refs": ["AQC-03", "AQC-04", "A08-91", "A13-14", "A03-16"], "need": "Needs you: “put them live”."},
-         {"status": "Tested", "text": "Six visible bug fixes, A1 to A6, approved 3 December. A6 is the honest sending state on the booking and visa forms: "
+          "refs": ["AQC-03", "AQC-04", "A08-91", "A13-14", "A03-16"]},
+         {"status": "Deployed", "text": "Six visible bug fixes, A1 to A6. A6 is the honest sending state on the booking and visa forms: "
                                                  "“Sending…” until the record is saved, “received” only then, a plain warning if it stalls, and the "
                                                  "reason beside the Submit button if it fails.",
-          "refs": ["A01-01", "A07-12", "A15-09", "A06-06", "A05-02"], "need": "Approved. Goes live with the invisible fixes once you give the go-ahead."},
-         {"status": "Tested", "text": "Email field on the 19 visa forms and the sign-in page: accepts an address with a dot before the @. Found in the release review.",
-          "need": "Needs you: “put it live”."},
+          "refs": ["A01-01", "A07-12", "A15-09", "A06-06", "A05-02"],
+          "need": "Needs you: one real test booking on the live site, to prove the sending state against the real database."},
+         {"status": "Deployed", "text": "Email field on the 19 visa forms and the sign-in page: accepts an address with a dot before the @. Found in the release review.",
+          "refs": ["AQC-95"]},
          {"status": "Not started", "text": "Uploads: shrink photos in the browser so phone pictures fit, and refuse a wrong kind of file when it is "
                                            "chosen, not after Submit.", "refs": ["A15-08", "AQC-01"]},
          {"status": "Not started", "text": "Form repairs with nothing new to look at: keep “Continue on WhatsApp” on screen, stop the jump to the "
@@ -207,17 +207,17 @@ ROADMAP = [
          {"status": "Blocked", "text": "A backup of the customer database.", "refs": ["A05-18"],
           "need": "Needs your Firebase account and a decision on the plan."},
      ]},
-    {"day": 4, "title": "Approved design", "status": "Partly done",
+    {"day": 4, "title": "Approved design", "status": "Completed",
      "goal": "Build exactly what you approved, nothing else.",
      "tasks": [
-         {"status": "Tested", "text": "B1 · Home page first screen, Option A as you chose.", "refs": ["A04-01"]},
-         {"status": "Tested", "text": "B2 · Menus and footer that reach every section.", "refs": ["A07-01"]},
-         {"status": "Tested", "text": "B3 · Proof strip and package cards.", "refs": ["A04-15"]},
-         {"status": "Tested", "text": "B4 · Tours on phones.", "refs": ["A03-21"]},
-         {"status": "Tested", "text": "B5 · Visa cards that open the country page.", "refs": ["A03-05"]},
+         {"status": "Deployed", "text": "B1 · Home page first screen, Option A as you chose.", "refs": ["A04-01"]},
+         {"status": "Deployed", "text": "B2 · Menus and footer that reach every section.", "refs": ["A07-01"]},
+         {"status": "Deployed", "text": "B3 · Proof strip and package cards.", "refs": ["A04-15"]},
+         {"status": "Deployed", "text": "B4 · Tours on phones.", "refs": ["A03-21"]},
+         {"status": "Deployed", "text": "B5 · Visa cards that open the country page.", "refs": ["A03-05"]},
          {"status": "Completed", "text": "Built on a branch from the approved prototype, checked by independent reviewers in three rounds, final screenshots in the approval pack."},
-         {"status": "Blocked", "text": "Put the two releases live, fixes first, then the design.",
-          "need": "Blocked: this workspace will not let me change the live branch without your explicit word. Reply “Yes, push to main”, or ask for pull requests and press Merge on each."},
+         {"status": "Deployed", "text": "Released on 3 December after your go-ahead: fixes first, then the design, then the repairs, each verified on the live site."},
+         {"status": "Tested", "text": "Second design round: seven further proposals are being built as prototypes with the installed design skills. Nothing from it goes live without your approval."},
      ]},
     {"day": 5, "title": "Search, answers and content", "status": "Not started",
      "goal": "Correct the facts customers and search engines read. Almost every task here needs a fact from you.",
@@ -406,8 +406,8 @@ SEARCH_SECTIONS = [
 STATUS_INTRO = [
     "The 21 items your brief asks the final report to cover, in your order and with your words for status: Completed, Tested, Deployed, Awaiting "
     "approval, Not started, Blocked.",
-    "Nothing is marked Deployed, because nothing has gone live: the two releases are approved, built and tested, and wait for your go-ahead to "
-    "change the live branch.",
+    "Deployed means live on mavensflytravel.com and compared there, file by file, with the reviewed release. Everything you approved was deployed "
+    "on 3 December 2026.",
 ]
 _SPEED = {"head": ["Page", "First paint", "Main picture", "Score"], "num": [1, 2, 3],
           "rows": [["Home", "2.61 s → 0.76 s", "7.44 s → 5.26 s", "72 → 80"],
@@ -438,32 +438,32 @@ STATUS = [
     {"n": 4, "title": "Critical bugs identified", "status": "Completed",
      "text": ["One: the Umrah visa form that saves nothing ({{A01-01}}). {{count:High}} findings are high priority. The ones that can lose a booking "
               "or a customer’s documents are {{A05-02}}, {{AQC-01}}, {{A15-08}} and {{A17-05}}."]},
-    {"n": 5, "title": "Bugs fixed", "status": "Tested",
-     "text": ["{{count:fixed}} findings are repaired and tested. None is live yet. Each change was proved by opening every page before "
-              "and after: only the intended differences, no new error."],
-     "items": ["Release 1, approved by you on 3 December and ready: the invisible fixes and the bug fixes A1 to A6. 336 page views compared before and "
-               "after; the forms tested in 16 normal cases and 22 injected-fault cases; three independent reviews.",
+    {"n": 5, "title": "Bugs fixed", "status": "Deployed",
+     "text": ["{{count:fixed}} findings are repaired and live since 3 December. Each change was proved by opening every page before and after: "
+              "only the intended differences, no new error. Still to prove, by you: one real test booking."],
+     "items": ["Release 1: the invisible fixes and the bug fixes A1 to A6. 336 page views compared before and after; the forms tested in 16 normal "
+               "cases and 22 injected-fault cases; three independent reviews.",
                "Found and fixed during those reviews: a booking or visa application that was saved could be reported as not sent, and a second press saved a duplicate.",
-               "Waiting for your answer and in neither release: the two button repairs, the three small repairs (guide links, old addresses, +92 numbers), "
-               "and a new one, the email field on the visa forms."]},
+               "Release 3: the two button repairs, the three small repairs (guide links, old addresses, +92 numbers), the email field on the visa "
+               "forms and the dated note on the Hajj page. 304 of 336 page views identical; the other 32 are the corrected links and the note."]},
     {"n": 6, "title": "Design improvements proposed", "status": "Completed",
      "text": ["Five proposals (B1 to B5) built as a working prototype, plus the six visible bug fixes (A1 to A6). Each is shown today beside "
               "proposed at phone, tablet and desktop width, with what changes, why, and what it does for the customer, the brand, search and existing functions."]},
     {"n": 7, "title": "Design improvements approved", "status": "Completed",
      "text": ["All five, on 3 December: B1 as Option A, and B2 to B5. The six visible bug fixes A1 to A6 were approved the same day."]},
-    {"n": 8, "title": "Design improvements implemented", "status": "Tested",
-     "text": [f"Built on all 168 pages from the approved prototype and checked by independent reviewers in three rounds. The final screenshots are in "
-              f"the [approval pack]({PACK}). It is not on the live site yet: it goes out after the fixes, once you give the go-ahead to change the live "
-              "branch. The reviews found a real fault in my prototype, a phone menu that could not be scrolled on short screens, and several smaller "
+    {"n": 8, "title": "Design improvements implemented", "status": "Deployed",
+     "text": [f"Live on all 168 pages since 3 December (release 2), built from the approved prototype and checked by independent reviewers in four "
+              f"rounds. The final screenshots are in the [approval pack]({PACK}). "
+              "The reviews found a real fault in my prototype, a phone menu that could not be scrolled on short screens, and several smaller "
               "slips. All are corrected and listed in the pack under each item."]},
-    {"n": 9, "title": "Technical SEO improvements", "status": "Tested",
-     "text": ["Approved on 3 December and ready in release 1, not live yet:"],
+    {"n": 9, "title": "Technical SEO improvements", "status": "Deployed",
+     "text": ["Live since 3 December:"],
      "items": ["23 form pages (visa forms, booking forms, sign-in) kept out of Google again.",
                "Sitemap rebuilt: 132 addresses, each dated from the page’s real last change; the empty reviews page removed.",
                "Three lost redirects restored, and old addresses redirect in one step.",
                "The logo address given to Google now exists; share previews no longer print “&amp;amp;”.",
                "The fast-notify key for Bing and Yandex restored.",
-               "In release 2: the new menus and footer link to every section. Pages reachable from the home page by following links rise from 80 "
+               "The new menus and footer link to every section. Pages reachable from the home page by following links rise from 80 "
                "to 111 of 168, and sitemap addresses with no link pointing at them fall from 17 to 2."],
      "refs": ["A07-03", "A07-06", "A07-05", "A07-09", "A07-14", "A07-19"]},
     {"n": 10, "title": "AEO improvements (direct answers)", "status": "Not started",
@@ -477,17 +477,17 @@ STATUS = [
               "same with scripts switched off. The first repair is the older copy of the site on the staff address, which invites AI crawlers and "
               "shows a different Dubai visa fee. `llms.txt` and similar files are ranked last: the specialist found no AI provider that says it reads them."],
      "refs": ["A11-01", "A11-02", "A11-04"]},
-    {"n": 13, "title": "Pre-rendering improvements", "status": "Tested",
+    {"n": 13, "title": "Pre-rendering improvements", "status": "Deployed",
      "text": ["The site is already fully pre-rendered: every one of the 168 pages is complete HTML before any script runs. The improvement was to "
               "stop scripts rewriting finished pages. The lists shown twice ({{A07-12}}) and the deleted “Book now” button ({{A06-06}}) are repaired "
-              "in release 1. 31 pages still carry a second copy of their content inside scripts ({{A06-10}})."]},
-    {"n": 14, "title": "Performance before and after", "status": "Tested",
-     "text": ["Measured in the lab for the invisible fixes. Not live, so real visitors see no change yet. The design release was measured against "
-              "release 1 on four pages: first paint and score are the same, and its stylesheet is smaller on the wire (12.0 KB against 12.4 KB) "
-              "because the server now compresses harder."], "tables": [_SPEED]},
+              "and live. 31 pages still carry a second copy of their content inside scripts ({{A06-10}})."]},
+    {"n": 14, "title": "Performance before and after", "status": "Deployed",
+     "text": ["Measured in the lab on local copies, before and after the invisible fixes, which are now live. The design release was measured "
+              "against release 1 on four pages: first paint and score are the same, and its stylesheet is smaller on the wire because the server "
+              "now compresses harder (12.3 KB as served by the live site). A fresh lab run against the live site is the next measurement to make."], "tables": [_SPEED]},
     {"n": 15, "title": "Core Web Vitals before and after", "status": "Blocked",
      "text": ["Real-visitor figures are blocked: Google’s field data could not be retrieved, and Search Console and Cloudflare are not open to me. "
-              "Lab figures stand in for them below. There is no “after” on the live site because nothing has been released."], "tables": [_CWV]},
+              "Lab figures stand in for them below; they were taken on 2 December, before the releases, and are due to be repeated."], "tables": [_CWV]},
     {"n": 16, "title": "Google indexing status", "status": "Blocked",
      "text": ["Not verified. I state no page as indexed or not indexed. What can be said from outside: nothing on the site blocks Google, all 167 "
               "real pages answer correctly and name their official address, and robots.txt and the sitemap are served properly. The risk is in what "
@@ -503,8 +503,8 @@ STATUS = [
     {"n": 19, "title": "Remaining problems", "status": "Not started",
      "text": ["{{count:notstarted}} of the {{count:masters}} findings are not started. On the Findings tab choose State: Not started to list them."]},
     {"n": 20, "title": "Pending approvals", "status": "Awaiting approval",
-     "text": [f"Five answers in the [approval pack]({PACK}): the go-ahead to change the live branch, the email repair on the visa forms, the two "
-              "button repairs, the three small repairs and the Hajj page note. And the facts and choices listed under Your decisions."]},
+     "text": [f"Nothing in the [approval pack]({PACK}) is waiting: you answered every item on 3 December and all of it is live. What waits now is "
+              "one real test booking by you, the facts and choices listed under Your decisions, and, when it is ready, the second design round."]},
     {"n": 21, "title": "Future 30-day roadmap", "status": "Completed",
      "text": ["Written. See Roadmap: weeks 2 to 5."]},
 ]
@@ -515,11 +515,11 @@ TASKS = [
     {"status": "Completed" if ALL_RECHECKED else "In progress", "text": f"Independent re-check of each specialist report ({N_RECHECKED} of {N_AGENTS} done)."},
     {"status": "Completed", "text": "One consolidated audit report, one roadmap, this status report."},
     {"status": "Completed", "text": "Approval pack with today-versus-proposed screenshots."},
-    {"status": "Tested", "text": "Release 1: invisible fixes and bug fixes A1 to A6, approved 3 December (branch `claude/release-1-lceb3b` of the site repository)."},
-    {"status": "Tested", "text": "Release 2: the approved design on all 168 pages (branch `claude/release-2-lceb3b`)."},
-    {"status": "Blocked", "text": "Putting the releases live: this workspace needs your explicit word before I change the live branch."},
-    {"status": "Tested", "text": "Five small repairs and the email repair, waiting for your answer (branches `claude/visible-bug-fixes-lceb3b` and `claude/fix-email-lceb3b`)."},
-    {"status": "Awaiting approval", "text": "Your five open answers in the approval pack."},
+    {"status": "Deployed", "text": "Release 1: invisible fixes and bug fixes A1 to A6. Live 3 December, 11:37 Lahore time."},
+    {"status": "Deployed", "text": "Release 2: the approved design on all 168 pages. Live 3 December, 12:01."},
+    {"status": "Deployed", "text": "Release 3: the two button repairs, the three small repairs, the email field and the Hajj note. Live 3 December, 12:04."},
+    {"status": "Awaiting approval", "text": "One real test booking by you on the live site."},
+    {"status": "Tested", "text": "Second design round: seven proposals being built as prototypes for your approval."},
     {"status": "Not started", "text": "Content corrections that need your facts: year, Hajj page, policies, fees, registration number."},
     {"status": "Blocked", "text": "Search Console, Analytics, Tag Manager, Business Profile, Cloudflare: no access."},
     {"status": "Blocked", "text": "Database rules and backups: need your explicit go-ahead and your Firebase account."},
@@ -528,15 +528,12 @@ TASKS = [
 ]
 
 # ---------------------------------------------------------------------------- decisions
-APPROVALS_INTRO = [f"You answered twelve choices on 3 December. Five answers are open in the [approval pack]({PACK}). The first decides whether "
-                   "anything goes live. Choose under each item, then copy your answers into our chat."]
+APPROVALS_INTRO = [f"You answered every item of the [approval pack]({PACK}) on 3 December, and all of it is live. Nothing there waits for you now."]
 APPROVALS = [
-    "**Go live:** “Yes, push to main”, or pull requests that you merge, or not yet. Without this, nothing you approved reaches the site.",
-    "**Email repair on the visa forms:** put it live, or not yet. Today the forms refuse addresses such as first.last@gmail.com.",
-    "**Two button repairs:** put them live, or not yet.",
-    "**Three more small repairs:** put them live, or not yet.",
-    "**Hajj page note:** one dated line saying the 30 November deadline has passed. Put it live, change the words, or not now.",
-    "Already decided on 3 December: the invisible fixes (put them live); **A1** to **A6** approved; **B1** approved as Option A; **B2** to **B5** approved.",
+    "**One real test booking**, please: Umrah Economy, your own WhatsApp number, “Send documents on WhatsApp instead”, “Cash at our Lahore office”. "
+    "You should see “Sending your booking…” and then “Booking received!” with a reference, and find it in your staff console.",
+    "**The second design round** will come to you as today-versus-proposed screenshots, as the first did. Nothing from it goes live without your approval.",
+    "Decided on 3 December and live: the invisible fixes; **A1** to **A6**; **B1** (Option A) to **B5**; the two button repairs; the three small repairs; the email repair; the Hajj page note.",
 ]
 DECISIONS_INTRO = "Facts and choices nobody else can supply. Each one unlocks the findings beside it."
 DECISIONS = [
@@ -558,7 +555,7 @@ DECISIONS = [
      "text": "Book, Enquire and Request a quote all open a form that will not submit without a bank receipt, before any price is confirmed. And should "
              "the seven tours be bookable online at all? Today they are offered in the booking form with no booking page."},
     {"title": "The words the booking form shows while it sends", "refs": ["A05-02"],
-     "text": "You approved A6 on 3 December; tell me if you want any word changed. While sending: “Sending your booking… Please keep this page open until you see "
+     "text": "Live since 3 December as you approved in A6; tell me if you want any word changed. While sending: “Sending your booking… Please keep this page open until you see "
              "your booking reference.” After 20 seconds with no save: “This is taking longer than usual. Your booking is not confirmed yet. Keep this "
              "page open, or send your details to us on WhatsApp now.” If the save is refused: “We could not send your booking. Your details are "
              "still on this page. Please try again, or send them to us on WhatsApp.” The remaining wording is quoted in the approval pack under A6."},

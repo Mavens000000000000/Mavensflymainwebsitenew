@@ -342,16 +342,16 @@ BLOCKS = {
   <div class="heads"><span class="tag warn">New · bug</span>{pill("email")}</div>
   <h2>Visa forms refuse some ordinary email addresses</h2>
   <p>Found by the independent review of the forms, then reproduced in a browser. On all 19 visa application forms and on the sign-in page, an email address with a dot before the @, such as <code>first.last@gmail.com</code>, is answered with “Enter a valid email”. The customer cannot go past the first step unless they delete the address. This is on the live site today; it was not caused by anything in this pack.</p>
-  <p>The repair is one word of code: the check now looks at the last dot in the address, not the first. Tested with 24 cases on two visa forms and the sign-in page: ordinary addresses are accepted, and text that is not an email address is still refused. Nothing a visitor sees changes. It is written and tested but <b>not live</b>, because you have not seen it.</p>
+  <p>The repair is one word of code: the check now looks at the last dot in the address, not the first. Tested with 24 cases on two visa forms and the sign-in page: ordinary addresses are accepted, and text that is not an email address is still refused. Nothing a visitor sees changes. {"It is written and tested but <b>not live</b>, because you have not seen it." if st("email")["status"] == "open" else "You approved it on " + STATE["decided_on"] + "."}</p>
   {yes_no("email", "the email repair")}
 </section>'''),
  "hajj": ("A dated note on the Hajj page", f'''<section class="block" id="hajj">
   <div class="heads"><span class="tag warn">New</span>{pill("hajj")}</div>
   <h2>A dated note on the Hajj page</h2>
   <p>The Hajj page says the private scheme’s selection-and-payment deadline is <b>Monday 30 November 2026</b> and asks visitors to register “now rather than after that window closes”. That date has passed. I do not know what the position is today and I must not guess it, so I have left the page’s own text alone.</p>
-  <p>What I can offer is one dated line above that paragraph. It is written and tested but <b>not live</b>: these are words your customers will read, and you have not seen them.</p>
-  {pair(FIN, "c1-hajj-note", "mobile", "Proposed")}
-  <p>If the deadline was extended, or you are still taking names for 2027, tell me the right words and I will use those instead. The same date also appears in two answers lower on the page and in the page’s description for Google; the lasting fix is new text for the whole page, which needs the facts from you.</p>
+  <p>{"What I can offer is one dated line above that paragraph. It is written and tested but <b>not live</b>: these are words your customers will read, and you have not seen them." if st("hajj")["status"] == "open" else "What I could offer was one dated line above that paragraph. You approved it on " + STATE["decided_on"] + "."}</p>
+  {pair(FIN, "c1-hajj-note", "mobile", LABEL_NEW[st("hajj")["status"]], label_old=("Before" if st("hajj")["status"] == "live" else "Today"))}
+  <p>If the deadline was extended, or you are still taking names for 2027, tell me the right words and I will use those instead. The same date also still appears in two answers lower on the page and in the page’s description for Google; the lasting fix is new text for the whole page, which needs the facts from you.</p>
   {decided("hajj", "the Hajj note") or (
    '<fieldset class="decide"><legend>Your decision on the Hajj note</legend>'
    '<label><input type="radio" name="d-hajj" id="d-hajj-y" value="put it live"> Put it live</label>'

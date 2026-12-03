@@ -37,13 +37,14 @@ const APPROVAL = {
 };
 function stateGroup(s) {
   const t = s.toLowerCase();
+  if (t.startsWith('fixed') && t.includes('live since')) return 'live';
   if (t.startsWith('fixed')) return 'fixed';
   if (t.startsWith('partly')) return 'partly';
   if (t.startsWith('design proposal')) return 'proposal';
   return 'open';
 }
-const STATE_LABEL = { fixed: 'Fixed, waiting for your go-ahead', partly: 'Partly fixed', proposal: 'Design proposal waiting for you', open: 'Not started' };
-const STATE_PILL = { fixed: 'ok', partly: 'info', proposal: 'info', open: '' };
+const STATE_LABEL = { live: 'Fixed and live', fixed: 'Fixed, waiting for your go-ahead', partly: 'Partly fixed', proposal: 'Design proposal waiting for you', open: 'Not started' };
+const STATE_PILL = { live: 'ok', fixed: 'ok', partly: 'info', proposal: 'info', open: '' };
 
 function matches(m) {
   if (state.sev !== 'all' && m.severity !== state.sev) return false;
@@ -147,8 +148,8 @@ function setupFilters() {
   $('f-theme').innerHTML = '<option value="all">Every area</option>' + themes.map((t) => `<option value="${esc(t)}">${esc(t)} (${DATA.masters.filter((m) => m.theme === t).length})</option>`).join('');
   $('f-theme').addEventListener('change', (e) => { state.theme = e.target.value; renderList(); });
   const n = (g) => DATA.masters.filter((m) => stateGroup(m.state) === g).length;
-  $('f-state').innerHTML = `<option value="all">Any state</option><option value="open">Not started (${n('open')})</option><option value="fixed">Fixed, waiting for your go-ahead (${n('fixed')})</option>` +
-    `<option value="partly">Partly fixed (${n('partly')})</option><option value="proposal">Design proposal waiting for you (${n('proposal')})</option>` +
+  const opt = (g) => (n(g) ? `<option value="${g}">${STATE_LABEL[g]} (${n(g)})</option>` : '');
+  $('f-state').innerHTML = `<option value="all">Any state</option><option value="open">Not started (${n('open')})</option>` + opt('live') + opt('fixed') + opt('partly') + opt('proposal') +
     `<option value="approval">Needs your approval (${DATA.masters.filter((m) => m.approval !== 'none').length})</option>`;
   $('f-state').addEventListener('change', (e) => { state.st = e.target.value; renderList(); });
   let t = null;
