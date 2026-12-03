@@ -114,8 +114,9 @@ Facts and choices nobody else can supply. Each one unlocks the findings beside i
 
 ## Waiting for approval
 
-You answered every item of the first [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) on 3 December, and all of it is live. The [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj) is new and waits for your answers.
+You answered every item of the first [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) on 3 December, and all of it is live. The [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj) and the staff console [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv) are new and wait for your answers.
 
 - **One real test booking**, please: Umrah Economy, your own WhatsApp number, “Send documents on WhatsApp instead”, “Cash at our Lahore office”. You should see “Sending your booking…” and then “Booking received!” with a reference, and find it in your staff console.
 - **The [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj)**: seven design proposals and one speed proposal, each shown today beside proposed, with a yes, change or no for each; four small follow-ups from the release review; the phone number hint on four enquiry forms; nine optional facts for the package pages; and how the approved proposals go live. Nothing from it goes live without your approval.
+- **The staff console [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv)**: the audit of every console screen, the redesign plan in 65 small batches, and the questions only you can answer. Only two of them hold the start of the work; the page says what each answer holds. Nothing in the console changes before you approve.
 - Decided on 3 December and live: the invisible fixes; **A1** to **A6**; **B1** (Option A) to **B5**; the two button repairs; the three small repairs; the email repair; the Hajj page note.

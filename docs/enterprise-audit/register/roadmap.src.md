@@ -59,7 +59,7 @@ Build exactly what you approved, nothing else.
 | Deployed | B5 · Visa cards that open the country page. |  | {{A03-05}} |
 | Completed | Built on a branch from the approved prototype, checked by independent reviewers in three rounds, final screenshots in the approval pack. |  |  |
 | Deployed | Released on 3 December after your go-ahead: fixes first, then the design, then the repairs, each verified on the live site. |  |  |
-| Awaiting approval | Second design round: seven design proposals (C1 to C7) and one speed proposal (S1), each built on its own copy of the site and checked by an independent reviewer, and all eight combined cleanly on one copy. Shown today beside proposed in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj). Nothing from it goes live without your approval. |  |  |
+| Awaiting approval | Second design round: seven design proposals (C1 to C7) and one speed proposal (S1), each built on its own copy of the site and checked by an independent reviewer, and all eight combined cleanly on one copy (with all eight, the main picture came sooner on most pages measured and the first text about 0.1 seconds later). Shown today beside proposed in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj). Nothing from it goes live without your approval. |  |  |
 
 ### Day 5 — Search, answers and content (Not started)
 
@@ -150,4 +150,4 @@ So a mistake cannot reach customers and a failure cannot lose their data.
 | Not started | Take down the three old copies of the website. | Needs your Firebase and hosting accounts. | {{A05-12}} |
 | Not started | Stop others sending email in your name (DMARC), and get an alert when the site or a form stops working. |  | {{A17-08, A05-17}} |
 | Completed | Staff console redesign (your separate brief), step 1: every admin screen audited (369 screens, dialogs and panels; 855 problems). Nothing in the console was changed. |  |  |
-| In progress | Staff console redesign, step 2: the screen-by-screen plan, for your approval before any change. |  |  |
+| Awaiting approval | Staff console redesign, step 2: the screen-by-screen plan, 65 small batches, on its own [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv). Nothing in the console changes before you answer it. |  |  |
