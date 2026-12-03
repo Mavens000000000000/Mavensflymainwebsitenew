@@ -223,7 +223,8 @@ ROADMAP = [
          {"status": "Completed", "text": "Built on a branch from the approved prototype, checked by independent reviewers in three rounds, final screenshots in the approval pack."},
          {"status": "Deployed", "text": "Released on 3 December after your go-ahead: fixes first, then the design, then the repairs, each verified on the live site."},
          {"status": "Awaiting approval", "text": f"Second design round: seven design proposals (C1 to C7) and one speed proposal (S1), each built on its own "
-                                                 f"copy of the site and checked by an independent reviewer, and all eight combined cleanly on one copy. Shown "
+                                                 f"copy of the site and checked by an independent reviewer, and all eight combined cleanly on one copy (with all eight, the main "
+                                                 f"picture came sooner on most pages measured and the first text about 0.1 seconds later). Shown "
                                                  f"today beside proposed in the [round 2 pack]({PACK2}). Nothing from it goes live without your approval."},
      ]},
     {"day": 5, "title": "Search, answers and content", "status": "Not started",
@@ -472,9 +473,13 @@ STATUS = [
               "proposed at phone, tablet and desktop width, with what changes, why, and what it does for the customer, the brand, search and existing functions.",
               f"Second round, 3 December: seven design proposals (C1 to C7: inner-page banners, the Umrah packages page, the phone bottom bar, "
               f"easier reading on laptops, price tables on phones, forms on phones, package pages) and one speed proposal (S1: the same "
-              f"photographs and logo as lighter files). Each was built on its own copy of the site and passed an independent check; all eight "
-              f"were also combined on one copy and re-tested (336 page views: no sideways scrolling, no script error, no failed request). "
-              f"164 screenshots in the [round 2 pack]({PACK2})."]},
+              f"photographs and logo as lighter files). Each was built on its own copy of the site and checked by a reviewer who did not build it. "
+              f"Seven were found ready; C2's second check said not ready, because C2 then loaded a style file of its own, and that file is now gone: "
+              f"C2's and C7's styles moved into the shared style file, with every page's look proven unchanged. After the pack was published, another "
+              f"reviewer read every sentence in it against the checks and found 91 points that were wrong, misleading or missing; all were corrected "
+              f"and the corrections checked again. All eight were also combined on one copy and re-tested (336 page views: no sideways scrolling, "
+              f"no script error, no failed request). Measured in the lab with all eight together, the main picture came 0.6 to 2.1 seconds sooner "
+              f"on 4 of 6 pages and the first text about 0.1 to 0.15 seconds later on all 6. 168 screenshots in the [round 2 pack]({PACK2})."]},
     {"n": 7, "title": "Design improvements approved", "status": "Completed",
      "text": ["All five, on 3 December: B1 as Option A, and B2 to B5. The six visible bug fixes A1 to A6 were approved the same day. "
               f"The eight round 2 proposals wait for your decision in the [round 2 pack]({PACK2})."]},
