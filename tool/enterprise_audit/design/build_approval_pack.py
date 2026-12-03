@@ -316,6 +316,13 @@ BLOCKS = {
   </ul>
   {yes_no("repairs2", "the three repairs")}
 </section>'''),
+ "email": ("Visa forms refuse some ordinary email addresses", f'''<section class="block" id="email">
+  <div class="heads"><span class="tag warn">New · bug</span>{pill("email")}</div>
+  <h2>Visa forms refuse some ordinary email addresses</h2>
+  <p>Found by the independent review of the forms, then reproduced in a browser. On all 19 visa application forms and on the sign-in page, an email address with a dot before the @, such as <code>first.last@gmail.com</code>, is answered with “Enter a valid email”. The customer cannot go past the first step unless they delete the address. This is on the live site today; it was not caused by anything in this pack.</p>
+  <p>The repair is one word of code: the check now looks at the last dot in the address, not the first. Tested with 24 cases on two visa forms and the sign-in page: ordinary addresses are accepted, and text that is not an email address is still refused. Nothing a visitor sees changes. It is written and tested but <b>not live</b>, because you have not seen it.</p>
+  {yes_no("email", "the email repair")}
+</section>'''),
  "hajj": ("A dated note on the Hajj page", f'''<section class="block" id="hajj">
   <div class="heads"><span class="tag warn">New</span>{pill("hajj")}</div>
   <h2>A dated note on the Hajj page</h2>
@@ -333,11 +340,11 @@ BLOCKS = {
 
 CSS = open(os.path.join(HERE, "approval_pack.css"), encoding="utf-8").read()
 JS = open(os.path.join(HERE, "approval_pack.js"), encoding="utf-8").read()
-ALL = ["batch1", "repairs", "repairs2", "hajj"] + [it["id"].lower() for it in ITEMS]
+ALL = ["batch1", "repairs", "repairs2", "email", "hajj"] + [it["id"].lower() for it in ITEMS]
 TITLE = {k: v[0] for k, v in BLOCKS.items()}
 TITLE.update({it["id"].lower(): it["title"] for it in ITEMS})
-NAME = {"batch1": "Fixes", "repairs": "Repairs", "repairs2": "Repairs", "hajj": "Hajj"}
-TOP = ("batch1", "repairs", "repairs2", "hajj")
+NAME = {"batch1": "Fixes", "repairs": "Repairs", "repairs2": "Repairs", "email": "Email", "hajj": "Hajj"}
+TOP = ("batch1", "email", "repairs", "repairs2", "hajj")
 OPEN = [i for i in ALL if st(i)["status"] == "open"]
 count = lambda s: sum(1 for i in ALL if st(i)["status"] == s)
 nothing_decided = len(OPEN) == len(ALL)

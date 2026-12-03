@@ -90,11 +90,18 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 <header class="top">
   <p class="eyebrow">MavensFLY Travel &amp; Tours · updated 3 December 2026</p>
   <h1>Approval pack</h1>
-  <p class="intro">You sent your decisions on 3 December 2026. This page now shows where each one stands. <b>3 answers are still open</b>, first below. Tap any picture to open it full size.</p>
-  <ul class="chips"><li><b>5</b> built and tested, not live yet</li><li><b>7</b> approved, being prepared</li><li><b>3</b> waiting for your answer</li></ul>
+  <p class="intro">You sent your decisions on 3 December 2026. This page now shows where each one stands. <b>4 answers are still open</b>, first below. Tap any picture to open it full size.</p>
+  <ul class="chips"><li><b>5</b> built and tested, not live yet</li><li><b>7</b> approved, being prepared</li><li><b>4</b> waiting for your answer</li></ul>
 </header>
 
 <h2 class="part">Still open</h2>
+<section class="block" id="email">
+  <div class="heads"><span class="tag warn">New · bug</span><span class="state open">Waiting for your answer</span></div>
+  <h2>Visa forms refuse some ordinary email addresses</h2>
+  <p>Found by the independent review of the forms, then reproduced in a browser. On all 19 visa application forms and on the sign-in page, an email address with a dot before the @, such as <code>first.last@gmail.com</code>, is answered with “Enter a valid email”. The customer cannot go past the first step unless they delete the address. This is on the live site today; it was not caused by anything in this pack.</p>
+  <p>The repair is one word of code: the check now looks at the last dot in the address, not the first. Tested with 24 cases on two visa forms and the sign-in page: ordinary addresses are accepted, and text that is not an email address is still refused. Nothing a visitor sees changes. It is written and tested but <b>not live</b>, because you have not seen it.</p>
+  <fieldset class="decide"><legend>Your decision on the email repair</legend><label><input type="radio" name="d-email" id="d-email-y" value="put them live"> Put them live</label><label><input type="radio" name="d-email" id="d-email-n" value="not yet"> Not yet</label></fieldset>
+</section>
 <section class="block" id="repairs">
   <div class="heads"><span class="state open">Waiting for your answer</span></div>
   <h2>Two buttons that did nothing</h2>
@@ -137,7 +144,7 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 
 <section class="block">
   <h2>Where each decision stands</h2>
-  <div class="scroll"><table class="index"><thead><tr><th>Item</th><th>Change</th><th>Your decision</th><th>Where it stands</th></tr></thead><tbody><tr><td><a href="#batch1">Fixes</a></td><td>The invisible fixes</td><td>Put them live</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#repairs">Repairs</a></td><td>Two buttons that did nothing</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr><tr><td><a href="#repairs2">Repairs</a></td><td>Three more small repairs</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr><tr><td><a href="#hajj">Hajj</a></td><td>A dated note on the Hajj page</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr><tr><td><a href="#a1">A1</a></td><td>The Umrah visa form that saves nothing</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a2">A2</a></td><td>Visa countries and guides are listed twice</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a3">A3</a></td><td>“Live URL” note on 166 pages, breadcrumb that cannot be tapped</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a4">A4</a></td><td>Builder’s notes inside customer text</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a5">A5</a></td><td>“Book now” disappears from the three Umrah packages</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a6">A6</a></td><td>“Booking received!” shown before anything is saved</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#b1">B1</a></td><td>Home page: the first screen</td><td>Approve Option A</td><td><span class="state built">Built, not live yet</span></td></tr><tr><td><a href="#b2">B2</a></td><td>Menus and footer that reach every service</td><td>Approve</td><td><span class="state built">Built, not live yet</span></td></tr><tr><td><a href="#b3">B3</a></td><td>Proof strip and package cards</td><td>Approve</td><td><span class="state built">Built, not live yet</span></td></tr><tr><td><a href="#b4">B4</a></td><td>Tours readable on a phone</td><td>Approve</td><td><span class="state built">Built, not live yet</span></td></tr><tr><td><a href="#b5">B5</a></td><td>Visa cards that open their own page</td><td>Approve</td><td><span class="state built">Built, not live yet</span></td></tr></tbody></table></div>
+  <div class="scroll"><table class="index"><thead><tr><th>Item</th><th>Change</th><th>Your decision</th><th>Where it stands</th></tr></thead><tbody><tr><td><a href="#batch1">Fixes</a></td><td>The invisible fixes</td><td>Put them live</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#repairs">Repairs</a></td><td>Two buttons that did nothing</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr><tr><td><a href="#repairs2">Repairs</a></td><td>Three more small repairs</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr><tr><td><a href="#email">Email</a></td><td>Visa forms refuse some ordinary email addresses</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr><tr><td><a href="#hajj">Hajj</a></td><td>A dated note on the Hajj page</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr><tr><td><a href="#a1">A1</a></td><td>The Umrah visa form that saves nothing</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a2">A2</a></td><td>Visa countries and guides are listed twice</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a3">A3</a></td><td>“Live URL” note on 166 pages, breadcrumb that cannot be tapped</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a4">A4</a></td><td>Builder’s notes inside customer text</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a5">A5</a></td><td>“Book now” disappears from the three Umrah packages</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#a6">A6</a></td><td>“Booking received!” shown before anything is saved</td><td>Approve</td><td><span class="state approved">Approved</span></td></tr><tr><td><a href="#b1">B1</a></td><td>Home page: the first screen</td><td>Approve Option A</td><td><span class="state built">Built, not live yet</span></td></tr><tr><td><a href="#b2">B2</a></td><td>Menus and footer that reach every service</td><td>Approve</td><td><span class="state built">Built, not live yet</span></td></tr><tr><td><a href="#b3">B3</a></td><td>Proof strip and package cards</td><td>Approve</td><td><span class="state built">Built, not live yet</span></td></tr><tr><td><a href="#b4">B4</a></td><td>Tours readable on a phone</td><td>Approve</td><td><span class="state built">Built, not live yet</span></td></tr><tr><td><a href="#b5">B5</a></td><td>Visa cards that open their own page</td><td>Approve</td><td><span class="state built">Built, not live yet</span></td></tr></tbody></table></div>
   
 </section>
 <section class="block" id="batch1">
@@ -398,7 +405,7 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 </section>
 </div>
 <script>
-const IDS = ["repairs", "repairs2", "hajj"];
+const IDS = ["repairs", "repairs2", "email", "hajj"];
 // Screen-width tabs: show the matching pair inside the same group.
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   const g = b.dataset.group;
@@ -408,7 +415,7 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 // Decisions: one line per item, remembered on this device, ready to copy into the chat.
 const KEY = 'mf-approval-pack-v1';
 const out = document.getElementById('decisions');
-const NAMES = { batch1: 'Invisible fixes', repairs: 'Two button repairs', repairs2: 'Three more small repairs', hajj: 'Hajj page note' };
+const NAMES = { batch1: 'Invisible fixes', repairs: 'Two button repairs', repairs2: 'Three more small repairs', hajj: 'Hajj page note', email: 'Email repair on the visa forms' };
 const label = (id) => NAMES[id] || id.toUpperCase();
 function read() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
 function write(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private window: keep in memory only */ } }
