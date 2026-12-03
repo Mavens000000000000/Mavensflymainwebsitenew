@@ -209,12 +209,14 @@ From [BL-baseline.md](audit/BL-baseline.md). Run on 3 December 2026 on branch `c
 
 | Guard | Result |
 |---|---|
-| `node tool/build/check_density.mjs` | **Fails** (exit 1): `lib/features/admin/quotation/quotation_new_flow.dart:139` uses `EdgeInsets.all(AppSpace.lg)` without the `// density: generous` marker. DS1 and GR found the same line failing; GR notes it also fails on `main`. A one-line fix belongs in the first redesign batch. |
+| `node tool/build/check_density.mjs` | **Fails** (exit 1): `lib/features/admin/quotation/quotation_new_flow.dart:139` uses `EdgeInsets.all(AppSpace.lg)` without the `// density: generous` marker. DS1 and GR found the same line failing; GR notes it also fails on `main`. A one-line fix is ready but held back (see the note below the table). |
 | `node tool/build/check_dialog_actions.mjs` | Pass (109 actions lists) |
 | `node tool/build/check_glossary.mjs` | Pass (10 vendor, 7 customer statuses) |
 | `node tool/build/check_owner_docs.mjs` | Pass (63 navigation labels against 37 sections) |
 | `node tool/build/check_deadfields.mjs` | Pass (75 stored fields, 4 models) |
 | `node tool/build/check_vouchers.mjs` | Pass (3 companion vouchers: -TAX, -ADV, -REFUND) |
+
+**The deploy pipeline today (read from GitHub with `gh api`, 3 December).** The console's deploy workflow ("Deploy to Firebase") last succeeded on `main` on 2 October 2026 (commit 266e489); every run since has failed or been cancelled, and the latest three stop at the density check above. This is the main audit's finding A05-10. Passing that check would not only unblock the build: the workflow then deploys Firebase Hosting and **publishes the Firestore rules to production**, which have not been published since 2 October. A one-line repair (a `// density: generous` marker, no change to the compiled code) is ready on the working branch (`f99db3c`), but it reaches `main` only when the owner has decided about publishing the rules, after a comparison with the live rules and a test away from the live database (A05-10, A17-03). See [BL](audit/BL-baseline.md).
 
 **Not run, on purpose** (per BL): the API smoke test `tool/build/smoke_server.sh` (server code, outside scope); the public-site SEO steps `tool/seo/prerender.mjs`, `check_links`, `check_meta`, `check_schema` (outside scope); `tool/seo/indexnow.mjs` (it contacts an outside service). Not run by me: any `flutter` command (the machine is shared), so the analyser, test and build results above are BL's.
 
