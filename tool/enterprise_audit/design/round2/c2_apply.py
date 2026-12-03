@@ -19,9 +19,10 @@ What it changes (and nothing else):
                                 b. the page's own rules (CSS_PAGE). They come last in the block and, when the
                                    block is appended, last in site.css, so they beat every earlier site.css
                                    rule of equal specificity: the same cascade as the earlier version, where
-                                   they were a separate file loaded after site.css. (Blocks that proposals
-                                   later in the fixed order append after this one follow it, as with every
-                                   other block; check combined copies with the style comparison.)
+                                   they were a separate file loaded after site.css. Blocks that proposals
+                                   later in the fixed order append after this one follow it; none of their
+                                   rules of equal weight takes over a C2 declaration (checked on all eight
+                                   combined: computed styles equal to the own-file version).
   3. assets/js/r2-c2.js         written by this script (the page's own filter behaviour).
 
 Leftovers of the earlier version (page rules in assets/css/r2-c2.css, linked from the page's <head>) are

@@ -41,9 +41,11 @@ What it changes (and nothing else):
           by property;
        b. the page's own rules (CSS_PAGE). They close the block and, when it is appended, site.css, so they
           beat every earlier site.css rule of equal specificity: the same cascade as the earlier version, where
-          they were a separate file loaded after site.css. (Blocks that proposals later in the fixed order
-          append after this one follow it, as with every other block; check combined copies with the style
-          comparison.)
+          they were a separate file loaded after site.css. Blocks that proposals later in the fixed order
+          append after this one follow it; where one of their rules of equal weight would take over a C7
+          declaration, that declaration is written one class heavier (.c7-b.c7-b: white-space, against C6's
+          .btn{text-wrap:balance}). Checked on all eight combined: computed styles equal to the own-file
+          version.
   4. Leftovers of the earlier version: assets/css/r2-c7.css is deleted (the script stops if a page other than
      the ten still links it).
 
@@ -214,7 +216,11 @@ a.c7-row:active{background:rgba(14,123,218,.14)}
 /* ---------- 4. the price strip on phones: what it says, not where it sits */
 :where([data-r2="c7"] .sticky-price) .sp{min-width:0;white-space:nowrap;line-height:1.2}
 :where([data-r2="c7"] .sticky-price) .sp b{display:block;line-height:1.2}
-.c7-b{flex:none;gap:8px;padding:0 14px;font-size:15px;white-space:nowrap}
+.c7-b{flex:none;gap:8px;padding:0 14px;font-size:15px}
+/* one line per strip button. The class is doubled so a later rule of one class in site.css (C6's
+   .btn{text-wrap:balance}, whose shorthand resets the wrapping) cannot undo it: the same result as when these
+   rules were a separate file loaded after site.css */
+.c7-b.c7-b{white-space:nowrap}
 .c7-wa{margin:0 -6px 0 -4px;padding:0 11px;background:#fff;border-color:var(--ink800);color:var(--ink800)}
 .c7-wa svg{display:none;width:24px;height:24px}
 
