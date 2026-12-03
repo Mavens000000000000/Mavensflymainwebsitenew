@@ -1,0 +1,13 @@
+{
+ "id": "f1",
+ "title": "Three small follow-ups from the release review",
+ "branch": "claude/followups-lceb3b (local r2-fx, commit b27ed85), on top of release 3",
+ "items": [
+  {"what": "A Copy button tapped twice within two seconds kept the label 'Copied' until the page was reloaded.", "fix": "A second tap while it says 'Copied' is ignored; the label returns to 'Copy'."},
+  {"what": "A Copy button said 'Copied' even when the phone's browser refused to copy.", "fix": "It tries the older way of copying; if that fails too, the label is left alone."},
+  {"what": "The email check on the visa forms and the sign-in page still accepted plainly malformed addresses: two @ signs, a space, a dot at either end, two dots together.", "fix": "Those are refused; ordinary addresses, including a dot before the @, are accepted."}
+ ],
+ "tests": ["tool/enterprise_audit/tests/copy_buttons.cjs: live code fails 4 of 10 cases, the follow-up passes all", "STRICT=1 tool/enterprise_audit/tests/email_field.cjs: live code fails 17 cases, the follow-up passes all 40", "sending_state_faults.cjs: 22 faults, 0 failures", "batch3_functional.cjs: 228 of 228 Copy buttons"],
+ "visible": "Nothing a visitor sees changes, except that a Copy button no longer gets stuck on 'Copied'.",
+ "not_included": ["The phone hint on the enquiry forms still shows only the local format although +92 is accepted: changing it puts new words on screen, so it is listed as a question.", "The phone check itself (at least ten digits) is left as it is on purpose: a stricter rule could turn away a real customer who types two numbers or a note."]
+}
