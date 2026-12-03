@@ -6,21 +6,28 @@ What it changes, and nothing else:
   1. One CSS block in assets/css/site.css between the C6 markers:
        - every button, text box, drop-down and text area uses the site typeface (M-131);
        - text boxes and drop-downs are 16 px at 900 px and narrower, so iPhones do not zoom (M-079);
-       - the booking and visa forms can shrink to the screen; the file chooser fills its row and its
-         button is drawn in the site's outline style (M-078);
-       - finger areas of at least 44 px for the top-bar phone number, breadcrumb links, package-length
-         links, service-card links and stand-alone text links, at 900 px and narrower (M-080);
-       - a forward button that cannot be used yet is dimmed; the planner's two-line option tiles get
-         16 px corners on phones; a small turning ring beside the "Sending ..." message.
+       - the booking and visa forms can shrink to the screen; the file chooser fills its row, its button
+         matches the outline buttons (2 px, 16 px, 48 px), the file name shows once, the "larger than
+         600 KB" line waits until a file is too large, and the site's focus ring is drawn on it (M-078, M-009);
+       - finger areas of at least 44 px for the top-bar phone number, breadcrumb links (zero weight, so a
+         banner rule wins), the Umrah length row on /umrah-packages, service-card links and stand-alone
+         text links, at 900 px and narrower (M-080);
+       - round rule B10: hover colours reset on touch screens, no grey tap flash where a press state exists;
+       - a forward button that cannot be used yet is the same navy at 60% (white label 4.2:1) and the
+         planner shows the step's own sentence in grey while it waits; two-line button labels break
+         evenly; planner tiles have 16 px corners at every width; the sending ring hangs left of the words;
+         the planner's "could not send" screen puts the WhatsApp button right under the message.
   2. assets/js/mf-plan.js, the last block only (the click handler on the planner's "Send my trip plan"
      button, lines 116 to 122 of the file as it is live today): the planner now uses the same honest
      sending state as the booking and visa forms (MF.sendState) and reads the result of the save.
      MF.plan.collect, MF.plan.buildInquiry and MF.plan.submit are not touched: the planner saves
      exactly what it saves today.
+  3. Five button labels that carry the phone number keep "+92 325 7359610" on one line: the two spaces
+     inside the number become non-breaking (same visible words). plan/index.html (2 buttons),
+     travel-assistant/index.html (2 buttons), assets/js/main.js (the payment band's button, one string).
 
-No HTML file is edited, so every <head> and every sentence on every page stays as it is. No new script
-file, no new network request. Idempotent: a second run changes nothing. Fails loudly when the stylesheet
-or the script does not look as expected.
+No <head> is touched and no sentence changes. No new script file, no new network request. Idempotent:
+a second run changes nothing. Fails loudly when a file does not look as expected.
 
 Usage: c6_apply.py <site_root> [--dry]
 """
@@ -47,28 +54,60 @@ CSS = r'''
 /* 1. one typeface on every control: buttons do not inherit the page font unless told to */
 button,input,select,textarea{font-family:inherit}
 button,.btn,input,select,textarea,label,summary{touch-action:manipulation}
-/* 2. a forward button that cannot be used yet looks it */
-.btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;transform:none}
-/* a label that runs to two lines is centred and keeps air above and below (one-line buttons stay 48 px) */
-.btn{text-align:center}
-.wstep .btn{padding-top:8px;padding-bottom:8px}
+/* these controls draw their own press state (scale .97), so the grey Android tap flash is switched off */
+button,.btn,input[type="file"]{-webkit-tap-highlight-color:transparent}
+/* touch screens: a tapped control returns to rest instead of keeping its hover colour (round rule B10) */
+@media (hover:none){
+  .btn-primary:hover{background:var(--ink800);box-shadow:none}
+  .btn-outline:hover{background:transparent;color:var(--ink800)}
+  .card.dark .btn-outline:hover{background:transparent;color:var(--gold300)}
+  nav.main a:hover{color:var(--ink);text-decoration:none}
+  .svc a.link:hover,.crumb a:hover{text-decoration:none}
+  .foot-grid a:hover{color:var(--foot-muted);text-decoration:none}
+}
+/* 2. a forward button that cannot be used yet: the same navy, weaker (white label 4.2:1), and it does not react */
+.btn:disabled{opacity:.6;cursor:not-allowed;box-shadow:none;transform:none}
+.btn-primary:disabled:hover{background:var(--ink800);box-shadow:none}
+/* a label that runs to two lines is centred, broken evenly, and keeps air above and below */
+.btn{text-align:center;text-wrap:balance}
+.wstep .btn{padding-top:8px;padding-bottom:8px;line-height:1.3}
+/* the planner says why its button is waiting, with the step's own sentence, in grey; the space is kept so nothing jumps */
+@supports selector(:has(*)){
+  #gpWizard .wstep .err{display:block;visibility:hidden}
+  #gpWizard .wstep:has(.wnav .btn:disabled) .err{visibility:visible;color:var(--text2);font-weight:600}
+}
+/* planner: option tiles that hold two or three lines are rounded boxes, not ovals, at every width */
+#gpTypes button,#gpBudgets button{border-radius:16px}
+/* planner: the minus and plus signs are as large as the number between them */
+#gpAdultsMinus,#gpAdultsPlus,#gpChildrenMinus,#gpChildrenPlus{font-size:20px;line-height:1}
 /* 3. the booking and visa forms may shrink to the screen. The browser's own file chooser stays (no script, saves
-      untouched); it fills its row and its button is drawn like the site's outline buttons. */
+      untouched); it fills its row and its button matches the outline buttons below it. */
 .book-layout>*{min-width:0}
 .upload .fileline{min-width:0}
 .upload input[type="file"]{flex:1 1 100%;width:100%;max-width:100%;min-width:0;color:var(--text2);cursor:pointer;border-radius:10px}
-.upload input[type="file"]::file-selector-button{font:inherit;font-size:14.5px;font-weight:700;color:var(--ink800);background:#fff;border:1.5px solid var(--ink800);border-radius:10px;min-height:44px;padding:0 14px;margin:0 12px 0 0;cursor:pointer;transition:transform var(--dur-fast) var(--ease-out)}
+.upload input[type="file"]::file-selector-button{font:inherit;font-size:16px;font-weight:700;color:var(--ink800);background:#fff;border:2px solid var(--ink800);border-radius:10px;min-height:48px;padding:0 16px;margin:0 12px 0 0;cursor:pointer;transition:transform var(--dur-fast) var(--ease-out)}
 .upload input[type="file"]:active::file-selector-button{transform:scale(.97)}
 @media (hover:hover){.upload input[type="file"]:hover::file-selector-button{background:var(--ink800);color:#fff}}
+.upload input[type="file"]:focus-visible{outline:3px solid var(--gold500);outline-offset:2px}
+/* once a file is taken the green line names it; the browser's copy of the name is not repeated */
+.upload .fileline:has(.picked:not(:empty)) input[type="file"]{color:transparent}
 .upload .picked{min-width:0;overflow-wrap:anywhere}
 .upload .picked:not(:empty){animation:fadeIn 180ms var(--ease-out) both}
+/* the "larger than 600 KB" line waits until a file really is too large (the scripts show it then) */
+.upload .err{display:none;font-size:13.5px;font-weight:700;color:var(--err);margin-top:6px}
 /* bank details break between words first, inside a long number only when they must */
 .copy-val{word-break:normal;overflow-wrap:anywhere}
-/* 4. sending (booking, visa, planner): a small ring turns while the save is in flight; reduced motion leaves it still */
-.mf-send-note>p:first-child::before{content:"";display:inline-block;width:16px;height:16px;margin-right:10px;vertical-align:-2px;border:2.5px solid var(--ink100);border-top-color:var(--gold500);border-radius:50%;animation:c6turn .9s linear infinite}
+/* 4. sending (booking, visa, planner): a small ring turns while the save is in flight, hung left of the words;
+      reduced motion leaves it still */
+.mf-send-note>p:first-child{position:relative;padding-left:26px}
+.mf-send-note>p:first-child::before{content:"";position:absolute;left:0;top:.3em;width:16px;height:16px;box-sizing:border-box;border:2.5px solid var(--ink100);border-top-color:var(--gold500);border-radius:50%;animation:c6turn .9s linear infinite}
 @keyframes c6turn{to{transform:rotate(360deg)}}
-/* the planner's "could not send" message reuses the booking form's error box */
-.wstep .sub.mf-submit-err{margin-top:14px;color:var(--ink800)}
+/* the planner's "could not send" message reuses the booking form's error box; the WhatsApp button follows it closely */
+.wstep .sub.mf-submit-err{margin-top:8px;color:var(--ink800)}
+.wstep .mf-submit-err+.sheet-result{display:flex;flex-direction:column;margin-top:10px}
+.wstep .mf-submit-err+.sheet-result #gpWaLink{order:1;margin:8px 0 12px}
+.wstep .mf-submit-err+.sheet-result #gpSummaryText{order:2;margin-bottom:0}
+#gpWizard h2[tabindex="-1"]:focus{outline:none}
 /* 5. phones and tablets */
 @media (max-width:900px){
   /* under 16 px an iPhone zooms the page when a field is tapped; !important because 15 px is also written on the fields */
@@ -77,17 +116,17 @@ button,.btn,input,select,textarea,label,summary{touch-action:manipulation}
   input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),textarea{line-height:26.25px!important}
   input::placeholder,textarea::placeholder{font-size:15px}
   input:placeholder-shown{text-overflow:ellipsis}
-  /* two-line option tiles in the planner: the pill radius made them ovals */
-  #gpTypes button,#gpBudgets button{border-radius:16px}
   /* finger areas of 44 px. A link on a line of its own: the area grows, nothing moves */
   .topbar .container>a{padding:12px 0;margin:-8px 0}
-  .crumb a{padding:14px 5px;margin:-14px -5px}
+  :where(.crumb) a{padding:14px 5px;margin:-14px -5px}
   .svc a.link{padding:8px 0;margin:-2px 0}
-  main br+a:not([class]),.guide-row span>a:not([class]),.contact-rows a:not([class]),.office-grid a:not([class]),.tool-note a:not([class]),.fee-table td>a:not([class]),.fine a[href^="tel:"]:only-of-type,main p>a[href*="wa.me"]:not([class]):only-of-type{padding:13px 0}
-  /* links side by side in a wrapped line: the line itself opens up */
-  .pkg-note a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0}
-  /* the four links under every guide; a browser without :has() keeps the row as it was */
-  .article-wrap p:has(>a[href="/guides"]:first-child){line-height:46px!important}
+  main br+a:not([class]),.guide-row span>a:not([class]),.contact-rows a:not([class]),.office-grid a:not([class]),.tool-note a:not([class]),.fee-table td>a:not([class]),.fine:not([data-r2] .fine) a[href^="tel:"]:only-of-type,main p>a[href*="wa.me"]:not([class]):only-of-type{padding:13px 0}
+  /* the row of Umrah lengths (5 days, 7 days...): every line 44 px apart, each link a 44 px finger area; a browser
+     without :has() keeps the row as it was. Links inside running sentences are left as they are. */
+  .pkg-note:has(>a[data-goto][href$="-days-umrah"]){line-height:44px}
+  .pkg-note:has(>a[data-goto][href$="-days-umrah"])>a{display:inline;padding:12px 0;white-space:nowrap}
+  /* the four links under every guide, broken into two even lines */
+  .article-wrap p:has(>a[href="/guides"]:first-child){line-height:46px!important;text-wrap:balance}
   .article-wrap p:has(>a[href="/guides"]:first-child)>a{padding:13px 0}
 }
 @media (max-width:480px){
@@ -127,7 +166,16 @@ JS_NEW = '''  /* Round 2 C6 (audit M-183): the last step said "Plan received" wh
       sub.className = 'sub mf-submit-err';
       sub.setAttribute('role', 'alert');
     }
-    if (h && h.scrollIntoView) { h.scrollIntoView({ block: 'center' }); }
+    /* the heading goes to the top of the screen, just under the sticky header, so the
+       message and the WhatsApp button below it are in view on a small phone */
+    var hd = document.querySelector('header.site');
+    if (h) { h.style.scrollMarginTop = ((hd ? hd.getBoundingClientRect().height : 0) + 12) + 'px'; }
+    if (h && h.scrollIntoView) { h.scrollIntoView({ block: 'start' }); }
+  }
+  /* saved: move focus to the new heading so a screen reader says "Plan received" */
+  function planReceived(stepEl) {
+    var h = stepEl.querySelector('h2');
+    if (h && h.focus) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
   }
   document.querySelectorAll('[data-gp-next="5"]').forEach(function (btn) {
     btn.addEventListener('click', function () {
@@ -150,7 +198,9 @@ JS_NEW = '''  /* Round 2 C6 (audit M-183): the last step said "Plan received" wh
       } catch (e) { st = null; }
       var finish = function (saved) {
         try { if (st) { st.end(); } } catch (e) { /* the save result stands */ }
-        try { if (live && saved !== true && stepEl) { planNotSent(stepEl); } } catch (e2) { /* keep the page's own screen */ }
+        try {
+          if (live && stepEl) { if (saved === true) { if (st) { planReceived(stepEl); } } else { planNotSent(stepEl); } }
+        } catch (e2) { /* keep the page's own screen */ }
       };
       MF.plan.submit().then(finish, function () { finish(false); });
     });
@@ -218,6 +268,50 @@ def apply_js(root, dry):
     return True
 
 
+# ---- phone numbers inside button labels stay on one line (same visible words; the spaces become
+#      non-breaking). Text-wrap balance otherwise may break "+92 325 7359610" in two on a phone.
+LABELS = [
+    ('plan/index.html',
+     'rel="noopener">Open WhatsApp +92 325 7359610</a>',
+     'rel="noopener">Open WhatsApp +92&nbsp;325&nbsp;7359610</a>'),
+    ('plan/index.html',
+     'style="width:100%">WhatsApp +92 325 7359610</a>',
+     'style="width:100%">WhatsApp +92&nbsp;325&nbsp;7359610</a>'),
+    ('travel-assistant/index.html',
+     'rel="noopener">Chat with us \u2014 +92 325 7359610</a>',
+     'rel="noopener">Chat with us \u2014 +92&nbsp;325&nbsp;7359610</a>'),
+    ('travel-assistant/index.html',
+     'style="width:100%">Chat with us \u2014 +92 325 7359610</a>',
+     'style="width:100%">Chat with us \u2014 +92&nbsp;325&nbsp;7359610</a>'),
+    ('assets/js/main.js',
+     'rel="noopener">WhatsApp +92 325 7359610</a></div>\';',
+     'rel="noopener">WhatsApp +92\\u00a0325\\u00a07359610</a></div>\';'),
+]
+
+
+def apply_labels(root, dry):
+    texts, changed = {}, []
+    for rel, old, new in LABELS:
+        path = os.path.join(root, rel)
+        s = texts.get(rel)
+        if s is None:
+            s = open(path, encoding='utf-8', newline='').read()
+        n_old, n_new = s.count(old), s.count(new)
+        need((n_old, n_new) in ((1, 0), (0, 1)), '%s: button label not found exactly once (%d today, %d done)' % (rel, n_old, n_new))
+        if n_old:
+            if rel.endswith('.html'):
+                need(s.index(old) > s.index('</head>'), '%s: label inside <head>' % rel)
+            s = s.replace(old, new)
+        texts[rel] = s
+    for rel, s in texts.items():
+        path = os.path.join(root, rel)
+        if open(path, encoding='utf-8', newline='').read() != s:
+            changed.append(rel)
+            if not dry:
+                open(path, 'w', encoding='utf-8', newline='').write(s)
+    return changed
+
+
 def check_page(root):
     """The planner page must carry what the new block relies on. Read only."""
     s = open(os.path.join(root, 'plan', 'index.html'), encoding='utf-8', newline='').read()
@@ -248,12 +342,14 @@ def main():
         check_page(root)
         css_changed, css_bytes = apply_css(root, dry)
         js_changed = apply_js(root, dry)
+        labels = apply_labels(root, dry)
     except Fail as e:
         print('FAILED: %s' % e)
         return 1
-    print('%s: stylesheet block %d bytes, %s; mf-plan.js last block %s; 0 HTML files touched'
+    print('%s: stylesheet block %d bytes, %s; mf-plan.js last block %s; button labels %s'
           % (ID, css_bytes, ('would change' if dry else 'changed') if css_changed else 'unchanged',
-             ('would change' if dry else 'changed') if js_changed else 'unchanged'))
+             ('would change' if dry else 'changed') if js_changed else 'unchanged',
+             (', '.join(labels) + (' would change' if dry else ' changed')) if labels else 'unchanged'))
     return 0
 
 
