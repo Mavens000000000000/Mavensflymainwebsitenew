@@ -53,9 +53,10 @@ CHECK = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='
 CSS = r"""
 /* Hallmark redesign inside the approved language · tone: calm, utilitarian · pre-emit critique: P4 H5 E4 S4 R5 V3 */
 /* ---------- 1. hero: what the trip is, how long, from what price ------- */
+/* (.page-hero.c7-hero: one step above the rules any other block writes for .page-hero) */
 .c7-hero,.c7-body{--c7-ok:url("__CHECK__")}
-.c7-hero .hero-in{padding:52px 24px 56px}
-.c7-hero h1{margin-top:12px;max-width:22ch;font-size:clamp(28px,4.2vw,46px);text-wrap:balance;overflow-wrap:break-word}
+.page-hero.c7-hero .hero-in{padding:52px 24px 56px}
+.page-hero.c7-hero h1{margin-top:12px;max-width:22ch;font-size:clamp(28px,4.2vw,46px);text-wrap:balance;overflow-wrap:break-word}
 /* duration and place on one line, split by a hairline. The list sits 13px to the left and clips,
    so a fact that wraps to a new line starts clean */
 .c7-facts{display:flex;flex-wrap:wrap;overflow:hidden;margin:14px 0 0 -13px}
@@ -67,12 +68,12 @@ CSS = r"""
 .c7-price b{font-family:'Montserrat',sans-serif;font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
 .c7-tag{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:15px;font-weight:700;line-height:1.4}
 .c7-tag::before{content:"";width:18px;height:18px;flex:none;border-radius:50%;background:var(--gold200) var(--c7-ok) center/18px no-repeat}
-.c7-hero .lede{margin-top:14px;max-width:54ch;line-height:1.6;color:rgba(255,255,255,.94)}
+.page-hero.c7-hero .lede{margin-top:14px;max-width:54ch;line-height:1.6;color:rgba(255,255,255,.94)}
 .c7-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
 .c7-go{gap:10px;background:#fff;color:var(--ink800)}
 .c7-go:hover{background:var(--gold100)}
 .c7-go svg,.c7-b svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--wa);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.c7-hero .hero-credit{position:relative;inset:auto;display:block;width:fit-content;max-width:calc(100% - 48px);margin:-34px 0 16px max(24px,calc(50% - var(--wrap)/2 + 24px));padding:3px 10px;font-size:11.5px;line-height:1.5;border-radius:8px;background:rgba(5,16,31,.6);color:rgba(255,255,255,.9)}
+.page-hero.c7-hero .hero-credit{position:relative;inset:auto;display:block;width:fit-content;max-width:calc(100% - 48px);margin:-34px 0 16px max(24px,calc(50% - var(--wrap)/2 + 24px));padding:3px 10px;font-size:11.5px;line-height:1.5;text-align:left;border-radius:8px;background:rgba(5,16,31,.6);color:rgba(255,255,255,.9)}
 /* a control reached with the keyboard is not left under the fixed header or the bars */
 .c7-hero a,.c7-body a,.c7-body summary{scroll-margin:132px 0 104px}
 
@@ -140,9 +141,9 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
 
 /* ---------- desktop: the card rides up over the picture ----------------- */
 @media (min-width:1021px){
-  .c7-hero .hero-in{min-height:330px}
-  .c7-hero .hero-in>*{max-width:min(56ch,58.33% - 32px)}
-  .c7-hero h1{max-width:min(22ch,58.33% - 32px)}
+  .page-hero.c7-hero .hero-in{min-height:330px}
+  .page-hero.c7-hero .hero-in>*{max-width:min(56ch,58.33% - 32px)}
+  .page-hero.c7-hero h1{max-width:min(22ch,58.33% - 32px)}
   /* the booking card beside it carries the price and the action */
   .c7-facts .c7-price,.c7-cta{display:none}
   .c7-body .detail-grid{grid-template-rows:auto 1fr}
@@ -152,7 +153,7 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
 /* one column: the text runs the width of the picture, so the picture is darkened evenly
    (the scrim of the approved home hero on phones) */
 @media (max-width:1020px){
-  .c7-hero .hero-scrim{background:linear-gradient(180deg,rgba(5,16,31,.78) 0%,rgba(5,16,31,.84) 55%,rgba(10,27,51,.92) 100%)}
+  .page-hero.c7-hero .hero-scrim{background:linear-gradient(180deg,rgba(5,16,31,.78) 0%,rgba(5,16,31,.84) 55%,rgba(10,27,51,.92) 100%)}
 }
 /* ---------- tablet: one column, the card closes the page ---------------- */
 @media (min-width:641px) and (max-width:1020px){
@@ -163,16 +164,16 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
 }
 /* ---------- phone ------------------------------------------------------- */
 @media (max-width:640px){
-  .c7-hero .hero-in{padding:20px 16px 22px}
-  .c7-hero h1{margin-top:10px;max-width:none;font-size:28px}
+  .page-hero.c7-hero .hero-in{padding:20px 16px 22px}
+  .page-hero.c7-hero h1{margin-top:10px;max-width:none;font-size:28px}
   .c7-facts{margin-top:10px}
   .c7-facts dd{font-size:16px}
   .c7-price b{font-size:clamp(22px,7vw,30px)}
   .c7-tag{margin-top:10px;font-size:14.5px}
-  .c7-hero .lede{margin-top:12px;font-size:16px;line-height:1.55}
+  .page-hero.c7-hero .lede{margin-top:12px;font-size:16px;line-height:1.55}
   /* the fixed bar at the foot of the screen is the action on a phone */
   .c7-cta{display:none}
-  .c7-hero .hero-credit{max-width:calc(100% - 32px);margin:-10px 0 14px 16px;font-size:11px}
+  .page-hero.c7-hero .hero-credit{max-width:calc(100% - 32px);margin:-10px 0 14px 16px;font-size:11px}
   .c7-body{padding-top:28px}
   .c7-body .container{padding:0 16px}
   .c7-body .detail-grid{gap:28px}
@@ -202,7 +203,7 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
 }
 @media (max-width:389px){.c7-opt{display:none}}
 @media (max-width:359px){
-  .c7-hero h1{font-size:26px}
+  .page-hero.c7-hero h1{font-size:26px}
   .c7-hero~.sticky-price .sp b{font-size:17px}
   .c7-b{padding:0 12px}
 }
@@ -494,6 +495,13 @@ def run(root):
                 if mark not in region:
                     die("%s: half applied (missing %s); restore the page and run again" % (page, mark))
             continue
+        # another round 2 proposal (C1, inner-page banners) adds its own button, and on tour pages a repeat of
+        # the description, to every banner. On a package page that would put two actions in one banner, so
+        # this script stops instead of stacking them: whoever combines the proposals decides who owns it.
+        for foreign in ('c1-cta', 'class="hero-more"'):
+            if foreign in region:
+                die("%s: the banner already carries another proposal's addition (%s). Leave the ten package "
+                    "pages out of that proposal, then run this script" % (page, foreign))
         new = (transform_umrah if page in UMRAH else transform_tour)(page, region)
         if "→" in new:
             die("%s: an arrow character is left in the page body: %r" % (page, re.findall(r"[^<>]*→[^<>]*", new)[:3]))

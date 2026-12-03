@@ -14,8 +14,13 @@ What it changes, and nothing else:
          centre button to an ordinary tab.
        - Track and Contact leave the bar. The script checks that the phone menu and the footer of the
          same page still link to both before it removes them.
-  2. One CSS block in assets/css/site.css between the C3 markers: the bar, the price strip on the ten
-     package pages (stacked above the bar instead of over it), and the WhatsApp mark on WhatsApp buttons.
+  2. On the ten package pages the button in the price strip is named for what it does (the word
+     'Enquire' alone is kept for the enquiry panel): 'Book now' on the 3 Umrah package pages (it opens
+     the booking form, link unchanged) and 'WhatsApp enquiry' on the 7 tour pages (it opens WhatsApp,
+     link unchanged). Only the words between the tags change.
+  3. One CSS block in assets/css/site.css between the C3 markers: the bar, the price strip on the ten
+     package pages (stacked above the bar instead of over it), the WhatsApp mark on WhatsApp buttons,
+     and two hooks for the other round-2 proposals (see the notes in the block).
 
 No script file and no <head> change. Idempotent: a second run changes nothing. Fails loudly when a page
 does not look as expected.
@@ -58,8 +63,8 @@ NO_BAR = {'/4-countries-tour', '/about-mavensfly', '/baku-tour-azerbaijan-travel
 PLAIN_PAGES = {'/', '/contact', '/reviews', '/news', '/visas'}
 
 CSS = r'''
-/* The mark is one drawn shape used as a mask, so it takes its colour from a token:
-   WhatsApp green (--wa) on navy, the deeper green (--ok) on white, both above 3 to 1. */
+/* The WhatsApp mark is one drawn shape used as a mask, so it takes its colour from a token. The rule for
+   the round: bright green (--wa) on navy, the deeper green (--ok) on white; both are above 3 to 1. */
 :root{--c3-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='__MARK__'/%3E%3C/svg%3E")}
 
 /* ---------- 1. bottom bar: Home, Packages, WhatsApp, Call, Enquire ------ */
@@ -69,13 +74,16 @@ CSS = r'''
 .tabbar .c3-enq .tab-pill{display:flex;padding:2px 10px}
 .tabbar .c3-enq svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tabbar .c3-enq:active{transform:scale(.97)}
-.tabbar .c3-call{color:var(--ink800);font-weight:800}
-.tabbar .c3-wa{justify-content:flex-end;padding-bottom:3.5px;color:var(--ink800);font-weight:800}
+/* one label weight for all five tabs; the two ways to reach a person are ranked by colour alone */
+.tabbar .c3-call,.tabbar .c3-wa{color:var(--ink800)}
+.tabbar .c3-wa{justify-content:flex-end;padding-bottom:3.5px}
 .tabbar .c3-disc{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin-top:-25px;border-radius:50%;background:var(--ink800);border:3px solid #fff;box-shadow:var(--shadow-e2);transition:transform var(--dur-fast) var(--ease-out)}
 .tabbar .c3-disc svg{width:30px;height:30px;fill:var(--wa);stroke:none}
-/* press: the disc gives, not the whole tab */
+/* press: the disc gives, not the whole tab; focus: the ring follows the round shape */
 .tabbar .c3-wa:active{transform:none}
-.tabbar .c3-wa:active .c3-disc{transform:scale(.94)}
+.tabbar .c3-wa:active .c3-disc{transform:scale(.96)}
+.tabbar .c3-wa:focus-visible{outline:0}
+.tabbar .c3-wa:focus-visible .c3-disc{outline:3px solid var(--gold500);outline-offset:2px}
 @media (hover:hover){
   .tabbar a:hover,.tabbar .c3-enq:hover{color:var(--ink800)}
   .tabbar .c3-wa:hover .c3-disc{background:var(--ink600)}
@@ -86,18 +94,23 @@ CSS = r'''
 
 /* ---------- 2. package pages: the price strip sits on the bar, not over it */
 @media (max-width:640px){
-  .sticky-price{bottom:calc(69px + env(safe-area-inset-bottom));padding:6px 16px;gap:12px}
+  .sticky-price{bottom:calc(53px + env(safe-area-inset-bottom));padding:6px 16px;gap:12px}
   .sticky-price .sp{min-width:0;line-height:1.2}
   .sticky-price .sp b{display:block;line-height:1.15}
-  .sticky-price .btn{padding-left:16px;padding-right:16px}
-  body.page-detail{padding-bottom:calc(133px + env(safe-area-inset-bottom))}
-  /* with the strip on top, the round button tucks into the bar */
-  body.page-detail .tabbar .c3-wa{gap:1px}
-  body.page-detail .tabbar .c3-disc{width:32px;height:32px;margin-top:0;border:0;box-shadow:none}
-  body.page-detail .tabbar .c3-disc svg{width:22px;height:22px}
+  .sticky-price .sp span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sticky-price .btn{flex:none;padding-left:16px;padding-right:16px}
+  body.page-detail{padding-bottom:calc(117px + env(safe-area-inset-bottom))}
+  /* under the strip the bar is slimmer (53 px, tabs 48 px) and the WhatsApp mark sits in line, unfilled,
+     so the blue pill of the current tab is the one filled shape */
+  body.page-detail .tabbar{padding-top:2px;padding-bottom:calc(2px + env(safe-area-inset-bottom))}
+  body.page-detail .tabbar a,body.page-detail .tabbar .c3-enq{min-height:48px}
+  body.page-detail .tabbar .c3-wa{justify-content:center;padding-bottom:0}
+  body.page-detail .tabbar .c3-wa .c3-disc{width:auto;height:28px;margin-top:0;border:0;background:none;box-shadow:none;outline:0}
+  body.page-detail .tabbar .c3-disc svg{width:26px;height:26px;fill:var(--ok)}
+  body.page-detail .tabbar .c3-wa:focus-visible{outline:3px solid var(--gold500);outline-offset:2px}
 }
 
-/* ---------- 3. every WhatsApp button carries the mark -------------------- */
+/* ---------- 3. every WhatsApp button carries the mark, and only one ------ */
 @supports ((-webkit-mask-image:none) or (mask-image:none)){
   a.btn[href*="wa.me"]::before,.mobile-nav .nav-actions .wa::before{content:"";display:inline-block;flex:none;width:20px;height:20px;background:var(--c3-ink,var(--wa));-webkit-mask:var(--c3-mark) center/contain no-repeat;mask:var(--c3-mark) center/contain no-repeat}
   /* the mark and its gap take 28 px: the side padding gives the same 28 px back, so no button grows */
@@ -106,11 +119,22 @@ CSS = r'''
   .mobile-nav .nav-actions .wa{white-space:nowrap;padding:0 6px}
   .mobile-nav .nav-actions .wa::before{width:18px;height:18px;margin-right:6px}
   @media (max-width:340px){.mobile-nav .nav-actions .wa::before{display:none}}
+  /* white buttons take the deeper green. .btn-outline fills navy under the pointer (an older rule that is
+     not limited to hover-capable screens), so the mark has to follow it the same way */
   a.btn-outline[href*="wa.me"],a.btn-wa[href*="wa.me"]{--c3-ink:var(--ok)}
   a.btn-outline[href*="wa.me"]:hover{--c3-ink:var(--wa)}
-  /* the home banner button: the mark replaces the chat-bubble drawing it carried */
-  a.btn-wa[href*="wa.me"] svg{display:none}
+  /* one mark per button: a chat drawing inside a WhatsApp button (the home banner, and any banner button
+     of round 2 that carries .btn-wa) gives way to the mark */
+  a.btn[href*="wa.me"] svg{display:none}
   @media (max-width:352px){.hero.p-hero .btn-wa::before{width:17px;height:17px}}
+}
+
+/* ---------- 4. one WhatsApp control where two would say the same -------- */
+/* Where the bar shows, a banner button that only says "WhatsApp us" (marked data-r2-generic by the
+   banner proposal) is not shown: the bar's WhatsApp button carries the same page message. */
+@media (max-width:900px){
+  a.btn[data-r2-generic]{display:none}
+  .hero-cta:has(>[data-r2-generic]:only-child){display:none}
 }
 '''.replace('__MARK__', MARK_D)
 
@@ -186,6 +210,41 @@ def page_message(route, s):
     return hrefs[-1], ('only one' if len(hrefs) == 1 else 'last of %d' % len(hrefs))
 
 
+# The button in the price strip of the ten package pages. Only the label (group 2) is rewritten.
+STRIP_UMRAH_RE = re.compile(
+    r'(<a class="btn btn-primary" id="dStickyBook" href="/book/[a-z0-9-]+" style="min-height:48px">)'
+    r'(Enquire →|Book now)(</a>)')
+STRIP_TOUR_RE = re.compile(
+    r'(<a class="btn btn-primary" href="https://wa\.me/923257359610\?text=[^"]+" target="_blank" rel="noopener" style="min-height:48px">)'
+    r'(Enquire →|WhatsApp enquiry)(</a>)')
+
+
+def strip_label(route, s):
+    """Package pages: name the price strip's button for what it does. Returns (page, kind)."""
+    a = s.find('<div class="sticky-price"')
+    need(a >= 0 and s.count('<div class="sticky-price"') == 1, 'price strip not found exactly once')
+    b = s.find('</main>', a)
+    need(b > a, 'price strip is not inside <main>')
+    part = s[a:b]
+    need(part.count('<a ') == 1, 'price strip should hold exactly one button')
+    if 'id="dStickyBook"' in part:
+        rx, label, kind = STRIP_UMRAH_RE, 'Book now', 'umrah'
+        need('>Book now' in open(os.path.join(ROOT[0], 'umrah-packages', 'index.html'), encoding='utf-8').read(),
+             'the label "Book now" is not on /umrah-packages')
+    else:
+        rx, label, kind = STRIP_TOUR_RE, 'WhatsApp enquiry', 'tour'
+        # the tour pages' own buttons say 'Enquire on WhatsApp'; 'WhatsApp enquiry' is the label of the
+        # same kind of button on the 3 Umrah package pages (the lead designer's decision B3)
+        need('>WhatsApp enquiry</a>' in open(os.path.join(ROOT[0], 'package', 'umrah-economy-15', 'index.html'), encoding='utf-8').read(),
+             'the label "WhatsApp enquiry" is not on the Umrah package pages')
+    need(len(rx.findall(part)) == 1, 'price strip button is not as expected')
+    part = rx.sub(lambda m: m.group(1) + label + m.group(3), part)
+    return s[:a] + part + s[b:], kind
+
+
+ROOT = [None]
+
+
 def process(route, s):
     old = OLD_RE.search(s)
     new = NEW_RE.search(s)
@@ -207,17 +266,26 @@ def process(route, s):
     need(NEW_RE.fullmatch(bar), 'generated bar does not match its own pattern')
     out = s[:m.start()] + bar + s[m.end():]
     need(out.count('id="fabEnquire"') == 1, 'Enquire button id not exactly once')
-    return out, wa_href, why
+    kind = None
+    if route.startswith('/package/'):
+        out, kind = strip_label(route, out)
+    else:
+        need('class="sticky-price"' not in out, 'price strip on a page that is not a package page')
+    return out, wa_href, why, kind
 
 
 def apply_css(root, dry):
     path = os.path.join(root, 'assets', 'css', 'site.css')
     css = open(path, encoding='utf-8', newline='').read()
     need('/* ==== end approved design ==== */' in css, 'approved design block not found in site.css')
-    for token in ('--wa:', '--ok:', '--ink800:', '--ink600:', '--text2:', '--shadow-e2:', '--dur-fast:', '--ease-out:'):
+    for token in ('--wa:', '--ok:', '--ink800:', '--ink600:', '--text2:', '--gold500:', '--shadow-e2:', '--dur-fast:', '--ease-out:'):
         need(token in css, 'token %s missing from site.css' % token)
     need('.tabbar{display:none;position:fixed' in css and '.sticky-price{display:none;position:fixed' in css,
          'bottom bar or price strip rules not as expected')
+    # the bar is 1 + 6 + 56 + 6 = 69 px today and shows from 900 px down: sections 2 and 4 rely on both
+    need('padding:6px 8px calc(6px + env(safe-area-inset-bottom))' in css and '.tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:56px' in css,
+         'bottom bar sizes not as expected')
+    need(re.search(r'@media \(max-width:900px\)\{[^@]*?\.tabbar\{display:block\}', css), 'bottom bar breakpoint not as expected')
     block = CSS_START + CSS.rstrip('\n') + '\n' + CSS_END + '\n'
     need('→' not in block, 'arrow character in CSS')
     if CSS_START in css:
@@ -243,6 +311,7 @@ def main():
         print(__doc__)
         return 2
     root = os.path.abspath(args[0])
+    ROOT[0] = root
     pages = []
     for d, dirs, files in os.walk(root):
         dirs[:] = sorted(x for x in dirs if x not in ('.git', 'assets', 'icons', 'node_modules'))
@@ -253,6 +322,7 @@ def main():
     done = 0
     with_msg = 0
     skipped = []
+    strips = {'umrah': 0, 'tour': 0}
     try:
         for rel in pages:
             route = route_of(rel)
@@ -263,9 +333,11 @@ def main():
                 skipped.append(route)
                 continue
             try:
-                out, wa_href, why = process(route, s)
+                out, wa_href, why, kind = process(route, s)
             except Fail as e:
                 raise Fail('%s: %s' % (route, e))
+            if kind:
+                strips[kind] += 1
             head_a = s[:s.index('</head>')]
             need(out[:out.index('</head>')] == head_a, '%s: <head> would change' % route)
             done += 1
@@ -279,6 +351,7 @@ def main():
                     open(path, 'w', encoding='utf-8', newline='').write(out)
         need(done == 168, 'expected 168 pages with a bottom bar, found %d' % done)
         need(sorted(skipped) == sorted(NO_BAR), 'pages without a bar: %s' % skipped)
+        need(strips == {'umrah': 3, 'tour': 7}, 'expected 3 Umrah and 7 tour price strips, found %s' % strips)
         css_changed, css_bytes = apply_css(root, dry)
     except Fail as e:
         print('FAILED: %s' % e)
