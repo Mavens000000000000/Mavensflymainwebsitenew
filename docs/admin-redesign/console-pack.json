@@ -2,24 +2,34 @@
  "title": "Staff Console Redesign",
  "heading": "Staff console redesign: audit and plan",
  "updated": "3 December 2026",
- "intro_html": "<p>You asked for the staff console to be redesigned so it feels like a premium international product, without breaking a single thing staff do today. Before any change, the request asks for a full audit and a plan for your approval. <b>This page is that audit and plan. Nothing in the console has been changed.</b></p><p>Read the two short summaries, answer the questions only you can answer, and choose Approve, Change it or Not yet for the plan.</p>",
+ "intro_html": "<p>You asked for the staff console to be redesigned so it feels like a premium international product, without breaking a single thing staff do today. Before any change, the request asks for a full audit and a plan for your approval. <b>This page is that audit and plan. Nothing in the console has been changed.</b></p><p>Read the two short summaries, choose Approve, Change it or Not yet for the plan, and answer the questions below. Approving starts the work on a separate copy of the code. Nothing reaches the live console until you have answered D3-Q1, every batch is photographed before and after, and under the recommended answer to D3-Q1 each batch goes live only with your approval.</p>",
  "how_html": "<section class=\"block\" id=\"how\"><h2>How the audit was made</h2><p>Every one of the console's 84 code files was read, screen by screen and dialog by dialog, in 14 groups. Each group was audited by one reviewer and then read again against the code by a second reviewer, who removed what did not hold up and added what was missed. Nine more studies covered the design system (two studies), five work flows end to end (sales, procurement, accounts and admin, the website catalogue and content, campaign pages), the safety checks the code already has, and how the best admin products (Linear, Stripe, Notion, HubSpot) solve the same problems. Every flow study is being read again against the code by a second reviewer, who corrects it in place and marks each change. A final check looked for any screen the groups had missed. I also built today's console and ran all its own checks and tests, so the plan starts from a verified baseline.</p><p>Every finding quotes the code it comes from. Where something looks like a bug but could be a business rule you chose, it is a question for you below, not a change.</p></section>",
- "flags_note": "Each of these looks like a fault, but it could be a rule you chose on purpose. Nothing will be changed in these areas until you answer.",
+ "flags_note": "These come from the audit's 159 questions about business rules. Each looks like a fault but could be a rule you chose on purpose, so nothing in these areas changes until you answer. The first one decides what the console's website screens are for.",
  "max_flags": 12,
- "ask_flags": [],
+ "ask_flags": [
+  "BF-123",
+  "BF-18",
+  "BF-54",
+  "BF-31",
+  "BF-84",
+  "BF-151",
+  "BF-152"
+ ],
  "plan_options": [
   [
    "approve",
-   "Approve: start with the first batches"
+   "Approve: start the work on a separate copy (nothing goes live until D3-Q1 is answered)"
   ],
   [
    "change it (I will say how)",
-   "Change it"
+   "Change it (say how in the box at the end)"
   ],
   [
    "not yet",
    "Not yet"
   ]
  ],
- "closing_html": ""
+ "closing_html": "",
+ "plan_sections_upto": "9.5",
+ "plan_q_note": "From section 9 of the plan, in its own words. Questions in the first four groups hold work: the part of the work each one names waits for your answer. Each question in the last group holds a single button or link, and its batch goes ahead without it until you answer. The plan's recommended choice is marked."
 }
