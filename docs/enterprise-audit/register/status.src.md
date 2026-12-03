@@ -30,6 +30,7 @@ One: the Umrah visa form that saves nothing ({{A01-01}}). {{count:High}} finding
 - Visible bug fixes A1 to A4: 4 commits.
 - “Book now” on the Umrah cards (A5) and two button repairs: 3 commits, 336 page views compared, 334 identical, the other 2 the restored buttons.
 - The honest sending state on the booking and visa forms (A6): 1 commit, 16 simulated cases, 336 page views compared, all identical.
+- Three more small repairs (guide links, old addresses, +92 numbers): 3 commits, 336 page views compared, 306 identical, the other 30 one corrected link each.
 
 ## 6. Design improvements proposed — Completed
 
@@ -37,7 +38,7 @@ Five proposals (B1 to B5) built as a working prototype, plus the six visible bug
 
 ## 7. Design improvements approved — Awaiting approval
 
-None yet. Thirteen decisions wait in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um).
+None yet. Fourteen decisions wait in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um).
 
 ## 8. Design improvements implemented — Not started
 
@@ -127,7 +128,7 @@ Findings: {{A08-16}}
 
 ## 20. Pending approvals — Awaiting approval
 
-Thirteen decisions in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um), and the facts and choices listed under Your decisions.
+Fourteen decisions in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um), and the facts and choices listed under Your decisions.
 
 ## 21. Future 30-day roadmap — Completed
 
@@ -145,7 +146,7 @@ Written. See Roadmap: weeks 2 to 5.
 | Completed | Approval pack with today-versus-proposed screenshots. |
 | Tested | Invisible technical fixes (branch `claude/homepage-travel-redesign-lceb3b` of the site repository). |
 | Tested | Visible bug fixes and button repairs (branch `claude/visible-bug-fixes-lceb3b`). |
-| Awaiting approval | Your thirteen decisions in the approval pack. |
+| Awaiting approval | Your fourteen decisions in the approval pack. |
 | Not started | Building the approved design on the real site. |
 | Tested | The honest sending state on the booking and visa forms (A6 in the approval pack; its words need your approval). |
 | Not started | Content corrections that need your facts: year, Hajj page, policies, fees, registration number. |

@@ -1,0 +1,16 @@
+{
+ "agent": "10",
+ "verdicts": [
+  {
+   "id": "A10-01",
+   "verdict": "confirmed",
+   "note": "Opened every cited line in /home/user/mavensflyhtml. index.html line 47 has the structured-data name 'MavensFly Travel And Tours Pvt Ltd', line 129 the label 'MavensFLY Travel & Tours — Lahore', line 131 the sentence 'MavensFly Travel & Tours is a Pakistani travel agency for Umrah packages, Umrah visa processing, international tours and visit visas', lines 68-70 three offers only, line 423 the footer sentence. about/index.html line 138 'Trusted since 2014', line 144 'We specialize in Umrah & Hajj packages', line 163 the founder's name, once. hajj-packages/index.html line 135 'Explainer only — no Hajj packages sold here'. My own grep over all 174 HTML files: foundingDate 0, legalName 0, \"founder\" 0, \"Person\" 0; 'since 2014', '10K+' and 'most trusted' in 1 file each (/about); the footer sentence in 168 files; the TravelAgency block in 167. The inconsistency is real and each part is quoted correctly. The 'why' (how assistants treat disagreeing statements) is professional judgement, not something measured, and the issue says so nowhere; the facts themselves stand. High is fair because this bundles the unproven 'Government Registered' and founding-year claims that colleagues also rate High (A02-02, A01-11).",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  }
+ ],
+ "added_issues": [],
+ "overall": "IN PROGRESS - verification not finished; verdicts below are complete, the rest are pending."
+}

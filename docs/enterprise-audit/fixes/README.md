@@ -68,7 +68,7 @@ To undo: revert the merge commit; the site returns to `8d59e6a`.
 
 # Visible bug fixes and button repairs — batches 2 and 3
 
-Branch `claude/visible-bug-fixes-lceb3b` of the public site repository, eight commits on top of the
+Branch `claude/visible-bug-fixes-lceb3b` of the public site repository, eleven commits on top of the
 batch-1 tip (`cc69246`). **Not merged. Not deployed.** Each visible change is in the approval pack
 with today-versus-proposed screenshots; nothing here goes live until the owner approves it there.
 
@@ -81,6 +81,9 @@ with today-versus-proposed screenshots; nothing here goes live until the owner a
 | 5 | `0fde8a6` | The 228 "Copy" buttons beside the bank details on the 19 visa application pages did nothing. | "Two button repairs" | `functional-batch3.json`: 0 of 228 worked before, 228 of 228 after |
 | 6 | `92b3dfc` | A script removed "Book now" from the three Umrah package cards on `/umrah-packages` every time the page opened. | A5 | `functional-batch3.json`; `REGRESSION-batch3.md` |
 | 7 | `de12287` | Choosing a tour in the booking form's Package list pointed the address bar at `/book/<tour>`, which answers 404. | "Two button repairs" | `functional-batch3.json`: address after choosing a tour answered 404 before, 200 after |
+| 9 | `904126f` | On 15 destination guides the link '<Country> visa for Pakistanis' went to the general Visas page instead of that country's page. | "Three more small repairs" | `functional-batch5.json`: 15 wrong links before, 0 after, every target answers 200 |
+| 10 | `754613a` | Six addresses of the previous site answered 'Page not found': `/umrah-packagesdetails`, `/donate-and-apply-umrah-for-free` and four country visa pages. | "Three more small repairs" | `functional-batch5.json`: 404 before, 301 or 302 after; an unknown address still answers 404 |
+| 11 | `91ac287` | The hotel, flight, group-ticket and transport forms refused a number typed as +92…, 92…, 0092… and every overseas number. | "Three more small repairs" | `functional-batch5.json`: 9 numbers on 4 forms, before and after |
 | 8 | `36bb94a` | The booking form and the 19 visa application forms said "received" and showed a reference before anything was saved; a stalled or refused save left the customer with a confirmation for a booking nobody had. | A6 | `functional-batch4.json` (16 simulated cases); `REGRESSION-batch4.md` |
 
 ## Proof for batch 3
@@ -110,6 +113,17 @@ with today-versus-proposed screenshots; nothing here goes live until the owner a
   connection returns, so an automatic retry could create a second booking.
 - **Not tested, and it cannot be from here**: a real save into the live database. That needs a
   staging copy or one supervised test booking by the owner.
+
+## Proof for the three later repairs (commits 9 to 11)
+
+- **Functional test** (`tool/enterprise_audit/tests/small_repairs.cjs`, copy before and copy after):
+  the visa link on all 19 destination guides is read and its target fetched; 13 addresses are
+  requested without following redirects; 9 phone numbers are tried on each of the 4 forms.
+- **Every-page regression** (`REGRESSION-batch5.md`): 336 page views, 306 identical. The 30 that
+  differ are the 15 destination guides at two widths, and the only difference is where that one
+  link goes. Nothing looks different.
+- `/donate-and-apply-umrah-for-free` goes to `/umrah-packages` as a default. If the free-Umrah
+  programme still runs it needs its own page; that is the owner's to say.
 
 ## What batch 3 does not do
 

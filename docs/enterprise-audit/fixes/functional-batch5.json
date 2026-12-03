@@ -1,0 +1,366 @@
+{
+ "before_commit": "36bb94a",
+ "after_commit": "91ac287",
+ "before": {
+  "base": "http://127.0.0.1:8191",
+  "visaLinks": [
+   {
+    "page": "abu-dhabi",
+    "text": "United Arab Emirates (Dubai) visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "baku",
+    "text": "Azerbaijan visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "bangkok",
+    "text": "Thailand visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "cairo",
+    "text": "Egypt visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "cappadocia",
+    "text": "Turkey visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "doha",
+    "text": "Qatar visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "dubai",
+    "text": "United Arab Emirates (Dubai) visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "istanbul",
+    "text": "Turkey visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "jeddah",
+    "text": "Saudi Arabia (Umrah) visa for Pakistanis",
+    "href": "/visas/saudi-arabia-umrah",
+    "status": 200
+   },
+   {
+    "page": "kuala-lumpur",
+    "text": "Malaysia visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "langkawi",
+    "text": "Malaysia visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "london",
+    "text": "United Kingdom visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "madinah",
+    "text": "Saudi Arabia (Umrah) visa for Pakistanis",
+    "href": "/visas/saudi-arabia-umrah",
+    "status": 200
+   },
+   {
+    "page": "makkah",
+    "text": "Saudi Arabia (Umrah) visa for Pakistanis",
+    "href": "/visas/saudi-arabia-umrah",
+    "status": 200
+   },
+   {
+    "page": "paris",
+    "text": "France visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "phuket",
+    "text": "Thailand visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "singapore",
+    "text": "Singapore visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "switzerland",
+    "text": "Schengen (Europe) visa for Pakistanis",
+    "href": "/visas",
+    "status": 200
+   },
+   {
+    "page": "taif",
+    "text": "Saudi Arabia (Umrah) visa for Pakistanis",
+    "href": "/visas/saudi-arabia-umrah",
+    "status": 200
+   }
+  ],
+  "redirects": {
+   "/umrah-packagesdetails": "404",
+   "/donate-and-apply-umrah-for-free": "404",
+   "/visas/oman": "404",
+   "/visas/vietnam": "404",
+   "/visas/cambodia": "404",
+   "/visas/sri-lanka": "404",
+   "/visas/oman/": "404",
+   "/visas/uae": "200",
+   "/visas": "200",
+   "/umrah-packages": "200",
+   "/visas/saudi-arabia-umrah": "200",
+   "/mavensfly-umrah-packages": "301 -> /umrah-packages",
+   "/visas/not-a-country": "404"
+  },
+  "phone": {
+   "/hotels": {
+    "12345": "refused [\"gcHotelErr\"]",
+    "0300 1234567": "accepted",
+    "0300-1234567": "accepted",
+    "03001234567": "accepted",
+    "+92 300 1234567": "refused [\"gcHotelErr\"]",
+    "923001234567": "refused [\"gcHotelErr\"]",
+    "0092 300 1234567": "refused [\"gcHotelErr\"]",
+    "+44 7700 900123": "refused [\"gcHotelErr\"]",
+    "(empty)": "refused [\"gcHotelErr\"]"
+   },
+   "/flights": {
+    "12345": "refused [\"gcFlightErr\"]",
+    "0300 1234567": "accepted",
+    "0300-1234567": "accepted",
+    "03001234567": "accepted",
+    "+92 300 1234567": "refused [\"gcFlightErr\"]",
+    "923001234567": "refused [\"gcFlightErr\"]",
+    "0092 300 1234567": "refused [\"gcFlightErr\"]",
+    "+44 7700 900123": "refused [\"gcFlightErr\"]",
+    "(empty)": "refused [\"gcFlightErr\"]"
+   },
+   "/group-tickets": {
+    "12345": "refused [\"gcGroupErr\"]",
+    "0300 1234567": "accepted",
+    "0300-1234567": "accepted",
+    "03001234567": "accepted",
+    "+92 300 1234567": "refused [\"gcGroupErr\"]",
+    "923001234567": "refused [\"gcGroupErr\"]",
+    "0092 300 1234567": "refused [\"gcGroupErr\"]",
+    "+44 7700 900123": "refused [\"gcGroupErr\"]",
+    "(empty)": "refused [\"gcGroupErr\"]"
+   },
+   "/transport": {
+    "12345": "refused [\"gcTransportErr\"]",
+    "0300 1234567": "accepted",
+    "0300-1234567": "accepted",
+    "03001234567": "accepted",
+    "+92 300 1234567": "refused [\"gcTransportErr\"]",
+    "923001234567": "refused [\"gcTransportErr\"]",
+    "0092 300 1234567": "refused [\"gcTransportErr\"]",
+    "+44 7700 900123": "refused [\"gcTransportErr\"]",
+    "(empty)": "refused [\"gcTransportErr\"]"
+   }
+  },
+  "pageErrors": []
+ },
+ "after": {
+  "base": "http://127.0.0.1:8192",
+  "visaLinks": [
+   {
+    "page": "abu-dhabi",
+    "text": "United Arab Emirates (Dubai) visa for Pakistanis",
+    "href": "/visas/uae",
+    "status": 200
+   },
+   {
+    "page": "baku",
+    "text": "Azerbaijan visa for Pakistanis",
+    "href": "/visas/azerbaijan",
+    "status": 200
+   },
+   {
+    "page": "bangkok",
+    "text": "Thailand visa for Pakistanis",
+    "href": "/visas/thailand",
+    "status": 200
+   },
+   {
+    "page": "cairo",
+    "text": "Egypt visa for Pakistanis",
+    "href": "/visas/egypt",
+    "status": 200
+   },
+   {
+    "page": "cappadocia",
+    "text": "Turkey visa for Pakistanis",
+    "href": "/visas/turkey",
+    "status": 200
+   },
+   {
+    "page": "doha",
+    "text": "Qatar visa for Pakistanis",
+    "href": "/visas/qatar",
+    "status": 200
+   },
+   {
+    "page": "dubai",
+    "text": "United Arab Emirates (Dubai) visa for Pakistanis",
+    "href": "/visas/uae",
+    "status": 200
+   },
+   {
+    "page": "istanbul",
+    "text": "Turkey visa for Pakistanis",
+    "href": "/visas/turkey",
+    "status": 200
+   },
+   {
+    "page": "jeddah",
+    "text": "Saudi Arabia (Umrah) visa for Pakistanis",
+    "href": "/visas/saudi-arabia-umrah",
+    "status": 200
+   },
+   {
+    "page": "kuala-lumpur",
+    "text": "Malaysia visa for Pakistanis",
+    "href": "/visas/malaysia",
+    "status": 200
+   },
+   {
+    "page": "langkawi",
+    "text": "Malaysia visa for Pakistanis",
+    "href": "/visas/malaysia",
+    "status": 200
+   },
+   {
+    "page": "london",
+    "text": "United Kingdom visa for Pakistanis",
+    "href": "/visas/united-kingdom",
+    "status": 200
+   },
+   {
+    "page": "madinah",
+    "text": "Saudi Arabia (Umrah) visa for Pakistanis",
+    "href": "/visas/saudi-arabia-umrah",
+    "status": 200
+   },
+   {
+    "page": "makkah",
+    "text": "Saudi Arabia (Umrah) visa for Pakistanis",
+    "href": "/visas/saudi-arabia-umrah",
+    "status": 200
+   },
+   {
+    "page": "paris",
+    "text": "France visa for Pakistanis",
+    "href": "/visas/france",
+    "status": 200
+   },
+   {
+    "page": "phuket",
+    "text": "Thailand visa for Pakistanis",
+    "href": "/visas/thailand",
+    "status": 200
+   },
+   {
+    "page": "singapore",
+    "text": "Singapore visa for Pakistanis",
+    "href": "/visas/singapore",
+    "status": 200
+   },
+   {
+    "page": "switzerland",
+    "text": "Schengen (Europe) visa for Pakistanis",
+    "href": "/visas/schengen",
+    "status": 200
+   },
+   {
+    "page": "taif",
+    "text": "Saudi Arabia (Umrah) visa for Pakistanis",
+    "href": "/visas/saudi-arabia-umrah",
+    "status": 200
+   }
+  ],
+  "redirects": {
+   "/umrah-packagesdetails": "301 -> /umrah-packages",
+   "/donate-and-apply-umrah-for-free": "301 -> /umrah-packages",
+   "/visas/oman": "302 -> /visas",
+   "/visas/vietnam": "302 -> /visas",
+   "/visas/cambodia": "302 -> /visas",
+   "/visas/sri-lanka": "302 -> /visas",
+   "/visas/oman/": "302 -> /visas",
+   "/visas/uae": "200",
+   "/visas": "200",
+   "/umrah-packages": "200",
+   "/visas/saudi-arabia-umrah": "200",
+   "/mavensfly-umrah-packages": "301 -> /umrah-packages",
+   "/visas/not-a-country": "404"
+  },
+  "phone": {
+   "/hotels": {
+    "12345": "refused [\"gcHotelErr\"]",
+    "0300 1234567": "accepted",
+    "0300-1234567": "accepted",
+    "03001234567": "accepted",
+    "+92 300 1234567": "accepted",
+    "923001234567": "accepted",
+    "0092 300 1234567": "accepted",
+    "+44 7700 900123": "accepted",
+    "(empty)": "refused [\"gcHotelErr\"]"
+   },
+   "/flights": {
+    "12345": "refused [\"gcFlightErr\"]",
+    "0300 1234567": "accepted",
+    "0300-1234567": "accepted",
+    "03001234567": "accepted",
+    "+92 300 1234567": "accepted",
+    "923001234567": "accepted",
+    "0092 300 1234567": "accepted",
+    "+44 7700 900123": "accepted",
+    "(empty)": "refused [\"gcFlightErr\"]"
+   },
+   "/group-tickets": {
+    "12345": "refused [\"gcGroupErr\"]",
+    "0300 1234567": "accepted",
+    "0300-1234567": "accepted",
+    "03001234567": "accepted",
+    "+92 300 1234567": "accepted",
+    "923001234567": "accepted",
+    "0092 300 1234567": "accepted",
+    "+44 7700 900123": "accepted",
+    "(empty)": "refused [\"gcGroupErr\"]"
+   },
+   "/transport": {
+    "12345": "refused [\"gcTransportErr\"]",
+    "0300 1234567": "accepted",
+    "0300-1234567": "accepted",
+    "03001234567": "accepted",
+    "+92 300 1234567": "accepted",
+    "923001234567": "accepted",
+    "0092 300 1234567": "accepted",
+    "+44 7700 900123": "accepted",
+    "(empty)": "refused [\"gcTransportErr\"]"
+   }
+  },
+  "pageErrors": []
+ }
+}

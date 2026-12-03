@@ -28,7 +28,7 @@ Agree what comes first, and approve every visible change from screenshots before
 |---|---|---|---|
 | Completed | Priorities set: {{count:Critical}} critical and {{count:High}} high-priority findings. |  |  |
 | Completed | Approval pack published: six visible bug fixes and five design proposals, each shown today beside proposed. |  |  |
-| Awaiting approval | Your thirteen decisions in the approval pack. | Needs you: open the approval pack and choose an answer under each item. |  |
+| Awaiting approval | Your fourteen decisions in the approval pack. | Needs you: open the approval pack and choose an answer under each item. |  |
 
 ### Day 3 — Core technical fixes (Partly done)
 
@@ -37,10 +37,10 @@ Repair what is broken without changing how the site looks.
 | Status | Task | Waiting for | Findings |
 |---|---|---|---|
 | Tested | Invisible fixes: security headers, redirects, forms kept out of Google, sitemap, fonts, picture loading. | Needs you: “put them live”. | {{A17-01, A07-03, A07-06, A07-05, A07-09, A07-14, A06-03, A06-07, A05-13, A07-04, A07-19}} |
-| Tested | Two button repairs: Copy on the visa application pages, and the booking form’s Package list. | Needs you: “put them live”. | {{AQC-03, AQC-04}} |
+| Tested | Five small repairs: Copy buttons on the visa application pages, the booking form’s Package list, visa links on 15 destination guides, six old addresses, and +92 numbers on four enquiry forms. | Needs you: “put them live”. | {{AQC-03, AQC-04, A08-91, A13-14, A03-16}} |
 | Awaiting approval | Six visible bug fixes, A1 to A6. A6 is the honest sending state on the booking and visa forms: “Sending…” until the record is saved, “received” only then, a plain warning if it stalls, and the reason beside the Submit button if it fails. | Needs you: approve or reword the new on-screen words in A6. | {{A01-01, A07-12, A15-09, A06-06, A05-02}} |
 | Not started | Uploads: shrink photos in the browser so phone pictures fit, and refuse a wrong kind of file when it is chosen, not after Submit. |  | {{A15-08, AQC-01}} |
-| Not started | Form repairs with nothing new to look at: accept numbers typed as +92, keep “Continue on WhatsApp” on screen, stop the jump to the top after “Continue”, show the missing error messages. |  | {{A03-16, A16-01, A03-12, A03-09}} |
+| Not started | Form repairs with nothing new to look at: keep “Continue on WhatsApp” on screen, stop the jump to the top after “Continue”, show the missing error messages. |  | {{A16-01, A03-12, A03-09}} |
 | Not started | Staff console: open PDF receipts, and repair the lead panel that fails on leads from the new site. | A console change: built and tested on a branch first. | {{A17-05, A18-07}} |
 | Blocked | Database rules that let a stranger set staff-only fields on a new record. | Blocked: you asked that database rules are not changed without approval. Needs your explicit go-ahead, then a test away from the live database. | {{A17-03}} |
 | Blocked | A backup of the customer database. | Needs your Firebase account and a decision on the plan. | {{A05-18}} |

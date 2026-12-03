@@ -28,7 +28,7 @@ Agree what comes first, and approve every visible change from screenshots before
 |---|---|---|---|
 | Completed | Priorities set: 1 critical and 34 high-priority findings. |  |  |
 | Completed | Approval pack published: six visible bug fixes and five design proposals, each shown today beside proposed. |  |  |
-| Awaiting approval | Your thirteen decisions in the approval pack. | Needs you: open the approval pack and choose an answer under each item. |  |
+| Awaiting approval | Your fourteen decisions in the approval pack. | Needs you: open the approval pack and choose an answer under each item. |  |
 
 ### Day 3 — Core technical fixes (Partly done)
 
@@ -37,10 +37,10 @@ Repair what is broken without changing how the site looks.
 | Status | Task | Waiting for | Findings |
 |---|---|---|---|
 | Tested | Invisible fixes: security headers, redirects, forms kept out of Google, sitemap, fonts, picture loading. | Needs you: “put them live”. | M-097, M-059, M-060, M-061, M-063, M-064, M-024, M-075, M-099, M-119, M-120 |
-| Tested | Two button repairs: Copy on the visa application pages, and the booking form’s Package list. | Needs you: “put them live”. | M-040, M-041 |
+| Tested | Five small repairs: Copy buttons on the visa application pages, the booking form’s Package list, visa links on 15 destination guides, six old addresses, and +92 numbers on four enquiry forms. | Needs you: “put them live”. | M-040, M-041, M-181, M-062, M-037 |
 | Awaiting approval | Six visible bug fixes, A1 to A6. A6 is the honest sending state on the booking and visa forms: “Sending…” until the record is saved, “received” only then, a plain warning if it stalls, and the reason beside the Submit button if it fails. | Needs you: approve or reword the new on-screen words in A6. | M-001, M-058, M-011, M-047, M-002 |
 | Not started | Uploads: shrink photos in the browser so phone pictures fit, and refuse a wrong kind of file when it is chosen, not after Submit. |  | M-006, M-007 |
-| Not started | Form repairs with nothing new to look at: accept numbers typed as +92, keep “Continue on WhatsApp” on screen, stop the jump to the top after “Continue”, show the missing error messages. |  | M-037, M-010, M-039, M-009 |
+| Not started | Form repairs with nothing new to look at: keep “Continue on WhatsApp” on screen, stop the jump to the top after “Continue”, show the missing error messages. |  | M-010, M-039, M-009 |
 | Not started | Staff console: open PDF receipts, and repair the lead panel that fails on leads from the new site. | A console change: built and tested on a branch first. | M-008, M-028 |
 | Blocked | Database rules that let a stranger set staff-only fields on a new record. | Blocked: you asked that database rules are not changed without approval. Needs your explicit go-ahead, then a test away from the live database. | M-029 |
 | Blocked | A backup of the customer database. | Needs your Firebase account and a decision on the plan. | M-030 |

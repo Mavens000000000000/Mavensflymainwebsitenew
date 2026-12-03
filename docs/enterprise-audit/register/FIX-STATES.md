@@ -40,6 +40,12 @@ Use these exact phrases in `fix_status` for a master finding when its fix is one
   `fix_status`: "Partly fixed on the visible-fix branch (approval pack A6): after a save the customer is told which documents were not attached, and a wrong kind of receipt is refused with the reason; a wrong kind of file still gets a tick when it is chosen"
   (NOT fixed: the 600 KB limit; PDFs the staff console cannot open; checking the file kind at the moment it is chosen.)
 
+## Three more small repairs. Three further commits on the same branch (`claude/visible-bug-fixes-lceb3b`). Tested. Not live.
+`fix_status`: "Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so"
+- 15 destination guides link '<Country> visa for Pakistanis' to the general Visas page (A08-91).
+- Six old-site addresses return 'Page not found' with no redirect (A13-14, A12-92). The destination of /donate-and-apply-umrah-for-free is a default the owner should confirm.
+- Hotel, flight, group-ticket and transport forms reject a number typed as +92... and every overseas number (A03-16).
+
 ## Design proposals — working prototype, in the approval pack as B1 to B5. Not on any branch that deploys.
 `fix_status`: "Design proposal B1/B2/B3/B4/B5 in the approval pack; awaiting the owner's approval"
 - B1: Home page first screen (no price or button in the first screen on a 360 px phone; main button dark on dark; long paragraph over a photograph).

@@ -1,0 +1,49 @@
+{
+ "agent": "14",
+ "verdicts": [
+  {
+   "id": "A14-01",
+   "verdict": "reclassified",
+   "note": "Checked at source. visas/united-kingdom/index.html lines 156 and 169 and destinations/london/index.html line 161 say 'Visa fee approx GBP 115 (~PKR 40,000)'; the fee table (line 155) and the form (apply-visa/united-kingdom line 156) sell PKR 55,000 and PKR 195,000. I fetched https://www.gov.uk/standard-visitor/apply-standard-visitor-visa on 3 December 2026: GBP 135 (6 months), GBP 506 (2 years), GBP 903 (5 years), GBP 1,128 (10 years). So the stale fee is real and the arithmetic (about PKR 47,000 and PKR 176,000 at the page's own rate) is right. Two things are overstated. (1) Both all-in prices still sit above the government fee at the page's own rate (55,000 against about 47,000; 195,000 against about 176,000), so 'a figure that may no longer cover the government fee' is not shown; what the margin covers after the visa-centre fee is the owner's knowledge. (2) The page hedges the figure three ways ('approx', 'indicative', 'confirmed before filing'). One hedged fee on one country (three pages) that is GBP 20 behind is a Medium accuracy fix, not a High. The proposed fix is sound and changes a published price, so owner-content is right.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "business_benefit": "No customer catches the site out on a price they can check themselves. Whether PKR 55,000 and PKR 195,000 still leave the intended margin is for the owner to say: at the page's own rate both are still above the government fee."
+   }
+  },
+  {
+   "id": "A14-02",
+   "verdict": "confirmed",
+   "note": "Read info/refund-policy/index.html and info/terms-and-conditions/index.html (and the same text in evidence/main_text.json: 383 words on the refund page). 'a partial refund applies after deducting service charges', 'the agreed deposit', 'through the original payment channel within 7-14 working days of supplier settlement' are all there, and no page on the site states a service charge or a deposit as an amount (searched all 174 pages; the only deposit figure is the instalment offer's 40%). faqs/index.html: 'see our refund policy page for exact terms per fare and season'; the refund page has no terms by fare or season. grep for 'refund' and 'cancel' in ramadan-offer/index.html returns 0 lines while the page asks for PKR 220,000 up front and 6 x PKR 55,000. The fix asks the owner for every number and a lawyer's read, and invents none. High stands: these are the terms a buyer reads before sending a bank transfer. Overlaps A01-08 (placeholder notice) and A01-04 (instalments), which the issue says.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A14-03",
+   "verdict": "reclassified",
+   "note": "Recounted in evidence/main_text.json: between 99 and 107 distinct 'PKR <amount or range>' strings depending on how ranges are matched (the report says 99) on 122 of 174 pages; PKR 285,000 on 42 pages, 425,000 and 695,000 on 29 each. A search for 'as of', 'checked on', 'last updated', 'valid until' beside a price found nothing. The facts are right. Three labels are not. (1) Severity: nothing here shows a wrong price, the pages already call their prices 'indicative' and 'from', and the same absence of a date is carried at Medium by A09-05 and A10-05; this is the third report of one finding and should be merged with them at Medium. (2) The 'why' states that an undated price is 'the most common reason an enquiry ends with...'; nothing in the evidence measures that, so it is an unsupported generalisation and should be removed. (3) Small detail: only the Economy city price appears on both sets of city pages (Faisalabad 298,000 on 2 pages; 439,000 and 712,000 on /umrah-packages/faisalabad only), so 'city surcharges agree between the two sets' is true for one of the three figures. needs-owner-data is the right status for the ledger sign-off.",
+   "final_severity": "Medium",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-content",
+   "corrections": {
+    "why": "Travel prices move with air fares and the riyal. A reader, or a new member of staff, cannot tell whether an undated price is current. How often this causes a lost enquiry is not measured."
+   }
+  },
+  {
+   "id": "A14-04",
+   "verdict": "reclassified",
+   "note": "Read index.html lines 129-135 and the screenshot home--mobile-fold.jpg. The first screen is as described: label, heading 'Umrah Packages, Tours & Visa Assistance from Pakistan', one paragraph, one button. My count of the paragraph is 52 words in two sentences, Flesch reading ease 27.5 (the report says 54 and 27; the difference is how '&' and the dash are counted). 'PKR 285,000' first appears at line 222. '2 million pilgrims' is at line 131 only and has no source. The rewrite uses only facts on the site ('confirmed in writing before you pay' is on 21 pages, 'No online card payment' on 52). What is wrong is the label: none of this is broken. A hero paragraph without a price is a copy judgement; no analytics exist to show it costs enquiries, and colleagues carry the same point at Medium (A03-11) with the unsourced figure in A10-03 and the spelling in A02-03. Final: Medium recommendation. Two cautions for whoever applies it: the hero already has a second link, 'View Umrah packages' (line 134), so only the button wording changes; and the proposed heading drops 'Tours & Visa Assistance' from the page's main heading, which must be agreed with the keyword owner (A08-15) before it ships, and the promise 'we confirm your plan and price in writing before you pay' should not go on the first screen until the booking form stops asking for a receipt first (A01-05, A15-07).",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {
+    "evidence": "Read index.html lines 129-135 and home--mobile-fold.jpg (390 px phone). The first screen shows the heading 'Umrah Packages, Tours & Visa Assistance from Pakistan', one paragraph of about 52 words in two sentences (about 26 words a sentence; Flesch reading ease about 27) and one button; a second link, 'View Umrah packages', follows just below. No price is on the first screen; 'PKR 285,000' first appears at line 222. The paragraph states 'Pakistan sends about 2 million pilgrims for Umrah every year' with no source."
+   }
+  }
+ ],
+ "added_issues": [],
+ "overall": "in progress"
+}

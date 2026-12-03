@@ -103,9 +103,10 @@ DONE = [
      "text": "The Umrah visa form that saves nothing; visa countries and guides listed twice; the “Live URL” note on 166 pages and a breadcrumb that "
              "could not be tapped; builder’s notes inside customer text; “Book now” removed from the three Umrah package cards by a script; and "
              "booking and visa forms that said “received” before anything was saved."},
-    {"title": "Two buttons that did nothing", "status": "Tested",
-     "text": "The 228 “Copy” buttons beside the bank details on the 19 visa application pages (0 worked, now all 228 do), and the booking form’s "
-             "Package list, which pointed the address bar at a page that does not exist."},
+    {"title": "Five small repairs", "status": "Tested",
+     "text": "The 228 “Copy” buttons beside the bank details on the 19 visa application pages (0 worked, now all 228 do); the booking form’s "
+             "Package list, which pointed the address bar at a page that does not exist; visa links on 15 destination guides that opened the wrong "
+             "page; six old addresses that answered “Page not found”; and four enquiry forms that refused a number typed as +92."},
     {"title": "Five design proposals (B1 to B5)", "status": "Awaiting approval",
      "text": "Home page first screen, menus and footer, proof strip and package cards, tours on phones, visa cards that link to the country pages. "
              "Built as a working prototype and shown today-versus-proposed at phone, tablet and desktop width."},
@@ -165,7 +166,7 @@ ROADMAP = [
      "tasks": [
          {"status": "Completed", "text": "Priorities set: {{count:Critical}} critical and {{count:High}} high-priority findings."},
          {"status": "Completed", "text": "Approval pack published: six visible bug fixes and five design proposals, each shown today beside proposed."},
-         {"status": "Awaiting approval", "text": "Your thirteen decisions in the approval pack.",
+         {"status": "Awaiting approval", "text": "Your fourteen decisions in the approval pack.",
           "need": "Needs you: open the approval pack and choose an answer under each item."},
      ]},
     {"day": 3, "title": "Core technical fixes", "status": "Partly done",
@@ -174,17 +175,18 @@ ROADMAP = [
          {"status": "Tested", "text": "Invisible fixes: security headers, redirects, forms kept out of Google, sitemap, fonts, picture loading.",
           "refs": ["A17-01", "A07-03", "A07-06", "A07-05", "A07-09", "A07-14", "A06-03", "A06-07", "A05-13", "A07-04", "A07-19"],
           "need": "Needs you: “put them live”."},
-         {"status": "Tested", "text": "Two button repairs: Copy on the visa application pages, and the booking form’s Package list.",
-          "refs": ["AQC-03", "AQC-04"], "need": "Needs you: “put them live”."},
+         {"status": "Tested", "text": "Five small repairs: Copy buttons on the visa application pages, the booking form’s Package list, visa links on "
+                                      "15 destination guides, six old addresses, and +92 numbers on four enquiry forms.",
+          "refs": ["AQC-03", "AQC-04", "A08-91", "A13-14", "A03-16"], "need": "Needs you: “put them live”."},
          {"status": "Awaiting approval", "text": "Six visible bug fixes, A1 to A6. A6 is the honest sending state on the booking and visa forms: "
                                                  "“Sending…” until the record is saved, “received” only then, a plain warning if it stalls, and the "
                                                  "reason beside the Submit button if it fails.",
           "refs": ["A01-01", "A07-12", "A15-09", "A06-06", "A05-02"], "need": "Needs you: approve or reword the new on-screen words in A6."},
          {"status": "Not started", "text": "Uploads: shrink photos in the browser so phone pictures fit, and refuse a wrong kind of file when it is "
                                            "chosen, not after Submit.", "refs": ["A15-08", "AQC-01"]},
-         {"status": "Not started", "text": "Form repairs with nothing new to look at: accept numbers typed as +92, keep “Continue on WhatsApp” on "
-                                           "screen, stop the jump to the top after “Continue”, show the missing error messages.",
-          "refs": ["A03-16", "A16-01", "A03-12", "A03-09"]},
+         {"status": "Not started", "text": "Form repairs with nothing new to look at: keep “Continue on WhatsApp” on screen, stop the jump to the "
+                                           "top after “Continue”, show the missing error messages.",
+          "refs": ["A16-01", "A03-12", "A03-09"]},
          {"status": "Not started", "text": "Staff console: open PDF receipts, and repair the lead panel that fails on leads from the new site.",
           "refs": ["A17-05", "A18-07"], "need": "A console change: built and tested on a branch first."},
          {"status": "Blocked", "text": "Database rules that let a stranger set staff-only fields on a new record.", "refs": ["A17-03"],
@@ -426,12 +428,13 @@ STATUS = [
      "items": ["Invisible fixes: 8 commits, 336 page views compared, 334 identical.",
                "Visible bug fixes A1 to A4: 4 commits.",
                "“Book now” on the Umrah cards (A5) and two button repairs: 3 commits, 336 page views compared, 334 identical, the other 2 the restored buttons.",
-               "The honest sending state on the booking and visa forms (A6): 1 commit, 16 simulated cases, 336 page views compared, all identical."]},
+               "The honest sending state on the booking and visa forms (A6): 1 commit, 16 simulated cases, 336 page views compared, all identical.",
+               "Three more small repairs (guide links, old addresses, +92 numbers): 3 commits, 336 page views compared, 306 identical, the other 30 one corrected link each."]},
     {"n": 6, "title": "Design improvements proposed", "status": "Completed",
      "text": ["Five proposals (B1 to B5) built as a working prototype, plus the six visible bug fixes (A1 to A6). Each is shown today beside "
               "proposed at phone, tablet and desktop width, with what changes, why, and what it does for the customer, the brand, search and existing functions."]},
     {"n": 7, "title": "Design improvements approved", "status": "Awaiting approval",
-     "text": [f"None yet. Thirteen decisions wait in the [approval pack]({PACK})."]},
+     "text": [f"None yet. Fourteen decisions wait in the [approval pack]({PACK})."]},
     {"n": 8, "title": "Design improvements implemented", "status": "Not started",
      "text": ["None on the live site, by your rule. The proposals exist only as a prototype on a private copy. The real build starts from what you approve."]},
     {"n": 9, "title": "Technical SEO improvements", "status": "Tested",
@@ -477,7 +480,7 @@ STATUS = [
     {"n": 19, "title": "Remaining problems", "status": "Not started",
      "text": ["{{count:notstarted}} of the {{count:masters}} findings are not started. On the Findings tab choose State: Not started to list them."]},
     {"n": 20, "title": "Pending approvals", "status": "Awaiting approval",
-     "text": [f"Thirteen decisions in the [approval pack]({PACK}), and the facts and choices listed under Your decisions."]},
+     "text": [f"Fourteen decisions in the [approval pack]({PACK}), and the facts and choices listed under Your decisions."]},
     {"n": 21, "title": "Future 30-day roadmap", "status": "Completed",
      "text": ["Written. See Roadmap: weeks 2 to 5."]},
 ]
@@ -490,7 +493,7 @@ TASKS = [
     {"status": "Completed", "text": "Approval pack with today-versus-proposed screenshots."},
     {"status": "Tested", "text": "Invisible technical fixes (branch `claude/homepage-travel-redesign-lceb3b` of the site repository)."},
     {"status": "Tested", "text": "Visible bug fixes and button repairs (branch `claude/visible-bug-fixes-lceb3b`)."},
-    {"status": "Awaiting approval", "text": "Your thirteen decisions in the approval pack."},
+    {"status": "Awaiting approval", "text": "Your fourteen decisions in the approval pack."},
     {"status": "Not started", "text": "Building the approved design on the real site."},
     {"status": "Tested", "text": "The honest sending state on the booking and visa forms (A6 in the approval pack; its words need your approval)."},
     {"status": "Not started", "text": "Content corrections that need your facts: year, Hajj page, policies, fees, registration number."},
@@ -501,10 +504,11 @@ TASKS = [
 ]
 
 # ---------------------------------------------------------------------------- decisions
-APPROVALS_INTRO = [f"Thirteen choices wait in the [approval pack]({PACK}). Each shows today beside proposed. Choose under each item, then copy your answers into our chat."]
+APPROVALS_INTRO = [f"Fourteen choices wait in the [approval pack]({PACK}). Each shows today beside proposed. Choose under each item, then copy your answers into our chat."]
 APPROVALS = [
     "**Invisible fixes:** put them live, or not yet.",
     "**Two button repairs:** put them live, or not yet.",
+    "**Three more small repairs:** put them live, or not yet.",
     "**A1** Umrah visa form · **A2** lists shown twice · **A3** “Live URL” note and breadcrumb · **A4** builder’s notes · **A5** “Book now” on the Umrah "
     "cards · **A6** “Sending…” until a booking is really saved.",
     "**B1** home first screen (two options) · **B2** menus and footer · **B3** proof strip and package cards · **B4** tours on phones · **B5** visa cards.",
@@ -557,8 +561,9 @@ DECISIONS = [
              "site serve them, or should the console stop offering those links?"},
     {"title": "The old copies of the site", "refs": ["A05-12"],
      "text": "Three older copies still answer on other addresses, and an old staff console still works on two of them. May they be taken down?"},
-    {"title": "Two old promotion addresses", "refs": ["A07-05"],
-     "text": "`/mavensfly-umrah-packages` and `/28-days-umrah-packages` used to exist. In the fix branch they forward to `/umrah-packages`. Is that the right destination?"},
+    {"title": "Three old addresses", "refs": ["A07-05", "A13-14"],
+     "text": "`/mavensfly-umrah-packages`, `/28-days-umrah-packages` and `/donate-and-apply-umrah-for-free` used to exist. On the fix branches they "
+             "forward to `/umrah-packages`. Is that the right destination, and does the free-Umrah programme still run?"},
     {"title": "How you want to collect reviews", "refs": ["A13-09"],
      "text": "Real reviews from real customers, on Google first. I will not write, buy or adapt any. Tell me who asks customers and when."},
 ]

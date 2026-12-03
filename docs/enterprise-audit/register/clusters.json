@@ -594,7 +594,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Two specialists, same test, same result. One phone rule for every form; the impossible values the booking form accepts are M-038.",
-  "fix_status": "Not started"
+  "fix_status": "Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so"
  },
  {
   "mid": "M-038",
@@ -967,7 +967,7 @@
   "status": "verified",
   "approval": "none",
   "note": "Different addresses from M-061 and not in batch 1. The owner says whether the free-Umrah programme behind one of them still runs. Title corrected after the skeptic's re-check: the two missing addresses are confirmed; that a customer searching the business name on Google sees them was not reproduced. Added on re-check (A12-92): /visas/oman, /visas/vietnam, /visas/cambodia and /visas/sri-lanka were live on the old site and are on neither redirect list. Same cause and same fix as the two addresses already here: add them to the redirect list.",
-  "fix_status": "Not started"
+  "fix_status": "Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so"
  },
  {
   "mid": "M-063",
@@ -2693,6 +2693,6 @@
   "status": "verified",
   "approval": "none",
   "note": "Found by the skeptic re-checking the keyword specialist. A link repair: the words on the page do not change, only where the link goes, so it needs no approval to prepare. Each of the 15 target pages must be confirmed to exist before the address is changed.",
-  "fix_status": "Not started"
+  "fix_status": "Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so"
  }
 ]

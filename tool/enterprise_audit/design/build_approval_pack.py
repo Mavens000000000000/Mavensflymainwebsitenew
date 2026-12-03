@@ -227,7 +227,7 @@ page = f'''<title>MavensFLY Approval Pack</title>
     <li><b>6</b> visible bug fixes, ready on a branch</li>
     <li><b>5</b> design proposals, built as a working prototype</li>
     <li><b>1</b> batch of invisible fixes, tested, waiting for your go-ahead</li>
-    <li><b>2</b> buttons that did nothing, repaired and tested</li>
+    <li><b>5</b> small repairs, tested</li>
   </ul>
 </header>
 
@@ -257,6 +257,20 @@ page = f'''<title>MavensFLY Approval Pack</title>
   <fieldset class="decide"><legend>Your decision on the two repairs</legend>
     <label><input type="radio" name="d-repairs" id="d-repairs-y" value="put them live"> Put them live</label>
     <label><input type="radio" name="d-repairs" id="d-repairs-n" value="not yet"> Not yet</label>
+  </fieldset>
+</section>
+
+<section class="block" id="repairs2">
+  <h2>Three more small repairs</h2>
+  <p>Found by the independent re-checks, reproduced in a browser, then repaired. None changes how a page looks: of 336 page views compared, 306 are identical and the other 30 differ only in where one link goes.</p>
+  <ul class="plain">
+    <li><b>Visa links on 15 destination guides.</b> “Dubai visa for Pakistanis”, “Turkey visa for Pakistanis” and 13 more opened the general Visas page. Each now opens that country’s own page, with its fee and documents.</li>
+    <li><b>Six old addresses that answered “Page not found”.</b> Two addresses of your previous site and four old country visa pages now forward to a real page. One destination is a default for you to confirm: <code>/donate-and-apply-umrah-for-free</code> forwards to Umrah packages.</li>
+    <li><b>Phone numbers on the hotel, flight, group-ticket and transport forms.</b> A number typed as +92 300 1234567, or any overseas number, was refused. These forms now accept the same numbers as your booking form.</li>
+  </ul>
+  <fieldset class="decide"><legend>Your decision on the three repairs</legend>
+    <label><input type="radio" name="d-repairs2" id="d-repairs2-y" value="put them live"> Put them live</label>
+    <label><input type="radio" name="d-repairs2" id="d-repairs2-n" value="not yet"> Not yet</label>
   </fieldset>
 </section>
 
@@ -292,7 +306,7 @@ page = f'''<title>MavensFLY Approval Pack</title>
 </section>
 </div>
 <script>
-const IDS = {json.dumps(["batch1", "repairs"] + [i.lower() for i in ids])};
+const IDS = {json.dumps(["batch1", "repairs", "repairs2"] + [i.lower() for i in ids])};
 {JS}
 </script>
 '''

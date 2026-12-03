@@ -109,14 +109,15 @@ Facts and choices nobody else can supply. Each one unlocks the findings beside i
 14. **Database rules and backups** The rules let a stranger set fields only staff should set on a new record, and no backup was found. You asked that rules are not changed without approval. Do I have your go-ahead to prepare and test a correction, and to set up a backup? (Findings: {{A17-03, A05-18}})
 15. **Campaign pages made in the staff console** The console’s Marketing Pages gives each campaign an address on the public site (`/promo/…`), and the public site answers “Page not found” for it. The pages work only on the staff address. If any advert or message points at one, it is losing visitors today. Should the public site serve them, or should the console stop offering those links? (Findings: {{A05-91}})
 16. **The old copies of the site** Three older copies still answer on other addresses, and an old staff console still works on two of them. May they be taken down? (Findings: {{A05-12}})
-17. **Two old promotion addresses** `/mavensfly-umrah-packages` and `/28-days-umrah-packages` used to exist. In the fix branch they forward to `/umrah-packages`. Is that the right destination? (Findings: {{A07-05}})
+17. **Three old addresses** `/mavensfly-umrah-packages`, `/28-days-umrah-packages` and `/donate-and-apply-umrah-for-free` used to exist. On the fix branches they forward to `/umrah-packages`. Is that the right destination, and does the free-Umrah programme still run? (Findings: {{A07-05, A13-14}})
 18. **How you want to collect reviews** Real reviews from real customers, on Google first. I will not write, buy or adapt any. Tell me who asks customers and when. (Findings: {{A13-09}})
 
 ## Waiting for approval
 
-Thirteen choices wait in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um). Each shows today beside proposed. Choose under each item, then copy your answers into our chat.
+Fourteen choices wait in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um). Each shows today beside proposed. Choose under each item, then copy your answers into our chat.
 
 - **Invisible fixes:** put them live, or not yet.
 - **Two button repairs:** put them live, or not yet.
+- **Three more small repairs:** put them live, or not yet.
 - **A1** Umrah visa form · **A2** lists shown twice · **A3** “Live URL” note and breadcrumb · **A4** builder’s notes · **A5** “Book now” on the Umrah cards · **A6** “Sending…” until a booking is really saved.
 - **B1** home first screen (two options) · **B2** menus and footer · **B3** proof strip and package cards · **B4** tours on phones · **B5** visa cards.

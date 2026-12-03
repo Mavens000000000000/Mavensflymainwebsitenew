@@ -43,7 +43,7 @@ Repairs are written, tested and pushed to two branches. None is live. Each goes 
 
 - **Invisible technical fixes** (Tested). Eight commits covering eleven findings a visitor cannot see: security headers, one-step redirects, forms kept out of Google again, a correct sitemap, fonts served by your own site, the top picture loaded first. Every page was compared before and after at phone and desktop width: 334 of 336 views identical, the other 2 a repaired “&amp;”.
 - **Six bugs visitors can see (A1 to A6)** (Awaiting approval). The Umrah visa form that saves nothing; visa countries and guides listed twice; the “Live URL” note on 166 pages and a breadcrumb that could not be tapped; builder’s notes inside customer text; “Book now” removed from the three Umrah package cards by a script; and booking and visa forms that said “received” before anything was saved.
-- **Two buttons that did nothing** (Tested). The 228 “Copy” buttons beside the bank details on the 19 visa application pages (0 worked, now all 228 do), and the booking form’s Package list, which pointed the address bar at a page that does not exist.
+- **Five small repairs** (Tested). The 228 “Copy” buttons beside the bank details on the 19 visa application pages (0 worked, now all 228 do); the booking form’s Package list, which pointed the address bar at a page that does not exist; visa links on 15 destination guides that opened the wrong page; six old addresses that answered “Page not found”; and four enquiry forms that refused a number typed as +92.
 - **Five design proposals (B1 to B5)** (Awaiting approval). Home page first screen, menus and footer, proof strip and package cards, tours on phones, visa cards that link to the country pages. Built as a working prototype and shown today-versus-proposed at phone, tablet and desktop width.
 
 ## What could not be checked
@@ -127,7 +127,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 71, relabe
 | M-008 | Medium | Verified | The website accepts PDF receipts and documents, but the staff console can only open pictures | Lead capture and forms | S | no | Not started |
 | M-009 | Medium | Verified | Error messages are broken on four forms: Contact, Track and the Umrah visa form show none; visa uploads show one before any file is chosen | Lead capture and forms | S | yes | Not started |
 | M-025 | Medium | Recommendation | On a phone, 152 of 167 pages show no enquiry button of their own on the first screen; on 68 the photo banner fills the whole screen | Mobile | M | yes | Not started |
-| M-037 | Medium | Verified | Hotel, flight, group-ticket and transport forms reject a number typed as +92... and every overseas number | Lead capture and forms | S | no | Not started |
+| M-037 | Medium | Verified | Hotel, flight, group-ticket and transport forms reject a number typed as +92... and every overseas number | Lead capture and forms | S | no | Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so |
 | M-038 | Medium | Verified | Booking, visa and enquiry forms accept values that cannot be right: 1.5 travellers, phone 0000000000, travel dates in the past | Lead capture and forms | S | yes | Not started |
 | M-039 | Medium | Verified | After every 'Continue' the booking and visa forms jump to the top of the page, leaving the next step one to two screens below | Lead capture and forms | S | no | Not started |
 | M-040 | Medium | Verified | All 228 'Copy' buttons for the bank details on the 19 visa application pages do nothing | Lead capture and forms | S | no | Fixed and tested on the visible-fix branch (button repairs); goes live when the owner says so |
@@ -152,7 +152,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 71, relabe
 | M-059 | Medium | Verified | The 'keep out of Google' rule on 23 form pages (19 visa forms, 3 booking forms, sign-in) was lost in the move to the new site | Search: technical | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
 | M-060 | Medium | Verified | sitemap.xml is an unchanged copy of the old site's file: all 133 dates are older than the pages, and nothing regenerates it | Search: technical | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
 | M-061 | Medium | Verified | Five old addresses that the previous site redirected (three Umrah, two promotion) now return 'Page not found' | Search: technical | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
-| M-062 | Medium | Verified | Six old-site addresses return 'Page not found' with no redirect: two a web index still lists and four country visa pages | Search: technical | S | no | Not started |
+| M-062 | Medium | Verified | Six old-site addresses return 'Page not found' with no redirect: two a web index still lists and four country visa pages | Search: technical | S | no | Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so |
 | M-063 | Medium | Verified | The company logo address in the hidden business data of all 167 pages returns 404 | Search: technical | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
 | M-064 | Medium | Verified | On 64 pages, including the home page, the share-preview tags print '&amp;' instead of '&' | Search: technical | S | no | Fixed and tested on the fix branch (batch 1); goes live when the owner says so |
 | M-065 | Medium | Verified | /services and its 8 short rate-card pages repeat the real service pages and sit outside the sitemap and the link structure | Search: content and keywords | S | yes | Not started |
@@ -213,7 +213,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 71, relabe
 | M-174 | Medium | Verified | The security rules, the API and the deploy notes assume staff sign in with Google; the console offers only email and password | Security and reliability | M | yes | Not started |
 | M-175 | Medium | Verified | Typing any customer's mobile number into Track shows their hotel, city, price and flight dates; no second fact is asked for | Security and reliability | S | yes | Not started |
 | M-176 | Medium | Verified | A stranger can make Track tell any customer 'This request was cancelled', or show a made-up confirmed booking for any number | Security and reliability | S | no | Not started |
-| M-181 | Medium | Verified | 15 destination guides link '<Country> visa for Pakistanis' to the general Visas page, not to the country page the link names | Navigation and findability | S | no | Not started |
+| M-181 | Medium | Verified | 15 destination guides link '<Country> visa for Pakistanis' to the general Visas page, not to the country page the link names | Navigation and findability | S | no | Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so |
 | M-110 | Low | Verified | Keyboard and screen-reader gaps: closed pop-up panels are still reachable, open panels do not hold focus, errors are not announced | Lead capture and forms | M | no | Not started |
 | M-111 | Low | Verified | A dozen small clarity and interaction defects: unlabelled Ramadan prices, a 'tap to copy' that does not copy, a menu that stays open | Lead capture and forms | S | yes | Not started |
 | M-112 | Low | Recommendation | Track result uses hotel-desk wording ('tentative rate... confirming this with the supplier') that will confuse someone who booked a package | Lead capture and forms | S | yes | Not started |
@@ -1108,7 +1108,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 71, relabe
 - **10. Expected technical or SEO benefit:** One validation function instead of three.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Not started
+- **State:** Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so
 - **Independent re-check:** 1 confirmed with corrections; 1 confirmed (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Two specialists, same test, same result. One phone rule for every form; the impossible values the booking form accepts are M-038.
 - **Merged from:** A03-16 (UI/UX): Hotel, flight, group-ticket and transport forms reject +92 and overseas numbers; three different phone rules are used across the site; A15-13 (Conversion Rate Optimization): Hotel, flight, group and transport forms reject a number typed as +92… and every overseas number
@@ -1630,7 +1630,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 71, relabe
 - **10. Expected technical or SEO benefit:** Old indexed URLs pass their value to live pages instead of returning 404.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Not started
+- **State:** Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so
 - **Independent re-check:** 1 confirmed with corrections; 1 added by the skeptic (of 2 specialist findings merged here)
 - **Chief Auditor's ruling:** Different addresses from M-061 and not in batch 1. The owner says whether the free-Umrah programme behind one of them still runs. Title corrected after the skeptic's re-check: the two missing addresses are confirmed; that a customer searching the business name on Google sees them was not reproduced. Added on re-check (A12-92): /visas/oman, /visas/vietnam, /visas/cambodia and /visas/sri-lanka were live on the old site and are on neither redirect list. Same cause and same fix as the two addresses already here: add them to the redirect list.
 - **Merged from:** A13-14 (Local SEO & Google Business): Two old-site addresses that a web index still lists return 'Page not found' on the live site; A12-92 (Google Search & Indexing): Four country visa addresses the old site served now return 'Page not found' and are on neither old-address redirect list
@@ -2903,7 +2903,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 71, relabe
 - **10. Expected technical or SEO benefit:** Eleven country visa pages that have few or no links gain links from closely related pages, with link text that matches their titles.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** No approval needed to prepare it (safe technical fix); merging to the live site still needs your say-so
-- **State:** Not started
+- **State:** Fixed and tested on the visible-fix branch (small repairs); goes live when the owner says so
 - **Independent re-check:** 1 added by the skeptic (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Found by the skeptic re-checking the keyword specialist. A link repair: the words on the page do not change, only where the link goes, so it needs no approval to prepare. Each of the 15 target pages must be confirmed to exist before the address is changed.
 - **Source:** A08-91
@@ -4763,15 +4763,16 @@ Facts and choices nobody else can supply. Each one unlocks the findings beside i
 14. **Database rules and backups** The rules let a stranger set fields only staff should set on a new record, and no backup was found. You asked that rules are not changed without approval. Do I have your go-ahead to prepare and test a correction, and to set up a backup? (Findings: M-029, M-030)
 15. **Campaign pages made in the staff console** The console’s Marketing Pages gives each campaign an address on the public site (`/promo/…`), and the public site answers “Page not found” for it. The pages work only on the staff address. If any advert or message points at one, it is losing visitors today. Should the public site serve them, or should the console stop offering those links? (Findings: M-158)
 16. **The old copies of the site** Three older copies still answer on other addresses, and an old staff console still works on two of them. May they be taken down? (Findings: M-100)
-17. **Two old promotion addresses** `/mavensfly-umrah-packages` and `/28-days-umrah-packages` used to exist. In the fix branch they forward to `/umrah-packages`. Is that the right destination? (Findings: M-061)
+17. **Three old addresses** `/mavensfly-umrah-packages`, `/28-days-umrah-packages` and `/donate-and-apply-umrah-for-free` used to exist. On the fix branches they forward to `/umrah-packages`. Is that the right destination, and does the free-Umrah programme still run? (Findings: M-061, M-062)
 18. **How you want to collect reviews** Real reviews from real customers, on Google first. I will not write, buy or adapt any. Tell me who asks customers and when. (Findings: M-014)
 
 ## Waiting for approval
 
-Thirteen choices wait in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um). Each shows today beside proposed. Choose under each item, then copy your answers into our chat.
+Fourteen choices wait in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um). Each shows today beside proposed. Choose under each item, then copy your answers into our chat.
 
 - **Invisible fixes:** put them live, or not yet.
 - **Two button repairs:** put them live, or not yet.
+- **Three more small repairs:** put them live, or not yet.
 - **A1** Umrah visa form · **A2** lists shown twice · **A3** “Live URL” note and breadcrumb · **A4** builder’s notes · **A5** “Book now” on the Umrah cards · **A6** “Sending…” until a booking is really saved.
 - **B1** home first screen (two options) · **B2** menus and footer · **B3** proof strip and package cards · **B4** tours on phones · **B5** visa cards.
 

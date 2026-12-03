@@ -90,7 +90,7 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
     <li><b>6</b> visible bug fixes, ready on a branch</li>
     <li><b>5</b> design proposals, built as a working prototype</li>
     <li><b>1</b> batch of invisible fixes, tested, waiting for your go-ahead</li>
-    <li><b>2</b> buttons that did nothing, repaired and tested</li>
+    <li><b>5</b> small repairs, tested</li>
   </ul>
 </header>
 
@@ -120,6 +120,20 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
   <fieldset class="decide"><legend>Your decision on the two repairs</legend>
     <label><input type="radio" name="d-repairs" id="d-repairs-y" value="put them live"> Put them live</label>
     <label><input type="radio" name="d-repairs" id="d-repairs-n" value="not yet"> Not yet</label>
+  </fieldset>
+</section>
+
+<section class="block" id="repairs2">
+  <h2>Three more small repairs</h2>
+  <p>Found by the independent re-checks, reproduced in a browser, then repaired. None changes how a page looks: of 336 page views compared, 306 are identical and the other 30 differ only in where one link goes.</p>
+  <ul class="plain">
+    <li><b>Visa links on 15 destination guides.</b> “Dubai visa for Pakistanis”, “Turkey visa for Pakistanis” and 13 more opened the general Visas page. Each now opens that country’s own page, with its fee and documents.</li>
+    <li><b>Six old addresses that answered “Page not found”.</b> Two addresses of your previous site and four old country visa pages now forward to a real page. One destination is a default for you to confirm: <code>/donate-and-apply-umrah-for-free</code> forwards to Umrah packages.</li>
+    <li><b>Phone numbers on the hotel, flight, group-ticket and transport forms.</b> A number typed as +92 300 1234567, or any overseas number, was refused. These forms now accept the same numbers as your booking form.</li>
+  </ul>
+  <fieldset class="decide"><legend>Your decision on the three repairs</legend>
+    <label><input type="radio" name="d-repairs2" id="d-repairs2-y" value="put them live"> Put them live</label>
+    <label><input type="radio" name="d-repairs2" id="d-repairs2-n" value="not yet"> Not yet</label>
   </fieldset>
 </section>
 
@@ -389,7 +403,7 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 </section>
 </div>
 <script>
-const IDS = ["batch1", "repairs", "a1", "a2", "a3", "a4", "a5", "a6", "b1", "b2", "b3", "b4", "b5"];
+const IDS = ["batch1", "repairs", "repairs2", "a1", "a2", "a3", "a4", "a5", "a6", "b1", "b2", "b3", "b4", "b5"];
 // Screen-width tabs: show the matching pair inside the same group.
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   const g = b.dataset.group;
@@ -399,7 +413,7 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 // Decisions: one line per item, remembered on this device, ready to copy into the chat.
 const KEY = 'mf-approval-pack-v1';
 const out = document.getElementById('decisions');
-const NAMES = { batch1: 'Invisible fixes', repairs: 'Two button repairs' };
+const NAMES = { batch1: 'Invisible fixes', repairs: 'Two button repairs', repairs2: 'Three more small repairs' };
 const label = (id) => NAMES[id] || id.toUpperCase();
 function read() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
 function write(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private window: keep in memory only */ } }
