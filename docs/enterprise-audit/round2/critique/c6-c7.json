@@ -1,0 +1,513 @@
+{
+ "findings": [
+  {
+   "proposal": "c7",
+   "severity": "must-fix",
+   "where": "combining, all ten package pages",
+   "problem": "c7_apply.py stops when C3 has run first, and C3 comes first in the fixed order (C3, C2, C7). The message is: 'STOP: umrah-economy-15: expected exactly one fixed bar content, found 0'. I proved this on a clean clone of go-4 with combine.py c3 c2 c7. As built, C7 cannot sit beside C3 at all, so the check of strip plus bar (at least 430 px of page, every button at least 44 px) cannot even be run.",
+   "skill": "combining note A1, A2 (tolerate what C3 adds)",
+   "fix": "Anchor the strip edit to the smallest markup C7 needs inside .sticky-price (its price and its button), not the whole bar content that C3 replaces. Set only the strip's inner layout, and add data-r2-generic to the Umrah strip's WhatsApp button. Then re-run combine.py c3 c2 c7 c1 c5 c6 and re-take the 360x640 pair with C3 applied.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c7",
+   "severity": "must-fix",
+   "where": "/package/turkey-tour and the other six tour pages, 360x640 and 390x844",
+   "problem": "The 400 to 430 character description is still in the banner. At 360x640 it starts at y=399 and runs under the price bar (top at 571) down to y=672; the banner ends at y=737. Its first words repeat the price, so the first screen shows PKR 320,000 three times: banner y=327, description y=399, bar y=587 (c7/first-turkey--c7-s360.jpg, --c7-m390.jpg). The check-marked line 'Halal-friendly . families & honeymooners' also repeats the description's last sentence.",
+   "skill": "design-taste 4.7 hero stack discipline (subtext of 20 words at most); Jobs 'what can we remove'; lead MUST",
+   "fix": "Do what the lead set out: when the description is longer than about 155 characters, move the whole paragraph to directly below the banner (page background, reading column, 16 px on phones and 17 px on laptops). The banner is then breadcrumb, headline, fact lines, price and check line. No sentence is cut or repeated.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c7",
+   "severity": "must-fix",
+   "where": "all ten package pages, all widths",
+   "problem": "Buttons that this round creates carry arrows: 'Book now ›' in the phone bar, the desktop card and the tablet banner, and 'Enquire on WhatsApp ›' in the tablet tour banner. I measured this on every Umrah and tour page.",
+   "skill": "lead B5 (no arrow inside buttons this round creates)",
+   "fix": "Use the labels 'Book now' and 'Enquire on WhatsApp' with no mark. Text links may keep ›.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c7",
+   "severity": "must-fix",
+   "where": "all ten package pages, all widths, combined with C1",
+   "problem": "<main id=\"main\"> carries no data-r2=\"c7\". C1 skips these pages only because its script hard-codes '/package/'. Every C7 banner rule is written at normal weight as '.page-hero.c7-hero ...', which the block's own comment describes as 'one step above the rules any other block writes for .page-hero'. As a result, with C1 present the package banner is untouched by C1: c7/first-umrah--combo-*.jpg is identical to --c7-*. The headline is 46 px where C1's is 48 px, and the facts are a hairline-split line where every other inner banner has C1's dark fact chips with 12 px corners. That makes two banner families on one site.",
+   "skill": "combining note A3; design-taste 4.4 one shape system; hallmark discipline 3 (locked tokens, one system)",
+   "fix": "Add data-r2=\"c7\" to <main>. Wrap every banner rule except the layout ones in :where(). Draw '15 days' and 'Makkah + Madinah' (on tours, the two fact lines) as the approved dark fact chips with 12 px corners, so C1's values reach them. Keep the large price line as C7's one banner idea.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "/plan when the save fails, 360x640 and 390x844",
+   "problem": "The only way out, the WhatsApp button, is below the first screen and behind the bottom bar: its top is at y=720 with the bar at 571 (360x640), and at y=823 with the bar at 775 (390x844). planNotSent centres the heading, so the first screen spends 150 to 350 px on the map photo and empty background above the step dots (c6/plan-notsent--c6-s360.jpg, --c6-m390.jpg). Combined with C3, C2, C1 and C5 the result is the same.",
+   "skill": "steve-jobs-design-review 3 'show me what happens when it fails'; impeccable harden; design-taste 4.5 error states",
+   "fix": "In planNotSent, scroll the heading to the top instead of the centre: set scrollMarginTop to the header height plus 12 px and use scrollIntoView({block:'start'}). At 390x844 the button then lands near y=520, clear of the bar. At 360x640 it would still sit about 26 px under the bar, so also cut the red box's top margin from 14 to 8 px and reduce the gap above the 'Your enquiry is ready.' box. No words change.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "/plan last step (sending, received, failed) and /book Documents step, 360 and 390",
+   "problem": "Two-line button labels still break badly in the current build (ebe48c6). At 360 the button reads 'Open WhatsApp +92 / 325 7359610' and at 390 'Open WhatsApp +92 325 / 7359610', so the phone number is cut in two. At 390 'Send documents on WhatsApp / instead' leaves one word alone. The wrapped WhatsApp button is also 76 px tall, against 60 px today (c6/plan-received--c6-s360.jpg).",
+   "skill": "redesign-existing-projects 'orphaned words: text-wrap balance'; hallmark discipline 5 / gate 49 (two-line clickable text)",
+   "fix": "Add .btn{text-wrap:balance} to the C6 block, which gives 'Open WhatsApp / +92 325 7359610' and 'Send documents / on WhatsApp instead'. Also set line-height:1.3 on .wstep .btn so a two-line button is about 60 px tall, not 76.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "/plan, every step before a choice is made, all widths (and every disabled .btn)",
+   "problem": "The dimmed forward button is navy at opacity .45 over the white card, which comes out as about #939EAD. The white label on it is 2.7:1, and the button reads as a separate grey slab rather than the same button waiting (c6/plan-step1--c6-d1440.jpg, --c6-t768.jpg).",
+   "skill": "design-taste 4.5 button contrast check; lead's C6 consider note (at least 3:1, keep the navy)",
+   "fix": "Use opacity .6 instead of .45. That gives about #707D91, with the white label at 4.2:1 and still clearly lighter than the usable navy #102748. Keep the not-allowed cursor and the removed shadow as built.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "/plan steps 1 and 4, 1024x768 to 1440x900",
+   "problem": "The option tiles get 16 px corners only at 900 px and narrower. At 1440 the same tiles are still pills, and 'International Tour / Baku, Turkiye, Dubai, / Europe...' sits on three lines inside an oval (c6/plan-step1--c6-d1440.jpg against --c6-t768.jpg). One control has two shapes depending on screen width.",
+   "skill": "design-taste 4.4 shape consistency lock; lead B11",
+   "fix": "Move '#gpTypes button,#gpBudgets button{border-radius:16px}' out of the 900 px media query so the tiles have one shape at every width.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "/umrah-packages, 390x844 and 360x640",
+   "problem": "The duration links become 44 px inline-flex boxes, so one paragraph now has uneven gaps between its four lines: 88, 71 and 54 px (c6/lengths--c6-m390.jpg against lengths--today-m390.jpg).",
+   "skill": "impeccable layout (spacing rhythm); design-taste 9.C 'mathematically perfect padding, no awkward gaps'",
+   "fix": "Do what the guide-link row already does: line-height:44px on the whole .pkg-note paragraph, with the links kept inline and padding:10px 0 for the finger area. Every line then keeps one rhythm. With C2 approved this paragraph becomes C2's list and the rule is unused (see cross-proposal).",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "site-wide, phones and tablets",
+   "problem": "C6 owns B10 for the round, but site.css still has 11 :hover rules outside @media (hover:hover). Among them are .btn-primary:hover (twice), .btn-outline:hover, .crumb a:hover, .svc a.link:hover, .foot-grid a:hover and nav.main a:hover. On Android a tapped Continue therefore keeps its hover colour. C6 also sets no -webkit-tap-highlight-color, so its new press state on the file chooser button sits under the grey Android tap flash.",
+   "skill": "lead B10; redesign-existing-projects 'interactivity and states'",
+   "fix": "In the C6 block, add @media (hover:none){...} resets of those base :hover rules to their resting values, plus button,.btn,input[type=file]{-webkit-tap-highlight-color:transparent}. No new colour, and no other proposal's class is touched.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c7",
+   "severity": "should-fix",
+   "where": "package pages, 1440x900",
+   "problem": "Running text reaches 90 characters a line, the same as today (for example 'Dates & price notes', 'Who it suits' and the plan introduction). The round's reading column is 34rem.",
+   "skill": "lead B6; redesign-existing-projects 'body text too wide (about 65 characters)'",
+   "fix": "At 1021 px and wider: .c7-body p, ol.itin p, .c7-body li{max-width:34rem} at 17 px.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c7",
+   "severity": "should-fix",
+   "where": "package pages, all widths ('Other Umrah tiers')",
+   "problem": "The tier rows are raised white cards with 12 px corners and a › mark at the end. The price is in navy and runs on after a dash ('Executive 10 days — from PKR 425,000'). They lift on hover and have no press state. The current tier is a grey card in the same stack although it is not a link (c7/tiers-umrah--c7-m390.jpg, scrolled-umrah--c7-d1440.jpg). C2's rows follow the home row recipe; these do not.",
+   "skill": "lead B4, B10, B11; design-taste 4.4 shape lock",
+   "fix": "Use the home tour row recipe: 14 px corners, navy name with the length under it, price in blue on the right, no ›, an :active tint of at least 10%, and hover only inside @media (hover:hover). Show the current tier as plain text in the same list, not as a card.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c7",
+   "severity": "should-fix",
+   "where": "tour pages with a photo credit, every width",
+   "problem": "C7 sets the photo credit to 11 px on phones and 11.5 px on tablets and laptops. Today it is 12 px on tablets and laptops, so C7 makes it smaller (measured on turkey-tour and malaysia-tour).",
+   "skill": "lead B7 (small print never under 12 px)",
+   "fix": "font-size:12px at every width.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c7",
+   "severity": "should-fix",
+   "where": "price bar 360 to 412, tablet banner 768",
+   "problem": "C7 draws its own generic chat bubble as the WhatsApp mark: green inside the white Umrah button and light blue (gold300) inside the navy tour button. That is two colours for one mark, and neither is the WhatsApp glyph that C3 owns (combined pages show C3's glyph in the bottom bar directly under the strip).",
+   "skill": "lead B1; design-taste 4.2 colour consistency lock",
+   "fix": "Give the WhatsApp buttons the site class btn-wa, so C3's mark replaces the drawing when C3 is present. Without C3, use C1's inline drawing in one colour.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c7",
+   "severity": "should-fix",
+   "where": "/package/turkey-tour at 360x640 and 390x844; /package/malaysia-tour at 360",
+   "problem": "Headline lines start with a dash or an ampersand: 'Turkey Tour / — Istanbul & / Cappadocia — 8 days.' at 360, and 'Turkey Tour — Istanbul / & Cappadocia — 8 days.' at 390.",
+   "skill": "redesign-existing-projects 'orphaned words'; lead SHOULD",
+   "fix": "Put a non-breaking space before ' —' and ' &' in the h1 of the pages where balanced wrapping breaks there. Assert the exact text first; no word changes.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c6",
+   "severity": "consider",
+   "where": "/book and /apply-visa Documents step, all widths",
+   "problem": "Once a file is taken, its name shows twice, one line apart: the browser's 'ok-photo-120kb.jpg' beside the button and the green '(tick) ok-photo-120kb.jpg (120 KB)' under it (c6/book-docs--c6-s360.jpg, --c6-d1440.jpg).",
+   "skill": "steve-jobs-design-review 1 (what can we remove); frontend-design 'each element does one job'",
+   "fix": "Add .fileline:has(.picked:not(:empty)) input[type=file]{color:transparent}. The button stays and the green line names the file. Browsers without :has() keep today's look.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c6",
+   "severity": "consider",
+   "where": "/book Documents step, all widths",
+   "problem": "The new 'Choose File' outline button is 44 px tall, while the outline buttons just below it ('Send documents on WhatsApp instead', Back) are 48 px. That is two heights for one button style in one card.",
+   "skill": "design-taste 4.4 one system; impeccable polish",
+   "fix": "Set min-height:48px on ::file-selector-button.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c6",
+   "severity": "consider",
+   "where": "guide pages, 390x844",
+   "problem": "The four links under a guide wrap as 'All guides . Umrah packages . Umrah visa .' with 'Contact us' alone on a second line 46 px lower, and a separator dot left hanging at the end of the first line (c6/guide-row--c6-m390.jpg).",
+   "skill": "redesign-existing-projects 'orphaned words'",
+   "fix": "Add text-wrap:balance to the same :has() paragraph rule.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c7",
+   "severity": "consider",
+   "where": "Umrah package pages, 360x640 and 390x844",
+   "problem": "The price shows twice on the first screen: the banner's 'From PKR 285,000 per person' at y=242 and the bar's 'PKR 285,000 from . per person' at y=587 (360) and y=791 (390) (c7/first-umrah--c7-s360.jpg).",
+   "skill": "Jobs simplicity audit",
+   "fix": "Hiding the bar's price while the banner price is in view needs new script (an IntersectionObserver). If C7 does not add it, leave the duplicate and tell the owner why.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c7",
+   "severity": "consider",
+   "where": "package pages, 1440x900",
+   "problem": "The booking card's label 'ECONOMY UMRAH . 15 DAYS' repeats the headline and the facts line printed right beside it. It is a small-capitals label on a card that already sits next to the name (c7/first-umrah--c7-d1440.jpg).",
+   "skill": "Jobs 'what can we remove'; design-taste eyebrow restraint",
+   "fix": "Hide the card's label from view at 1021 px and wider, keeping it for screen readers.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c7",
+   "severity": "consider",
+   "where": "site.css",
+   "problem": "C7's block is 10,873 bytes raw and 3,527 bytes after gzip -6, about two and a half times the size of C6's block (4,514 raw), on a stylesheet every page loads.",
+   "skill": "combining note A5",
+   "fix": "After the fixes above, drop the rules that exist only to beat C1 (moving the banner rules into :where() removes several) and the duplicated content:\"\\203A\" line.",
+   "critic": "taste"
+  },
+  {
+   "proposal": "c7",
+   "severity": "must-fix",
+   "where": "All ten /package/ pages, combining step (C3 then C7), any size",
+   "problem": "c7_apply.py stops when C3 has run first: 'STOP: umrah-economy-15: expected exactly one fixed bar content, found 0'. C3 renames the strip button ('Enquire →' becomes 'Book now' on Umrah pages and 'WhatsApp enquiry' on tour pages), and both of C7's bar anchors (c7_apply.py around lines 400 and 466) match only 'Enquire →'. If the owner approves both, C7 cannot be applied (rule A1).",
+   "skill": "Combining note A1/A2; ux-designer: consistency of the shipped system",
+   "fix": "Make both bar patterns accept '>(?:Enquire →|Book now|WhatsApp enquiry)</a>'. I tested this in a scratch copy: C3 then C7 runs, a second C7 run writes 0 files, and C1 afterwards reports the 10 pages as owned and untouched. Result at 360x640 with C3: strip 526 to 587, bar 587 to 640, 449 px of page, every strip button 48 px tall.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c6",
+   "severity": "must-fix",
+   "where": "/apply-visa/<country> (19 pages), Documents step, every size",
+   "problem": "Under each of the five restyled file choosers, 'This file is larger than 600 KB — please choose a smaller file.' is already showing before anything has been chosen (display block, 16.5 px, 5 of 5 boxes). The new 'Choose File' button sits directly over a message saying the visitor has already failed. This is M-009 and also happens today, but C6 restyles exactly these boxes. Screenshot shots/sheet-c6-visa.jpg.",
+   "skill": "ux-heuristics Nielsen 9 and 1; design-everyday-things: feedback",
+   "fix": "Add one rule to C6's block: .upload .err{display:none;font-size:13.5px;font-weight:700;color:var(--err);margin-top:6px}. group-e.js shows the message with an inline display:block when a file really is too large, and the booking form's .wstep .err.show is more specific, so both keep working.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "/plan, last screen when the save is refused, 360x640 and 390x844",
+   "problem": "The message says 'send it to us on WhatsApp with the button below', but the button is off screen: at 360x640 it sits at y=720 to 796 while the bar starts at 571. planNotSent scrolls the heading to the middle of the screen. Screenshot shots/sheet-c6-plan-out.jpg.",
+   "skill": "design-everyday-things: error message gives the alternative path; Nielsen 9",
+   "fix": "Remove the scrollIntoView({block:'center'}) call in planNotSent. In the failed state only, put the button directly under the message: .wstep .sub.mf-submit-err~.sheet-result{display:flex;flex-direction:column} and its .btn{order:-1;margin-bottom:12px}.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "/plan steps 1 to 5, the forward button, all sizes",
+   "problem": "The dimmed forward button has a contrast of 2.72:1, below the lead's 3:1. Tapping it does nothing, and the page's own sentence for this case ('Please choose what we are planning.' and four others) can never appear, because a disabled button receives no tap. At 360 px on step 1 it sits a screen below the tiles. Screenshot shots/sheet-c6-plan-s.jpg.",
+   "skill": "ux-designer anti-pattern: disabled buttons without explanation; microinteractions: state",
+   "fix": "Use .btn:disabled{opacity:.55}, which keeps the navy at about 3.8:1. While the button is dimmed, show the step's existing sentence as a quiet hint: .wstep:has(.wnav .btn:disabled) .err{display:block;color:var(--text2);font-weight:600}.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "/book and /apply-visa Documents step, keyboard, all sizes",
+   "problem": "The file chooser keeps the old field glow as its focus ring (3px rgba(14,123,218,.3), 1 px offset), about 1.5:1 on the pale box. A keyboard user cannot tell which of the identical 'Choose File' buttons has focus.",
+   "skill": "ui-ux-pro-max-2 accessibility; lead decision B10",
+   "fix": ".upload input[type=\"file\"]:focus-visible{outline:3px solid #0E7BDA;outline-offset:2px}",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "Outline buttons in forms on touch screens (steppers, Back, 'Send documents on WhatsApp instead'), 360x640",
+   "problem": ".btn-outline:hover is not inside @media (hover:hover). After a tap the button stays filled navy (measured rgb(16,39,72) with :hover true), so it reads as 'selected'.",
+   "skill": "Lead decision B10; design-everyday-things: false signifier",
+   "fix": "In C6's block: @media (hover:none){.btn-outline:hover{background:transparent;color:var(--ink800)}.btn-primary:hover{background:var(--ink800);box-shadow:none}}. Keep the :active scale as the press state.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c7",
+   "severity": "should-fix",
+   "where": "The three Umrah package pages, 'Other Umrah tiers', all sizes (seen at 360x640 and 1440x900)",
+   "problem": "The tier rows that are links are raised white cards with a gold › after the name, the price on a second line, a 12 px corner and no press state. Pressing 'Executive 10 days' measured transform none and a white background, with the default blue tap flash rgba(51,181,229,.4). Screenshot shots/c7-eco-s-prop-tiers.jpg.",
+   "skill": "Lead decisions B4, B10, B11; microinteractions: immediate feedback",
+   "fix": "In C7's block: .c7-tiers a{border-radius:14px;-webkit-tap-highlight-color:transparent}, .c7-tiers a::after{content:none}, .c7-tiers a:not([aria-current]):active{background:var(--ink50)} (a tint of at least 10%). Put the existing 'from PKR …' line in blue on the right using flex. No word changes.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c7",
+   "severity": "should-fix",
+   "where": "Seven tour pages, banner photo credit: 11 px at 360 and 390, 11.5 px at 768 and 1440",
+   "problem": "'Galata Tower, Istanbul — representative photo, not a MavensFLY group' is 11 to 11.5 px on a chip with an 8 px corner. It is still 11 px after C1 is applied. This is the honesty line a sceptical visitor needs to be able to read. Screenshot shots/c7-tur-s-prop-second.jpg.",
+   "skill": "Lead decisions B7 and B11",
+   "fix": "In both .page-hero.c7-hero .hero-credit rules: font-size:12px and border-radius:12px.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c7",
+   "severity": "should-fix",
+   "where": "The three Umrah package pages, 'Next steps', 360x640 and 390x844 (also 768 and 1440)",
+   "problem": "The sentence still reads 'Request a quote … Or message us on WhatsApp with the package name already filled in.', but the two buttons it described are now hidden, so the instruction points at nothing. On a phone the only action in reach is 'Book now', a different name for the same form, which sounds like a commitment right after 'free, no obligation'. Screenshot shots/c7-eco-s-prop-card.jpg.",
+   "skill": "design-everyday-things: gulf of execution, mapping; Nielsen 4 (one name per action)",
+   "fix": "No new words. Make 'Request a quote' a text link to /book/<package> and 'message us on WhatsApp' a link to the card's wa.me address, at least 44 px tall by padding. Do the same for 'Message us on WhatsApp' on tour pages.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c6",
+   "severity": "consider",
+   "where": "/plan step 3 steppers, 360x640 and wider",
+   "problem": "In Nunito the − and + signs are thinner and smaller than the 20 px number between them, and the sign is the button's only label. Screenshot shots/sheet-c6-b.jpg.",
+   "skill": "design-everyday-things: perceivable signifiers",
+   "fix": "#gpAdultsMinus,#gpAdultsPlus,#gpChildrenMinus,#gpChildrenPlus{font-size:20px;line-height:1}",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c6",
+   "severity": "consider",
+   "where": "/plan last screen, screen readers, all sizes",
+   "problem": "When the plan arrives, the change to 'Plan received' happens outside any live region and focus stays on BODY. The only live region is removed at that same moment, so a screen-reader user hears nothing.",
+   "skill": "ux-designer accessibility; Nielsen 1",
+   "fix": "After st.end() succeeds, set tabindex=-1 on the step's h2 and call focus({preventScroll:true}).",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c6",
+   "severity": "consider",
+   "where": "/book Documents step, all sizes",
+   "problem": "After a file is refused as too large, its name still shows beside the now button-like chooser, so it reads as attached. This also happens today. Screenshot shots/sheet-c6-book-s.jpg.",
+   "skill": "design-everyday-things: gulf of evaluation",
+   "fix": "Clear the input's value when the size check fails (one line each in mf-booking.js and group-e.js). This is outside C6's brief, so schedule it as a follow-up.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c7",
+   "severity": "consider",
+   "where": "Umrah day plan timeline, 360x640 and 390x844",
+   "problem": "Hollow blue rings the size of radio buttons sit beside each day label. On a page about choosing a package they read as options to tick, though nothing is tappable. Screenshot shots/c7-eco-s-prop-plan.jpg.",
+   "skill": "design-everyday-things: no false signifiers",
+   "fix": "Use solid dots instead (fill var(--ink500), 8 to 10 px) on the existing line. CSS only.",
+   "critic": "usability"
+  },
+  {
+   "proposal": "c7",
+   "severity": "must-fix",
+   "where": "apply script, all ten /package/ pages, combined order C3 then C7",
+   "problem": "c7_apply.py (current version, 10:09) stops on a copy where C3 ran first: 'STOP: umrah-economy-15: expected exactly one fixed bar content, found 0'. C3 has already renamed the strip's 'Enquire →' to 'Book now' (B3), but C7's fixed-bar regex still expects the old 'Enquire →' and the dStickyName span. Reproduced with combine.py on a fresh clone of go-4 (C3 OK, C7 FAILED). As it stands C7 cannot be approved together with C3, which breaks rule A1.",
+   "skill": "Combining note A1 and A2 (anchor to the smallest markup, tolerate what earlier scripts add); extract-design-system 'do not treat one page as proof'",
+   "fix": "Anchor the bar edit to the price block only (the <div class=\"sp\">...</div> line) and accept the button as either 'Enquire →' (base) or 'Book now' (after C3), asserting one of the two. Then run combine.py c3 c2 c7 c1 c5 c6 c4 and a second C7 run that changes nothing.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c7",
+   "severity": "must-fix",
+   "where": "/package/umrah-economy-15 and /package/turkey-tour, 360x640 and 1440x900, combined with C1 (and C3, C2, C5, C6, C4)",
+   "problem": "Measured proof that the package banner does not give way to C1 (rule A3). With C1 present the package h1 is 28 px on phones and 46 px on laptops; every other inner banner is 26.6 px and 48 px. The photo credit stays at 11 px / 11.5 px where C1 sets 12 px. The intro runs 605 px wide (56ch at C1's 18 px) where C1's runs 544 px (34rem). The line height comes from C1 and the size from C7, a mix neither builder designed. The package banner is 330 px tall with facts split by a hairline; C1's is 435 px tall with dark fact chips. That makes two banner families on inner pages. Compare /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c7/first-umrah-s1440-comb.png with /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c7/c1ref-1440.png. Also, <main> does not carry data-r2=\"c7\" yet, so C1 and C4 still insert and restyle on these pages.",
+   "skill": "extract-design-system / theme-factory (one set of tokens applied consistently); combining note A3; web-typography (one heading scale)",
+   "fix": "Move every '.page-hero.c7-hero ...' rule that sets type, padding, credit or colour into ':where(.c7-hero) ...' (zero weight). Keep at normal weight only the layout rules: the desktop card overlap and the hidden price and buttons at 1021 px and wider. Put data-r2=\"c7\" on <main>. Re-shoot the pairs with C1 applied.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c7",
+   "severity": "must-fix",
+   "where": "/package/* at 1440x900 (also 1366x657)",
+   "problem": "Running text on laptops runs well past the agreed column. Paragraphs in the left column are 625 px wide at 15.5 px, 80 to 90 characters a line (umrah-economy-15). The banner intro is capped in ch units (max-width 54ch/56ch), which gives 75 characters a line on Umrah pages and up to 82 on the Turkey tour. B6 sets 34rem and 17 px (64 to 70 characters) and rules out ch, and A3 makes C7 responsible for its own measure.",
+   "skill": "web-typography 'Typographic measurements' (45 to 75 characters, 66 best) and Quick Diagnostic row 2; lead decision B6",
+   "fix": "Inside [data-r2=\"c7\"] at 1021 px and wider: '.c7-body p, .c7-body li, .page-hero.c7-hero .lede{max-width:34rem;font-size:17px}'. The 625 px column itself stays; only the text measure changes. Replace the 54ch/56ch caps with 34rem.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "34 pages with a .pkg-note sentence (20 destination pages e.g. /destinations/baku, 12 Umrah city pages e.g. /umrah-packages/lahore, 2 more), 360 to 900 px",
+   "problem": "The rule '.pkg-note a{display:inline-flex;min-height:44px}' was described as opening up the package-length links, but it applies to every .pkg-note paragraph, and those are running sentences ('Plan this trip with our tour packages, visa assistance and travel guides, or ask on WhatsApp...', 'Compare all Umrah packages · Check Umrah visa requirements...'). Lines that hold a link now sit 44 px apart while lines without one keep the normal spacing, so one paragraph has two line spacings. At 360 the pkg-note on /umrah-packages/lahore grows from 138 to 176 px and on /destinations/baku from 96 to 115 px. Screenshots: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c6/pkg-dest-s360-c6.png and /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c6/pkg-lahore-s360-comb.png. In the combined build the row it was written for (the length links on /umrah-packages) is gone, because C2 owns and rebuilds that page (0 pkg-note there).",
+   "skill": "web-typography 'Typographic measurements' (body line height 1.4 to 1.8, one even line spacing per paragraph); WCAG 2.5.8 exempts links inside a sentence, so the 44 px target rule does not require this; make-interfaces-feel-better 16 (extend the hit area with a pseudo-element, do not move layout)",
+   "fix": "Scope the rule to the length rows only: '.pkg-note:has(a[href$=\"-days-umrah\"]) a{...}' (the two pages whose pkg-note lists 5 days, 7 days...). Leave links inside sentences as they are today, or give them only invisible vertical padding, which moves nothing. Describe the change to the owner as 'two pages'.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "/plan, failed save (simulated), 360x640 and 390x844",
+   "problem": "In the failed state the WhatsApp button, the only way forward, is below the first screen at both phone sizes. At 360x640 scrollIntoView with block:'center' puts the heading at y=288, leaving the progress dots and part of the banner above it, and #gpWaLink sits at y=720 to 796. At 390x844 the button sits at y=823 to 899, and the bottom bar covers the last 70 px of the screen. The full 8-line plan preview stands between the red message ('...with the button below') and the button. Screenshots: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c6/plan-fail-s390-c6.png and /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c6/plan-fail-s360-c6.png. The lead asked for this check; it fails.",
+   "skill": "emil-design-eng 'Preventing jarring changes' and microinteraction feedback (a state change lands where the eye is); ui-refactor hierarchy (the primary action of a state is in view)",
+   "fix": "Two small changes, no new words. In planNotSent(), scroll with block:'start' and give the step a scroll-margin-top equal to the header height plus 12 px. In the failed state only, reorder the result box so the button follows its heading: '.mf-submit-err+.sheet-result{display:flex;flex-direction:column}' with '#gpWaLink{order:1}' and '#gpSummaryText{order:2}'. Then check that heading, message and button fit between the header and the bottom bar at 360x640.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "booking payment step (/book/umrah-vip-7 and the other two) 360 and 390 px; /plan last step 360 and 390 px",
+   "problem": "Phone numbers break inside button labels. Payment step: 'WhatsApp +92 325 / 7359610' (242x76 at 360, 256x76 at 390). Planner: 'Open WhatsApp +92 / 325 7359610' at 360 and 'Open WhatsApp +92 325 / 7359610' at 390. Today the payment label fits on one line only because the page is 26 px wider than the screen. text-wrap:balance alone does not fix it: for 'WhatsApp +92 325 7359610' a balanced break still falls inside the number.",
+   "skill": "web-typography Quick Diagnostic 'no orphaned words'; make-interfaces-feel-better 10 (text-wrap: balance on short labels)",
+   "fix": "Keep the number whole. Write the two button labels with non-breaking spaces inside the number (+92&nbsp;325&nbsp;7359610, same visible words), in the apply script and wherever mf-plan.js or the page sets the label, and add 'text-wrap:balance' to '.btn'. The labels then read 'WhatsApp / +92 325 7359610' and 'Open WhatsApp / +92 325 7359610'. Also check 'Send documents on WhatsApp instead' with balance at 390 (today 'Send documents on WhatsApp / instead', an orphan).",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "booking and visa Documents step, all sizes (keyboard)",
+   "problem": "The file chooser is now drawn as a button, but its focus ring is still the field halo: 3 px rgba(14,123,218,.30) at 1 px offset around the whole row, about 1.5:1 against the card (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c6/docs-focus-s390-c6.png). B10 asks for the site's one ring (3 px #0E7BDA, 2 px offset) on every control, and WCAG 2.4.11/1.4.11 ask for 3:1 on a focus indicator.",
+   "skill": "make-interfaces-feel-better (walk every state, focus included); web-design-guidelines (visible focus); lead decision B10",
+   "fix": "Add '.upload input[type=\"file\"]:focus-visible{outline:3px solid var(--gold500);outline-offset:2px}' inside the C6 block. The radius is already 10 px, so the ring follows the shape. No colour or token is added.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "/plan step 1 and every wizard step with a disabled forward button, all sizes",
+   "problem": "The dimmed forward button uses opacity .45 on navy. The label is white on an effective #939EAD, 2.72:1, and the button reads as a neutral grey block rather than the same navy button waiting (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c6/plan1-s1440-c6.png). The lead asked for at least 3:1 with the navy still recognisable. On devices that hover, '.btn-primary:hover{background:var(--ink600)}' still darkens it, so a disabled button reacts as if it were usable.",
+   "skill": "make-interfaces-feel-better 18 (states from the opacity of one colour, still readable); emil-design-eng (a control's state reads at a glance); contrast rule of the brief",
+   "fix": "'.btn:disabled{opacity:.6}' gives 4.17:1 and still reads as weaker than the live navy (.55 gives 3.59:1). Add '.btn-primary:disabled:hover{background:var(--ink800)}' so it does not react. No new colour.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c6",
+   "severity": "should-fix",
+   "where": "/plan, 'Sending your plan...' state, 360 and 390 px",
+   "problem": "The turning ring is an inline box placed before the sentence 'Please keep this page open until it says \"Plan received\".' On phones the sentence wraps to two lines and the second line starts under the ring instead of under the text, so the ring reads as a stray bullet and the left edge is ragged (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c6/plan-sending-s390-c6.png). The ring is also attached to the instruction rather than to the status it shows.",
+   "skill": "make-interfaces-feel-better 2 (optical alignment of an icon with text); microinteractions (the indicator sits on the state it reports)",
+   "fix": "Hang the ring: '.mf-send-note>p:first-child{position:relative;padding-left:26px}' with the ::before positioned absolutely at left:0, top:.3em, so both lines share one left edge. The same rule serves the booking and visa sending notes.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c7",
+   "severity": "should-fix",
+   "where": "'Other Umrah tiers' rows, all three Umrah pages, all sizes",
+   "problem": "The tier rows are raised white link cards, but they do not follow the round's one row recipe (B4) or its states (B10, B11). Corner radius is 12 px (rows are 14). There is a › arrow on the right (rows carry no arrow). Name and price are in the same navy bold on two lines, instead of a navy name with the price in blue. There is no press state: no :active rule for '.c7-tiers a', no tint, no tap-highlight reset. The hover lift is correctly gated. /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c7/tiers-umrah-s390-c7.png",
+   "skill": "make-interfaces-feel-better 12 and emil-design-eng 'Buttons must feel responsive' (a visible press on everything tappable); make-interfaces-feel-better 1 (radius from the system); lead decisions B4, B10, B11",
+   "fix": "Add '.c7-tiers a{border-radius:14px;-webkit-tap-highlight-color:transparent}' and '.c7-tiers a:active{background:var(--ink50)}' (a tint of at least 10%). Drop the '::after' arrow and set the price span in var(--ink500), the blue of the home row. Keep the current-tier row flat as it is.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c7",
+   "severity": "should-fix",
+   "where": "package banner at all sizes, first load (motion on)",
+   "problem": "C7 adds children to .hero-in, but the existing entrance only staggers children 1 to 4 (0, .08, .16, .24 s). On tour pages the intro (child 5) and the buttons (child 6) start at 0 s, before the headline (.08 s); on Umrah pages the buttons (child 5) do. The banner builds out of order: buttons and long paragraph first, headline second. Measured on /package/turkey-tour at 768: 'lede: delay 0s, c7-cta: delay 0s'.",
+   "skill": "make-interfaces-feel-better 5 (split and stagger in reading order); emil-design-eng 'Stagger animations' (short, in order, never blocking)",
+   "fix": "Add '.c7-hero .hero-in>*:nth-child(n+5){animation-delay:.24s}' to the C7 block. This adds no new motion, and the site's reduced-motion rule already turns it off.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c7",
+   "severity": "should-fix",
+   "where": "seven tour pages, photo credit, 360x640 (11 px) and 1440x900 (11.5 px)",
+   "problem": "The banner photo credit ('Galata Tower, Istanbul — representative photo...') is set at 11 px on phones and 11.5 px on laptops by '.page-hero.c7-hero .hero-credit' and its phone override. B7 says small print is never under 12 px in this round. Because the rule carries weight, C1's 12 px cannot win either.",
+   "skill": "web-typography Quick Diagnostic (sizes); lead decision B7",
+   "fix": "Set font-size:12px in both rules, and move them inside :where() as above so C1's credit style governs when C1 is present.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c7",
+   "severity": "should-fix",
+   "where": "tablet banner (641 to 1020 px), white 'Book now' button",
+   "problem": "'.c7-go:hover{background:var(--gold100)}' is not inside @media (hover:hover), so on a tablet a tap leaves the button stuck in its hover tint. B10 puts every hover inside (hover:hover).",
+   "skill": "emil-design-eng 'Touch device hover states'; lead decision B10",
+   "fix": "Wrap that one rule in '@media (hover:hover){...}'.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c6",
+   "severity": "consider",
+   "where": "/plan step 1 at 1021 px and wider (1440x900 shown)",
+   "problem": "The option tiles lose their oval shape only at 900 px and narrower. On laptops the same two- and three-line tiles keep the 999 px pill radius (210x91 px tiles with 45 px ends, so 'International Tour / Baku, Türkiye, Dubai, / Europe...' is an oval). Phone and laptop show two different shapes for one control (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c6/plan1-s1440-c6.png).",
+   "skill": "make-interfaces-feel-better 1 (radius follows content); lead decision B11 (radii from the approved set)",
+   "fix": "Move '#gpTypes button,#gpBudgets button{border-radius:16px}' out of the 900 px media query so every width uses the same tile. 16 is in the approved set.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c6",
+   "severity": "consider",
+   "where": "booking and visa Documents step, 1440x900 and 768x1024",
+   "problem": "The file chooser button is described as 'drawn like the site's outline buttons', but it has a 1.5 px border, 44 px height and a 14.5 px label. The outline buttons right under it ('Send documents on WhatsApp instead', 'Back') are 2 px, 48 px and 16 px (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c6/docs-s1440-c6.png). Side by side, the file button looks lighter and smaller than its neighbours.",
+   "skill": "extract-design-system / ui-refactor 'define systems, no arbitrary values'",
+   "fix": "Use the .btn-outline values (2 px border, 16 px label; the 44 px minimum height can stay on phones), or keep 1.5 px and describe it as a deliberately secondary control. No new token.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c6",
+   "severity": "consider",
+   "where": "guides, row of four links at the end (e.g. /guides/how-to-perform-umrah) 360 px",
+   "problem": "With line-height 46 px the row wraps as '← All guides · Umrah packages · Umrah visa ·' followed by 'Contact us' alone on a second line: a trailing separator and an orphan (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c6/guiderow-s360-comb.png).",
+   "skill": "web-typography Quick Diagnostic (no orphaned words; text-wrap: balance)",
+   "fix": "Add 'text-wrap:balance' to the same ':has()' rule, which gives two lines of two links.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c7",
+   "severity": "consider",
+   "where": "/package/* at 320x568, with C3 applied first",
+   "problem": "At 360x640 the strip and C3's bar leave 449 px of page between the header (bottom 77) and the strip (top 526), which passes the lead's 430 px. At 320x568 the same pair leaves 377 px (strip 454 to 515, bar 515 to 568). Every button is 48 px tall. /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c7/scroll-comb-s320-umrah-economy-15.png",
+   "skill": "ui-refactor hierarchy (content first on small screens)",
+   "fix": "Below 360 px, let the strip drop its second line ('from · per person') so it is about 52 px tall: hide '.c7-hero~.sticky-price .sp span' under 359 px, provided the price stays labelled for screen readers. Otherwise accept it and tell the owner.",
+   "critic": "craft"
+  },
+  {
+   "proposal": "c7",
+   "severity": "consider",
+   "where": "/package/* at 768x1024",
+   "problem": "On tablets the body text runs the full 720 px at 15.5 px, 97 to 104 characters a line. This is the same as today, so not made worse, but the banner intro above it is capped at 551 px, so one screen has two measures.",
+   "skill": "web-typography (45 to 75 characters)",
+   "fix": "Optional: apply the same 34rem cap to .c7-body p and li from 641 px up, which also makes the tablet page agree with the laptop one.",
+   "critic": "craft"
+  }
+ ],
+ "cross": [
+  "C3 and C7 label the strip button differently: C3 writes 'Book now' and 'WhatsApp enquiry', C7 writes 'Book now ›' and 'Enquire on WhatsApp'. Both must use B3/B5 exactly ('Book now' with no ›, 'Enquire on WhatsApp' or 'WhatsApp'). C3's relabel is also what breaks C7's apply script.",
+  "With C3 applied first, the Umrah strip's WhatsApp button sits 61 px above the bar's WhatsApp button (shots/c7b-c3c7-eco-s-first.jpg). C3's a.btn[data-r2-generic]{display:none} already reaches the strip, so C7 only needs to add the attribute.",
+  "With C3 applied first, at 320x568 the header, strip and bar cover 191 px and leave 377 px of page. At 360x640 there is 449 px, which passes the lead's 430 px.",
+  "With C1 applied after C7, C1's banner values win as intended, but C1 skips the owned pages, so only C7 can move the long tour descriptions out of the banner.",
+  "C6 and C7 both pad the tel link on the package card ('Prefer to talk first? Call…'), which shifts the line by 2 px. One of the two should yield.",
+  "Form WhatsApp buttons (planner 'Open WhatsApp…', 'Send documents on WhatsApp instead') carry no WhatsApp mark, while C3's bar and banner buttons do. Adding btn-wa needs an HTML change outside C6's brief, so it is a follow-up for the lead.",
+  "C6 forces 16 px fields with !important at 900 px and narrower. C2's filters and any C5 inputs will follow it, so their phone screenshots should be re-taken with C6 applied.",
+  "Breadcrumbs measure 46 px in a copy with C3, C7, C1, C5 and C6 applied, so the earlier C1 and C6 clash is settled. C6 applies cleanly after C3, C7 (patched), C1 and C5, and alone it gives exactly the C6 build. The planner's failed and received states have not yet been re-measured with C3's bar.",
+  "C7 cannot be applied after C3: its script stops on the fixed bar (combine.py c3 c2 c7). C3 rebuilds the bar and C7 rewrites its content, so as built today the owner cannot approve both.",
+  "Package banners (C7) and every other inner banner (C1) become two banner families once combined, because C7's rules are not inside :where(): facts as a hairline-split line against dark chips with 12 px corners, and a 46 px headline against 48 px.",
+  "Two WhatsApp marks on one phone screen: C3's glyph in the bottom bar and C7's own chat bubble (green or light blue) in the price strip right above it.",
+  "Tier rows (C7) against C2's and the home page's rows: an arrow mark, 12 px corners and an inline price, where B4 asks for the home row recipe.",
+  "C6 and C1 both give breadcrumb links a tall tap area: C6 '.crumb a{padding:14px 5px;margin:-14px -5px}', C1 '.page-hero .crumb a{display:inline-block;padding:12px 0;margin:-12px 0}'. Combined, C1 wins inside banners (36x46 px) and C6 elsewhere (46x45 px). Nothing shifts visibly, but one element has two owners. Scope C6's rule to breadcrumbs outside a banner.",
+  "C6's 44 px duration links target the '.pkg-note' paragraph on /umrah-packages, which C2 replaces with its own list (c2-links). With C2 approved, C6's rule does nothing there, and C6's owner screenshot c6-length-links shows a change the visitor will never see. Say so in C6's text for the owner.",
+  "Tap highlight: C2 and C3 each set -webkit-tap-highlight-color for their own controls, and C6 (which owns B10) sets none. The round needs one rule, and it is C6's to write.",
+  "C6 and C7 both enlarge the phone link in the booking card's small print: C6's '.fine a[href^=\"tel:\"]' with 13 px padding and C7's '.c7-card .fine a' inline-block with 12 px. One link, two owners. Keep C7's on the package pages and scope C6's rule out of [data-r2].",
+  "C7 and C3: the order C3 then C7 fails today, because C7's fixed-bar anchor expects the 'Enquire →' label that C3 has already renamed. Until this is fixed the owner cannot approve both.",
+  "C7 and C3: once combined, the Umrah strip's icon-only WhatsApp button sits 60 px above C3's WhatsApp tab, so two green marks are stacked (/tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/r2/critique-craft/c7/first-umrah-s360-comb.png). The lead's data-r2-generic instruction removes the upper one. C7's own chat drawing in '.c7-wa svg' is then never seen at the widths where the bar shows and could be dropped (B1: C3 owns the mark).",
+  "C7 and C1: once combined, inner pages have two banner recipes: h1 28/46 px against 26.6/48 px; credit 11 to 11.5 px against 12 px; facts as a hairline-split line against dark chips with 12 px corners; intro 605 px wide against 544 px. See the C7 must-fix on A3.",
+  "C6 and C1, breadcrumbs: both give breadcrumb links a tall tap area. Combined (C3, C2, C1, C5, C6, C4 in order, checked at 360 and 768), C1's '.page-hero .crumb a' wins on banners (inline-block, 46 px) and C6's rule applies only to breadcrumbs outside a banner. Nothing doubles and nothing shifts. C6 could drop its rule for banner breadcrumbs so it does not carry a dead rule.",
+  "C6 and C2, length links: C6's '.pkg-note a' rule was written for the length row on /umrah-packages, which C2 replaces. Once combined, the rule affects only running sentences on 34 other pages (see the C6 finding).",
+  "C6 owns field and button type for the round. Its 16 px fields at 900 px and narrower also reach C2's filter search box and the Enquire panel, which is right. No other proposal sets an input font size, so there is no conflict.",
+  "Corner radii across the two: C6 uses 16 px on planner tiles and 10 px on the file button; C7 uses 12 px on tier rows, 14 px on the route strip and 16 px on the included panel. Only C7's 12 px tier rows fall outside the approved row radius (14)."
+ ],
+ "lead_designer_notes": {
+  "c6": [
+   "MUST. Section B of the combining note is binding and overrides a critic's fix where they differ. For you: you own field and button type sizes and fonts for the whole round (B, shared pieces), B7 (nothing under 12 px that you set), B10 (hover only inside @media (hover:hover), a press state on everything tappable, one focus ring). C1 also gives breadcrumb links a tall tap area and C3 rebuilds the bottom bar: test your block with C3 and C1 applied first and make sure nothing shifts or doubles.",
+   "SHOULD. Two-line button labels break badly: in c6-planner-not-sent--proposed-mobile.jpg the button reads 'Open WhatsApp +92 325 / 7359610', with the phone number cut in two. Give button labels that wrap an even break (text-wrap:balance), so that label reads 'Open WhatsApp / +92 325 7359610'; check 'Send documents on WhatsApp instead' still breaks well.",
+   "CONSIDER. The dimmed forward button is a solid grey slab as wide as the form. Make sure it still reads as the same button waiting, not as a different control: keep the navy at reduced strength rather than a neutral grey, and check the label's contrast is at least 3:1 so the word can still be read.",
+   "CONSIDER. In the failed state the red-edged message is followed at once by the existing heading 'Your enquiry is ready.' Check the two read as one instruction (message, then the WhatsApp button close under it) at 360x640 without scrolling; tighten the spacing if the button falls below the first screen."
+  ],
+  "c7": [
+   "MUST. Section B of the combining note is binding and overrides a critic's fix where they differ. For you: A3 (you own the ten package pages: data-r2=\"c7\" on main; your own banner rules inside :where() so C1's banner values win when C1 is present; no banner button from C1 on your pages), B3 (the price strip's button: 'Book now' on the 3 Umrah pages; on the 7 tour pages the page's own words 'Enquire on WhatsApp', 'WhatsApp' under 390 px, with the WhatsApp mark), B5 (no arrow or › inside buttons: 'Book now', not 'Book now ›'; text links may end with ›), B6 (running text on laptops at the 34rem reading column and 17 px), B7, B10, B11.",
+   "MUST. Combining with the bottom bar (C3). C3 owns where the price strip sits on phones and how tall it is: it stands the strip on top of the bottom bar and tightens it to about 61 to 64 px. You own what the strip says. So: set only the strip's inner layout (columns, gaps, button sizes), never its position, bottom offset, z-index or outer padding. And when C3 is present the bar already carries a one-tap WhatsApp button with this package's message directly under the strip: put data-r2-generic on the strip's second 'WhatsApp' button on the 3 Umrah pages so C3 hides it at the widths where the bar shows (the strip is then price and 'Book now'). On tour pages the strip's one button stays. Test at 360x640 with C3 applied first: strip plus bar must leave at least 430 px of page, nothing covered, every button at least 44 px.",
+   "MUST. Long descriptions on tour pages. On the Turkey tour at 360x640 the banner is still more than a screen: a four-line headline, three fact lines and then a 60-word description that starts by repeating the price ('From PKR 320,000 per person. 7 nights split between…'), see c7-first-screen-tour--proposed-small.jpg. Treat it as C1 treats every other inner page: where the banner description is longer than about 155 characters, move the whole paragraph to directly below the banner (page background, reading column, 16 px on phones and 17 px on laptops), so the banner is headline, the fact lines, the price and the check line. No sentence is cut or repeated. Re-take the tour pairs.",
+   "SHOULD. Headline wraps: 'Turkey Tour / — Istanbul & / Cappadocia — 8 days.' starts a line with a dash. Put a non-breaking space before ' —' and ' &' in the h1 of the pages where balanced wrapping breaks there (assert the exact text first; no word changes). C1 makes the same repair on its pages.",
+   "CONSIDER. On the first phone screen of an Umrah page the banner says 'From PKR 285,000 per person' and the strip under it says 'PKR 285,000 from · per person' 600 px lower: the price twice in one screen, which is what the audit asked to reduce. While the banner price is in view the strip could show only its buttons; if that needs script, leave it and say so.",
+   "MUST. STYLESHEET WEIGHT. Move every rule that only the page(s) you own use out of site.css into a stylesheet file of your own, assets/css/r2-c7.css, and link it only from those page(s): one line <link rel=\"stylesheet\" href=\"/assets/css/r2-c7.css?v=...\"> placed directly after the page's site.css link in <head>, with exactly the same ?v= value as that site.css link (the release tool stamps both). This one line is the only change to <head> the round allows; titles, descriptions, canonical and structured data stay byte-identical, and your head check must prove that everything except this one line is identical. Keep in site.css only rules that other pages need (expected: none, or the few lines another proposal relies on). Report site.css growth and your own file's size, raw and gzip -6, before and after."
+  ]
+ }
+}
