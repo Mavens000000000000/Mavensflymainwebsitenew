@@ -392,7 +392,7 @@ CSS = r"""
   .c2-list .card-body{padding:24px 24px 22px;gap:10px}
   .c2-list .card h3{font-size:20px}
   .c2-list .card .price{font-size:26px}
-  .c2-cmp th,.c2-cmp td{padding-left:20px;padding-right:20px}
+  .c2-cmp th,.c2-cmp td,.c2-cmp th[scope="col"],.c2-cmp tfoot td{padding-left:20px;padding-right:20px}
   .c2-cmp th[scope="row"]{padding-left:24px;padding-right:12px}
   .c2-cmp th[scope="col"]{font-size:20px}
   .c2-cmp .c2-price td{font-size:26px}

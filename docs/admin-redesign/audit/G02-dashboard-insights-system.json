@@ -1,0 +1,1365 @@
+{
+  "group": "G02",
+  "title": "Dashboard home, CRM insights, system health, logs and delivery",
+  "files": [
+    {
+      "path": "lib/features/admin/admin_dashboard_home.dart",
+      "lines": 909,
+      "range": "1-909"
+    },
+    {
+      "path": "lib/features/admin/dashboard/dashboard_kpi_card.dart",
+      "lines": 110,
+      "range": "1-110"
+    },
+    {
+      "path": "lib/features/admin/dashboard/dashboard_panel.dart",
+      "lines": 61,
+      "range": "1-61"
+    },
+    {
+      "path": "lib/features/admin/dashboard/dashboard_progress_bar.dart",
+      "lines": 39,
+      "range": "1-39"
+    },
+    {
+      "path": "lib/features/admin/dashboard/dashboard_section_header.dart",
+      "lines": 51,
+      "range": "1-51"
+    },
+    {
+      "path": "lib/features/admin/admin_crm_insights.dart",
+      "lines": 278,
+      "range": "1-278"
+    },
+    {
+      "path": "lib/features/admin/firestore_health.dart",
+      "lines": 145,
+      "range": "1-145"
+    },
+    {
+      "path": "lib/features/admin/admin_logs.dart",
+      "lines": 430,
+      "range": "1-430"
+    },
+    {
+      "path": "lib/features/admin/admin_delivery.dart",
+      "lines": 429,
+      "range": "1-429"
+    }
+  ],
+  "screens": [
+    {
+      "id": "G02-S1",
+      "name": "Dashboard",
+      "kind": "section",
+      "nav_section": "Dashboard",
+      "where": "lib/features/admin/admin_dashboard_home.dart:25",
+      "reached_from": "Sidebar item 'Dashboard' (group OPERATIONS); the first section every login lands on",
+      "permission": "none (_any) — lead figures are narrowed to the user's own department unless Super Admin or Accounts",
+      "purpose": "Home screen: a greeting, lead counts, optional procurement and money tiles, team performance, follow-ups due and today's activity.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "mixed",
+      "redesign": "A calm home page: one-line greeting, a 'what needs me today' block first (follow-ups due, payments to chase), then role-specific KPI strips and summaries. Every block loads, fails and empties on its own; same providers and counts."
+    },
+    {
+      "id": "G02-S2",
+      "name": "Greeting banner ('Good morning, <first name>')",
+      "kind": "banner",
+      "nav_section": "Dashboard",
+      "where": "lib/features/admin/admin_dashboard_home.dart:143",
+      "reached_from": "Top of the Dashboard section",
+      "permission": "all staff; the 'Sync website content' button only for Department.superAdmin",
+      "purpose": "Greets the user, shows their department badge, a slogan paragraph and today's date, and carries two buttons.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "snackbar",
+      "confirms_destructive": "no",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A compact page header (name, role, date, 'Updated just now') with no gradient slab; 'Sync website content' moves to Website Content/Settings behind a confirmation, calling the same seedFrontendData()."
+    },
+    {
+      "id": "G02-S3",
+      "name": "Leads Pulse",
+      "kind": "panel",
+      "nav_section": "Dashboard",
+      "where": "lib/features/admin/admin_dashboard_home.dart:309",
+      "reached_from": "Dashboard, first KPI strip",
+      "permission": "all staff (department-scoped)",
+      "purpose": "Five tiles: Leads today, New leads, Contacted, Quoted, Won this month.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "none",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "mixed",
+      "redesign": "Shared KPI strip component; each tile links to Leads & CRM with the matching filter; values never truncate; counts unchanged."
+    },
+    {
+      "id": "G02-S4",
+      "name": "Pipeline & Payments",
+      "kind": "panel",
+      "nav_section": "Dashboard",
+      "where": "lib/features/admin/admin_dashboard_home.dart:359",
+      "reached_from": "Dashboard, second KPI strip",
+      "permission": "all staff (department-scoped)",
+      "purpose": "Four tiles: Converted (all), Lost, Payment pending, Follow-ups due.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "none",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "mixed",
+      "redesign": "Merge with Leads Pulse into one lead KPI strip, honestly labelled with the period/window it covers; tone colour only when action is needed."
+    },
+    {
+      "id": "G02-S5",
+      "name": "Procurement Pulse",
+      "kind": "panel",
+      "nav_section": "Dashboard",
+      "where": "lib/features/admin/admin_dashboard_home.dart:705",
+      "reached_from": "Dashboard, shown below the lead tiles",
+      "permission": "staffCan(me, 'procurement.view')",
+      "purpose": "Five tiles from the Procurement Desk: New requests, Awaiting vendors, Need booking, Awaiting payment, Availability rate.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "none",
+      "error": "silent",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "mixed",
+      "redesign": "Same KPI strip component with skeleton and inline error; tiles link to Procurement Desk filtered by status; deskMetricsProvider unchanged."
+    },
+    {
+      "id": "G02-S6",
+      "name": "Accounts Pulse",
+      "kind": "panel",
+      "nav_section": "Dashboard",
+      "where": "lib/features/admin/admin_dashboard_home.dart:771",
+      "reached_from": "Dashboard, shown below the procurement tiles",
+      "permission": "Super Admin, or role systemAdmin, or Accounts department with 'accounts.view'",
+      "purpose": "Four money tiles: Sales today, Received today, Outstanding, Bank & cash.",
+      "primary_action": "none",
+      "loading": "blank",
+      "empty": "none",
+      "error": "generic",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "mixed",
+      "redesign": "Same KPI strip; each tile waits for the data it needs (skeleton) and shows its own error with retry and a link to Finance Dashboard; money math (isLiveTxn, partyBalance, accountDisplayBalance) untouched."
+    },
+    {
+      "id": "G02-S7",
+      "name": "Staff performance",
+      "kind": "panel",
+      "nav_section": "Dashboard",
+      "where": "lib/features/admin/admin_dashboard_home.dart:411",
+      "reached_from": "Dashboard, lower left",
+      "permission": "all staff (department-scoped)",
+      "purpose": "Top 8 assignees with '<n> leads · <n> won · <n> open' and a win-rate bar.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "designed",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "mixed",
+      "redesign": "Top-5 summary card sharing labels and ranking with CRM Insights' Staff performance table, staff names instead of emails, 'View all' link."
+    },
+    {
+      "id": "G02-S8",
+      "name": "Campaign & source performance",
+      "kind": "panel",
+      "nav_section": "Dashboard",
+      "where": "lib/features/admin/admin_dashboard_home.dart:476",
+      "reached_from": "Dashboard, lower right",
+      "permission": "all staff (department-scoped)",
+      "purpose": "Top 8 campaigns (or source when no campaign) with '<n> leads · <n> converted'.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "designed",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "mixed",
+      "redesign": "Top-5 summary of the CRM Insights campaign table with the same bucket names, 'View all' link (only shown to holders of crm.insights)."
+    },
+    {
+      "id": "G02-S9",
+      "name": "Follow-ups due",
+      "kind": "panel",
+      "nav_section": "Dashboard",
+      "where": "lib/features/admin/admin_dashboard_home.dart:522",
+      "reached_from": "Dashboard, bottom left",
+      "permission": "all staff (department-scoped)",
+      "purpose": "Up to 8 open leads whose follow-up time is before this time tomorrow: name, phone, due time.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "mixed",
+      "redesign": "Promote to the top of the page as the day's work list: sorted by due time, overdue badge, each row opens the lead, 'View all N' to Leads & CRM."
+    },
+    {
+      "id": "G02-S10",
+      "name": "Daily work report",
+      "kind": "panel",
+      "nav_section": "Dashboard",
+      "where": "lib/features/admin/admin_dashboard_home.dart:549",
+      "reached_from": "Dashboard, bottom right",
+      "permission": "all staff; entries narrowed to own department (plus entries with no department) unless Super Admin or Accounts",
+      "purpose": "Today's team activity entries (or the latest older ones when today is empty): summary, who, when.",
+      "primary_action": "none",
+      "loading": "spinner",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "mixed",
+      "redesign": "Activity feed card with staff names, a real 'Nothing logged today' state, a labelled 'Earlier' group and 'View all'; activityProvider unchanged."
+    },
+    {
+      "id": "G02-S11",
+      "name": "KPI card (DashboardKpiCard)",
+      "kind": "widget",
+      "nav_section": "Shared",
+      "where": "lib/features/admin/dashboard/dashboard_kpi_card.dart:13",
+      "reached_from": "Used by every KPI tile on the Dashboard",
+      "permission": "",
+      "purpose": "One KPI tile: uppercase label, large value, tinted round icon, thin gradient top bar.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "mixed",
+      "redesign": "The one KPI tile for the whole console (replaces StatCard too): theme-aware surface, readable label, value that scales instead of truncating, optional onTap, optional loading/error state."
+    },
+    {
+      "id": "G02-S12",
+      "name": "Dashboard panel (DashboardPanel)",
+      "kind": "widget",
+      "nav_section": "Shared",
+      "where": "lib/features/admin/dashboard/dashboard_panel.dart:12",
+      "reached_from": "Wraps the four lower Dashboard panels",
+      "permission": "",
+      "purpose": "Card with an uppercase blue title, a hairline, and content.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "mixed",
+      "redesign": "The standard content card (title, optional action link, body, built-in empty/loading/error slots), theme-aware; replaces AdminPanel."
+    },
+    {
+      "id": "G02-S13",
+      "name": "Section header (DashboardSectionHeader)",
+      "kind": "widget",
+      "nav_section": "Shared",
+      "where": "lib/features/admin/dashboard/dashboard_section_header.dart:11",
+      "reached_from": "Above each Dashboard KPI strip",
+      "permission": "",
+      "purpose": "Round gradient icon plus a 17px title.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "mixed",
+      "redesign": "Keep as the group heading, with its optional trailing slot used for 'View all' links."
+    },
+    {
+      "id": "G02-S14",
+      "name": "Progress bar (DashboardProgressBar)",
+      "kind": "widget",
+      "nav_section": "Shared",
+      "where": "lib/features/admin/dashboard/dashboard_progress_bar.dart:11",
+      "reached_from": "Under each row of Staff performance",
+      "permission": "",
+      "purpose": "6px win-rate bar; has no label or percentage.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "mixed",
+      "redesign": "Keep, with the percentage printed beside it and a semantic label."
+    },
+    {
+      "id": "G02-S15",
+      "name": "Dashboard empty state (_DashboardEmpty)",
+      "kind": "widget",
+      "nav_section": "Dashboard",
+      "where": "lib/features/admin/admin_dashboard_home.dart:872",
+      "reached_from": "Shown inside Staff performance and Campaign & source performance when there are no leads",
+      "permission": "",
+      "purpose": "Round icon plus one centred sentence.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "designed",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Fold into the single shared EmptyState component (icon, title, sentence, optional action)."
+    },
+    {
+      "id": "G02-S16",
+      "name": "CRM Insights",
+      "kind": "section",
+      "nav_section": "CRM Insights",
+      "where": "lib/features/admin/admin_crm_insights.dart:23",
+      "reached_from": "Sidebar item 'CRM Insights' (group OPERATIONS)",
+      "permission": "crm.insights",
+      "purpose": "Management view of all leads: seven KPI cards, four performance tables with export, and today's team activity.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "One page header with a period filter and a single Export menu; KPI strip; the four tables become tabs (Campaign | Source | Department | Staff) of one shared table; activity as a side card."
+    },
+    {
+      "id": "G02-S17",
+      "name": "CRM Insights KPI cards",
+      "kind": "panel",
+      "nav_section": "CRM Insights",
+      "where": "lib/features/admin/admin_crm_insights.dart:83",
+      "reached_from": "Top of CRM Insights",
+      "permission": "crm.insights",
+      "purpose": "Seven cards: Total leads, Today, Pending, Converted, Lost, Conversion, Actions today.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "none",
+      "error": "silent",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Same KPI strip component as the Dashboard, two per row on a phone, labelled with the window it covers."
+    },
+    {
+      "id": "G02-S18",
+      "name": "Campaign performance / Source performance / Department performance / Staff performance",
+      "kind": "panel",
+      "nav_section": "CRM Insights",
+      "where": "lib/features/admin/admin_crm_insights.dart:174",
+      "reached_from": "CRM Insights, four stacked tables built by _perfTable",
+      "permission": "crm.insights",
+      "purpose": "A 13-column table per grouping, ranked by money won, each with Export Excel and Export PDF icons.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "One shared data table (sticky first column, sortable, card rows on phone) switched by tabs; one 'Export' menu with busy/done feedback; exportSheet/exportPdf calls and column set unchanged."
+    },
+    {
+      "id": "G02-S19",
+      "name": "TEAM ACTIVITY — TODAY",
+      "kind": "panel",
+      "nav_section": "CRM Insights",
+      "where": "lib/features/admin/admin_crm_insights.dart:137",
+      "reached_from": "Bottom of CRM Insights",
+      "permission": "crm.insights",
+      "purpose": "Up to 30 of today's lead actions (status, note, assign, update, followup): summary, staff name, department, time.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Activity card with its own loading and error state, 'Showing 30 of N', and correct department names."
+    },
+    {
+      "id": "G02-S20",
+      "name": "Connection warning banner ('Cannot reach the database…')",
+      "kind": "banner",
+      "nav_section": "Shell",
+      "where": "lib/features/admin/firestore_health.dart:44",
+      "reached_from": "Appears by itself above the top bar on every section after three failed write checks in a row (about four minutes)",
+      "permission": "",
+      "purpose": "Warns that this browser tab cannot save, and offers a page reload.",
+      "primary_action": "Reload now",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "explained",
+      "feedback": "inline",
+      "confirms_destructive": "no",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "A slim system banner with a short headline, 'Check again' (runs the same probe) and a reload that warns about unsaved work; clears with a brief 'Back online' note."
+    },
+    {
+      "id": "G02-S21",
+      "name": "System Logs",
+      "kind": "section",
+      "nav_section": "System Logs",
+      "where": "lib/features/admin/admin_logs.dart:63",
+      "reached_from": "Sidebar item 'System Logs' (group MANAGE)",
+      "permission": "Super Admin only (_superOnly)",
+      "purpose": "Read-only record of emails, Google Sheets actions, staff alerts and the office WhatsApp queue, with a 'Failures only' filter.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "One log page with plain tab names, a status pill per row (Sent / Waiting / Held / Failed), search and date filter, 'Showing latest 120 · Load older', technical detail collapsed."
+    },
+    {
+      "id": "G02-S22",
+      "name": "EMAIL (System Logs tab)",
+      "kind": "tab",
+      "nav_section": "System Logs",
+      "where": "lib/features/admin/admin_logs.dart:188",
+      "reached_from": "System Logs, tab 'EMAIL' (default)",
+      "permission": "Super Admin only",
+      "purpose": "Latest 120 email attempts: recipient, subject, channel, time, and the error when a send failed.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Rows: recipient, subject, status pill, time; error text in plain words with the raw text behind 'Technical detail'."
+    },
+    {
+      "id": "G02-S23",
+      "name": "GATEWAY JOBS (System Logs tab)",
+      "kind": "tab",
+      "nav_section": "System Logs",
+      "where": "lib/features/admin/admin_logs.dart:230",
+      "reached_from": "System Logs, tab 'GATEWAY JOBS'",
+      "permission": "Super Admin only",
+      "purpose": "Latest 120 Google Sheets/Gateway actions: action id, who ran it, status, time, error.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Rename 'Google Sheets actions'; show the button's own label instead of the action id; 'Running' is a waiting pill, not a green tick."
+    },
+    {
+      "id": "G02-S24",
+      "name": "NOTIFICATIONS (System Logs tab)",
+      "kind": "tab",
+      "nav_section": "System Logs",
+      "where": "lib/features/admin/admin_logs.dart:277",
+      "reached_from": "System Logs, tab 'NOTIFICATIONS'",
+      "permission": "Super Admin only",
+      "purpose": "Latest 120 staff alerts with per-person WhatsApp and push results, holds, retries and give-ups.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Rename 'Staff alerts'; one status pill per row, expandable detail listing each recipient's result; the filter and the row colour use the same rule."
+    },
+    {
+      "id": "G02-S25",
+      "name": "INTERNAL QUEUE (System Logs tab)",
+      "kind": "tab",
+      "nav_section": "System Logs",
+      "where": "lib/features/admin/admin_logs.dart:386",
+      "reached_from": "System Logs, tab 'INTERNAL QUEUE'",
+      "permission": "Super Admin only",
+      "purpose": "Latest 120 queued office WhatsApp messages: body, sent or queued, time, error.",
+      "primary_action": "none",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Rename 'Office WhatsApp queue'; 'Queued' is a waiting pill; message body truncated with expand."
+    },
+    {
+      "id": "G02-S26",
+      "name": "DELIVERY (Procurement Desk tab)",
+      "kind": "tab",
+      "nav_section": "Procurement Desk",
+      "where": "lib/features/admin/admin_delivery.dart:171",
+      "reached_from": "Procurement Desk, tab 'DELIVERY' (admin_hotel_desk.dart tab bar: REQUESTS, VENDORS, DELIVERY, HOTELS)",
+      "permission": "procurement.view (the Procurement Desk section gate)",
+      "purpose": "Read-only health screen: is each supplier's sheet reachable, did each request go out, did each scheduled read work.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "A health page: summary strip (reachable / failing / not set up), 'Problems only' filter, three cards that each load and fail on their own; rows link to the vendor or the request."
+    },
+    {
+      "id": "G02-S27",
+      "name": "Supplier health",
+      "kind": "panel",
+      "nav_section": "Procurement Desk",
+      "where": "lib/features/admin/admin_delivery.dart:184",
+      "reached_from": "DELIVERY tab, first block",
+      "permission": "procurement.view",
+      "purpose": "One row per vendor: name, services, and one of six states (Disabled, No sheet endpoint, Unknown, error text, Configured not yet contacted, Reachable).",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "List with status pills and a plain 'what to do' line; row opens the vendor's setup; services as chips."
+    },
+    {
+      "id": "G02-S28",
+      "name": "Recent distributions",
+      "kind": "panel",
+      "nav_section": "Procurement Desk",
+      "where": "lib/features/admin/admin_delivery.dart:199",
+      "reached_from": "DELIVERY tab, second block",
+      "permission": "procurement.view",
+      "purpose": "Latest 50 send-outs: request reference, service, time, delivered/failed/unconfigured counts, held or failed reason, failing suppliers.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Rows with a status pill (Sent / Held / Failed) that open the request, where the existing resend lives; raw failure text collapsed."
+    },
+    {
+      "id": "G02-S29",
+      "name": "Recent pulls",
+      "kind": "panel",
+      "nav_section": "Procurement Desk",
+      "where": "lib/features/admin/admin_delivery.dart:215",
+      "reached_from": "DELIVERY tab, third block",
+      "permission": "procurement.view",
+      "purpose": "Latest 40 scheduled reads: '<n> suppliers checked · <n> new quotes', time, failing suppliers with the raw reason.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Rename 'Recent checks for supplier replies'; same pill pattern; successes grouped by day so failures stand out."
+    }
+  ],
+  "problems": [
+    {
+      "id": "G02-P1",
+      "severity": "blocker",
+      "category": "error-state",
+      "screen": "G02-S6",
+      "where": "lib/features/admin/admin_dashboard_home.dart:795",
+      "quote": "final parties = ref.watch(partiesProvider).value ?? const [];",
+      "experience": "While the customer list or the bank accounts are still loading, or if either read fails, 'Outstanding' and 'Bank & cash' print a confident 'Rs 0' beside a real 'Sales today' (same on :796 for accounts). No spinner, no error. An accountant reads an empty till.",
+      "fix": "Each money tile waits for the lists it needs (skeleton) and shows 'Could not load' with retry; never print a figure from a list that has not arrived."
+    },
+    {
+      "id": "G02-P2",
+      "severity": "blocker",
+      "category": "destructive-confirm",
+      "screen": "G02-S2",
+      "where": "lib/features/admin/admin_dashboard_home.dart:274",
+      "quote": "final n = await seedFrontendData();",
+      "experience": "One click on 'Sync website content' writes built-in sample packages, services, rates, group tickets (status 'available') and document lists into every one of those lists that is empty. No confirmation, no busy state (a second click starts a second import beside the first), and no error handling: if a write fails nothing is shown and earlier lists may already be written.",
+      "fix": "Move it off the home screen to Website Content/Settings behind a confirmation that names what will be created, disable the button while it runs, and show an explained error; same seedFrontendData() call."
+    },
+    {
+      "id": "G02-P3",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G02-S2",
+      "where": "lib/features/admin/admin_dashboard_home.dart:287",
+      "quote": "label: const Text('Sync website content'),",
+      "experience": "'Sync' suggests it refreshes or publishes the website. It actually imports built-in sample content into empty lists, and answers 'Website content is already in the backend.' — 'backend' means nothing to a travel agent. It is the first button on the home screen, ahead of anything staff do daily.",
+      "fix": "Rename 'Load starter content', explain in one line what it does, answer in plain words ('Nothing to import — your lists already have content')."
+    },
+    {
+      "id": "G02-P4",
+      "severity": "major",
+      "category": "accessibility-contrast",
+      "screen": "G02-S11",
+      "where": "lib/features/admin/dashboard/dashboard_kpi_card.dart:33",
+      "quote": "color: AppColors.surface,",
+      "experience": "With the top bar's 'Switch to dark' on, KPI cards and dashboard panels stay white (fixed AppColors.surface, also dashboard_panel.dart:28) while their text follows the dark palette (AppType.price()/h3()/bodySmall() resolve to cc.textPrimary #E8EFF7 and cc.textSecondary #B4C6DA): the big numbers, follow-up names and row figures become near-white on white. Read from code; no dark golden exists.",
+      "fix": "Dashboard components take surface, border and text from one theme-aware token set, pinned by a dark-mode golden."
+    },
+    {
+      "id": "G02-P5",
+      "severity": "minor",
+      "category": "accessibility-contrast",
+      "screen": "G02-S11",
+      "where": "lib/features/admin/dashboard/dashboard_kpi_card.dart:69",
+      "quote": "color: AppColors.ink300",
+      "experience": "The KPI label — the only thing that says which number is which — is 10px uppercase in #6D94BA at 90% opacity on white, roughly 3:1.",
+      "fix": "Label at 12px or more in the secondary text colour, 4.5:1 or better."
+    },
+    {
+      "id": "G02-P6",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G02-S11",
+      "where": "lib/features/admin/dashboard/dashboard_kpi_card.dart:78",
+      "quote": "style: AppType.price().copyWith(fontSize: 32),",
+      "experience": "The value is one line at 32px (maxLines: 1, ellipsis) beside a fixed 44px icon. With four tiles per row on a 1280px laptop the text column is about 146px; with two per row on a phone about 79px. A rupee figure such as 'Rs 250,000' is cut to 'Rs 250,…' and 'PAYMENT PENDING' to 'PAYMENT P…'. Arithmetic from the code; needs a visual check.",
+      "fix": "Value scales down to fit (never ellipsised), icon moves above or disappears at narrow widths, label may wrap to two lines."
+    },
+    {
+      "id": "G02-P7",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G02-S4",
+      "where": "lib/features/admin/admin_dashboard_home.dart:367",
+      "quote": "kpi('Converted (all)',",
+      "experience": "Every lead figure is counted from only the newest 250 enquiries plus 250 bookings loaded (admin_providers.dart:205), and the window widens only when someone presses 'Load older' on Leads & CRM. 'Converted (all)' and 'Lost' are therefore not all-time and can change after visiting another screen. Nothing says so.",
+      "fix": "Label the tiles with what they cover ('in the latest 500 leads') or give the strip a period selector; stream and counts unchanged."
+    },
+    {
+      "id": "G02-P8",
+      "severity": "major",
+      "category": "navigation-dead-end",
+      "screen": "G02-S9",
+      "where": "lib/features/admin/admin_dashboard_home.dart:537",
+      "quote": "'${l.phone} · due ${_fmt.format(l.followUpAt!)}',",
+      "experience": "'Follow-ups due' lists up to 8 customers with phone and due time, but a row does nothing when clicked. There is no 'View all' although the tile above may say 23, the list is in lead-creation order rather than by due time, and an overdue follow-up looks the same as one due tomorrow morning.",
+      "fix": "Rows open the lead; sort by due time; 'Overdue' badge; 'View all N' opens Leads & CRM filtered to due follow-ups."
+    },
+    {
+      "id": "G02-P9",
+      "severity": "major",
+      "category": "navigation-dead-end",
+      "screen": "G02-S3",
+      "where": "lib/features/admin/admin_dashboard_home.dart:331",
+      "quote": "child: DashboardKpiCard(",
+      "experience": "Up to eighteen tiles on the home screen and none is clickable. 'Payment pending 6' — which six? Staff must open Leads & CRM and rebuild the filter by hand.",
+      "fix": "Every tile opens its section with the matching filter applied (needs a way to open a section with a preset filter)."
+    },
+    {
+      "id": "G02-P10",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G02-S1",
+      "where": "lib/features/admin/admin_dashboard_home.dart:45",
+      "quote": "what: 'your dashboard',",
+      "experience": "The whole home screen — greeting, procurement tiles and money tiles included — is built only after the leads have loaded. A login with no lead access (for example HR with only User Management) lands on 'Could not load your dashboard — Your account does not have access to this data. Ask an admin to grant it under User Management.' as their front door.",
+      "fix": "Greeting and each block render independently; a block the user may not read is left out, not turned into an error page."
+    },
+    {
+      "id": "G02-P11",
+      "severity": "minor",
+      "category": "error-state",
+      "screen": "G02-S1",
+      "where": "lib/features/admin/admin_dashboard_home.dart:46",
+      "quote": "onRetry: () => ref.invalidate(leadsProvider),",
+      "experience": "'Try again' invalidates only the combined leads provider; the two private streams underneath it (admin_providers.dart:213 and :226) are not re-subscribed, so the button re-reads the same failed result and gives no sign it did anything. CRM Insights does the same (admin_crm_insights.dart:34).",
+      "fix": "Retry re-subscribes the underlying streams and shows a busy state on the button."
+    },
+    {
+      "id": "G02-P12",
+      "severity": "minor",
+      "category": "feedback",
+      "screen": "G02-S2",
+      "where": "lib/features/admin/admin_dashboard_home.dart:303",
+      "quote": "label: const Text('Refresh'),",
+      "experience": "The data is already live. 'Refresh' invalidates leads and activity and nothing visibly happens — no spinner, no 'updated at'. It does not touch the procurement or money tiles.",
+      "fix": "Replace with an 'Updated just now' note, or give refresh a brief busy state that covers every block."
+    },
+    {
+      "id": "G02-P13",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G02-S5",
+      "where": "lib/features/admin/admin_dashboard_home.dart:710",
+      "quote": "final m = ref.watch(deskMetricsProvider);",
+      "experience": "The procurement tiles come from a provider that turns 'still loading' and 'failed' into empty lists (admin_hotel_desk.dart:205-206), so they read 0, 0, 0, 0 and '—' until data arrives, and for good if a read fails.",
+      "fix": "Skeleton tiles while loading; inline 'Could not load' with retry on failure."
+    },
+    {
+      "id": "G02-P14",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G02-S8",
+      "where": "lib/features/admin/admin_dashboard_home.dart:103",
+      "quote": ": 'organic';",
+      "experience": "The dashboard merges campaign and source into one list and files untagged leads as 'organic'; CRM Insights keeps two tables and calls the same leads '(no campaign)' / '(unknown)'. Staff appear by raw email and '(unassigned)' here, by name there. The dashboard ranks by lead count, Insights by money won. Same data, two answers.",
+      "fix": "Dashboard panels become top-5 summaries of the Insights tables: same bucket names, same ranking, 'View all' link."
+    },
+    {
+      "id": "G02-P15",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G02-S3",
+      "where": "lib/features/admin/admin_dashboard_home.dart:353",
+      "quote": "kpi('Won this month', '$wonThisMonth',",
+      "experience": "One outcome has four names on one screen — 'Won this month', 'Converted (all)', '<n> won', '<n> converted' — and CRM Insights adds 'Converted' (card) next to 'Won' (column). Staff wonder whether won and converted are different things.",
+      "fix": "One word ('Won') everywhere."
+    },
+    {
+      "id": "G02-P16",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G02-S10",
+      "where": "lib/features/admin/admin_dashboard_home.dart:581",
+      "quote": "today.isNotEmpty ? today : allItems;",
+      "experience": "'Daily work report' shows today's actions; when there are none it silently lists the ten latest older ones under the same title. Staff appear as raw email addresses, summaries are cut to one line, at most 10 rows, and the 'actions by the team today' count stops at the 80 entries loaded.",
+      "fix": "'Nothing logged today' empty state plus a clearly labelled 'Earlier' group; staff names; 'View all'."
+    },
+    {
+      "id": "G02-P17",
+      "severity": "minor",
+      "category": "empty-state",
+      "screen": "G02-S9",
+      "where": "lib/features/admin/admin_dashboard_home.dart:524",
+      "quote": "Text('Nothing due — clear desk!',",
+      "experience": "Two panels on the row above have an illustrated empty state; 'Follow-ups due' and 'Daily work report' ('No activity yet.') show one bare grey line, and Accounts Pulse loads as a bare 'Loading the books…'.",
+      "fix": "One empty-state and one loading component for every dashboard block."
+    },
+    {
+      "id": "G02-P18",
+      "severity": "minor",
+      "category": "navigation-dead-end",
+      "screen": "G02-S6",
+      "where": "lib/features/admin/admin_dashboard_home.dart:787",
+      "quote": "'Could not load the books — open the Finance '",
+      "experience": "The error tells staff to open the Finance Dashboard but gives no link and no retry.",
+      "fix": "Inline retry plus a link to Finance Dashboard."
+    },
+    {
+      "id": "G02-P19",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G02-S2",
+      "where": "lib/features/admin/admin_dashboard_home.dart:200",
+      "quote": "? 'CEO · SUPER ADMIN'",
+      "experience": "Every super-admin login is badged 'CEO · SUPER ADMIN'; the built-in name of a non-CEO super admin is 'Super Admin' (admin_providers.dart:59), so their greeting reads 'Good morning, Super'. The slogan paragraph ('You have full authority across the entire portal…') and the 34px greeting fill the top of the screen before any number.",
+      "fix": "A compact header line with the real name and role; drop the slogan."
+    },
+    {
+      "id": "G02-P20",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G02-S4",
+      "where": "lib/features/admin/admin_dashboard_home.dart:370",
+      "quote": "kpi('Lost', '${count(LeadStatus.lost)}',",
+      "experience": "'Lost', 'Payment pending', 'Follow-ups due', 'Awaiting payment' and 'Outstanding' wear a red icon even at 0 — red with nothing wrong.",
+      "fix": "Neutral at zero; a tone colour only when the number asks for action."
+    },
+    {
+      "id": "G02-P21",
+      "severity": "minor",
+      "category": "accessibility-contrast",
+      "screen": "G02-S2",
+      "where": "lib/features/admin/admin_dashboard_home.dart:207",
+      "quote": "fontSize: 9,",
+      "experience": "Small type throughout these screens: 9px department badge, 9.5px table headings (admin_crm_insights.dart:247), 10.5px activity lines, 11px timestamps and supplier details. Hard to read at laptop distance.",
+      "fix": "12px minimum for anything staff must read; type sizes from the scale, not literals."
+    },
+    {
+      "id": "G02-P22",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G02-S19",
+      "where": "lib/features/admin/admin_crm_insights.dart:29",
+      "quote": "final activity = ref.watch(activityProvider).value ?? const [];",
+      "experience": "If the activity feed is still loading or fails, 'Actions today' reads 0 and the panel says 'No CRM activity yet today.' The manager concludes the team did nothing.",
+      "fix": "Loading and error states for the tile and the panel, like the lead data above them."
+    },
+    {
+      "id": "G02-P23",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G02-S17",
+      "where": "lib/features/admin/admin_crm_insights.dart:88",
+      "quote": "label: 'Total leads',",
+      "experience": "'Total leads' and every table count only the newest 250 enquiries plus 250 bookings loaded; 'Actions today' counts within the 80 newest activity entries and the list shows 30 of them with no 'showing 30 of N'. The owner reads caps as totals.",
+      "fix": "State the window ('latest 500 leads') or add a period filter and 'Load older'."
+    },
+    {
+      "id": "G02-P24",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G02-S18",
+      "where": "lib/features/admin/admin_crm_insights.dart:242",
+      "quote": "child: DataTable(",
+      "experience": "Four 13-column tables in sideways scrollers, with 9.5px headings, no sticky first column, no sorting and no search. On a phone the campaign name scrolls off and the numbers lose their row label. It is also a different table from the one the rest of the console uses.",
+      "fix": "One shared table (sticky first column, sortable, card rows on a phone), the four groupings as tabs."
+    },
+    {
+      "id": "G02-P25",
+      "severity": "minor",
+      "category": "feedback",
+      "screen": "G02-S18",
+      "where": "lib/features/admin/admin_crm_insights.dart:221",
+      "quote": "onPressed: () => exportSheet(",
+      "experience": "The export icons give no feedback — no 'Preparing…', no 'Downloaded' — and a failed export is an unhandled error the user never sees. Two small icons per table, eight on the page.",
+      "fix": "One 'Export' menu button with a busy state and a done/failed message; same exportSheet/exportPdf calls."
+    },
+    {
+      "id": "G02-P26",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G02-S18",
+      "where": "lib/features/admin/admin_crm_insights.dart:132",
+      "quote": "byDept, (k) => Department.byId(k).label),",
+      "experience": "A lead whose department is blank or unknown is labelled 'Umrah Packages' (Department.byId falls back to umrah, lib/data/models/cms_models.dart:28), so the Department table can show two 'Umrah Packages' rows, and activity lines with no department say 'Umrah Packages' too (:159).",
+      "fix": "Show 'No department' for unknown ids; grouping keys unchanged."
+    },
+    {
+      "id": "G02-P27",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G02-S17",
+      "where": "lib/features/admin/admin_crm_insights.dart:87",
+      "quote": "StatCard(",
+      "experience": "Seven fixed-width 190px cards (widgets/admin_ui.dart:47); at 390px only one fits per row, leaving half the screen blank and pushing the tables seven cards down.",
+      "fix": "Responsive KPI strip, two per row on a phone."
+    },
+    {
+      "id": "G02-P28",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G02-S16",
+      "where": "lib/features/admin/admin_crm_insights.dart:77",
+      "quote": "title: 'CRM Insights',",
+      "experience": "The title is printed twice (top bar and page). The cards are a different design from the dashboard's tiles for the same lead numbers. 'Pending' on a card means open leads while 'Payment pending' in the table means unpaid won deals. Headers say '(PKR)' where finance screens say 'Rs'.",
+      "fix": "One title, one KPI tile, one money unit, and 'Open leads' instead of 'Pending'."
+    },
+    {
+      "id": "G02-P29",
+      "severity": "minor",
+      "category": "hierarchy",
+      "screen": "G02-S16",
+      "where": "lib/features/admin/admin_crm_insights.dart:76",
+      "quote": "const SectionToolbar(",
+      "experience": "No period filter and no primary action; four long tables stacked, so reaching 'Staff performance' means scrolling past three others. 'Today' is the only time slice.",
+      "fix": "Header with period filter and Export; tables as tabs."
+    },
+    {
+      "id": "G02-P30",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G02-S20",
+      "where": "lib/features/admin/firestore_health.dart:140",
+      "quote": "child: const Text('Reload now'),",
+      "experience": "The banner says 'Check your connection, then retry' but there is nothing to retry with: the only button reloads the page at once, with no warning that whatever is typed in an open form is lost. There is no 'check again' (the next automatic check can be two minutes away) and no dismiss.",
+      "fix": "'Check again' runs the same probe; reload sits behind a confirm that warns about unsaved work; a short 'Back online' note when it clears."
+    },
+    {
+      "id": "G02-P31",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G02-S20",
+      "where": "lib/features/admin/firestore_health.dart:122",
+      "quote": "child: Row(children: [",
+      "experience": "At 390px a 190-character bold sentence shares one row with the button, wraps to about seven lines and pushes the whole console down.",
+      "fix": "Short headline with the detail beneath; button under the text on a phone."
+    },
+    {
+      "id": "G02-P32",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G02-S21",
+      "where": "lib/features/admin/admin_logs.dart:163",
+      "quote": "Icon(bad ? Icons.error_outline : Icons.check_circle_outline,",
+      "experience": "Anything that has not failed gets a green tick: a Gateway job still 'running', a notification 'not processed yet', 'HELD' or 'skipped', an office message still 'queued'. Green reads as delivered.",
+      "fix": "A status pill per row with distinct tones: Sent, Waiting, Held, Failed."
+    },
+    {
+      "id": "G02-P33",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G02-S24",
+      "where": "lib/features/admin/admin_logs.dart:301",
+      "quote": "return wa.any((x) => x is Map && x['ok'] != true);",
+      "experience": "'Failures only' on NOTIFICATIONS keeps only rows with a failed WhatsApp send. A row marked 'GAVE UP after N attempts' (drawn red by :369) with no failed WhatsApp entry disappears from the filter, and push failures never turn a row red at all.",
+      "fix": "The filter uses the same rule that colours the row, and push failures count."
+    },
+    {
+      "id": "G02-P34",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G02-S21",
+      "where": "lib/features/admin/admin_logs.dart:47",
+      "quote": ".limit(120)",
+      "experience": "Each tab holds only the newest 120 records with no 'showing latest 120', no 'load older', no search and no date filter. 'Failures only' can then say 'No failed emails on record. 🎉' while older failures exist.",
+      "fix": "Say the window, add 'Load older', search by recipient or reference, and a date filter."
+    },
+    {
+      "id": "G02-P35",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G02-S23",
+      "where": "lib/features/admin/admin_logs.dart:110",
+      "quote": "Tab(text: 'GATEWAY JOBS'),",
+      "experience": "Tab names and rows are system vocabulary: 'GATEWAY JOBS', 'INTERNAL QUEUE', raw action ids as row titles, status words such as 'running', raw error text, 'skipped: …', 'HELD (…) until …', 'attempt 3', 'HTTP 400'.",
+      "fix": "Plain names ('Emails', 'Google Sheets actions', 'Staff alerts', 'Office WhatsApp queue'), action ids shown as their button labels, raw text behind 'Technical detail'."
+    },
+    {
+      "id": "G02-P36",
+      "severity": "minor",
+      "category": "navigation-dead-end",
+      "screen": "G02-S22",
+      "where": "lib/features/admin/admin_logs.dart:212",
+      "quote": "'No emails attempted yet. Quotation emails land here the '",
+      "experience": "The empty note says a setting must be on ('Settings › integrations must have \"Email customers\" on') but offers no link to it.",
+      "fix": "Designed empty state with a button that opens the setting."
+    },
+    {
+      "id": "G02-P37",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G02-S21",
+      "where": "lib/features/admin/admin_logs.dart:171",
+      "quote": "Text(meta,",
+      "experience": "Each row is icon + title + a non-wrapping channel-and-time text; at 390px the title gets about half the row, and a notification's details print as a block of up to ten 11.5px lines. Rows cannot be collapsed.",
+      "fix": "Stacked row on a phone: title, status pill, time; details collapsed until opened."
+    },
+    {
+      "id": "G02-P38",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G02-S21",
+      "where": "lib/features/admin/admin_logs.dart:31",
+      "quote": "DateFormat('d MMM, HH:mm:ss')",
+      "experience": "Times are 24-hour with seconds here, 24-hour without seconds on DELIVERY (admin_delivery.dart:168), and 12-hour am/pm on the Dashboard and CRM Insights (admin_dashboard_home.dart:22).",
+      "fix": "One date-time helper for the console."
+    },
+    {
+      "id": "G02-P39",
+      "severity": "blocker",
+      "category": "error-state",
+      "screen": "G02-S26",
+      "where": "lib/features/admin/admin_delivery.dart:176",
+      "quote": "final vendors = ref.watch(vendorsProvider).value ?? const <Vendor>[];",
+      "experience": "Loading, access refused and a failed read all render as the empty notes — 'No suppliers yet. Add them under Vendors.', 'Nothing distributed yet…', 'No pulls recorded yet…'. The one screen that exists to answer 'is it working' answers 'nothing has happened' when it simply could not read. System Logs already fixed this exact fault (admin_logs.dart:194-197).",
+      "fix": "Each of the three blocks gets skeleton, explained error and retry."
+    },
+    {
+      "id": "G02-P40",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G02-S28",
+      "where": "lib/features/admin/admin_delivery.dart:210",
+      "quote": "'Nothing distributed yet. This fills in once the Cloud '",
+      "experience": "Engineering language addressed to travel agents: 'once the Cloud Functions are deployed', 'No sheet endpoint set', 'master sheet ok', '2 unconfigured', 'HELD — nothing sent: pipeline off', raw 'failed 403: …' lines, raw last-error text, raw service keys.",
+      "fix": "Plain wording with a 'what to do' line per state; raw text behind 'Technical detail'."
+    },
+    {
+      "id": "G02-P41",
+      "severity": "major",
+      "category": "navigation-dead-end",
+      "screen": "G02-S28",
+      "where": "lib/features/admin/admin_delivery.dart:77",
+      "quote": "'phone, email or name, and a supplier must never receive it. '",
+      "experience": "The failure text says 'Edit that field and press resend' (and 'Fill the service fields and press resend'), but the row cannot be clicked and there is no resend here. A supplier marked 'No sheet endpoint set' cannot be opened to fix it either.",
+      "fix": "Distribution rows open the request (where resend lives); supplier rows open the vendor's setup."
+    },
+    {
+      "id": "G02-P42",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G02-S27",
+      "where": "lib/features/admin/admin_delivery.dart:195",
+      "quote": "_empty('No suppliers yet. Add them under Vendors.')",
+      "experience": "The same people are 'suppliers' in this tab's wording and 'Vendors' in the next tab and the sidebar. The pulls note points to 'Vendor pipeline › Pull every' while the control is labelled 'Pull frequency' (vendor_pipeline_dialogs.dart:453).",
+      "fix": "One word for them across the console; references use the real control names and link to them."
+    },
+    {
+      "id": "G02-P43",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G02-S27",
+      "where": "lib/features/admin/admin_delivery.dart:310",
+      "quote": "Text(v.serviceKeys.join(' · '),",
+      "experience": "The supplier name shares a row with a non-wrapping list of service keys; a supplier with several services at 390px squeezes the name to nothing or overflows the row.",
+      "fix": "Services as wrapping chips under the name."
+    },
+    {
+      "id": "G02-P44",
+      "severity": "minor",
+      "category": "hierarchy",
+      "screen": "G02-S26",
+      "where": "lib/features/admin/admin_delivery.dart:213",
+      "quote": "for (final f in fanouts.take(50)) _fanoutTile(f),",
+      "experience": "Three lists stacked in one long scroll — every supplier, 50 send-outs, 40 reads — with no summary, no counts and no 'problems only' filter (System Logs has one). It shows 50 of the 200 send-outs loaded without saying.",
+      "fix": "Summary strip (reachable / failing / not set up), 'Problems only' filter, 'Showing 50 · Load more'."
+    }
+  ],
+  "business_flags": [
+    {
+      "where": "lib/features/admin/admin_dashboard_home.dart:49",
+      "what": "Lead figures are narrowed to the user's own department unless the user is Super Admin or Accounts; Accounts sees every department's leads.",
+      "why_odd": "Accounts staff see the whole company's pipeline on their home screen. Probably intended (they chase payments across departments) — confirm."
+    },
+    {
+      "where": "lib/features/admin/admin_dashboard_home.dart:571",
+      "what": "'Daily work report' for a department user shows entries of their department and also every entry with a blank department.",
+      "why_odd": "The comment above it says a visa operator must not read other departments' day, yet blank-department entries (which can carry customer names) pass. May be intended as 'company-wide' entries."
+    },
+    {
+      "where": "lib/features/admin/admin_dashboard_home.dart:117",
+      "what": "'Follow-ups due' counts open leads whose follow-up time is before now + 24 hours — it includes every overdue one and those due up to this time tomorrow.",
+      "why_odd": "The tile reads as 'due today' but is 'overdue or due within 24 hours'. Could be a deliberate look-ahead."
+    },
+    {
+      "where": "lib/features/admin/admin_dashboard_home.dart:66",
+      "what": "'Won this month' uses wonAt when stamped and falls back to createdAt for older wins.",
+      "why_odd": "A legacy lead created this month and won earlier/later is counted by creation date. Documented as an intentional legacy fallback."
+    },
+    {
+      "where": "lib/features/admin/admin_dashboard_home.dart:74",
+      "what": "'Payment pending' counts WON leads whose payment is not 'received' (Lead.paymentPending, cms_models.dart:1028).",
+      "why_odd": "A quoted lead awaiting payment is not counted. The model comment says this is deliberate ('the deal is WON and the money has not arrived')."
+    },
+    {
+      "where": "lib/features/admin/admin_dashboard_home.dart:711",
+      "what": "'Need booking' = requests at rateSelected + awaitingCustomer.",
+      "why_odd": "A request awaiting the customer's decision is counted as needing a booking. May be the desk's own definition."
+    },
+    {
+      "where": "lib/features/admin/admin_dashboard_home.dart:755",
+      "what": "The tile is labelled 'Availability rate' but shows DeskMetrics.responseRate.",
+      "why_odd": "Label and field name differ; the Procurement Desk uses the same label (admin_hotel_desk.dart:2362), so it is probably the agreed business term."
+    },
+    {
+      "where": "lib/features/admin/admin_dashboard_home.dart:822",
+      "what": "'Outstanding' sums partyBalance over enabled receivable parties; 'Bank & cash' sums accountDisplayBalance over enabled cash accounts; disabled parties/accounts are left out.",
+      "why_odd": "A disabled customer who still owes money drops out of 'Outstanding'. Money rule — do not change, only confirm."
+    },
+    {
+      "where": "lib/features/admin/admin_dashboard_home.dart:814",
+      "what": "'Sales today' / 'Received today' sum only live (approved, not voided) vouchers dated today (pinned by test/dashboard_and_aging_test.dart).",
+      "why_odd": "Unapproved vouchers entered today are invisible on the tile. Intentional and test-pinned; the redesign must not alter it."
+    },
+    {
+      "where": "lib/features/admin/admin_providers.dart:205",
+      "what": "leadsProvider streams only the newest 250 inquiries and 250 bookings; 'Load older' on Leads & CRM widens the same shared window by 250.",
+      "why_odd": "Dashboard and CRM Insights totals depend on a paging control on another screen. A performance decision, but it makes 'Total leads' and 'Converted (all)' partial."
+    },
+    {
+      "where": "lib/features/admin/admin_crm_insights.dart:60",
+      "what": "'Actions today' counts only activity entries whose action is status, note, assign, update or followup.",
+      "why_odd": "Other logged actions (invoices, exports, quotations) are excluded from the CRM count; likely intended as 'lead handling only'."
+    },
+    {
+      "where": "lib/features/admin/admin_crm_insights.dart:48",
+      "what": "The Staff performance table leaves out unassigned leads, while the dashboard panel shows them as '(unassigned)'.",
+      "why_odd": "Two screens disagree on whether unassigned leads are a row; either may be the intended view."
+    },
+    {
+      "where": "lib/features/admin/admin_crm_insights.dart:184",
+      "what": "Performance tables are ranked by money won, then pipeline value, then count (rankedByValue), not by lead count.",
+      "why_odd": "Deliberate and test-pinned (test/marketing_perf_test.dart); the dashboard panels rank by count instead."
+    },
+    {
+      "where": "lib/data/models/cms_models.dart:28",
+      "what": "Department.byId returns Umrah Packages for any unknown or blank id.",
+      "why_odd": "Looks like a mislabel on reports, but the fallback may be a routing rule relied on elsewhere."
+    },
+    {
+      "where": "lib/features/admin/firestore_health.dart:62",
+      "what": "The connection banner appears only after three failed write checks in a row, two minutes apart, and clears on the first good one.",
+      "why_odd": "A tab can be unable to save for about four minutes before staff are told. Documented as deliberate, to stop false alarms."
+    },
+    {
+      "where": "lib/features/admin/firestore_health.dart:88",
+      "what": "The health check writes to _canary/probe, which the rules always refuse; a refusal counts as healthy.",
+      "why_odd": "A deliberate denied write every two minutes from every open console tab; must stay exactly as is (rules and probe are a pair)."
+    },
+    {
+      "where": "lib/features/admin/admin_logs.dart:208",
+      "what": "On the EMAIL tab a row counts as failed whenever 'ok' is not exactly true, so a record with no 'ok' field shows red.",
+      "why_odd": "May be the intended strict reading of the server's log format."
+    },
+    {
+      "where": "lib/features/admin/admin_delivery.dart:367",
+      "what": "A send-out with suppliers but zero deliveries is drawn as failed even when every supplier is merely 'not configured'.",
+      "why_odd": "Pinned in spirit by test/delivery_test.dart ('a request that reached nobody counts nothing as delivered'); red may be the intended alarm."
+    },
+    {
+      "where": "lib/data/seed_frontend_data.dart:120",
+      "what": "'Sync website content' seeds sample group tickets (40 seats, status 'available') whenever the groupTickets list is empty.",
+      "why_odd": "After a season's tickets are all deleted, one click re-creates sample inventory that may show as bookable. Seeding rule may be intended for first setup only."
+    }
+  ],
+  "must_keep": [
+    {
+      "behaviour": "List KPI strip pattern on the Dashboard: Leads Pulse and Pipeline & Payments tiles, responsive columns 5/4/3/2 by pane width (restyle, keep counts and labels' meaning).",
+      "where": "lib/features/admin/admin_dashboard_home.dart:322"
+    },
+    {
+      "behaviour": "Accounts Pulse money rule: 'Sales today' / 'Received today' count only live vouchers dated today with an upper bound — pinned by test/dashboard_and_aging_test.dart (group 'Sales today counts what the rest of the screen counts').",
+      "where": "lib/features/admin/admin_dashboard_home.dart:814"
+    },
+    {
+      "behaviour": "Money shown through rs(): 'Rs 45,000' and '(Rs 45,000)' for negatives.",
+      "where": "lib/features/admin/widgets/admin_ui.dart:994"
+    },
+    {
+      "behaviour": "Dashboard widgets DashboardSectionHeader, DashboardKpiCard and DashboardPanel are pinned by a golden: test/admin_redesign_golden_test.dart ('redesign: dashboard components', goldens/redesign-dashboard.png) — a restyle must regenerate it deliberately.",
+      "where": "lib/features/admin/dashboard/dashboard_kpi_card.dart:13"
+    },
+    {
+      "behaviour": "AsyncSection loading/denied/failed states, including the skeleton key 'console-skeleton', the 'Could not load <what>' wording and 'Try again' — pinned by test/console_states_test.dart.",
+      "where": "lib/features/admin/widgets/admin_ui.dart:339"
+    },
+    {
+      "behaviour": "Department pulses are gated outside the widget so a login never subscribes to streams it cannot read (procurement.view; accounts gate).",
+      "where": "lib/features/admin/admin_dashboard_home.dart:387"
+    },
+    {
+      "behaviour": "CRM Insights arithmetic and ranking (LeadPerf, groupLeads, campaignOf/sourceOf, rankedByValue) — pinned by test/marketing_perf_test.dart; campaign and source stay separate tables.",
+      "where": "lib/features/admin/admin_crm_insights.dart:44"
+    },
+    {
+      "behaviour": "The on-screen table and both exports are built from the same headers and rows() list (13 columns), so they cannot drift.",
+      "where": "lib/features/admin/admin_crm_insights.dart:193"
+    },
+    {
+      "behaviour": "Export Excel (.xlsx via exportSheet) and Export PDF (shared branded report layout via exportPdf — a document design the redesign must not change).",
+      "where": "lib/features/admin/admin_crm_insights.dart:221"
+    },
+    {
+      "behaviour": "Connection banner: write probe to _canary/probe every 120 s, three strikes before alarm, clears on first success, 'Reload now' reloads the page.",
+      "where": "lib/features/admin/firestore_health.dart:83"
+    },
+    {
+      "behaviour": "System Logs is read-only and ordered newest-first at the query (orderBy 'at' desc, limit 120); loading, denied and empty are three different renderings.",
+      "where": "lib/features/admin/admin_logs.dart:44"
+    },
+    {
+      "behaviour": "Phone numbers in the notification ledger are masked (_maskPhone) — keep the masking.",
+      "where": "lib/features/admin/admin_logs.dart:383"
+    },
+    {
+      "behaviour": "'Failures only' filter across all four System Logs tabs.",
+      "where": "lib/features/admin/admin_logs.dart:95"
+    },
+    {
+      "behaviour": "FanoutRecord parsing and counts (delivered / failed / unconfigured, reference fallback, tolerant vendors array) — pinned by test/delivery_test.dart.",
+      "where": "lib/features/admin/admin_delivery.dart:94"
+    },
+    {
+      "behaviour": "Supplier health never renders the supplier's sheet URL (it is a credential); only state and last result.",
+      "where": "lib/features/admin/admin_delivery.dart:315"
+    },
+    {
+      "behaviour": "Supplier health distinguishes six states, including the neutral 'Unknown — the last read was cut off mid-flight' for transient errors (isTransientVendorError) — never red.",
+      "where": "lib/features/admin/admin_delivery.dart:266"
+    },
+    {
+      "behaviour": "Held send-outs read amber ('HELD — nothing sent: <reason>'), failures red with errorExplained wording for pii_in_payload / empty_requirement_payload (server error codes — do not rename).",
+      "where": "lib/features/admin/admin_delivery.dart:71"
+    },
+    {
+      "behaviour": "Only failing suppliers are expanded under a distribution or pull row; successes stay as one summary line.",
+      "where": "lib/features/admin/admin_delivery.dart:418"
+    }
+  ],
+  "backend": [
+    {
+      "kind": "firestore-read",
+      "name": "inquiries (newest 250, widened by leadsWindowProvider) — via leadsProvider",
+      "where": "lib/features/admin/admin_providers.dart:218"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "bookings (newest 250) — via leadsProvider",
+      "where": "lib/features/admin/admin_providers.dart:231"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "activity (orderBy at desc, limit 80) — activityProvider",
+      "where": "lib/features/admin/admin_providers.dart:432"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "staff (whole collection) — staffListProvider, used for names on CRM Insights",
+      "where": "lib/features/admin/admin_providers.dart:129"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "staff self record — staffSelfProvider (department, role, permissions)",
+      "where": "lib/features/admin/admin_providers.dart:44"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "hotelRequests (limit 400) — via deskMetricsProvider for Procurement Pulse",
+      "where": "lib/features/admin/admin_hotel_desk.dart:65"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "hotelQuotes (limit 2000) — via deskMetricsProvider",
+      "where": "lib/features/admin/admin_hotel_desk.dart:192"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "procurementFxProvider (exchange rates used by deskMetrics)",
+      "where": "lib/features/admin/admin_hotel_desk.dart:131"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "finTxns (unbounded) — finTxnsProvider for Accounts Pulse",
+      "where": "lib/data/finance_providers.dart:42"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "parties — partiesProvider for 'Outstanding'",
+      "where": "lib/data/finance_providers.dart:31"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "finAccounts — finAccountsProvider for 'Bank & cash'",
+      "where": "lib/data/finance_providers.dart:25"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "seedFrontendData(): batch writes to packages, categories, services, rates, groupTickets, docRequirements when each is empty — called by 'Sync website content'",
+      "where": "lib/features/admin/admin_dashboard_home.dart:274"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "packages (seed)",
+      "where": "lib/data/seed_frontend_data.dart:28"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "categories (seed)",
+      "where": "lib/data/seed_frontend_data.dart:45"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "services (seed)",
+      "where": "lib/data/seed_frontend_data.dart:58"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "rates (seed)",
+      "where": "lib/data/seed_frontend_data.dart:73"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "groupTickets (seed)",
+      "where": "lib/data/seed_frontend_data.dart:125"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "docRequirements (seed)",
+      "where": "lib/data/seed_frontend_data.dart:164"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "_canary/probe — deliberate always-denied write used as the connection probe",
+      "where": "lib/features/admin/firestore_health.dart:89"
+    },
+    {
+      "kind": "other",
+      "name": "reloadPage() — browser page reload from the connection banner",
+      "where": "lib/features/admin/firestore_health.dart:139"
+    },
+    {
+      "kind": "other",
+      "name": "exportSheet(...) — client-side .xlsx download of a performance table",
+      "where": "lib/features/admin/admin_crm_insights.dart:221"
+    },
+    {
+      "kind": "other",
+      "name": "exportPdf(title, headers, rows) — client-side branded report PDF (shared report layout)",
+      "where": "lib/features/admin/admin_crm_insights.dart:229"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "emailLog (orderBy at desc, limit 120)",
+      "where": "lib/features/admin/admin_logs.dart:55"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "gatewayJobs (orderBy at desc, limit 120) — the record of POST /admin/gateway jobs; this screen calls no gateway action itself",
+      "where": "lib/features/admin/admin_logs.dart:57"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "notificationOutbox (orderBy at desc, limit 120)",
+      "where": "lib/features/admin/admin_logs.dart:59"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "internalMessages (orderBy at desc, limit 120)",
+      "where": "lib/features/admin/admin_logs.dart:61"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "requestFanout (orderBy at desc, limit 200)",
+      "where": "lib/features/admin/admin_delivery.dart:118"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "vendorPulls (orderBy at desc, limit 40)",
+      "where": "lib/features/admin/admin_delivery.dart:158"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "vendors — vendorsProvider",
+      "where": "lib/features/admin/admin_hotel_desk.dart:78"
+    }
+  ],
+  "refuted": []
+}

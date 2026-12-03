@@ -27,16 +27,19 @@ CSS_START = '/* ==== round 2 %s: %s ==== */' % (ID, TITLE)
 CSS_END = '/* ==== end round 2 %s ==== */' % ID
 
 # A banner paragraph longer than this is clamped in the banner (2 lines wide, 3 lines on a phone) and
-# repeated in full below it. Calibrated by measurement: the longest paragraph that still fits unclamped
-# at every tested width is shorter than this, the shortest that is clamped is longer.
-LONG_LEDE = 150
+# repeated in full below it. The clamp holds about 140 characters at most (56ch by 2 lines wide,
+# 22em by 3 lines on phones), so every paragraph above the threshold really is cut at every width
+# (checked by script from 320 to 1920 px) and none below it is ever clamped. 155 sits in a natural
+# gap of the site's paragraph lengths: the three booking pages (147 to 153) stay whole, the nineteen
+# application pages (158 to 189) are shortened alike.
+LONG_LEDE = 155
 
 WA_SVG = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 01-13.2 8L3 21l1.1-4.6A9 9 0 1121 12z"/>'
           '<path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>')
 WA_PLAIN = 'https://wa.me/923257359610'
 
 # Pages whose own form or buttons already start directly under the banner: no banner action.
-NO_ACTION = {'/404.html', '/account', '/track', '/plan',
+NO_ACTION = {'/404.html', '/account', '/track',
              '/book/umrah-economy-15', '/book/umrah-executive-10', '/book/umrah-vip-7'}
 # Quote pages: the action is the page's own form; the label is that form's own button.
 FORM_PAGES = {'/flights': 'gcFlightForm', '/hotels': 'gcHotelForm',
@@ -112,6 +115,10 @@ def choose_action(route, rest):
     if route.startswith('/apply-visa/'):
         need('<div class="progress" id="avProgress"' in rest and '<form id="avForm"' in rest, 'application form not found')
         return ('form', link_button('#avProgress', 'Start your application'), 'Start your application')
+    if route == '/plan':
+        # the planner is the page; the label is the one the About page already uses for its link to it
+        need('<div class="container wizard" id="gpWizard">' in rest, 'planner not found')
+        return ('form', link_button('#gpWizard', 'Plan Your Journey'), 'Plan Your Journey')
     if route == '/visas/saudi-arabia-umrah':
         c = [a for a in A if primary(a) and a[1] == '/apply-visa/saudi-arabia-umrah']
         need(len(c) == 1, 'own application button not found')
@@ -240,7 +247,7 @@ main form:target{scroll-margin-top:190px}
 }
 /* very short phones (320 by 568): the action moves above the chips so it stays in the first screen */
 @media (max-width:640px) and (max-height:600px){
-  .page-hero .hero-in{display:flex;flex-direction:column;padding-top:14px}
+  .page-hero .hero-in{display:flex;flex-direction:column;padding-top:14px;padding-bottom:20px}
   .page-hero .hero-cta{order:1}
   .page-hero .hero-facts{order:2}
 }

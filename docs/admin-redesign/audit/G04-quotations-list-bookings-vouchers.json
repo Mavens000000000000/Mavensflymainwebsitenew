@@ -1,0 +1,39 @@
+{
+  "group": "G04",
+  "title": "Quotations list, quotation bookings, masters, PDF actions and vouchers",
+  "files": [
+    {"path": "lib/features/admin/quotation/admin_quotation_list.dart", "lines": 939, "range": "1-939"},
+    {"path": "lib/features/admin/quotation/admin_quotation_bookings.dart", "lines": 822, "range": "1-822"},
+    {"path": "lib/features/admin/quotation/admin_quotation_masters.dart", "lines": 350, "range": "1-350"},
+    {"path": "lib/features/admin/quotation/quotation_pdf_actions.dart", "lines": 324, "range": "1-324"},
+    {"path": "lib/features/admin/voucher_action.dart", "lines": 73, "range": "1-73"},
+    {"path": "lib/features/admin/widgets/voucher_pdf_button.dart", "lines": 46, "range": "1-46"},
+    {"path": "lib/features/admin/quotation/admin_quotation_models.dart", "lines": 686, "range": "1-686"}
+  ],
+  "screens": [
+    {
+      "id": "G04-S1",
+      "name": "Quotations",
+      "kind": "tab",
+      "nav_section": "Quotations",
+      "where": "lib/features/admin/quotation/admin_quotation_list.dart:78",
+      "reached_from": "Sidebar 'Quotations' then the first tab 'QUOTATIONS' (lib/features/admin/widgets/admin_quotation_button.dart:52)",
+      "permission": "none (_any); rows narrowed to the viewer's own unless Department.superAdmin",
+      "purpose": "List of saved quotations with filters, counts, a resume card for the autosaved draft, and per-row open, PDF and share actions.",
+      "primary_action": "New quotation",
+      "loading": "skeleton",
+      "empty": "plain",
+      "error": "explained",
+      "feedback": "snackbar",
+      "confirms_destructive": "no",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "DRAFT ROW - audit in progress."
+    }
+  ],
+  "problems": [],
+  "business_flags": [],
+  "must_keep": [],
+  "backend": [],
+  "refuted": []
+}

@@ -1,0 +1,1446 @@
+{
+ "group": "G01",
+ "title": "Console shell: sign-in, navigation, sidebar, top bar, notifications",
+ "files": [
+  {
+   "path": "lib/features/admin/admin_screen.dart",
+   "lines": 745,
+   "range": "1-745"
+  },
+  {
+   "path": "lib/features/admin/admin_dashboard.dart",
+   "lines": 787,
+   "range": "1-787"
+  },
+  {
+   "path": "lib/features/admin/widgets/admin_sidebar.dart",
+   "lines": 433,
+   "range": "1-433"
+  },
+  {
+   "path": "lib/features/admin/widgets/admin_topbar.dart",
+   "lines": 373,
+   "range": "1-373"
+  },
+  {
+   "path": "lib/features/admin/widgets/admin_nav_config.dart",
+   "lines": 301,
+   "range": "1-301"
+  },
+  {
+   "path": "lib/features/admin/widgets/admin_responsive.dart",
+   "lines": 216,
+   "range": "1-216"
+  },
+  {
+   "path": "lib/data/notifications.dart",
+   "lines": 270,
+   "range": "1-270"
+  },
+  {
+   "path": "lib/core/routing/app_router.dart",
+   "lines": 781,
+   "range": "60-150, 505-781 (the /admin route, its loading and error wrappers)"
+  },
+  {
+   "path": "lib/features/admin/admin_notify_matrix.dart",
+   "lines": 452,
+   "range": "270-452 (the 'My notifications' dialog opened from the bell; the rest belongs to Settings)"
+  },
+  {
+   "path": "lib/features/admin/firestore_health.dart",
+   "lines": 145,
+   "range": "1-145 (the banner the shell mounts above the top bar)"
+  }
+ ],
+ "screens": [
+  {
+   "id": "G01-S1",
+   "name": "Opening the MavensFly console…",
+   "kind": "page",
+   "nav_section": "Shell",
+   "where": "lib/core/routing/app_router.dart:99",
+   "reached_from": "Typing or bookmarking /admin; the route downloads the console code on first open",
+   "permission": "none (public route)",
+   "purpose": "Placeholder while the console's code downloads.",
+   "primary_action": "none",
+   "loading": "spinner",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "One branded launch screen (logo, one progress indicator, one line of text) reused for every pre-console wait, so staff see a single steady screen instead of several different spinners."
+  },
+  {
+   "id": "G01-S2",
+   "name": "The console failed to load",
+   "kind": "page",
+   "nav_section": "Shell",
+   "where": "lib/core/routing/app_router.dart:634",
+   "reached_from": "Shown by the /admin route when the console code cannot be downloaded",
+   "permission": "none (public route)",
+   "purpose": "Tells the person the console code did not download and offers a retry.",
+   "primary_action": "Try again",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "raw",
+   "feedback": "none",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Same launch-screen layout with a plain sentence ('Could not open the console. Check your internet and try again.'), the technical text behind a 'Details' disclosure, and 'Try again' as the one button."
+  },
+  {
+   "id": "G01-S3",
+   "name": "The console failed to render",
+   "kind": "page",
+   "nav_section": "Shell",
+   "where": "lib/core/routing/app_router.dart:695",
+   "reached_from": "Shown in place of the whole console when any screen inside it throws while drawing",
+   "permission": "none (wraps everything under /admin)",
+   "purpose": "Replaces Flutter's grey box with the exception text, the stack trace and a retry.",
+   "primary_action": "Try again",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "raw",
+   "feedback": "none",
+   "confirms_destructive": "n/a",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Plain-language crash screen: 'Something went wrong on this screen', 'Try again' and 'Go to Dashboard', with the exception and stack trace inside a collapsed 'Technical details' block that can be copied for support."
+  },
+  {
+   "id": "G01-S4",
+   "name": "Connecting to the backend… / Could not reach the backend",
+   "kind": "page",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/admin_screen.dart:63",
+   "reached_from": "Opening /admin before the database connection is ready",
+   "permission": "none (before sign-in)",
+   "purpose": "Waits for the database connection and retries by itself; after repeated failures offers a manual retry.",
+   "primary_action": "Try again",
+   "loading": "spinner",
+   "empty": "n/a",
+   "error": "explained",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Fold into the single launch screen with business wording ('Connecting…' / 'Cannot connect right now'); keep the automatic retry and the 'Try again' button exactly as they work today."
+  },
+  {
+   "id": "G01-S5",
+   "name": "Session check (bare spinner) / Auth error",
+   "kind": "page",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/admin_screen.dart:50",
+   "reached_from": "Opening /admin while the saved sign-in is being restored",
+   "permission": "none (before sign-in)",
+   "purpose": "Holds the screen while Firebase restores the signed-in session.",
+   "primary_action": "none",
+   "loading": "spinner",
+   "empty": "n/a",
+   "error": "raw",
+   "feedback": "none",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Same launch screen as S1 so there is no visual jump; the error case gets a sentence and a 'Try again' / 'Sign in again' button instead of 'Auth error: …'."
+  },
+  {
+   "id": "G01-S6",
+   "name": "Sign in",
+   "kind": "page",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/admin_screen.dart:158",
+   "reached_from": "/admin when nobody is signed in; also after 'Sign out'",
+   "permission": "none (public route; accounts exist only if an admin created them)",
+   "purpose": "Staff enter their work email and password to open the console.",
+   "primary_action": "Sign in",
+   "loading": "spinner",
+   "empty": "n/a",
+   "error": "explained",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Keep the two-pane layout and every message; move to the new tokens, add inline 'required' checks before the request, show the reset-link confirmation inline next to the form, and add the email-confirmation step the server rules require."
+  },
+  {
+   "id": "G01-S7",
+   "name": "STAFF PORTAL (left panel of Sign in)",
+   "kind": "panel",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/admin_screen.dart:512",
+   "reached_from": "Left 5/9 of the Sign in page on screens 940px and wider",
+   "permission": "none",
+   "purpose": "Brand panel with a Lahore clock shown beside the sign-in form.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Keep as the brand half of the sign-in page in the new tokens; on phones show a slim brand strip so the page is not a bare form."
+  },
+  {
+   "id": "G01-S8",
+   "name": "Set your own password",
+   "kind": "page",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/admin_screen.dart:623",
+   "reached_from": "Automatic after sign-in when the staff record has mustChangePassword = true",
+   "permission": "signed-in staff whose record carries mustChangePassword",
+   "purpose": "Forces a new staff member to replace the temporary password before the console opens.",
+   "primary_action": "Save & Continue",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "generic",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Same page frame as Sign in: labelled fields with show/hide, live rule hints (8+ characters, match), a button that really disables while saving, and a message for every failure including the staff-record write."
+  },
+  {
+   "id": "G01-S9",
+   "name": "Checking your access…",
+   "kind": "page",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/admin_dashboard.dart:374",
+   "reached_from": "Automatic after sign-in while the staff record is read",
+   "permission": "any signed-in account",
+   "purpose": "Waits for the staff record before deciding what the person may open.",
+   "primary_action": "none",
+   "loading": "spinner",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Replace with the console skeleton (navy rail, top bar and grey content blocks) so the wait looks like the console arriving rather than a fourth spinner."
+  },
+  {
+   "id": "G01-S10",
+   "name": "Could not check your access",
+   "kind": "page",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/admin_dashboard.dart:394",
+   "reached_from": "Automatic when reading the staff record fails five times",
+   "permission": "any signed-in account",
+   "purpose": "Says the access check failed and offers a retry.",
+   "primary_action": "Try again",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "raw",
+   "feedback": "none",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "mixed",
+   "redesign": "Two honest variants: 'Connection problem' with 'Try again', and 'Confirm your email first' (when the address is not yet verified) with 'Send the link again'; both with 'Sign out'; raw error text only under 'Details'."
+  },
+  {
+   "id": "G01-S11",
+   "name": "Awaiting access",
+   "kind": "page",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/admin_dashboard.dart:432",
+   "reached_from": "Automatic when the signed-in address has no enabled staff record",
+   "permission": "signed-in account that is not enabled staff",
+   "purpose": "Tells a signed-in person they have no console access yet and whom to ask.",
+   "primary_action": "Sign out",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "none",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "mixed",
+   "redesign": "Split into 'No access yet' and 'Account suspended', each naming 'User Management' (the real section name) and the signed-in email, with 'Sign out' and a 'Check again' button."
+  },
+  {
+   "id": "G01-S12",
+   "name": "Console frame (rail + top bar + the selected section)",
+   "kind": "page",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/admin_dashboard.dart:253",
+   "reached_from": "Automatic after sign-in for enabled staff",
+   "permission": "any enabled staff member (sections filtered by each entry's gate)",
+   "purpose": "Hosts the navigation, the top bar and whichever section is selected.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "no",
+   "narrow": "risky",
+   "design_system": "mixed",
+   "redesign": "One app shell with a real address per section (/admin/<section>), browser Back/Forward working inside the console, a 'you have unsaved changes' check before leaving a form, and section state kept when switching."
+  },
+  {
+   "id": "G01-S13",
+   "name": "CONSOLE (navigation rail, expanded)",
+   "kind": "panel",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/widgets/admin_sidebar.dart:34",
+   "reached_from": "Always on the left at 980px and wider",
+   "permission": "shows only entries whose gate passes for the signed-in person",
+   "purpose": "Lists every section the person may open, in three groups.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "none",
+   "error": "n/a",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "mixed",
+   "redesign": "Keep the navy rail and the exact gates; regroup into fewer, plainly named groups that can fold, add a search / jump box, show small counts where they help (unread leads, due follow-ups), and keep one active-row style."
+  },
+  {
+   "id": "G01-S14",
+   "name": "Collapsed icon rail and 'Collapse' toggle",
+   "kind": "widget",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/widgets/admin_sidebar.dart:385",
+   "reached_from": "'Collapse' row at the foot of the rail (desktop only)",
+   "permission": "same as the rail",
+   "purpose": "Shrinks the rail to 72px icons to give the content more width.",
+   "primary_action": "Collapse",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "mixed",
+   "redesign": "Keep the 72px icon rail with tooltips; remember the choice per browser like dark mode, give every destination a distinct icon, and label the expand control."
+  },
+  {
+   "id": "G01-S15",
+   "name": "Navigation drawer (phone and tablet)",
+   "kind": "panel",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/admin_dashboard.dart:530",
+   "reached_from": "Menu icon (tooltip 'Open navigation') in the top bar below 980px",
+   "permission": "same as the rail",
+   "purpose": "The same navigation list as a slide-in drawer on narrow screens.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "mixed",
+   "redesign": "Keep the drawer; add the account actions (View website, Sign out) and a close control inside it, and pair it with a bottom bar of the 4 most-used sections on phones."
+  },
+  {
+   "id": "G01-S16",
+   "name": "Signed-in person card (foot of the rail)",
+   "kind": "widget",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/widgets/admin_sidebar.dart:315",
+   "reached_from": "Always at the foot of the expanded rail and of the drawer",
+   "permission": "same as the rail",
+   "purpose": "Shows the signed-in person's initial, name and department.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "mixed",
+   "redesign": "Make this the one account control (opens the account menu) and drop the duplicate identity chip from the top bar on desktop."
+  },
+  {
+   "id": "G01-S17",
+   "name": "Top bar (back / forward, group › section title, date, bell, dark mode, View website, account)",
+   "kind": "widget",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/widgets/admin_topbar.dart:32",
+   "reached_from": "Always at the top of the console",
+   "permission": "any enabled staff member",
+   "purpose": "Says which section is open and holds the console-wide controls.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "inline",
+   "confirms_destructive": "n/a",
+   "narrow": "breaks",
+   "design_system": "mixed",
+   "redesign": "A top bar whose title always fits: on phones show menu, title and bell only and move dark mode, View website and Sign out into the account menu; on desktop add a real breadcrumb and room for the section's primary button."
+  },
+  {
+   "id": "G01-S18",
+   "name": "Account menu",
+   "kind": "menu",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/widgets/admin_topbar.dart:261",
+   "reached_from": "The name chip at the right of the top bar (tooltip 'Account')",
+   "permission": "any enabled staff member",
+   "purpose": "Shows who is signed in and offers View website and Sign out.",
+   "primary_action": "Sign out",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "none",
+   "confirms_destructive": "no",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "One account menu with: name, email, department; 'My notifications'; 'Change password'; 'Dark mode'; 'View website' (opens the live site in a new tab); 'Sign out' (asks first when a form has unsaved changes)."
+  },
+  {
+   "id": "G01-S19",
+   "name": "Notifications",
+   "kind": "dialog",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/admin_dashboard.dart:589",
+   "reached_from": "Bell icon in the top bar (tooltip 'Notifications' or 'N unread notifications')",
+   "permission": "any enabled staff member; list limited by department / addressee (notifications.dart:76)",
+   "purpose": "Lists recent alerts about leads, bookings, money, tasks and system events and marks them read.",
+   "primary_action": "Mark all read",
+   "loading": "none",
+   "empty": "plain",
+   "error": "silent",
+   "feedback": "none",
+   "confirms_destructive": "n/a",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "A right-side notification panel that updates live, groups by day, opens the related record for every type that has one, keeps 'Unread' and group filters, and confirms 'Mark all read' in place."
+  },
+  {
+   "id": "G01-S20",
+   "name": "My notifications",
+   "kind": "dialog",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/admin_notify_matrix.dart:299",
+   "reached_from": "Sliders icon in the Notifications dialog title (tooltip 'What I get notified about')",
+   "permission": "any enabled staff member (writes only their own staff record)",
+   "purpose": "Lets one person switch off WhatsApp or push alerts for each kind of event.",
+   "primary_action": "Save",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "generic",
+   "feedback": "snackbar",
+   "confirms_destructive": "n/a",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "A settings sheet with column headings (Event / WhatsApp / Push), a row per event, group 'all on / all off' switches, a clear note on rows the admin has locked, and Save that stays open and reports failure."
+  },
+  {
+   "id": "G01-S21",
+   "name": "Cannot reach the database (red banner)",
+   "kind": "banner",
+   "nav_section": "Shell",
+   "where": "lib/features/admin/firestore_health.dart:44",
+   "reached_from": "Appears above the top bar after three failed write probes, two minutes apart",
+   "permission": "any enabled staff member",
+   "purpose": "Warns that saves from this browser tab may not be reaching the server.",
+   "primary_action": "Reload now",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "explained",
+   "feedback": "none",
+   "confirms_destructive": "no",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Keep the three-strike rule and the wording; restyle as the shell's one system banner and make 'Reload now' ask first when a form has unsaved changes."
+  },
+  {
+   "id": "G01-S22",
+   "name": "Layout helpers (AdaptiveRow, DualPane, ResponsivePage, MoneyText)",
+   "kind": "widget",
+   "nav_section": "Shared",
+   "where": "lib/features/admin/widgets/admin_responsive.dart:47",
+   "reached_from": "Used inside other sections' screens, not opened by staff directly",
+   "permission": "none",
+   "purpose": "Shared building blocks that stack side-by-side layouts on phones and align money figures.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Keep as the base of the new layout kit; settle on one set of breakpoints for the whole console (today 640, 760, 940 and 980 are all in use in the shell)."
+  }
+ ],
+ "problems": [
+  {
+   "id": "G01-P1",
+   "severity": "blocker",
+   "category": "error-state",
+   "screen": "G01-S10",
+   "where": "lib/features/admin/admin_dashboard.dart:412",
+   "quote": "'This is a connection problem, not a permission '",
+   "experience": "A new staff member who signs in with the temporary password is told 'Could not check your access … This is a connection problem, not a permission one', followed by a raw '[cloud_firestore/permission-denied]' line. By the code this is a permission refusal: firestore.rules:26-48 lets an account read its staff record only when its email is verified, and accounts made in User Management (admin_staff.dart:40) start unverified. 'Try again' repeats the same refusal for ever. The API gateway turns the same account away and tells it to sign in with Google (server/app.js:740-743), a button the console does not have. Read from code and rules, not run live; confirm once with a freshly created account.",
+   "fix": "Detect an unverified address after sign-in and show a 'Confirm your email' step (send link, 'I have confirmed', sign out); keep the connection wording only for real connection failures."
+  },
+  {
+   "id": "G01-P2",
+   "severity": "blocker",
+   "category": "error-state",
+   "screen": "G01-S8",
+   "where": "lib/features/admin/admin_screen.dart:666",
+   "quote": "} on FirebaseAuthException catch (e) {",
+   "experience": "The new password is saved first, then the staff record is updated. Only sign-in errors are caught: if the staff-record update is refused or the network drops, nothing is shown. The button goes back to 'Save & Continue', the page stays, and the person does not know their password has already changed.",
+   "fix": "Catch every failure, say which half worked ('Password changed. Could not finish setup — try again'), and retry only the staff-record update."
+  },
+  {
+   "id": "G01-P3",
+   "severity": "major",
+   "category": "feedback",
+   "screen": "G01-S19",
+   "where": "lib/features/admin/admin_dashboard.dart:585",
+   "quote": "builder: (context) => _NotificationCentre(me: me, items: items),",
+   "experience": "The dialog is handed a copy of the list as it was when the bell was pressed. Tapping a lead or payment alert marks it read on the server but the row stays bold with its dot and 'Unread (n)' does not change until the dialog is closed and reopened; alerts that arrive while it is open never appear.",
+   "fix": "Make the notification panel read the live list so a tapped row dims at once and new alerts slide in."
+  },
+  {
+   "id": "G01-P4",
+   "severity": "major",
+   "category": "navigation-dead-end",
+   "screen": "G01-S19",
+   "where": "lib/features/admin/admin_dashboard.dart:781",
+   "quote": "const prefix = 'confirmedBookings/';",
+   "experience": "Only booking alerts open anything ('tap to open'). 'Follow-up due: <lead>', new lead, payment, invoice and import alerts are text only: the person reads the alert, closes the dialog and goes hunting for the record in the right section.",
+   "fix": "Give every alert type that has a record a destination (lead, invoice, payment, procurement request) and show a clear 'Open' affordance on those rows."
+  },
+  {
+   "id": "G01-P5",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G01-S19",
+   "where": "lib/features/admin/admin_dashboard.dart:637",
+   "quote": "markNotificationRead(n.id, me.email);",
+   "experience": "'Mark all read' fires one write per alert without waiting and closes the dialog straight away; a tap on a row does the same. If a write fails nothing is shown and the red count on the bell simply stays.",
+   "fix": "Wait for the writes, dim the rows in place, and show a short message if some could not be marked."
+  },
+  {
+   "id": "G01-P6",
+   "severity": "major",
+   "category": "navigation-dead-end",
+   "screen": "G01-S12",
+   "where": "lib/features/admin/admin_dashboard.dart:297",
+   "quote": "int _index = 0;",
+   "experience": "The open section lives only in memory. The address bar always reads /admin, so refreshing the page, a browser crash or reopening the tab drops the person back on Dashboard; a section cannot be bookmarked or sent to a colleague; the browser's Back button leaves the console altogether. The browser tab title never changes either (main.dart:106).",
+   "fix": "Give each section its own address under /admin and set the tab title to the section name, so refresh, bookmarks, links and browser Back all work."
+  },
+  {
+   "id": "G01-P7",
+   "severity": "major",
+   "category": "other",
+   "screen": "G01-S12",
+   "where": "lib/features/admin/admin_dashboard.dart:569",
+   "quote": "Expanded(child: visible[index].builder()),",
+   "experience": "Clicking any sidebar entry, the breadcrumb group, Back or Forward swaps the section immediately. Whatever was half-typed or opened in the previous section (filters, an open record, an unsaved form) is thrown away with no warning, and the console's own Back button returns to the section's first view, not to where the person was.",
+   "fix": "Keep each section alive while the console is open and ask 'Leave without saving?' when a form has unsaved changes."
+  },
+  {
+   "id": "G01-P8",
+   "severity": "major",
+   "category": "responsive",
+   "screen": "G01-S17",
+   "where": "lib/features/admin/widgets/admin_topbar.dart:162",
+   "quote": "const Spacer(),",
+   "experience": "On a 390px phone the fixed controls (menu, back, forward, bell, dark mode, View website, account, two dividers, padding) add up to about 380px on a phone browser. The section title shares the last 10px with the Spacer, so it shows as nothing or a lone '…'. The group crumb and date are already hidden below 760px, so with the drawer closed a phone user has no page name at all; at 360px the row overflows and the account chip is cut off.",
+   "fix": "On phones show only menu, title and bell; move back/forward, dark mode and View website into the drawer or account menu."
+  },
+  {
+   "id": "G01-P9",
+   "severity": "major",
+   "category": "navigation-dead-end",
+   "screen": "G01-S17",
+   "where": "lib/features/admin/admin_dashboard.dart:565",
+   "quote": "onViewWebsite: () => context.go('/'),",
+   "experience": "'View website' (shop-front icon in the top bar, and again in the account menu) replaces the console in the same tab with the old Flutter storefront that still lives inside this app, not the live site at mavensflytravel.com. Unsaved console work is gone, and a refresh there bounces back to /admin (docker/nginx.conf:470-472).",
+   "fix": "Open https://mavensflytravel.com in a new browser tab, offer it once (account menu only), and keep the console where it was."
+  },
+  {
+   "id": "G01-P10",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G01-S11",
+   "where": "lib/features/admin/admin_dashboard.dart:450",
+   "quote": "'Your account exists but hasn\\'t been assigned a '",
+   "experience": "The same 'Awaiting access' card is shown to a brand-new account and to someone whose account was switched off (admin_providers.dart:84 treats enabled != true as no record). A suspended person is told they 'haven't been assigned a department yet'. The card also sends them to 'Staff', a section that does not exist; it is called 'User Management'.",
+   "fix": "Separate 'No access yet' from 'Account suspended', and name 'User Management' exactly."
+  },
+  {
+   "id": "G01-P11",
+   "severity": "major",
+   "category": "hierarchy",
+   "screen": "G01-S13",
+   "where": "lib/features/admin/admin_dashboard.dart:115",
+   "quote": "final _sections = <_Section>[",
+   "experience": "The owner sees 37 entries in one long scrolling list; an accountant sees 16 look-alike rows under ACCOUNTING. There is no search, no folding of groups, no favourites and no recent list. A rail search existed until the 30 Oct 2026 redesign removed it (test/console_states_test.dart:181-188).",
+   "fix": "Fewer, foldable groups in plain words, a search / jump box at the top of the rail, and pinned or recent sections."
+  },
+  {
+   "id": "G01-P12",
+   "severity": "major",
+   "category": "label-jargon",
+   "screen": "G01-S13",
+   "where": "lib/features/admin/admin_dashboard.dart:128",
+   "quote": "_Section(Icons.event_available_outlined, 'Booking CRM',",
+   "experience": "Several sidebar names are system words a travel agent would not use: 'Booking CRM', 'Leads & CRM', 'CRM Insights', 'Procurement Desk' (drawn with a hotel icon), 'Posting Center', 'Vendor WA Templates', 'Twilio / WhatsApp Setup', 'Email & AI Setup', 'System Logs'. The three group headings are shouted in capitals: 'OPERATIONS', 'ACCOUNTING', 'MANAGE'.",
+   "fix": "Rename in business language (for example 'Bookings', 'Enquiries', 'Sales reports', 'Hotel & transport requests', 'Post to accounts', 'Supplier WhatsApp messages') and update the owner documents the build guard checks."
+  },
+  {
+   "id": "G01-P13",
+   "severity": "major",
+   "category": "consistency",
+   "screen": "G01-S13",
+   "where": "lib/features/admin/admin_dashboard.dart:190",
+   "quote": "_Section(Icons.description_outlined, 'Statements',",
+   "experience": "Near-twin names sit in the same list and staff must open each to learn the difference: 'Statements' and 'Reports & Statements'; 'Packages & Services' and 'Services & Rates'; 'File Costing' and 'Service Costing'; 'WhatsApp Templates' and 'Vendor WA Templates'; 'User Management' and 'Finance Users'; 'Customers' under ACCOUNTING next to 'Leads & CRM'.",
+   "fix": "Give each destination a name that says what is inside, or merge twins into one section with tabs."
+  },
+  {
+   "id": "G01-P14",
+   "severity": "minor",
+   "category": "consistency",
+   "screen": "G01-S14",
+   "where": "lib/features/admin/admin_dashboard.dart:246",
+   "quote": "_Section(Icons.receipt_long_outlined, 'System Logs',",
+   "experience": "Two sections share one icon ('Invoices & Receipts' and 'System Logs' both use the long receipt), and 'Vendors' uses the same shop-front icon as the 'View website' button. In the collapsed rail the only way to tell them apart is to hover each one.",
+   "fix": "One distinct icon per destination; keep the shop-front for one meaning only."
+  },
+  {
+   "id": "G01-P15",
+   "severity": "minor",
+   "category": "consistency",
+   "screen": "G01-S14",
+   "where": "lib/features/admin/admin_dashboard.dart:298",
+   "quote": "bool _navCollapsed = false;",
+   "experience": "The collapsed rail is forgotten on every page load, while the dark-mode choice next to it is remembered. A person who prefers the narrow rail collapses it again every morning.",
+   "fix": "Remember the rail width per browser the same way dark mode is remembered."
+  },
+  {
+   "id": "G01-P16",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G01-S6",
+   "where": "lib/features/admin/admin_screen.dart:212",
+   "quote": "return e.message ?? e.code;",
+   "experience": "Any sign-in failure outside the eight handled codes (for example pressing 'Sign in' with the password left empty) shows Firebase's own English or a code word in the red box, and any non-Firebase failure shows the raw exception text ('$e' at line 235).",
+   "fix": "Check for empty fields before sending, and end the list with one plain fallback ('Could not sign in. Try again, or contact the CEO office.')."
+  },
+  {
+   "id": "G01-P17",
+   "severity": "minor",
+   "category": "label-jargon",
+   "screen": "G01-S6",
+   "where": "lib/features/admin/admin_screen.dart:208",
+   "quote": "'Email sign-in is switched off for this project. Enable it '",
+   "experience": "If email sign-in is disabled, staff at the login box are told to go to 'Firebase Console › Authentication › Sign-in method › Email/Password', an instruction for a developer.",
+   "fix": "Tell staff 'Sign-in is switched off. Contact the CEO office.' and keep the technical hint in the logs."
+  },
+  {
+   "id": "G01-P18",
+   "severity": "minor",
+   "category": "form-validation",
+   "screen": "G01-S6",
+   "where": "lib/features/admin/admin_screen.dart:216",
+   "quote": "Future<void> _signIn() async {",
+   "experience": "Neither field is checked before the request is sent and neither is marked required; the person learns about an empty or mistyped email only after a round trip. 'Forgot password?' has no busy state, so it can be pressed several times, and its confirmation is a snackbar at the bottom of the page, away from the form.",
+   "fix": "Inline checks on both fields, a busy state on 'Forgot password?', and the 'reset link is on its way' message shown inside the form."
+  },
+  {
+   "id": "G01-P19",
+   "severity": "major",
+   "category": "consistency",
+   "screen": "G01-S8",
+   "where": "lib/features/admin/admin_screen.dart:710",
+   "quote": "hintText: 'New password (8+ characters)'),",
+   "experience": "The very next screen after Sign in looks like a different product: a card on a navy gradient, a different button style, grey placeholder text instead of labels (it vanishes on typing, which the sign-in file itself warns against at lines 266-269), no show-password eye, and errors as loose red text instead of the alert box.",
+   "fix": "Build Sign in, Set your own password and the access cards from one page frame and one field component."
+  },
+  {
+   "id": "G01-P20",
+   "severity": "minor",
+   "category": "feedback",
+   "screen": "G01-S8",
+   "where": "lib/features/admin/admin_screen.dart:730",
+   "quote": "onPressed: _busy ? () {} : _change,",
+   "experience": "While the password is saving the button reads 'Saving…' but still looks and clicks like a live button, and both fields stay editable.",
+   "fix": "Disable the button and the fields while saving, with a spinner inside the button as on Sign in."
+  },
+  {
+   "id": "G01-P21",
+   "severity": "minor",
+   "category": "label-jargon",
+   "screen": "G01-S4",
+   "where": "lib/features/admin/admin_screen.dart:119",
+   "quote": "'Connecting to the backend…'",
+   "experience": "'Backend' is an engineer's word. Staff see 'Connecting to the backend…', then 'Could not reach the backend', and in a mis-built copy 'This build has no backend configured.'",
+   "fix": "Say 'Connecting…' and 'Cannot connect right now. Check your internet and try again.'"
+  },
+  {
+   "id": "G01-P22",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G01-S3",
+   "where": "lib/core/routing/app_router.dart:750",
+   "quote": "Text('The console failed to render',",
+   "experience": "When any console screen crashes while drawing, the whole console is replaced by the exception text and a 200px box of stack trace in monospace. 'Try again' redraws the same screen, which crashes again if the fault is in the data, and there is no other way out except reloading the page. The download-failure screen likewise prints the raw error ('$error' at line 656) and the session screen prints 'Auth error: …' (admin_screen.dart:53).",
+   "fix": "Plain sentence first, 'Try again' and 'Go to Dashboard' buttons, technical text collapsed under 'Details' with a copy button."
+  },
+  {
+   "id": "G01-P23",
+   "severity": "minor",
+   "category": "perceived-performance",
+   "screen": "G01-S9",
+   "where": "lib/features/admin/admin_dashboard.dart:385",
+   "quote": "Text('Checking your access…'),",
+   "experience": "A cold start can show up to four different waiting screens one after another, each with its own spinner size and text style: 'Opening the MavensFly console…' (blue spinner), 'Connecting to the backend…', a bare spinner with no words, then 'Checking your access…' in the default font. It reads as the page restarting several times.",
+   "fix": "One launch screen for all of them, then the console skeleton."
+  },
+  {
+   "id": "G01-P24",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G01-S17",
+   "where": "lib/features/admin/widgets/admin_topbar.dart:183",
+   "quote": "child: Text('$dueCount',",
+   "experience": "The unread count on the bell is drawn at 8.5px inside a 15px dot with no upper limit, so '120' does not fit; the tooltip reads '1 unread notifications'.",
+   "fix": "Cap the badge at '99+', use a readable size, and fix the singular."
+  },
+  {
+   "id": "G01-P25",
+   "severity": "minor",
+   "category": "consistency",
+   "screen": "G01-S19",
+   "where": "lib/features/admin/admin_dashboard.dart:624",
+   "quote": "tooltip: 'What I get notified about',",
+   "experience": "Personal alert settings hide behind an unlabelled sliders icon inside the Notifications dialog; its tooltip says 'What I get notified about' but the dialog it opens is titled 'My notifications', and pressing it closes the list. It is not in the account menu, where people look for their own settings.",
+   "fix": "A labelled 'Notification settings' link in the panel and the same item in the account menu, opening a sheet with the same name."
+  },
+  {
+   "id": "G01-P26",
+   "severity": "minor",
+   "category": "hierarchy",
+   "screen": "G01-S19",
+   "where": "lib/features/admin/admin_dashboard.dart:764",
+   "quote": ".copyWith(fontSize: 10.5)),",
+   "experience": "Each alert's second line packs message, department, time and 'tap to open' into two lines of 10.5px text joined by dots; with a long message the time and the 'tap to open' hint are cut off. The list stops at the newest 120 (owner) or 60 + 60 (staff) with no way to see older ones and no day headings.",
+   "fix": "Message on its own line, time right-aligned, day headings, an explicit 'Open' link and a 'Show older' control."
+  },
+  {
+   "id": "G01-P27",
+   "severity": "minor",
+   "category": "responsive",
+   "screen": "G01-S20",
+   "where": "lib/features/admin/admin_notify_matrix.dart:398",
+   "quote": "width: 92,",
+   "experience": "Every row keeps two fixed 92px tick-box cells. In a phone-width dialog that leaves under 80px for the event name, so names wrap to three or four lines over about 36 rows. There are no column headings: the words 'WhatsApp' and 'Push' are repeated in 10.5px on every row.",
+   "fix": "Column headings once, compact switches, and event names with room to read; stack per event on phones."
+  },
+  {
+   "id": "G01-P28",
+   "severity": "minor",
+   "category": "feedback",
+   "screen": "G01-S20",
+   "where": "lib/features/admin/admin_notify_matrix.dart:436",
+   "quote": "if (context.mounted) Navigator.pop(context);",
+   "experience": "'Save' closes the dialog whether or not the save worked, so after a failure the red 'Failed: …' snackbar appears over the console and the ticks just changed are gone. 'Close' discards changes without asking, and Save does nothing at all if the account has no email (line 425).",
+   "fix": "Stay open on failure with the message inside the dialog, and ask before discarding unsaved ticks."
+  },
+  {
+   "id": "G01-P29",
+   "severity": "minor",
+   "category": "destructive-confirm",
+   "screen": "G01-S18",
+   "where": "lib/features/admin/widgets/admin_topbar.dart:326",
+   "quote": "Text('Sign out',",
+   "experience": "'Sign out' acts on a single click directly under 'View website', with no check for an unsaved form in the section behind it. The red banner's 'Reload now' (firestore_health.dart:139) is the same.",
+   "fix": "Ask first only when something is unsaved; otherwise sign out at once."
+  },
+  {
+   "id": "G01-P30",
+   "severity": "major",
+   "category": "navigation-dead-end",
+   "screen": "G01-S18",
+   "where": "lib/features/admin/widgets/admin_topbar.dart:294",
+   "quote": "itemBuilder: (_) => [",
+   "experience": "The account menu holds only 'View website' and 'Sign out'. A signed-in person cannot change their own password, see which permissions they hold, or reach their alert settings from it; to change a password they must sign out and use 'Forgot password?'.",
+   "fix": "Add 'Change password', 'My notifications' and a read-only 'My access' entry to the account menu."
+  },
+  {
+   "id": "G01-P31",
+   "severity": "minor",
+   "category": "consistency",
+   "screen": "G01-S16",
+   "where": "lib/features/admin/widgets/admin_sidebar.dart:328",
+   "quote": "? 'CEO · SUPER ADMIN'",
+   "experience": "On desktop the person's name and role appear twice, at the foot of the rail and in the top-bar chip, and the owner's role is written two ways: 'CEO · SUPER ADMIN' in the rail, 'CEO / SUPER ADMIN' in the top bar (admin_topbar.dart:360). The rail card looks like a button but does nothing.",
+   "fix": "One identity control, one spelling of each role."
+  },
+  {
+   "id": "G01-P32",
+   "severity": "minor",
+   "category": "navigation-dead-end",
+   "screen": "G01-S17",
+   "where": "lib/features/admin/widgets/admin_topbar.dart:122",
+   "quote": "onTap: onGroup,",
+   "experience": "The group word in the top bar ('OPERATIONS', 'ACCOUNTING', 'MANAGE') is a link with no visual hint that it is one. Clicking it jumps to the first section of that group the person may see, which for MANAGE differs from person to person. It disappears below 760px.",
+   "fix": "Either make the crumb open the group's list of sections or show it as plain text."
+  },
+  {
+   "id": "G01-P33",
+   "severity": "minor",
+   "category": "consistency",
+   "screen": "G01-S17",
+   "where": "lib/features/admin/admin_dashboard.dart:267",
+   "quote": "final _back = <int>[];",
+   "experience": "The console's own Back and Forward arrows sit one centimetre below the browser's, and they do different things: the console's move between sections, the browser's leaves the console. The trail stores row positions, so if an admin changes the person's permissions mid-session the same Back press can land on a different section.",
+   "fix": "With one address per section the browser buttons do this job and the two extra arrows can go."
+  },
+  {
+   "id": "G01-P34",
+   "severity": "major",
+   "category": "accessibility-contrast",
+   "screen": "G01-S17",
+   "where": "lib/features/admin/widgets/admin_topbar.dart:363",
+   "quote": ".copyWith(fontSize: 8, letterSpacing: 1.2)),",
+   "experience": "The shell sets several texts well below a readable size: the role under the name in the top bar at 8px, the bell count at 8.5px, the role in the rail card at 9px, alert details at 10.5px, and the sign-in field labels at 10.5px capitals.",
+   "fix": "A type scale with a 12px floor for anything staff need to read."
+  },
+  {
+   "id": "G01-P35",
+   "severity": "minor",
+   "category": "consistency",
+   "screen": "G01-S6",
+   "where": "lib/features/admin/admin_screen.dart:335",
+   "quote": "backgroundColor: AppColors.paper,",
+   "experience": "Dark mode applies only once the console frame is open. A person who works in dark mode gets a bright white sign-in, connecting and password screen first; the choice is also reset whenever the console is left (admin_dashboard.dart:329).",
+   "fix": "Read the saved brightness before the first console screen and apply it to the launch, sign-in and password pages too."
+  },
+  {
+   "id": "G01-P36",
+   "severity": "minor",
+   "category": "empty-state",
+   "screen": "G01-S19",
+   "where": "lib/features/admin/admin_dashboard.dart:674",
+   "quote": "'Nothing yet — leads, bookings, deadlines, '",
+   "experience": "With no alerts the 520px-tall dialog shows one small grey sentence in the middle; with a filter on it says 'Nothing matches that filter.' and offers no way to clear the filter except finding the selected chip again.",
+   "fix": "A designed empty state (icon, one line, 'Clear filters' when a filter is on)."
+  },
+  {
+   "id": "G01-P37",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G01-S19",
+   "where": "lib/features/admin/admin_dashboard.dart:493",
+   "quote": "for (final n in ref.watch(notificationsProvider(me)).value ??",
+   "experience": "While the alert list is still loading, and equally when the read fails, the list is treated as empty: the bell shows no red count and the dialog says 'Nothing yet — leads, bookings, deadlines, payments and imports appear here.' A person cannot tell 'no alerts' from 'alerts could not be loaded', so an URGENT booking deadline can be missed without any sign.",
+   "fix": "Give the panel real loading and error states ('Could not load notifications — Try again') and a neutral bell while loading."
+  }
+ ],
+ "business_flags": [
+  {
+   "where": "firestore.rules:26",
+   "what": "Every staff read and write requires the signed-in address to be email-verified (verifiedEmail() inside isStaff()). The rule comment says 'Staff sign in with Google'.",
+   "why_odd": "The console's sign-in page offers only email and password (admin_screen.dart:230) and there is no Google sign-in anywhere under lib/. Accounts created in User Management (admin_staff.dart:40) are unverified until the person completes a reset link. The API gateway applies the same test and tells the caller to sign in with Google (server/app.js:740-743). The security rule is deliberate (commit f528cf6); the open question is how new staff are expected to get verified, and the console never asks them to."
+  },
+  {
+   "where": "lib/features/admin/admin_dashboard.dart:479",
+   "what": "'Quotations' is shown to every signed-in staff member (gate _any) and is inserted right after 'Dashboard'.",
+   "why_odd": "Every other section is permission- or department-gated. The code comment records this as an owner order of 2026-10-30, with the quotation screens themselves limiting what each person sees."
+  },
+  {
+   "where": "lib/features/admin/admin_dashboard.dart:111",
+   "what": "The 16 ACCOUNTING sections need department = Accounts AND the accounts.view permission (or the owner). A person with the System Admin role in another department holds every permission but still sees no ACCOUNTING group.",
+   "why_odd": "Looks like a missing permission check, but the comment says the server enforces department membership for finance data, so showing the screens would render empty ledgers."
+  },
+  {
+   "where": "lib/features/admin/admin_dashboard.dart:87",
+   "what": "'WhatsApp Templates', 'Twilio / WhatsApp Setup', 'Email & AI Setup', 'System Logs' and 'Settings' are limited to the two owner email addresses (department superAdmin), not to the System Admin role.",
+   "why_odd": "A promoted System Admin holds every permission yet cannot open Settings. The comment says the server refuses those writes for anyone but the owner, so the gate matches the rules."
+  },
+  {
+   "where": "lib/features/admin/admin_dashboard.dart:91",
+   "what": "'Services & Rates' is gated by department (Visa, Hotels, Ticketing, Transport, owner) and 'Visas' by department (Visa, owner), not by a permission tick.",
+   "why_odd": "Umrah, Tours, Sales and Group Tickets staff cannot be granted these sections from User Management however their permissions are set. Comment says the server rules are written by department for these collections."
+  },
+  {
+   "where": "lib/features/admin/admin_dashboard.dart:237",
+   "what": "'Vendor WA Templates' is open to anyone with procurement.manage, while 'WhatsApp Templates' is owner-only.",
+   "why_odd": "Two template editors with different gates in the same group; follows the server rule for vendorWaTemplates (firestore.rules:595-598)."
+  },
+  {
+   "where": "lib/features/admin/admin_dashboard.dart:352",
+   "what": "Opening the console sends follow-up reminders: the first time the lead list loads in a session, up to 15 'Follow-up due' notifications are written and each lead is stamped followupNotified (admin_providers.dart:918-955).",
+   "why_odd": "A navigation shell that writes to leads and the notification queue on load looks like a side effect in the wrong place, and it only fires when somebody who can read leads opens the console that day. It is the current reminder mechanism (one per lead per day)."
+  },
+  {
+   "where": "lib/data/notifications.dart:76",
+   "what": "The owner and anyone with the System Admin role see every department's notifications; other staff see only those addressed to them, to their department, or to nobody.",
+   "why_odd": "A System Admin in Sales reads Accounts alerts. Matches the server's recipient rule and firestore.rules:563-571."
+  },
+  {
+   "where": "lib/data/notifications.dart:254",
+   "what": "Every in-app notification is also copied into notificationOutbox for WhatsApp / push delivery, with channels taken from the event catalogue.",
+   "why_odd": "Two writes per alert from the browser with no transaction; if the second fails the alert shows in the console but is never delivered outside it. Documented as the delivery design."
+  },
+  {
+   "where": "lib/features/admin/admin_providers.dart:55",
+   "what": "The two owner addresses get a made-up staff record named 'CEO' or 'Super Admin' without reading the database, so mustChangePassword, the enabled switch and personal details never apply to them.",
+   "why_odd": "Hard-coded identities look like a shortcut, but the same two addresses are hard-coded in firestore.rules:32-35 as the owner."
+  },
+  {
+   "where": "lib/features/admin/admin_screen.dart:647",
+   "what": "The forced new password only has to be 8 characters long and match its confirmation; it may equal the temporary password.",
+   "why_odd": "Looks weak for a system holding passport and payment data, but the password policy is a business decision, not a layout one."
+  },
+  {
+   "where": "lib/data/models/cms_models.dart:28",
+   "what": "A staff record with an unknown or missing department id is treated as 'Umrah Packages'.",
+   "why_odd": "The rail card would show the wrong department and the Umrah defaults would decide the sidebar. Probably a historical default."
+  },
+  {
+   "where": "lib/features/admin/admin_dashboard.dart:329",
+   "what": "Leaving the console (sign out, 'View website') switches the live dark-mode value off; the saved choice comes back on the next console open.",
+   "why_odd": "Looks like the setting is being lost, but it is scoped on purpose so the old storefront is never painted in dark colours."
+  },
+  {
+   "where": "lib/features/admin/admin_screen.dart:258",
+   "what": "'Forgot password?' always answers 'If an account exists for <email>, a reset link is on its way', and a wrong password and an unknown account get the same message.",
+   "why_odd": "Feels evasive to staff, but it is deliberate so the form cannot be used to discover which staff emails exist."
+  },
+  {
+   "where": "lib/data/models/permissions.dart:353",
+   "what": "A 'notifications.view' permission exists and is in every department's defaults, but the bell and the Notifications dialog are shown to every enabled staff member without checking it.",
+   "why_odd": "Un-ticking 'notifications.view' for a person in User Management changes nothing they can see. May be intended (in-app alerts are 'the record' and can never be switched off) or an unchecked permission like the ones the dashboard comments describe."
+  }
+ ],
+ "must_keep": [
+  {
+   "behaviour": "Sidebar order, labels and gates: the 36 entries of _sections plus 'Quotations' inserted after 'Dashboard'; gates are _any, _perm('<key>'), _serviceDepts, _visaDept, _accountsDept, _userAdmins, _superOnly. The rail only ever receives the already-filtered list.",
+   "where": "lib/features/admin/admin_dashboard.dart:115"
+  },
+  {
+   "behaviour": "tool/build/check_owner_docs.mjs (lines 122-129) reads section names with the pattern _Section(Icons.<x>, '<Label>' and group names from group: '<NAME>' in admin_dashboard.dart, and fails the build if an owner document names a section that is not there or if fewer than 20 parse. Renaming a section or changing how the table is written must keep this guard green.",
+   "where": "lib/features/admin/admin_dashboard.dart:116"
+  },
+  {
+   "behaviour": "Quotations entry for every console user, placed directly after Dashboard (owner order 2026-10-30); AdminQuotationModule receives the signed-in viewer.",
+   "where": "lib/features/admin/admin_dashboard.dart:479"
+  },
+  {
+   "behaviour": "test/admin_menu_drawer_test.dart: at 960px wide the menu icon (Icons.menu) is present and tapping it opens the Scaffold drawer through _scaffoldKey without an exception.",
+   "where": "lib/features/admin/admin_dashboard.dart:306"
+  },
+  {
+   "behaviour": "test/console_states_test.dart:191-231 reads admin_sidebar.dart as text and requires these exact strings: 'if (inGroup.isEmpty) continue;', 'message: widget.item.label', 'me.department.label', 'Pre-filtered, permission-visible destinations in nav order.', 'active: i == selected,', '_CollapseToggle', 'onToggleCollapse'.",
+   "where": "lib/features/admin/widgets/admin_sidebar.dart:110"
+  },
+  {
+   "behaviour": "Golden images test/goldens/redesign-sidebar-expanded.png, redesign-sidebar-collapsed.png and redesign-topbar.png (test/admin_redesign_golden_test.dart:109-163) pin the look and the constructor parameters of AdminSidebar and AdminTopBar and use kAdminNavItems; a restyle must regenerate them on purpose.",
+   "where": "lib/features/admin/widgets/admin_sidebar.dart:34"
+  },
+  {
+   "behaviour": "dialogWidth(context, ideal) keeps dialogs inside the viewport (tests at test/console_states_test.dart:111-136); the Notifications and My notifications dialogs rely on it.",
+   "where": "lib/features/admin/admin_dashboard.dart:646"
+  },
+  {
+   "behaviour": "Sign-in never reveals whether an email exists: one message for wrong password and unknown account, and the honest 'If an account exists…' reset wording.",
+   "where": "lib/features/admin/admin_screen.dart:194"
+  },
+  {
+   "behaviour": "Browser password managers can save and fill the sign-in (autofill hints username / password); Enter submits from either field; the submit button truly disables with an in-button spinner.",
+   "where": "lib/features/admin/admin_screen.dart:296"
+  },
+  {
+   "behaviour": "No public registration: the sign-in page has no sign-up link and says accounts are created by an administrator.",
+   "where": "lib/features/admin/admin_screen.dart:486"
+  },
+  {
+   "behaviour": "Forced password change before the console opens while mustChangePassword is true; on success the flag is cleared on staff/<email>.",
+   "where": "lib/features/admin/admin_screen.dart:45"
+  },
+  {
+   "behaviour": "'Connecting' screen listens for the database coming up and retries with a widening gap instead of giving a verdict after one slow fetch.",
+   "where": "lib/features/admin/admin_screen.dart:76"
+  },
+  {
+   "behaviour": "Three separate access states: still checking (spinner), could not check (retry), confirmed no access (sign out). 'No answer yet' must never be shown as 'no access'.",
+   "where": "lib/features/admin/admin_dashboard.dart:374"
+  },
+  {
+   "behaviour": "Follow-up reminders are sent once per console session when the lead list first loads.",
+   "where": "lib/features/admin/admin_dashboard.dart:352"
+  },
+  {
+   "behaviour": "Dark mode: toggle in the top bar, saved in the browser under 'mf.console.dark', loaded before the first paint, the navy rail stays navy in both modes, and the live value is reset when the console is left.",
+   "where": "lib/features/admin/admin_dashboard.dart:314"
+  },
+  {
+   "behaviour": "Notification bell with unread count; Notifications dialog with 'Unread' and per-group filters, 'Mark all read', loud (URGENT / HIGH) pill only on unread loud alerts, and booking alerts opening the booking detail (showBookingDetail).",
+   "where": "lib/features/admin/admin_dashboard.dart:620"
+  },
+  {
+   "behaviour": "My notifications: a person can only switch a channel off for themselves; boxes the admin has disabled are greyed; in-app can never be switched off; saved to staff/<email>.notify.",
+   "where": "lib/features/admin/admin_notify_matrix.dart:406"
+  },
+  {
+   "behaviour": "Database-health banner: appears only after three consecutive failed write probes (two minutes apart) and clears on the first good one.",
+   "where": "lib/features/admin/firestore_health.dart:62"
+  },
+  {
+   "behaviour": "The console code is a deferred library loaded only when /admin is opened, wrapped in the console's own theme and an error boundary; this is part of how the bundle budget (main.dart.js.br <= 1,050,000 bytes) is met.",
+   "where": "lib/core/routing/app_router.dart:93"
+  },
+  {
+   "behaviour": "Build guards touching these files: check_toolbars.mjs (the top-bar Row passes only because it contains a Flexible), check_glyphs.mjs (strings here use the single right chevron U+203A, the ellipsis, the em dash, the middle dot and curly quotes, never U+2192), check_density.mjs ('// density: generous' comments on wide paddings).",
+   "where": "lib/features/admin/widgets/admin_topbar.dart:101"
+  },
+  {
+   "behaviour": "Rail contrast contract: nav text, icon and group colours are measured against the gradient's lightest stop (tokens.dart) and must stay AA when restyled.",
+   "where": "lib/features/admin/widgets/admin_sidebar.dart:11"
+  }
+ ],
+ "backend": [
+  {
+   "kind": "auth",
+   "name": "FirebaseAuth.signInWithEmailAndPassword",
+   "where": "lib/features/admin/admin_screen.dart:230"
+  },
+  {
+   "kind": "auth",
+   "name": "FirebaseAuth.useAuthEmulator (emulator builds only)",
+   "where": "lib/features/admin/admin_screen.dart:226"
+  },
+  {
+   "kind": "auth",
+   "name": "FirebaseAuth.sendPasswordResetEmail",
+   "where": "lib/features/admin/admin_screen.dart:249"
+  },
+  {
+   "kind": "auth",
+   "name": "FirebaseAuth.currentUser.updatePassword",
+   "where": "lib/features/admin/admin_screen.dart:661"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "staff/{email} set {mustChangePassword: false} (merge)",
+   "where": "lib/features/admin/admin_screen.dart:663"
+  },
+  {
+   "kind": "auth",
+   "name": "FirebaseAuth.signOut (Set your own password page)",
+   "where": "lib/features/admin/admin_screen.dart:734"
+  },
+  {
+   "kind": "auth",
+   "name": "FirebaseAuth.signOut (Awaiting access card)",
+   "where": "lib/features/admin/admin_dashboard.dart:459"
+  },
+  {
+   "kind": "auth",
+   "name": "FirebaseAuth.signOut (account menu)",
+   "where": "lib/features/admin/admin_dashboard.dart:566"
+  },
+  {
+   "kind": "auth",
+   "name": "FirebaseAuth.authStateChanges (authStateProvider)",
+   "where": "lib/features/admin/admin_providers.dart:26"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "staff/{email} live read (staffSelfProvider, 5 attempts with backoff)",
+   "where": "lib/features/admin/admin_providers.dart:79"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "notifications, newest 120 (owner / System Admin)",
+   "where": "lib/data/notifications.dart:136"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "notifications where toEmail == me, newest 60",
+   "where": "lib/data/notifications.dart:142"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "notifications where toEmail == '' and dept in ['', my department], newest 60",
+   "where": "lib/data/notifications.dart:148"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "notifications/{id} update readBy arrayUnion(email) (markNotificationRead)",
+   "where": "lib/data/notifications.dart:268"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "notifications add (pushNotification)",
+   "where": "lib/data/notifications.dart:254"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "notificationOutbox add (pushNotification)",
+   "where": "lib/data/notifications.dart:259"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/notifications live read (notificationSettingsProvider)",
+   "where": "lib/data/notifications.dart:200"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/waTemplates live read (waTemplatesProvider)",
+   "where": "lib/data/notifications.dart:211"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "staff/{email}.notify live read (myNotifyPrefsProvider)",
+   "where": "lib/features/admin/admin_notify_matrix.dart:446"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "staff/{email} set {notify: {events}} (merge) from My notifications",
+   "where": "lib/features/admin/admin_notify_matrix.dart:429"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "<lead collection>/{id} update {followupNotified: yyyy-mm-dd} (sendFollowUpReminders, fired by the shell)",
+   "where": "lib/features/admin/admin_providers.dart:936"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "_canary/probe set (write probe, expected to be refused by the rules)",
+   "where": "lib/features/admin/firestore_health.dart:88"
+  },
+  {
+   "kind": "other",
+   "name": "browser localStorage key 'mf.console.dark' (dark-mode preference)",
+   "where": "lib/core/design/console_palette.dart:215"
+  },
+  {
+   "kind": "other",
+   "name": "in-app route change to '/' (View website)",
+   "where": "lib/features/admin/admin_dashboard.dart:565"
+  },
+  {
+   "kind": "other",
+   "name": "deferred download of the admin code library for /admin",
+   "where": "lib/core/routing/app_router.dart:93"
+  },
+  {
+   "kind": "other",
+   "name": "full page reload (banner 'Reload now')",
+   "where": "lib/features/admin/firestore_health.dart:139"
+  }
+ ],
+ "refuted": [],
+ "nav_gates": [
+  {
+   "order": 1,
+   "label": "Dashboard",
+   "group": "OPERATIONS",
+   "gate": "_any (every enabled staff member)",
+   "where": "lib/features/admin/admin_dashboard.dart:116",
+   "departments_by_default": "all"
+  },
+  {
+   "order": 2,
+   "label": "Quotations",
+   "group": "OPERATIONS",
+   "gate": "_any (every enabled staff member; owner order 2026-10-30)",
+   "where": "lib/features/admin/admin_dashboard.dart:479",
+   "departments_by_default": "all"
+  },
+  {
+   "order": 3,
+   "label": "Leads & CRM",
+   "group": "OPERATIONS",
+   "gate": "_perm('crm.view')",
+   "where": "lib/features/admin/admin_dashboard.dart:119",
+   "departments_by_default": "Accounts, Sales, Umrah, Tours, Visa, Hotels, Transport, Ticketing, Group Tickets, Digital Marketing"
+  },
+  {
+   "order": 4,
+   "label": "CRM Insights",
+   "group": "OPERATIONS",
+   "gate": "_perm('crm.insights')",
+   "where": "lib/features/admin/admin_dashboard.dart:122",
+   "departments_by_default": "Sales, Digital Marketing"
+  },
+  {
+   "order": 5,
+   "label": "Booking CRM",
+   "group": "OPERATIONS",
+   "gate": "_perm('bookings.view')",
+   "where": "lib/features/admin/admin_dashboard.dart:128",
+   "departments_by_default": "Sales, Umrah, Tours, Visa, Hotels, Transport, Ticketing, Group Tickets"
+  },
+  {
+   "order": 6,
+   "label": "Marketing Pages",
+   "group": "OPERATIONS",
+   "gate": "_perm('marketing.view')",
+   "where": "lib/features/admin/admin_dashboard.dart:131",
+   "departments_by_default": "Digital Marketing"
+  },
+  {
+   "order": 7,
+   "label": "Google Sheets",
+   "group": "OPERATIONS",
+   "gate": "_perm('sheets.view')",
+   "where": "lib/features/admin/admin_dashboard.dart:136",
+   "departments_by_default": "no department by default"
+  },
+  {
+   "order": 8,
+   "label": "Invoices & Receipts",
+   "group": "OPERATIONS",
+   "gate": "_perm('invoices.view')",
+   "where": "lib/features/admin/admin_dashboard.dart:148",
+   "departments_by_default": "Accounts, Sales, Umrah, Tours, Visa, Hotels, Ticketing, Group Tickets"
+  },
+  {
+   "order": 9,
+   "label": "Packages & Services",
+   "group": "OPERATIONS",
+   "gate": "_perm('packages.view')",
+   "where": "lib/features/admin/admin_dashboard.dart:151",
+   "departments_by_default": "Sales, Umrah, Tours, Visa, Hotels, Transport"
+  },
+  {
+   "order": 10,
+   "label": "Group Tickets",
+   "group": "OPERATIONS",
+   "gate": "_perm('groupTickets.view')",
+   "where": "lib/features/admin/admin_dashboard.dart:154",
+   "departments_by_default": "Sales, Ticketing, Group Tickets"
+  },
+  {
+   "order": 11,
+   "label": "Services & Rates",
+   "group": "OPERATIONS",
+   "gate": "_serviceDepts (department is Visa, Hotels, Ticketing or Transport, or owner)",
+   "where": "lib/features/admin/admin_dashboard.dart:157",
+   "departments_by_default": "Visa, Hotels, Ticketing, Transport"
+  },
+  {
+   "order": 12,
+   "label": "Visas",
+   "group": "OPERATIONS",
+   "gate": "_visaDept (department is Visa, or owner)",
+   "where": "lib/features/admin/admin_dashboard.dart:160",
+   "departments_by_default": "Visa"
+  },
+  {
+   "order": 13,
+   "label": "Procurement Desk",
+   "group": "OPERATIONS",
+   "gate": "_perm('procurement.view')",
+   "where": "lib/features/admin/admin_dashboard.dart:163",
+   "departments_by_default": "Hotels, Transport, Ticketing"
+  },
+  {
+   "order": 14,
+   "label": "Finance Dashboard",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept (owner, or department Accounts AND accounts.view)",
+   "where": "lib/features/admin/admin_dashboard.dart:167",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 15,
+   "label": "Chart of Accounts",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:170",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 16,
+   "label": "Journal Entry",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:173",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 17,
+   "label": "Bank Reconciliation",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:176",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 18,
+   "label": "Customers",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:184",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 19,
+   "label": "Vendors",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:187",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 20,
+   "label": "Statements",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:190",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 21,
+   "label": "Posting Center",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:193",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 22,
+   "label": "Vouchers",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:201",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 23,
+   "label": "Bank & Cash",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:204",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 24,
+   "label": "File Costing",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:207",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 25,
+   "label": "Service Costing",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:210",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 26,
+   "label": "Reports & Statements",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:213",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 27,
+   "label": "Tax & Charges",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:216",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 28,
+   "label": "Document Branding",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:219",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 29,
+   "label": "Finance Users",
+   "group": "ACCOUNTING",
+   "gate": "_accountsDept",
+   "where": "lib/features/admin/admin_dashboard.dart:222",
+   "departments_by_default": "Accounts"
+  },
+  {
+   "order": 30,
+   "label": "Website Content",
+   "group": "MANAGE",
+   "gate": "_perm('content.edit')",
+   "where": "lib/features/admin/admin_dashboard.dart:230",
+   "departments_by_default": "Digital Marketing"
+  },
+  {
+   "order": 31,
+   "label": "User Management",
+   "group": "MANAGE",
+   "gate": "_userAdmins (owner, or staffCan 'users.view')",
+   "where": "lib/features/admin/admin_dashboard.dart:232",
+   "departments_by_default": "HR"
+  },
+  {
+   "order": 32,
+   "label": "WhatsApp Templates",
+   "group": "MANAGE",
+   "gate": "_superOnly (department superAdmin = the two owner emails)",
+   "where": "lib/features/admin/admin_dashboard.dart:234",
+   "departments_by_default": "owner only"
+  },
+  {
+   "order": 33,
+   "label": "Vendor WA Templates",
+   "group": "MANAGE",
+   "gate": "_perm('procurement.manage')",
+   "where": "lib/features/admin/admin_dashboard.dart:237",
+   "departments_by_default": "Hotels, Transport"
+  },
+  {
+   "order": 34,
+   "label": "Twilio / WhatsApp Setup",
+   "group": "MANAGE",
+   "gate": "_superOnly",
+   "where": "lib/features/admin/admin_dashboard.dart:240",
+   "departments_by_default": "owner only"
+  },
+  {
+   "order": 35,
+   "label": "Email & AI Setup",
+   "group": "MANAGE",
+   "gate": "_superOnly",
+   "where": "lib/features/admin/admin_dashboard.dart:243",
+   "departments_by_default": "owner only"
+  },
+  {
+   "order": 36,
+   "label": "System Logs",
+   "group": "MANAGE",
+   "gate": "_superOnly",
+   "where": "lib/features/admin/admin_dashboard.dart:246",
+   "departments_by_default": "owner only"
+  },
+  {
+   "order": 37,
+   "label": "Settings",
+   "group": "MANAGE",
+   "gate": "_superOnly",
+   "where": "lib/features/admin/admin_dashboard.dart:249",
+   "departments_by_default": "owner only"
+  }
+ ],
+ "notes": {
+  "gate_rule": "Every _perm(key) gate resolves through staffCan (lib/data/models/permissions.dart:458): the owner and the System Admin role hold every key; an account with a saved permission map is checked against it; otherwise the department defaults apply. 'departments_by_default' is computed from kDepartmentDefaults (permissions.dart:328-432).",
+  "not_run": "This audit is from reading code, rules and tests. Nothing was run in a browser; width figures for the top bar are arithmetic from the widget sizes in the source."
+ }
+}
