@@ -4,13 +4,13 @@ Phase 0 of the staff console redesign. Read-only: nothing here has been changed 
 
 ## What this is
 
-While auditing every screen of the staff console, the auditors marked 283 places where the console does something that **might be a mistake, or might be how you want the business to run**. The redesign rule is: if it could be a business rule, do not fix it silently, ask. Many places were marked by more than one auditor, so they are merged here into **144 questions**. Each one says what the console does today, why it looks odd, what goes wrong for staff or customers if it is a mistake, and the question to answer.
+While auditing every screen of the staff console, the auditors marked 283 places where the console does something that **might be a mistake, or might be how you want the business to run**. The redesign rule is: if it could be a business rule, do not fix it silently, ask. Many places were marked by more than one auditor, so they are merged here into **144 questions** (BF-01 to BF-144). Two later flow studies, FD (website catalogue and content) and FE (campaign pages), each re-read against the code by a second reviewer, added **15 more** on 3 December (BF-145 to BF-159), so there are **159 questions** in all; FD also widened BF-123. Each one says what the console does today, why it looks odd, what goes wrong for staff or customers if it is a mistake, and the question to answer.
 
-Order: money and numbering first (50), then permissions and data loss (30), then statuses (14), then everything else (50).
+Order: money and numbering first (50), then permissions and data loss (30), then statuses (14), then everything else (50). The 15 questions from the flow studies FD and FE (BF-145 to BF-159) follow in a part of their own, each naming its section; with them the sections hold 53, 31, 17 and 58.
 
 **How to answer.** Reply with the number and your choice, for example "BF-01: keep the same number". Where you are not sure, say "discuss". Nothing in this list will be changed until you answer. Answers that need a server or database change are marked; those are outside the redesign (which changes the screens only) and would get their own approval.
 
-Each flag lists, in a part marked **Technical**, the exact places in the code and the related problem numbers from the audit (for example G03-P1 is problem 1 of screen group G03; FA, FB and FC are the sales, procurement and accounts flow studies).
+Each flag lists, in a part marked **Technical**, the exact places in the code and the related problem numbers from the audit (for example G03-P1 is problem 1 of screen group G03; FA, FB and FC are the sales, procurement and accounts flow studies; FD and FE are the website catalogue and campaign pages flow studies, whose own finding numbers read FD F2 or FE-1).
 
 ## Answer sheet (all questions, short form)
 
@@ -269,8 +269,8 @@ Each flag lists, in a part marked **Technical**, the exact places in the code an
   Choices: (a) Yes / (b) No
 - **BF-122** Does the public website still show this hotel directory?  
   Choices: (a) Yes: keep, start new hotels hidden / (b) No: remove the tab (later) / (c) Not sure: developer to check
-- **BF-123** Should a developer confirm which of these the public site still reads, and the console label the rest 'no effect on the website'?  
-  Choices: (a) Yes / (b) No
+- **BF-123** Should prices and words changed in the console appear on mavensflytravel.com?  
+  Choices: (a) Yes, add a Publish step (server work, separate approval) / (b) No, the static site stays hand-edited and the console's catalogue screens are labelled 'internal only' / (c) Retire the catalogue screens
 - **BF-124** Keep two tables, each labelled with what it is for?  
   Choices: (a) Yes / (b) No: merge (developer decision)
 - **BF-125** Show push as 'not available yet' until the app is live?  
@@ -313,6 +313,39 @@ Each flag lists, in a part marked **Technical**, the exact places in the code an
   Choices: (a) Yes
 - **BF-144** Keep brackets on accounts screens, and add 'credit' / 'owed' words for sales staff?  
   Choices: (a) Yes / (b) Brackets only, as today
+
+### Added from the flow studies FD and FE
+
+- **BF-145** Should "Office address" in Contact & Footer drive the footer, or be removed? _(Everything else)_  
+  Choices: (a) Drive the footer and every page that shows the address (the live website would have to read it: see BF-123) / (b) Remove the box / (c) Keep it, labelled 'not shown on the website'
+- **BF-146** Is a visa tier with no price ("TBC") allowed, and how should the website show it? _(Money and numbering)_  
+  Choices: (a) Allowed: the website shows 'Price on request' and the tier does not count towards the 'from' price / (b) Not allowed: Save refuses a tier without a number and says why
+- **BF-147** Should the homepage "from" price ignore packages and tiers at PKR 0? _(Money and numbering)_  
+  Choices: (a) Yes: skip zero prices, and the 'Save at PKR 0' message says so / (b) No: keep it, but the 'Save at PKR 0' message warns that the homepage will say 'from PKR 0'
+- **BF-148** Should "Hide" on a visa or news post also close its page, and should a renamed post keep its old address working? _(Statuses)_  
+  Choices: (a) Hide closes the page (and a hidden visa leaves the 'from' price); a renamed post keeps its old address working / (b) Hide closes the page (and a hidden visa leaves the 'from' price); a renamed post may change its address, as today / (c) Keep pages open, and label the switch 'Hide from lists only'; a renamed post keeps its old address working / (d) Keep pages open, and label the switch 'Hide from lists only'; a renamed post may change its address, as today
+- **BF-149** Should the first real review or FAQ replace all the samples at once, or should the samples be switched off by hand? _(Everything else)_  
+  Choices: (a) Replace all at once (as today), and the console says which set the website is showing / (b) The samples stay until someone switches them off by hand
+- **BF-150** May a group ticket or an imported package be published at PKR 0 (or below)? _(Money and numbering)_  
+  Choices: (a) PKR 0 only after the 'Save with no price?' question packages already ask; below zero refused / (b) Never: Save and import refuse PKR 0 and below with a message / (c) No change
+- **BF-151** Should every campaign field wait for Publish, or only some? _(Statuses)_  
+  Choices: (a) Every field waits for Publish, with a 'Publish changes' button on live campaigns (data-shape change: separate approval) / (b) Only some wait (you name which); the editor marks the others 'goes live at Save' / (c) No change, but the Save message says which fields are already live
+- **BF-152** Should 'Pause' always take the page off, even when booking opens later? Should an unpublished draft ever be visible by link? _(Statuses)_  
+  Choices: (a) Pause, Archive and draft always hide the page (a published page waiting for its window still shows 'opens soon') / (b) Pause and Archive always hide the page; a draft may be opened by link for review, marked 'DRAFT' / (c) Keep today's rule, but the card says 'Still visible: booking opens <date>'
+- **BF-153** What is a campaign's name in reports: the internal name, the page headline, or the address? _(Everything else)_  
+  Choices: (a) The internal name, with leads grouped by the address behind it / (b) The page headline (as today) / (c) The address (/promo/<address>)
+- **BF-154** Which "leads" and which "conversion" should the business use for advert decisions; show both, labelled? _(Everything else)_  
+  Choices: (a) Show both, labelled: 'enquiries per page visit' (page) and 'enquiries that became sales' (CRM) / (b) Use the CRM figures only; the card links to them / (c) Use the page counters only
+- **BF-155** Should air-ticket campaigns be able to change their form questions, or should the editor say the air-ticket form is fixed? _(Everything else)_  
+  Choices: (a) They can change them like other campaigns (the flight form would have to read them: separate approval) / (b) The editor says the air-ticket form is fixed and does not offer to edit it
+- **BF-156** With 'Notify the team' off, should anyone be told of a campaign lead? _(Everything else)_  
+  Choices: (a) Yes: the campaign's department is always told; the switch only stops the named people's alerts (server change: separate approval) / (b) No: off means nobody, and the switch says so
+- **BF-157** Should a new campaign start blank, or from a chosen template? _(Everything else)_  
+  Choices: (a) From a campaign the staff member chooses, or blank / (b) Always blank / (c) No change (always the Saudi example)
+- **BF-158** When a campaign enquiry is held on the Procurement Desk, should the campaign's people still be told at once? _(Everything else)_  
+  Choices: (a) Yes: tell them on arrival, whatever happens with suppliers (server change: separate approval) / (b) No: they are told only when the desk releases it (as today)
+- **BF-159** Should 'Duplicate' copy the original's own questions, or should every copy start from the standard questions? _(Permissions and data loss)_  
+  Choices: (a) Copy the original's questions, and refuse or warn when the routing cannot be read / (b) Start from the standard questions, and the message says so
 
 ---
 
@@ -2922,23 +2955,24 @@ Each flag lists, in a part marked **Technical**, the exact places in the code an
 
 </details>
 
-### BF-123. Settings that may no longer reach the public website
+### BF-123. Prices, words and settings saved in the console never reach mavensflytravel.com
 
-**What the console does today.** Currency rates feed '≈' prices in Flutter storefront widgets (admin_settings.dart:93; package_card.dart, shortlist.dart). 'Card payments' toggles 'Coming soon' at checkout (225). Meta Pixel and GTM IDs are loaded only by the Flutter app (743; main.dart:84-90), which is now the staff console. Website Content says 'Saved — live now.' for settings the static site may not read (admin_content_cms.dart:792).
+**What the console does today.** The live website, mavensflytravel.com, is 174 hand-written static pages in a separate repository with no build step (docs/enterprise-audit/BRIEF.md:21). Its prices and words are typed into its own files: the package prices in its scripts (mavensflyhtml assets/js/main.js:84, mf-booking.js:55-68), the booking discount and tax fixed at 0 (main.js:252), the visa fees in each visa page. It reads none of the 13 collections and 4 settings documents that Packages & Services, Group Tickets, Services & Rates, Visas and Website Content write, not live, not at a build and not by a button. Those edits reach only the old Flutter storefront, which still answers at mavensfly.web.app, mavensfly.firebaseapp.com and on the console's own address, and which reads them live (cms_providers.dart:22-24). The screens say the opposite: 'Everything here shows live on the public site' (admin_services_cms.dart:60-62), 'customers see changes instantly' (admin_visas.dart:43-44), 'Saved — live now.' (admin_content_cms.dart:174, 865, 1110), 'It disappears from the public website immediately.' (admin_content_cms.dart:359-361), 'The public page will show this package at PKR 0.' (admin_packages.dart:702). Settings are the same: currency rates feed '≈' prices in the old storefront's widgets (admin_settings.dart:93), 'Card payments' toggles 'Coming soon' at its checkout (225), and the Meta Pixel and GTM IDs are loaded only by the Flutter app (743; main.dart:84-90), which is now the staff console.
 
-**Why it may be a mistake, or may be intended.** The public website moved to static HTML; these may now affect nothing, or (the pixel) fire on staff page views.
+**Why it may be a mistake, or may be intended.** The public website moved to hand-written static HTML; these screens were built for the old storefront and were never connected to the new site. They may still be useful as an internal price list or for the old storefront, but nothing on screen says which website they feed, and every 'live' message points at the wrong one.
 
-**If it is a mistake, what goes wrong.** The owner changes a rate or a tracking ID believing customers see it; ad tracking counts staff instead of customers.
+**If it is a mistake, what goes wrong.** A staff member lowers a price for a promotion, hides a sold-out group or removes a wrong FAQ, and believes customers now see it; they do not. The live site's booking form writes its own typed price into the customer's booking (mf-booking.js:87-89), so a booking can arrive in the console at a price the console no longer shows. The owner changes a rate or a tracking ID believing customers see it; ad tracking counts staff instead of customers.
 
-**Question for you.** Should a developer confirm which of these the public site still reads, and the console label the rest 'no effect on the website'?
+**Question for you.** Should prices and words changed in the console appear on mavensflytravel.com?
 
-- (a) Yes
-- (b) No
+- (a) Yes, add a Publish step (server work, separate approval)
+- (b) No, the static site stays hand-edited and the console's catalogue screens are labelled 'internal only'
+- (c) Retire the catalogue screens
 
 <details><summary>Technical</summary>
 
-- Where: `lib/features/admin/admin_settings.dart:93`; `lib/features/admin/admin_settings.dart:225`; `lib/features/admin/admin_settings.dart:743`; `lib/features/admin/admin_content_cms.dart:792`; `lib/main.dart:84`
-- Related: G14, G13, G14-P17
+- Where: `lib/features/admin/admin_settings.dart:93`; `lib/features/admin/admin_settings.dart:225`; `lib/features/admin/admin_settings.dart:743`; `lib/features/admin/admin_content_cms.dart:792`; `lib/main.dart:84`; `lib/features/admin/admin_services_cms.dart:60`; `lib/features/admin/admin_visas.dart:43`; `lib/features/admin/admin_content_cms.dart:174`; `lib/features/admin/admin_content_cms.dart:359`; `lib/features/admin/admin_packages.dart:290`; `lib/features/admin/admin_packages.dart:702`; `lib/data/cms_providers.dart:22`; `docs/enterprise-audit/BRIEF.md:21`; `mavensflyhtml/assets/js/main.js:84`; `mavensflyhtml/assets/js/main.js:252`; `mavensflyhtml/assets/js/mf-booking.js:87`; `docs/admin-redesign/audit/FD-flow-catalogue-content.md:279`; `docs/admin-redesign/audit/FD-flow-catalogue-content.md:344`
+- Related: G14, G13, G14-P17, FD F1
 - Merged from: G14 `lib/features/admin/admin_settings.dart:93`; G14 `lib/features/admin/admin_settings.dart:225`; G14 `lib/features/admin/admin_settings.dart:743`; G13 `lib/features/admin/admin_content_cms.dart:792`
 
 </details>
@@ -3378,6 +3412,364 @@ Each flag lists, in a part marked **Technical**, the exact places in the code an
 - Where: `lib/features/admin/finance_statement.dart:73`
 - Related: G11
 - Merged from: G11 `lib/features/admin/finance_statement.dart:73`
+
+</details>
+
+## Added from the flow studies FD and FE (3 December)
+
+These 15 questions come from two flow studies that followed one job end to end through the console: FD, keeping the website catalogue and content up to date, and FE, campaign pages. Each study was re-read against the code by a second reviewer. They are numbered after BF-144 so that no earlier number moves; each names the section it belongs to.
+
+### BF-145. 'Office address' in Contact & Footer is saved but shown nowhere
+
+_Section: Everything else. Raised by the flow study FD (website catalogue and content), 3 December._
+
+**What the console does today.** Website Content › Contact & Footer has an 'Office address' box (admin_content_cms.dart:74), saved into the website settings. Nothing reads it. The old storefront's footer reads those settings for the other contact details (footer.dart:25-27) but prints the address written in the code, AppConstants.officeStreet and officeArea (footer.dart:205-206). On the live website, mavensflytravel.com, the address is typed into each page by hand (BF-123).
+
+**Why it may be a mistake, or may be intended.** The box may be left over from a plan to make the footer editable, or the address in the code may be meant to win. Nothing on screen says the box does nothing.
+
+**If it is a mistake, what goes wrong.** After an office move, staff correct the address here and believe the website shows the new one; customers keep going to the old address.
+
+**Question for you.** Should "Office address" in Contact & Footer drive the footer, or be removed?
+
+- (a) Drive the footer and every page that shows the address (the live website would have to read it: see BF-123)
+- (b) Remove the box
+- (c) Keep it, labelled 'not shown on the website'
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/admin/admin_content_cms.dart:74`; `lib/core/widgets/footer.dart:25`; `lib/core/widgets/footer.dart:205`; `docs/admin-redesign/audit/FD-flow-catalogue-content.md:293`; `docs/admin-redesign/audit/FD-flow-catalogue-content.md:329`
+- Related: FD F2, BF-123
+- Raised by: flow study FD `docs/admin-redesign/audit/FD-flow-catalogue-content.md:354`
+
+</details>
+
+### BF-146. A visa price of 'TBC' is saved as PKR 0, and '32000.50' as PKR 3,200,050
+
+_Section: Money and numbering. Raised by the flow study FD (website catalogue and content), 3 December._
+
+**What the console does today.** In the visa editor each price tier is typed as 'label | price'. Every character of the price that is not a digit is removed and the rest is read as a number, or 0 when nothing is left (admin_visas.dart:309-312). So '30 days | TBC' or '30 days | on request' saves a PKR 0 tier, and '32000.50' saves PKR 3,200,050; the dialog simply closes (320). A visa's 'from' price is its lowest tier (content_models.dart:105-107), and on the old storefront the lowest of those is the homepage visa 'from' price (marketplace_section.dart:228-236).
+
+**Why it may be a mistake, or may be intended.** Some visa fees are not known until the embassy confirms them, so 'TBC' may be a real need; but the console has no way to say it and turns it into a price without a word.
+
+**If it is a mistake, what goes wrong.** A visa shows PKR 0 to customers and the homepage says visas 'from PKR 0'; or a fee typed with paisa becomes a hundred times higher.
+
+**Question for you.** Is a visa tier with no price ("TBC") allowed, and how should the website show it?
+
+- (a) Allowed: the website shows 'Price on request' and the tier does not count towards the 'from' price
+- (b) Not allowed: Save refuses a tier without a number and says why
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/admin/admin_visas.dart:309`; `lib/features/admin/admin_visas.dart:320`; `lib/data/content/content_models.dart:105`; `lib/features/home/marketplace_section.dart:228`; `docs/admin-redesign/audit/FD-flow-catalogue-content.md:289`
+- Related: G13, G13-P24, G13-P27, FD F4
+- Raised by: flow study FD `docs/admin-redesign/audit/FD-flow-catalogue-content.md:354`
+
+</details>
+
+### BF-147. One package or visa tier at PKR 0 makes the homepage say 'from PKR 0'
+
+_Section: Money and numbering. Raised by the flow study FD (website catalogue and content), 3 December._
+
+**What the console does today.** On the old storefront the homepage Umrah and Tours 'from' prices are the lowest price among visible packages (marketplace_section.dart:219-225; repositories.dart:51), and the visa 'from' price is the lowest tier of any visa, hidden ones included (marketplace_section.dart:228-236). One package saved through 'Save at PKR 0' (admin_packages.dart:698-708), one package imported with a 0 price, or one visa tier saved as 0 (BF-146) therefore sets the whole category's 'from' price to PKR 0. The guard's words speak only of the one package: 'The public page will show this package at PKR 0.' (The live website has its own typed prices and is not affected: BF-123.)
+
+**Why it may be a mistake, or may be intended.** A 0 is often a placeholder ('price on request'), which a 'from' price should probably skip; or the owner may want a free item to show.
+
+**If it is a mistake, what goes wrong.** The homepage tells every visitor that Umrah packages or visas start 'from PKR 0'.
+
+**Question for you.** Should the homepage "from" price ignore packages and tiers at PKR 0?
+
+- (a) Yes: skip zero prices, and the 'Save at PKR 0' message says so
+- (b) No: keep it, but the 'Save at PKR 0' message warns that the homepage will say 'from PKR 0'
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/home/marketplace_section.dart:219`; `lib/features/home/marketplace_section.dart:228`; `lib/data/repositories.dart:51`; `lib/features/admin/admin_packages.dart:698`; `docs/admin-redesign/audit/FD-flow-catalogue-content.md:290`
+- Related: G13, G13-P24, FD F5, KP-139
+- Raised by: flow study FD `docs/admin-redesign/audit/FD-flow-catalogue-content.md:354`
+
+</details>
+
+### BF-148. 'Hide' leaves a visa's pages and a news post's page open, and renaming a post breaks its links
+
+_Section: Statuses. Raised by the flow study FD (website catalogue and content), 3 December._
+
+**What the console does today.** Switching a visa's 'Visible' off (admin_visas.dart:174-177) drops it from the old storefront's Visas list only (visa_assistance_screen.dart:22-23). Its country page and its apply page look it up by address with no visibility check, so both still open from a saved link or a search result (visa_country_screen.dart:23-25; visa_apply_screen.dart:221-223), and its tiers still count towards the homepage visa 'from' price (marketplace_section.dart:228-236). A hidden news post leaves the news list (news_screens.dart:23-24) but its page still opens by link (113-115). A post's address is its title's words plus six characters of its id (cms_models.dart:635-640), so after a title change a link already shared shows 'Post not found.' (news_screens.dart:116-120).
+
+**Why it may be a mistake, or may be intended.** Keeping a page reachable may be deliberate (a customer with a link can still read it); but the console's words 'Hide from site' and 'Visible' promise more than that.
+
+**If it is a mistake, what goes wrong.** A visa hidden because its price is wrong can still be applied for by link and still sets the homepage price; correcting a news headline breaks every link already sent on WhatsApp.
+
+**Question for you.** Should "Hide" on a visa or news post also close its page, and should a renamed post keep its old address working?
+
+- (a) Hide closes the page (and a hidden visa leaves the 'from' price); a renamed post keeps its old address working
+- (b) Hide closes the page (and a hidden visa leaves the 'from' price); a renamed post may change its address, as today
+- (c) Keep pages open, and label the switch 'Hide from lists only'; a renamed post keeps its old address working
+- (d) Keep pages open, and label the switch 'Hide from lists only'; a renamed post may change its address, as today
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/admin/admin_visas.dart:174`; `lib/features/visas/visa_assistance_screen.dart:22`; `lib/features/visas/visa_country_screen.dart:23`; `lib/features/visas/visa_apply_screen.dart:221`; `lib/features/news/news_screens.dart:23`; `lib/features/news/news_screens.dart:113`; `lib/data/models/cms_models.dart:635`; `docs/admin-redesign/audit/FD-flow-catalogue-content.md:306`
+- Related: G13, G13-P40, FD F13, FD F9
+- Raised by: flow study FD `docs/admin-redesign/audit/FD-flow-catalogue-content.md:354`
+
+</details>
+
+### BF-149. The first real review or FAQ removes every sample at once
+
+_Section: Everything else. Raised by the flow study FD (website catalogue and content), 3 December._
+
+**What the console does today.** For reviews, FAQs, airlines and booking documents the old storefront shows its built-in samples while no visible item exists. One visible item replaces the whole built-in list, and hiding the last one brings every sample back (home_screen.dart:883-886; reviews_screen.dart:61-64; faq_screen.dart:20-28; home_sections.dart:812-815, 935-938; booking_screen.dart:321-326). Offers have no samples: with none visible the band is not shown (home_sections.dart:37-40). The console says only 'Nothing yet — the site shows its built-in content until you add items here.' (admin_content_cms.dart:301-302), and nothing shows which set the storefront is showing.
+
+**Why it may be a mistake, or may be intended.** All-or-nothing keeps the pages full before real content exists; but nothing warns that the first real item empties the rest of the section.
+
+**If it is a mistake, what goes wrong.** Staff add one real review and the homepage drops from a full set of sample reviews to one; or they hide every real FAQ and the samples, possibly out of date, come back unnoticed.
+
+**Question for you.** Should the first real review or FAQ replace all the samples at once, or should the samples be switched off by hand?
+
+- (a) Replace all at once (as today), and the console says which set the website is showing
+- (b) The samples stay until someone switches them off by hand
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/home/home_screen.dart:883`; `lib/features/info/reviews_screen.dart:61`; `lib/features/info/faq_screen.dart:20`; `lib/features/home/home_sections.dart:812`; `lib/features/home/home_sections.dart:935`; `lib/features/booking/booking_screen.dart:321`; `lib/features/home/home_sections.dart:37`; `lib/features/admin/admin_content_cms.dart:301`; `docs/admin-redesign/audit/FD-flow-catalogue-content.md:307`
+- Related: G13, G13-P45, FD F14, BF-74
+- Raised by: flow study FD `docs/admin-redesign/audit/FD-flow-catalogue-content.md:354`
+
+</details>
+
+### BF-150. Group tickets and imported packages can be published at PKR 0, and prices below zero are accepted
+
+_Section: Money and numbering. Raised by the flow study FD (website catalogue and content), 3 December._
+
+**What the console does today.** The group-ticket editor has no 'Save with no price?' question: a blank or '0' 'Selling price *' saves PKR 0 under 'Group ticket saved.' (admin_group_tickets.dart:869, 886). The package import accepts '0' as a price (its check only asks for a number, import_preview.dart:33-36) and writes it with no question (admin_packages.dart:395-397). The package editor accepts a minus sign: '-5000' passes the 'not a number' check and skips the zero question (admin_packages.dart:690-698) and is saved as PKR -5,000 (717-719); the rate editor reads it the same way (admin_services_cms.dart:462). Only the package editor asks before saving at PKR 0 (KP-139).
+
+**Why it may be a mistake, or may be intended.** A 0 fare may be used as 'ask us' while a group is still being priced; a price below zero has no business meaning the code shows.
+
+**If it is a mistake, what goes wrong.** A group appears on the old storefront's Group Tickets page at PKR 0; an imported 0 sets the homepage 'from' price to PKR 0 (BF-147); a minus price reaches the storefront and Service Costing.
+
+**Question for you.** May a group ticket or an imported package be published at PKR 0 (or below)?
+
+- (a) PKR 0 only after the 'Save with no price?' question packages already ask; below zero refused
+- (b) Never: Save and import refuse PKR 0 and below with a message
+- (c) No change
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/admin/admin_group_tickets.dart:869`; `lib/features/admin/admin_group_tickets.dart:886`; `lib/core/utils/export/import_preview.dart:33`; `lib/features/admin/admin_packages.dart:395`; `lib/features/admin/admin_packages.dart:690`; `lib/features/admin/admin_packages.dart:717`; `lib/features/admin/admin_services_cms.dart:462`; `docs/admin-redesign/audit/FD-flow-catalogue-content.md:308`
+- Related: G13, G13-P2, G13-P3, FD F15, FD F5, KP-139
+- Raised by: flow study FD `docs/admin-redesign/audit/FD-flow-catalogue-content.md:354`
+
+</details>
+
+### BF-151. 'Save draft' puts most of a live campaign's changes on the page at once
+
+_Section: Statuses. Raised by the flow study FE (campaign pages), 3 December._
+
+**What the console does today.** On a campaign that is live, 'Save draft' writes the ten 'Page content' lines, the trust strip and the old FAQ box to the draft, which waits for Publish (admin_marketing.dart:983; Publish copies it to the live page, 402-407; the page reads the live copy, campaign_screen.dart:139-141). Everything else is on the live page the moment the server confirms: the 34 'Campaign content' fields (fares, booking window, hero headline, terms, FAQ, group tiers), the three switches, the form questions, the 'Page visible from / until' dates and the search settings (admin_marketing.dart:979-991; the page reads them directly, campaign_screen.dart:154-162). The message says 'Saved as draft — verified on the server. Publish from the card when ready' (admin_marketing.dart:1068-1069), and the code's own header promises 'edits land on draft; Publish is the single act that copies draft over published' (10-12). Publish is hidden on a live campaign (BF-91), so the draft lines can go live only through Pause then Publish.
+
+**Why it may be a mistake, or may be intended.** Some fields may be meant to change at once (a typo in the terms), but today's split follows how the data happens to be stored, not a decision.
+
+**If it is a mistake, what goes wrong.** A staff member tries a new fare in the editor and presses 'Save draft'; paid-ad visitors see the new fare at once, under a message that says it is a draft.
+
+**Question for you.** Should every campaign field wait for Publish, or only some?
+
+- (a) Every field waits for Publish, with a 'Publish changes' button on live campaigns (data-shape change: separate approval)
+- (b) Only some wait (you name which); the editor marks the others 'goes live at Save'
+- (c) No change, but the Save message says which fields are already live
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/admin/admin_marketing.dart:979`; `lib/features/admin/admin_marketing.dart:1068`; `lib/features/admin/admin_marketing.dart:10`; `lib/features/admin/admin_marketing.dart:402`; `lib/features/marketing/campaign_screen.dart:139`; `lib/features/marketing/campaign_screen.dart:154`; `docs/admin-redesign/audit/FE-flow-campaign-pages.md:417`
+- Related: G12, G12-P4, FE-1, FE-13, BF-91
+- Raised by: flow study FE `docs/admin-redesign/audit/FE-flow-campaign-pages.md:403`
+
+</details>
+
+### BF-152. 'Pause', 'Archive' and an unpublished draft can leave a campaign page open with its form
+
+_Section: Statuses. Raised by the flow study FE (campaign pages), 3 December._
+
+**What the console does today.** The public page draws the 'ended' screen only when the campaign is not live AND has no future 'Page visible from' AND no future 'Booking OPENS at' moment (campaign_screen.dart:501-505); the form shows whenever the page is drawn and 'Show the ticket requirement form' is on (751-753). So 'Pause (page shows "promotion ended")' (admin_marketing.dart:363-368) and 'Archive' do not take a page off while its booking-open moment is in the future; a never-published draft with such a moment shows its draft wording and form to anyone with the link (campaign_screen.dart:139-141); and a published campaign past its 'Page visible until' date stays up the same way, though the editor says 'After this the page shows the campaign-ended message.' (admin_marketing.dart:1140-1141). In the repository's database rules anyone may read a campaign by its address, whatever its status (firestore.rules:395). The card says 'PAUSED' or 'DRAFT' meanwhile, and the renderer's own comment says 'paused/archived/out-of-window pages never leak their content' (campaign_screen.dart:248-250).
+
+**Why it may be a mistake, or may be intended.** The 'booking opens later' rule was added so a page waiting for its booking window never says 'ended' (campaign_screen.dart:492-500); it was not meant to overrule Pause or a draft.
+
+**If it is a mistake, what goes wrong.** Staff pause a campaign because its fare is wrong; advert visitors keep seeing the wrong fare and sending enquiries. A half-written draft is public, with a working form.
+
+**Question for you.** Should 'Pause' always take the page off, even when booking opens later? Should an unpublished draft ever be visible by link?
+
+- (a) Pause, Archive and draft always hide the page (a published page waiting for its window still shows 'opens soon')
+- (b) Pause and Archive always hide the page; a draft may be opened by link for review, marked 'DRAFT'
+- (c) Keep today's rule, but the card says 'Still visible: booking opens <date>'
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/marketing/campaign_screen.dart:501`; `lib/features/marketing/campaign_screen.dart:751`; `lib/features/marketing/campaign_screen.dart:248`; `lib/features/admin/admin_marketing.dart:365`; `lib/features/admin/admin_marketing.dart:1140`; `firestore.rules:395`; `docs/admin-redesign/audit/FE-flow-campaign-pages.md:418`
+- Related: G12, G12-P5, G12-P30, FE-2, BF-91
+- Raised by: flow study FE `docs/admin-redesign/audit/FE-flow-campaign-pages.md:404`
+
+</details>
+
+### BF-153. Campaign leads and results are filed under the page headline, not the campaign
+
+_Section: Everything else. Raised by the flow study FE (campaign pages), 3 December._
+
+**What the console does today.** Both public campaign forms stamp the lead's campaign name with the page's hero headline ('Hero title', or 'Main heading' when that is empty) (campaign_screen.dart:373-385, 470). The internal name on the card is never on the lead. The lead also carries the campaign address (marketing_lead_form.dart:193; flight_inquiry_section.dart:687), but Leads & CRM builds its 'Campaign' filter from the names (admin_leads.dart:685-689) and matches them exactly (235-236), and CRM Insights groups by the same name (admin_crm_insights.dart:44; marketing_perf.dart:122-123).
+
+**Why it may be a mistake, or may be intended.** The headline is what the visitor saw, so it may have been chosen on purpose; but it is not the campaign: it changes, and two campaigns can share it.
+
+**If it is a mistake, what goes wrong.** Renaming a running campaign's headline splits its leads into two names in the filter and in CRM Insights; a duplicated campaign, or a new one left on the Saudi headline, merges two campaigns' leads into one; nobody can go from a card to its leads with certainty.
+
+**Question for you.** What is a campaign's name in reports: the internal name, the page headline, or the address?
+
+- (a) The internal name, with leads grouped by the address behind it
+- (b) The page headline (as today)
+- (c) The address (/promo/<address>)
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/marketing/campaign_screen.dart:373`; `lib/features/marketing/campaign_screen.dart:470`; `lib/features/marketing/marketing_lead_form.dart:193`; `lib/features/flights/flight_inquiry_section.dart:687`; `lib/features/admin/admin_leads.dart:685`; `lib/features/admin/admin_leads.dart:235`; `lib/features/admin/admin_crm_insights.dart:44`; `lib/features/admin/marketing_perf.dart:122`; `docs/admin-redesign/audit/FE-flow-campaign-pages.md:422`
+- Related: G02, G02-P14, FE-6, FE-5, FE-11, BF-112
+- Raised by: flow study FE `docs/admin-redesign/audit/FE-flow-campaign-pages.md:405`
+
+</details>
+
+### BF-154. Two 'leads' and two 'conversion' figures for the same campaign
+
+_Section: Everything else. Raised by the flow study FE (campaign pages), 3 December._
+
+**What the console does today.** The campaign card shows '· N leads · X% conv' (admin_marketing.dart:317-319): 'leads' is a counter the visitor's browser adds to after a submit (campaign_screen.dart:303-311), and '% conv' is leads divided by page views (marketing_page.dart:143). CRM Insights counts the CRM lead records, grouped by headline (BF-153), and its 'conversion' is won leads divided by all leads, open ones included (BF-112); it counts only the newest 250 (BF-79). No screen says which figure the business should use.
+
+**Why it may be a mistake, or may be intended.** Both are useful, one measures the page and the other the sales desk, but they share the same words.
+
+**If it is a mistake, what goes wrong.** A marketing person compares the card with CRM Insights, sees different numbers under the same words, and moves advert money on the wrong one.
+
+**Question for you.** Which "leads" and which "conversion" should the business use for advert decisions; show both, labelled?
+
+- (a) Show both, labelled: 'enquiries per page visit' (page) and 'enquiries that became sales' (CRM)
+- (b) Use the CRM figures only; the card links to them
+- (c) Use the page counters only
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/admin/admin_marketing.dart:317`; `lib/features/marketing/campaign_screen.dart:303`; `lib/data/models/marketing_page.dart:143`; `lib/features/admin/admin_crm_insights.dart:44`; `docs/admin-redesign/audit/FE-flow-campaign-pages.md:426`
+- Related: G02, G12, G02-P23, G12-P31, FE-10, FE-2, BF-112, BF-79
+- Raised by: flow study FE `docs/admin-redesign/audit/FE-flow-campaign-pages.md:406`
+
+</details>
+
+### BF-155. On air-ticket campaigns the question editor changes nothing on the page
+
+_Section: Everything else. Raised by the flow study FE (campaign pages), 3 December._
+
+**What the console does today.** 'Air ticket' has a built-in question list (campaign_form_spec.dart:669), so the campaign editor shows editable questions and, once they are changed, 'EDITED FOR THIS CAMPAIGN'. But the public page always mounts the fixed flight enquiry form for air-ticket campaigns and never reads the campaign's questions (campaign_screen.dart:411-414; the questions are read only on the other branch, 460). Air ticket is the default campaign type (marketing_page.dart:331) and the type of the live Saudi page (admin_marketing.dart:577).
+
+**Why it may be a mistake, or may be intended.** The flight form may be fixed on purpose, because it feeds the ticketing desk's own fields; but the editor was never told.
+
+**If it is a mistake, what goes wrong.** A staff member rewords or removes a question on the Saudi page, sees 'EDITED FOR THIS CAMPAIGN' and believes the page asks it; customers still see the old questions.
+
+**Question for you.** Should air-ticket campaigns be able to change their form questions, or should the editor say the air-ticket form is fixed?
+
+- (a) They can change them like other campaigns (the flight form would have to read them: separate approval)
+- (b) The editor says the air-ticket form is fixed and does not offer to edit it
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/marketing/campaign_form_spec.dart:669`; `lib/features/marketing/campaign_screen.dart:411`; `lib/features/marketing/campaign_screen.dart:460`; `lib/data/models/marketing_page.dart:331`; `lib/features/admin/admin_marketing.dart:577`; `docs/admin-redesign/audit/FE-flow-campaign-pages.md:420`
+- Related: G12, G12-P36, FE-4, FE-3
+- Raised by: flow study FE `docs/admin-redesign/audit/FE-flow-campaign-pages.md:407`
+
+</details>
+
+### BF-156. With 'Notify the team' off and no supplier routing, nobody hears of a campaign lead
+
+_Section: Everything else. Raised by the flow study FE (campaign pages), 3 December._
+
+**What the console does today.** The routing panel's switch 'Notify the team when a lead arrives' says only 'A campaign nobody is watching is how a paid click goes unanswered until the next morning.' (campaign_routing_panel.dart:191-199). When it is off, the server raises no 'New lead — <campaign>' notice (request-fanout.js:1312). Staff then hear of the lead only through the general 'New <service> request' notice (2021-2042), which is raised only on the path where suppliers were contacted; with 'No vendor routing' the request returns before it (1786), so nobody is told. The lead still lands in Leads & CRM and in the Central Leads sheet.
+
+**Why it may be a mistake, or may be intended.** 'Off' may be meant for campaigns whose leads are worked from the sheet; but the switch does not say that off can mean silence.
+
+**If it is a mistake, what goes wrong.** A paid campaign's enquiries sit unseen until someone happens to open Leads & CRM.
+
+**Question for you.** With 'Notify the team' off, should anyone be told of a campaign lead?
+
+- (a) Yes: the campaign's department is always told; the switch only stops the named people's alerts (server change: separate approval)
+- (b) No: off means nobody, and the switch says so
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/admin/campaign_routing_panel.dart:191`; `functions/request-fanout.js:1312`; `functions/request-fanout.js:1786`; `functions/request-fanout.js:2021`; `docs/admin-redesign/audit/FE-flow-campaign-pages.md:425`
+- Related: FE-9, E9, FE-12
+- Raised by: flow study FE `docs/admin-redesign/audit/FE-flow-campaign-pages.md:408`
+
+</details>
+
+### BF-157. A new campaign starts on the Saudi promo's headline, fares and group rewards
+
+_Section: Everything else. Raised by the flow study FE (campaign pages), 3 December._
+
+**What the console does today.** 'New campaign' fills the 'Page content' lines from the Saudi promo's seed (admin_marketing.dart:684-691) and the 'Campaign content' block from the Saudi campaign seed (695-700): hero title 'Saudi Airlines Promo 2026' (marketing_page.dart:935), fares '115,000' and '140,000' (945-946), and the group rewards '1 Umrah visa free' for 20 tickets and '2 Umrah visas free' for 30 (955-958). A hotel or Umrah campaign must find and clear each of these among about sixty fields.
+
+**Why it may be a mistake, or may be intended.** Starting from a full example shows staff what each field does; but it is always the same campaign, whatever is being sold.
+
+**If it is a mistake, what goes wrong.** A field left unchanged goes out on the new page with the Saudi wording, fare or free-visa promise; a missed hero title files the new campaign's leads under the Saudi campaign (BF-153).
+
+**Question for you.** Should a new campaign start blank, or from a chosen template?
+
+- (a) From a campaign the staff member chooses, or blank
+- (b) Always blank
+- (c) No change (always the Saudi example)
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/admin/admin_marketing.dart:684`; `lib/features/admin/admin_marketing.dart:695`; `lib/data/models/marketing_page.dart:935`; `lib/data/models/marketing_page.dart:945`; `lib/data/models/marketing_page.dart:955`; `docs/admin-redesign/audit/FE-flow-campaign-pages.md:421`
+- Related: G12, G12-P1, FE-5, FE-6, BF-75
+- Raised by: flow study FE `docs/admin-redesign/audit/FE-flow-campaign-pages.md:409`
+
+</details>
+
+### BF-158. A campaign enquiry held on the Procurement Desk notifies nobody
+
+_Section: Everything else. Raised by the flow study FE (campaign pages), 3 December._
+
+**What the console does today.** Before any supplier is chosen, the server holds a request on the Procurement Desk when the pipeline is switched off, the service is switched off, automatic sending is off ('awaiting manual send') or a question the service requires is empty (request-fanout.js:1622-1636). A held request is recorded as not done (1540-1543), and the campaign's 'New lead' notice is raised only for a done record (1515-1517). So nobody is told, even with 'Notify the team' on, until someone releases the request from the desk. The lead's department and owner are still set.
+
+**Why it may be a mistake, or may be intended.** Holding protects suppliers from unfinished requests; it was probably not meant to silence the sales side as well.
+
+**If it is a mistake, what goes wrong.** A customer from a paid advert waits while the request sits held; nobody in the campaign's team knows it exists.
+
+**Question for you.** When a campaign enquiry is held on the Procurement Desk, should the campaign's people still be told at once?
+
+- (a) Yes: tell them on arrival, whatever happens with suppliers (server change: separate approval)
+- (b) No: they are told only when the desk releases it (as today)
+
+<details><summary>Technical</summary>
+
+- Where: `functions/request-fanout.js:1622`; `functions/request-fanout.js:1540`; `functions/request-fanout.js:1515`; `docs/admin-redesign/audit/FE-flow-campaign-pages.md:428`
+- Related: FE-12, FE-9, E9
+- Raised by: flow study FE `docs/admin-redesign/audit/FE-flow-campaign-pages.md:410`
+
+</details>
+
+### BF-159. 'Duplicate' drops the campaign's own questions, and can drop its routing without a word
+
+_Section: Permissions and data loss. Raised by the flow study FE (campaign pages), 3 December._
+
+**What the console does today.** 'Duplicate as a new campaign' copies the draft (or the live content), the campaign block and the routing, but builds the new page without the edited questions (admin_marketing.dart:515-537), so the copy asks the standard questions for its service. If reading the original's routing fails, the error is swallowed (506) and the copy is saved with unconfigured routing (513-514); the message 'Duplicated as <address> (draft) — edit and publish when ready.' (550-551) shows all the same.
+
+**Why it may be a mistake, or may be intended.** Starting a copy from the standard questions may be meant as a clean start; losing the routing silently is not explained anywhere.
+
+**If it is a mistake, what goes wrong.** A marketing person copies a campaign whose questions were tuned for an offer, publishes the copy and collects the wrong answers; or the copy has no routing and its enquiries go to no supplier.
+
+**Question for you.** Should 'Duplicate' copy the original's own questions, or should every copy start from the standard questions?
+
+- (a) Copy the original's questions, and refuse or warn when the routing cannot be read
+- (b) Start from the standard questions, and the message says so
+
+<details><summary>Technical</summary>
+
+- Where: `lib/features/admin/admin_marketing.dart:506`; `lib/features/admin/admin_marketing.dart:513`; `lib/features/admin/admin_marketing.dart:515`; `lib/features/admin/admin_marketing.dart:550`; `docs/admin-redesign/audit/FE-flow-campaign-pages.md:430`
+- Related: G12, G12-P18, FE-14, FE-6
+- Raised by: flow study FE `docs/admin-redesign/audit/FE-flow-campaign-pages.md:411`
 
 </details>
 
