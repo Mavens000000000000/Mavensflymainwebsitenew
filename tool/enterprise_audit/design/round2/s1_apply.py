@@ -18,6 +18,7 @@ Same pictures, same framing, same place on the page. The two heaviest
 photographs (the Kaaba crowd on the home page and on the booking pages) also
 get a lighter version for phones (screens up to 600 px wide). Banner and cards
 on one page always ask for the same file, so nothing is downloaded twice.
+The two logo files get a lossless WebP copy: every pixel identical, smaller.
 
 Not touched: images that carry an id (a script sets their address), images a
 script draws after a filter is used, every <head>, every word.
@@ -45,6 +46,8 @@ PHOTOS = {
     "madinah": (None, "madinah.avif"),
     "flight-wing": (None, "flight-wing.avif"),
 }
+# the two logo files: a lossless WebP copy (every pixel identical to the PNG), 40 to 50% smaller
+LOGOS = {"logo": "logo.webp", "logo-white": "logo-white.webp"}
 START = "/* ==== round 2 S1: lighter photographs ==== */"
 END = "/* ==== end round 2 S1 ==== */"
 CSS = (START + "\n"
@@ -52,13 +55,15 @@ CSS = (START + "\n"
        "picture{display:contents}\n"
        + END + "\n")
 # an image of one of these photographs, with what stands directly before it (to see an existing wrapper)
-IMG = re.compile(r'(<picture>(?:<source[^>]*>)*)?(<img\b[^>]*\bsrc="/assets/([a-z0-9-]+)\.jpg"[^>]*>)')
+IMG = re.compile(r'(<picture>(?:<source[^>]*>)*)?(<img\b[^>]*\bsrc="/assets/([a-z0-9-]+)\.(jpg|png)"[^>]*>)')
 
 
 SCRIPT = re.compile(r"(<script\b[^>]*>.*?</script>)", re.S | re.I)
 
 
 def sources(name):
+    if name in LOGOS:
+        return f'<source type="image/webp" srcset="/assets/{LOGOS[name]}">'
     phone, full = PHOTOS[name]
     s = ""
     if phone:
@@ -69,10 +74,10 @@ def sources(name):
 def main(root):
     if not os.path.isfile(os.path.join(root, "assets", "css", "site.css")):
         sys.exit(f"{root}: not a site checkout (assets/css/site.css missing)")
-    for phone, full in PHOTOS.values():
-        for f in (phone, full):
-            if f and not os.path.isfile(os.path.join(ASSETS, f)):
-                sys.exit(f"missing encoded photograph {f} in {ASSETS}")
+    FILES = [f for pair in PHOTOS.values() for f in pair if f] + list(LOGOS.values())
+    for f in FILES:
+        if not os.path.isfile(os.path.join(ASSETS, f)):
+            sys.exit(f"missing encoded picture {f} in {ASSETS}")
     changed = wrapped = skipped_id = already = 0
     used = set()
     for dp, dn, fn in os.walk(root):
@@ -91,7 +96,7 @@ def main(root):
             def rep(m):
                 nonlocal already, skipped_id
                 name = m.group(3)
-                if name not in PHOTOS:
+                if not ((m.group(4) == "jpg" and name in PHOTOS) or (m.group(4) == "png" and name in LOGOS)):
                     return m.group(0)
                 if m.group(1):
                     already += 1
@@ -112,15 +117,12 @@ def main(root):
                 changed += 1
     # photographs: copy every encoded file a page now names (or named on an earlier run)
     copied = 0
-    for phone, full in PHOTOS.values():
-        for f in (phone, full):
-            if not f:
-                continue
-            dst = os.path.join(root, "assets", f)
-            src = os.path.join(ASSETS, f)
-            if not os.path.isfile(dst) or not filecmp.cmp(src, dst, shallow=False):
-                shutil.copyfile(src, dst)
-                copied += 1
+    for f in FILES:
+        dst = os.path.join(root, "assets", f)
+        src = os.path.join(ASSETS, f)
+        if not os.path.isfile(dst) or not filecmp.cmp(src, dst, shallow=False):
+            shutil.copyfile(src, dst)
+            copied += 1
     # stylesheet block
     cp = os.path.join(root, "assets", "css", "site.css")
     css = open(cp, encoding="utf-8").read()
@@ -132,8 +134,8 @@ def main(root):
     css_changed = new != css
     if css_changed:
         open(cp, "w", encoding="utf-8").write(new)
-    print(f"S1: {changed} pages changed ({wrapped} photographs wrapped), {already} already done, "
-          f"{skipped_id} images with an id left alone, {copied} photograph files copied, "
+    print(f"S1: {changed} pages changed ({wrapped} pictures wrapped), {already} already done, "
+          f"{skipped_id} images with an id left alone, {copied} picture files copied, "
           f"stylesheet {'updated' if css_changed else 'unchanged'}")
 
 

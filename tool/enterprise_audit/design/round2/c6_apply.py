@@ -43,14 +43,14 @@ def need(cond, msg):
 
 
 CSS = r'''
-/* Audit findings M-078, M-079, M-080, M-131 and the look of M-183. Pure CSS: with scripts off the forms behave as today. */
-/* -- 1. one typeface on every control (M-131): buttons do not inherit the page font unless told to -- */
+/* Audit M-078, M-079, M-080, M-131 and the look of M-183. CSS only: with scripts off the forms behave as before. */
+/* 1. one typeface on every control: buttons do not inherit the page font unless told to */
 button,input,select,textarea{font-family:inherit}
 button,.btn,input,select,textarea,label,summary{touch-action:manipulation}
-/* -- 2. a forward button that cannot be used yet looks it (today it looks the same as a usable one) -- */
+/* 2. a forward button that cannot be used yet looks it */
 .btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;transform:none}
-/* -- 3. the booking and visa forms may shrink to the screen (M-078). The browser's own file chooser is kept
-        (no script, saves untouched); it fills its row and its button is drawn like the site's outline buttons. -- */
+/* 3. the booking and visa forms may shrink to the screen. The browser's own file chooser stays (no script, saves
+      untouched); it fills its row and its button is drawn like the site's outline buttons. */
 .book-layout>*{min-width:0}
 .upload .fileline{min-width:0}
 .upload input[type="file"]{flex:1 1 100%;width:100%;max-width:100%;min-width:0;color:var(--text2);cursor:pointer;border-radius:10px}
@@ -58,31 +58,34 @@ button,.btn,input,select,textarea,label,summary{touch-action:manipulation}
 .upload input[type="file"]:active::file-selector-button{transform:scale(.97)}
 @media (hover:hover){.upload input[type="file"]:hover::file-selector-button{background:var(--ink800);color:#fff}}
 .upload .picked{min-width:0;overflow-wrap:anywhere}
+.upload .picked:not(:empty){animation:fadeIn 180ms var(--ease-out) both}
 /* bank details break between words first, inside a long number only when they must */
 .copy-val{word-break:normal;overflow-wrap:anywhere}
-.upload .picked:not(:empty){animation:fadeIn 180ms var(--ease-out) both}
-/* -- 4. sending (booking, visa, planner): a small ring turns while the save is in flight.
-        With reduced motion the site's own rule stops it and a still ring remains. -- */
+/* 4. sending (booking, visa, planner): a small ring turns while the save is in flight; reduced motion leaves it still */
 .mf-send-note>p:first-child::before{content:"";display:inline-block;width:16px;height:16px;margin-right:10px;vertical-align:-2px;border:2.5px solid var(--ink100);border-top-color:var(--gold500);border-radius:50%;animation:c6turn .9s linear infinite}
 @keyframes c6turn{to{transform:rotate(360deg)}}
 /* the planner's "could not send" message reuses the booking form's error box */
 .wstep .sub.mf-submit-err{margin-top:14px;color:var(--ink800)}
-/* -- 5. phones and tablets -- */
+/* 5. phones and tablets */
 @media (max-width:900px){
-  /* M-079: under 16 px an iPhone zooms the page when a field is tapped. !important because 15 px is also written on most fields themselves. */
+  /* under 16 px an iPhone zooms the page when a field is tapped; !important because 15 px is also written on the fields */
   input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),select,textarea{font-size:16px!important}
-  /* two-line option tiles in the planner: the pill radius turned them into ovals */
+  /* boxes keep their height (their line was 1.75 x 15 px); the grey example text keeps its size, so none is cut shorter */
+  input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),textarea{line-height:26.25px!important}
+  input::placeholder,textarea::placeholder{font-size:15px}
+  input:placeholder-shown{text-overflow:ellipsis}
+  /* two-line option tiles in the planner: the pill radius made them ovals */
   #gpTypes button,#gpBudgets button{border-radius:16px}
-  /* M-080 finger areas. Where a link sits on a line of its own, the area grows and nothing moves
-     (vertical padding on an inline link does not change the line). */
+  /* finger areas of 44 px. A link on a line of its own: the area grows, nothing moves */
   .topbar .container>a{padding:12px 0;margin:-8px 0}
   .crumb a{padding:14px 6px;margin:-14px -6px}
   .svc a.link{padding:8px 0;margin:-2px 0}
-  main br+a:not([class]),.guide-row a:not([class]),.contact-rows a:not([class]),.office-grid a:not([class]),.tool-note a:not([class]),.fee-table td>a:not([class]),.fine a[href^="tel:"]:only-of-type,main p>a[href*="wa.me"]:not([class]):only-of-type{padding:13px 0}
-  /* links side by side in a wrapped line need the line itself to open up */
+  main br+a:not([class]),.guide-row span>a:not([class]),.contact-rows a:not([class]),.office-grid a:not([class]),.tool-note a:not([class]),.fee-table td>a:not([class]),.fine a[href^="tel:"]:only-of-type,main p>a[href*="wa.me"]:not([class]):only-of-type{padding:13px 0}
+  /* links side by side in a wrapped line: the line itself opens up */
   .pkg-note a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0}
-  .article-wrap>p[style*="text-align:center"]{line-height:46px!important}
-  .article-wrap>p[style*="text-align:center"]>a{padding:13px 0}
+  /* the four links under every guide; a browser without :has() keeps the row as it was */
+  .article-wrap p:has(>a[href="/guides"]:first-child){line-height:46px!important}
+  .article-wrap p:has(>a[href="/guides"]:first-child)>a{padding:13px 0}
 }
 @media (max-width:480px){
   /* Back and the forward button share the row; when the words do not fit they stack at full width */
@@ -106,16 +109,13 @@ JS_OLD = '''  document.querySelectorAll('[data-gp-next="5"]').forEach(function (
 })();
 '''
 
-JS_NEW = '''  /* Round 2 C6 (audit M-183): the last step used to say "Plan received"
-     whether or not the plan was saved. It now uses the booking form's
-     honest sending state (MF.sendState, mf-firebase.js): "Sending..."
-     until the save answers, "Plan received" only after it, and a plain
-     message when it fails. The page's own WhatsApp button (#gpWaLink)
-     already carries the whole plan, so it is the way out in every case.
-     Nothing here may stop the plan being sent: the helpers may be missing
-     (a browser holding an older mf-firebase.js) or may fail, and
-     MF.plan.submit() runs all the same. With no wiring (local and staging
-     copies) the screen stays exactly as before. */
+JS_NEW = '''  /* Round 2 C6 (audit M-183): the last step said "Plan received" whether
+     or not the plan was saved. It now uses the booking form's honest
+     sending state (MF.sendState): "Sending..." until the save answers,
+     "Plan received" only after it, a plain message when it fails. The
+     page's own WhatsApp button (#gpWaLink) carries the whole plan and is
+     the way out. Nothing here may stop the plan being sent; with no
+     wiring (local, staging) the screen stays exactly as before. */
   function planNotSent(stepEl) {
     var h = stepEl.querySelector('h2'), sub = stepEl.querySelector('.sub');
     if (h) { h.textContent = 'We could not send your plan'; }

@@ -359,7 +359,7 @@
     },
     {
       "id": "G08-S18",
-      "name": "Add a service / Edit <service>",
+      "name": "Add a service / Edit <service, in lower case> (e.g. 'Edit air ticket')",
       "kind": "dialog",
       "nav_section": "Booking CRM",
       "where": "lib/features/admin/booking_detail.dart:868",
@@ -451,6 +451,26 @@
       "narrow": "risky",
       "design_system": "old",
       "redesign": "The one service-field builder for both forms, on the new input components: real date pickers for date fields, a clickable date input, required markers and inline errors. Field keys and values unchanged."
+    },
+    {
+      "id": "G08-S23",
+      "name": "Date picker, then time picker (Material pop-ups behind every calendar icon and 'Pick the moment')",
+      "kind": "dialog",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_service_form.dart:204",
+      "reached_from": "Calendar icon on a date row in Add booking (booking_service_form.dart:196) and in the service dialog (booking_detail.dart:1006); 'Pick the moment' in Add a deadline (booking_detail.dart:1109)",
+      "permission": "bookings.update",
+      "purpose": "Chooses a date and then a clock time for a service start or end, or for a deadline.",
+      "primary_action": "OK",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "none",
+      "feedback": "inline",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "One date-and-time input used by every form: the whole field is clickable, the chosen date, time and year are shown before saving, and closing the time step never silently stores 00:00 or 23:59. Same stored value (UTC moment).",
+      "added_on_verification": true
     }
   ],
   "problems": [
@@ -501,7 +521,7 @@
       "screen": "G08-S18",
       "where": "lib/features/admin/booking_detail.dart:479",
       "quote": "await repo.addComponent(b, saved);",
-      "experience": "'Save' closes the service dialog first and writes afterwards with no error handling. If the write is refused (no connection, permission) nothing is shown, the service simply never appears, and everything typed in the form is gone. A successful save also says nothing.",
+      "experience": "'Save' closes the service dialog first and writes afterwards with no error handling. If the write is refused (the account lacks the right, or the security rules reject it) nothing is shown, the service appears for a moment and vanishes or never appears, and everything typed in the form is gone. With no connection the service appears on screen and is not saved until the connection returns, again with no sign. A successful save also says nothing.",
       "fix": "Keep the dialog open with a busy 'Saving…' button, close only on success with a short confirmation, and show the reason in the form on failure."
     },
     {
@@ -511,7 +531,7 @@
       "screen": "G08-S17",
       "where": "lib/features/admin/booking_detail.dart:536",
       "quote": "await repo.cancel(",
-      "experience": "Cancelling writes with no error handling and no feedback. If it fails, the dialog has already closed, the reason and the two amounts are lost, and the booking silently stays live; if it works, the only sign is the status pill changing.",
+      "experience": "Cancelling writes with no error handling and no feedback. If it fails, the dialog has already closed, the reason and the two amounts are lost, and the booking silently stays live; if it works, the only sign is the status pill changing. One failure is built in: the red 'Cancel booking' button is shown to anyone holding bookings.cancel (booking_detail.dart:120), but the security rules also require bookings.update (firestore.rules:915), so a member of staff with the cancel right alone fills the dialog, presses the red button and nothing happens.",
       "fix": "Run the cancel inside the dialog with a busy state, then confirm 'Booking cancelled — refund owed PKR x' or show the error and keep the typed values."
     },
     {
@@ -646,13 +666,13 @@
     },
     {
       "id": "G08-P20",
-      "severity": "major",
+      "severity": "blocker",
       "category": "form-validation",
       "screen": "G08-S18",
       "where": "lib/features/admin/booking_detail.dart:850",
       "quote": "_choices[f.key] = v.isEmpty ? f.choices.first : v;",
-      "experience": "In the service dialog every dropdown that was left empty is pre-set to its first option. Opening a hotel to fix the room type and pressing Save also writes Meal plan 'Room only'; an air ticket gets Trip type 'One way'. Add booking leaves the same dropdowns blank. The invented answers then show on the service row.",
-      "fix": "Leave unanswered dropdowns empty with a 'Choose…' placeholder in both forms."
+      "experience": "In the service dialog every dropdown that was left empty is pre-set to its first option, and Save writes them all. Opening a hotel to fix the room type and pressing Save also writes Meal plan 'Room only'; an air ticket gets Trip type 'One way' and Cabin 'Economy'; an Umrah or Hajj package gets Transport, Visa, Flights and Ziyarat included all 'Yes'. Add booking leaves the same dropdowns blank, so any booking made there and later edited picks up answers nobody gave. They show on the service row and are copied into the voucher data: the voucher prints 'Cabin' and 'Meal plan' (functions/booking-voucher.js:200, functions/voucher-model.js:215 and :233), so a customer can be handed a voucher that says 'Room only' when breakfast was sold.",
+      "fix": "Leave unanswered dropdowns empty with a 'Choose…' placeholder in both forms, and never write a value the agent did not pick."
     },
     {
       "id": "G08-P21",
@@ -701,7 +721,7 @@
       "screen": "G08-S2",
       "where": "lib/features/admin/admin_booking_crm.dart:397",
       "quote": "scrollDirection: Axis.horizontal,",
-      "experience": "Nine tiles of 190px each sit in one sideways-scrolling row about 1,780px long with no scrollbar or arrow. Beside the 248px sidebar a 1440px laptop shows not quite six, so 'Payment outstanding', 'Refund owed' and 'Ready to travel' are off-screen unless staff think to drag sideways.",
+      "experience": "Nine tiles of 190px each sit in one sideways-scrolling row about 1,780px long with no scrollbar or arrow. Beside the 248px sidebar a 1440px laptop shows not quite six, so 'Payment outstanding', 'Refund owed' and 'Ready to travel' are off-screen. The row cannot be dragged with a mouse (the app keeps Flutter's default, which allows drag-scrolling by touch and trackpad only), so on a desktop with a mouse the last three tiles are reached only with Shift + scroll wheel; nothing on screen says so.",
       "fix": "Let the KPI strip wrap to two rows on desktop and a two-column grid on phones, or show a scroll cue; keep every tile reachable without dragging."
     },
     {
@@ -831,7 +851,7 @@
       "screen": "G08-S10",
       "where": "lib/features/admin/booking_detail.dart:612",
       "quote": "onPressed: onVoucher,",
-      "experience": "'Voucher' on a service issues a numbered voucher in one click: no confirmation of which service or traveller, and no busy state while the request runs (up to 30 seconds), so the button invites a second and third press. The voucher opens in a new tab only after the wait, which browsers may block, and afterwards the button's label becomes the bare voucher number in 11px type.",
+      "experience": "'Voucher' on a service issues a numbered voucher in one click: no confirmation of which service or traveller, and no busy state while the request runs (up to 30 seconds), so the button invites a second and third press. The voucher is opened in a new tab only after the server has answered, which browsers treat as a pop-up and may block (the project's own note says so, lib/core/widgets/external_links.dart:30-35); the snackbar then names the voucher but offers no link. Afterwards the button's label becomes the bare voucher number in 11px type.",
       "fix": "Confirm before the first issue ('Issue voucher for Hotel — Makkah?'), show a spinner on the button, and afterwards show 'Voucher MF-VOU-… · Open' as a link on the service card. Same endpoint."
     },
     {
@@ -1023,6 +1043,72 @@
       "quote": "onVoucher: canManage || b.voucherFor(c.id) != null",
       "experience": "View-only staff are shown the voucher-number button once a voucher exists, but pressing it calls the issue endpoint, which needs vouchers.issue or bookings.update. They get a bare error snackbar instead of the voucher.",
       "fix": "For view-only staff, link straight to the stored voucher if one exists, or hide the button; explain when access is missing."
+    },
+    {
+      "id": "G08-P58",
+      "severity": "major",
+      "category": "consistency",
+      "screen": "G08-S20",
+      "where": "lib/features/admin/booking_quick_add.dart:548",
+      "quote": "_inputs.switchTo(_spec);",
+      "experience": "'Save & New' is described on screen as leaving the panel open and emptying the fields. It empties the customer, price, supplier, reference, notes and dates, but every one of the service's own answers stays: the form is rebuilt from the values it already held (switchTo carries them over, booking_service_form.dart:60-67). After saving a visa the next blank-looking form still holds the last applicant's passport number and nationality; after an Umrah package it still holds the last family's traveller list; after a ticket, the last airline, route and ticket numbers. The required fields look filled, so Save accepts them (worked out from the code; no test covers it).",
+      "fix": "After 'Save & New', clear the service's own fields too (keep only department and service), or keep them on purpose and show a visible 'Kept from the last booking' marker on each.",
+      "added_on_verification": true
+    },
+    {
+      "id": "G08-P59",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G08-S20",
+      "where": "lib/features/admin/booking_quick_add.dart:274",
+      "quote": "if (d != Department.superAdmin)",
+      "experience": "For a Super Admin the form starts with the department set to their own, 'Super Admin' (line 143-145), but the 'Department that works it' list leaves that choice out. The dropdown therefore opens blank with nothing marking it as required, and if the owner saves without picking, the booking is stored under 'Super Admin': no department's staff see it in their list, only admins, Accounts and the person who made it (worked out from the code; the widget test uses a Sales user).",
+      "fix": "Start the dropdown on a real department (the service's own desk), mark it required, and refuse to save without one.",
+      "added_on_verification": true
+    },
+    {
+      "id": "G08-P60",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G08-S20",
+      "where": "lib/features/admin/booking_quick_add.dart:418",
+      "quote": "child: Text(_added.isEmpty ? 'Cancel' : 'Done')),",
+      "experience": "Only 'Save & Open' hands the new booking back to the screen that opened the form. When Add booking was opened from a lead with 'Convert to booking' and the agent saves with 'Save & New' or 'Save & Duplicate' and then presses 'Done', the booking exists but the lead is not marked Won, the lead stays open on screen and the booking is not opened (lib/features/admin/admin_leads.dart:1651 returns when nothing is handed back). From the list, the same exit simply returns to the list with no booking opened.",
+      "fix": "Return the bookings saved in the sitting when the form closes, so the lead is marked Won after any successful save; from a lead, offer one save button only.",
+      "added_on_verification": true
+    },
+    {
+      "id": "G08-P61",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G08-S22",
+      "where": "lib/features/admin/booking_service_form.dart:153",
+      "quote": "return n < 0 ? null : n;",
+      "experience": "A return or check-out date earlier than the departure or check-in is accepted. In Add booking the only sign is that the grey line 'N nights — counted from the dates, never typed.' disappears; the service dialog on a booking shows nothing at all. The wrong dates are saved and feed the travel countdown, the task due dates and the voucher.",
+      "fix": "Inline error on the end date ('Check-out must be after check-in') and block Save until it is fixed, in both forms.",
+      "added_on_verification": true
+    },
+    {
+      "id": "G08-P62",
+      "severity": "minor",
+      "category": "navigation-dead-end",
+      "screen": "G08-S15",
+      "where": "lib/features/admin/booking_detail.dart:759",
+      "quote": ".limit(40)",
+      "experience": "HISTORY shows the newest 40 entries and stops. Every task tick, service edit and voucher adds a line, so a busy booking passes 40 quickly; the older lines, including 'Booking created', cannot be reached and nothing says the list is cut.",
+      "fix": "Show 'Showing the latest 40' with a 'Show earlier' button on the shared timeline.",
+      "added_on_verification": true
+    },
+    {
+      "id": "G08-P63",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G08-S20",
+      "where": "lib/features/admin/booking_quick_add.dart:368",
+      "quote": "'${spec.label.toLowerCase()} needs chasing.',",
+      "experience": "Small wording slips staff read every day. Add booking opens, for the default service, on the line 'Saving this creates the booking, its checklist and its deadlines — everything a air ticket needs chasing.' The service dialog is titled 'Edit umrah package' / 'Edit air ticket' in lower case (booking_detail.dart:871). The second tile and the View choice read just 'TOMORROW' / 'View: Tomorrow' beside 'DEPARTING TODAY' (admin_booking_crm.dart:42).",
+      "fix": "Plain sentences that do not splice a lower-cased label ('Saving creates the booking with its checklist and deadlines.'), 'Edit service: Umrah package', and 'Departing tomorrow'.",
+      "added_on_verification": true
     }
   ],
   "business_flags": [
@@ -1110,6 +1196,30 @@
       "where": "lib/features/admin/admin_booking_crm.dart:112",
       "what": "The Travel filter counts a booking that left yesterday as 'Next 7 days' (days >= -1); 'Already travelled' starts two days after departure.",
       "why_odd": "Looks like an off-by-one but is probably a deliberate overlap so a trip does not vanish at midnight."
+    },
+    {
+      "where": "firestore.rules:915",
+      "what": "Cancelling needs BOTH bookings.update and bookings.cancel in the security rules, while the console shows 'Cancel booking' to anyone with bookings.cancel alone (lib/features/admin/booking_detail.dart:120).",
+      "why_odd": "A role given only the cancel right sees the button and can never use it; with no error handling on the write (G08-P6) the refusal is silent. The redesign should show the button only when both rights are held. Rules are out of scope; do not change them.",
+      "added_on_verification": true
+    },
+    {
+      "where": "lib/features/admin/booking_detail.dart:354",
+      "what": "A cancelled booking stays fully editable: 'Add service', service edits, task ticks and 'Raise invoice' are all still offered, because the only check is bookings.update. Only the voucher is refused, by the server (functions/booking-voucher.js:167).",
+      "why_odd": "Possibly deliberate (a refund or penalty may still need recording), but nothing on screen says the booking is closed apart from the CANCELLED pill. Owner decision whether a cancelled booking should become read-only apart from 'Mark refund paid'.",
+      "added_on_verification": true
+    },
+    {
+      "where": "lib/features/admin/admin_leads.dart:1651",
+      "what": "A lead is marked Won only when Add booking returns a booking, which happens only on 'Save & Open'. 'Save & New' or 'Save & Duplicate' followed by 'Done' creates the booking and leaves the lead open.",
+      "why_odd": "The conversion rule ('a lead converts once, and becomes Won through its own method') is sound; the three-button form gives two exits that skip it (see G08-P60 and G08-P8).",
+      "added_on_verification": true
+    },
+    {
+      "where": "lib/features/admin/booking_detail.dart:1162",
+      "what": "Every answer in the service's own fields, including the pre-set dropdown values, is copied into the voucher data by the server (functions/booking-voucher.js:200); the voucher prints Cabin and Meal plan.",
+      "why_odd": "Makes the first-option default (G08-P20) a customer-document problem, not only an internal one.",
+      "added_on_verification": true
     }
   ],
   "must_keep": [
@@ -1208,6 +1318,46 @@
     {
       "behaviour": "Nights are counted from the dates, never typed; switching service keeps the answers both services share",
       "where": "lib/features/admin/booking_service_form.dart:146"
+    },
+    {
+      "behaviour": "The booking pop-up and Add booking cannot be closed by a click on the dimmed background (deliberate, per the comment; also booking_quick_add.dart:116). Keep the protection in whatever replaces the pop-ups, and extend it to the service, cancel and deadline dialogs, which lack it today.",
+      "where": "lib/features/admin/booking_detail.dart:39",
+      "added_on_verification": true
+    },
+    {
+      "behaviour": "Calendar view draws every booking the user may see, not the current saved view or filters (deliberate, per the comment at :338-340)",
+      "where": "lib/features/admin/admin_booking_crm.dart:342",
+      "added_on_verification": true
+    },
+    {
+      "behaviour": "The list opens sorted by soonest travel date, bookings with no date last; staff can re-sort from any column header",
+      "where": "lib/features/admin/admin_booking_crm.dart:281",
+      "added_on_verification": true
+    },
+    {
+      "behaviour": "Add booking opens on the lead's service, otherwise on the user's own department's trade (visa desk opens on Visa)",
+      "where": "lib/features/admin/booking_quick_add.dart:170",
+      "added_on_verification": true
+    },
+    {
+      "behaviour": "Reusing a saved booking as the starting point clears the customer and the supplier reference ('a reference belongs to ONE booking') and keeps service, dates, price and details",
+      "where": "lib/features/admin/booking_quick_add.dart:570",
+      "added_on_verification": true
+    },
+    {
+      "behaviour": "The customer's email is saved in lower case, because the customer's My Account page matches on it",
+      "where": "lib/features/admin/booking_quick_add.dart:624",
+      "added_on_verification": true
+    },
+    {
+      "behaviour": "A new booking's service starts as 'On request', never 'Confirmed'; Confirmed needs a supplier reference to count (red pill and an alert line when it has none)",
+      "where": "lib/features/admin/booking_quick_add.dart:641",
+      "added_on_verification": true
+    },
+    {
+      "behaviour": "'Mark refund paid' is the only control that ends the refund chase, is confirmed first, and reports success or failure through the shared guarded write (the one write in the booking pop-up that does)",
+      "where": "lib/features/admin/booking_detail.dart:226",
+      "added_on_verification": true
     }
   ],
   "backend": [
@@ -1300,6 +1450,24 @@
       "kind": "other",
       "name": "CSV export 'mavensfly-bookings-YYYY-MM-DD.csv' through the shared table's exportSheet",
       "where": "lib/features/admin/admin_booking_crm.dart:359"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "BookingRepo.setStage (confirmedBookings/{number} + timeline 'Status › <label>'); exists, has no caller in the console",
+      "where": "lib/features/admin/booking_repo.dart:142",
+      "added_on_verification": true
+    },
+    {
+      "kind": "other",
+      "name": "openExternal(link.url): the issued voucher PDF opens in a new browser tab after the server answers (shared helper lib/features/admin/voucher_action.dart:40)",
+      "where": "lib/features/admin/booking_detail.dart:379",
+      "added_on_verification": true
+    },
+    {
+      "kind": "other",
+      "name": "Security rules for confirmedBookings (read bookings.view; create/update bookings.update; into or out of 'cancelled' also bookings.cancel; delete Super Admin only; timeline append-only). Not called, but they decide which writes above are refused",
+      "where": "firestore.rules:901",
+      "added_on_verification": true
     }
   ],
   "refuted": []

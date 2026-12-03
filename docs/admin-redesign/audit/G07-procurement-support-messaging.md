@@ -1,23 +1,25 @@
 # Vendor pipeline, new-request dialog, procurement settings and messaging setup — audit
 
+Verified 2026-12-03 by an independent re-read: 0 refuted, 22 corrected, 1 screens added, 7 problems added.
+
 ## Summary for synthesis
 
-These are the owner's and the procurement manager's control panels for the supplier-request machine, plus the one form every desk agent uses. Staff-facing: the 'New procurement request' dialog and the status labels in the desk's 'To suppliers' / 'To customer' columns. Owner-facing: the 'Procurement settings' hub and its three settings dialogs (Vendor pipeline, Services registry, Vendor notification pipelines), three sidebar sections (Vendor WA Templates, WhatsApp Templates, Twilio / WhatsApp Setup), the 'Notification events' matrix opened from Settings, and each person's 'My notifications'.
+These are the owner's and the procurement manager's control panels for the supplier-request machine, plus the one form every desk agent uses. Staff-facing: the 'New procurement request' dialog (with its date picker) and the status labels in the desk's 'To suppliers' / 'To customer' columns. Owner-facing: the 'Procurement settings' hub and its three settings dialogs (Vendor pipeline, Services registry, Vendor notification pipelines), three sidebar sections (Vendor WA Templates, WhatsApp Templates, Twilio / WhatsApp Setup), the 'Notification events' matrix opened from Settings, and each person's 'My notifications'.
 
-Counted: 19 screens = 3 sidebar sections, 14 dialogs (6 of them confirmations or previews), 1 tab, 1 label widget. 90 problems: 8 blocker, 47 major, 35 minor. 28 business-logic flags.
+Counted after verification: 20 screens = 3 sidebar sections, 15 dialogs (6 of them confirmations or previews, 1 the stock date picker), 1 tab, 1 label widget. 97 problems: 1 blocker, 51 major, 45 minor. 34 business-logic flags. Nothing was refuted outright; 22 problems were corrected (7 blockers became major because they need a failed read or write to bite, 6 majors became minor, 9 had facts fixed) and 7 problems and 1 screen were added.
 
 The five worst:
-1. **G07-P1** New request: the 'did NOT reach Leads & CRM' warning is normally never shown, because the dialog has closed before the copy fails. With **G07-P2** (a half-saved request reads 'Could not save' and gets raised twice).
-2. **G07-P12** Services registry: a 'Margin %' typed as '10%' is saved as 0 with no error; the margin sets the customer price. **G07-P16**: a second margin panel can silently override it.
-3. **G07-P63** and **G07-P64** WhatsApp Templates: a failed load shows default wording as if it were saved (Save then overwrites the real text), and a failed save shows nothing.
-4. **G07-P19**, **G07-P20**, **G07-P21** Vendor pipeline: a failed load opens a blank editable form; the post-rotation supplier update can fail silently; and the shared password is replaced the moment 'Generate new token' is pressed, while the form still offers 'Cancel'.
+1. **G07-P19** Vendor pipeline (the one blocker): a failed load opens a blank editable form, and Save from it writes a blank token, Gateway URL and master sheet address over the real ones. The wipe-guard does not help, because its fallback values come from the same failed load. With **G07-P20** and **G07-P21**: the shared password is replaced the moment 'Generate new token' is pressed while the form still offers 'Cancel', and the follow-up supplier update can fail silently.
+2. **G07-P91** and **G07-P92** New request: the form always announces 'fans out to the … suppliers now' and still offers services the owner has closed; it reads none of the switches that stop a request going out. With **G07-P1** / **G07-P2**: the 'did NOT reach Leads & CRM' warning is normally lost, and a half-saved request reads 'Could not save' and gets raised twice.
+3. **G07-P12** and **G07-P16** Services registry: a 'Margin %' typed as '10%' is saved as 0 with no error and prices fall back to another rule; a second margin panel can silently override the figure anyway.
+4. **G07-P93** Notification events: 'Reset all to defaults' followed by any other change saves 'Saved.' and resets nothing. With **G07-P63** / **G07-P64** on WhatsApp Templates: a failed load shows default wording as if it were saved, and a failed save shows nothing.
 5. **G07-P28** Across every dialog here, validation and results are snackbars on the page behind the dialog; with **G07-P49** / **G07-P13** (saves and loads with no error handling at all) and **G07-P80** / **G07-P51** (two screens that cannot be used at 390px).
 
-Running themes: every label in the settings dialogs is engineer vocabulary ('fan-out', 'Sheet Gateway URL (.../exec)', 'SHARED_TOKEN', 'Content SID', '{{3}}', 'pipeline'); the eight services are named three different ways; WhatsApp on/off for an event is decided in three places; supplier reminders in two; margins in two. No dialog has a saving state, an unsaved-changes check or inline validation (two `errorText` uses in 4,082 lines).
+Running themes: every label in the settings dialogs is engineer vocabulary ('fan-out', 'Sheet Gateway URL (.../exec)', 'SHARED_TOKEN', 'Content SID', '{{3}}', 'pipeline'); the eight services are named four different ways; WhatsApp on/off for an event is decided in three places; supplier reminders in two; margins in two. Several on-screen promises are not kept by the console: 'hidden from the desk filter', 'fans out … now', 'Shown to staff and vendors', 'Reset all to defaults'. No dialog has a saving state, an unsaved-changes check or inline validation (two `errorText` uses in 4,082 lines).
 
-Already good, keep: the hub's 'which questions does this panel answer' idea; the glossary content; fresh reload and wipe-guard on the credentials form; masked token with reveal and copy; the rotate and sender-change confirmations that show old and new; the Twilio test verdict printed inside its card; the vendor-template coverage check and 'Meta says: …' reason on the row; the live WhatsApp preview bubble; date picker plus ISO warning on the request form; AsyncSection skeleton and 'Try again' on the vendor templates page.
+Already good, keep: the hub's 'which questions does this panel answer' idea; the glossary content; fresh reload and wipe-guard on the credentials form (but see G07-P19 for its hole); masked token with reveal and copy; the rotate and sender-change confirmations that show old and new; the Twilio test verdict printed inside its card; the vendor-template coverage check and the reason line on the row; the live WhatsApp preview bubble; date picker plus ISO warning on the request form; AsyncSection skeleton and 'Try again' on the vendor templates page; the desk quick view that prints the status reasons in words.
 
-Hard constraints touched: MF-REQ number allocation (lib/features/procurement/new_request_dialog.dart:145); pricing inputs ('Margin %' and the auto-send switch, lib/features/admin/vendor_pipeline_dialogs.dart:145 and :996); eight gateway actions and their payloads (see Backend contract); glyph guard (U+203A chevrons in copy, one emoji, and `fontFamily: 'monospace'` at lib/features/admin/admin_wa_vendor_templates.dart:209, which is neither bundled family); build checks check_glossary.mjs and check_intake.mjs read two of these files as text. All design is the older console system; there is not one AdminColors/AdminSpacing reference in the eight files.
+Hard constraints touched: MF-REQ number allocation (lib/features/procurement/new_request_dialog.dart:145); pricing inputs ('Margin %' and the auto-send switch, lib/features/admin/vendor_pipeline_dialogs.dart:145 and :996); eight gateway actions and their payloads (see Backend contract); the stored shape of settings/notifications.events, which a real 'reset' must respect; glyph guard (U+203A chevrons in copy, one emoji, `fontFamily: 'monospace'` at lib/features/admin/admin_wa_vendor_templates.dart:209, which is neither bundled family, and the twenty staff message defaults, which the WhatsApp Templates page draws although check_glyphs.mjs skips their file); build checks check_glossary.mjs and check_intake.mjs read two of these files as text, and check_dialog_actions.mjs and check_density.mjs police every dialog and panel here. All design is the older console system; there is not one AdminColors/AdminSpacing reference in the eight files.
 
 ## Files covered
 
@@ -41,6 +43,8 @@ Hard constraints touched: MF-REQ number allocation (lib/features/procurement/new
 | `lib/data/models/margin.dart` | 228 | 165-215 (how the registry 'Margin %' combines with the Margins panel) |
 
 The eight assigned files were read line by line (5,062 lines with the four skim files). Callers were read where needed to say what opens each screen: `admin_hotel_desk.dart` 2185-2215, 2280-2318, 2574-2575, 2800-2830; `admin_dashboard.dart` 87, 226-250, 610-630; `admin_settings.dart` 555-590; `firestore.rules` 282-286, 595-605, 832-835; `server/app.js` 121-124, 186-188, 1364-1370 (to confirm what `rotateToken` does).
+
+Read again on verification, beyond the above: `admin_hotel_desk.dart` 145-176, 522-539, 2700-2745 (the quick view that prints the status reasons); `lib/data/models/notify_events.dart` 53-70 and 257-301; `lib/data/models/notification_templates.dart` 20-70; `lib/data/models/procurement.dart` 24-38; `lib/data/repositories.dart` 126-131; `admin_settings.dart` 426-430, 504-512, 680-696; `server/app.js` 1646-1760, 1779-1812, 2262-2285; `functions/wa-validate.js` 46-150; `firestore.rules` 312-340, 1007-1075; `tool/build/check_glyphs.mjs`, `check_dialog_actions.mjs`, `check_density.mjs`.
 
 ## Screen inventory
 
@@ -258,16 +262,16 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 ### G07-S9 'To suppliers' and 'To customer' status labels
 
 - **Where:** `lib/features/admin/request_state.dart:55` (widget; sidebar section: Procurement Desk)
-- **Reached from:** Columns 'To suppliers' and 'To customer' of the REQUESTS table (lib/features/admin/admin_hotel_desk.dart:2800-2830) and the request cards; G05 audits the table itself
-- **Who:** no gate
-- **Purpose:** Turns a request's delivery facts into a short status label, a colour tone, a sort rank and a hover explanation.
+- **Reached from:** Columns 'To suppliers' and 'To customer' of the REQUESTS table (lib/features/admin/admin_hotel_desk.dart:2800-2830), where the reason is a tooltip on the pill, and the row's quick view (lib/features/admin/admin_hotel_desk.dart:2716-2741), where the same reason is printed in words; G05 audits the table itself (corrected on verification: the quick view was missing)
+- **Who:** procurement.view: whoever can open the Procurement Desk (lib/features/admin/admin_dashboard.dart:163-164)
+- **Purpose:** Turns a request's delivery facts into a short status label, a colour tone, a sort rank and an explanation sentence.
 - **Primary action:** none — unclear
 - **Data shown:** 'To suppliers' (55-113): 'NO VENDOR MATCHED' (bad), 'PIPELINE OFF' (quiet), 'HELD' (warn), 'DELIVERY FAILED' (bad), 'DELIVERED 3' (good), 'DELIVERED 0' (warn), 'NOT SENT' (quiet). 'To customer' (121-158): '—' (nothing attempted), 'EMAIL FAILED', 'WHATSAPP FAILED', 'EMAIL + WHATSAPP FAILED' (bad), 'EMAILED', 'WHATSAPP', 'EMAILED + WHATSAPP' (good). Each has a `detail` sentence used as a tooltip, e.g. 'The fan-out ran and not one configured vendor matched this service. Add or tick a vendor, then send.' (61-62), 'Held — missing: check-in, rooms. Fill them, then send.' (79-80), 'The fan-out ran but no supplier sheet accepted the row. Fix the endpoint or token, then resend.' (92-93).
 - **Actions available:**
   - None (display only; the column sorts by `rank`)
 - **Loading state:** n/a
 - **Empty state:** A dash '—' when no customer delivery has been attempted (125).
-- **Error state:** Failure states carry the server's own error text in the tooltip: 'Email failed: <error>' (140-141).
+- **Error state:** Failure states carry the server's own error text in the tooltip and in the quick view: 'Email failed: <error>' (140-141).
 - **Feedback after actions:** n/a
 - **Destructive actions:** None.
 - **Forms:** None.
@@ -476,7 +480,7 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
   - Priority dropdown per row: 'urgent', 'high', 'normal', 'low' (213-231)
   - Tick boxes 'WhatsApp', 'Push', 'Email' per row (233-250); 'In-app' is shown ticked and can never be changed
   - Switch 'On' per row (251-262); off disables that row's other controls
-  - Text button 'Reset all to defaults' (157-162): clears every override in the dialog at once
+  - Text button 'Reset all to defaults' (157-162): clears every override in the dialog at once; it only reaches the stored settings if Save is then pressed with nothing overridden (G07-P93)
   - 'Save' (164-168): `saveSettings('notifications', {events: …})` through `runGuarded`; snackbar 'Saved. It applies to the next notification sent, including any still queued.'; the dialog stays open
 - **Loading state:** None. Until settings/notifications arrives the table shows the built-in defaults as if they were the saved policy (59-67).
 - **Empty state:** n/a (the catalogue is constant).
@@ -510,6 +514,28 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 - **Design system:** Older system: AlertDialog, AppType.bodySmall with `copyWith(fontSize: 12.5/10.5)`, `cc.success/gold700`.
 - **Ratings:** loading none · empty n/a · error explained · feedback snackbar · confirms destructive n/a · narrow risky · design system old
 
+### G07-S20 Date picker (opened by 'Pick a date') [added on verification]
+
+- **Where:** `lib/features/procurement/new_request_dialog.dart:91` (dialog; sidebar section: Procurement Desk)
+- **Reached from:** Calendar icon with tooltip 'Pick a date' inside every date field of New procurement request (S8), lines 384-390
+- **Who:** Same as S8: no gate
+- **Purpose:** Flutter's stock Material calendar (`showDatePicker`). Picks one date and writes it into the field as YYYY-MM-DD (100-105).
+- **Primary action:** 'OK' (the framework's own label; no text for this dialog exists in the repo)
+- **Data shown:** A month calendar opening on the date already in the field, or today. Range allowed: 1 January of last year to 1 January three years ahead (96-97).
+- **Actions available:**
+  - Pick a day, change month or year, switch to typed entry (all framework behaviour)
+  - Cancel: returns nothing and the field is left as it was (99)
+  - OK: writes the date and re-runs the inline warning (100-105)
+- **Loading state:** n/a
+- **Empty state:** n/a
+- **Error state:** n/a (a typed date outside the range is refused by the framework's own message)
+- **Feedback after actions:** The field shows the chosen date at once.
+- **Destructive actions:** None.
+- **Forms:** One date. Check-in and check-out, or departure and return, are picked in two separate visits; nothing stops a return before the departure.
+- **Narrow width (~390px):** The stock picker lays itself out for phones.
+- **Design system:** Neither system: the default Material theme, with no DatePickerTheme from either token set.
+- **Ratings:** loading n/a · empty n/a · error n/a · feedback inline · confirms destructive n/a · narrow ok · design system old
+
 ### Skim files: what they put on screen
 
 - `lib/features/procurement/request_intake.dart` supplies every label and hint of the New request form (covered under G07-S8) and `requestSummaryLine`, the one-line request summary on desk cards ('Makkah · 5-star · 20 Sep › 25 Sep · 2 rooms · 6 guests', or 'No details yet', lines 261-307). Field labels double as the text suppliers read: `composeRequirements` joins 'Label: value' pairs with ' | ' (411-420), so renaming a label changes the supplier sheet.
@@ -519,14 +545,15 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 
 ## UX problems
 
-90 problems: 8 blocker, 47 major, 35 minor.
+97 problems after verification: 1 blocker, 51 major, 45 minor (the auditor wrote 90: 8 blocker, 47 major, 35 minor). G07-P91 to G07-P97 were added on verification and sit at the end of this section.
 
-### G07-P1 · blocker · error-state · G07-S8
+### G07-P1 · major · error-state · G07-S8 (severity corrected: was blocker)
 
 - **Where:** `lib/features/procurement/new_request_dialog.dart:244`
 - **Quote:** `'Leads & CRM: $e')));`
-- **What staff experience:** The dialog closes itself (line 249) straight after starting the Leads & CRM copy without waiting for it. If that copy fails a moment later, the warning 'was raised, but did NOT reach Leads & CRM' is only shown `if (mounted)` (line 241); once the closed dialog has been disposed that check is false and the message is dropped. There is no global error handler either, so nobody is told: the request exists on the desk but the lead never appears in Leads & CRM.
+- **What staff experience:** The dialog closes itself (line 249) straight after starting the Leads & CRM copy without waiting for it. If that copy fails once the dialog has gone, the warning 'was raised, but did NOT reach Leads & CRM' is dropped: it is only shown `if (mounted)` (line 241), and a closed dialog is no longer mounted (it would appear only if the failure came back during the short closing animation). Nobody is told: the request is on the desk but the lead never appears in Leads & CRM.
 - **Fix:** Report the outcome from the desk page, not from the closed dialog: a persistent notice 'Raised MF-REQ-… but it is missing from Leads & CRM — Retry'.
+- **Verification:** severity corrected: was blocker. `inquiries` accepts a create from anyone (firestore.rules:849), so the copy can only fail on a connection fault in the second after the request itself saved. Rare, but silent when it happens. The remark about a missing global error handler was dropped: the error is caught by `onError` (line 240), it is the message that is lost.
 
 ### G07-P2 · major · error-state · G07-S8
 
@@ -539,8 +566,9 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 
 - **Where:** `lib/features/procurement/request_intake.dart:76`
 - **Quote:** `IntakeField('dates', 'Date(s)', hint: '2026-09-01'),`
-- **What staff experience:** Transport's 'Date(s)' field shows a date hint but has no calendar button and no warning, because only fields flagged `date: true` get them. Typing '1 Sept' saves a request with no date (the typed-field writer at line 378 drops what it cannot parse), so it is missing from every date sort and reminder; this is the silent failure the dialog's own comments say was fixed for other services. 'Names deadline' (Group tickets, line 191) is the same.
+- **What staff experience:** Transport's 'Date(s)' field shows a date hint but has no calendar button and no warning, because only fields flagged `date: true` get them. Typing '1 Sept' saves a request with no date (the typed-field writer at line 378 drops what it cannot parse), so it is missing from every date sort and reminder; this is the silent failure the dialog's own comments say was fixed for other services. 'Names deadline' (Group tickets, line 191) also shows a date hint with no calendar; it is never stored as a date at all, only passed to the supplier as typed.
 - **Fix:** Give every date-like field a date or date-range picker and the same inline warning.
+- **Verification:** corrected: 'Names deadline' is not 'the same' as 'Date(s)'. No typed date is ever written from it (lib/features/procurement/request_intake.dart:371-376); it only lacks the picker.
 
 ### G07-P4 · major · form-validation · G07-S8
 
@@ -567,8 +595,9 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 
 - **Where:** `lib/features/admin/admin_hotel_desk.dart:2298`
 - **Quote:** `showDialog<void>(`
-- **What staff experience:** The dialog opens with the default dismiss behaviour: one click outside it, or Escape, discards up to nineteen typed fields with no question. The same is true of every settings dialog in this group (there is no `barrierDismissible: false` anywhere in these files).
+- **What staff experience:** The dialog opens with the default dismiss behaviour: one click outside it, or Escape, discards up to 17 typed fields (Umrah: 14 service fields plus name, phone and email) and four dropdown choices with no question. The same is true of every settings dialog in this group (there is no `barrierDismissible: false` anywhere in these files).
 - **Fix:** Ask 'Discard this request?' when there are typed values; do the same for the settings forms.
+- **Verification:** corrected: the field count was given as nineteen; the code builds 17 text fields at most.
 
 ### G07-P8 · minor · error-state · G07-S8
 
@@ -598,19 +627,21 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 - **What staff experience:** Changing 'Service' after typing replaces the field list. Values in fields the new service does not have vanish from view and are left out of the request, without a word.
 - **Fix:** Keep 'Service' as the first step and, if it is changed later, say which entries will not carry over.
 
-### G07-P12 · blocker · form-validation · G07-S5
+### G07-P12 · major · form-validation · G07-S5 (severity corrected: was blocker)
 
 - **Where:** `lib/features/admin/vendor_pipeline_dialogs.dart:145`
 - **Quote:** `double.tryParse(v) ?? 0,`
-- **What staff experience:** 'Margin %' is a plain text box. Typing '10%' or '10,5' does not parse, and the margin for that service is saved as 0 with no error. The margin decides the customer price, so the next quotation for that service can go out at the supplier's own rate. 'Reply-by SLA (h)' fails the same quiet way (line 156).
+- **What staff experience:** 'Margin %' is a plain text box. Typing '10%' or '10,5' does not parse, and the margin for that service is saved as 0 with no error. A registry margin of 0 is ignored by the pricing rule (lib/data/models/margin.dart:206-210), so prices for that service quietly fall back to the 'Margins' panel rule or the house default instead of the figure the owner typed; only when neither exists does the quote comparison warn 'No margin — this would be sold at the supplier's own rate' (lib/features/procurement/quote_comparison.dart:261). 'Reply-by SLA (h)' fails the same quiet way (line 156): anything that does not parse becomes that service's default hours.
 - **Fix:** A numeric field with a % suffix that refuses to save an invalid value and shows 'Enter a number, e.g. 10'.
+- **Verification:** severity corrected: was blocker. The original text said the next quotation can go out at the supplier's own rate; the code falls back to the other margin rules first, and auto-send is 'Held visibly if no margin is configured' (line 1001). Still a pricing input changed without a word.
 
-### G07-P13 · blocker · error-state · G07-S5
+### G07-P13 · major · error-state · G07-S5 (severity corrected: was blocker)
 
 - **Where:** `lib/features/admin/vendor_pipeline_dialogs.dart:65`
 - **Quote:** `.doc('settings/serviceRegistry')`
 - **What staff experience:** 'Services registry' and 'Vendor notification pipelines' read their settings before showing anything, with no error handling (lines 63-69 and 882-893). The hub has already closed, so if the read fails the owner presses 'Open' and nothing happens: no dialog, no message.
 - **Fix:** Open the panel immediately with a loading state and show 'Could not load these settings — Try again' on failure.
+- **Verification:** severity corrected: was blocker. It needs the settings read to fail; nothing is lost, and 'Settings' then 'Open' works again once the connection is back. The dead button with no message is real.
 
 ### G07-P14 · major · label-jargon · G07-S5
 
@@ -623,8 +654,9 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 
 - **Where:** `lib/features/admin/vendor_pipeline_dialogs.dart:38`
 - **Quote:** `'transport': 'Transport & Ziyarat',`
-- **What staff experience:** The eight services are named three different ways in this group: 'Air tickets', 'Transport & Ziyarat', 'Umrah packages', 'Tours & holidays' here; 'Umrah', 'Hajj' on the New request form (lib/features/procurement/new_request_dialog.dart:61-70); 'Air Tickets', 'Transport', 'Tours', 'Group Tickets' on the Vendor WhatsApp Templates page (lib/data/admin_api.dart:253-262). The 'Display name (optional)' field does not change any of them.
+- **What staff experience:** The eight services are named four different ways around this group: 'Air tickets', 'Transport & Ziyarat', 'Umrah packages', 'Tours & holidays' here; 'Umrah', 'Hajj' on the New request form (lib/features/procurement/new_request_dialog.dart:61-70); 'Air Tickets', 'Transport', 'Tours', 'Group Tickets' on the Vendor WhatsApp Templates page (lib/data/admin_api.dart:253-262); and 'Air Tickets', 'Tours & Holidays' on the desk's own filter chips (lib/data/models/procurement.dart:24-34). The 'Display name (optional)' field does not change any of them.
 - **Fix:** One shared list of service names used by every screen.
+- **Verification:** corrected: a fourth list (the desk filter chips) was missing from the count.
 
 ### G07-P16 · major · status-clarity · G07-S5
 
@@ -651,15 +683,17 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 
 - **Where:** `lib/features/admin/vendor_pipeline_dialogs.dart:302`
 - **Quote:** `} catch (_) {/* offline: the snapshot (or empty) stands */}`
-- **What staff experience:** If the settings cannot be read, the error is swallowed and the form opens with whatever was passed in, possibly every field blank and every switch at its default, with no warning. 'Save' from there keeps the stored token and Gateway URL (lines 785-789) but writes everything else as shown: a blank master sheet address, switches reset, quiet hours deleted.
+- **What staff experience:** If the settings cannot be read, the error is swallowed and the form opens with whatever snapshot the hub passed in, which is usually nothing (lib/features/admin/procurement_settings.dart:142-143): every field blank and every switch at its default, with no warning. 'Save' from there is not protected by the wipe-guard. The 'stored' token and Gateway URL the guard falls back to (lines 779-782) come from the same failed load, so they are blank too, and Save writes a blank token, a blank Gateway URL, a blank master sheet address, default switches and deleted quiet hours over the real settings.
 - **Fix:** If the read fails, show an error with 'Try again' instead of an editable form.
+- **Verification:** corrected: the original text said Save 'keeps the stored token and Gateway URL (lines 785-789)'. It keeps them only when the load worked; after a failed load the fallback values are empty strings. Severity stays blocker: this is the 13 August incident the file's own comment (lines 284-290) describes, still reachable through the swallowed error.
 
-### G07-P20 · blocker · error-state · G07-S3
+### G07-P20 · major · error-state · G07-S3 (severity corrected: was blocker)
 
 - **Where:** `lib/features/admin/vendor_pipeline_dialogs.dart:761`
 - **Quote:** `batch.update(d.reference, {'tokenOk': false});`
-- **What staff experience:** After a rotation, 'Save' first marks every supplier as 'token not updated'. That step runs before the address check and outside the error handling (which starts at line 783). If it fails, 'Save' simply does nothing and shows nothing. If the address then fails its check, staff read '… not saved.' although every supplier has already been flagged.
+- **What staff experience:** After a rotation, 'Save' first marks every supplier as 'token not updated'. That step runs before the address check and outside the error handling (which starts at line 783). If it fails (connection, or more than 500 suppliers in the one batch), 'Save' does nothing and shows nothing. If the address then fails its check, staff read '… not saved.' although the supplier flags were already written.
 - **Fix:** Validate first, then run all writes inside one guarded step with a visible saving state and a clear failure message.
+- **Verification:** severity corrected: was blocker. It only bites after a rotation and only when that one write fails; pressing Save again recovers. The flags written before '… not saved.' are true in any case, because the token really has changed by then (G07-P21).
 
 ### G07-P21 · major · status-clarity · G07-S4
 
@@ -693,15 +727,17 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 
 - **Where:** `lib/features/admin/vendor_pipeline_dialogs.dart:794`
 - **Quote:** `int.tryParse(maxVendors.text.trim()) ?? 5,`
-- **What staff experience:** Number boxes accept anything and are corrected silently on Save: a mistyped 'Max vendors per request' becomes 5, 'Quote expiry' becomes 0, a quiet hour of 25 becomes 1, a quiet hour left blank deletes the setting, and reminder hours that are not numbers are dropped. The owner is told 'Vendor pipeline settings saved.'
+- **What staff experience:** Number boxes accept anything and are corrected silently on Save: a mistyped 'Max vendors per request' becomes 5, 'Quote expiry' becomes 0, 'Wait before the WhatsApp (minutes)' becomes 15, a quiet hour of 25 becomes 1, one blank box of the quiet-hours pair deletes just that bound, and reminder hours that are not numbers are dropped. 'Internal WhatsApp number' is not checked at all. The owner is told 'Vendor pipeline settings saved.'
 - **Fix:** Numeric inputs with ranges and inline errors; time pickers for quiet hours.
+- **Verification:** corrected: a blank quiet-hours PAIR meaning 'no quiet hours' is the stated behaviour (helper at line 658), not a fault; the fault is the half-filled pair and the silent rewrites. The wait-minutes and phone fields were added.
 
-### G07-P26 · major · error-state · G07-S3
+### G07-P26 · minor · error-state · G07-S3 (severity corrected: was major)
 
 - **Where:** `lib/features/admin/vendor_pipeline_dialogs.dart:832`
 - **Quote:** `content: Text('$e')));`
 - **What staff experience:** A failed save shows only the raw exception text in a red bar, with no sentence saying what failed or what to do.
 - **Fix:** 'Could not save these settings. Nothing was changed. <reason in plain words>' with a Retry.
+- **Verification:** severity corrected: was major. Same defect and same weight as G07-P8. The dialog stays open with everything typed, and a refused save already gets a full sentence from saveSettings (lib/features/admin/admin_providers.dart:1890-1894), shown with a 'Bad state:' prefix.
 
 ### G07-P27 · major · feedback · G07-S3
 
@@ -752,19 +788,21 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 - **What staff experience:** The switch that lets the system approve the first usable supplier quote and deliver it to the customer with no human review is the sixth of six identical small switches inside an expandable row. It turns on with one tap and one 'Save', with no confirmation and no summary of which services now send automatically.
 - **Fix:** Separate it visually, ask for confirmation naming the service and its margin, and show an 'Automatic' badge on that service.
 
-### G07-P34 · major · consistency · G07-S1
+### G07-P34 · minor · consistency · G07-S1 (severity corrected: was major)
 
 - **Where:** `lib/features/admin/procurement_settings.dart:168`
 - **Quote:** `'Auto-send an approved quotation without a desk click',`
 - **What staff experience:** The hub describes the switch as sending 'an approved quotation', but the dialog says the quote 'is approved and delivered automatically' (lib/features/admin/vendor_pipeline_dialogs.dart:998-999). The hub wording hides that it also removes the approval step.
 - **Fix:** Use the same accurate sentence in both places.
+- **Verification:** severity corrected: was major. A one-line wording mismatch on an index card; the dialog it opens states the full effect before anything can be switched on. The missing confirmation is G07-P33.
 
 ### G07-P35 · major · form-validation · G07-S6
 
 - **Where:** `lib/features/admin/vendor_pipeline_dialogs.dart:1055`
 - **Quote:** `labelText: 'Custom (minutes)',`
-- **What staff experience:** 'Reminder delay' (a dropdown) and 'Custom (minutes)' (a text box) both set the same number and do not update each other: choose '30 minutes' and the custom box still shows 5; type 45 and the dropdown still shows its old choice. Whichever was touched last is saved, and an invalid custom value is ignored without a message.
+- **What staff experience:** 'Reminder delay' (a dropdown) and 'Custom (minutes)' (a text box) both set the same number and do not update each other: choose '30 minutes' and the custom box still shows 5; type 45 and the dropdown still shows its old choice. Whichever was touched last is saved, and an invalid custom value is ignored without a message. Both stay editable while 'Fast reminder' is off.
 - **Fix:** One control: a dropdown with an 'Other…' option that reveals a number field.
+- **Verification:** corrected: added that the two delay controls ignore the 'Fast reminder' switch above them.
 
 ### G07-P36 · major · consistency · G07-S6
 
@@ -791,8 +829,9 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 
 - **Where:** `lib/features/admin/vendor_pipeline_dialogs.dart:1068`
 - **Quote:** `label: const Text('Test',`
-- **What staff experience:** 'Test' sends a real WhatsApp to the owner's phone with no busy state, exists only for services that have a template, and reports 'Test sent to the CEO WhatsApp.' in a snackbar behind the dialog.
+- **What staff experience:** 'Test' sends a real WhatsApp to the owner's phone with no busy state, exists only for services that have a template, and reports 'Test sent to the CEO WhatsApp.' in a snackbar behind the dialog. It sends no service with the request (lines 1073-1076), so when the row's template is an 'All services' one the message carries the air-ticket sample whichever service row was pressed (server/app.js:1738).
 - **Fix:** Busy state on the button and the result printed beside it.
+- **Verification:** corrected: added the wrong-sample case, confirmed in the server handler.
 
 ### G07-P40 · minor · status-clarity · G07-S6
 
@@ -847,8 +886,9 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 
 - **Where:** `lib/features/admin/request_state.dart:61`
 - **Quote:** `detail: 'The fan-out ran and not one configured vendor matched '`
-- **What staff experience:** The reasons behind 'HELD', 'NO VENDOR MATCHED' and 'DELIVERY FAILED' exist only as a hover tooltip, which a phone or tablet cannot show, and are written in system terms ('The fan-out ran', 'accepted the row', 'Fix the endpoint or token'). The labels are all capitals.
-- **Fix:** Status badge opens the explanation on tap, in plain words, with the next step as a button.
+- **What staff experience:** The reasons behind 'HELD', 'NO VENDOR MATCHED' and 'DELIVERY FAILED' are written in system terms ('The fan-out ran and not one configured vendor matched this service', 'no supplier sheet accepted the row', 'Fix the endpoint or token') and the labels are all capitals. In the table the reason sits behind a tooltip on the pill (lib/features/admin/admin_hotel_desk.dart:2808-2811), which on a touch screen needs a long press; the same sentences are printed in full in the row's quick view (lib/features/admin/admin_hotel_desk.dart:2731-2741).
+- **Fix:** Plain-word reasons with the next step as a button; the badge opens the same explanation on tap.
+- **Verification:** corrected: the original text said the reasons 'exist only as a hover tooltip, which a phone or tablet cannot show'. The desk's quick view prints them, with a code comment saying the tooltip was the old board's mistake. The jargon and the capitals stand.
 
 ### G07-P48 · minor · status-clarity · G07-S9
 
@@ -857,19 +897,21 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 - **What staff experience:** 'To customer' shows a bare dash when nothing has been sent, and 'WHATSAPP' on its own when a WhatsApp was sent, beside 'EMAILED'.
 - **Fix:** 'Not sent yet' and 'WhatsApp sent' (display wording only; the pinned label values can stay as sort keys).
 
-### G07-P49 · blocker · error-state · G07-S11
+### G07-P49 · major · error-state · G07-S11 (severity corrected: was blocker)
 
 - **Where:** `lib/features/admin/admin_wa_vendor_templates.dart:463`
 - **Quote:** `id = (await col.add(doc)).id;`
 - **What staff experience:** 'Save' writes to the database with no error handling and no busy state. If the write fails, the dialog stays open and nothing is shown; the manager cannot tell whether the template was registered.
 - **Fix:** Guard the write, show 'Saving…', and print the failure in the dialog.
+- **Verification:** severity corrected: was blocker. The page and the write share one right, procurement.manage (lib/features/admin/admin_dashboard.dart:238, firestore.rules:597), so this only fails on a connection fault, and the dialog stays open with the entries intact.
 
-### G07-P50 · major · feedback · G07-S11
+### G07-P50 · minor · feedback · G07-S11 (severity corrected: was major)
 
 - **Where:** `lib/features/admin/admin_wa_vendor_templates.dart:327`
 - **Quote:** `// The save succeeded; only the check did not.`
 - **What staff experience:** A successful save closes the dialog and says nothing. The only message arrives seconds later when the approval check returns, and if that check fails the error is swallowed, so there is never a 'Saved'.
 - **Fix:** Say 'Template saved' at once, then update the row's status when the check returns.
+- **Verification:** severity corrected: was major. The new or changed row appears in the list behind the dialog at once, which is a visible result; what is missing is the word 'Saved'.
 
 ### G07-P51 · major · responsive · G07-S10
 
@@ -906,12 +948,13 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 - **What staff experience:** The single check appears as a snackbar behind the dialog and says the ID 'is 34 characters' while the code accepts 30 or more. Language is free text, and a second template for the same service and event is accepted without warning, so which one is used is anyone's guess.
 - **Fix:** Inline error under the field with the true rule, a language dropdown, and a warning when the pair is already covered.
 
-### G07-P56 · major · error-state · G07-S13
+### G07-P56 · minor · error-state · G07-S13 (severity corrected: was major)
 
 - **Where:** `lib/features/admin/admin_wa_vendor_templates.dart:877`
 - **Quote:** `.delete();`
 - **What staff experience:** The delete has no error handling and no confirmation message: on success the row quietly disappears, on failure nothing happens at all.
 - **Fix:** 'Template deleted' on success; an explained error on failure.
+- **Verification:** severity corrected: was major. The row leaving the list is the success signal and a row that stays shows the failure; what is missing is the wording.
 
 ### G07-P57 · minor · label-jargon · G07-S13
 
@@ -955,19 +998,21 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 - **What staff experience:** If the preview cannot be fetched, the exception text is printed as the third value and the first two stay as '…' for good; there is no retry.
 - **Fix:** A normal error state with 'Try again'.
 
-### G07-P63 · blocker · error-state · G07-S14
+### G07-P63 · major · error-state · G07-S14 (severity corrected: was blocker)
 
 - **Where:** `lib/features/admin/admin_whatsapp_templates.dart:95`
 - **Quote:** `_loadFrom(saved.value);`
-- **What staff experience:** Only 'still loading' is handled. If the stored templates fail to load, the page fills every editor with the default wording and every switch on, exactly as if that were what is saved, with no error. Pressing 'Save all templates' then replaces the real wording with the defaults.
+- **What staff experience:** Only 'still loading' is handled. If the stored templates fail to load, the page fills every editor with the default wording and every switch on, exactly as if that were what is saved, with no error. A 'Save all templates' from that state would replace the real wording with the defaults.
 - **Fix:** Show 'Could not load the templates — Try again' and keep the editors locked until the real values arrive.
+- **Verification:** severity corrected: was blocker. The stream only errors when the read is refused or the connection is broken, and the save needs the same access and connection, so the overwrite needs a read that fails and a write that then succeeds. The everyday harm is the false 'this is what is saved' picture.
 
-### G07-P64 · blocker · error-state · G07-S14
+### G07-P64 · major · error-state · G07-S14 (severity corrected: was blocker)
 
 - **Where:** `lib/features/admin/admin_whatsapp_templates.dart:75`
 - **Quote:** `} finally {`
 - **What staff experience:** `_saveAll` has a try with a finally and no catch. When the save fails, the button goes back from 'Saving…' to 'Save all templates' and nothing is shown; the owner believes twenty edited messages were saved.
 - **Fix:** Catch the failure and show it in place; keep an 'unsaved changes' marker until a save succeeds.
+- **Verification:** severity corrected: was blocker. Only the owner can open this page and the write fails only on a refused or broken connection; the edits stay in the editors, so a second Save recovers them. The harm is believing a failed save landed.
 
 ### G07-P65 · major · label-jargon · G07-S14
 
@@ -1039,12 +1084,13 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 - **What staff experience:** 'WhatsApp is armed' and the green pill only mean that credentials were saved once. The company-wide WhatsApp switch in Settings is not consulted (and saving here deliberately does not turn it on, lines 122-124), so the page can say 'armed' while every WhatsApp is switched off.
 - **Fix:** Status reads from both: 'Connected — WhatsApp is switched off in Settings' with a link.
 
-### G07-P75 · major · form-validation · G07-S16
+### G07-P75 · minor · form-validation · G07-S16 (severity corrected: was major)
 
 - **Where:** `lib/features/admin/admin_twilio.dart:64`
 - **Quote:** `_snack('That Auth Token looks too short — copy it from the '`
 - **What staff experience:** All checks run only on 'Save to secure vault' and each is a snackbar, one at a time. No field is marked required or shows its own error, and the CEO number is not checked at all.
 - **Fix:** Inline validation per field, with the button disabled until the form is valid.
+- **Verification:** severity corrected: was major. This is a page, not a dialog, so the snackbars are in plain view, and each one says exactly what is wrong; the gap is that they are not inline and come one at a time.
 
 ### G07-P76 · major · error-state · G07-S16
 
@@ -1095,12 +1141,13 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 - **What staff experience:** 'Reset all to defaults' sits beside 'Save' and clears every override at once with no confirmation. Closing with the X or a click outside throws away changes without asking, and after 'Save' the dialog stays open with its only feedback a snackbar hidden behind it.
 - **Fix:** Confirm the reset, warn on closing with unsaved changes, and show 'Saved' inside the panel.
 
-### G07-P83 · major · status-clarity · G07-S18
+### G07-P83 · minor · status-clarity · G07-S18 (severity corrected: was major)
 
 - **Where:** `lib/features/admin/admin_notify_matrix.dart:60`
 - **Quote:** `if (!_loaded && settings != null) {`
-- **What staff experience:** Until the saved policy arrives, or if it never does, the table shows the built-in defaults as though they were the owner's choices. Anything ticked in that moment is replaced when the real data lands.
+- **What staff experience:** Until the saved policy arrives, or if it never does, the table shows the built-in defaults as though they were the owner's choices; anything ticked in that moment is replaced when the real data lands. In practice the Settings page underneath is already holding the same stream open (lib/features/admin/admin_settings.dart:504), so the dialog nearly always opens with the saved policy. 'My notifications' has the same gap (lines 314-322) on a stream nothing opened beforehand.
 - **Fix:** Skeleton rows while loading and an explained error with 'Try again'.
+- **Verification:** severity corrected: was major. The page that opens this dialog has already loaded the same document. The 'My notifications' case was added.
 
 ### G07-P84 · minor · label-jargon · G07-S18
 
@@ -1120,8 +1167,9 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 
 - **Where:** `lib/features/admin/admin_notify_matrix.dart:245`
 - **Quote:** `onChanged: ch == 'inApp' || !enabled`
-- **What staff experience:** The 'In-app' box is ticked and greyed on every row with nothing on screen to say it is always on, and rows switched off keep showing ticked channels.
-- **Fix:** Show 'Always' for in-app and dim or clear the ticks of rows that are off.
+- **What staff experience:** The 'In-app' box is ticked and greyed on every row with nothing on screen to say it is always on. A row switched 'Off' unticks WhatsApp, Push and Email but still shows In-app ticked, because in-app alerts are never dropped (lib/data/models/notify_events.dart:274): 'Off' does not mean off, and nothing says so.
+- **Fix:** Show 'Always' for in-app and label the switch for what it does ('WhatsApp, push and email').
+- **Verification:** corrected: the original text said rows switched off 'keep showing ticked channels'. Only In-app stays ticked; the other three read unticked (lib/data/models/notify_events.dart:277).
 
 ### G07-P87 · minor · other · G07-S18
 
@@ -1151,11 +1199,60 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 - **What staff experience:** A person's own notification choices are reachable only through the bell, then a small unlabelled icon in the corner of the 'Notifications' dialog, whose tooltip ('What I get notified about') differs from the dialog's title ('My notifications').
 - **Fix:** A 'My notifications' entry in the profile menu, same name everywhere.
 
+### G07-P91 · major · status-clarity · G07-S8 [added on verification]
+
+- **Where:** `lib/features/procurement/new_request_dialog.dart:254`
+- **Quote:** `: '$number raised — it lands on the Central register '`
+- **What staff experience:** The success message always says the request 'fans out to the Air tickets suppliers now'. The form reads none of the switches that can stop that: the master 'Vendor sheet pipeline' switch, 'Auto fan-out on new request', the service's own on/off, or the compulsory fields (no screen outside the settings dialog reads `pipelineEnabled`, `autoFanout` or the registry's `enabled`). A request that will sit on the desk as 'PIPELINE OFF', 'HELD' or 'NOT SENT' is announced to the agent as already sent to suppliers.
+- **Fix:** Say only what is known: 'Request MF-REQ-… created.' and let the desk row show whether it went to suppliers; or read the switches first and say 'Created — waiting for a manual send'.
+
+### G07-P92 · major · status-clarity · G07-S5 [added on verification]
+
+- **Where:** `lib/features/admin/vendor_pipeline_dialogs.dart:106`
+- **Quote:** `'One row per service. Disabled = no fan-out and hidden '`
+- **What staff experience:** The intro promises that a switched-off service is 'hidden from the desk filter'. Nothing in the console reads that switch: the desk's filter chips come from a fixed list (lib/features/admin/admin_hotel_desk.dart:522-539) and the New request form offers all eight services from its own list (lib/features/procurement/new_request_dialog.dart:61-70). The only console reader of settings/serviceRegistry is the margin calculation (lib/features/admin/admin_hotel_desk.dart:171). So after the owner closes a service, agents can still pick it and raise requests, which then sit unsent.
+- **Fix:** Hide or mark closed services in the New request form and the desk filter ('Hajj — closed'), or change the sentence to what really happens.
+
+### G07-P93 · major · feedback · G07-S18 [added on verification]
+
+- **Where:** `lib/features/admin/admin_notify_matrix.dart:282`
+- **Quote:** `'events': _events,`
+- **What staff experience:** 'Reset all to defaults' followed by any other change does not reset. Save writes the remaining overrides as a merge (lib/features/admin/admin_providers.dart:1888), which only adds or changes the events still in the list; the overrides that 'Reset' removed stay in the stored settings. The owner sees '1 event(s) overridden' and 'Saved.', and the old overrides are back the next time the dialog opens. The reset only sticks when Save is pressed with nothing overridden at all. For the same reason there is no way to put one event back to its default.
+- **Fix:** Make reset a real, confirmed action that reports what it cleared, and add 'Back to default' per row; the redesign must send the cleared events explicitly rather than rely on a merge.
+
+### G07-P94 · minor · status-clarity · G07-S10 [added on verification]
+
+- **Where:** `lib/features/admin/admin_wa_vendor_templates.dart:130`
+- **Quote:** `: 'Validation: $status'`
+- **What staff experience:** The per-row 'Validate' result still looks for the old status words 'valid' and 'unapproved' (lines 123-129). The server now answers 'approved', 'pending', 'rejected', 'missing' or 'error' (functions/wa-validate.js:50-58), so a healthy template reports 'Validation: approved', a waiting one 'Validation: pending' and a refused one 'Validation: rejected' with Meta's reason left out (the message reads `error`, the reason is in `rejectionReason`). 'Validate all' and the check after Save use the new words. Separately, the red line under a row always starts 'Meta says:' (line 798) even when the text is the system's own, such as 'Twilio is not configured'.
+- **Fix:** One shared wording for every check result: 'Approved — will deliver', 'Waiting for Meta', 'Rejected: <reason>', 'Template ID not found', 'Could not check'.
+
+### G07-P95 · minor · status-clarity · G07-S19 [added on verification]
+
+- **Where:** `lib/features/admin/admin_notify_matrix.dart:351`
+- **Quote:** `: 'Your mobile number is not verified, so you will '`
+- **What staff experience:** The owner always reads 'Your mobile number is not verified, so you will receive no WhatsApp at all. Ask an admin to verify it under User Management.' The owner's sign-in has no staff record with a phone (it is built in code, lib/features/admin/admin_providers.dart:55-61), while the Twilio page says the CEO number 'receives every event' (lib/features/admin/admin_twilio.dart:296). The warning is wrong for the one person who cannot act on it.
+- **Fix:** For the owner show 'WhatsApp goes to the CEO number set in WhatsApp connection' with a link.
+
+### G07-P96 · minor · status-clarity · G07-S18 [added on verification]
+
+- **Where:** `lib/features/admin/admin_notify_matrix.dart:70`
+- **Quote:** `'whatsappEnabled': settings?['whatsappEnabled'] ?? true,`
+- **What staff experience:** Settings has a company-wide 'Email notifications' switch (lib/features/admin/admin_settings.dart:559-561, saved as `emailEnabled`), but this dialog passes only the WhatsApp and Push switches to its tick logic (lines 68-72). With email switched off for everything, every 'Email' box here still shows ticked and the gold notice (lines 106-126) mentions only WhatsApp and Push.
+- **Fix:** Read all three company-wide switches; grey the column and say 'Email is switched off in Settings'.
+
+### G07-P97 · minor · destructive-confirm · G07-S10 [added on verification]
+
+- **Where:** `lib/features/admin/admin_wa_vendor_templates.dart:568`
+- **Quote:** `_creating ? 'Creating…' : 'Create missing templates'),`
+- **What staff experience:** 'Create missing templates' creates a message template on the company's Twilio account for every event that has none and registers it here, in one click with no preview of what will be created and no confirmation. It is an outlined button beside 'Validate all', which only checks.
+- **Fix:** Ask first, listing the events that will get a template ('Create 6 templates and send them to Meta for approval?').
+
 ## Business-logic flags (not UX fixes)
 
 1. `lib/features/admin/vendor_pipeline_dialogs.dart:568` — 'Generate new token' calls the gateway action rotateToken immediately; the server changes the Gateway and settings/integrations.sheetToken in one request. The `tokenOk: false` marking of vendors happens only on a later 'Save' (751-764). **Why it looks odd:** Pressing 'Cancel' after rotating leaves the new token live and no vendor flagged. It may be intentional that rotation is atomic and independent of the form; the flagging step then looks misplaced.
 2. `lib/features/admin/vendor_pipeline_dialogs.dart:756` — On Save after a rotation, every document in `vendors` is read and updated in a single Firestore batch, before the Gateway URL check and outside the try/catch. **Why it looks odd:** A batch is limited to 500 writes and a failure here is silent; but marking suppliers before saving may be deliberate ordering.
-3. `lib/features/admin/vendor_pipeline_dialogs.dart:785` — Credential wipe-guard: a blank 'Sheet token' or blank Gateway URL never overwrites the stored value; `masterSheetWebhook` has no such guard and is written as typed, blank included. **Why it looks odd:** It means the Gateway URL can never be removed from this screen, and the master sheet address can be wiped by a blank form. The asymmetry may be intended (the comment says clearing is done 'deliberately via rotate').
+3. `lib/features/admin/vendor_pipeline_dialogs.dart:785` — Credential wipe-guard: a blank 'Sheet token' or blank Gateway URL never overwrites the stored value; `masterSheetWebhook` has no such guard and is written as typed, blank included. **Why it looks odd:** It means the Gateway URL can never be removed from this screen, and the master sheet address can be wiped by a blank form. The asymmetry may be intended (the comment says clearing is done 'deliberately via rotate'). Verified: the fallback values come from the dialog's own load (lines 779-782), so after a failed load they are blank and the guard protects nothing (G07-P19).
 4. `lib/features/admin/vendor_pipeline_dialogs.dart:807` — Quiet hours are stored as `value % 24`; if either box is blank or not a number that field is deleted. **Why it looks odd:** Typing 24 stores 0 and typing 25 stores 1 without a message; a half-filled pair leaves one bound. Could be an intentional tolerance.
 5. `lib/features/admin/vendor_pipeline_dialogs.dart:820` — 'Remind after (hours)' is saved as a list of the parts that parse as numbers; a blank box saves an empty list. The helper says 'Blank uses 24 and 72.' **Why it looks odd:** The default is applied by the server (functions/reminders.js), not by this screen, so the on-screen promise depends on code this form does not control.
 6. `lib/features/admin/vendor_pipeline_dialogs.dart:331` — 'Pull frequency' accepts only 2, 5, 15, 30 or 60 and defaults to 5 when the stored value is missing or anything else. **Why it looks odd:** The intro text says quotes are read back 'every 15 minutes'. Either the copy or the default is out of date.
@@ -1177,10 +1274,16 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 22. `lib/features/admin/admin_twilio.dart:117` — Saving credentials writes `twilioConfigured: true` but deliberately does not set `whatsappEnabled`. **Why it looks odd:** The page then says 'WhatsApp is armed' regardless of the company-wide switch; the separation itself is an intentional safety rule.
 23. `lib/features/admin/admin_twilio.dart:120` — The CEO number is only written when the box is not blank, and only together with a full credential save. **Why it looks odd:** It cannot be cleared here; probably intentional so that the owner's number is never wiped by accident.
 24. `lib/features/admin/admin_twilio.dart:71` — A typed sender has spaces removed and 'whatsapp:' put in front; a blank sender keeps the stored one. **Why it looks odd:** Silent rewriting of input, but it matches the provider's required format.
-25. `lib/features/admin/admin_notify_matrix.dart:160` — 'Reset all to defaults' empties the local override map; Save then writes `events: {}` with merge. **Why it looks odd:** Whether a merged empty map really clears the stored overrides depends on Firestore merge behaviour and should be verified before the redesign relies on it.
+25. `lib/features/admin/admin_notify_matrix.dart:160` — 'Reset all to defaults' empties the local override map; Save then writes `events: <what is left>` with merge (lib/features/admin/admin_providers.dart:1888). **Why it looks odd:** Verified against Firestore's merge rule: an EMPTY map replaces the stored `events`, so reset-then-save works; a NON-empty map only adds or changes the events it names, so reset, change one thing, save leaves every old override in place (G07-P93). The stored shape must not change; the redesign has to clear removed events explicitly. (corrected on verification: the auditor left this open)
 26. `lib/features/admin/admin_notify_matrix.dart:245` — In-app can never be switched off; staff can only switch channels off, never on; staff have no say over the Email channel (396). **Why it looks odd:** Reads like missing options; it is the stated rule ('the notification centre is the record') and test/notify_events_test.dart pins it.
 27. `lib/features/admin/procurement_settings.dart:142` — The hub passes `r.read(integrationSettingsProvider).value` (a snapshot that is often null) to the Vendor pipeline dialog. **Why it looks odd:** Looks like the bug the 13 Aug fix describes; the dialog now reloads the document itself and uses the snapshot only as a fallback.
 28. `lib/features/admin/admin_dashboard.dart:238` — Vendor WA Templates is open to anyone with procurement.manage, while WhatsApp Templates, Twilio setup and the procurement settings hub are super-admin only. **Why it looks odd:** Uneven gates across sibling messaging screens; they match firestore.rules (vendorWaTemplates write = procurement.manage, settings write = super admin).
+29. `lib/features/admin/admin_wa_vendor_templates.dart:95` — The page's Test always sends `service: _testService`. The server picks `params.service || t.service || 'flight'` (server/app.js:1738), so the 'Test as service' picker overrides a template's own service. **Why it looks odd:** The server comment just above that line says the template's own service wins. A Hotels-only template tested with the picker on Air Tickets is sent a flight sample and reported as 'Sent as Air Tickets'. The payload is pinned by tool/rules/wavariables.test.mjs:204-205; leave the contract, decide which is intended. [added on verification]
+30. `lib/features/admin/vendor_pipeline_dialogs.dart:1074` — The pipelines dialog's Test sends `testWaTemplate {templateId}` with no service, so the server uses the template's own service or, for an all-services template, 'flight'. **Why it looks odd:** Pressed on the Hotels row it can deliver an air-ticket sample. Same action, different payload from the templates page. [added on verification]
+31. `lib/features/admin/vendor_pipeline_dialogs.dart:75` — The registry's per-service `enabled` and `name` are written here and read by the server (functions/service-registry.js:80). No console screen reads them. **Why it looks odd:** The dialog says a disabled service is 'hidden from the desk filter' and that the name is 'Shown to staff and vendors'. Either the console was meant to honour them or the sentences are out of date (G07-P92). [added on verification]
+32. `lib/features/admin/admin_notify_matrix.dart:68` — Both notification dialogs build the policy they evaluate from `events`, `whatsappEnabled` and `pushEnabled` only; `emailEnabled` is left out, although notifyChannelLive and the server both honour it (lib/data/models/notify_events.dart:282, functions/notify-events.js:292). **Why it looks odd:** The file header says the screen 'cannot promise something the server will not do'; for email it can (G07-P96). [added on verification]
+33. `lib/features/procurement/new_request_dialog.dart:254` — The success sentence promises an immediate fan-out whenever 'Lead destination' is 'Register + vendors'. **Why it looks odd:** Whether it fans out is decided on the server from settings this form never reads. The sentence may predate the master switch, auto fan-out and per-service switches (G07-P91). [added on verification]
+34. `lib/features/admin/admin_notify_matrix.dart:328` — 'My notifications' takes the WhatsApp status line from the signed-in staff record's `phoneVerified`. The owner's record is built in code with no phone (lib/features/admin/admin_providers.dart:55-61). **Why it looks odd:** The owner is told they will receive no WhatsApp, while the owner's messages go to the separate CEO number (G07-P95). Whether the owner's own ticks in this dialog affect the CEO number is decided on the server and was not checked. [added on verification]
 
 ## Must-keep behaviours found here
 
@@ -1191,7 +1294,7 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 - `lib/features/admin/vendor_pipeline_dialogs.dart:291` — Vendor pipeline reloads settings/integrations and settings/procurement on every open so a stale snapshot can never be saved over real values.
 - `lib/features/admin/vendor_pipeline_dialogs.dart:490` — Sheet token is masked by default, revealed on purpose, copied without being shown.
 - `lib/features/admin/vendor_pipeline_dialogs.dart:529` — Rotating the token asks first and rotates both ends in one gateway call.
-- `lib/features/admin/vendor_pipeline_dialogs.dart:776` — Credential wipe-guard: a blank token or Gateway URL never overwrites the stored one.
+- `lib/features/admin/vendor_pipeline_dialogs.dart:776` — Credential wipe-guard: a blank token or Gateway URL never overwrites the stored one. It holds only when the open-time load succeeded (G07-P19); the redesign must keep the guard and close that hole, not remove it.
 - `lib/features/admin/vendor_pipeline_dialogs.dart:826` — A failed settings save keeps the dialog open with everything typed ('must not LOOK like a save that landed').
 - `lib/features/admin/vendor_pipeline_dialogs.dart:719` — First-time warning before customer emails start.
 - `lib/features/admin/vendor_pipeline_dialogs.dart:930` — Sheet and WhatsApp switches are independent per service; template coverage is shown where the switch lives.
@@ -1223,6 +1326,11 @@ The eight assigned files were read line by line (5,062 lines with the four skim 
 - `lib/features/admin/admin_notify_matrix.dart:351` — The unverified-number warning contains 'not verified', asserted by test/notify_events_test.dart:166-169.
 - `lib/features/admin/admin_notify_matrix.dart:36` — Reachability: Settings must call `showNotifyMatrix(context)` and the dashboard `showMyNotifications(context)`, asserted by test/notify_events_test.dart:171-178.
 - `lib/features/admin/vendor_pipeline_dialogs.dart:1105` — Glyph guard: these files use the single right chevron U+203A in copy ('Extensions › Apps Script', 'Console › Messaging'); the one emoji (receipt, in the sample message) is exempt from check_glyphs but is not in Montserrat or Nunito.
+- `lib/features/procurement/new_request_dialog.dart:413` — Build guard tool/build/check_dialog_actions.mjs (run in .github/workflows/deploy.yml:244): no `Spacer(` or `Expanded(` as a direct child of any dialog's `actions: [...]` list. Every dialog in these files passes today (the check was run on verification and reports no offending actions list); a redesigned footer with a left-aligned element must put it in the content. [added on verification]
+- `lib/features/admin/admin_wa_vendor_templates.dart:541` — Build guard tool/build/check_density.mjs (deploy.yml:247) polices padding and type-size ceilings across lib/features/admin; a deliberately roomy surface must carry the comment `// density: generous` on its padding line. [added on verification]
+- `lib/features/admin/admin_whatsapp_templates.dart:221` — Glyph guard blind spot. tool/build/check_glyphs.mjs:166 skips lib/data/models/notification_templates.dart as 'strings this app never draws', but this page draws all twenty default messages twice (editor and preview bubble). They contain emoji plus U+23F0 alarm clock, U+2708 airplane and U+200D, none of which are in Montserrat or Nunito and three of which are outside the guard's emoji exemption. Keep the editor and bubble able to show them (runtime fallback font); do not 'fix' the build by stripping the message wording, which is WhatsApp content. [added on verification]
+- `lib/features/procurement/new_request_dialog.dart:250` — The success snackbar is shown from the dialog's context right after `Navigator.pop`, and names the new MF-REQ number. The number must stay in the confirmation whatever the new wording is. [added on verification]
+- `lib/features/admin/admin_hotel_desk.dart:2731` — The row quick view prints the 'To suppliers' and 'To customer' reasons in words; it is the touch-screen route to them and must survive the redesign. [added on verification]
 
 Tests and guards that read these files: test/notify_events_test.dart (139-178), test/request_state_test.dart, test/request_intake_test.dart, test/request_summary_test.dart, test/quote_comparison_test.dart, test/desk_metrics_test.dart, test/vendor_copy_test.dart, tool/build/check_glossary.mjs, tool/build/check_intake.mjs, tool/rules/centrallead.test.mjs (285-291), tool/rules/wavariables.test.mjs (200-205). Several of them assert on source text (label strings and code fragments), so a restyle that renames 'Lead destination', 'Register only', 'Campaign (optional)', 'Lead source' or the quoted glossary terms, or restructures the `onChanged:` expressions in admin_notify_matrix.dart, must update those assertions in the same change.
 
@@ -1271,6 +1379,11 @@ Tests and guards that read these files: test/notify_events_test.dart (139-178), 
 | firestore-write | settings/notifications (merge: events) via saveSettings | `lib/features/admin/admin_notify_matrix.dart:281` |
 | firestore-read | staff/<email> (notify map, snapshots stream) | `lib/features/admin/admin_notify_matrix.dart:446` |
 | firestore-write | staff/<email> (merge: notify.events) | `lib/features/admin/admin_notify_matrix.dart:429` |
+| firestore-read | gatewayJobs/<jobId> (adminGateway polls the job document for every gateway action) [added on verification] | `lib/data/admin_api.dart:81` |
+| firestore-read | staff/<email> (staffSelfProvider: the signed-in record My notifications reads phone and phoneVerified from) [added on verification] | `lib/features/admin/admin_notify_matrix.dart:312` |
+| firestore-read | settings/notifications (whatsappEnabled, pushEnabled, events: read by My notifications) [added on verification] | `lib/features/admin/admin_notify_matrix.dart:313` |
+| firestore-read | settings/notifications (twilioFromDisplay read at save time to compare senders) [added on verification] | `lib/features/admin/admin_twilio.dart:69` |
+| other | marketingPages (published campaigns handed to the New request dialog as its 'Campaign (optional)' list) [added on verification] | `lib/features/admin/admin_hotel_desk.dart:2293` |
 
 Gateway actions used here (payloads must stay as they are): `testGateway`, `rotateToken {newToken}`, `testWaTemplate {templateId[, service]}`, `validateWaTemplate {templateId}`, `validateWaTemplates`, `createWaTemplates`, `previewWaVariables {service}`, `testWhatsApp`. Response fields the screens read: `reachable`, `auth` (testGateway); `sid`, `variables` (testWaTemplate); `status`, `approval`, `language`, `error`, `rejectionReason` (validateWaTemplate); `checked`, `approved`, `results[].event|name|status` (validateWaTemplates); `results[].ok|skipped|event|error` (createWaTemplates); `variables` (previewWaVariables); `sid`, `twilioStatus` (testWhatsApp).
 
@@ -1346,7 +1459,7 @@ Columns: vpd = vendor_pipeline_dialogs, ps = procurement_settings, rs = request_
 - **Older palette names used (72):** gold700 13, textTertiary 12, textSecondary 9, success 8, error 8, gold600 6, line 4, ink800 3, textPrimary 2, paper 2, gold100 2, surface 1, ink500 1, gold500 1. Gold is the accent throughout; the brand navy/blue/ice blue appear nowhere in these files by name.
 - **Font sizes (44 literals, 10 different values):** 11.5 ×16, 12 ×7, 11 ×7, 13.5 ×3, 9.5 ×2, 10 ×2, 10.5 ×2, 12.5 ×2, 13 ×2, 15 ×1. 31 of them are `AppType.x().copyWith(fontSize: …)`, i.e. the type scale is overridden at almost every use. Eight sizes are below 12px.
 - **Icon buttons (12):** 11 have a tooltip; the one without is the close button of 'Notification events' (lib/features/admin/admin_notify_matrix.dart:100-103).
-- **Dialogs:** 11 AlertDialogs and 1 plain Dialog built by hand, 2 through the shared `confirmDialog`; none sets `barrierDismissible`, none has a saving state.
+- **Dialogs:** 11 AlertDialogs and 1 plain Dialog built by hand, 2 through the shared `confirmDialog`; none sets `barrierDismissible`, none has a saving state. Plus 1 stock Material `showDatePicker` (lib/features/procurement/new_request_dialog.dart:91), themed by neither token set [added on verification].
 - **Loading:** 5 CircularProgressIndicators (4 are 14-16px in-button spinners on the vendor templates page, 1 is the full-page spinner on WhatsApp Templates); 1 screen uses the shared skeleton through AsyncSection; the 5 settings dialogs have none.
 - **Shared components used:** SectionToolbar (3), AdminPanel (9), StatusPill (4), AsyncSection (1), confirmDialog (2), runGuarded (2), dialogWidth (9), AdaptiveRow (1). EmptyState is never used. `new_request_dialog.dart` imports neither palette nor any shared widget; `request_state.dart` is pure logic.
 - **Newer 'Mavens Live' tokens:** zero references (AdminColors/AdminSpacing/AdminRadius/AdminShadow) in all eight files.
@@ -1398,9 +1511,27 @@ Behaviour, storage documents and gateway calls stay exactly as they are in every
 
 ### Pattern F — Status badges (S9)
 
-- One StatusBadge component: sentence-case text, tone colour plus an icon (not colour alone), tap or hover opens a small card with the reason in plain words and the next action ('Send now', 'Add missing details', 'Check connection'). The pinned label strings stay as the underlying values and sort keys.
+- One StatusBadge component: sentence-case text, tone colour plus an icon (not colour alone), tap or hover opens a small card with the reason in plain words and the next action ('Send now', 'Add missing details', 'Check connection'). The pinned label strings stay as the underlying values and sort keys. Keep the desk quick view's printed reasons (lib/features/admin/admin_hotel_desk.dart:2731-2741) as the touch-screen route [added on verification].
 
 ### Pattern G — Confirmations (S4, S13, S15, S17)
 
 - One ConfirmDialog: title as a question in plain words, a short 'what happens' list, the object named as the list names it, danger styling only for destructive confirms, a busy state on the confirm button, and a visible result afterwards. Secondary button labels say exactly what they do ('Cancel', not 'Keep current').
 
+### Added on verification — say only what the console really does
+
+- **New request (G07-P91, G07-P92):** the confirmation names the number and what is known ('Request MF-REQ-… created'); whether it went to suppliers is shown by the desk row, or the form reads the master switch, automatic sending and the service's on/off before it promises anything. Closed services are hidden or marked in the 'Service' list and the desk filter. No setting key changes.
+- **Notification events (G07-P93, G07-P96):** 'Reset' and a per-row 'Back to default' must clear the stored override explicitly (the save is a merge, so leaving an event out does not remove it); the table reads all three company-wide switches, email included. Same settings/notifications.events shape.
+- **Vendor templates (G07-P94, G07-P97):** one wording for every check result wherever it appears (row button, 'Validate all', after Save, the row's reason line); 'Create missing templates' lists what it will create and asks first. Same gateway actions and payloads.
+- **My notifications (G07-P95):** the owner sees where their WhatsApp really goes instead of the 'not verified' warning. The phrase 'not verified' must stay in the file for other staff (test/notify_events_test.dart:166-169).
+
+## Refuted on verification
+
+None removed. All 90 original problems were opened at their cited lines and the code says what was claimed, in whole or in part. Twenty-two were corrected instead of removed; each carries a **Verification** line in its entry:
+
+- Severity lowered from blocker to major (they need a failed read or write, or a fallback already softens them): G07-P1, G07-P12, G07-P13, G07-P20, G07-P49, G07-P63, G07-P64.
+- Severity lowered from major to minor: G07-P26, G07-P34, G07-P50, G07-P56, G07-P75, G07-P83.
+- Facts fixed, severity unchanged: G07-P3, G07-P7, G07-P15, G07-P19, G07-P25, G07-P35, G07-P39, G07-P47, G07-P86.
+- Two part-claims were false and are struck from their entries: G07-P47 said the status reasons exist only as a hover tooltip (the desk's quick view prints them, `lib/features/admin/admin_hotel_desk.dart:2731-2741`); G07-P86 said switched-off rows keep showing ticked channels (only In-app stays ticked, `lib/data/models/notify_events.dart:274-277`).
+- G07-P19 was made worse, not softer: the original said Save keeps the stored token and Gateway URL; after a failed load it does not.
+
+Also corrected outside the problem list: screen G07-S9 (who can see it, and the quick view as a second place the reasons appear); business flag 25 (the Firestore merge question the auditor left open is answered); business flag 3 and the wipe-guard must-keep entry (the guard's hole).
