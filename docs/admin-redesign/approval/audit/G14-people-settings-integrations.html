@@ -1,0 +1,894 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G14 Staff, settings, email/AI setup and Google Sheets: audit</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="g14-staff-settings-emailai-setup-and-google-sheets-audit">G14 Staff, settings, email/AI setup and Google Sheets: audit</h1>
+<p>Verified 2026-12-03 by an independent re-read: 1 refuted, 9 corrected, 0 screens added, 4 problems added.</p>
+<h2 id="summary-for-synthesis">Summary for synthesis</h2>
+<p><strong>What these screens do.</strong> Four sidebar sections the owner and admins use to run the console:
+- <strong>User Management</strong> creates staff logins, sets permissions, and handles suspend, delete and password reset.
+- <strong>Settings</strong> is one long page of six cards: logo, bank details, website currency, notifications, ad tracking, and a stale "Coming next" card.
+- <strong>Email &amp; AI Setup</strong> stores the mailbox and AI key in a write-only vault, with a server health strip.
+- <strong>Google Sheets</strong> connects campaign lead sheets to Leads &amp; CRM. Each connection can be synced, tested, mapped, edited, paused or removed.</p>
+<p><strong>Counts.</strong> 27 screens: 4 sections, 10 panels/cards, 1 banner, 2 row widgets and 10 dialogs. 57 problems: 3 blocker, 21 major, 33 minor. 15 business flags. 5 refuted claims (4 from the first pass, 1 on verification).</p>
+<p><strong>The 5 worst problems</strong>
+1. <strong>G14-P1 (blocker).</strong> You can re-create a deleted user, or create a user whose email already has a login. The "User created" dialog then shows a temporary password that was never set, so the new person cannot sign in. Cause: <code>admin_staff.dart:46</code> treats "email already in use" as success, and deleting a user leaves the login behind.
+2. <strong>G14-P40 (blocker).</strong> Editing a Google Sheet connection silently turns a paused importer back on. The edit form does not carry <code>enabled</code>, and the model defaults it to <code>true</code>.
+3. <strong>G14-P2 (blocker).</strong> A failed save in the user editor is silent (try/finally, no catch). For a new user the Firebase login already exists by then, so the person is half-created. Department Admins hit this for real: firestore.rules refuses a staff write that grants a permission the admin does not hold. The same missing catch on "Save rates" (G14-P15) and "Save notification settings" (G14-P18) is major, not blocker: Settings is Super-Admin-only, so the realistic failure there is a button that stays on "Saving…".
+4. <strong>Settings cards that can save blanks over real data (major).</strong> None of these cards waits for its data before allowing Save:
+   - Bank Transfer Details (G14-P22) can wipe the bank block printed on quotations.
+   - WhatsApp &amp; Push Notifications (G14-P55, added on verification) can wipe the CEO WhatsApp number and the mute list.
+   - Marketing &amp; Tracking (G14-P23) swallows a failed load with <code>catchError((_) {})</code>, so Save then writes blank IDs.
+5. <strong>Unconfirmed destructive actions and unreadable rows (major).</strong>
+   - Suspend, Pause importer and Reset logo act on one click with no confirm (G14-P3, P44, P25).
+   - The Sheets row has six unlabelled icons and breaks at phone width (G14-P41).
+   - Choosing a permission preset silently wipes the ticked permissions (G14-P5).</p>
+<p><strong>Already good</strong>
+- Delete user and Remove connection confirm first.
+- Password reset reports success only when it worked.
+- The user editor validates the phone number inline, and the WhatsApp-verified switch is disabled until a valid number is entered.
+- Delegated administration: Department Admins can only grant permissions they hold.
+- Marketing &amp; Tracking confirms a save only after reading it back from the server.
+- The muted-events chips say "MUTED"/"on" in words.
+- Sheets has a designed empty state with an action, a dry-run "Test connection", and health pills based on verified results.
+- All 11 icon buttons have tooltips.
+- User Management and Google Sheets use the shared skeleton/error component (<code>AsyncSection</code>).</p>
+<p><strong>Touches a hard constraint</strong>
+- <strong>Bank Transfer Details</strong> (<code>settings/payment</code>) feeds the payment block on quotation PDFs (<code>quotation_pdf.dart:403</code>) and on server quotation emails (<code>server/app.js:876</code>, <code>:2026</code>). This is document content, not design, but the card says it is for "the booking page".
+- <strong>Gateway actions used here:</strong> <code>testEmail</code>, <code>syncLeadSheet</code> (with <code>dryRun</code>) and <code>readLeadsSheet</code>. All must stay unchanged.</p>
+<p><strong>Design system.</strong> All four files are entirely the older console system: <code>cc.*</code> on 64 lines (68 occurrences), <code>AppType.*</code> on 55 lines, and <strong>zero</strong> <code>AdminColors</code>. Settings uses plain Material <code>Card</code> instead of <code>AdminPanel</code>/<code>SectionToolbar</code> like its neighbours.</p>
+<p><strong>Business questions for the owner (flags)</strong>
+- Currency Rates, Card payments and Meta Pixel/GTM were built for the Flutter public site, which has now moved to static HTML. They may no longer reach customers.
+- There are two currency tables: Settings writes <code>settings/currency</code>, while procurement uses <code>settings/currencyRates</code>.</p>
+<h2 id="files-covered">Files covered</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Lines</th>
+<th>Range read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>lib/features/admin/admin_staff.dart</td>
+<td>943</td>
+<td>1-943</td>
+</tr>
+<tr>
+<td>lib/features/admin/admin_settings.dart</td>
+<td>880</td>
+<td>1-880</td>
+</tr>
+<tr>
+<td>lib/features/admin/admin_email_ai.dart</td>
+<td>434</td>
+<td>1-434</td>
+</tr>
+<tr>
+<td>lib/features/admin/admin_sheets.dart</td>
+<td>756</td>
+<td>1-756</td>
+</tr>
+</tbody>
+</table></div>
+<p>I also read these, to follow calls:
+- <code>admin_dashboard.dart</code> 87-105, 130-150 and 228-252 (sidebar gates)
+- <code>admin_providers.dart</code> 620-660 and 1860-1920 (saveDoc, saveStaff, deleteStaff, saveSettings, saveSecret)
+- <code>widgets/admin_ui.dart</code> 251-392, 566-571 and 715-800 (SectionToolbar, AsyncSection, dialogWidth, confirmDialog, runGuarded, InfoHint)
+- <code>lib/data/models/sheet_connection.dart</code> 54-150
+- <code>lib/data/sheets/sheets_sync.dart</code> 36-60, 160-232 and 289-300
+- <code>lib/data/models/fx.dart</code> 36-60
+- <code>lib/core/currency/app_currency.dart</code> 39-52
+- <code>server/app.js</code> 870-880 and 2020-2030</p>
+<h2 id="screen-inventory">Screen inventory</h2>
+<h3 id="g14-s1-user-management">G14-S1 User Management</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_staff.dart:64</code> (<code>AdminStaffSection</code>).</li>
+<li><strong>Reached from:</strong> sidebar item "User Management" (<code>admin_dashboard.dart:232</code>).</li>
+<li><strong>Who:</strong> Super Admin or <code>users.view</code> (<code>_userAdmins</code>, <code>admin_dashboard.dart:104</code>). Department Admins see only their own department (<code>:88</code>).</li>
+<li><strong>Purpose:</strong> list, search and create staff logins.</li>
+<li><strong>Primary action:</strong> "Create User" (<code>:164</code>, shown only with <code>users.create</code>).</li>
+<li><strong>Data shown:</strong></li>
+<li>Toolbar title "User Management" with a count.</li>
+<li>Subtitle: "Accounts are created here only — public registration is disabled. New users must change their temporary password on first login." (<code>:110-112</code>)</li>
+<li>Search box "Search name / email / department…" (<code>:170</code>).</li>
+<li>One row per person (S2), sorted by name.</li>
+<li><strong>Actions:</strong></li>
+<li>"Apply department defaults (N)" (Super Admin only, and only when unconfigured accounts exist; <code>:135</code>) opens S3. Next to it is an info icon with a hover tooltip: "Accounts with no permission map are treated as they were before permissions existed — effectively unrestricted…" (<code>:139-144</code>).</li>
+<li>"Create test users (dev)" appears only in debug builds (<code>:153-159</code>) and opens S5.</li>
+<li>"Create User" opens S6.</li>
+<li><strong>Loading:</strong> skeleton (<code>AsyncSection</code>, <code>admin_ui.dart:362</code>).</li>
+<li><strong>Empty:</strong> "No users yet" / "Create accounts for every staff member — each with a department, role and its own permission set." (<code>:179-183</code>). The same text also appears when a search finds nothing (G14-P4). A Department Admin always sees at least their own row, so for them it appears only on a search.</li>
+<li><strong>Error:</strong> "Could not load the staff list" followed by "A connection problem, not lost data. <raw error>" and "Try again" (<code>admin_ui.dart:371-385</code>). A permission-denied error gets a plain sentence instead.</li>
+<li><strong>Feedback:</strong> snackbars from the row actions and dialogs.</li>
+<li><strong>Destructive actions:</strong> see S2.</li>
+<li><strong>Narrow width:</strong> SectionToolbar stacks below 640px (<code>admin_ui.dart:306</code>), but the rows break (G14-P8).</li>
+<li><strong>Design system:</strong> old (<code>cc.*</code>, <code>AppType</code>, <code>AppSpace</code>, <code>AdminPanel</code>, <code>StatusPill</code>).</li>
+</ul>
+<h3 id="g14-s2-user-row">G14-S2 User row</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_staff.dart:200</code> (<code>_userTile</code>).</li>
+<li><strong>Shows:</strong></li>
+<li>An avatar initial.</li>
+<li>The name (or the email if there is no name).</li>
+<li>Pills: department label, role label, "suspended", "TEST — dev only" (<code>:227-241</code>).</li>
+<li>Subtitle: email · job title · branch · phone "(verified)" · "reports to …", on one line with ellipsis (<code>:243-255</code>).</li>
+<li><strong>Actions:</strong></li>
+<li>Tap the row (needs <code>users.edit</code>) to open S6.</li>
+<li>Icon "Send password-reset email" (needs <code>users.resetPassword</code>) calls Auth <code>sendPasswordResetEmail</code> (<code>:268</code>). On success the snackbar says "Password-reset email sent to <email>." On failure: "<email> has no login yet — create the user first." or "Could not send the reset email: <raw>" (<code>:270-283</code>).</li>
+<li>Toggle icon "Suspend" / "Activate" (needs <code>users.suspend</code>) writes <code>staff/{email}.enabled</code> (<code>:298-301</code>). There is no confirm, no feedback and no error handling (G14-P3).</li>
+<li>Icon "Delete" (Super Admin only) opens S4, then runs <code>runGuarded(deleteStaff)</code> with success text "<email> removed." (<code>:316-318</code>).</li>
+<li><strong>Narrow width:</strong> breaks. The title is a non-wrapping Row of a name and up to 4 pills, plus 3 trailing icons.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g14-s3-apply-department-defaults-dialog">G14-S3 Apply department defaults (dialog)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_staff.dart:361</code>.</li>
+<li><strong>Text:</strong></li>
+<li>"N account(s) have no permissions set, so they are currently treated as if they may do anything. This gives each one the standard set for its department." (<code>:369-371</code>)</li>
+<li>A list of each person with "<Dept>: N permission(s)", text at fontSize 12.5.</li>
+<li>"You can still adjust any individual afterwards. Nobody is signed out by this." (<code>:396-399</code>)</li>
+<li><strong>Buttons:</strong> "Cancel" and "Apply to N".</li>
+<li><strong>Behaviour:</strong> writes <code>perms</code> and <code>permsConfigured</code> for each account (<code>:418-424</code>), continuing past failures. The snackbar says "Applied defaults to N account(s)." or "Applied to X of N. Re-run for the rest." (<code>:433-435</code>).</li>
+<li><strong>Width:</strong> <code>dialogWidth(context, 460)</code>, so it fits a phone.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g14-s4-delete--confirm">G14-S4 Delete <email>? (confirm)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_staff.dart:309</code>, using the shared <code>confirmDialog</code>.</li>
+<li><strong>Message:</strong> "The account loses all access immediately. The Firebase Auth login should also be removed from the Firebase console." (<code>:311-314</code>; G14-P7).</li>
+<li><strong>Buttons:</strong> "Cancel" and a red "Delete".</li>
+<li><strong>Feedback:</strong> success snackbar "<email> removed."; failure shows "Failed: <raw>".</li>
+</ul>
+<h3 id="g14-s5-create-development-test-users-debug-only">G14-S5 Create development test users? (debug only)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_staff.dart:441</code>.</li>
+<li><strong>Message:</strong> "One clearly-marked TEST account per department will be created (see docs/TESTING_CREDENTIALS.md for the list). Remove them before going live."</li>
+<li><strong>Buttons:</strong> "Cancel" and "Create test users".</li>
+<li><strong>Result:</strong> a snackbar showing "<n> test users created. Shared password: MavensFly@Test2026" or the list of failures (<code>:487-490</code>).</li>
+<li>Not reachable in release builds.</li>
+</ul>
+<h3 id="g14-s6-create-user--edit-dialog">G14-S6 Create User / Edit <email> (dialog)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_staff.dart:494</code> (<code>_UserEditor</code>), <code>dialogWidth(context, 640)</code>.</li>
+<li><strong>Title:</strong> "Create User" or "Edit <email>".</li>
+<li><strong>Fields:</strong></li>
+<li>"Full name <em>" and "Email </em>". Email is locked when editing.</li>
+<li>"Mobile number": inline error from <code>phoneFieldError</code>, plus helper text "Will be saved as <E.164>".</li>
+<li>"Job title".</li>
+<li>Switch "Verified mobile — receives WhatsApp notifications for their department". It is disabled until the number is valid. Its subtitle reads either "Turn on only after confirming the number above is this person's own WhatsApp." or the long warning in G14-P13.</li>
+<li>"Branch / office" and "Reporting manager (email)".</li>
+<li>"Department" dropdown, locked for Department Admins.</li>
+<li>"Role" dropdown. System Admin is disabled unless the editor is a System Admin.</li>
+<li>"Active" switch in a fixed 120px box.</li>
+<li><strong>New users only:</strong></li>
+<li>"Temporary password (user must change it on first login)", pre-filled as <code>Mf@</code> plus 8 random characters.</li>
+<li>Icons "Generate new" and "Copy". Copy gives no feedback.</li>
+<li><strong>Permissions:</strong></li>
+<li>Heading "PERMISSION PROFILE".</li>
+<li>Dropdown "Apply a preset, then fine-tune below". Choosing a preset clears every tick first (G14-P5).</li>
+<li>One block per module: the heading at 9px, then FilterChips at 11px.</li>
+<li>A chip's tooltip names its prerequisite. Ticking a chip also ticks its prerequisite, and unticking removes the chips that depend on it.</li>
+<li>Footnote for non-system admins: "You can only grant permissions you hold yourself, inside your own department."</li>
+<li><strong>Buttons:</strong> "Cancel" and "Create user" / "Save changes". The busy label is always "Creating…" (G14-P10).</li>
+<li><strong>Validation:</strong> on submit, via snackbar:</li>
+<li>"Enter a full name and a valid email." (<code>:847</code>)</li>
+<li>"Temporary password must be at least 8 characters." (<code>:856</code>)</li>
+<li>An Auth error appears as "Could not create the login: <raw>" (<code>:864</code>).</li>
+<li>Only the phone field validates inline.</li>
+<li><strong>Save path:</strong></li>
+<li>For a new user, <code>createAuthAccount</code> on a secondary Firebase app (<code>:33-53</code>).</li>
+<li>Then <code>saveStaff</code>, a full <code>set()</code> (<code>admin_providers.dart:1866-1874</code>), with prerequisites added, <code>permsConfigured: true</code> and the phone saved as E.164.</li>
+<li>A failed <code>saveStaff</code> is silent (G14-P2).</li>
+<li><strong>Narrow width:</strong> risky (G14-P9). Fields are two-up, plus a three-up row with a fixed 120px switch.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g14-s7-user-created-dialog">G14-S7 User created (dialog)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_staff.dart:915</code>.</li>
+<li><strong>Selectable text:</strong> "Share these credentials securely with the new user: Email: … Temporary password: … They must change the password on first login."</li>
+<li><strong>Buttons:</strong></li>
+<li>"Copy" copies the email and password to the clipboard, with no feedback (G14-P12).</li>
+<li>"Done".</li>
+<li>The password shown can be wrong if the login already existed (G14-P1).</li>
+<li>[added on verification] Opened with the default <code>barrierDismissible</code>, so a click outside closes it and the password cannot be shown again (G14-P56).</li>
+</ul>
+<h3 id="g14-s8-settings-section">G14-S8 Settings (section)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_settings.dart:243</code>.</li>
+<li><strong>Reached from:</strong> sidebar "Settings" (<code>admin_dashboard.dart:249</code>). Super Admin only.</li>
+<li><strong>Layout:</strong> a plain <code>Text('Settings')</code> heading, then six stacked Material Cards: S9, S10, S11, S12, S14, S15.</li>
+<li><strong>No primary action:</strong> four Save buttons ("Save payment details", "Save rates", "Save notification settings", "Save tracking settings"), plus "Upload new logo", "Reset to default" and the "Card payments" switch, which save on click (G14-P20). There is no unsaved-changes guard: changing sidebar section rebuilds the content (<code>admin_dashboard.dart:569</code>).</li>
+<li><strong>States:</strong></li>
+<li>Loading: none at page level. Each card's fields appear empty until loaded.</li>
+<li>Errors vary by card. Several are silent.</li>
+<li><strong>Narrow width:</strong> risky (the logo Row).</li>
+<li><strong>Design system:</strong> old, and inconsistent with the other sections, which use SectionToolbar and AdminPanel.</li>
+</ul>
+<h3 id="g14-s9-brand-logo-card">G14-S9 Brand Logo (card)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_settings.dart:324</code>.</li>
+<li><strong>Text:</strong> "Shown in the website header, footer, mobile menu and loading screen. Use a transparent PNG, up to 600 KB."</li>
+<li><strong>Previews:</strong> light and dark logo previews in a non-wrapping Row (<code>:333</code>).</li>
+<li><strong>Buttons:</strong></li>
+<li>"Upload new logo" (busy label "Working…"): opens a file picker and checks the 600 KB limit.</li>
+<li>"Reset to default": writes <code>logoData: null</code> with no confirm.</li>
+<li><strong>Messages (inline, below the buttons):</strong></li>
+<li>"Logo updated — live everywhere."</li>
+<li>"Reverted to the default logo."</li>
+<li>"Image is too large (max 600 KB)…"</li>
+<li>"Upload failed: <raw>"</li>
+<li>A failed reset is silent: there is no catch (<code>:299-307</code>).</li>
+</ul>
+<h3 id="g14-s10-bank-transfer-details-card">G14-S10 Bank Transfer Details (card)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_settings.dart:123</code>.</li>
+<li><strong>Text:</strong> "Shown to customers on the booking page. Leave empty to share details on WhatsApp instead." This is misleading: the details also print on quotation PDFs and emails (G14-P21).</li>
+<li><strong>Fields:</strong> "Bank name (e.g. Meezan Bank)", "Account title (MavensFly Travel And Tours Pvt Ltd)" and "IBAN / Account no.". None is required and none is validated.</li>
+<li><strong>Card payments switch:</strong> "Card payments" with subtitle "Turn on once your PayFast merchant account is live. Off = shown as "Coming soon" at checkout." It writes <code>cardEnabled</code> immediately, with no feedback and no catch.</li>
+<li><strong>Primary:</strong> "Save payment details" (busy "Saving…"). Snackbars: "Payment details saved — live at checkout now." or "Save failed: <raw>".</li>
+<li><strong>Loading:</strong> none, so saving before the data loads writes blanks (G14-P22).</li>
+</ul>
+<h3 id="g14-s11-currency-rates-card">G14-S11 Currency Rates (card)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_settings.dart:24</code>.</li>
+<li><strong>Text:</strong> "PKR per 1 unit — used for the "≈" display prices when visitors switch currency. Prices remain PKR for booking."</li>
+<li><strong>Fields:</strong> "1 USD = ? PKR", "1 SAR = ? PKR", "1 GBP = ? PKR" and "1 AED = ? PKR", two per row.</li>
+<li><strong>Primary:</strong> "Save rates". Success snackbar: "Currency rates saved — live on the site."</li>
+<li><strong>Problems:</strong></li>
+<li>Failure is silent (G14-P15).</li>
+<li>Non-numeric values are dropped silently (G14-P16).</li>
+<li>It is the wrong table for procurement conversion (G14-P17).</li>
+</ul>
+<h3 id="g14-s12-whatsapp--push-notifications-card">G14-S12 WhatsApp &amp; Push Notifications (card)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_settings.dart:416</code>.</li>
+<li><strong>Intro:</strong> "Delivery runs on the API server (the outbox listener and its three-minute sweep)… Twilio credentials are entered on Admin › Twilio / WhatsApp Setup — never here."</li>
+<li><strong>Switches</strong> (local until saved):</li>
+<li>"WhatsApp notifications (Twilio)"</li>
+<li>"Mobile push notifications", with subtitle "Needs the mobile app — not live yet."</li>
+<li>"Email notifications"</li>
+<li><strong>Field:</strong> "CEO WhatsApp number (always notified)", hint "+92 300 1234567". There is no validation.</li>
+<li><strong>Button:</strong> "Event &amp; channel matrix" opens <code>showNotifyMatrix</code> (in <code>admin_notify_matrix.dart</code>, not audited here).</li>
+<li><strong>Mutes:</strong></li>
+<li>Banner S13.</li>
+<li>"Muted event types" explainer.</li>
+<li>FilterChips labelled "<event> — MUTED" / "<event> — on", with tooltips "Nothing is delivered for … Click to deliver it again." / "Delivered normally. Click to mute it."</li>
+<li>The "Everything else" paragraph.</li>
+<li><strong>Primary:</strong> "Save notification settings". Snackbar: "Notification settings saved." Failure is silent (G14-P18).</li>
+<li>[added on verification] <strong>Loading:</strong> none. Until <code>settings/notifications</code> arrives the card shows defaults (all switches on, empty CEO number, nothing muted), and Save writes them (G14-P55). The CEO number is not checked or normalised (G14-P57).</li>
+</ul>
+<h3 id="g14-s13-muted-events-banner">G14-S13 Muted-events banner</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_settings.dart:448</code>.</li>
+<li><strong>When all events are muted (red):</strong> "Every event type is muted. NOTHING is being delivered — not WhatsApp, not push, not the in-app centre." This contradicts the explainer below it (G14-P19).</li>
+<li><strong>When some are muted (amber):</strong> "N of M event types are muted. Those are not delivered on any channel."</li>
+<li><strong>When WhatsApp or push is on:</strong> an extra line, "The switches above say … on. A channel switch cannot override a mute…". It ignores email (G14-P30).</li>
+</ul>
+<h3 id="g14-s14-marketing--tracking-card">G14-S14 Marketing &amp; Tracking (card)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_settings.dart:725</code>.</li>
+<li><strong>Fields:</strong></li>
+<li>"Meta Pixel ID", helper "Meta Events Manager -&gt; Data sources -&gt; your pixel (numbers only)".</li>
+<li>"Google Tag Manager container ID", helper "Looks like GTM-XXXXXXX…".</li>
+<li><strong>Primary:</strong> "Save tracking settings".</li>
+<li><strong>Format check on submit</strong> (red snackbar):</li>
+<li>"A GTM container ID looks like GTM-XXXXXXX — copy it from Tag Manager."</li>
+<li>"A Meta Pixel ID is numbers only — copy it from Meta Events Manager."</li>
+<li><strong>Save:</strong> writes, then reads back from the server.</li>
+<li>Success: "Saved — verified on the server. Pixel … · GTM-… — tracking arms on the next page load."</li>
+<li>Timeout: "Save NOT confirmed by the server — it may not have been stored. Check your connection and save again."</li>
+<li>Failure: "Save FAILED: <raw>".</li>
+<li><strong>Load:</strong> a failed initial read is swallowed (G14-P23).</li>
+</ul>
+<h3 id="g14-s15-coming-next-card">G14-S15 Coming next (card)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_settings.dart:390</code>.</li>
+<li>Lists "• Currency rates &amp; multi-language content" and "• Payment gateway settings (PayFast card payments)". Both already exist on the page (G14-P31).</li>
+</ul>
+<h3 id="g14-s16-email--ai-setup-section">G14-S16 Email &amp; AI Setup (section)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_email_ai.dart:28</code>.</li>
+<li><strong>Reached from:</strong> sidebar "Email &amp; AI Setup" (<code>admin_dashboard.dart:243</code>). Super Admin only.</li>
+<li><strong>Toolbar:</strong></li>
+<li>Title "Email &amp; AI Setup".</li>
+<li>Subtitle: "The ticketing mailbox that sends customer quotations, and the AI that reads vendor ticket screenshots — configured here, nothing on the command line."</li>
+<li>Pill "mailbox saved · <user>" or "mailbox not saved".</li>
+<li><strong>Content:</strong> max width 760, containing panels S17-S20.</li>
+<li>Two buttons both labelled "Save to secure vault": one per panel, with no single primary.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g14-s17-live-server-status-panel">G14-S17 Live server status (panel)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_email_ai.dart:231</code>.</li>
+<li><strong>Text:</strong> "Server says: email sends via the company mailbox (SMTP) | the Google Gateway fallback · AI extraction ARMED | OFF." or "Server unreachable — the live status could not be read."</li>
+<li><strong>Button:</strong> "Refresh" (busy label "Checking…").</li>
+<li>While the first check is running, it already shows "Server unreachable" (G14-P32). Only the Refresh button says "Checking…".</li>
+<li><strong>Backend:</strong> GET <code>$kApiBase/healthz</code> with a 12 s timeout. It also re-runs 31 s after each save.</li>
+</ul>
+<h3 id="g14-s18-company-mailbox-smtp-panel">G14-S18 COMPANY MAILBOX (SMTP) (panel)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_email_ai.dart:264</code>.</li>
+<li><strong>Text:</strong> "Customer quotations send from this mailbox. The password is stored in a write-only vault … Hostinger: hPanel › Emails › Mailboxes » Change password if you do not know it."</li>
+<li><strong>Fields:</strong></li>
+<li>"SMTP host" and "Port" (helper "465 = SSL"), pre-filled with <code>smtp.hostinger.com</code> / <code>465</code>.</li>
+<li>"Mailbox address (SMTP user)", pre-filled with <code>ticketing@…</code>.</li>
+<li>"Mailbox password", obscured.</li>
+<li>"Sender display name", with helper "How the sender appears in the customer's inbox".</li>
+<li><strong>Buttons:</strong> sit in a Wrap.</li>
+<li>"Save to secure vault" (busy "Saving…").</li>
+<li>"Send test email" (busy "Sending…"). The result appears inline in green or red: "Sent via <via> — check your own inbox (the signed-in admin address)." or "Failed: …".</li>
+<li><strong>Validation on submit</strong> (snackbar):</li>
+<li>"The SMTP host looks wrong — Hostinger uses smtp.hostinger.com."</li>
+<li>"The SMTP user is the full mailbox address, e.g. ticketing@mavensflytravel.com."</li>
+<li>"Enter the mailbox password (Hostinger hPanel › Emails › Mailboxes)."</li>
+<li><strong>Success:</strong> "Mailbox saved to the secure vault. The server picks it up within 30 seconds — use "Send test email" to verify."</li>
+<li>[added on verification] The password is required on every save, even to change only the sender name (G14-P58). The saved address does appear in the toolbar pill "mailbox saved · <user>".</li>
+</ul>
+<h3 id="g14-s19-ai-ticket-extraction-panel">G14-S19 AI TICKET EXTRACTION (panel)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_email_ai.dart:353</code>.</li>
+<li><strong>Heading row:</strong> the heading, a Spacer and a pill "key saved · <model>" / "no key saved" (G14-P38).</li>
+<li><strong>Text:</strong> "Reads vendor ticket screenshots on the Procurement Desk into editable flight details. Create a key at console.anthropic.com › API Keys (billing must be enabled)…"</li>
+<li><strong>Fields:</strong></li>
+<li>"Anthropic API key (sk-ant-…)", obscured.</li>
+<li>"Model", helper "Leave as claude-sonnet-5 unless advised otherwise".</li>
+<li><strong>Button:</strong> "Save to secure vault".</li>
+<li><strong>Validation:</strong> "An Anthropic API key starts with "sk-ant-" — create one at console.anthropic.com › API Keys."</li>
+<li><strong>Success:</strong> "AI key saved to the secure vault. New quote screenshots will start extracting automatically."</li>
+</ul>
+<h3 id="g14-s20-how-delivery-chooses-a-channel-panel">G14-S20 HOW DELIVERY CHOOSES A CHANNEL (panel)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_email_ai.dart:407</code>.</li>
+<li>Static numbered list:
+  1. Company mailbox (SMTP).
+  2. "Google Gateway — the Apps Script fallback".
+  3. "Legacy master-sheet webhook — old setups only".</li>
+<li>Ends with "… recorded in Admin › System Logs › Email."</li>
+</ul>
+<h3 id="g14-s21-google-sheets-integration-section">G14-S21 Google Sheets Integration (section)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_sheets.dart:26</code>.</li>
+<li><strong>Reached from:</strong> sidebar "Google Sheets" (<code>admin_dashboard.dart:136</code>). Needs <code>sheets.view</code>.</li>
+<li><strong>Toolbar:</strong></li>
+<li>Title "Google Sheets Integration" with a count.</li>
+<li>Subtitle: "Campaign sheets connected to Leads &amp; CRM — the server imports new rows every 5 minutes, even with this screen closed."</li>
+<li>"Add API key" / "API key set": Super Admin only; opens S24.</li>
+<li>"Sync all now": disabled with no reason if there is no list or no sync right. It has no busy state.</li>
+<li>"Connect Sheet" (primary, needs <code>sheets.manage</code>): opens S25.</li>
+<li><strong>Empty (designed):</strong> "No sheets connected yet" / "Connect the Google Sheet behind a campaign form and its leads will appear in Leads &amp; CRM automatically." with the button "Connect your first sheet" (managers only).</li>
+<li><strong>Loading:</strong> skeleton.</li>
+<li><strong>Error:</strong> "Could not load the connected sheets" plus "Try again".</li>
+<li><strong>Background sync:</strong> a 5-minute timer syncs every auto-sync connection quietly while the screen is open (<code>:60</code>).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g14-s22-sheet-connection-row">G14-S22 Sheet connection row</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_sheets.dart:279</code>.</li>
+<li><strong>Shows:</strong></li>
+<li>A circle icon: green when enabled, grey when off.</li>
+<li>The name.</li>
+<li>Pill "auto-sync" / "manual" / "off".</li>
+<li>Health pill "sync error" / "never synced" / "connected".</li>
+<li>Subtitle at 11.5px, two lines max: "Campaign: …" · "Dept: …" · "N lead(s) imported" · "last run: N new, N known, N unusable" · "last sync d MMM, h:mm a" · <error>.</li>
+<li><strong>Actions</strong> (six icon buttons):
+  1. "Test connection (reads, writes nothing)" opens S23.
+  2. "Sync now": shows a spinner in place of the icon. Its snackbar is either "\"<name>\": N new lead(s) imported, N already in CRM, N row(s) had no name or phone." or the fallback/failure text.
+  3. "Column mapping" opens S26.
+  4. "Edit" opens S25.
+  5. "Disable" / "Enable": an immediate write with no feedback.
+  6. "Remove" opens S27.</li>
+<li><strong>Disabled tooltips:</strong> Test and Sync, when disabled, say "Needs Sheets · Run syncs (or CRM · Edit)". The others give no reason.</li>
+<li><strong>Narrow width:</strong> breaks.</li>
+</ul>
+<h3 id="g14-s23-connection-ok--connection-test-failed--dialog">G14-S23 Connection OK / Connection test failed — <name> (dialog)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_sheets.dart:133</code>, <code>dialogWidth 480</code>.</li>
+<li><strong>Success shows:</strong></li>
+<li>"Tab: … · N data row(s) · N would import now · N already in CRM · N unusable (no name/phone)".</li>
+<li>In red when it applies: "NOTE: the sheet is longer than the 5000-row read window…".</li>
+<li>"Column mapping in effect:" with lines "  phone  ‹  "Phone Number"". These are internal keys.</li>
+<li>If nothing is mapped: "— none recognised; open Column mapping —".</li>
+<li>"Nothing was written — this test is read-only."</li>
+<li><strong>Failure shows:</strong> the raw error, e.g. "Exception: API answered 502 with no JSON." (<code>admin_api.dart:163-173</code>).</li>
+<li><strong>Button:</strong> "Close".</li>
+</ul>
+<h3 id="g14-s24-google-sheets-api-key-dialog">G14-S24 Google Sheets API key (dialog)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_sheets.dart:422</code>.</li>
+<li><strong>Text:</strong> "LEGACY sheets only — the ones connected by URL before the Gateway … Never make a vendor sheet public to silence a sync error…"</li>
+<li><strong>Field:</strong> "API key", in clear text.</li>
+<li><strong>Buttons:</strong> "Cancel" and "Save". Saving uses <code>runGuarded</code>, with success "Google Sheets API key saved."</li>
+</ul>
+<h3 id="g14-s25-connect-google-sheet--edit--dialog">G14-S25 Connect Google Sheet / Edit "<name>" (dialog)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_sheets.dart:485</code>, <code>dialogWidth 520</code>.</li>
+<li><strong>Fields:</strong></li>
+<li>"Connection name *", hint "Umrah Ramadan Campaign — Meta form".</li>
+<li>"Google Sheet link *", hint "https://docs.google.com/spreadsheets/d/…".</li>
+<li>"Tab name (optional)", hint "Form Responses 1", and "Campaign name", two-up.</li>
+<li>"Default department" (no HR or Super Admin) and the "Auto-sync" switch, two-up.</li>
+<li><strong>Validation on submit:</strong> "Enter a name and a valid Google Sheet link."</li>
+<li><strong>Primary:</strong> "Save connection". <code>runGuarded</code> shows "Sheet connection saved."</li>
+<li>Editing re-enables a paused connection (G14-P40).</li>
+</ul>
+<h3 id="g14-s26-column-mapping--dialog">G14-S26 Column mapping — <name> (dialog)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_sheets.dart:623</code>.</li>
+<li><strong>Before the dialog opens:</strong> it reads the sheet's headers through the Gateway, with no visible progress (G14-P42). If the read fails and no headers are stored, the snackbar says "Could not read the sheet headers: <raw>".</li>
+<li><strong>Contents:</strong></li>
+<li>Text: "Bind each CRM field to a column of the sheet. Every unmapped column is still imported as a custom question &amp; answer on the lead."</li>
+<li>One row per CRM field: a fixed 160px label and a dropdown with "— not mapped —" plus each header.</li>
+<li>On first open it guesses matches from the header names.</li>
+<li><strong>Buttons:</strong> "Cancel" and "Save mapping" (success "Column mapping saved.").</li>
+</ul>
+<h3 id="g14-s27-remove-sheet-connection-confirm">G14-S27 Remove sheet connection? (confirm)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_sheets.dart:401</code>.</li>
+<li><strong>Message:</strong> "Leads already imported from "<name>" stay in the CRM. Only the connection is removed."</li>
+<li><strong>Buttons:</strong> a red "Delete". On success: "\"<name>\" disconnected."</li>
+</ul>
+<h2 id="ux-problems">UX problems</h2>
+<p>All 57 are in the JSON with exact quotes. Each line gives the ID, then the severity, the category, the screen and the location.</p>
+<p><strong>Blockers</strong>
+- <strong>G14-P1 (blocker, other, S7, <code>admin_staff.dart:46</code>).</strong> <code>if (e.code == 'email-already-in-use') return null;</code> makes the screen show a temporary password that was never applied. Fix: detect an existing login and offer a password reset instead.
+- <strong>G14-P2 (blocker, error-state, S6, <code>:869</code>).</strong> A failed <code>saveStaff</code> is silent, and on create the Auth login has already been made. Fix: a guarded save with an inline error.
+- <strong>G14-P40 (blocker, other, S25, <code>admin_sheets.dart:586</code>).</strong> Editing a connection writes <code>enabled: true</code>, which un-pauses it.</p>
+<p><strong>Major</strong>
+- <strong>G14-P15 (S11, <code>admin_settings.dart:52</code>) (severity corrected: was blocker).</strong> A failed "Save rates" is silent, and a hung write leaves "Saving…" up with no timeout. Rare: the page is Super-Admin-only, so permission denial cannot occur.
+- <strong>G14-P18 (S12, <code>admin_settings.dart:689</code>) (severity corrected: was blocker).</strong> The same for "Save notification settings". Rare, but the consequence is missed alerts.
+- <strong>G14-P23 (S14, <code>admin_settings.dart:748</code>) (severity corrected: was blocker).</strong> <code>catchError((_) {})</code> turns a failed load into blank fields, and Save then wipes the Pixel and GTM IDs. It needs a failed read and then a save. It is the same class as G14-P22, which is major, and per business flag <code>:743</code> the pixel now only loads in the console anyway.
+- <strong>G14-P55 (S12, <code>admin_settings.dart:505</code>) [added on verification].</strong> The Notifications card has no loading state. Save before the data arrives (or after a failed load) writes <code>ceoWhatsApp: ''</code> and <code>mutedTypes: []</code> over the real values.
+- <strong>G14-P3 (S2, <code>admin_staff.dart:298</code>).</strong> Suspend/Activate acts on one click, with no confirm, no toast and no error handling.
+- <strong>G14-P4 (S1, <code>:179</code>).</strong> A search with no matches says "No users yet". (Corrected: the first pass also claimed a lone Department Admin sees it, but they always see their own row.)
+- <strong>G14-P5 (S6, <code>:751</code>).</strong> A preset clears the ticked permissions without asking.
+- <strong>G14-P6 (S1, <code>:139</code>).</strong> Unrestricted accounts are explained only in a hover tooltip ("permission map").
+- <strong>G14-P7 (S4, <code>:312</code>).</strong> The delete message sends staff to the Firebase console.
+- <strong>G14-P8 (S2, <code>:221</code>).</strong> The row title Row with up to four pills breaks at 390px.
+- <strong>G14-P9 (S6, <code>:699</code>).</strong> Two- and three-up fields, including a fixed 120px switch, are cramped on a phone.
+- <strong>G14-P17 (S11, <code>admin_settings.dart:90</code>).</strong> "Currency Rates" is not the table procurement converts with.
+- <strong>G14-P19 (S13, <code>:474</code>).</strong> The banner says the in-app centre gets nothing; the explainer says it still records.
+- <strong>G14-P20 (S8, <code>:227</code>).</strong> Mixed save models: an immediate switch, two logo buttons that save on click, and four Save buttons (corrected: was "five"). There is no unsaved-changes guard.
+- <strong>G14-P21 (S10, <code>:188</code>).</strong> The bank details card hides that it changes every quotation PDF and email.
+- <strong>G14-P22 (S10, <code>:172</code>).</strong> There is no loading state, so saving early blanks the bank details.
+- <strong>G14-P25 (S9, <code>admin_settings.dart:302</code>).</strong> "Reset to default" has no confirm and fails silently.
+- <strong>G14-P41 (S22, <code>admin_sheets.dart:344</code>).</strong> Six unlabelled icons, and the row breaks on a phone.
+- <strong>G14-P42 (S26, <code>:627</code>).</strong> No feedback while the Column mapping headers load; stale headers are used silently.
+- <strong>G14-P43 (S23, <code>:143</code>).</strong> A failed test shows the raw exception text, e.g. "Exception: API answered 502 with no JSON." (Corrected: the Apps Script "Manage deployments" paragraph comes from <code>fetchRows</code>, which Test connection does not call. It appears in the Column mapping snackbar and in the browser-fallback sync toast.)
+- <strong>G14-P44 (S22, <code>:385</code>).</strong> The pause toggle has no confirm, toast or error handling.</p>
+<p><strong>Minor</strong>
+- <strong>G14-P10 (S6, <code>admin_staff.dart:836</code>).</strong> The button says "Creating…" when editing.
+- <strong>G14-P11 (S6, <code>:847</code>).</strong> Validation happens only on submit, via a snackbar under the dialog barrier.
+- <strong>G14-P12 (S7, <code>:926</code>).</strong> Copy gives no "Copied" feedback.
+- <strong>G14-P13 (S6, <code>:627</code>).</strong> The verified-WhatsApp helper is developer prose.
+- <strong>G14-P14 (S6, <code>:766</code>).</strong> Permission headings are 9px and chips are 11px.
+- <strong>G14-P16 (S11, <code>admin_settings.dart:53</code>).</strong> Non-numeric rates are dropped silently.
+- <strong>G14-P24 (S14, <code>:766</code>).</strong> The format checks are snackbars, not inline errors.
+- <strong>G14-P26 (S9, <code>:342</code>).</strong> The logo previews sit in a non-wrapping Row. With the bundled 1200×443 logo, the pair is about 384px wide against about 326px available at 390px, so it overflows.
+- <strong>G14-P27 (S12, <code>:526</code>).</strong> "Outbox listener / three-minute sweep" jargon.
+- <strong>G14-P28 (S12, <code>:548</code>).</strong> Push defaults to ON although it is "not live yet".
+- <strong>G14-P29 (S12, <code>:672</code>).</strong> The "Everything else" trap is buried in a seven-line paragraph.
+- <strong>G14-P30 (S13, <code>:452</code>).</strong> The banner ignores the email channel.
+- <strong>G14-P31 (S15, <code>:396</code>).</strong> The stale "Coming next" card. (Corrected: the first pass said both items already exist. Currency rates and the PayFast on/off switch do exist on the page; multi-language content does not.)
+- <strong>G14-P32 (S17, <code>admin_email_ai.dart:246</code>) (severity corrected: was major).</strong> It shows "Server unreachable" while still checking. This is usually a brief false alarm, and the Refresh button already says "Checking…".
+- <strong>G14-P33 (S18, <code>admin_email_ai.dart:37</code>) (severity corrected: was major).</strong> Hard-coded defaults fill the form as if they were the saved configuration. The toolbar and AI pills do show the saved mailbox and model, so the screen contradicts itself rather than hiding the truth.
+- <strong>G14-P34 (S18, <code>admin_email_ai.dart:286</code>).</strong> SMTP, Port, vault and ARMED jargon.
+- <strong>G14-P35 (S17, <code>:249</code>).</strong> Any non-'smtp' value is reported as "Google Gateway fallback".
+- <strong>G14-P36 (S19, <code>:390</code>).</strong> "Model" is unvalidated free text.
+- <strong>G14-P37 (S18, <code>:90</code>).</strong> A bad port silently becomes 465.
+- <strong>G14-P38 (S19, <code>:362</code>).</strong> The heading + Spacer + pill Row is risky at 390px.
+- <strong>G14-P39 (S16, <code>:130</code>).</strong> "Save failed: <raw>".
+- <strong>G14-P45 (S21, <code>admin_sheets.dart:222</code>).</strong> The legacy API-key button sits in the main toolbar.
+- <strong>G14-P46 (S21, <code>:234</code>).</strong> "Sync all now" has no progress and produces a stack of snackbars.
+- <strong>G14-P47 (S22, <code>:340</code>).</strong> The sync error is truncated to two lines at 11.5px.
+- <strong>G14-P48 (S22, <code>:102</code>).</strong> "browser fallback — API said: <raw>" in the toast.
+- <strong>G14-P49 (S23, <code>:173</code>).</strong> Internal field keys in the test result.
+- <strong>G14-P50 (S25, <code>:582</code>).</strong> Link and name validation only on submit.
+- <strong>G14-P51 (S26, <code>:692</code>).</strong> Fixed 160px label column.
+- <strong>G14-P52 (S22, <code>:367</code>).</strong> Disabled manage actions do not say why.
+- <strong>G14-P54 (S24, <code>:450</code>).</strong> The API key is shown in clear text.
+- <strong>G14-P56 (S7, <code>admin_staff.dart:918</code>) [added on verification].</strong> "User created" can be dismissed by clicking outside it, losing the only display of the temporary password.
+- <strong>G14-P57 (S12, <code>admin_settings.dart:567</code>) [added on verification].</strong> "CEO WhatsApp number (always notified)" is saved as typed, with no check. The staff editor's mobile field validates and normalises; this one does not.
+- <strong>G14-P58 (S18, <code>admin_email_ai.dart:101</code>) [added on verification].</strong> The mailbox password is required on every save, even to change only "Sender display name", and untouched fields are saved from hard-coded defaults.</p>
+<h2 id="business-logic-flags-not-ux-fixes">Business-logic flags (not UX fixes)</h2>
+<p><strong>User Management (<code>admin_staff.dart</code>)</strong>
+- <strong><code>:46</code>.</strong> An existing Auth login counts as success, so the shown temporary password may be wrong. This is intended for re-granting access, but harmful together with delete-leaves-login.
+- <strong><code>:88</code>.</strong> Department Admins see only their own department. This is intended delegated administration.
+- <strong><code>:450</code>.</strong> The shared test password is hard-coded, but only in debug builds.
+- <strong><code>:887</code>.</strong> The save adds prerequisite permissions and sets <code>permsConfigured: true</code> even for an empty map. This is intended and pinned by tests.</p>
+<p><strong>Settings (<code>admin_settings.dart</code>)</strong>
+- <strong><code>:23</code>.</strong> Two currency tables. <code>settings/currency</code> is the storefront display table; <code>settings/currencyRates</code> is used by procurement and the vendor pull. <code>fx.dart:41-51</code> says they must stay separate.
+- <strong><code>:93</code>.</strong> Currency rates feed Flutter storefront widgets (<code>package_card.dart</code>, <code>shortlist.dart</code>). Customers may no longer see these now that the public site is static HTML.
+- <strong><code>:149</code>.</strong> <code>settings/payment</code> feeds the quotation PDF payment block and server quotation emails. This is document content.
+- <strong><code>:225</code>.</strong> <code>cardEnabled</code> toggles "Coming soon" at the old Flutter checkout. Unclear whether anything still reads it.
+- <strong><code>:743</code>.</strong> The Meta Pixel and GTM IDs are loaded only by the Flutter app (<code>lib/main.dart:84-90</code>), which is now the admin console. They may fire on staff page views and not on the public static site.
+- <strong><code>:427</code>.</strong> Push defaults to enabled although there is no mobile app.</p>
+<p><strong>Email &amp; AI Setup (<code>admin_email_ai.dart</code>)</strong>
+- <strong><code>:249</code>.</strong> Any non-'smtp' value is read as the Gateway fallback.
+- <strong><code>:43</code>.</strong> The default AI model <code>claude-sonnet-5</code> and free-text model choice are a cost and quality decision.</p>
+<p><strong>Google Sheets (<code>admin_sheets.dart</code>)</strong>
+- <strong><code>:60</code>.</strong> The browser syncs every 5 minutes, on top of the server cron. If the server call fails, the in-browser importer writes <code>inquiries</code> directly.
+- <strong><code>:545</code>.</strong> HR is excluded from the sheet default departments.
+- <strong><code>:44</code>.</strong> A holder of sync rights can pause an importer. This is deliberate and pinned by the rules tests.</p>
+<h2 id="must-keep-behaviours-found-here">Must-keep behaviours found here</h2>
+<p>None of the brief's named must-keeps appear in these files: autosave, the quotation popup, the validity indicator, the KPI strip, quotation row actions, the voucher picker, the print-language gate and PDF theme. What these files must keep is below.</p>
+<p><strong>Pinned by tests</strong>
+- <strong>Permission prerequisites.</strong> Auto-ticked in the editor and enforced again at save with <code>withPermPrerequisites</code> (<code>admin_staff.dart:887</code>). Pinned by <code>test/permission_prereq_test.dart</code>.
+- <strong><code>permsConfigured: true</code> on every save</strong> (<code>admin_staff.dart:896</code>). Pinned by <code>test/permissions_test.dart:202</code>.
+- <strong>The "Event &amp; channel matrix" button calling <code>showNotifyMatrix(context)</code></strong> (<code>admin_settings.dart:578</code>). Pinned by <code>test/notify_events_test.dart:173</code>.
+- <strong>Sync now asks the server (<code>serverSyncConnection</code>) before the browser fallback</strong> (<code>admin_sheets.dart:90-98</code>). Pinned by <code>tool/rules/leadsync.test.mjs:256-260</code>.
+- <strong>The <code>_testConnection(c)</code> row action</strong> (<code>:351</code>). Pinned by <code>tool/rules/leadsync.test.mjs:261-262</code>.
+- <strong>The health pill strings 'connected', 'never synced' and 'sync error', and the comment "VERIFIED fact, not a saved form"</strong> (<code>:318-325</code>). Pinned by <code>tool/rules/leadsync.test.mjs:263-267</code>.
+- <strong><code>_canSync</code> (<code>sheets.sync</code>, <code>sheets.manage</code> or <code>crm.edit</code>) and <code>_canManage</code> (<code>sheets.manage</code>)</strong> (<code>:44-54</code>). Pinned by <code>tool/rules/apigates.test.mjs:84-93</code>.</p>
+<p><strong>Not pinned, but intentional</strong>
+- <strong>User Management (<code>admin_staff.dart</code>)</strong>
+  - Delegated-admin limits (<code>:536-539</code>).
+  - Phone saved as E.164, and the verified flag forced off without a valid number (<code>:878</code>, <code>:902</code>).
+  - Department defaults skip accounts that were deliberately emptied (<code>:122</code>).
+  - Password reset claims success only when it worked (<code>:267-284</code>).
+  - Delete user confirms first.
+- <strong>Settings and Email &amp; AI Setup</strong>
+  - The mute banner and the "MUTED"/"on" chip labels (<code>admin_settings.dart:448</code>, <code>:634</code>).
+  - Marketing save verified by a server read-back (<code>admin_settings.dart:786-806</code>).
+  - Write-only vault, with the secret fields cleared after save (<code>admin_email_ai.dart:110-125</code>).
+  - Inline test-email result (<code>admin_email_ai.dart:169-189</code>).
+- <strong>Google Sheets</strong>
+  - An edit keeps the server-owned <code>lastError</code>, <code>status</code> and <code>lastSyncAt</code> (<code>admin_sheets.dart:598-601</code>).
+  - Remove connection confirms first (<code>admin_sheets.dart:401</code>).</p>
+<h2 id="backend-contract-touched">Backend contract touched</h2>
+<p><strong>Gateway (POST /admin/gateway)</strong>
+- <code>testEmail</code> (<code>admin_email_ai.dart:175</code>).
+- <code>syncLeadSheet {connectionId}</code> (<code>admin_sheets.dart:91</code>, via <code>sheets_sync.dart:215</code>).
+- <code>syncLeadSheet {connectionId, dryRun:true}</code> (<code>admin_sheets.dart:124</code>).
+- <code>readLeadsSheet {sheetId, tab, gid}</code> (<code>admin_sheets.dart:627</code>, via <code>fetchRows</code>, <code>sheets_sync.dart:223</code>). It falls back to the Sheets API with a key, then to the public CSV.</p>
+<p><strong>HTTP</strong>
+- GET <code>$kApiBase/healthz</code> (<code>admin_email_ai.dart:73</code>).</p>
+<p><strong>Auth</strong>
+- <code>createUserWithEmailAndPassword</code> on a secondary app (<code>admin_staff.dart:40</code>).
+- <code>sendPasswordResetEmail</code> (<code>:268</code>).</p>
+<p><strong>Firestore reads</strong>
+- <code>staff</code> (<code>admin_staff.dart:77</code>).
+- <code>settings/currency</code> (<code>admin_settings.dart:69</code>).
+- <code>settings/payment</code> (<code>:171</code>).
+- <code>settings/notifications</code> (<code>:504</code>; <code>admin_email_ai.dart:201</code>).
+- <code>settings/marketing</code> (<code>admin_settings.dart:743</code>, plus the server read-back at <code>:790</code>).
+- <code>sheetConnections</code> (<code>admin_sheets.dart:194</code>).
+- <code>settings/integrations</code> (<code>:195</code>).</p>
+<p><strong>Firestore writes</strong>
+- <strong>User Management (<code>admin_staff.dart</code>):</strong> <code>staff/{email}</code>. Merge of <code>enabled</code> (<code>:298</code>); delete (<code>:317</code>); merge of <code>perms</code>/<code>permsConfigured</code> (<code>:418</code>); full <code>set()</code> (<code>:462</code>, <code>:869</code>).
+- <strong>Settings and Email &amp; AI Setup:</strong>
+  - <code>settings/currency</code> (<code>admin_settings.dart:52</code>).
+  - <code>settings/payment</code> (<code>:149</code>, <code>:227</code>).
+  - <code>settings/branding</code> (<code>:290</code>, <code>:302</code>).
+  - <code>settings/notifications</code> (<code>:689</code>; <code>admin_email_ai.dart:121</code>, <code>:153</code>).
+  - <code>settings/marketing</code> (<code>admin_settings.dart:788</code>).
+  - <code>secrets/smtp</code> (<code>admin_email_ai.dart:110</code>) and <code>secrets/anthropic</code> (<code>:146</code>).
+- <strong>Google Sheets (<code>admin_sheets.dart</code>):</strong>
+  - <code>sheetConnections</code>: <code>enabled</code> (<code>:385</code>); delete (<code>:409</code>); add/merge (<code>:606</code>); <code>mapping</code>/<code>headers</code> (<code>:738</code>).
+  - <code>settings/integrations</code> (<code>:463</code>).
+  - <code>inquiries</code>, plus <code>sheetConnections</code> stamps, from the browser fallback (<code>:98</code>, via <code>sheets_sync.dart:289</code>).
+- <strong>Every AdminRepo save or delete</strong> also writes an activity log entry (<code>admin_providers.dart:633</code>).</p>
+<h2 id="design-system-usage-numbers-from-grep-over-these-four-files-only">Design-system usage (numbers from grep over these four files only)</h2>
+<p>Commands, run in <code>lib/features/admin</code>, with <code>F="admin_staff.dart admin_settings.dart admin_email_ai.dart admin_sheets.dart"</code> and <code>grep -c -- "&lt;pattern&gt;" $F</code>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>staff</th>
+<th>settings</th>
+<th>email_ai</th>
+<th>sheets</th>
+<th>Total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Color(0x</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>Colors\.</code> (Material)</td>
+<td>0</td>
+<td>0 (the 1 hit is <code>AppColors.inkGradient</code>, <code>:348</code>)</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>cc\.</code> (older palette)</td>
+<td>20</td>
+<td>18</td>
+<td>10</td>
+<td>16</td>
+<td>64</td>
+</tr>
+<tr>
+<td><code>AdminColors\.</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>fontSize:</code></td>
+<td>5</td>
+<td>9</td>
+<td>0</td>
+<td>2</td>
+<td>16</td>
+</tr>
+<tr>
+<td><code>TextStyle(</code></td>
+<td>2</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>AppType\.</code></td>
+<td>9</td>
+<td>25</td>
+<td>8</td>
+<td>13</td>
+<td>55</td>
+</tr>
+<tr>
+<td><code>GoogleFonts\.</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>ElevatedButton</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>FilledButton</td>
+<td>4</td>
+<td>5</td>
+<td>2</td>
+<td>5</td>
+<td>16</td>
+</tr>
+<tr>
+<td>OutlinedButton</td>
+<td>2</td>
+<td>2</td>
+<td>1</td>
+<td>2</td>
+<td>7</td>
+</tr>
+<tr>
+<td>TextButton</td>
+<td>3</td>
+<td>0</td>
+<td>1</td>
+<td>4</td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>IconButton(</code></td>
+<td>5</td>
+<td>0</td>
+<td>0</td>
+<td>6</td>
+<td>11 (all have a tooltip)</td>
+</tr>
+<tr>
+<td><code>SnackBar(</code></td>
+<td>8</td>
+<td>10</td>
+<td>1</td>
+<td>4</td>
+<td>23</td>
+</tr>
+<tr>
+<td><code>AlertDialog(</code></td>
+<td>3</td>
+<td>0</td>
+<td>0</td>
+<td>4</td>
+<td>7 (plus 2 shared <code>confirmDialog</code>)</td>
+</tr>
+<tr>
+<td>CircularProgressIndicator</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>1</td>
+</tr>
+<tr>
+<td>LinearProgressIndicator</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Skeleton widgets used directly</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0 (skeleton comes via <code>AsyncSection</code> in staff and sheets)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <code>fontSize:</code> literals are:
+- staff: 15, 12.5, 12, 9 and 11
+- settings: 18 (×6), 15, 12 and 12
+- sheets: 15 and 11.5</p>
+<p>Shared components used:
+- <code>SectionToolbar</code> (staff, email_ai, sheets)
+- <code>AsyncSection</code> (staff, sheets)
+- <code>EmptyState</code> (staff, sheets)
+- <code>StatusPill</code> (10 uses)
+- <code>AdminPanel</code> (6)
+- <code>ToolbarSearch</code>, <code>InfoHint</code>, <code>confirmDialog</code> (3), <code>runGuarded</code> (5), <code>dialogWidth</code> (6)</p>
+<p>Settings instead uses 6 plain Material <code>Card</code>s and a raw <code>Text('Settings', style: AppType.h2Page())</code>. Verdict: all four files use the old system, and none uses the "Mavens Live" tokens.</p>
+<h2 id="redesign-recommendations">Redesign recommendations</h2>
+<p>Behaviour, permission gates and backend calls stay identical throughout.</p>
+<p><strong>Pattern A: management list page.</strong> Applies to S1/S2 and S21/S22.
+- <strong>Header:</strong> title, count, and one filled primary ("Add staff member" / "Connect a sheet").
+- <strong>Secondary actions</strong> go in a Wrap: "Sync all" with progress. Legacy or rare actions go in an overflow menu: "Legacy sheet access key", "Apply department defaults".
+- <strong>Filter bar:</strong> search plus filters.
+- <strong>List:</strong> a table on desktop and stacked cards under 600px. Each row has one status badge and a labelled overflow menu for its actions.
+  - "Suspend login…" and "Pause importing…" ask for confirmation and show a toast.
+  - "Delete" / "Remove" use the shared destructive dialog.
+- <strong>States:</strong> a skeleton while loading; separate empty states for "nothing yet" and "no match"; on error, a plain sentence plus Retry.
+- <strong>Warning banner:</strong> for "N accounts have unrestricted access".</p>
+<p><strong>Pattern B: form in a side sheet.</strong> Applies to S6, S25, S26 and S24.
+- Opens immediately; S26 shows a loading state while it reads headers.
+- Single column under 600px.
+- Inline validation on blur.
+- Sticky footer with Cancel and one primary.
+- A guarded save that shows the error inside the sheet.
+- The preset picker in S6 asks "Replace or add?".
+- S25 keeps the current on/off state when editing.</p>
+<p><strong>Pattern C: settings with sub-navigation.</strong> Applies to S8-S15.
+- Sub-pages: Branding, Payment details (titled to say it prints on quotations), Notifications, Website tracking, Website display currency.
+- Each sub-page loads its document behind a skeleton and keeps inputs disabled until it has loaded. A failed load shows Retry and never blank fields.
+- One sticky "Save changes" bar appears when anything changes, with a leave-without-saving guard.
+- Immediate toggles (Card payments) join the form.
+- Remove "Coming next".
+- The mute banner uses the shared warning banner, with one consistent sentence.</p>
+<p><strong>Pattern D: integration setup.</strong> Applies to S16-S20.
+- A status header with three states (Checking / Connected / Cannot reach), in plain words.
+- Two cards ("Company email", "Automatic ticket reading"), each with one Save and a Test button. The test result appears inline.
+- Host, port and model go under "Advanced".
+- Saved values are shown as status; defaults appear only as placeholders.
+- The channel explainer becomes a help disclosure.</p>
+<p><strong>Confirmation and success dialogs.</strong> S3, S4, S7, S23 and S27 use the shared dialog components:
+- Destructive confirm with a specific verb.
+- Success panel whose copy action confirms "Copied".
+- Result sheet with stat tiles, field labels, and technical detail collapsed.
+- S7 must handle the case where the login already existed.</p>
+<h2 id="refuted-on-verification">Refuted on verification</h2>
+<ul>
+<li><strong>G14-P53</strong> (blank sheet header duplicates the "— not mapped —" value). Only a debug-mode assert fails. Staff run release builds, where that assert is stripped and the dropdown still works: it shows one extra empty item, which nobody trips over.</li>
+<li>Earlier refutations by the first auditor (G14-R1 to G14-R4: tooltips, Email &amp; AI button Wrap, edit blanking status, settings permission denial) were re-checked against the code and stand.</li>
+</ul></div></body></html>

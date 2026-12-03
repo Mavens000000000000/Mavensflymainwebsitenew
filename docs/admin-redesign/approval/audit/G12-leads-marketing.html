@@ -1,0 +1,1736 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G12 Leads, CRM and marketing pages — audit</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="g12-leads-crm-and-marketing-pages--audit">G12 Leads, CRM and marketing pages — audit</h1>
+<p>Verified 2026-12-03 by an independent re-read: 0 refuted, 12 corrected, 2 screens added, 15 problems added.</p>
+<p>Data file: <code>docs/admin-redesign/audit/G12-leads-marketing.json</code> (validator: <code>OK — 30 screens, 60 problems, 0 refuted</code>).</p>
+<h2 id="summary-for-synthesis">Summary for synthesis</h2>
+<ul>
+<li><strong>What these screens are for.</strong> <em>Leads &amp; CRM</em> (sidebar, gate <code>crm.view</code>) is where every department works its inquiries and booking leads all day: KPI strip, filters, a sortable table, bulk assign/status/delete for Super Admin and Accounts, manual entry, CSV import, Excel/PDF export. A large <strong>Lead detail</strong> dialog handles status, department, assignee, follow-up, payment/docs flags, deal value, notes, <em>Convert to booking</em> and <em>Create invoice</em>. <em>Marketing Pages</em> (gate <code>marketing.view</code>, writes <code>marketing.manage</code>) is the CMS for <code>/promo/&lt;slug&gt;</code> ad landing pages: a card list with Publish/Pause/Duplicate/Archive, plus a ~60-field <strong>campaign editor</strong> that holds the <strong>Campaign routing</strong> panel (which suppliers quote, which team works the leads) and the <strong>form-questions</strong> panel.</li>
+<li><strong>Count.</strong> 30 screens: 2 sections, 15 dialogs, 3 panels, 1 menu, 1 banner, 8 widgets. <code>marketing_perf.dart</code> has no UI. It is the pure-Dart money arithmetic that CRM Insights uses.</li>
+<li><strong>Problems.</strong> 60 in total: 3 blockers, 29 major, 28 minor. There are also 18 business-logic flags.</li>
+<li><strong>The 5 worst:</strong>
+  1. <strong>G12-P1 (blocker):</strong> the Marketing empty state is driven by the <em>filtered</em> list. Choosing the 'paused' or 'archived' chip with no matches shows "No campaigns yet" and 'Create Saudi Promo campaign'. That button merge-writes the seed over the live <code>saudi-promo-tickets</code> page with no confirmation. It sets status published, resets views/leads counters to 0, clears the visibility dates (flag 18) and resets supplier routing to unconfigured.
+  2. <strong>G12-P2 / P20 (blockers):</strong> in Lead detail, Dept, Assign, Payment and Docs writes are fire-and-forget (not awaited, not caught), and the dialog closes at once; the inline 'Save' on Requirements, Deal value and Final result has no try/catch and no message. A refused or failed write is silent. G12-P3: the status change also closes before the write lands, so its error snackbar is lost with the dialog.
+  3. <strong>G12-P4 (major):</strong> Publish is hidden on a published campaign. After editing a live page the save message says "Publish from the card when ready", but there is no Publish button. The only route is Pause (page shows "promotion ended") and then Publish.
+  4. <strong>G12-P12 (major), responsive:</strong> the Leads header (toolbar, six 190px KPI cards, a search box and up to six filter dropdowns) sits outside the scroll view. At 390px it is taller than the screen and the table gets no height. Marketing cards (P13) and question rows (P14) also break at phone width.
+  5. <strong>G12-P46 / P6 / P59 (major):</strong> destructive actions without a proper warning. Deleting one booking lead also deletes its passport/CNIC scans, but only the bulk confirm says so. The campaign editor's Cancel throws away about 60 fields without asking, although a code comment claims it asks. Removing a form question that a later question depends on hides that later question on the live form.</li>
+<li><strong>Silent failures (major):</strong> Duplicate (P18) and the Saudi seed (P19) have no error handling; the Customer documents loader spins forever on an error (P40). 'Add Lead' can be pressed twice and creates two leads (P49).</li>
+<li><strong>Also notable:</strong> 'Assign staff' › '— Unassign —' reports 'N leads assigned to .' (P47); bulk messages print department ids such as 'visas' (P48); typing a campaign Sheet ID by hand loses focus after every character (P56); an account without booking access silently sees no booking leads (P52). Two search boxes with the same hint that search different things (P7). A "Select all in view" checkbox wired to nothing (P8). Permission keys such as <code>bookings.update</code>, <code>marketing.manage</code> and <code>procurement.view</code> in staff-facing text (P9–P11). Developer labels in the editor such as 'Slug', 'ISO date-time', 'Primary CTA', 'No-index' and 'H1' (P15). Dates typed as free text in two formats, and the booking-window dates are never validated (P16). Duplicate FAQ, terms and fare-small-print fields (P17).</li>
+<li><strong>What is already good:</strong></li>
+<li>The bulk delete confirmation: it counts inquiries and bookings and warns that passport/CNIC scans go too (the single-lead one does not, P46).</li>
+<li><code>runGuarded</code> on most lead writes.</li>
+<li>The New Lead dialog stays open on a failed save.</li>
+<li>The notes box clears only after the note is saved.</li>
+<li>Bulk status skips booking leads the account cannot change and counts them.</li>
+<li>The Marketing save is acknowledged by the server and read back. The page and its routing are written in one batch.</li>
+<li>Publish asks for confirmation and names the campaign and its dates.</li>
+<li>The editor is not barrier-dismissible.</li>
+<li>The routing status banner is explicit: "Vendor routing is not configured…".</li>
+<li>The fare-mismatch hint warns without blocking.</li>
+<li>Form-question keys are locked to keys the supplier sheet can read.</li>
+<li>Leads loading uses the shared skeleton, and errors are explained with 'Try again'.</li>
+<li><strong>Design system:</strong> all old console (<code>cc.*</code>, <code>AppSpace</code>, <code>AppType</code>, <code>admin_ui.dart</code>, <code>AppTable</code>). Zero <code>AdminColors</code> uses.</li>
+<li><strong>Hard constraints touched:</strong></li>
+<li>The Leads PDF export goes through <code>exportPdf</code> with the house document theme (<code>admin_leads.dart:1038</code>). Do not restyle the PDF.</li>
+<li>The gateway action <code>createVendorSheet</code> is called from the routing panel (<code>campaign_routing_panel.dart:79</code>). Keep its payload unchanged.</li>
+<li>Booking numbering is shown, not generated, here: "This lead is already booking ${existing.number}".</li>
+<li>Source-pinning tests read <code>admin_leads.dart</code> and <code>admin_marketing.dart</code> text directly: <code>test/*</code> and also <code>tool/rules/b2cspeed.test.mjs</code> and <code>tool/rules/campaignlead.test.mjs</code>. See <em>Must-keep</em>.</li>
+<li>No quotation, voucher or print-language code lives in these files.</li>
+</ul>
+<h2 id="files-covered">Files covered</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Lines</th>
+<th>Range read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>lib/features/admin/admin_leads.dart</td>
+<td>1734</td>
+<td>1-1734</td>
+</tr>
+<tr>
+<td>lib/features/admin/admin_marketing.dart</td>
+<td>1544</td>
+<td>1-1544</td>
+</tr>
+<tr>
+<td>lib/features/admin/campaign_form_panel.dart</td>
+<td>431</td>
+<td>1-431</td>
+</tr>
+<tr>
+<td>lib/features/admin/campaign_routing_panel.dart</td>
+<td>516</td>
+<td>1-516</td>
+</tr>
+<tr>
+<td>lib/features/admin/marketing_perf.dart</td>
+<td>154</td>
+<td>1-154</td>
+</tr>
+</tbody>
+</table></div>
+<p>I also read these, without auditing them, to learn what the actions do:
+- <code>admin_providers.dart:205-400</code> and <code>:680-1010</code>: the lead providers and repo methods.
+- <code>widgets/admin_ui.dart</code>: <code>SectionToolbar</code>, <code>AsyncSection</code>, <code>runGuarded</code>, <code>confirmDialog</code>, <code>dialogWidth</code>, <code>StatCard</code> (width 190).
+- <code>widgets/app_table.dart</code>: its own search box at 502-530, bulk confirm at 702-724, empty state at 936-960.
+- <code>core/utils/export/import_preview.dart:53-130</code> and <code>exporter.dart:27-76</code>.
+- <code>data/models/marketing_page.dart</code>: <code>toMap</code> at 196-222, <code>liveNow</code> at 135, <code>contentKeys</code> at 987.</p>
+<h2 id="screen-inventory">Screen inventory</h2>
+<h3 id="g12-s1-leads--crm">G12-S1 Leads &amp; CRM</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_leads.dart:56</code> (class), build at <code>:258</code>.</li>
+<li><strong>Reached from:</strong> the sidebar item 'Leads &amp; CRM' (<code>admin_dashboard.dart:119</code>).</li>
+<li><strong>Who:</strong> <code>crm.view</code>.</li>
+<li>Toolbar buttons are gated on <code>crm.import</code>, <code>crm.export</code> and <code>crm.create</code> (<code>:322-350</code>).</li>
+<li>Bulk selection is for "overseers" only, meaning the Super Admin or Accounts department (<code>:51-54</code>). (The JSON's permission line said "only for Super Admin"; corrected on verification.)</li>
+<li><strong>Purpose:</strong> the working list of every inquiry and booking lead.</li>
+<li><strong>Primary action:</strong> 'New Lead', a FilledButton (<code>:349</code>).</li>
+<li><strong>Data shown:</strong></li>
+<li>Title 'Leads &amp; CRM' with a count pill.</li>
+<li>Subtitle. Overseers see 'All departments — select leads to assign them to a department or staff member.'; other staff see '<Dept> pipeline'.</li>
+<li>KPI strip (S2), filters (S3), table (S4).</li>
+<li>'Load older leads' (<code>:416</code>), shown when the 250-row window is full.</li>
+<li><strong>Actions:</strong></li>
+<li>'Import Excel' opens S11.</li>
+<li>'Excel' and 'PDF' export the filtered list. The PDF is titled 'Leads &amp; CRM Report' and built by <code>exportPdf</code> (<code>:1038</code>). The Excel file is <code>mavensfly-leads-&lt;date&gt;</code> and becomes .xlsx through <code>exportSheet</code>.</li>
+<li>'New Lead' opens S10.</li>
+<li>'Load older leads' calls <code>leadsWindowProvider.widen()</code>, which adds 250 rows.</li>
+<li>A department user whose share of the window is starved is widened automatically, up to 1000 rows (<code>:297-304</code>).</li>
+<li><strong>Loading:</strong> shared skeleton (<code>AsyncSection</code>, <code>:265</code>).</li>
+<li><strong>Empty:</strong> the table shows 'No leads match the filters' and 'New website inquiries, bookings, Google Sheet campaign leads and manual entries all land here automatically.' (<code>:401-404</code>).</li>
+<li><strong>Error:</strong></li>
+<li>'Could not load the leads' plus 'A connection problem, not lost data. $e', with 'Try again'.</li>
+<li>The raw <code>$e</code> is appended (admin_ui.dart AsyncSection).</li>
+<li><strong>Feedback:</strong> export has none (P35). Other actions use snackbars.</li>
+<li><strong>Destructive:</strong> see S9 and S17.</li>
+<li><strong>Narrow:</strong></li>
+<li>Breaks. The header (<code>:309-362</code>) is not inside the scroll view (P12).</li>
+<li><code>StatCard</code> width is 190, so the cards stack one per row.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s2-leads-kpi-strip">G12-S2 Leads KPI strip</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_leads.dart:634</code>.</li>
+<li><strong>Data:</strong> six KPI tiles. Each has its own colour and counts over the user's own scope:</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Tile</th>
+<th>Colour</th>
+<th>Counts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"Today's leads"</td>
+<td>default</td>
+<td>leads created today</td>
+</tr>
+<tr>
+<td>'New / untouched'</td>
+<td><code>cc.gold600</code></td>
+<td>status New</td>
+</tr>
+<tr>
+<td>'Follow-ups due'</td>
+<td><code>cc.error</code></td>
+<td>open leads with a follow-up before now + 24h</td>
+</tr>
+<tr>
+<td>'Converted'</td>
+<td><code>cc.success</code></td>
+<td>status Won</td>
+</tr>
+<tr>
+<td>'Lost'</td>
+<td><code>cc.textTertiary</code> (corrected on verification: was "default")</td>
+<td>status Lost</td>
+</tr>
+<tr>
+<td>'Payment pending'</td>
+<td><code>cc.ink500</code></td>
+<td>payment pending</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Actions:</strong> none. The tiles are not clickable.</li>
+<li><strong>Narrow:</strong> breaks. Six fixed 190px tiles in a Wrap means six rows on a phone.</li>
+<li><strong>Problems:</strong> 'Converted' vs 'Won' (P26). Two definitions of "due" (business flag).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s3-leads-filter-bar-and-select-all-in-view-row">G12-S3 Leads filter bar and 'Select all in view' row</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_leads.dart:683</code> and <code>:766</code>.</li>
+<li><strong>Controls:</strong></li>
+<li>A <code>ToolbarSearch</code> with hint 'Search name / phone / campaign…'. It is debounced 250ms and searches name, reference, phone, email, city, campaign and details.</li>
+<li>
+<p>Dropdown filters, each with an 'All' option. They filter in memory; no backend call.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Filter</th>
+<th>Options</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>'Status'</td>
+<td>'All', 'New', 'Contacted', 'Quoted', 'Won', 'Lost'</td>
+</tr>
+<tr>
+<td>'Dept'</td>
+<td>department names (overseers only)</td>
+</tr>
+<tr>
+<td>'Source'</td>
+<td>source names via <code>sourceLabel</code></td>
+</tr>
+<tr>
+<td>'Campaign'</td>
+<td>campaign names (shown only when any lead has one)</td>
+</tr>
+<tr>
+<td>'Payment'</td>
+<td>'All', 'pending', 'received' (raw, P24)</td>
+</tr>
+<tr>
+<td>'Type'</td>
+<td>'All', 'Inquiries', 'Bookings'</td>
+</tr>
+</tbody>
+</table></div>
+</li>
+<li>
+<p>Select-all row (overseers only): a checkbox labelled 'Select all in view', or 'All N selected' when ticked, plus 'N selected'.</p>
+</li>
+<li><strong>Problems:</strong></li>
+<li>The select-all row writes to <code>_selected</code>, which nothing reads (P8).</li>
+<li>The table renders a second search box with the same hint (P7).</li>
+<li><strong>Narrow:</strong> risky. The Wrap gives five or more rows of controls at 390px.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s4-leads-table-with-quick-view-peek">G12-S4 Leads table (with quick-view peek)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_leads.dart:376</code>. Columns are defined at <code>:73-192</code>.</li>
+<li><strong>Visible columns:</strong> 'Date', 'Name', 'Phone', 'Service', 'Value (PKR)', 'Status' (pill plus a red 'due' pill when overdue), 'Department', 'Assigned'.</li>
+<li><strong>Hidden columns:</strong> 'Follow-up', 'Reference', 'Email', 'City', 'Source', 'Campaign', 'Payment', 'Type' (raw <code>kind.name</code>), 'Details'.</li>
+<li><strong>Actions:</strong></li>
+<li>Row click opens the peek (<code>_leadPeek</code>, <code>:488</code>). It shows the name, reference, pills, Phone, Email, City, Service, Value, Assigned, Follow-up and the summary.</li>
+<li>Open shows <code>LeadDetailDialog</code> (S12, <code>:391</code>).</li>
+<li>Column chooser and sort come from <code>AppTable</code>.</li>
+<li>Row checkboxes are for overseers only.</li>
+<li><strong>Empty:</strong> designed (quoted under S1). While searching it says 'Nothing matches "<q>"' and '<n> rows are loaded — the search is hiding them, nothing is missing.' (app_table).</li>
+<li><strong>Narrow:</strong> risky. The table scrolls horizontally, and the peek becomes a sheet below 1180px.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s5-bulk-action-bar">G12-S5 Bulk action bar</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_leads.dart:528</code>. It is rendered by <code>AppTable</code> while rows are selected.</li>
+<li><strong>Actions:</strong></li>
+<li>'Assign department' opens S6, then calls <code>bulkAssignLeads(dept)</code>. Success message: 'N leads moved to <dept id>.' The raw dept id is shown, e.g. 'sales' (<code>:540</code>).</li>
+<li>'Assign staff' opens S7, then calls <code>bulkAssignLeads(staffEmail)</code>. Success message: 'N leads assigned to <email>.'</li>
+<li>'Set status' opens S8, then calls <code>bulkSetLeadStatus</code>. Rows without permission are skipped. Messages:<ul>
+<li>'None of the selected leads can be changed by this account — booking leads need the bookings.update permission.'</li>
+<li>'… N booking leads skipped — bookings.update needed.'</li>
+</ul>
+</li>
+<li>'Delete' (destructive) uses its own confirm, S9, then <code>bulkDeleteLeads</code>.<ul>
+<li>Success: 'Deleted N leads with their notes and documents.'</li>
+<li>Failure: 'Delete failed: $e — you are signed in as <email>; deleting leads needs the Super Admin account.' (P21)</li>
+</ul>
+</li>
+<li><strong>Feedback:</strong> a snackbar via <code>runGuarded</code>. Errors read 'Failed: $e' (raw).</li>
+<li><strong>Confirms destructive:</strong> yes.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s6-assign-selection-to-department">G12-S6 Assign selection to department</h3>
+<ul>
+<li><strong>Where:</strong> a <code>SimpleDialog</code> at <code>admin_leads.dart:1687</code>.</li>
+<li><strong>Options:</strong> department names, excluding Super Admin and HR.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s7-assign-selection-to-staff-member">G12-S7 Assign selection to staff member</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_leads.dart:1705</code>.</li>
+<li><strong>Options:</strong> '— Unassign —', then '<name or email> · <department>' for each enabled staff member.</li>
+<li><strong>States:</strong> no loading or empty state. If the staff list has not loaded, only '— Unassign —' shows.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s8-set-status-for-selection">G12-S8 Set status for selection</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_leads.dart:561</code>.</li>
+<li><strong>Options:</strong> 'New', 'Contacted', 'Quoted', 'Won', 'Lost'.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s9-delete-n-leads">G12-S9 Delete N leads?</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_leads.dart:437</code>.</li>
+<li><strong>Content:</strong></li>
+<li>Title: 'Delete N lead(s)?'</li>
+<li>Count line: 'X inquiries and Y bookings'.</li>
+<li>Warning: 'This is permanent — the lead, its notes thread and its history are removed and there is no undo.'</li>
+<li>For bookings, in bold: 'The N booking(s) may carry customer-uploaded passport / CNIC documents. Those are deleted too.'</li>
+<li><strong>Buttons:</strong> 'Keep them' and a red 'Delete N'.</li>
+<li><strong>Gaps:</strong> no busy state while deleting.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s10-new-lead">G12-S10 New Lead</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_leads.dart:833</code>. Width <code>dialogWidth(500)</code>.</li>
+<li><strong>Fields:</strong></li>
+<li>'Customer name <em>', 'Phone / WhatsApp </em>', 'Email', 'City'.</li>
+<li>'Required service (Umrah 15-day, Turkey visa…)'.</li>
+<li>'Department': excludes Super Admin and HR. It defaults to 'sales' for overseers, otherwise the user's own department.</li>
+<li>'Source': 'Manual', 'Meta ads', 'Campaign form', 'Referral', 'Walk-in', 'Phone call'.</li>
+<li>'Campaign name (if from ads)'.</li>
+<li>'Notes / requirement details'.</li>
+<li><strong>Validation:</strong> on submit only, by snackbar:</li>
+<li>"Enter the customer's name before adding the lead."</li>
+<li>'Enter a real phone number — at least 7 digits.'</li>
+<li><strong>Primary:</strong> 'Add Lead'. It calls <code>createManualLead</code> through <code>runGuarded</code>. Success message: '<name> added to the CRM.' The dialog stays open on failure.</li>
+<li><strong>Narrow:</strong> risky. The form uses two-column Rows (P33).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s11-import-leads">G12-S11 Import Leads</h3>
+<ul>
+<li><strong>Where:</strong> <code>_import</code> at <code>admin_leads.dart:797</code> calls the shared <code>showCsvImportDialog</code>.</li>
+<li><strong>Steps:</strong>
+  1. Dialog 'Import Leads': 'Upload an Excel-compatible CSV file…', with column chips such as 'Name <em>' and 'Phone </em>', and buttons 'Cancel', 'Sample template' and 'Choose file'.
+  2. Preview: 'Import N row(s)'.</li>
+<li><strong>Writes:</strong> <code>importLeads</code> creates deterministic <code>excel_…</code> ids and stamps fan-out as done.</li>
+<li><strong>Errors:</strong> 'Import failed: $e' (raw).</li>
+<li><strong>Problem:</strong> the button label says Excel (P34).</li>
+</ul>
+<h3 id="g12-s12-lead-detail">G12-S12 Lead detail</h3>
+<ul>
+<li><strong>Where:</strong> <code>LeadDetailDialog</code> at <code>admin_leads.dart:1054</code>. An <code>AlertDialog</code> with width <code>dialogWidth(600)</code>.</li>
+<li><strong>Title:</strong> the customer name plus a gold pill reading 'booking' or 'inquiry' (lower case).</li>
+<li><strong>Data shown:</strong></li>
+<li>Rows: 'Phone', 'Email', 'City', 'Service required', 'Campaign', 'Source' (in words), 'Google Sheet', 'Submitted', 'Assigned staff', 'Message'.</li>
+<li>'WHERE THIS LEAD CAME FROM': attribution rows.</li>
+<li>'FORM QUESTIONS &amp; ANSWERS'.</li>
+<li><strong>Controls, in one Wrap (<code>:1131-1327</code>):</strong></li>
+<li>Dropdown 'Status: <label>'. Calls <code>setLeadStatus</code> via <code>runGuarded</code> (not awaited), then pops. Disabled when <code>canChangeStatus</code> is false, with no visible reason (P45).</li>
+<li>Dropdown 'Dept: <label>'. Calls <code>setLeadDept</code> (not awaited, not caught), then pops (P2).</li>
+<li>'Set follow-up' or 'Follow-up: <date>'. Opens a date picker, then <code>setFollowUp</code>. Success: 'Follow-up set for <day>.' Then pops.</li>
+<li>'Convert to booking' (S15).</li>
+<li>'Create invoice'. Opens <code>showInvoiceEditor</code>, prefilled with name, phone, dept and item.</li>
+<li>'Receipt' (only for a data: URL receipt). Opens S13.</li>
+<li>'Documents' (booking leads only). Opens S14.</li>
+<li>Dropdown 'Assign: nobody' or 'Assign: <email>'. Calls <code>assignLead</code> (not caught), then pops.</li>
+<li>'Payment pending' / 'Payment received' toggle. Calls <code>setLeadFields</code> (not caught), then pops.</li>
+<li>'Docs pending' / 'Docs received' toggle. Same behaviour.</li>
+<li><strong>Inline fields (S16):</strong> 'CUSTOMER REQUIREMENTS', 'DEAL VALUE (PKR)', 'FINAL RESULT'.</li>
+<li><strong>'HISTORY &amp; NOTES':</strong></li>
+<li>A text field 'Add a note…' and an 'Add' button. It calls <code>addNote</code> and clears only on success. Empty text is ignored silently.</li>
+<li>The note list shows a <code>LinearProgressIndicator</code> while loading.</li>
+<li>Errors read "Your account cannot read this lead's notes." or 'Could not load the notes — a connection problem, not lost notes.'</li>
+<li>An empty list shows nothing.</li>
+<li><strong>Footer:</strong> 'Delete' (red TextButton, Super Admin department only) opens S17. 'Close'.</li>
+<li><strong>Primary action:</strong> none (P28).</li>
+<li><strong>Feedback:</strong> mixed. Follow-up and notes report back. Status, Dept, Assign, Payment and Docs say nothing.</li>
+<li><strong>Confirms destructive:</strong> partial. Delete confirms. A Dept move that removes the lead from your own queue does not.</li>
+<li><strong>Narrow:</strong> risky. The Wrap of 8–10 controls inside a 600px-ideal dialog is long but wraps.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s13-receipt-image-viewer">G12-S13 Receipt image viewer</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_leads.dart:1239</code>.</li>
+<li><strong>Behaviour:</strong> a bare <code>Dialog(InteractiveViewer(Image.memory))</code>. There is no title, no close button and no download; it is dismissed by clicking the barrier.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s14-customer-documents">G12-S14 Customer documents</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_leads.dart:1526</code>. Width <code>dialogWidth(480)</code>.</li>
+<li><strong>Data:</strong> a one-shot <code>FutureBuilder</code> read of <code>bookings/{id}/documents</code>. Each row shows the title (or 'Document'), the file name, and an image or PDF icon.</li>
+<li><strong>Actions:</strong> tapping an image opens a zoom view. PDFs cannot be opened (P41).</li>
+<li><strong>States:</strong></li>
+<li>Loading: a spinner.</li>
+<li>Empty: 'No documents were uploaded with this booking.'</li>
+<li>Error: the spinner never stops (P40). An account without <code>bookings.view</code> is refused by the rules on <code>bookings/{id}/documents</code>, so this is a normal case, not a rare one.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s15-convert-to-booking">G12-S15 Convert to booking</h3>
+<ul>
+<li><strong>Where:</strong> <code>_convertToBooking</code> at <code>admin_leads.dart:1614</code>.</li>
+<li><strong>Steps:</strong>
+  1. If the user lacks <code>bookings.update</code>, a red snackbar says 'Creating a booking needs the "bookings.update" permission.'
+  2. <code>bookingForLead</code>. If a booking exists: 'This lead is already booking <number> — open the Booking CRM to work it.'
+  3. Otherwise <code>showNewBooking</code> opens with <code>BookingPrefill.fromLead</code>, and the service is guessed by <code>departmentServiceGuess</code>.
+  4. On save: <code>setLeadStatus(won)</code> (unguarded, P42), pop, then <code>showBookingDetail(number)</code>.</li>
+<li><strong>Gaps:</strong> no busy state during the lookup.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s16-customer-requirements--deal-value-pkr--final-result">G12-S16 CUSTOMER REQUIREMENTS / DEAL VALUE (PKR) / FINAL RESULT</h3>
+<ul>
+<li><strong>Where:</strong> <code>_EditableField</code> at <code>admin_leads.dart:1463</code>.</li>
+<li><strong>Layout:</strong> an eyebrow label, a two-line text field and an outlined 'Save' button, enabled once the text changes.</li>
+<li><strong>Hints:</strong></li>
+<li>'What exactly does the customer need?'</li>
+<li>'What this is worth if it closes — an estimate is worth more than a blank'</li>
+<li>'Outcome — package sold, visa filed, not interested…'</li>
+<li><strong>Deal value parsing:</strong> strips every non-digit (business flag).</li>
+<li><strong>Who can save:</strong> the rules ask for <code>crm.edit</code> on an inquiry lead and <code>bookings.update</code> on a booking lead (corrected on verification: the JSON said only <code>crm.edit</code>).</li>
+<li><strong>Feedback:</strong> none. Errors are uncaught (P20).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s17-delete-lead">G12-S17 Delete lead?</h3>
+<ul>
+<li><strong>Where:</strong> <code>confirmDialog</code> at <code>admin_leads.dart:1438</code>.</li>
+<li><strong>Content:</strong> 'Delete lead?' and 'This permanently removes "<name>" and its history.'</li>
+<li><strong>Buttons:</strong> 'Cancel' and a red 'Delete'.</li>
+<li><strong>On delete:</strong> <code>runGuarded(deleteLead)</code>. Success: '"<name>" deleted.'</li>
+<li><strong>Gap:</strong> unlike S9, this dialog does not warn about passport/CNIC documents on booking leads, although <code>deleteLead</code> runs <code>bulkDeleteLeads([lead])</code> and deletes them (P46).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s18-marketing-pages">G12-S18 Marketing Pages</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_marketing.dart:93</code>.</li>
+<li><strong>Reached from:</strong> the sidebar item 'Marketing Pages' (<code>admin_dashboard.dart:131</code>).</li>
+<li><strong>Who:</strong> <code>marketing.view</code>.</li>
+<li>Writes need <code>marketing.manage</code>.</li>
+<li>Without it, the primary button is replaced by the text 'View only — campaign changes need the "marketing.manage" permission.'</li>
+<li><strong>Header:</strong></li>
+<li>Title 'Marketing Pages' with a count.</li>
+<li>Subtitle: 'Campaign landing pages, managed without a deploy. Ads land on /promo/<slug>; leads carry the campaign and UTM into CRM.'</li>
+<li><strong>Primary:</strong> 'New campaign' opens S23.</li>
+<li><strong>Filter chips:</strong> 'all', 'live', 'draft', 'published', 'paused', 'archived', in raw lower case (P25).</li>
+<li><strong>List:</strong> S19 cards, sorted by <code>updatedAt</code>.</li>
+<li><strong>Loading:</strong> shared skeleton. The comment notes the old empty-state flash was fixed.</li>
+<li><strong>Error:</strong> 'Could not load the campaign list' with 'Try again'.</li>
+<li><strong>Empty:</strong> S20.</li>
+<li><strong>Narrow:</strong> breaks (P13).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s19-campaign-card">G12-S19 Campaign card</h3>
+<ul>
+<li><strong>Where:</strong> <code>_pageCard</code> at <code>admin_marketing.dart:296</code>.</li>
+<li><strong>Title row:</strong></li>
+<li>The internal name, or the slug if there is none.</li>
+<li>Status pill: 'LIVE', 'DRAFT', 'SCHEDULED / WINDOW', 'PAUSED' or 'ARCHIVED'.</li>
+<li>Routing pill: 'ROUTED' or 'NO ROUTING'. When the viewer cannot read routing it shows 'routing hidden' instead.</li>
+<li>Form pill: e.g. 'AIR TICKET FORM', 'NO FORM — WHATSAPP ONLY', or 'SHOWS air ticket FORM — RE-SAVE'.</li>
+<li><strong>Subtitle:</strong> '/promo/<slug> · N views · N WhatsApp · N leads · X% conv · from … · until … · <routing summary>'.</li>
+<li><strong>Icon actions</strong> (all have tooltips):</li>
+<li>'Preview / open live page': opens <code>https://mavensflytravel.com/promo/&lt;slug&gt;</code> (P44).</li>
+<li>'Edit content &amp; settings': opens S23.</li>
+<li>'Publish (copies draft to the live page)': only when status is not 'published'. Opens S21.</li>
+<li>'Pause (page shows "promotion ended")': only when published. No confirm (P5).</li>
+<li>'Duplicate as a new campaign': opens S22.</li>
+<li>'Archive' / 'Restore': no confirm. Restore sets status to draft.</li>
+<li><strong>Status-change feedback:</strong></li>
+<li>Writes use <code>_setStatus</code> (<code>:391</code>): a write bounded to 10s, then a read-back from the server.</li>
+<li>Success: '<slug> published — the live page now shows the draft content.' or '<slug> › <status>.'</li>
+<li>Failure, in red: '<slug> › <status> FAILED — the live page is unchanged. $e'.</li>
+<li><strong>Narrow:</strong> breaks.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s20-no-campaigns-yet">G12-S20 No campaigns yet</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_marketing.dart:154</code>.</li>
+<li><strong>Text:</strong></li>
+<li>'No campaigns yet'</li>
+<li>'The Saudi Promo Tickets page runs on its built-in defaults until you create its campaign here and take over the content.'</li>
+<li><strong>Button:</strong> 'Create Saudi Promo campaign' (managers only). It runs <code>_createSaudiSeed</code>, a batch to <code>marketingPages/saudi-promo-tickets</code>, <code>campaignRouting/saudi-promo-tickets</code> and <code>_index</code>.</li>
+<li><strong>Feedback:</strong> no success message, no error handling, no confirmation.</li>
+<li><strong>Visibility:</strong> it appears whenever the selected filter is empty (P1, P19).</li>
+</ul>
+<h3 id="g12-s21-publish-promo">G12-S21 Publish /promo/<slug>?</h3>
+<ul>
+<li><strong>Where:</strong> <code>confirmDialog</code> at <code>admin_marketing.dart:349</code>.</li>
+<li><strong>Text:</strong> 'The draft goes live for everyone the moment you confirm. Campaign: <name> · from … · until ….'</li>
+<li><strong>Buttons:</strong> 'Cancel' and 'Publish'. The Publish button is not styled red.</li>
+<li><strong>Gap:</strong> no busy state during the up-to-20s write and read-back.</li>
+</ul>
+<h3 id="g12-s22-duplicate-campaign">G12-S22 Duplicate campaign</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_marketing.dart:436</code>. Width <code>dialogWidth(380)</code>.</li>
+<li><strong>Field:</strong> 'New page URL (slug)', prefilled with '<slug>-2'. Helper: 'Lowercase letters, numbers and dashes — this becomes /promo/<slug> in the ad link.'</li>
+<li><strong>Buttons:</strong> 'Cancel' and 'Duplicate'.</li>
+<li><strong>Validation:</strong> after the dialog closes, by snackbar:</li>
+<li>'Slug must be 3-60 lowercase letters, numbers or dashes.'</li>
+<li>'"<slug>" already exists — pick another slug so the live campaign is not overwritten.'</li>
+<li><strong>Success:</strong> 'Duplicated as <slug> (draft) — edit and publish when ready.'</li>
+<li><strong>Failure:</strong> silent (P18).</li>
+</ul>
+<h3 id="g12-s23-new-campaign--edit-">G12-S23 New campaign / Edit — <slug></h3>
+<ul>
+<li><strong>Where:</strong> <code>_CampaignEditor</code> at <code>admin_marketing.dart:628</code>, build at <code>:1093</code>.</li>
+<li><code>AlertDialog</code> with width <code>dialogWidth(640)</code> and a fixed height of 560 (P43).</li>
+<li>Not barrier-dismissible.</li>
+<li><strong>Sections, in order:</strong>
+  1. 'Internal campaign name' and 'Slug (/promo/...)'. The slug has helper 'Fixed after creation — ads link to it' and is disabled when editing.
+  2. 'Page visible from (YYYY-MM-DD HH:MM, blank = now)' and 'Page visible until (blank = no end)', with helpers.
+  3. Campaign routing panel (S24).
+  4. Form questions panel (S26).
+  5. 'Page content': the <code>contentKeys</code> labels:<ul>
+<li>'Main heading (H1)', 'Subheading', 'Header badge chip'</li>
+<li>'Airline artwork/logo URL (hero right side, desktop)', 'Airline wordmark in the hero (default SAUDIA)'</li>
+<li>'Fare small print'</li>
+<li>'WhatsApp number (digits, intl format)', 'WhatsApp pre-filled message'</li>
+<li>'Form headline', 'Terms &amp; conditions (short)'
+  6. Two free-text boxes: 'Trust strip lines (one per line)' and 'FAQs (one per line: Question || Answer)'.
+  7. 'Campaign content': 30 text fields, each with its label. Among them:</li>
+<li>Hero: 'Hero title (huge headline)'.</li>
+<li>Booking window: 'Booking window text (optional — overrides the dates below)', 'Booking OPENS at (ISO date-time)', 'Booking CLOSES at (ISO date-time)'.</li>
+<li>Fares: 'Promotional fare FROM (number as text, e.g. 115,000)', 'Promotional fare TO', 'Fare currency', 'Fare showcase label', 'Indicative fare note', 'Fare disclaimer (small print)'.</li>
+<li>Passport section: 'Passport-in-advance note', and the passport titles, bullets and CTA.</li>
+<li>Terms: 'Advance payment terms (shown VERBATIM; empty hides the section)', 'Campaign terms &amp; conditions (one per line)'.</li>
+<li>Buttons: 'Primary CTA (scrolls to the form)', 'Secondary CTA (scrolls to details)'.</li>
+<li>Section titles: group rewards, fare, advance-payment, how-it-works (with steps), FAQ.</li>
+<li>Other copy: 'Ticket form subtitle line', the countdown labels, 'Footer contact line', 'Campaign-ended title (shown when the page is off)', 'Campaign-ended message'.
+  8. Switches:</li>
+<li>'Show the ticket requirement form'</li>
+<li>'Show the passport-in-advance section'</li>
+<li>'Show the sticky WhatsApp bar (mobile)'
+  9. 'Group booking reward tiers': 'Add tier', with rows of 'Tickets' (90px wide), 'Benefit (e.g. 1 Umrah visa free)' and 'Remove tier'.
+  10. 'Campaign FAQ': 'Add FAQ', with rows of 'Question', 'Answer' and 'Remove FAQ'.
+  11. 'SEO': 'SEO title', 'Meta description', 'Social share image URL', and the switch 'No-index (hide from search engines)', which shows a red WARNING paragraph when turned off.</li>
+</ul>
+</li>
+<li><strong>Validation:</strong> on Save only, by snackbar:</li>
+<li>'A slug is required — it is the ad URL: /promo/<slug>'</li>
+<li>The date problems quoted in P16.</li>
+<li>On create, an existing slug is refused as 'Save failed: Bad state: a campaign with the url … already exists …'.</li>
+<li>The fare-mismatch helper turns amber <code>0xFFB26A00</code> live while typing.</li>
+<li><strong>Primary:</strong> 'Save draft' (shows 'Saving…' while busy).</li>
+<li>Writes one batch, then reads it back from the server.</li>
+<li>Success closes the dialog with: 'Saved as draft — verified on the server. Publish from the card when ready — /promo/<slug>'.</li>
+<li>On timeout: 'Save NOT confirmed by the server — nothing was lost from this form. Check your connection, close every other tab of this site, and press Save draft again.' (10s).</li>
+<li>Other errors: 'Save failed: $e'.</li>
+<li><strong>Cancel:</strong> discards without asking (P6).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s24-campaign-routing">G12-S24 Campaign routing</h3>
+<ul>
+<li><strong>Where:</strong> <code>campaign_routing_panel.dart:33</code>.</li>
+<li><strong>Banner:</strong></li>
+<li>Green 'Routing configured — <mode>, N vendor(s).', or</li>
+<li>Red 'Vendor routing is not configured. Requests will be stored in the system but will NOT be sent to vendors.'</li>
+<li><strong>Permission notes</strong> (in the warning colour): the procurement.view and procurement.manage texts (P11).</li>
+<li><strong>'Campaign type':</strong></li>
+<li>Options: Air ticket, Hotel, Transport, Visa, Umrah, Hajj, Tours, Group tickets, Other / independent.</li>
+<li>Helper: 'Sets the sheet columns and the wording vendors see. It does NOT choose vendors.'</li>
+<li><strong>'Lead handling (our team)':</strong></li>
+<li>'Department that works these leads': 'From the campaign type', then the departments.</li>
+<li>The 'Assign to' chips list staff by email (P39). The label reads 'Assign to (nobody — the lead sits in the department queue)', or 'Assign to · <first> owns it'. The list shows 'Loading the staff list…' or 'No staff accounts to assign to yet.'</li>
+<li>Switch 'Notify the team when a lead arrives'.</li>
+<li><strong>'Vendor routing':</strong> radio options, each with an explanation:</li>
+<li>'No vendor routing'</li>
+<li>'Existing service vendors'</li>
+<li>'Campaign-specific vendors' (shows S25)</li>
+<li>'Manual vendor selection'</li>
+<li><strong>Vendor list:</strong> 'Vendors for this campaign (N selected)', with 'Only these suppliers receive this campaign…'.</li>
+<li>A checkbox list, 220px max height.</li>
+<li>Subtitle per vendor: services, 'INACTIVE', 'no sheet'.</li>
+<li>When empty: 'No vendors found. Add them in Procurement Desk › Vendors.'</li>
+<li><strong>Number fields:</strong> 'Max vendors per request' ('Blank = use the global limit') and 'Reply deadline (hours)' ('Blank = the service default') (P38).</li>
+<li><strong>Switches:</strong> 'Deliver rows to the Google Sheet', 'Notify vendors on WhatsApp'.</li>
+<li><strong>Saving:</strong> none of these write by themselves. They save with 'Save draft'.</li>
+<li><strong>Narrow:</strong> risky. There are two side-by-side number fields.</li>
+</ul>
+<h3 id="g12-s25-campaign-google-sheet">G12-S25 Campaign Google Sheet</h3>
+<ul>
+<li><strong>Where:</strong> <code>campaign_routing_panel.dart:416</code>.</li>
+<li><strong>Status text:</strong></li>
+<li>'Not connected. Create a sheet, or paste an existing sheet id below.'</li>
+<li>'The selected vendor quotes into this book.'</li>
+<li>In red when more than one vendor is ticked: 'A book holds ONE row per request…'.</li>
+<li><strong>Fields and buttons:</strong></li>
+<li>Field 'Sheet ID'.</li>
+<li>'Create campaign sheet'. While busy it shows 'Creating…' with a spinner. Once connected it reads 'Sheet connected'. It is disabled without procurement.manage. It calls the gateway action <code>createVendorSheet</code>.</li>
+<li>'Open sheet'.</li>
+<li>'Disconnect': no confirm, but it is undone by Cancel.</li>
+<li><strong>Results:</strong></li>
+<li>Success: 'Campaign sheet created. Rows land in the "<tab>" tab. Remember to press Save draft.'</li>
+<li>With no slug yet: 'Save the campaign once first — the sheet is named after its slug.'</li>
+<li>Failure: raw <code>$e</code> (P23).</li>
+</ul>
+<h3 id="g12-s26-the-questions-this-page-asks">G12-S26 The questions this page asks</h3>
+<ul>
+<li><strong>Where:</strong> <code>campaign_form_panel.dart:54</code>.</li>
+<li><strong>Header:</strong> pill 'EDITED FOR THIS CAMPAIGN' or 'DEFAULT FOR THIS SERVICE', and a 'Back to the default' button when edited, with no confirm.</li>
+<li><strong>Explanation text:</strong></li>
+<li>When edited: 'This campaign keeps its own questions…'</li>
+<li>When default: 'Editing anything here gives this campaign its own copy…'</li>
+<li><strong>Contents:</strong> question rows (S27) and 'Add back:' (S28).</li>
+<li><strong>Footer note:</strong> 'Name, WhatsApp number and email are always asked, always last…'.</li>
+<li><strong>No-form state:</strong> 'This service has no form. Its landing page offers WhatsApp instead… Adding one is an entry in kMarketingForms — in code…'. This exposes code jargon to marketing staff.</li>
+<li><strong>Changing the campaign type resets custom questions silently (P36).</strong></li>
+<li><strong>Narrow:</strong> the header Row (<code>:140</code>) holds Text, Pill, Spacer and TextButton. It passes <code>check_toolbars.mjs</code> (only one button) but has no Flexible, so it is risky at 390px.</li>
+</ul>
+<h3 id="g12-s27-question-row">G12-S27 Question row</h3>
+<ul>
+<li><strong>Where:</strong> <code>campaign_form_panel.dart:213</code>.</li>
+<li><strong>Controls:</strong></li>
+<li>'Question' and 'Example answer' fields.</li>
+<li>The field key as raw text, with a tooltip.</li>
+<li>A 'Required' checkbox.</li>
+<li>Icon buttons 'Move up', 'Move down', 'Remove this question'.</li>
+<li><strong>Condition row:</strong> 'Only ask when', a dropdown ('always' or an earlier choice question), 'is', and a dropdown of choices.</li>
+<li><strong>Narrow:</strong> breaks (P14).</li>
+</ul>
+<h3 id="g12-s28-add-back-chips">G12-S28 Add back: chips</h3>
+<ul>
+<li><strong>Where:</strong> <code>campaign_form_panel.dart:364</code>.</li>
+<li><strong>Content:</strong> ActionChips for the built-in questions not on the form. When all are present: 'Every question this service can ask is on the form.'</li>
+</ul>
+<h3 id="g12-s29-set-follow-up-date-picker-added-on-verification">G12-S29 Set follow-up date picker [added on verification]</h3>
+<ul>
+<li><strong>Where:</strong> <code>showDatePicker</code> at <code>admin_leads.dart:1184</code>.</li>
+<li><strong>Reached from:</strong> Lead detail button 'Set follow-up' / 'Follow-up: <date>'.</li>
+<li><strong>Behaviour:</strong> stock Material date picker, from yesterday to a year ahead (<code>:1186-1191</code>). Date only: no time of day and no way to clear a follow-up.</li>
+<li><strong>Feedback:</strong> 'Follow-up set for <day>.' through <code>runGuarded</code>, then the lead dialog closes. A refusal is reported and the dialog stays open.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g12-s30-document-image-zoom-view-added-on-verification">G12-S30 Document image zoom view [added on verification]</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_leads.dart:1576</code>.</li>
+<li><strong>Reached from:</strong> tapping an image row in 'Customer documents' (S14).</li>
+<li><strong>Behaviour:</strong> a bare <code>Dialog(InteractiveViewer(Image.memory))</code>, the same as the Receipt viewer (S13): no title, no close button, no download. Closed by clicking outside.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h2 id="ux-problems">UX problems</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Sev</th>
+<th>Category</th>
+<th>Screen</th>
+<th>Where</th>
+<th>Quote</th>
+<th>What a new staff member experiences</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G12-P1</td>
+<td>blocker</td>
+<td>empty-state</td>
+<td>S20</td>
+<td>admin_marketing.dart:163</td>
+<td>'Create Saudi Promo campaign'</td>
+<td>Filter chip with no matches shows "No campaigns yet" + this button; pressing it overwrites the live Saudi campaign (status published, counters 0, routing reset) with no confirm.</td>
+<td>Separate "no match" state with 'Clear filter'; seed only if the doc does not exist, with a confirm.</td>
+</tr>
+<tr>
+<td>G12-P2</td>
+<td>blocker</td>
+<td>error-state</td>
+<td>S12</td>
+<td>admin_leads.dart:1174</td>
+<td><code>if (d != null) repo.setLeadDept(lead, d);</code></td>
+<td>Dept/Assign/Payment/Docs writes not awaited or caught (also 1279, 1300, 1321); dialog closes; failures silent.</td>
+<td>Guarded writes, panel stays open, saved/failed shown at the field.</td>
+</tr>
+<tr>
+<td>G12-P3</td>
+<td>major</td>
+<td>feedback</td>
+<td>S12</td>
+<td>admin_leads.dart:1154</td>
+<td><code>() =&gt; repo.setLeadStatus(lead, s),</code></td>
+<td>Status change pops immediately; no success message; error snackbar may be lost with the popped context.</td>
+<td>Await, show saved state, then refresh.</td>
+</tr>
+<tr>
+<td>G12-P4</td>
+<td>major</td>
+<td>navigation-dead-end</td>
+<td>S19</td>
+<td>admin_marketing.dart:339</td>
+<td><code>if (_canManage &amp;&amp; p.status != 'published')</code></td>
+<td>Edited a live campaign; told "Publish from the card"; no Publish button; must Pause (page goes offline) first.</td>
+<td>'Publish changes' on live campaigns with a pending draft.</td>
+</tr>
+<tr>
+<td>G12-P5</td>
+<td>major</td>
+<td>destructive-confirm</td>
+<td>S19</td>
+<td>admin_marketing.dart:365</td>
+<td>'Pause (page shows "promotion ended")'</td>
+<td>One click takes a paid-ads page offline; Archive same; Restore returns it to draft with only '<slug> › draft.' (corrected: was "silently").</td>
+<td>Confirm Pause/Archive; say what Restore does.</td>
+</tr>
+<tr>
+<td>G12-P6</td>
+<td>major</td>
+<td>destructive-confirm</td>
+<td>S23</td>
+<td>admin_marketing.dart:1537</td>
+<td><code>child: const Text('Cancel')),</code></td>
+<td>Cancel discards ~60 fields without asking (comment at 620 claims it asks; there is no dirty check in the file). (corrected: the claim that Escape also closes it was dropped; the dialog is not barrier-dismissible.)</td>
+<td>Dirty-state guard.</td>
+</tr>
+<tr>
+<td>G12-P7</td>
+<td>major</td>
+<td>consistency</td>
+<td>S3</td>
+<td>admin_leads.dart:696</td>
+<td>'Search name / phone / campaign…'</td>
+<td>Two search boxes, same hint, different fields; export ignores the table's box.</td>
+<td>One search box feeding table and export.</td>
+</tr>
+<tr>
+<td>G12-P8</td>
+<td>major</td>
+<td>other</td>
+<td>S3</td>
+<td>admin_leads.dart:786</td>
+<td>'Select all in view'</td>
+<td>Ticking it says "All N selected" but no bulk bar appears; it is wired to nothing.</td>
+<td>Remove; use the table header checkbox.</td>
+</tr>
+<tr>
+<td>G12-P9</td>
+<td>major</td>
+<td>label-jargon</td>
+<td>S8</td>
+<td>admin_leads.dart:586</td>
+<td>'bookings.update permission.'</td>
+<td>Permission keys in messages (also 596, 1157, 1620).</td>
+<td>Plain-words access messages.</td>
+</tr>
+<tr>
+<td>G12-P10</td>
+<td>major</td>
+<td>label-jargon</td>
+<td>S18</td>
+<td>admin_marketing.dart:136</td>
+<td>'"marketing.manage" permission.'</td>
+<td>Read-only users see a permission key where the main button would be.</td>
+<td>"View only — ask an admin…"</td>
+</tr>
+<tr>
+<td>G12-P11</td>
+<td>major</td>
+<td>label-jargon</td>
+<td>S24</td>
+<td>campaign_routing_panel.dart:120</td>
+<td>'The supplier list needs the procurement.view permission — '</td>
+<td>procurement.view / procurement.manage in warnings.</td>
+<td>Plain words.</td>
+</tr>
+<tr>
+<td>G12-P12</td>
+<td>major</td>
+<td>responsive</td>
+<td>S1</td>
+<td>admin_leads.dart:309</td>
+<td><code>final headerChildren = &lt;Widget&gt;[</code></td>
+<td>On a phone the non-scrolling header (toolbar, six 190px KPI cards, a search box and up to six dropdowns) is taller than the screen; table has no room. (corrected: was "seven filter dropdowns".)</td>
+<td>Header inside the scroll; KPI strip scrolls sideways; Filters sheet.</td>
+</tr>
+<tr>
+<td>G12-P13</td>
+<td>major</td>
+<td>responsive</td>
+<td>S19</td>
+<td>admin_marketing.dart:324</td>
+<td><code>trailing: Wrap(spacing: 0, children: [</code></td>
+<td>Five icon buttons + three pills crush the card at 390px.</td>
+<td>Overflow menu; pills on second line.</td>
+</tr>
+<tr>
+<td>G12-P14</td>
+<td>major</td>
+<td>responsive</td>
+<td>S27</td>
+<td>campaign_form_panel.dart:292</td>
+<td>'Move up'</td>
+<td>One Row of 2 fields + key + checkbox + 3 icons; fields collapse on phones.</td>
+<td>Stacked card under 600px.</td>
+</tr>
+<tr>
+<td>G12-P15</td>
+<td>major</td>
+<td>label-jargon</td>
+<td>S23</td>
+<td>admin_marketing.dart:1220</td>
+<td>'Booking OPENS at (ISO date-time)'</td>
+<td>Slug, H1, CTA, ISO, SEO, No-index labels.</td>
+<td>Plain labels + pickers.</td>
+</tr>
+<tr>
+<td>G12-P16</td>
+<td>major</td>
+<td>form-validation</td>
+<td>S23</td>
+<td>admin_marketing.dart:1126</td>
+<td>'Page visible from (YYYY-MM-DD HH:MM, blank '</td>
+<td>Two typed date formats; booking open/close never validated, and the public page reads them with <code>DateTime.tryParse</code>, so a typo silently drops the countdown. (corrected: effect on the live page stated from campaign_screen.dart:502.)</td>
+<td>Date-time pickers, inline errors.</td>
+</tr>
+<tr>
+<td>G12-P17</td>
+<td>major</td>
+<td>hierarchy</td>
+<td>S23</td>
+<td>admin_marketing.dart:1190</td>
+<td>'FAQs (one per line: Question || Answer)'</td>
+<td>Two FAQ inputs, three fare small-print fields, two terms fields.</td>
+<td>One field per page element, grouped by page section.</td>
+</tr>
+<tr>
+<td>G12-P18</td>
+<td>major</td>
+<td>error-state</td>
+<td>S22</td>
+<td>admin_marketing.dart:546</td>
+<td><code>await batch.commit();</code></td>
+<td>Duplicate fails silently (existence check at 480 and the commit are both uncaught). (severity corrected: was blocker; nothing is lost, the copy simply does not appear.)</td>
+<td>Busy state + explained error.</td>
+</tr>
+<tr>
+<td>G12-P19</td>
+<td>major</td>
+<td>error-state</td>
+<td>S20</td>
+<td>admin_marketing.dart:564</td>
+<td><code>await (db.batch()</code></td>
+<td>Seed has no success, busy or error feedback. (severity corrected: was blocker; the data-loss part is P1.)</td>
+<td>Busy + result message.</td>
+</tr>
+<tr>
+<td>G12-P20</td>
+<td>blocker</td>
+<td>error-state</td>
+<td>S16</td>
+<td>admin_leads.dart:1513</td>
+<td><code>await widget.onSave(_controller.text.trim());</code></td>
+<td>Requirements / Deal value / Final result: no confirmation, refusal silent.</td>
+<td>Saved/failed at the field.</td>
+</tr>
+<tr>
+<td>G12-P21</td>
+<td>major</td>
+<td>consistency</td>
+<td>S5</td>
+<td>admin_leads.dart:624</td>
+<td>'Delete failed: $e — you are signed in '</td>
+<td>Accounts users are offered bulk Delete that always fails, with a raw error.</td>
+<td>Hide Delete from non-Super-Admin.</td>
+</tr>
+<tr>
+<td>G12-P22</td>
+<td>major</td>
+<td>error-state</td>
+<td>S23</td>
+<td>admin_marketing.dart:1086</td>
+<td>'Save failed: $e'</td>
+<td>Raw exceptions (also status change at 422).</td>
+<td>Mapped plain messages; raw behind Details.</td>
+</tr>
+<tr>
+<td>G12-P23</td>
+<td>minor</td>
+<td>error-state</td>
+<td>S25</td>
+<td>campaign_routing_panel.dart:96</td>
+<td><code>_sheetResult = '$e';</code></td>
+<td>Raw exception under the sheet buttons.</td>
+<td>Plain message.</td>
+</tr>
+<tr>
+<td>G12-P24</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S4</td>
+<td>admin_leads.dart:115</td>
+<td><code>StatusPill('due', cc.error)</code></td>
+<td>Raw lower-case 'due', 'inquiry', 'booking', 'pending', 'received'.</td>
+<td>Proper labels.</td>
+</tr>
+<tr>
+<td>G12-P25</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S18</td>
+<td>admin_marketing.dart:143</td>
+<td><code>['all', 'live', 'draft', 'published', 'paused',</code></td>
+<td>Raw chip keys; 'live' vs 'published' unexplained.</td>
+<td>Labelled chips with counts.</td>
+</tr>
+<tr>
+<td>G12-P26</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S2</td>
+<td>admin_leads.dart:663</td>
+<td>'Converted'</td>
+<td>KPI says Converted, status says Won.</td>
+<td>One word.</td>
+</tr>
+<tr>
+<td>G12-P27</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S12</td>
+<td>admin_leads.dart:1171</td>
+<td>'Dept: ${d.label}'</td>
+<td>HR offered here but not at create/bulk.</td>
+<td>One department list.</td>
+</tr>
+<tr>
+<td>G12-P28</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S12</td>
+<td>admin_leads.dart:1138</td>
+<td><code>underline: const SizedBox(),</code></td>
+<td>Dropdowns look like text among up to seven outlined buttons (corrected: was "ten equal-weight controls" / "eight outlined buttons"); no primary; dept move silently removes lead from own queue.</td>
+<td>Labelled property panel + one primary.</td>
+</tr>
+<tr>
+<td>G12-P29</td>
+<td>minor</td>
+<td>status-clarity</td>
+<td>S19</td>
+<td>admin_marketing.dart:110</td>
+<td><code>_routingBySlug = routingAsync.value ?? const {};</code></td>
+<td>Red 'NO ROUTING' flashes on every card while loading.</td>
+<td>Neutral loading chip.</td>
+</tr>
+<tr>
+<td>G12-P30</td>
+<td>minor</td>
+<td>status-clarity</td>
+<td>S19</td>
+<td>admin_marketing.dart:279</td>
+<td>'SCHEDULED / WINDOW'</td>
+<td>Unclear if not started or ended.</td>
+<td>"Starts …" / "Ended …".</td>
+</tr>
+<tr>
+<td>G12-P31</td>
+<td>major</td>
+<td>label-jargon</td>
+<td>S19</td>
+<td>admin_marketing.dart:204</td>
+<td>'ROUTED' / 'NO ROUTING'</td>
+<td>Routing/form pills and '% conv', '/promo/<slug>', 'UTM'.</td>
+<td>Business words.</td>
+</tr>
+<tr>
+<td>G12-P32</td>
+<td>minor</td>
+<td>form-validation</td>
+<td>S10</td>
+<td>admin_leads.dart:972</td>
+<td>'Enter a real phone number — '</td>
+<td>Validation only on submit, via snackbar; no busy state.</td>
+<td>Inline errors + busy.</td>
+</tr>
+<tr>
+<td>G12-P33</td>
+<td>minor</td>
+<td>responsive</td>
+<td>S10</td>
+<td>admin_leads.dart:924</td>
+<td>'Campaign form'</td>
+<td>Two-per-row fields at 390px; dropdowns may overflow.</td>
+<td>Single column on phones.</td>
+</tr>
+<tr>
+<td>G12-P34</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S11</td>
+<td>admin_leads.dart:327</td>
+<td>'Import Excel'</td>
+<td>Button says Excel, dialog and picker accept only .csv/.txt; the .xlsx the 'Excel' export makes cannot be imported back.</td>
+<td>'Import from CSV' (or accept .xlsx).</td>
+</tr>
+<tr>
+<td>G12-P35</td>
+<td>minor</td>
+<td>feedback</td>
+<td>S1</td>
+<td>admin_leads.dart:331</td>
+<td><code>onPressed: () =&gt; _export(leads, pdf: false),</code></td>
+<td>No busy state or error for export.</td>
+<td>Busy + result.</td>
+</tr>
+<tr>
+<td>G12-P36</td>
+<td>major</td>
+<td>destructive-confirm</td>
+<td>S26</td>
+<td>campaign_form_panel.dart:93</td>
+<td><code>if (old.serviceKey != widget.serviceKey &amp;&amp; _custom != null) {</code></td>
+<td>Changing campaign type or 'Back to the default' silently drops custom questions.</td>
+<td>Confirm with count of edits lost.</td>
+</tr>
+<tr>
+<td>G12-P37</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S27</td>
+<td>campaign_form_panel.dart:275</td>
+<td><code>child: Text(field.key,</code></td>
+<td>Internal keys like makkahNights shown mid-row.</td>
+<td>Caption / info icon.</td>
+</tr>
+<tr>
+<td>G12-P38</td>
+<td>minor</td>
+<td>form-validation</td>
+<td>S24</td>
+<td>campaign_routing_panel.dart:285</td>
+<td><code>int.tryParse(v.trim()) ?? 0</code></td>
+<td>'48h' silently becomes "use the default".</td>
+<td>Number inputs + inline error.</td>
+</tr>
+<tr>
+<td>G12-P39</td>
+<td>minor</td>
+<td>other</td>
+<td>S24</td>
+<td>campaign_routing_panel.dart:350</td>
+<td><code>label: Text(m.email, ...)</code></td>
+<td>Email-only chips sorted by email; the first ticked owns the lead, which the label 'Assign to · <email> owns it' does state (corrected: was "silently owns").</td>
+<td>People picker with names; owner marked.</td>
+</tr>
+<tr>
+<td>G12-P40</td>
+<td>major</td>
+<td>error-state</td>
+<td>S14</td>
+<td>admin_leads.dart:1540</td>
+<td><code>if (!snap.hasData) {</code></td>
+<td>Documents load error spins forever; Close still works. (severity corrected: was blocker.)</td>
+<td>Explained error + Try again.</td>
+</tr>
+<tr>
+<td>G12-P41</td>
+<td>major</td>
+<td>navigation-dead-end</td>
+<td>S14</td>
+<td>admin_leads.dart:1575</td>
+<td><code>onTap: isImage</code></td>
+<td>PDF documents cannot be opened or downloaded.</td>
+<td>Open/download for all types.</td>
+</tr>
+<tr>
+<td>G12-P42</td>
+<td>major</td>
+<td>error-state</td>
+<td>S15</td>
+<td>admin_leads.dart:1657</td>
+<td><code>await ref.read(adminRepoProvider).setLeadStatus(lead, LeadStatus.won);</code></td>
+<td>Booking made but lead not marked Won on failure; uncaught; no busy during lookup.</td>
+<td>Guard + explicit partial-success message.</td>
+</tr>
+<tr>
+<td>G12-P43</td>
+<td>minor</td>
+<td>responsive</td>
+<td>S23</td>
+<td>admin_marketing.dart:1101</td>
+<td><code>height: 560,</code></td>
+<td>Fixed-height editor overflows with phone keyboard.</td>
+<td>Full-screen editor on phones.</td>
+</tr>
+<tr>
+<td>G12-P44</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S19</td>
+<td>admin_marketing.dart:326</td>
+<td>'Preview / open live page'</td>
+<td>"Preview" shows the published page, not the draft just edited.</td>
+<td>Rename; add draft preview in editor.</td>
+</tr>
+<tr>
+<td>G12-P45</td>
+<td>minor</td>
+<td>status-clarity</td>
+<td>S12</td>
+<td>admin_leads.dart:1148</td>
+<td><code>onChanged: !canChangeStatus(</code></td>
+<td>Status dropdown disabled with no reason shown.</td>
+<td>Reason under the control.</td>
+</tr>
+<tr>
+<td>G12-P46 [added on verification]</td>
+<td>major</td>
+<td>destructive-confirm</td>
+<td>S17</td>
+<td>admin_leads.dart:1440</td>
+<td>'This permanently removes "${lead.name}" and its '</td>
+<td>Deleting one booking lead also deletes its passport/CNIC scans (deleteLead › bulkDeleteLeads), but this confirm does not say so.</td>
+<td>Reuse the bulk confirm text.</td>
+</tr>
+<tr>
+<td>G12-P47 [added on verification]</td>
+<td>minor</td>
+<td>feedback</td>
+<td>S7</td>
+<td>admin_leads.dart:554</td>
+<td>'assigned to $email.'</td>
+<td>'— Unassign —' reports 'N leads assigned to .'</td>
+<td>'Assignment cleared on N leads.'</td>
+</tr>
+<tr>
+<td>G12-P48 [added on verification]</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S6</td>
+<td>admin_leads.dart:540</td>
+<td>'moved to $dept.'</td>
+<td>Message prints the department id: 'moved to visas.', 'groupTickets', 'digitalMarketing'.</td>
+<td>Department label.</td>
+</tr>
+<tr>
+<td>G12-P49 [added on verification]</td>
+<td>major</td>
+<td>feedback</td>
+<td>S10</td>
+<td>admin_leads.dart:995</td>
+<td>'Add Lead'</td>
+<td>Button stays enabled during the write; a double press adds the lead twice (add() with a new id) and sends two notifications.</td>
+<td>Disable + 'Adding…'.</td>
+</tr>
+<tr>
+<td>G12-P50 [added on verification]</td>
+<td>minor</td>
+<td>status-clarity</td>
+<td>S12</td>
+<td>admin_leads.dart:1265</td>
+<td>'Assign: nobody'</td>
+<td>Shows 'nobody' when the assignee is disabled or the staff list has not loaded, contradicting 'Assigned staff'; options are bare emails.</td>
+<td>Show current assignee, loading state, names.</td>
+</tr>
+<tr>
+<td>G12-P51 [added on verification]</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S4</td>
+<td>admin_leads.dart:163</td>
+<td><code>text: (l) =&gt; l.source,</code></td>
+<td>Source column and export print the raw slug while filter and detail use words.</td>
+<td>sourceLabel everywhere.</td>
+</tr>
+<tr>
+<td>G12-P52 [added on verification]</td>
+<td>minor</td>
+<td>status-clarity</td>
+<td>S1</td>
+<td>admin_leads.dart:260</td>
+<td><code>ref.watch(leadsProvider)</code></td>
+<td>Without bookings.view, booking leads are silently dropped (admin_providers.dart:330-346); nothing says so.</td>
+<td>Quiet access note above the table.</td>
+</tr>
+<tr>
+<td>G12-P53 [added on verification]</td>
+<td>minor</td>
+<td>empty-state</td>
+<td>S4</td>
+<td>admin_leads.dart:401</td>
+<td>'No leads match the filters'</td>
+<td>Same title for "no leads at all" and "filtered out"; no reset for the toolbar filters (only the table's 'Clear the search').</td>
+<td>'Clear filters' + separate first-run state.</td>
+</tr>
+<tr>
+<td>G12-P54 [added on verification]</td>
+<td>minor</td>
+<td>form-validation</td>
+<td>S23</td>
+<td>admin_marketing.dart:915</td>
+<td><code>RegExp(r'[^a-z0-9-]'), '-');</code></td>
+<td>Slug silently rewritten on Save ('Umrah Offer!' › 'umrah-offer-'); no format/length check unlike Duplicate.</td>
+<td>Live check + show final link.</td>
+</tr>
+<tr>
+<td>G12-P55 [added on verification]</td>
+<td>minor</td>
+<td>form-validation</td>
+<td>S23</td>
+<td>admin_marketing.dart:862</td>
+<td><code>int.tryParse(t.text.trim()) ?? 0</code></td>
+<td>Tier '10+' saves as 0 tickets; a tier with blank Benefit is dropped on Save.</td>
+<td>Number input + warning.</td>
+</tr>
+<tr>
+<td>G12-P56 [added on verification]</td>
+<td>minor</td>
+<td>other</td>
+<td>S25</td>
+<td>campaign_routing_panel.dart:451</td>
+<td><code>ValueKey('campaign-sheet-${_r.sheetId}')</code></td>
+<td>Field key changes on every keystroke, so typing a Sheet ID loses focus after each character; only paste works.</td>
+<td>Stable key.</td>
+</tr>
+<tr>
+<td>G12-P57 [added on verification]</td>
+<td>minor</td>
+<td>responsive</td>
+<td>S26</td>
+<td>campaign_form_panel.dart:141</td>
+<td>'The questions this page asks'</td>
+<td>Header Row (text, pill, Spacer, button) has nothing flexible and overflows in a phone-width dialog once edited.</td>
+<td>Wrap the header.</td>
+</tr>
+<tr>
+<td>G12-P58 [added on verification]</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S26</td>
+<td>campaign_form_panel.dart:131</td>
+<td>'Adding one is an entry in kMarketingForms'</td>
+<td>Code constant name shown to marketing staff.</td>
+<td>Plain sentence.</td>
+</tr>
+<tr>
+<td>G12-P59 [added on verification]</td>
+<td>major</td>
+<td>destructive-confirm</td>
+<td>S27</td>
+<td>campaign_form_panel.dart:185</td>
+<td><code>_edit([...fields]..removeAt(i)),</code></td>
+<td>Removing or moving a question that a later 'Only ask when' depends on gives no warning; per the file's own comment (393-396) that hides the dependent question on the live form for ever.</td>
+<td>Warn and clear dependent conditions.</td>
+</tr>
+<tr>
+<td>G12-P60 [added on verification]</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S24</td>
+<td>campaign_routing_panel.dart:264</td>
+<td><code>v.serviceKeys.join(', ')</code></td>
+<td>Supplier rows show raw service keys ('flight, groupTicket') and 'no sheet'.</td>
+<td>Service names in words.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="business-logic-flags-not-ux-fixes">Business-logic flags (not UX fixes)</h2>
+<ol>
+<li><code>admin_marketing.dart:570</code>: the Saudi seed writes status 'published' directly, both draft and published equal to the seed. Through <code>toMap</code> it also writes views, waClicks and leads as 0. The routing is written unconfigured, with merge:true. The comment at 599 says merge "never overwrites routing somebody has since configured". But <code>CampaignRouting.toMap</code> (marketing_page.dart:426-438) writes mode, vendorIds, sheetId and assignTo explicitly, so a re-run does overwrite them. This may be intended for first run only.</li>
+<li><code>admin_marketing.dart:405</code>: publishing <code>saudi-promo-tickets</code> with an empty draft publishes the built-in seed.</li>
+<li><code>admin_marketing.dart:384</code>: Restore from archive gives 'draft', not the previous status.</li>
+<li><code>admin_marketing.dart:339</code>: Publish is not offered while the campaign is published. Pushing an edited draft to a live page requires Pause first.</li>
+<li><code>admin_marketing.dart:1056</code>: the server echo check after Save compares only five fields: the booking window text, the open/close times and the fare from/to.</li>
+<li><code>admin_leads.dart:1354</code>: Deal value strips every non-digit. '1.5 lakh' saves as 15, and '450,000.50' saves as 45000050. This number feeds the marketing ROI in <code>marketing_perf.dart</code>.</li>
+<li><code>admin_leads.dart:640</code> vs <code>:74</code>: the 'Follow-ups due' KPI includes the next 24h, while the 'due' pill means overdue only.</li>
+<li><code>admin_leads.dart:1168</code>: HR is a valid department in Lead detail but excluded at create (902) and in bulk assign (1694).</li>
+<li><code>admin_leads.dart:842</code>: an overseer's manual lead defaults to the 'sales' department.</li>
+<li><code>admin_leads.dart:297</code>: the window is the newest 250 leads across all departments, filtered client-side. Department users are auto-widened up to 1000. This is a documented trade-off: there is no composite index.</li>
+<li><code>admin_leads.dart:599</code>: bulk Delete is offered to Accounts, but only Super Admin passes the rules.</li>
+<li><code>admin_leads.dart:1656</code>: Won is written after the booking is created. If that write fails, the booking exists and the lead stays open.</li>
+<li><code>admin_leads.dart:822</code>: imported rows default to source 'excel-import'. The repo stamps fan-out as done, so imported leads never reach suppliers.</li>
+<li><code>marketing_perf.dart:62</code>: conversion = won / total, and total includes open leads.</li>
+<li><code>campaign_routing_panel.dart:78</code>: <code>createVendorSheet</code> uses the name 'CAMPAIGN <slug>' and falls back to the 'Air Tickets' tab when the service key has no tab name (e.g. 'other', which <code>kServiceTabNames</code> in admin_api.dart:253 does not list).</li>
+<li>[added on verification] <code>admin_leads.dart:826</code>: imported rows go through <code>Department.byId</code>, which returns Umrah Packages for a blank or unknown id (<code>cms_models.dart:28-29</code>). A CSV row with an empty or misspelled Department lands in the Umrah desk.</li>
+<li>[added on verification] <code>admin_marketing.dart:1150</code>: for a new campaign the routing panel receives the slug exactly as typed, so 'Create campaign sheet' names the sheet 'CAMPAIGN <typed text>', while Save lowercases and dash-replaces the slug (<code>:914</code>). The sheet name and the page address can differ.</li>
+<li>[added on verification] <code>admin_marketing.dart:583</code>: the Saudi seed also writes <code>startAt</code> and <code>endAt</code> as null (<code>MarketingPage.toMap</code> always writes both keys), so re-running it clears the live campaign's visibility window.</li>
+</ol>
+<h2 id="must-keep-behaviours-found-here">Must-keep behaviours found here</h2>
+<p>None of the named keep-list items (autosave drafts, popup quotation creation, validity indicator, voucher picker, Urdu/English print gate, PDF theme selection) live in these files except the <strong>list KPI strip</strong> and <strong>per-row Open</strong>. Found here:</p>
+<ul>
+<li><strong>List KPI strip</strong> on Leads &amp; CRM: <code>admin_leads.dart:634</code>.</li>
+<li><strong>Per-row Open and quick-view peek</strong>: <code>admin_leads.dart:391</code>, <code>:395</code>.</li>
+<li><strong>Leads Excel/PDF export:</strong></li>
+<li>The PDF uses the house theme through <code>exportPdf</code> (<code>:1038</code>). Do not change the PDF design.</li>
+<li>The export has 19 columns, including Reference and Value.</li>
+<li><strong>Convert to booking:</strong></li>
+<li>It is idempotent: <code>bookingForLead</code> refuses a second booking.</li>
+<li>It opens the full form prefilled, via <code>BookingPrefill.fromLead(</code>.</li>
+<li>Pinned by <code>test/booking_lens_test.dart:254-264</code>, which reads the source for 'Convert to booking', 'bookingForLead' and 'BookingPrefill.fromLead('.</li>
+<li><strong>Attribution panel:</strong></li>
+<li>It renders labelled rows, and Source is shown in words.</li>
+<li>Pinned by <code>test/attribution_labels_test.dart:216-227</code>. The test requires <code>attributionRows(lead.attribution)</code> and <code>DetailRow('Source', sourceLabel(lead.source))</code> in <code>admin_leads.dart</code>, and forbids the text <code>utm_term</code>.</li>
+<li><strong>Bulk delete confirm</strong> with counts and the documents warning: <code>:437</code>.</li>
+<li><strong>Notes and New Lead keep the operator's typing on failure:</strong> <code>:1395</code>, <code>:993</code>.</li>
+<li><strong>Bulk Set status</strong> skips rows the account cannot change and counts them: <code>:580</code>.</li>
+<li><strong>Campaign draft/publish separation</strong> and the publish confirmation: <code>admin_marketing.dart:349</code>.</li>
+<li><strong>Server-acknowledged campaign Save:</strong> <code>:1004-1090</code>.</li>
+<li><strong>campaignDocuments one-batch pairing</strong> at Save and Duplicate. Pinned by <code>test/campaign_service_key_test.dart:172-256</code>, which counts:</li>
+<li>exactly 2 <code>campaignDocuments(</code> calls;</li>
+<li>exactly 2 <code>set(db.collection('campaignRouting')</code> writes, each followed by <code>docs.routing</code>;</li>
+<li>the anchors <code>set(ref, pageMap</code> and <code>set(target, docs.page</code> inside a <code>db.batch()</code> and <code>batch.commit()</code> window;</li>
+<li>no <code>['serviceKey']</code>.</li>
+<li><strong>Draft merge</strong> <code>...(widget.existing?.draft ?? const {})</code> and <code>countdownTitle: _cfg.countdownTitle</code>. Pinned by <code>test/campaign_content_keys_test.dart:72-99</code>, which also requires that 'Why-us bullets' and <code>_campCountdownTitle</code> are absent.</li>
+<li><strong>Editor not barrier-dismissible</strong> (<code>:623</code>). <strong>New campaigns default to no-index</strong> (<code>:673</code>). <strong>Fare mismatch hint</strong> (<code>:743</code>). <strong>Duplicate</strong> asks for the slug first and copies routing (<code>:442</code>, <code>:499</code>).</li>
+<li><strong>Form-question keys are locked</strong> and Add back offers only built-in keys: <code>campaign_form_panel.dart:272</code>, <code>:364</code>.</li>
+<li><strong>Routing status banner:</strong> <code>campaign_routing_panel.dart:379</code>.</li>
+<li><strong>Lead performance arithmetic:</strong> <code>marketing_perf.dart</code>, pinned by <code>test/marketing_perf_test.dart</code>.</li>
+<li>[added on verification] <strong><code>tool/rules/b2cspeed.test.mjs</code> source pins on <code>admin_leads.dart</code>:</strong> 'Load older leads' with <code>all.length &gt;= ref.watch(leadsWindowProvider)</code>, the 250ms search debounce and its dispose, <code>label: 'Delete',</code>, <code>_confirmDeleteLeads(context, leads)</code>, <code>confirms: false,</code>, the inquiry/inquiries plural, 'passport / CNIC', 'needs the Super Admin account' and 'you are signed in as $who'. A plain-words rewrite for P21 must keep these strings or change the guard on purpose.</li>
+<li>[added on verification] <strong>Same file, on <code>admin_marketing.dart</code>:</strong> <code>doc('_index')</code> with <code>FieldValue.arrayUnion([slug])</code>, and <code>d.id != '_index'</code> in the list stream.</li>
+<li>[added on verification] <strong><code>tool/rules/campaignlead.test.mjs</code>:</strong> the Saudi seed must write <code>campaignRouting/saudi-promo-tickets</code> with <code>SetOptions(merge: true)</code> beside the page. A P1 fix keeps that document in the seed.</li>
+</ul>
+<h2 id="backend-contract-touched">Backend contract touched</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Name</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>firestore-read</td>
+<td><code>inquiries</code> + <code>bookings</code>, orderBy createdAt, limit window (leadsProvider)</td>
+<td>admin_leads.dart:260 (providers 213-238)</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>{collection}/{id}/notes</code></td>
+<td>admin_leads.dart:1078</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>bookings/{id}/documents</code></td>
+<td>admin_leads.dart:1534</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>bulkAssignLeads (dept/assignedTo/assignedAt/assignedBy + note)</td>
+<td>admin_leads.dart:538, 552</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>bulkSetLeadStatus (status or crmStatus, handled, wonAt + note)</td>
+<td>admin_leads.dart:590</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>bulkDeleteLeads (notes, documents, parent)</td>
+<td>admin_leads.dart:613</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>importLeads (<code>inquiries/excel_&lt;hash&gt;</code>, fanout done)</td>
+<td>admin_leads.dart:813</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>createManualLead (<code>inquiries</code> add + notification)</td>
+<td>admin_leads.dart:980</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>setLeadStatus / setLeadDept / setFollowUp / assignLead / setLeadFields / addNote / deleteLead</td>
+<td>admin_leads.dart:1154, 1174, 1195, 1279, 1300, 1394, 1447</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td>BookingRepo.bookingForLead</td>
+<td>admin_leads.dart:1627</td>
+</tr>
+<tr>
+<td>other</td>
+<td>showNewBooking (booking create), showInvoiceEditor (invoice create), showBookingDetail</td>
+<td>admin_leads.dart:1645, 1221, 1661</td>
+</tr>
+<tr>
+<td>auth</td>
+<td>FirebaseAuth.currentUser email</td>
+<td>admin_leads.dart:621</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>campaignRouting</code> stream; <code>marketingPages</code> stream (skips <code>_index</code>)</td>
+<td>admin_marketing.dart:43, 54</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td><code>marketingPages/{slug}</code> status (+published) then server read-back</td>
+<td>admin_marketing.dart:402, 410</td>
+</tr>
+<tr>
+<td>firestore-read/write</td>
+<td>Duplicate: existence check, source routing read, batch page+routing+<code>_index</code></td>
+<td>admin_marketing.dart:480, 499, 540</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>Seed batch: <code>marketingPages/saudi-promo-tickets</code>, <code>campaignRouting/saudi-promo-tickets</code>, <code>_index</code></td>
+<td>admin_marketing.dart:564</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>Save draft: existence check (create), batch page (merge) + routing (merge) + <code>_index</code>, server read-back</td>
+<td>admin_marketing.dart:1011, 1035, 1049</td>
+</tr>
+<tr>
+<td>http</td>
+<td><code>https://mavensflytravel.com/promo/{slug}</code></td>
+<td>admin_marketing.dart:328</td>
+</tr>
+<tr>
+<td>gateway</td>
+<td><code>createVendorSheet</code> {vendorName: 'CAMPAIGN <slug>', services: [tab]}</td>
+<td>campaign_routing_panel.dart:79</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td>vendors, staff list</td>
+<td>campaign_routing_panel.dart:105, 326</td>
+</tr>
+<tr>
+<td>http</td>
+<td>campaign sheet URL</td>
+<td>campaign_routing_panel.dart:480</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>hotelRequests</code> where campaignId (campaignRequestsStream; no caller found in lib/)</td>
+<td>campaign_routing_panel.dart:508</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>notifications + activity log written by the lead repo methods (<code>pushNotification</code>, <code>_log</code>) [added on verification]</td>
+<td>admin_leads.dart:980</td>
+</tr>
+<tr>
+<td>other</td>
+<td>Leads .xlsx (<code>exportSheet</code>) and PDF (<code>exportPdf</code>, house theme) built in the browser, no server call [added on verification]</td>
+<td>admin_leads.dart:1038</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="design-system-usage">Design-system usage</h2>
+<p>These are counts per file over the five files only. They were run from <code>lib/features/admin</code> with:</p>
+<pre><code>F=&quot;admin_leads.dart admin_marketing.dart campaign_form_panel.dart campaign_routing_panel.dart marketing_perf.dart&quot;
+grep -c -E '&lt;pattern&gt;' $F
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>leads</th>
+<th>marketing</th>
+<th>form_panel</th>
+<th>routing_panel</th>
+<th>perf</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Color\(0x</code></td>
+<td>0</td>
+<td>1 (<code>0xFFB26A00</code> at 1370)</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>Colors\.</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>\bcc\.</code> (older palette)</td>
+<td>25</td>
+<td>22</td>
+<td>7</td>
+<td>21</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>AdminColors\.</code> / <code>AdminSpacing\.</code></td>
+<td>0 / 0</td>
+<td>0 / 0</td>
+<td>0 / 0</td>
+<td>0 / 0</td>
+<td>0 / 0</td>
+</tr>
+<tr>
+<td><code>AppSpace\.</code></td>
+<td>37</td>
+<td>8</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>fontSize:</code></td>
+<td>3</td>
+<td>9</td>
+<td>0</td>
+<td>2</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>TextStyle\(</code></td>
+<td>2</td>
+<td>3</td>
+<td>0</td>
+<td>2</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>AppType\.</code></td>
+<td>15</td>
+<td>13</td>
+<td>9</td>
+<td>19</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>GoogleFonts\.</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>ElevatedButton</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>FilledButton</code></td>
+<td>5</td>
+<td>4</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>OutlinedButton</code></td>
+<td>12</td>
+<td>0</td>
+<td>0</td>
+<td>2</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>TextButton</code></td>
+<td>5</td>
+<td>4</td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>IconButton\(</code> (without tooltip)</td>
+<td>0 (0)</td>
+<td>8 (0)</td>
+<td>3 (0)</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>SnackBar\(</code></td>
+<td>9</td>
+<td>11</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>AlertDialog\(</code> / <code>SimpleDialog\(</code></td>
+<td>4 / 3</td>
+<td>2 / 0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>CircularProgressIndicator</code> / <code>LinearProgressIndicator</code></td>
+<td>1 / 1</td>
+<td>0 / 0</td>
+<td>0</td>
+<td>1 / 0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>skeleton widgets</td>
+<td>0 direct (via <code>AsyncSection</code>: 2)</td>
+<td>0 direct (via <code>AsyncSection</code>: 1)</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>withOpacity</code> (deprecated)</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>Shared components used:
+- <code>admin_leads.dart</code>: <code>SectionToolbar</code>, <code>StatCard</code> ×6, <code>StatusPill</code> ×6, <code>FilterDropdown</code> ×6, <code>ToolbarSearch</code>, <code>AsyncSection</code>, <code>AppTable</code> (with <code>AppColumn</code> and <code>AppBulkAction</code>), <code>DetailRow</code> ×19, <code>runGuarded</code> ×8, <code>confirmDialog</code> ×1, <code>dialogWidth</code> ×3. It also uses <code>showCsvImportDialog</code>, <code>exportPdf</code> and <code>exportSheet</code>.
+- <code>admin_marketing.dart</code>: <code>SectionToolbar</code>, <code>AsyncSection</code>, <code>EmptyState</code>, <code>AdminPanel</code>, <code>confirmDialog</code>, <code>dialogWidth</code> ×2.
+- <code>campaign_form_panel.dart</code>: private <code>_Pill</code> and <code>_Note</code>.
+- <code>campaign_routing_panel.dart</code>: all styling is inline (<code>cc.*</code> and <code>AppType</code>).
+- All four UI files are in the old console system; none uses the new Mavens Live tokens.</p>
+<h2 id="redesign-recommendations">Redesign recommendations</h2>
+<p><strong>Pattern A: list page with KPIs (S1–S4, S18–S19).</strong>
+- Use one shared list-page template:
+  - a page header with title, count and one primary button ('New lead' / 'New campaign');
+  - secondary actions (Import, Export) in an overflow menu;
+  - a KPI strip that scrolls sideways on phones, where each tile applies its filter;
+  - <strong>one</strong> search box with filter chips, and a 'Filters' sheet under 600px;
+  - then the table, which becomes a card list under 600px.
+- Everything above the table scrolls with it.
+- Designed empty states should tell "nothing yet" apart from "nothing matches", with 'Clear filters'. Use skeleton loading and explained errors (already in place).
+- Campaigns become rows with a single status chip in words, a health line ('Suppliers set' / 'No suppliers', 'Form out of date'), and an overflow menu holding: Open live page, Edit, Publish changes, Pause, Duplicate, Archive/Restore.
+- Pause and Archive confirm. Publish is available whenever the draft differs from the live page.
+- The Saudi seed only shows when that document is absent, and asks for confirmation.
+- Firestore reads and writes stay exactly as today.</p>
+<p><strong>Pattern B: record workspace (S12–S17).</strong>
+- Replace the Lead detail AlertDialog with a right-side drawer on desktop and a full-screen page on phones:
+  - a header with name, reference, Inquiry/Booking chip and status chip;
+  - <strong>one primary action</strong> that depends on state: 'Convert to booking' for a won or quoted lead, otherwise 'Add follow-up';
+  - a labelled property panel: Status, Department, Assigned to, Follow-up, Payment, Documents, Deal value;
+  - collapsible sections: "Where this lead came from", "Form answers", "Requirements", "Final result";
+  - the notes timeline.
+- Every field saves through <code>runGuarded</code> with an inline 'Saving… / Saved / Couldn't save — <reason>' and never closes the panel by itself.
+- Documents and Receipt open in a shared file viewer that handles images and PDFs, with Download and an explained error.
+- Delete stays in a danger zone with the shared destructive confirm, including the passport/CNIC warning for bookings.
+- Keep <code>setLeadStatus</code>, <code>setLeadDept</code>, <code>assignLead</code>, <code>setLeadFields</code>, <code>setFollowUp</code>, <code>addNote</code>, <code>deleteLead</code>, <code>bookingForLead</code>, <code>showNewBooking</code>, <code>showInvoiceEditor</code> and the source strings the tests pin.</p>
+<p><strong>Pattern C: pickers and confirms (S6–S9, S17, S21, S22).</strong>
+- One shared picker sheet (search, title stating how many rows are affected).
+- One shared confirm dialog with variants for neutral and destructive, a busy state, and plain-language results.
+- Duplicate validates the address inline as it is typed.</p>
+<p><strong>Pattern D: create/edit forms (S10, S11, S23–S28).</strong>
+- New Lead becomes a drawer, or a full-screen sheet on phones: single column, inline errors, busy state on 'Add lead'.
+- Import becomes a shared three-step wizard labelled CSV.
+- The campaign editor becomes a full-page editor with:
+  - a left section list: Basics, Schedule, Who works the leads, Suppliers, Form questions, Page text, Offer &amp; fares, Group rewards, FAQ, Search &amp; sharing;
+  - a sticky footer with 'Save draft' and the server-verified result;
+  - an unsaved-changes guard;
+  - date-time pickers in PKT for all four date fields;
+  - one field per page element (merge the duplicate FAQ, terms and fare small-print inputs; keep the stored legacy values untouched);
+  - plain-English labels, with developer terms ('slug', 'CTA', 'H1', 'ISO', 'No-index') moved to helper text or removed.
+- Routing becomes radio cards plus a people picker with names.
+- Form questions become draggable cards that stack on phones.
+- 'Back to the default' and changing the campaign type confirm before custom questions are dropped.
+- <code>campaignDocuments</code>, the single batch, the <code>_index</code> write, the server read-back, <code>createVendorSheet</code> and its payload stay byte-identical.</p>
+<h2 id="refuted-on-verification">Refuted on verification</h2>
+<p>None. Every one of the 45 original problems was confirmed in the code. Twelve entries needed correcting: three severities (P18, P19, P40: blocker to major), wording in P5, P6, P12, P16, P28 and P39, and three screen facts (S1 bulk permission, S2 'Lost' colour, S16 permission).</p></div></body></html>

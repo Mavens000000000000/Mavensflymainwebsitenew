@@ -1,0 +1,155 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Staff console redesign: the plan in one page</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="./">‹ Back to the approval page</a></p><h1 id="staff-console-redesign-the-plan-in-one-page">Staff console redesign: the plan in one page</h1>
+<p>3 December 2026. Nothing in the console has been changed yet. The full plan is <a href="plan.html">PLAN.md</a>.</p>
+<h2 id="what-changes-for-your-staff">What changes for your staff</h2>
+<ul>
+<li>The same 37 sections and the same permissions, grouped into five folding groups named for the work: Sales, Operations, Website, Accounts, Setup.</li>
+<li>Every page has the same shape: its name, one line saying what it is for, and one main button, always in the same place (top right on a computer, bottom of the screen on a phone).</li>
+<li>Every page and record gets its own web link: refresh, Back and links sent to a colleague open the same place.</li>
+<li>One search box finds any customer, phone number, PNR, quotation, booking, invoice or voucher number.</li>
+<li>A quotation shows its booking, voucher and invoice, and the other way round, one tap apart.</li>
+<li>Every save says "Saved" or why not. Nothing typed is thrown away without asking. Anything that cannot be undone asks first and names the record.</li>
+<li>If you answer yes to D3-Q6, a money box that would save "85,000" as 0 stops and says how to type it; what the boxes accept for good is your answer to BF-18.</li>
+<li>Phones are a working desk: lists become cards, forms fill the screen, the main button is within thumb reach.</li>
+<li>One calm look: navy for action, white working pages, ice blue only where the eye must land, statuses as plain words.</li>
+</ul>
+<h2 id="what-never-changes">What never changes</h2>
+<ul>
+<li>Quotation, booking, invoice and voucher numbers; prices and how they are worked out; voucher money rules; error codes; what the console asks the server to do.</li>
+<li>The PDF designs (Premium and Simple) and the Urdu or English question before printing.</li>
+<li>Your brand colours and the two fonts; who may open which section.</li>
+<li>Kept and restyled, never removed: autosave with restore, the new-quotation popup, the step checklist, the counts above the quotation list, Open / Edit, Download, Print, WhatsApp and Duplicate on every row, the voucher picker, and 164 other behaviours staff rely on. A few move or change their words on purpose, each listed in PLAN section 7.2: the dark-mode switch moves into your account menu, the sidebar names change if you agree (N1), the counts above the quotation list lose their capitals, and a new quotation waits for your draft choice before autosaving when an older draft exists.</li>
+</ul>
+<h2 id="how-it-is-delivered-and-checked">How it is delivered and checked</h2>
+<ul>
+<li>65 small steps. First a camera that photographs every screen at computer and phone size. Then 5 safety steps that stop money and work being lost today. Then the new look's building blocks (3 steps). Then 55 steps, one screen or one task each, most-used first: quotations, the frame, Home, enquiries, invoices, bookings, supplier requests, accounts, the website screens, setup. Last, a clean-up.</li>
+<li>Each step is checked by every automatic build check, photographed before and after on a computer and a phone, explained in one plain sentence, and can be undone in one move.</li>
+<li>Nothing is called done until all of that passes. Finished steps wait on a separate branch, not the live one, until you settle D3-Q1. Nothing goes live without your approval.</li>
+</ul>
+<h2 id="what-you-need-to-decide-first-reply-with-the-id-and-a-letter">What you need to decide first (reply with the id and a letter)</h2>
+<ol>
+<li><strong>D3-Q1</strong> How finished steps reach the live console. Today's release route would also publish two months of unpublished database rules. Recommended: check those rules first, then release step by step with your approval.</li>
+<li><strong>D3-Q6</strong> Until you choose how money boxes read commas and paisa (<strong>BF-18</strong>): may a box that would save a different number from the one typed stop and say how to type it? Recommended: yes.</li>
+<li><strong>D3-Q2</strong> May the "after" pictures use obviously invented sample data marked SAMPLE? Recommended: yes.</li>
+<li><strong>D2-Q1</strong> Dark mode: finish it (recommended) or remove the switch.</li>
+<li><strong>D3-Q4</strong> A button someone may not use: hide it, or grey it with one line saying why. Recommended: hide what their role can never do; grey with the reason what a permission would allow (which buttons: <strong>BF-54</strong>). Three buttons the tests pin keep their form unless you name them in BF-54: "Need booking", "Payment received" and the email quotation stay greyed, "Open voucher" stays visible on the desk, and booking changes stay hidden from view-only staff.</li>
+<li>One answer each, for six held safety repairs: <strong>BF-19</strong> (margins form waits for saved values; recommended yes), <strong>BF-116</strong> (booking dropdowns start empty), <strong>BF-142</strong> (protect supplier counts; recommended yes), <strong>BF-01</strong> (may the screen say a corrected quotation gets a new number; recommended yes), <strong>D3-Q5</strong> (editing a paused lead sheet switches it on: repair; recommended yes), <strong>D3-Q7</strong> (the import window; recommended yes).</li>
+<li>Also before the start: <strong>D3-Q3</strong> (how to photograph seven screens), <strong>D2-Q2</strong> (where the new colours are recorded), <strong>D2-Q3</strong> and <strong>D2-Q4</strong> (a size limit and two extra build checks; recommended yes).</li>
+</ol>
+<p>Later, each holding only its own step: <strong>N2</strong> page links (step 9) and <strong>N1</strong> sidebar names (steps 10 and 14), <strong>BF-10</strong> who approves supplier quotes, <strong>BF-17</strong> the order of "ask to hold" and "payment received", <strong>BF-19</strong> (steps 26, 27, 34), and <strong>PQ-4</strong> (step 56: may the final clean-up touch two shared files outside the console, to make the website's first download a little smaller). Three new questions came out of the final check: <strong>PQ-2</strong> (which amounts go on an invoice raised from a quotation booking; until you answer, it opens with the customer and quotation number and no amounts), <strong>PQ-3</strong> (when the "Cash" account is switched off, may entries still post to it; until you answer, the box shows plainly where the money goes, as today) and PQ-4 above. All other questions, 153 of the 159 in the list, can wait: their screen keeps today's behaviour, described honestly, until you answer.</p>
+<h2 id="the-most-important-fact-about-the-website-screens">The most important fact about the website screens</h2>
+<p>Nothing saved in Packages, Group Tickets, Services &amp; Rates, Visas or Website Content reaches mavensflytravel.com, although those screens say "live now". The redesign removes that claim and draws no "Publish" button until you answer <strong>BF-123</strong>.</p>
+<h2 id="in-numbers">In numbers</h2>
+<p>369 screens become 25 designs. All 855 problems the audit found are given a step; 46 of the 48 most serious are fixed in the first five safety steps (30 at once, 16 after one answer each).</p></div></body></html>

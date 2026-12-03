@@ -1,0 +1,1408 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Booking CRM — list, detail, quick add, services — audit</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="booking-crm--list-detail-quick-add-services--audit">Booking CRM — list, detail, quick add, services — audit</h1>
+<p>Verified 2026-12-03 by an independent re-read: 0 refuted, 7 corrected, 1 screens added, 6 problems added.</p>
+<p>Group G08. Phase 0 (describe today). Read-only on the product; every claim is from the code at the cited <code>path:line</code>. Nothing here was run in a browser; where a layout result is worked out from the code rather than seen, it says so.</p>
+<h2 id="summary-for-synthesis">Summary for synthesis</h2>
+<p><strong>What these screens are for.</strong> The sidebar section <strong>Booking CRM</strong> is the operations board for bookings a customer has committed to: a list with nine count tiles ("what could we miss today"), a pop-up holding one booking in full (alerts, money, services, checklist, documents, customer, history), a one-form "Add booking" dialog, and the dialog that adds or edits one service on a booking.</p>
+<p><strong>Count.</strong> 23 audited surfaces: 1 section, 9 dialogs, 7 panels, 4 widgets, 1 banner, 1 menu. 63 problems: 8 blocker, 33 major, 22 minor. 21 business-logic flags. Every one of the original 57 problems was re-opened at its cited line and stands; none was refuted.</p>
+<p><strong>The six worst problems.</strong>
+1. <strong>G08-P1 (blocker)</strong> — a booking's Status can never be changed. The filter offers eight statuses; the only code that moves one (<code>BookingRepo.setStage</code>) has no caller. Every booking stays CONFIRMED until cancelled, finished trips keep their overdue tasks on the board, nothing can be put on hold or closed.
+2. <strong>G08-P2 (blocker)</strong> — "Raise invoice" does not link the invoice to the booking, and nothing else does either. The MONEY panel keeps saying "No invoice raised yet" and keeps offering the button (a duplicate invoice is one click away); the "Payment outstanding" tile, the Payment filter and the Outstanding column can never show a real payment position.
+3. <strong>G08-P3 / G08-P4 / G08-P50 (blocker, blocker, major)</strong> — money typed with a comma is silently saved as 0. A refund of <code>25,000</code> in "Cancel this booking?" becomes 0 and can never be corrected; a selling price of <code>45,000</code> in the service dialog becomes 0; Add booking at least refuses, but with a message that says the price was not entered.
+4. <strong>G08-P5 / G08-P6 / G08-P7 (blocker, blocker, major)</strong> — the three main writes on a booking (save a service, cancel, tick a task) have no error handling and no feedback. The dialog closes first; if the write is refused nothing is shown and what was typed is gone.
+5. <strong>G08-P8 (blocker)</strong> — when Add booking is opened from a lead, a second save in the same sitting ("Save &amp; New" / "Save &amp; Duplicate") writes nothing, yet the form shows a green "saved" line for it. Related, added on verification: leaving that form with "Done" after "Save &amp; New" creates the booking but never marks the lead Won (P60).
+6. <strong>G08-P20 (blocker; severity corrected: was major)</strong> — the service dialog saves every unanswered dropdown as its first option (Meal plan "Room only", Cabin "Economy", Umrah "Visa included: Yes"), and the server copies those answers into the voucher, which prints Cabin and Meal plan.</p>
+<p>Also high, added on verification: "Save &amp; New" clears the customer but keeps the last booking's service details, so the next visa form still holds the previous applicant's passport number (P58); a Super Admin's "Department that works it" opens blank and an unpicked booking is filed under "Super Admin", in no desk's list (P59); a check-out before the check-in is accepted (P61).</p>
+<p>Also high: department staff never get the "Load older" button once the agency passes 300 bookings (P9); the booking is a 760px pop-up whose only footer action is the red "Cancel booking" (P31); customer details and assignee are read-only for ever and a wrong service cannot be removed (P32, P33); Hajj is shown as "Umrah package" and the service dropdown lists two pairs of identical names (P17, P18); Add booking overflows its dialog on any window under about 750px (P48, worked out from the code); a long typed form is discarded by X with no question and no draft (P52); developer wording throughout (P13, P16, P34, P35, P42).</p>
+<p><strong>What is already good.</strong> The idea is sound and worth keeping: zero-able tiles ordered by urgency; a "Needs doing" column that states the problem in words; one search box that finds a PNR or a hotel confirmation number; a designed empty state ("Nothing needs attention … This is the state to aim for."); Add booking refuses in sentences and keeps the form open on failure; a persistent "saved 14:02" line instead of a toast; cost and margin properly gated; cancelling asks for the refund and chases it; waiving a task needs a reason; a deleted booking says so instead of spinning. The list has a skeleton and an error state with "Try again".</p>
+<p><strong>Design system.</strong> All four files are 100% the OLDER console system: <code>cc.*</code> 74 uses, <code>AppType.*</code> 45, <code>AppSpace.*</code> 60; zero <code>AdminColors</code> / <code>AdminSpacing</code> / <code>AdminRadius</code> / <code>AdminShadow</code>, zero raw <code>Color(0x…)</code>, zero <code>Colors.*</code>. 16 <code>fontSize:</code> overrides (8.5 to 19). 7 <code>AlertDialog</code>s — every surface except the list is a Material pop-up.</p>
+<p><strong>Hard constraints touched.</strong>
+- Numbering: the booking number <code>MF-BKG-YYMMDD-NNNNN0</code> is minted in the browser (<code>booking_quick_add.dart:620</code>, <code>lib/data/doc_numbers.dart:74</code>) and is the document id. Do not change.
+- Backend contract: no <code>/admin/gateway</code> action is called from these files. One HTTP endpoint, <code>POST /admin/booking-voucher/{number}/{componentId}</code> (409 = not ready). Everything else is direct Firestore on <code>confirmedBookings</code> through <code>BookingRepo</code>.
+- Voucher: per-service voucher button and the shared not-ready dialog (<code>voucher_action.dart</code>, audited in G04) — keep.
+- Money rule: the Booking CRM posts nothing to the ledger; MONEY is a read-only projection of the invoice (pinned by tests).
+- Security rules (not in scope, do not change): cancelling needs <code>bookings.update</code> and <code>bookings.cancel</code> together (<code>firestore.rules:915</code>); the console shows the button on <code>bookings.cancel</code> alone.
+- Must-keep "list KPI strip" is here (the nine tiles). Per-row Open is here; Edit/Download/Print/WhatsApp/Duplicate do not exist on this list.
+- No PDF theme choice and no Urdu/English language gate in these files. No autosave draft exists here (see P52).
+- Tests pin many labels and source strings in these files (see Must-keep). <code>check_toolbars</code>: three <code>Row</code>s with a <code>Spacer</code> exist (<code>booking_detail.dart:350-360</code>, <code>:400-412</code>, <code>:1041-1054</code>), each with at most one button today.</p>
+<h2 id="files-covered">Files covered</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Lines</th>
+<th>Range read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lib/features/admin/admin_booking_crm.dart</code></td>
+<td>747</td>
+<td>1–747</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/booking_detail.dart</code></td>
+<td>1,173</td>
+<td>1–1173</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/booking_quick_add.dart</code></td>
+<td>678</td>
+<td>1–678</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/booking_service_form.dart</code></td>
+<td>225</td>
+<td>1–225</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/booking_repo.dart</code></td>
+<td>358</td>
+<td>1–358 (context: what each action writes)</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/booking_providers.dart</code></td>
+<td>219</td>
+<td>1–219 (context: streams, scoping, money join)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Also opened to follow calls and to see what staff really get: <code>widgets/admin_ui.dart</code> (StatCard, SectionToolbar, AsyncSection, FilterDropdown, StatusPill, DetailRow, confirmDialog, runGuarded, dialogWidth), <code>widgets/app_table.dart</code> 1–1047 (the shared table, peek and export), <code>lib/data/models/booking_crm.dart</code> (status, task and deadline names; roll-up), <code>lib/data/models/booking_spec.dart</code> (service names and fields), <code>voucher_action.dart</code>, <code>lib/data/admin_api.dart:140–180</code>, <code>lib/data/doc_numbers.dart:45–74</code>, <code>admin_leads.dart:1605–1662</code> (lead conversion), <code>admin_invoices.dart:849–870</code> (invoice editor signature), <code>server/app.js:1010–1030</code> (voucher gate), and the tests <code>booking_lens_test.dart</code>, <code>booking_crm_table_test.dart</code>, <code>booking_quick_add_widget_test.dart</code>, <code>booking_lifecycle_test.dart</code>.</p>
+<p>Not audited here (other files, reached from these screens): the Calendar view (<code>booking_calendar_view.dart</code>), the Reports drawer (<code>booking_reports_panel.dart</code>), the costing panel (<code>booking_costing.dart</code>), the documents panel (<code>booking_documents_panel.dart</code>), the invoice editor.</p>
+<h2 id="screen-inventory">Screen inventory</h2>
+<p>How the section is put together: sidebar entry <strong>Booking CRM</strong> (<code>admin_dashboard.dart:128–130</code>, gate <code>bookings.view</code>) builds <code>AdminBookingCrmSection</code>. No URL per booking: the detail is a dialog opened by booking number.</p>
+<h3 id="g08-s1-booking-crm">G08-S1 Booking CRM</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_booking_crm.dart:216</code>. <strong>Reached from:</strong> sidebar "Booking CRM". <strong>Who:</strong> <code>bookings.view</code>; rows are the user's own department's bookings plus any assigned to them, except Super Admin, system admin and the Accounts department who see all (<code>booking_providers.dart:164–178</code>). <strong>Purpose:</strong> see every confirmed booking and what needs doing before the customer travels.</li>
+<li><strong>Primary action:</strong> <code>Add booking</code> (filled, plus icon, <code>:322–331</code>) — opens G08-S20, then opens the new booking. Staff without <code>bookings.update</code> see the text <code>'View only — changes need "bookings.update".'</code> in its place (<code>:333</code>).</li>
+<li><strong>Data shown:</strong> title "Booking CRM", subtitle "Every confirmed booking, and what needs doing before the customer travels.", a count pill (all bookings the user can see, <code>:296</code>). Then tiles (S2), filters (S3), table (S4).</li>
+<li><strong>Actions:</strong> segmented toggle <code>List</code> / <code>Calendar</code> (<code>:298–313</code>; Calendar replaces tiles, filters and table with the calendar, which ignores the filters by design, <code>:338–342</code>); <code>Reports</code> (outlined, opens the reports drawer, <code>:315–319</code>); <code>Add booking</code>; <code>Load older (showing the newest 300)</code> under the table (<code>:436–450</code>, widens the window by 300).</li>
+<li><strong>Loading:</strong> shared skeleton (<code>AsyncSection</code>, <code>:235–242</code>). <strong>Empty:</strong> see S4. <strong>Error:</strong> "Could not load the booking list" + "A connection problem, not lost data. <exception text>" + <code>Try again</code> (<code>admin_ui.dart:368–382</code>) — raw exception appended; a permission error gets a plain sentence.</li>
+<li><strong>Feedback:</strong> none of its own. <strong>Destructive:</strong> none.</li>
+<li><strong>Narrow (~390px):</strong> header stacks (SectionToolbar switches below 640px). Only the table area scrolls (<code>:348–349</code>); header + tile row + five wrapped filters stay fixed above it and take most of a phone screen. Risky.</li>
+<li><strong>Design system:</strong> old (<code>cc</code>, <code>AppSpace</code>, <code>AppType</code>, shared <code>admin_ui</code> components).</li>
+</ul>
+<h3 id="g08-s2-morning-board-tiles">G08-S2 Morning board tiles</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_booking_crm.dart:384–428</code> (<code>StatCard</code>, 190px wide each, <code>admin_ui.dart:47</code>). <strong>Reached from:</strong> top of the List view. <strong>Purpose:</strong> nine counts; tapping one sets the View.</li>
+<li><strong>Tiles, in order, as shown (upper-cased by the card):</strong> "DEPARTING TODAY" (red), "TOMORROW" (red), "OVERDUE TASKS" (red), "AWAITING SUPPLIER" caption "no supplier reference yet", "CHECK-INS TODAY", "NEXT 7 DAYS", "PAYMENT OUTSTANDING" caption "no invoice raised", "REFUND OWED" caption "cancelled, not repaid" (red), "READY TO TRAVEL" (green).</li>
+<li><strong>Actions:</strong> tap a tile → <code>setState(() =&gt; _lens = lens)</code> (<code>:394</code>). No selected state on the tile. "Needs attention" (the default view) and "All bookings" have no tile.</li>
+<li><strong>States:</strong> counts are computed from the loaded window with no filters applied (<code>:385</code>).</li>
+<li><strong>Narrow:</strong> one horizontal scroll row about 1,780px long, no scrollbar or arrows (<code>:396–398</code>). At 1440px beside the 248px sidebar not quite six tiles fit. The row does not drag with a mouse (no scroll-behaviour override anywhere in <code>lib/</code>; Flutter's default allows drag by touch and trackpad only), so mouse users need Shift + wheel.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g08-s3-filter-row">G08-S3 Filter row</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_booking_crm.dart:455–506</code>. Five bordered dropdowns, each option printed as "Label: value":</li>
+<li><code>View:</code> Needs attention · Departing today · Tomorrow · Next 7 days · Check-ins today · Awaiting supplier · Overdue tasks · Payment outstanding · Refund owed · Ready to travel · All bookings (<code>:39–50</code>)</li>
+<li>an (i) tooltip: "This list shows your department's bookings and any assigned to you. "Needs attention" is everything with an overdue task, a supplier who has not confirmed, a confirmation with no reference, a deadline about to pass or a refund still owed — the rest of the views narrow it further." (<code>:469–474</code>)</li>
+<li><code>Service:</code> All + each service kind present (shown only when at least one booking has a service)</li>
+<li><code>Status:</code> All · Confirmed · Processing · Ready for travel · Travelling · Travel completed · Completed · On hold · Cancelled</li>
+<li><code>Payment:</code> All · No invoice yet · Nothing paid · Part paid · Paid in full (<code>:63–68</code>)</li>
+<li><code>Travel:</code> Any date · Next 7 days · Next 30 days · Next 90 days · Already travelled · No travel date (<code>:95–101</code>)</li>
+<li><strong>Feedback:</strong> the list re-filters at once. No "Clear filters", no indication which filters are active beyond each dropdown's text. Filters reset when the section is left; the table's search does not.</li>
+<li><strong>Narrow:</strong> a <code>Wrap</code>, so it wraps. OK. <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g08-s4-bookings-table">G08-S4 Bookings table</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_booking_crm.dart:353–371</code> (shared <code>AppTable</code>), columns <code>:519–674</code>.</li>
+<li><strong>Toolbar (from the shared table):</strong> search box with hint "Booking, customer, PNR, invoice…", a row count ("12 rows" / "3 of 12"), chip "Columns · 4 hidden" (menu of all 12 columns with ticks), <code>Export</code> (CSV "mavensfly-bookings-YYYY-MM-DD.csv" of the visible columns and filtered rows; snackbar "Exported N rows and M columns — exactly what is on screen, not the whole list.").</li>
+<li><strong>Columns shown by default:</strong> "In" (days to travel: a number, "—" or "gone", coloured by urgency), "Customer", "Booking" (number), "Status" (status pill, plus a "READY" pill), "Services" (comma list), "Needs doing" (red text such as "2 overdue: Issue ticket · 1 awaiting supplier · confirmed with no reference · refund PKR 25000 owed · Ticketing time limit PASSED", or "—"), "Selling (PKR)" (bare digits), "Done" ("92%"). <strong>Hidden by default:</strong> "Assigned" (an email address), "Phone", "Outstanding" ("no invoice" or digits), "Reference (search)" (the search index).</li>
+<li><strong>Row actions:</strong> click a row → Quick view (S5). Icon button <code>Open</code> (tooltip "Open", 15px "open in new" icon) → booking detail (S6). Click a column header → sort. No bulk selection, no Edit / Download / Print / WhatsApp / Duplicate.</li>
+<li><strong>Initial order:</strong> soonest travel first, no-date last (<code>:281–287</code>). 50 rows per page with a pager.</li>
+<li><strong>Empty:</strong> on the default view "Nothing needs attention" + "No confirmed booking has an overdue task, a deadline inside a week, or a supplier still to confirm. This is the state to aim for." (<code>:363–369</code>); on any other view "Nothing here" + "No booking matches this view." (<code>:365</code>, <code>:370</code>); when a search hides rows, the shared table's "Nothing matches "…"" + "N rows are loaded — the search is hiding them, nothing is missing." + <code>Clear the search</code>.</li>
+<li><strong>Loading / error:</strong> inherited from S1. Money columns treat invoices that have not loaded as "no invoice" (<code>:264–265</code>).</li>
+<li><strong>Narrow:</strong> the visible set needs about 936px (62 + 120 + 120 + 132 + 120 + 120 + 116 + 70 + 76 action slot), below that the table scrolls sideways (<code>app_table.dart:447–452</code>). The Status cell is a non-shrinking Row in a 132px column (<code>:558–566</code>).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g08-s5-quick-view">G08-S5 Quick view</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_booking_crm.dart:702–747</code> inside the shared peek (<code>app_table.dart:938–1005</code>). <strong>Reached from:</strong> single click on a row; a 380px side panel at 1180px and wider, an 82%-height bottom sheet below.</li>
+<li><strong>Data shown:</strong> heading "Quick view" with a close X; customer name; booking number; pills (status, "READY", one per service); rows "Phone", "Assigned", "Travels in" ("3 days", "-3 days", "—"), "Selling" ("PKR 240000"), "Outstanding" ("PKR 0" or "no invoice raised"), "Progress" ("92% done"); then "Needs doing" with red bullet lines.</li>
+<li><strong>Primary action:</strong> <code>Open</code> (filled) → booking detail.</li>
+<li><strong>Narrow:</strong> OK (bottom sheet). <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g08-s6-booking-detail">G08-S6 Booking detail</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:43–132</code> (<code>showBookingDetail</code>, <code>:33</code>; an <code>AlertDialog</code>, 760px content, not dismissible by clicking outside). <strong>Reached from:</strong> table <code>Open</code>, Quick view <code>Open</code>, calendar entries, <code>Save &amp; Open</code>, lead conversion, a booking notification. <strong>Who:</strong> read with <code>bookings.view</code>; edits need <code>bookings.update</code>; cancel needs <code>bookings.cancel</code>; costs need Accounts or <code>accounts.costing</code>.</li>
+<li><strong>Header (<code>:134–171</code>):</strong> customer name (or the number), icon button "Copy booking number" (snackbar "Booking number copied."), then the booking number, the status pill, "READY TO TRAVEL" when ready, and a days pill: "TRAVELLED", "TRAVELS TODAY" or "N DAYS" (red at 0–2 days).</li>
+<li><strong>Body, top to bottom:</strong> alert lines (S8), MONEY (S9), the costing panel (only for cost viewers; other file), SERVICES (S10), WORK (S11), the documents panel (other file), CUSTOMER &amp; LINKS (S14), HISTORY (S15).</li>
+<li><strong>Footer:</strong> <code>Cancel booking</code> (red text button; only with <code>bookings.cancel</code> and not already cancelled) and <code>Close</code>.</li>
+<li><strong>Primary action:</strong> none. There is no control for the booking's status, customer details or assignee.</li>
+<li><strong>Loading / missing / error:</strong> see S7. The booking is a live stream, so another person's edit appears without reloading.</li>
+<li><strong>Feedback:</strong> only "Mark refund paid", "Copy booking number" and a successful or failed "Voucher" give a snackbar. Saving a service, ticking a task and cancelling give none.</li>
+<li><strong>Destructive:</strong> cancel confirms through its own dialog (S17).</li>
+<li><strong>Narrow:</strong> <code>dialogWidth(context, 760)</code> gives 342px at 390px, and the dialog's own margins reduce the content to about 262px; label/value rows have a fixed 150px label (<code>admin_ui.dart:815</code>). Seven or eight stacked cards in one scroll inside a pop-up. Risky.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g08-s7-booking-detail--loading-not-found-error">G08-S7 Booking detail — loading, not found, error</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:51–76</code>. Loading: a bare centred spinner in an empty dialog. Not found: "<number> is not there any more. It was deleted, or the reference that brought you here is stale." Error: "That booking could not be loaded. <exception text>". One button: <code>Close</code>. No retry.</li>
+</ul>
+<h3 id="g08-s8-alert-lines-and-mark-refund-paid">G08-S8 Alert lines and "Mark refund paid"</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:174–251</code>. Lines with an error icon, red or blue: "Overdue: <task>"; "<deadline kind> PASSED|due 03/12 14:00 PKT"; "<Service> is marked confirmed with no supplier reference — there is nothing to prove the booking exists."; "Refund of PKR 25000 is owed and has not been paid."</li>
+<li><strong>Action:</strong> <code>Mark refund paid</code> (outlined; <code>bookings.update</code>; only while a refund is owed) → confirm (S16) → <code>BookingRepo.markRefundPaid</code> → snackbar "Refund marked paid." On failure a red snackbar "Failed: <exception>" (<code>admin_ui.dart:769</code>).</li>
+<li><strong>Empty:</strong> nothing is drawn when there are no alerts.</li>
+</ul>
+<h3 id="g08-s9-money">G08-S9 MONEY</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:254–327</code>. Heading "MONEY" with an (i) tooltip: "These figures are read from the invoice and the ledger. The Booking CRM posts nothing of its own — a second posting path for one sale would double the revenue."</li>
+<li><strong>Text when there is no live invoice:</strong> "No invoice raised yet. The figures below are the operator's estimate from the services." / "Invoice <number> was CANCELLED. Nothing is owed on it — the figures below are the estimate from the services again. Raise a new invoice if this booking still stands." / "Invoice <number> is not in the loaded window — open Invoices to see it."</li>
+<li><strong>Action:</strong> <code>Raise invoice</code> (text button; <code>bookings.update</code>; when no invoice or a cancelled one) → opens the invoice editor prefilled with name, phone, department and the service names (<code>:292–301</code>). The booking number is not passed and no invoice number is written back.</li>
+<li><strong>Figures:</strong> "SELLING", and for cost viewers "COST" and "MARGIN" with a percentage; with an invoice also "RECEIVED" and "OUTSTANDING" (red above zero, green otherwise). Amounts as "PKR 240000".</li>
+<li><strong>States:</strong> no loading or error state of its own; invoices not yet loaded read as "no invoice".</li>
+</ul>
+<h3 id="g08-s10-services">G08-S10 SERVICES</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:343–389</code>, row widget <code>_ComponentTile</code> <code>:561–624</code>.</li>
+<li><strong>Header:</strong> "SERVICES" and <code>Add service</code> (text button with plus; <code>bookings.update</code>) → S18.</li>
+<li><strong>Each row:</strong> service name, supplier-status pill (Draft, On request, Confirmed, Declined, Waitlisted, Cancelled; green when confirmed with a reference, red when "confirmed" without one), then one line: summary fields · "<reference label>: <ref>" · supplier · "<start label> 03/12 14:00 PKT" · "<end label> 05/12 12:00". Trailing: <code>Voucher</code> (text button; becomes the voucher number with an open icon once issued) and a pencil picture.</li>
+<li><strong>Actions:</strong> click the row → edit (S18). <code>Voucher</code> → <code>issueAndOpenVoucher</code> → <code>POST /admin/booking-voucher/{number}/{componentId}</code>; opens the PDF link in a new tab and a snackbar "Voucher <number> for <booking · service>"; a 409 opens "<booking · service> is not ready for a voucher" with the list of what to fix; any other failure is a snackbar with the exception text (shared helper, audited in G04).</li>
+<li><strong>Empty:</strong> "Nothing recorded yet. Add the flight, hotel or visa that was actually booked — the checklist and the deadlines come with it."</li>
+<li><strong>Feedback after add/edit:</strong> none; failures are not caught (<code>:478–482</code>).</li>
+<li><strong>Narrow:</strong> a ListTile with a text button and an icon trailing; the one-line details wrap. Risky.</li>
+</ul>
+<h3 id="g08-s11-work">G08-S11 WORK</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:391–429</code>, row <code>_TaskTile</code> <code>:626–705</code>.</li>
+<li><strong>Header:</strong> "WORK", an (i) tooltip ("Readiness waits on the BLOCKING items only. A booking at 92% with an unissued ticket is not 92% fine, so the percentage is decoration and the blockers are the answer."), and "92% · 2 blocking".</li>
+<li><strong>Each task:</strong> checkbox (tick = Completed, untick = Pending), title (struck through when done, grey when not required), a line joined by " · ": "blocks travel", "due 03/12 14:00 (set by hand)", "OVERDUE", "not required — <reason>", "done 03/12 14:00 by <email>", "blocked", owner email. A three-dots menu (S12).</li>
+<li><strong>Empty:</strong> "Add a service and its checklist appears here."</li>
+<li><strong>Feedback / errors:</strong> none; the write is not awaited (<code>:421–424</code>).</li>
+</ul>
+<h3 id="g08-s12-task-menu-change-state">G08-S12 Task menu "Change state"</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:684–703</code>. Items: <code>Pending</code>, <code>Blocked</code>, <code>Completed</code>, <code>Not required</code>. "Not required" opens S13 and does nothing if the reason is empty.</li>
+</ul>
+<h3 id="g08-s13-why-is-this-not-required">G08-S13 "Why is this not required?"</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:707–736</code> (380px). Field "Reason" with helper "Recorded against your name. Without one this is indistinguishable from having done the work." Buttons <code>Cancel</code>, <code>Mark not required</code>. No required marker; an empty reason closes the dialog and changes nothing.</li>
+</ul>
+<h3 id="g08-s14-customer--links">G08-S14 CUSTOMER &amp; LINKS</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:431–462</code>. Rows (empty ones are skipped): "Name", "Phone", "Email", "Department", "Assigned to" (an email), "From lead" or "From website booking" (a database id), "Request", "Quotation", "Invoice", "Notes". All read-only selectable text. No actions.</li>
+</ul>
+<h3 id="g08-s15-history">G08-S15 HISTORY</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:740–800</code>. Last 40 timeline entries, newest first, each one line: "03/12 14:00 · Added Hotel · <detail> · — <staff email>". <strong>Loading:</strong> the word "Loading…". <strong>Empty:</strong> "Nothing yet." <strong>Error:</strong> not handled; stays on "Loading…".</li>
+</ul>
+<h3 id="g08-s16-refund-handed-back">G08-S16 "Refund handed back?"</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:233–241</code> (shared <code>confirmDialog</code>). Message: "PKR <amount> has been returned to the customer. The refund stops being chased here and on the register; the money itself is posted against the invoice, not by this button." Buttons <code>Cancel</code>, <code>Mark paid</code>.</li>
+</ul>
+<h3 id="g08-s17-cancel-this-booking">G08-S17 "Cancel this booking?"</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:485–542</code> (420px; can be dismissed by clicking outside).</li>
+<li><strong>Text:</strong> "The booking stops being chased and drops off every board — except the refund list, which is the point of asking these two numbers."</li>
+<li><strong>Fields:</strong> "Reason" (free text, not required); "Supplier penalty (PKR)" (starts at 0); "Refund owed to the customer (PKR)" (starts at 0; helper "Zero is a real answer. Leaving it blank is how a refund goes unpaid.").</li>
+<li><strong>Buttons:</strong> <code>Keep it</code>, red filled <code>Cancel booking</code> → <code>BookingRepo.cancel</code> (status Cancelled, cancellation record, timeline line "Cancelled · <reason> · penalty PKR x · refund due PKR y").</li>
+<li><strong>Validation:</strong> none. Anything that is not a whole number becomes 0 (<code>:539–540</code>). <strong>Feedback / errors:</strong> none (<code>:536</code>). The three text controllers are never disposed.</li>
+</ul>
+<h3 id="g08-s18-add-a-service--edit--the-service-name-is-lower-cased-edit-air-ticket-edit-umrah-package-869871">G08-S18 "Add a service" / "Edit <service>" (the service name is lower-cased: "Edit air ticket", "Edit umrah package", <code>:869–871</code>)</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:803–1173</code> (<code>_ComponentEditor</code>; 520px; opened by <code>_editComponent</code> <code>:466–483</code>; can be dismissed by clicking outside).</li>
+<li><strong>Fields, in order:</strong> "Service" (only when adding; lists Air ticket, Air ticket, Hotel, Visa, Umrah package, Umrah package, Tour, Transport, Other service, <code>:881–884</code>); "Status with the supplier" (Draft, On request, Confirmed, Declined, Waitlisted, Cancelled; helper "Confirmed needs a reference below — a tick with nothing behind it is not a booking."); the reference field (label depends on the service: "PNR / airline locator", "Hotel confirmation number", "Application / visa number", "Operator reference", "Supplier reference"); "Supplier"; a start date row and, for most services, an end date row ("Departs"/"Returns", "Check-in"/"Check-out", …; shows "Not set" or "03/12 14:00"; a Clear X and a calendar icon that opens a date picker then a time picker); one row with "Travellers", "Cost (PKR)" (cost viewers only) and "Selling (PKR)"; then the service's own fields (text boxes and dropdowns from the spec, hints as helper text); then "DEADLINES" with an (i) tooltip, <code>Add</code> (S19), "None recorded." or a list "<kind> — 03/12 14:00 PKT" each with a bin icon.</li>
+<li><strong>Buttons:</strong> <code>Cancel</code>, <code>Save</code>.</li>
+<li><strong>Validation:</strong> none — no required markers, numbers parsed with a silent fall-back to 0 (<code>:1158–1160</code>), empty dropdowns pre-set to their first option (<code>:850</code>).</li>
+<li><strong>Feedback / errors:</strong> the dialog closes, then the write runs unguarded (<code>:477–482</code>).</li>
+<li><strong>Narrow:</strong> three inputs in one row (<code>:919–942</code>). Risky.</li>
+</ul>
+<h3 id="g08-s19-add-a-deadline">G08-S19 "Add a deadline"</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_detail.dart:1072–1147</code> (380px). "What kind" (Ticketing time limit, Void window, Free cancellation ends, Supplier prepayment due, Visa submission due, Visa entry deadline, Service starts, Payment due, Deadline); "Quoted in" (Pakistan, Saudi Arabia, UTC; helper "Whose clock the supplier gave it in."); filled button <code>Pick the moment</code> → date picker → time picker → the dialog closes and the deadline is added to the list. <code>Cancel</code>.</li>
+</ul>
+<h3 id="g08-s20-add-booking">G08-S20 "Add booking"</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_quick_add.dart:101–119</code> (<code>showNewBooking</code>), dialog <code>:211–439</code>. Up to 980px wide at 1080px and above (form + side list), otherwise up to 620px; content height capped at 62% of the window; not dismissible by clicking outside.</li>
+<li><strong>Who:</strong> <code>bookings.update</code>; without it a red snackbar: "Creating a booking needs the "bookings.update" permission." (<code>:107–112</code>).</li>
+<li><strong>Title bar:</strong> "Add booking" and a close X (no tooltip).</li>
+<li><strong>CUSTOMER:</strong> "Customer name *" (autofocus); "WhatsApp number" (helper "Optional, but it is how the desk reaches them."); "Email"; "Department that works it" (only Super Admin, system admin, Accounts).</li>
+<li><strong>SERVICE:</strong> "What was booked <em>" (Air ticket, Hotel, Umrah package, Hajj package, Visa, Tour, Transport, Group ticket, Other service; the user's own trade first); start and end date rows ("Not set" or "03/12/2026 14:00"); "N nights — counted from the dates, never typed."; "Supplier"; the reference field; then the service's own fields with " </em>" on required ones (S22).</li>
+<li><strong>PRICE:</strong> "Selling price (PKR) *" (helper "What the customer is paying. Raise the invoice from the booking afterwards.") with an (i) tooltip; "Notes".</li>
+<li><strong>Footer line:</strong> "Saving this creates the booking, its checklist and its deadlines — everything a <service> needs chasing." or, after a save, a green tick and "<number> saved 14:02". Errors in red under it.</li>
+<li><strong>Buttons:</strong> <code>Cancel</code> (becomes <code>Done</code> after the first save), <code>Save &amp; Duplicate</code> (save, keep every field), <code>Save &amp; New</code> (save; clears customer, price, supplier, reference, notes and dates; keeps department, service <strong>and every one of the service's own answers</strong> — <code>_clearForNext</code>, <code>:540–549</code>, rebuilds the inputs from the values they already held; see P58), <code>Save &amp; Open</code> (filled; shows "Saving…"; save, close, open the booking). All disabled while saving.</li>
+<li><strong>What Save does (<code>:590–677</code>):</strong> one <code>BookingRepo.create</code> — a <code>confirmedBookings/{number}</code> document with one service "On request", the creator as assignee, the checklist generated from the service, and a timeline line "Booking created".</li>
+<li><strong>Validation (on Save only, one message at a time):</strong> "A booking needs a customer name — it is how the same person is recognised next time."; "Enter what the customer is paying. A booking saved with no price is one nobody chases for money."; "<Service> still needs: <fields>." Failure: "Could not save the booking, and nothing was written. <exception>" with the form kept.</li>
+<li><strong>Destructive:</strong> X / Cancel discard the form with no confirm; no draft.</li>
+<li><strong>Narrow:</strong> the form column has a fixed width inside a Row (<code>:231–234</code>); below about 750px it is 80px wider than the space the dialog gives it (worked out from the code). Four footer buttons stack. Breaks.</li>
+</ul>
+<h3 id="g08-s21-added-in-this-sitting">G08-S21 "ADDED IN THIS SITTING"</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_quick_add.dart:477–531</code>. Only at 1080px and wider. Empty: "Bookings you save here stay listed, so you can check the run of work without closing the form. "Save &amp; New" leaves this panel open and empties the fields; "Save &amp; Duplicate" leaves them filled." With saves: "ADDED IN THIS SITTING · 3" and rows of customer name / "<number> · <service> · PKR 45000" with a copy icon (tooltip "Use this one as the starting point") that refills the form without the customer or reference. Rows are not clickable.</li>
+</ul>
+<h3 id="g08-s22-service-detail-fields-and-date-field">G08-S22 Service detail fields and date field</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_service_form.dart:24–138</code> (<code>BookingFieldInputs</code>), <code>:157–225</code> (<code>BookingDateField</code>), <code>:146–154</code> (<code>nightsBetween</code>). Used only by Add booking; the service dialog (S18) has its own copy of the same loop (<code>booking_detail.dart:959–990</code>, <code>:992–1032</code>) in spite of this file's header.</li>
+<li><strong>Inputs:</strong> one per spec field; " <em>" on required; dropdown for choices (starts blank); 3-line box for long text; everything else a single-line text box (including date fields). </em><em>Date row:</em>* small grey label, "Not set" or "03/12/2026 14:00", a Clear X (tooltip "Clear") and a calendar icon (no tooltip); only the icons respond. Picker range: one year back to two years ahead.</li>
+</ul>
+<h3 id="g08-s23-date-picker-then-time-picker-added-on-verification">G08-S23 Date picker, then time picker [added on verification]</h3>
+<ul>
+<li><strong>Where:</strong> <code>booking_service_form.dart:204–224</code> (Add booking date rows), <code>booking_detail.dart:1008–1028</code> (service dialog date rows), <code>booking_detail.dart:1110–1132</code> ("Pick the moment" in Add a deadline). Material's stock pop-ups, one after the other.</li>
+<li><strong>Reached from:</strong> the calendar icon on a date row (no tooltip), or <code>Pick the moment</code>. <strong>Who:</strong> <code>bookings.update</code>.</li>
+<li><strong>What staff see:</strong> a month calendar with <code>Cancel</code> / <code>OK</code>, then a clock dial with <code>Cancel</code> / <code>OK</code>. Date range: one year back to two years ahead for service dates; 30 days back to two years ahead for a deadline.</li>
+<li><strong>Result:</strong> the row shows "03/12/2026 14:00" (Add booking) or "03/12 14:00" with no year (service dialog); a deadline closes its dialog and joins the list at once.</li>
+<li><strong>States:</strong> cancelling the date step changes nothing. Cancelling the time step still saves the date, at 00:00 for a service date (<code>booking_service_form.dart:222</code>, <code>booking_detail.dart:1025</code>) and 23:59 for a deadline (<code>booking_detail.dart:1127</code>), without saying so. No check that an end date is after the start (P61).</li>
+<li><strong>Depth:</strong> from the list this is the fourth or fifth pop-up on top of one another: booking, service, deadline, date, time.</li>
+<li><strong>Narrow:</strong> stock pickers adapt. OK. <strong>Design system:</strong> old (Material defaults under the console theme).</li>
+</ul>
+<h2 id="ux-problems">UX problems</h2>
+<p>Severity: blocker = staff cannot complete a task, or data could be wrong/lost, or a failure is silent; major = likely confusion or a mistake; minor = polish. Full text for each is in the JSON (<code>experience</code>, <code>fix</code>); this table is the same list.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Sev</th>
+<th>Category</th>
+<th>Screen</th>
+<th>Where</th>
+<th>Quoted</th>
+<th>What staff experience → fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G08-P1</td>
+<td>blocker</td>
+<td>navigation-dead-end</td>
+<td>S6</td>
+<td><code>admin_booking_crm.dart:486</code></td>
+<td><code>items: [null, ...BookingStage.values.map((s) =&gt; s.id)],</code></td>
+<td>Eight statuses offered; nothing can change a booking's status (<code>setStage</code>, <code>booking_repo.dart:142</code>, has no caller). Bookings stay CONFIRMED for ever. → A status control in the header calling the existing <code>setStage</code>.</td>
+</tr>
+<tr>
+<td>G08-P2</td>
+<td>blocker</td>
+<td>status-clarity</td>
+<td>S9</td>
+<td><code>booking_detail.dart:292</code></td>
+<td><code>onPressed: () =&gt; showInvoiceEditor(</code></td>
+<td>The raised invoice is never linked to the booking; panel still says "No invoice raised yet", button still offered, payment tile/filter/column never true. → Store the invoice number on the booking after the editor saves (owner decision); show "Open invoice".</td>
+</tr>
+<tr>
+<td>G08-P3</td>
+<td>blocker</td>
+<td>form-validation</td>
+<td>S17</td>
+<td><code>booking_detail.dart:540</code></td>
+<td><code>refundDuePkr: int.tryParse(refund.text.trim()) ?? 0,</code></td>
+<td>Refund typed as <code>25,000</code>, or left blank, is saved as 0; not correctable after cancelling. → Number-only money inputs, explicit value, review line.</td>
+</tr>
+<tr>
+<td>G08-P4</td>
+<td>blocker</td>
+<td>form-validation</td>
+<td>S18</td>
+<td><code>booking_detail.dart:1160</code></td>
+<td><code>sellPkr: int.tryParse(_sell.text.trim()) ?? 0,</code></td>
+<td>Selling price <code>45,000</code> saves 0 silently (also cost, travellers). → Shared money/number inputs with inline errors.</td>
+</tr>
+<tr>
+<td>G08-P5</td>
+<td>blocker</td>
+<td>error-state</td>
+<td>S18</td>
+<td><code>booking_detail.dart:479</code></td>
+<td><code>await repo.addComponent(b, saved);</code></td>
+<td>Dialog closes, then an unguarded write; a refused save (missing right, rules) shows nothing and the typed service is lost; with no connection it appears saved and is not. (Wording corrected on verification: a lost connection does not make the service vanish.) → Busy Save, close on success only, error in the form.</td>
+</tr>
+<tr>
+<td>G08-P6</td>
+<td>blocker</td>
+<td>error-state</td>
+<td>S17</td>
+<td><code>booking_detail.dart:536</code></td>
+<td><code>await repo.cancel(</code></td>
+<td>Cancel has no error handling and no feedback. Added on verification: staff holding <code>bookings.cancel</code> without <code>bookings.update</code> see the red button, and the rules always refuse them (<code>firestore.rules:915</code>), silently. → Run inside the dialog; confirm or explain; show the button only when both rights are held.</td>
+</tr>
+<tr>
+<td>G08-P7</td>
+<td>major</td>
+<td>error-state</td>
+<td>S11</td>
+<td><code>booking_detail.dart:423</code></td>
+<td><code>repo.setTask(b, t.code, state, waivedReason: reason)</code></td>
+<td>Task tick is not awaited or guarded; a refused tick just does not stay. → Pending state and inline error.</td>
+</tr>
+<tr>
+<td>G08-P8</td>
+<td>blocker</td>
+<td>feedback</td>
+<td>S20</td>
+<td><code>booking_quick_add.dart:653</code></td>
+<td><code>final result = await repo.create(draft);</code></td>
+<td>From a lead, a second save in the sitting writes nothing but shows "saved". → Read <code>alreadyExisted</code> and say so; limit lead conversions to one booking or drop the link (owner decision).</td>
+</tr>
+<tr>
+<td>G08-P9</td>
+<td>major</td>
+<td>navigation-dead-end</td>
+<td>S1</td>
+<td><code>admin_booking_crm.dart:438</code></td>
+<td><code>if (loaded &lt; window) return const SizedBox.shrink();</code></td>
+<td>"Load older" compares the user's scoped count with 300, so department staff never see it; older bookings are unreachable and missing from tiles. → Compare the unscoped count; always state "Showing the newest N".</td>
+</tr>
+<tr>
+<td>G08-P10</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S2</td>
+<td><code>admin_booking_crm.dart:47</code></td>
+<td><code>unpaid('unpaid', 'Payment outstanding'),</code></td>
+<td>The tile counts bookings with no invoice, not unpaid ones. → Rename "No invoice yet".</td>
+</tr>
+<tr>
+<td>G08-P11</td>
+<td>major</td>
+<td>consistency</td>
+<td>S3</td>
+<td><code>admin_booking_crm.dart:49</code></td>
+<td><code>ready('ready', 'Ready to travel'),</code></td>
+<td>"View: Ready to travel" works; "Status: Ready for travel" is always empty; table shows CONFIRMED + READY. → One readiness signal.</td>
+</tr>
+<tr>
+<td>G08-P12</td>
+<td>major</td>
+<td>consistency</td>
+<td>S2</td>
+<td><code>admin_booking_crm.dart:394</code></td>
+<td><code>onTap: () =&gt; setState(() =&gt; _lens = lens),</code></td>
+<td>Tile says 7, list shows 2 because other filters stay on; tile shows no selected state. → Highlight tile; show or clear other filters.</td>
+</tr>
+<tr>
+<td>G08-P13</td>
+<td>major</td>
+<td>label-jargon</td>
+<td>S4</td>
+<td><code>admin_booking_crm.dart:660</code></td>
+<td><code>label: 'Reference (search)',</code></td>
+<td>"Columns · 4 hidden" and a "Reference (search)" entry; ticking it shows and exports the search index. → Search-only column type.</td>
+</tr>
+<tr>
+<td>G08-P14</td>
+<td>major</td>
+<td>consistency</td>
+<td>S4</td>
+<td><code>admin_booking_crm.dart:619</code></td>
+<td><code>return '${m.hasInvoice ? m.invoicedPkr : m.sellPkr}';</code></td>
+<td>Money as bare digits (240000, "PKR 240000") everywhere here. → Shared money formatter.</td>
+</tr>
+<tr>
+<td>G08-P15</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S4</td>
+<td><code>admin_booking_crm.dart:529</code></td>
+<td><code>label: 'In',</code></td>
+<td>Column "In" with a number, "—" or "gone". → "Travels in" with words.</td>
+</tr>
+<tr>
+<td>G08-P16</td>
+<td>major</td>
+<td>label-jargon</td>
+<td>S1</td>
+<td><code>admin_booking_crm.dart:333</code></td>
+<td><code>'View only — changes need "bookings.update".'</code></td>
+<td>A permission key in the header and in a red snackbar (<code>booking_quick_add.dart:110</code>). → Plain sentence.</td>
+</tr>
+<tr>
+<td>G08-P17</td>
+<td>major</td>
+<td>consistency</td>
+<td>S3</td>
+<td><code>admin_booking_crm.dart:480</code></td>
+<td><code>display: (s) =&gt; s == null ? 'All' : bookingSpecFor(s).label,</code></td>
+<td>Hajj shows as "Umrah package", group ticket as "Air ticket"; the Service filter can list each name twice. → One display name per service id.</td>
+</tr>
+<tr>
+<td>G08-P18</td>
+<td>major</td>
+<td>consistency</td>
+<td>S18</td>
+<td><code>booking_detail.dart:883</code></td>
+<td><code>DropdownMenuItem(value: e.key, child: Text(e.value.label)),</code></td>
+<td>Service dropdown lists "Air ticket" twice and "Umrah package" twice. → Share Add booking's nine names.</td>
+</tr>
+<tr>
+<td>G08-P19</td>
+<td>major</td>
+<td>form-validation</td>
+<td>S18</td>
+<td><code>booking_detail.dart:944</code></td>
+<td><code>for (final f in spec.fields) _field(f),</code></td>
+<td>No required markers or checks in the service dialog, unlike Add booking. → Use the shared field builder in both.</td>
+</tr>
+<tr>
+<td>G08-P20</td>
+<td>blocker (severity corrected: was major)</td>
+<td>form-validation</td>
+<td>S18</td>
+<td><code>booking_detail.dart:850</code></td>
+<td><code>_choices[f.key] = v.isEmpty ? f.choices.first : v;</code></td>
+<td>Unanswered dropdowns are saved as their first option on any edit ("Room only", "One way", "Economy", Umrah "Visa included: Yes"). The server copies every field into the voucher (<code>functions/booking-voucher.js:200</code>), which prints Cabin and Meal plan (<code>functions/voucher-model.js:215</code>, <code>:233</code>): wrong data on a customer document. → Leave blank with "Choose…"; never write an answer nobody gave.</td>
+</tr>
+<tr>
+<td>G08-P21</td>
+<td>major</td>
+<td>empty-state</td>
+<td>S4</td>
+<td><code>admin_booking_crm.dart:370</code></td>
+<td><code>'No booking matches this view.'</code></td>
+<td>Does not say which filter hides the rows; no "Clear filters". → Name active filters; one clear button.</td>
+</tr>
+<tr>
+<td>G08-P22</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S3</td>
+<td><code>admin_booking_crm.dart:97</code></td>
+<td><code>week('week', 'Next 7 days'),</code></td>
+<td>"Next 7 days" exists as a View and as a Travel filter with different rules. → One travel-date control.</td>
+</tr>
+<tr>
+<td>G08-P23</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S1</td>
+<td><code>admin_booking_crm.dart:225</code></td>
+<td><code>BookingLens _lens = BookingLens.attention;</code></td>
+<td>Filters reset on leaving; search is remembered. → Remember both, show both.</td>
+</tr>
+<tr>
+<td>G08-P24</td>
+<td>minor</td>
+<td>hierarchy</td>
+<td>S1</td>
+<td><code>admin_booking_crm.dart:296</code></td>
+<td><code>count: mine.length,</code></td>
+<td>Header count is all bookings; list shows a subset with its own count. → Label both.</td>
+</tr>
+<tr>
+<td>G08-P25</td>
+<td>major</td>
+<td>responsive</td>
+<td>S2</td>
+<td><code>admin_booking_crm.dart:397</code></td>
+<td><code>scrollDirection: Axis.horizontal,</code></td>
+<td>Nine tiles in a 1,780px sideways row; three are off-screen on a 1440px laptop with no cue. Corrected on verification: the row cannot be dragged with a mouse at all, only Shift + wheel or a trackpad. → Wrap or grid.</td>
+</tr>
+<tr>
+<td>G08-P26</td>
+<td>major</td>
+<td>responsive</td>
+<td>S1</td>
+<td><code>admin_booking_crm.dart:349</code></td>
+<td><code>child: SingleChildScrollView(</code></td>
+<td>Only the table scrolls; on a phone the fixed header, tiles and filters leave it a short window; table needs 936px. → Whole page scrolls; filter sheet; cards.</td>
+</tr>
+<tr>
+<td>G08-P27</td>
+<td>minor</td>
+<td>responsive</td>
+<td>S4</td>
+<td><code>admin_booking_crm.dart:564</code></td>
+<td><code>StatusPill('READY', cc.success),</code></td>
+<td>Two pills in a 132px column: about 135px needed, 116px available (estimate). → One combined badge.</td>
+</tr>
+<tr>
+<td>G08-P28</td>
+<td>minor</td>
+<td>status-clarity</td>
+<td>S5</td>
+<td><code>admin_booking_crm.dart:727</code></td>
+<td><code>'${b.daysToTravel(now)} days'</code></td>
+<td>"-3 days", "1 days"; header shows TRAVELLED beside CONFIRMED. → Words.</td>
+</tr>
+<tr>
+<td>G08-P29</td>
+<td>minor</td>
+<td>hierarchy</td>
+<td>S4</td>
+<td><code>admin_booking_crm.dart:360</code></td>
+<td><code>onOpen: (b) =&gt; showBookingDetail(context, b.number),</code></td>
+<td>Row click peeks; opening needs a second click or a tiny icon. → Row click opens.</td>
+</tr>
+<tr>
+<td>G08-P30</td>
+<td>minor</td>
+<td>status-clarity</td>
+<td>S2</td>
+<td><code>admin_booking_crm.dart:400</code></td>
+<td><code>tile(BookingLens.departingToday, Icons.flight_takeoff,</code></td>
+<td>Red tiles at zero. → Colour only above zero.</td>
+</tr>
+<tr>
+<td>G08-P31</td>
+<td>major</td>
+<td>hierarchy</td>
+<td>S6</td>
+<td><code>booking_detail.dart:124</code></td>
+<td><code>child: Text('Cancel booking',</code></td>
+<td>A long pop-up whose only footer action is destructive, next to Close. → A page with a primary action; cancel in "More".</td>
+</tr>
+<tr>
+<td>G08-P32</td>
+<td>major</td>
+<td>navigation-dead-end</td>
+<td>S14</td>
+<td><code>booking_detail.dart:443</code></td>
+<td><code>DetailRow('Assigned to', b.assignedTo),</code></td>
+<td>Customer details and assignee cannot be edited; phone is not clickable. → Edit customer / Reassign (owner decision).</td>
+</tr>
+<tr>
+<td>G08-P33</td>
+<td>major</td>
+<td>navigation-dead-end</td>
+<td>S10</td>
+<td><code>booking_detail.dart:357</code></td>
+<td><code>label: const Text('Add service'),</code></td>
+<td>A wrong service cannot be removed. → "Remove service" with confirm (owner decision).</td>
+</tr>
+<tr>
+<td>G08-P34</td>
+<td>major</td>
+<td>label-jargon</td>
+<td>S11</td>
+<td><code>booking_detail.dart:401</code></td>
+<td><code>Text('WORK', style: AppType.eyebrow(color: cc.gold600)),</code></td>
+<td>"WORK", "92% · 2 blocking", "blocks travel", "(set by hand)". → "Checklist" in plain words.</td>
+</tr>
+<tr>
+<td>G08-P35</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S9</td>
+<td><code>booking_detail.dart:284</code></td>
+<td><code>'loaded window — open Invoices to see it.'</code></td>
+<td>"Loaded window", "operator's estimate"; no link. → Plain text and a link.</td>
+</tr>
+<tr>
+<td>G08-P36</td>
+<td>major</td>
+<td>error-state</td>
+<td>S15</td>
+<td><code>booking_detail.dart:762</code></td>
+<td><code>if (!snap.hasData) {</code></td>
+<td>History says "Loading…" for ever on a failed read. → Shared timeline states.</td>
+</tr>
+<tr>
+<td>G08-P37</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S15</td>
+<td><code>booking_detail.dart:553</code></td>
+<td><code>String _when(DateTime utc) {</code></td>
+<td>Dates as "03/12 14:00" with no year; three date styles in one section. → Shared date formats.</td>
+</tr>
+<tr>
+<td>G08-P38</td>
+<td>major</td>
+<td>feedback</td>
+<td>S10</td>
+<td><code>booking_detail.dart:612</code></td>
+<td><code>onPressed: onVoucher,</code></td>
+<td>One-click voucher with no confirm and no busy state for up to 30 seconds; the PDF tab opens only after the wait, which browsers may block as a pop-up (<code>lib/core/widgets/external_links.dart:30–35</code> says so). → Confirm, spinner, then a link.</td>
+</tr>
+<tr>
+<td>G08-P39</td>
+<td>minor</td>
+<td>accessibility-contrast</td>
+<td>S10</td>
+<td><code>booking_detail.dart:620</code></td>
+<td><code>if (onTap != null) const Icon(Icons.edit_outlined, size: 15),</code></td>
+<td>The pencil is a picture, not a button. → Real "Edit" button.</td>
+</tr>
+<tr>
+<td>G08-P40</td>
+<td>major</td>
+<td>form-validation</td>
+<td>S17</td>
+<td><code>booking_detail.dart:538</code></td>
+<td><code>reason: reason.text.trim(),</code></td>
+<td>Cancel with no reason; explanation hard to follow; reason visible later only in History. → Required reason; "Cancelled" summary card.</td>
+</tr>
+<tr>
+<td>G08-P41</td>
+<td>minor</td>
+<td>responsive</td>
+<td>S18</td>
+<td><code>booking_detail.dart:941</code></td>
+<td><code>labelText: 'Selling (PKR)', isDense: true))),</code></td>
+<td>Three inputs in one row at phone width. → Stack.</td>
+</tr>
+<tr>
+<td>G08-P42</td>
+<td>major</td>
+<td>label-jargon</td>
+<td>S19</td>
+<td><code>booking_detail.dart:1134</code></td>
+<td><code>child: const Text('Pick the moment'),</code></td>
+<td>Odd button; silent 23:59 default; no review; time zone is a label only. → Visible date, time, zone and "Add deadline".</td>
+</tr>
+<tr>
+<td>G08-P43</td>
+<td>minor</td>
+<td>accessibility-contrast</td>
+<td>S18</td>
+<td><code>booking_detail.dart:1007</code></td>
+<td><code>icon: const Icon(Icons.calendar_today_outlined, size: 15),</code></td>
+<td>4 of 8 icon buttons have no tooltip (<code>booking_detail.dart:1006</code>, <code>:1064</code>; <code>booking_service_form.dart:196</code>; <code>booking_quick_add.dart:214</code>); date rows respond only on the icon. → Tooltips; clickable field.</td>
+</tr>
+<tr>
+<td>G08-P44</td>
+<td>minor</td>
+<td>form-validation</td>
+<td>S13</td>
+<td><code>booking_detail.dart:699</code></td>
+<td><code>if (reason.trim().isEmpty) return;</code></td>
+<td>Empty reason closes the dialog and silently does nothing. → Disable the button until typed.</td>
+</tr>
+<tr>
+<td>G08-P45</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S12</td>
+<td><code>booking_detail.dart:685</code></td>
+<td><code>tooltip: 'Change state',</code></td>
+<td>Unlabelled menu; "Blocked" asks no reason; ticking a "Not required" task completes it and drops the reason. → Labelled status menu.</td>
+</tr>
+<tr>
+<td>G08-P46</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S14</td>
+<td><code>booking_detail.dart:452</code></td>
+<td><code>: 'From lead',</code></td>
+<td>Raw ids and numbers, none of them links. → Named links.</td>
+</tr>
+<tr>
+<td>G08-P47</td>
+<td>major</td>
+<td>error-state</td>
+<td>S7</td>
+<td><code>booking_detail.dart:62</code></td>
+<td><code>'That booking could not be loaded. '</code></td>
+<td>Raw exception text; bare spinner; no retry. → Explained states and a skeleton.</td>
+</tr>
+<tr>
+<td>G08-P48</td>
+<td>major</td>
+<td>responsive</td>
+<td>S20</td>
+<td><code>booking_quick_add.dart:233</code></td>
+<td><code>width: dialogWidth(context, 620),</code></td>
+<td>Form column 80px wider than its space below about 750px (worked out, not run). → No fixed-width child; full-screen sheet on phones.</td>
+</tr>
+<tr>
+<td>G08-P49</td>
+<td>major</td>
+<td>form-validation</td>
+<td>S20</td>
+<td><code>booking_quick_add.dart:387</code></td>
+<td><code>Text(_error,</code></td>
+<td>Validation only on Save, one message at the bottom, field not marked. → Inline, all at once.</td>
+</tr>
+<tr>
+<td>G08-P50</td>
+<td>major</td>
+<td>form-validation</td>
+<td>S20</td>
+<td><code>booking_quick_add.dart:601</code></td>
+<td><code>'Enter what the customer is paying. A booking saved with no '</code></td>
+<td><code>45,000</code> is refused as if nothing was typed. → Accept separators; say "numbers only".</td>
+</tr>
+<tr>
+<td>G08-P51</td>
+<td>major</td>
+<td>hierarchy</td>
+<td>S20</td>
+<td><code>booking_quick_add.dart:427</code></td>
+<td><code>child: const Text('Save &amp; Duplicate'),</code></td>
+<td>Four footer buttons; "Save &amp; Duplicate" is ambiguous and re-saves the same customer if pressed twice. → One primary, one "Save and add another".</td>
+</tr>
+<tr>
+<td>G08-P52</td>
+<td>major</td>
+<td>destructive-confirm</td>
+<td>S20</td>
+<td><code>booking_quick_add.dart:216</code></td>
+<td><code>onPressed: _saving ? null : () =&gt; Navigator.pop(context),</code></td>
+<td>X / Cancel discard a long form with no question and no draft; the service dialog also closes on an outside click. → "Discard?" and an autosaved draft.</td>
+</tr>
+<tr>
+<td>G08-P53</td>
+<td>minor</td>
+<td>navigation-dead-end</td>
+<td>S21</td>
+<td><code>booking_quick_add.dart:485</code></td>
+<td><code>'Bookings you save here stay listed, so you can check the '</code></td>
+<td>Saved rows are not clickable; list hidden under 1080px. → Rows open; labelled template button.</td>
+</tr>
+<tr>
+<td>G08-P54</td>
+<td>minor</td>
+<td>error-state</td>
+<td>S20</td>
+<td><code>booking_quick_add.dart:674</code></td>
+<td><code>'Could not save the booking, and nothing was written. $e'</code></td>
+<td>Raw exception appended. → Plain causes; "Details".</td>
+</tr>
+<tr>
+<td>G08-P55</td>
+<td>major</td>
+<td>form-validation</td>
+<td>S22</td>
+<td><code>booking_service_form.dart:125</code></td>
+<td><code>keyboardType: f.kind == BookingFieldKind.integer</code></td>
+<td>Date fields are free text; number fields take any text; a dismissed time picker saves 00:00. → Real pickers and numeric inputs.</td>
+</tr>
+<tr>
+<td>G08-P56</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S18</td>
+<td><code>booking_detail.dart:887</code></td>
+<td><code>_fields.clear();</code></td>
+<td>Changing Service wipes typed fields here but not in Add booking. → One behaviour.</td>
+</tr>
+<tr>
+<td>G08-P57</td>
+<td>minor</td>
+<td>feedback</td>
+<td>S10</td>
+<td><code>booking_detail.dart:378</code></td>
+<td><code>onVoucher: canManage \|\| b.voucherFor(c.id) != null</code></td>
+<td>View-only staff are shown a voucher button that the server refuses. → Link to the stored voucher or hide.</td>
+</tr>
+<tr>
+<td>G08-P58 [added on verification]</td>
+<td>major</td>
+<td>consistency</td>
+<td>S20</td>
+<td><code>booking_quick_add.dart:548</code></td>
+<td><code>_inputs.switchTo(_spec);</code></td>
+<td>"Save &amp; New" says it empties the fields but keeps every service answer: the next form still holds the last passport number, traveller list, airline and route, and Save accepts them (worked out from the code; untested). → Clear them, or mark each as "Kept from the last booking".</td>
+</tr>
+<tr>
+<td>G08-P59 [added on verification]</td>
+<td>major</td>
+<td>form-validation</td>
+<td>S20</td>
+<td><code>booking_quick_add.dart:274</code></td>
+<td><code>if (d != Department.superAdmin)</code></td>
+<td>For a Super Admin "Department that works it" opens blank (their own department is not in the list); saving without picking files the booking under "Super Admin", where no desk sees it (worked out from the code). → Start on a real department; required.</td>
+</tr>
+<tr>
+<td>G08-P60 [added on verification]</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S20</td>
+<td><code>booking_quick_add.dart:418</code></td>
+<td><code>child: Text(_added.isEmpty ? 'Cancel' : 'Done')),</code></td>
+<td>From a lead, "Save &amp; New" / "Save &amp; Duplicate" then "Done" creates the booking but the lead is not marked Won and the booking is not opened (<code>admin_leads.dart:1651</code>). → Hand back what was saved on any exit; one save button from a lead.</td>
+</tr>
+<tr>
+<td>G08-P61 [added on verification]</td>
+<td>major</td>
+<td>form-validation</td>
+<td>S22</td>
+<td><code>booking_service_form.dart:153</code></td>
+<td><code>return n &lt; 0 ? null : n;</code></td>
+<td>A check-out or return before the start date is accepted; the only sign is the nights line vanishing (nothing at all in the service dialog). → Inline error; block Save.</td>
+</tr>
+<tr>
+<td>G08-P62 [added on verification]</td>
+<td>minor</td>
+<td>navigation-dead-end</td>
+<td>S15</td>
+<td><code>booking_detail.dart:759</code></td>
+<td><code>.limit(40)</code></td>
+<td>History stops at 40 lines with no notice and no way to see earlier ones. → "Showing the latest 40 — Show earlier".</td>
+</tr>
+<tr>
+<td>G08-P63 [added on verification]</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S20</td>
+<td><code>booking_quick_add.dart:368</code></td>
+<td><code>'${spec.label.toLowerCase()} needs chasing.',</code></td>
+<td>"…everything a air ticket needs chasing."; title "Edit umrah package"; tile "TOMORROW" beside "DEPARTING TODAY". → Plain sentences; "Departing tomorrow".</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="business-logic-flags-not-ux-fixes">Business-logic flags (not UX fixes)</h2>
+<ol>
+<li><strong>Status never moves</strong> — <code>booking_repo.dart:142</code>. <code>setStage</code> has no caller; only Cancel changes stage. The alert engine and the sheet mirror key on stage, so adding a control changes which alerts fire. Owner decision.</li>
+<li><strong>Invoice never linked</strong> — <code>booking_detail.dart:292</code>. No code in <code>lib/</code>, <code>server/</code> or <code>functions/</code> writes <code>confirmedBookings.invoiceNumber</code>. May be caution about a second posting path, or a missing step.</li>
+<li><strong>"Payment outstanding" = no invoice number</strong> — <code>admin_booking_crm.dart:181</code>. Deliberate per the comment and pinned by <code>test/booking_lifecycle_test.dart:343</code>. Relabel only.</li>
+<li><strong>Booking number minted in the browser</strong> — <code>booking_quick_add.dart:620</code>. <code>MF-BKG-YYMMDD-SSSSSR</code>; two saves in the same second collide one time in ten and the second merges into the first. Format is a hard constraint; note the risk.</li>
+<li><strong>create() returns the existing booking for the same lead or request</strong> — <code>booking_repo.dart:87</code>. Intentional idempotence; the form ignores the flag (P8).</li>
+<li><strong>New bookings start "On request"</strong> — <code>booking_quick_add.dart:641</code>. A brand-new booking is immediately under "Awaiting supplier" and "Needs attention". Stated as intended.</li>
+<li><strong>Zero price refused</strong> — <code>booking_quick_add.dart:599</code>. Blocks complimentary or not-yet-priced bookings. Stated as intended.</li>
+<li><strong>Deadline time zone is a label</strong> — <code>booking_detail.dart:1127</code>. Time is the browser's local time; "Saudi Arabia" does not convert it; default 23:59. Alerts two hours early for a Saudi deadline, which is the safe direction.</li>
+<li><strong>Service edit rebuilds the record</strong> — <code>booking_detail.dart:1150</code>. <code>supplierId</code>, <code>tzLabel</code> and any field key not on the current form are dropped; hidden cost is carried. Nothing lost today.</li>
+<li><strong>Whole-booking writes, last save wins</strong> — <code>booking_repo.dart:134</code>. Two staff on one booking overwrite each other silently.</li>
+<li><strong>Who sees what</strong> — <code>booking_providers.dart:164</code>. Own department or assigned; Super Admin, system admin and all of Accounts see everything. The tooltip tells admins they see only their department.</li>
+<li><strong>Cost gate</strong> — <code>booking_providers.dart:206</code>. Accounts, admins, or <code>accounts.costing</code>. Keep.</li>
+<li><strong>300-booking window by last update</strong> — <code>booking_providers.dart:31</code>. A quota rule; an untouched old booking can be outside the window on its departure day.</li>
+<li><strong>Days counted in UTC</strong> — <code>admin_booking_crm.dart:195</code>. "Check-ins today" and "Departing today" can be a day early for small-hours Pakistan times.</li>
+<li><strong>Cancel is final</strong> — <code>booking_detail.dart:120</code>. Own permission; no undo; refund figure not editable; "Mark refund paid" posts no money.</li>
+<li><strong>Service ids by count</strong> — <code>booking_detail.dart:473</code>. <code>c</code> + number of services + 1; safe only while services cannot be removed.</li>
+<li><strong>Travel filter includes yesterday</strong> — <code>admin_booking_crm.dart:112</code>. "Next 7 days" starts at −1 day; "Already travelled" starts two days after departure.</li>
+<li><strong>Cancel needs two rights, the button checks one</strong> [added on verification] — <code>firestore.rules:915</code>. The rules require <code>bookings.update</code> and <code>bookings.cancel</code>; <code>booking_detail.dart:120</code> shows "Cancel booking" on <code>bookings.cancel</code> alone. A cancel-only role can never cancel, and is not told (P6). Rules are out of scope.</li>
+<li><strong>A cancelled booking stays editable</strong> [added on verification] — <code>booking_detail.dart:354</code>. "Add service", service edits, task ticks and "Raise invoice" are still offered; only the voucher is refused, by the server (<code>functions/booking-voucher.js:167</code>). Owner decision whether cancelled should be read-only.</li>
+<li><strong>A lead becomes Won only through "Save &amp; Open"</strong> [added on verification] — <code>admin_leads.dart:1651</code>. The other two save buttons, followed by "Done", create the booking and leave the lead open (P60).</li>
+<li><strong>Service answers are copied into the voucher</strong> [added on verification] — <code>booking_detail.dart:1162</code>. The server maps every field of the service onto the voucher data (<code>functions/booking-voucher.js:200</code>); Cabin and Meal plan are printed. This is what turns P20 into a customer-document problem.</li>
+</ol>
+<h2 id="must-keep-behaviours-found-here">Must-keep behaviours found here</h2>
+<ul>
+<li><strong>List KPI strip</strong> — the nine tiles; counts and list come from the same <code>applyLens</code> (<code>admin_booking_crm.dart:384</code>, <code>:131</code>). Pinned: <code>test/booking_lens_test.dart:241–243</code> (source text <code>int n(BookingLens l) =&gt; applyLens(</code>), and the lens rules by <code>booking_lens_test.dart</code> and <code>booking_lifecycle_test.dart</code>.</li>
+<li><strong>Deep search</strong> — one box finds PNR, supplier reference/name, invoice and quotation numbers and any service field value through the hidden <code>_deep</code> column (<code>:658</code>). Pinned: <code>test/booking_crm_table_test.dart:59–125</code>.</li>
+<li><strong>Stable column ids, numeric sort keys, days sort</strong> — <code>:519</code>. Pinned: <code>booking_crm_table_test.dart:127–176</code>.</li>
+<li><strong>"Needs doing" in words</strong> — <code>bookingProblems</code>, <code>:677</code>. Pinned: <code>booking_crm_table_test.dart:160–172</code>.</li>
+<li><strong>Per-row Open and the Quick view</strong> — <code>:360</code>. Source pin <code>showBookingDetail(context, b.number)</code>.</li>
+<li><strong>Load older / CSV export of what is on screen</strong> — <code>:436</code>, <code>:359</code>. Source pins <code>bookingWindowProvider.notifier</code>, <code>.widen()</code>.</li>
+<li><strong>Write actions hidden from view-only staff</strong> — <code>:244</code>. Source pins <code>staffCan(me, 'bookings.update')</code>, <code>if (canManage)</code>.</li>
+<li><strong>Reports button</strong> — <code>:318</code>. Source pin <code>showBookingReports(context)</code>.</li>
+<li><strong>Voucher per service</strong> — issue once, then the button shows the number and re-opens it; not-ready lists what to fix (<code>booking_detail.dart:378</code>; shared helper in G04).</li>
+<li><strong>Posts nothing to the ledger; MONEY says where figures come from; invoice editor offered</strong> — <code>booking_detail.dart:264</code>. Source pins <code>read from the invoice and the ledger</code>, <code>showInvoiceEditor</code>.</li>
+<li><strong>No waiver without a reason</strong> — <code>:699</code>. Source pin <code>if (reason.trim().isEmpty) return;</code>.</li>
+<li><strong>Deadlines are typed moments with a time-zone label</strong> — <code>:1075</code>. Source pins <code>showDatePicker</code>, <code>tzLabel</code>.</li>
+<li><strong>Cancel has its own permission and records reason, penalty, refund; refund chase ends with "Mark refund paid"</strong> — <code>:120</code>. Source pin <code>staffCan(me, 'bookings.cancel')</code>.</li>
+<li><strong>A deleted booking says so</strong> — <code>:57</code>. Source pins <code>async.hasValue &amp;&amp; !async.hasError</code>, <code>is not there any more</code>.</li>
+<li><strong>Service form drawn from the spec</strong> — <code>:944</code>. Source pins <code>bookingSpecFor(_kind).fields</code>, <code>for (final f in spec.fields) _field(f)</code>. A redesign that shares the field builder must update these two pins in the same change.</li>
+<li><strong>Cost gate, and hidden cost carried through an edit</strong> — <code>:79</code>, <code>:809–813</code>.</li>
+<li><strong>Add booking is one form and one write</strong> — <code>booking_quick_add.dart:211</code>. The widget test finds by text: "Add booking", "Customer name <em>", "WhatsApp number", "What was booked </em>", "Selling price (PKR) <em>", "Airline </em>", "Hotel <em>", "City </em>", "Save &amp; New", "Save &amp; Duplicate", "Save &amp; Open", "ADDED IN THIS SITTING" (shown at 1600px, absent at 900px). Relabelling any of these means updating <code>test/booking_quick_add_widget_test.dart</code>.</li>
+<li><strong>Add booking never asks for cost</strong> — <code>:339</code>. The test finds no text containing "Cost", "Margin" or "Profit".</li>
+<li><strong>Refusals in words; form kept on failure</strong> — <code>:593</code>. Source pins <code>needs a customer name</code>, <code>what the customer is paying</code>, <code>still needs:</code>, <code>nothing was written</code>, <code>labelText: 'WhatsApp number'</code>.</li>
+<li><strong>Session list and the persistent "saved HH:MM" line; reuse a saved booking</strong> — <code>:477</code>, <code>:663</code>.</li>
+<li><strong>Lead prefill</strong> — <code>BookingPrefill.fromLead</code>, <code>:82</code>. Source pin in <code>admin_leads.dart</code>.</li>
+<li><strong>Booking number format</strong> — <code>:620</code>.</li>
+<li><strong>Nights counted from dates; shared answers kept when the service changes</strong> — <code>booking_service_form.dart:146</code>, <code>:60</code>.</li>
+<li>[added on verification] <strong>No dismissal by a stray background click</strong> on the booking pop-up and Add booking — <code>booking_detail.dart:39</code>, <code>booking_quick_add.dart:116</code> (deliberate per the comment). The service, cancel and deadline dialogs lack it today.</li>
+<li>[added on verification] <strong>Calendar shows the whole scoped list, not the current view or filters</strong> — <code>admin_booking_crm.dart:338–342</code>.</li>
+<li>[added on verification] <strong>List opens sorted by soonest travel, no-date last</strong> — <code>admin_booking_crm.dart:281</code>.</li>
+<li>[added on verification] <strong>Add booking opens on the lead's service, otherwise the user's own trade</strong> — <code>booking_quick_add.dart:170</code>.</li>
+<li>[added on verification] <strong>Reusing a saved booking clears customer and supplier reference</strong> ("a reference belongs to ONE booking") — <code>booking_quick_add.dart:570</code>.</li>
+<li>[added on verification] <strong>Customer email saved in lower case</strong> (the customer's My Account page matches on it) — <code>booking_quick_add.dart:624</code>.</li>
+<li>[added on verification] <strong>A new booking's service starts "On request"; "Confirmed" only counts with a supplier reference</strong> — <code>booking_quick_add.dart:641</code>, <code>booking_detail.dart:589–595</code>.</li>
+<li>[added on verification] <strong>"Mark refund paid" confirms first and reports success or failure</strong> (the one guarded write in the booking pop-up) — <code>booking_detail.dart:226–246</code>.</li>
+<li>Not present in these files: autosave drafts with restore, popup-guided quotation creation, validity indicator, voucher picker, PDF theme selection, the Urdu/English pre-print gate, row Edit/Download/Print/WhatsApp/Duplicate.</li>
+</ul>
+<h2 id="backend-contract-touched">Backend contract touched</h2>
+<p>No <code>POST /admin/gateway</code> action is called from these four files.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Name</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>firestore-read</td>
+<td><code>confirmedBookings</code> ordered by <code>updatedAt</code> desc, limit 300 (+300 per "Load older")</td>
+<td><code>booking_providers.dart:49</code></td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>confirmedBookings/{number}</code> live</td>
+<td><code>booking_providers.dart:64</code></td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>confirmedBookings/{number}/timeline</code> ordered by <code>at</code> desc, limit 40</td>
+<td><code>booking_detail.dart:755</code></td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>invoices</code> (through <code>invoicesProvider</code>, joined in memory)</td>
+<td><code>admin_booking_crm.dart:265</code></td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td>staff self record (<code>staffSelfProvider</code>)</td>
+<td><code>admin_booking_crm.dart:243</code></td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>confirmedBookings</code> where <code>leadId ==</code>, limit 1</td>
+<td><code>booking_repo.dart:67</code></td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>confirmedBookings</code> where <code>requestRef ==</code>, limit 1</td>
+<td><code>booking_repo.dart:76</code></td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td><code>confirmedBookings/{number}</code> set-merge + <code>timeline</code> "Booking created" (<code>BookingRepo.create</code>)</td>
+<td><code>booking_repo.dart:108</code></td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td><code>confirmedBookings/{number}</code> set-merge + <code>timeline</code> entry (<code>BookingRepo.save</code>)</td>
+<td><code>booking_repo.dart:133</code></td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td><code>addComponent</code> / <code>updateComponent</code> (service Save)</td>
+<td><code>booking_detail.dart:479</code></td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td><code>setTask</code> (tick, task menu)</td>
+<td><code>booking_detail.dart:423</code></td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td><code>cancel</code></td>
+<td><code>booking_detail.dart:536</code></td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td><code>markRefundPaid</code></td>
+<td><code>booking_detail.dart:243</code></td>
+</tr>
+<tr>
+<td>http</td>
+<td><code>POST /admin/booking-voucher/{bookingNumber}/{componentId}</code> (<code>issueBookingVoucher</code>, <code>admin_api.dart:140</code>; server gate <code>vouchers.issue</code> or <code>bookings.update</code>; 409 = not ready)</td>
+<td><code>booking_detail.dart:382</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td><code>showInvoiceEditor</code> (writes <code>invoices</code>, not the booking)</td>
+<td><code>booking_detail.dart:292</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td><code>newBookingNumber</code> (<code>lib/data/doc_numbers.dart:74</code>)</td>
+<td><code>booking_quick_add.dart:620</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>Clipboard copy of the booking number</td>
+<td><code>booking_detail.dart:147</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>CSV export through the shared table (<code>exportSheet</code>)</td>
+<td><code>admin_booking_crm.dart:359</code></td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td><code>BookingRepo.setStage</code> (booking + timeline "Status › <label>"); exists, <strong>no caller</strong> [added on verification]</td>
+<td><code>booking_repo.dart:142</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td><code>openExternal(link.url)</code>: the voucher PDF opens in a new tab after the server answers (<code>voucher_action.dart:40</code>) [added on verification]</td>
+<td><code>booking_detail.dart:379</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>Security rules for <code>confirmedBookings</code> (read <code>bookings.view</code>; create/update <code>bookings.update</code>; into or out of cancelled also <code>bookings.cancel</code>; delete Super Admin only; timeline append-only). Not called; they decide which writes are refused [added on verification]</td>
+<td><code>firestore.rules:901</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="design-system-usage">Design-system usage</h2>
+<p>Command pattern, run from <code>lib/features/admin/</code> over <code>admin_booking_crm.dart booking_detail.dart booking_quick_add.dart booking_service_form.dart</code>: <code>cat $F | grep -oE "&lt;pattern&gt;" | wc -l</code> for totals and <code>grep -cE "&lt;pattern&gt;" $F</code> for per-file line counts.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Pattern</th>
+<th>list</th>
+<th>detail</th>
+<th>quick add</th>
+<th>service form</th>
+<th>Total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Raw <code>Color(0x…)</code></td>
+<td><code>Color\(0x</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>Colors.&lt;name&gt;</code></td>
+<td><code>Colors\.[a-zA-Z]+</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>cc.&lt;name&gt;</code> (older palette)</td>
+<td><code>\bcc\.[a-zA-Z0-9]+</code></td>
+<td>26</td>
+<td>38</td>
+<td>9</td>
+<td>1</td>
+<td>74</td>
+</tr>
+<tr>
+<td><code>AdminColors.*</code></td>
+<td><code>AdminColors\.</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>AdminSpacing/Radius/Shadow.*</code></td>
+<td><code>Admin(Spacing\|Radius\|Shadow)\.</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>AppSpace.*</code></td>
+<td><code>AppSpace\.</code></td>
+<td>20</td>
+<td>28</td>
+<td>12</td>
+<td>0</td>
+<td>60</td>
+</tr>
+<tr>
+<td><code>fontSize:</code> literals</td>
+<td><code>fontSize:</code></td>
+<td>1</td>
+<td>11</td>
+<td>2</td>
+<td>2</td>
+<td>16</td>
+</tr>
+<tr>
+<td><code>TextStyle(</code></td>
+<td><code>TextStyle\(</code></td>
+<td>0</td>
+<td>2</td>
+<td>0</td>
+<td>2</td>
+<td>4</td>
+</tr>
+<tr>
+<td><code>AppType.*</code></td>
+<td><code>AppType\.</code></td>
+<td>8</td>
+<td>29</td>
+<td>8</td>
+<td>0</td>
+<td>45</td>
+</tr>
+<tr>
+<td><code>GoogleFonts.*</code></td>
+<td><code>GoogleFonts\.</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>ElevatedButton</code></td>
+<td><code>ElevatedButton</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>FilledButton</code></td>
+<td><code>FilledButton(\.icon\|\.tonal)?\(</code></td>
+<td>1</td>
+<td>4</td>
+<td>1</td>
+<td>0</td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>OutlinedButton</code></td>
+<td><code>OutlinedButton(\.icon)?\(</code></td>
+<td>2</td>
+<td>1</td>
+<td>2</td>
+<td>0</td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>TextButton</code></td>
+<td><code>TextButton(\.icon)?\(</code></td>
+<td>0</td>
+<td>11</td>
+<td>1</td>
+<td>0</td>
+<td>12</td>
+</tr>
+<tr>
+<td><code>IconButton</code></td>
+<td><code>IconButton\(</code></td>
+<td>0</td>
+<td>4</td>
+<td>2</td>
+<td>2</td>
+<td>8</td>
+</tr>
+<tr>
+<td>— of which no tooltip</td>
+<td>read by hand</td>
+<td>0</td>
+<td>2 (<code>:1006</code>, <code>:1064</code>)</td>
+<td>1 (<code>:214</code>)</td>
+<td>1 (<code>:196</code>)</td>
+<td>4</td>
+</tr>
+<tr>
+<td><code>SnackBar</code></td>
+<td><code>SnackBar\(</code></td>
+<td>0</td>
+<td>2</td>
+<td>2</td>
+<td>0</td>
+<td>4 matches = 2 snackbars built here (<code>booking_detail.dart:149</code>, <code>booking_quick_add.dart:108</code>; the pattern also matches <code>showSnackBar(</code>). Others come from <code>runGuarded</code>, the shared table and the voucher helper</td>
+</tr>
+<tr>
+<td><code>AlertDialog</code></td>
+<td><code>AlertDialog\(</code></td>
+<td>0</td>
+<td>6</td>
+<td>1</td>
+<td>0</td>
+<td>7</td>
+</tr>
+<tr>
+<td><code>showDialog</code></td>
+<td><code>showDialog&lt;</code></td>
+<td>0</td>
+<td>5</td>
+<td>1</td>
+<td>0</td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>CircularProgressIndicator</code></td>
+<td>—</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>LinearProgressIndicator</code></td>
+<td>—</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Skeleton widgets</td>
+<td><code>Skeleton</code></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0 (the list gets one through <code>AsyncSection</code>)</td>
+</tr>
+<tr>
+<td><code>TextField</code></td>
+<td><code>TextField\(</code></td>
+<td>0</td>
+<td>10</td>
+<td>7</td>
+<td>1</td>
+<td>18</td>
+</tr>
+<tr>
+<td><code>DropdownButtonFormField</code></td>
+<td>—</td>
+<td>0</td>
+<td>5</td>
+<td>2</td>
+<td>1</td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>ListTile</code></td>
+<td><code>ListTile\(</code></td>
+<td>0</td>
+<td>4</td>
+<td>1</td>
+<td>1</td>
+<td>6</td>
+</tr>
+<tr>
+<td>date / time pickers</td>
+<td><code>show(Date\|Time)Picker\(</code></td>
+<td>0</td>
+<td>4</td>
+<td>0</td>
+<td>2</td>
+<td>6</td>
+</tr>
+</tbody>
+</table></div>
+<p>Shared components used (from <code>widgets/admin_ui.dart</code> and <code>widgets/app_table.dart</code>): <code>SectionToolbar</code> 1, <code>StatCard</code> 1 (drawn 9 times), <code>FilterDropdown</code> 5, <code>InfoHint</code> 5, <code>AppTable</code> 1, <code>AsyncSection</code> 1, <code>StatusPill</code> 9, <code>DetailRow</code> 16, <code>AdminPanel</code> 5, <code>confirmDialog</code> 1, <code>runGuarded</code> 1, <code>dialogWidth</code> 8; plus Material <code>SegmentedButton</code> 1 and <code>PopupMenuButton</code> 1. <code>EmptyState</code> and <code>ConsoleTableSkeleton</code> are not used here. The shared money (<code>rs</code>) and date (<code>dayOf</code>, <code>momentOf</code>) formatters in <code>admin_ui.dart:994–1018</code> are not used here; these files format by hand.</p>
+<p>Two forms, two input builders: Add booking uses <code>BookingFieldInputs</code> / <code>BookingDateField</code> (<code>booking_service_form.dart</code>); the service dialog uses its own <code>_field</code> / <code>_dateRow</code> (<code>booking_detail.dart:959</code>, <code>:992</code>).</p>
+<h2 id="redesign-recommendations">Redesign recommendations</h2>
+<p>Behaviour and backend calls identical unless marked "owner decision".</p>
+<p><strong>Pattern A — list page (S1–S5).</strong> Shared with every list in the console.
+- Page header: title, labelled count, secondary <code>Reports</code> and the <code>List | Calendar</code> switch, one primary <code>Add booking</code> top right.
+- KPI strip (must-keep): wraps to two rows on desktop and a two-column grid on phones; the active tile is highlighted; zero is calm; "No invoice yet" replaces "Payment outstanding". Counts stay <code>applyLens</code>.
+- One filter bar: View, Service, Status, Payment, Travel as chips with a visible active state and <code>Clear filters</code>; remembered with the search for the session; distinct service names.
+- Table: money formatted, "Travels in" in words, one readiness badge, row click opens the booking, peek on an eye icon; search-only index out of the Columns menu; cards below about 700px; the whole page scrolls.
+- States: skeleton; explained error with <code>Try again</code>; empty states that name the active filters; a standing "Showing the newest N bookings — Load older" line for everyone.</p>
+<p><strong>Pattern B — record page (S6–S16).</strong> Shared with the lead, request and invoice records.
+- A page or full-height side sheet, not a pop-up: sticky header with customer, copyable number, one status control (owner decision, calls <code>setStage</code>), readiness, travel countdown in words, and a primary action that depends on state (<code>Add service</code>, <code>Raise invoice</code>, <code>Issue voucher</code>). <code>Cancel booking</code> lives in a "More" menu.
+- "Needs attention" card: each line has the button that fixes it.
+- Money card: formatted amounts; paid / part-paid / unpaid state; <code>Raise invoice</code> or <code>Open invoice</code> (linking is an owner decision).
+- Service cards: explicit <code>Edit</code> and <code>Voucher</code> buttons, busy states, issued voucher as a link.
+- "Checklist" card: progress, "before travel" group first, labelled status menu, inline save errors.
+- Customer card: actionable phone and email; linked lead, request, quotation and invoice as links; edit and reassign are owner decisions.
+- Activity timeline: shared component with date and year, skeleton, empty and error states.
+- Every write: busy state, success confirmation, explained failure, typed values kept.</p>
+<p><strong>Pattern C — forms (S13, S17–S20, S22).</strong> One form system.
+- One service form used by both Add booking and the service editor, built on the existing shared field builder: required markers, inline validation on blur, all errors on submit, scroll to the first.
+- Money and number inputs that accept and show thousands separators and never fall back to 0.
+- Date and date-time inputs that are whole clickable fields, show the year, and never default a time silently; spec date fields get pickers.
+- Add booking: side sheet on desktop, full screen on phones; sections Customer, Service, Price; one primary <code>Save booking</code>, a secondary <code>Save and add another</code> with a "Keep these details" tick (so what is kept is the agent's choice, P58); a department that is always a real desk (P59); every exit hands back what was saved so a lead is marked Won (P60); discard confirm; an autosaved draft with restore (the quotation builder's pattern); the saved-this-session list on every width with rows that open.
+- Cancel booking: required reason, two money inputs, a review line, red confirm, result shown; a "Cancelled" summary on the record.
+- Deadline: inline row with kind, date, time and zone visible, and an <code>Add deadline</code> button.
+- Small confirm and reason dialogs: the shared confirm component; submit disabled until required text is present.</p>
+<p><strong>Narrow width.</strong> Lists become cards; filters a bottom sheet; record sections stack with the header actions in a bottom bar; forms are full screen with one input per row; no fixed-width children inside rows.</p>
+<h2 id="refuted-on-verification">Refuted on verification</h2>
+<p>None. All 57 original problems were re-opened at their cited lines and each one says what the report claims; none is already handled by a shared wrapper, a parent or a confirm one call up. What was checked for that specifically:
+- No global error handler shows a message for the unguarded writes (P5, P6, P7): there is no <code>runZonedGuarded</code> or <code>PlatformDispatcher.onError</code> in <code>lib/</code>; the only <code>FlutterError.onError</code> hook is the router's (<code>lib/core/routing/app_router.dart:713</code>).
+- <code>BookingRepo.setStage</code> has no caller in <code>lib/</code>, and no server code writes <code>stage</code> or <code>invoiceNumber</code> on <code>confirmedBookings</code> (P1, P2); <code>showInvoiceEditor</code> (<code>admin_invoices.dart:851</code>) takes no booking number.
+- The shared table lists every column in "Columns", including <code>_deep</code> (<code>widgets/app_table.dart:588–593</code>), and exports whatever is visible (P13).
+- The dialog theme sets no <code>insetPadding</code> (<code>lib/core/theme/app_theme.dart:273</code>), so Material's 40px side margins apply and the Add booking overflow sum holds (P48). The two estimates that could not be run (P27, P48) were re-worked from the code and come out the same.
+- The server refuses the voucher endpoint to staff without <code>vouchers.issue</code> or <code>bookings.update</code> (<code>server/app.js:1013</code>) (P57).</p>
+<p>Corrected rather than refuted (7): P5 wording (a lost connection does not make the service vanish), P6 (cancel-only staff are always refused), P20 severity (major to blocker), P25 (the tile row cannot be mouse-dragged at all), S18 name (title is lower-cased), S20 ("Save &amp; New" does not empty the service's own fields), and three per-file cells in the design-system table (totals were right).</p></div></body></html>

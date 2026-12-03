@@ -1,0 +1,1717 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GR: Guardrails, pinned tests and screenshot capability for the admin console redesign</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="gr-guardrails-pinned-tests-and-screenshot-capability-for-the-admin-console-redesign">GR: Guardrails, pinned tests and screenshot capability for the admin console redesign</h1>
+<p>Phase 0 audit, read-only. Branch <code>claude/homepage-travel-redesign-lceb3b</code>, HEAD <code>fc8d596</code>, read and run on 2026-12-03.</p>
+<h2 id="summary-for-synthesis">Summary for synthesis</h2>
+<p><strong>State of the guards today (all 13 named guards read and run, plus 6 more):</strong></p>
+<ol>
+<li>17 of 19 guards pass. <code>check_bundle_size</code> could not run (no <code>build/web</code>; needs a build). <strong><code>check_density</code> FAILS on HEAD</strong>: <code>lib/features/admin/quotation/quotation_new_flow.dart:139</code> (<code>EdgeInsets.all(AppSpace.lg)</code> with no <code>// density: generous</code>). The same unacknowledged line is on <code>main</code> and <code>origin/main</code>, so the GitHub workflow step "The console stays dense" fails there too; fix it in batch 0.</li>
+<li>Guards run in three places with different sets. The Coolify image (what serves the console) runs only glyphs, contrast, motion, package consistency, toolbars, links, bundle size. Density, dialog actions, glossary, dead fields, vouchers, owner docs, <code>flutter analyze</code> and <code>flutter test --exclude-tags golden</code> run only in <code>.github/workflows/deploy.yml</code> (on every PR) and <code>deploy.sh</code>. A batch must be green on both.</li>
+<li>Bundle budget: <code>main.dart.js.br</code> &lt;= 1,050,000 bytes; the last recorded CI build was 1,014,180, so about <strong>35,800 bytes of headroom</strong>. No new packages, no new font weights; delete the old visual system as the new one lands.</li>
+</ol>
+<p><strong>Rules a designer must carry:</strong></p>
+<ol start="4">
+<li>Glyphs: only characters present in BOTH Montserrat and Nunito. Safe: <code>› ‹ » « – — · • … × ≈ ≤ ≥</code> and curly quotes. Not safe (verified against the 10 bundled TTFs): all arrows, ticks and crosses, triangles, stars, the rupee sign, the warning and info signs. Use Material icons. Emoji pass the guard but need a runtime font download: do not use them.</li>
+<li>Contrast: the guard checks ONLY <code>lib/core/design/tokens.dart</code> by token name; the newer <code>AdminColors</code> palette is unmeasured. Renaming or removing any of about 45 token names breaks the build. Margins are thin (<code>lineStrong</code> 3.05:1 vs 3.0; <code>textTertiary</code> 4.53:1 vs 4.5). <strong>Ice blue <code>#0E7BDA</code> is 4.32:1 on white and 3.98:1 on the page ground: not usable for body text, and white labels on an ice-blue button fail 4.5:1.</strong> Navy and blue are fine.</li>
+<li>Toolbars: no <code>Row</code> with <code>Spacer()</code> + two Material buttons and nothing elastic; use <code>Wrap</code> or <code>Expanded</code>. Dialogs: no <code>Spacer</code>/<code>Expanded</code> directly inside any <code>actions: [...]</code> list (applies to any widget parameter named <code>actions</code>). Both guards scan by text and go blind to custom button components, so the rule must also be held by hand at 390px.</li>
+<li>Density guard only sees <code>EdgeInsets.all(AppSpace.lg|xl|xxl)</code> and bare <code>AppType.h2()</code>; a move to <code>AdminSpacing</code> bypasses it. Decide: extend it or retire it, in the same batch.</li>
+<li><code>tokens.dart</code> and <code>typography.dart</code> are "byte-locked" by owner directive (2026-07-03), not by any hash. No file under the console is hash-pinned. New tokens go in <code>admin_tokens.dart</code> unless the owner approves otherwise.</li>
+</ol>
+<p><strong>What tests pin (35 files import admin code; 3 are goldens and do not run in CI):</strong></p>
+<ol start="9">
+<li>Navigation is pinned by source text in four places: <code>check_owner_docs.mjs</code> needs the <code>_Section(Icons.x, 'Label'</code> table in <code>admin_dashboard.dart</code> (&gt;= 20 entries) and checks 63 labels in the owner's two instruction documents; <code>console_states_test.dart</code> reads <code>widgets/admin_sidebar.dart</code>; <code>notify_events_test.dart</code> and <code>booking_lens_test.dart</code> read <code>admin_dashboard.dart</code>. "One navigation model" will break all four: plan one "re-point the pins" commit and update <code>docs/OWNER-TODO.md</code> and <code>docs/COWORK-OWNER-TASKS.md</code> with it.</li>
+<li><code>admin_menu_drawer_test.dart</code> pins the phone/tablet nav: <code>Icons.menu</code> opens a Material <code>Drawer</code> on the first <code>Scaffold</code> at 960 wide (breakpoint 980).</li>
+<li>About 60 exact labels are pinned by <code>find.text</code>, including the whole KEEP list for quotations ("Restore draft", "Continue where you left off", "Open / Edit", "Issue voucher", "Preview PDF", "Print PDF", "Download PDF", "Payments &amp; review", "Save quotation") and "Try again", "Save &amp; New", "Save &amp; Duplicate", "Add booking", "Calendar", "Load more". Full list in 3.4.</li>
+<li>Widget types are pinned: <code>FilledButton</code>/<code>OutlinedButton</code>/<code>TextButton</code> with labels, <code>PopupMenuButton&lt;String&gt;</code>, <code>TextField</code>, <code>TextFormField</code> with <code>ValueKey('visa-…-type|-pax|-rate')</code>, <code>Checkbox</code>, <code>BottomSheet</code>, absence of <code>CircularProgressIndicator</code>, keys <code>console-skeleton</code> and <code>console-table-skeleton</code>. Custom components must wrap the Material widget, or tests must be moved to Keys BEFORE the visual work starts.</li>
+<li>16 node rigs under <code>tool/rules/</code> (run on every PR) also grep admin Dart source; <code>admin_hotel_desk.dart</code> is read by 13 of them. Their required strings were not extracted here: do that before touching each file.</li>
+<li>Goldens: 8 console PNGs in <code>test/goldens/</code>; the 9 <code>redesign-*</code> goldens are missing from that folder. Goldens never gate CI, but a constructor change that breaks a golden test file still fails <code>flutter analyze</code>.</li>
+</ol>
+<p><strong>Screenshots:</strong></p>
+<ol start="15">
+<li>17 "before" images exist, but 9 were rendered with <code>setSurfaceSize</code> only (layout built for 800 wide, painted at 1280), the "empty state" quotation list actually shows the error state, and the 3 booking-list shots are a hand-built mock. Only 5 are true 1440x900 renders of real screens. <strong>None exists at 390 wide; none shows the full shell.</strong> Re-capture the baseline.</li>
+<li>Offline rendering is cheap: every provider returns empty when Firebase is not initialised (73 gates), so with one override (<code>staffSelfProvider</code>) the shell plus the first screen of <strong>36 of 37 sections</strong> should render in its empty state (2 proven by existing tests, 34 deduced, not run). Settings is the exception: <code>_MarketingTrackingCard.initState</code> calls <code>FirebaseFirestore.instance</code> directly (<code>admin_settings.dart:741</code>).</li>
+<li>Quotations takes a <code>QuotationAdapter</code> in its constructor and 4 fake adapters already exist; populated states for the other sections need fixtures for about 23 model types (none exist).</li>
+<li>Cannot be rendered by overrides: Settings first screen, Booking detail, Lead detail documents, Marketing routing panel, Procurement sub-dialogs, the lockout screen, the login form. Use the emulator + Playwright script (<code>tool/demo/admin-shot.mjs</code>) or add small injection seams (a plan decision).</li>
+<li>Proposed harness: <code>tool/shots/admin_console_shot_test.dart</code> (outside <code>test/</code>), real shell, sidebar tap to select, <code>tester.view.physicalSize</code> at 1440x900 and 390x844, states empty / loading / two errors / populated, light and dark; minimum 222 images per set. Details in 4.6.</li>
+<li>Existing rule: "no business figures are invented for these screenshots" (<code>test/admin_redesign_golden_test.dart:5-6</code>). Older tests break it. Populated shots need an owner-approved convention for obviously synthetic sample data.</li>
+</ol>
+<h2 id="earlier-ux-decisions-to-honour-section-5-row-click-peeks-never-navigates-save--save--new--save--duplicate-one-export-per-screen-list-state-remembered-per-session-only-skeletons-not-spinners-permission-denied-copy-differs-from-connection-copy-domain-specific-delete-confirmations-not-a-generic-one-cost-and-margin-hidden-from-the-desk-in-booking-crm-but-shown-in-procurement-forms-generated-from-bookingspec-to-revisit-on-purpose-the-dropped-rail-search-37-destinations-hidden-vs-disabled-for-permission-gated-actions-two-specs-disagree-the-density-numbers-and-83-list-call-sites-that-still-turn-an-error-into-an-empty-list"><strong>Earlier UX decisions to honour (section 5):</strong> row click peeks, never navigates; Save / Save &amp; New / Save &amp; Duplicate; one export per screen; list state remembered per session only; skeletons not spinners; permission-denied copy differs from connection copy; domain-specific delete confirmations (not a generic one); cost and margin hidden from the desk in Booking CRM but shown in Procurement; forms generated from <code>BookingSpec</code>. <strong>To revisit on purpose:</strong> the dropped rail search (37 destinations), hidden vs disabled for permission-gated actions (two specs disagree), the density numbers, and 83 list call sites that still turn an error into an empty list.</h2>
+<h2 id="1-build-guards-that-can-fail-on-ui-code">1. Build guards that can fail on UI code</h2>
+<h3 id="10-where-each-guard-runs">1.0 Where each guard runs</h3>
+<p>Three places run the guards, and they do not run the same set.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Guard</th>
+<th>Dockerfile (Coolify image, admin.mavensflytravel.com)</th>
+<th><code>.github/workflows/deploy.yml</code> (PR + push to main)</th>
+<th><code>deploy.sh</code> (manual)</th>
+<th>Needs a build?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>check_glyphs.mjs</code></td>
+<td>yes, <code>Dockerfile:80</code></td>
+<td>yes, <code>deploy.yml:113</code></td>
+<td>yes (<code>deploy.sh:24</code> loops <code>tool/build/check_*.mjs</code>)</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>check_contrast.mjs</code></td>
+<td>yes, <code>Dockerfile:87</code></td>
+<td>yes, <code>deploy.yml:114</code></td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>check_motion.mjs</code></td>
+<td>yes, <code>Dockerfile:94</code></td>
+<td>yes, <code>deploy.yml:115</code></td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>check_package_consistency.mjs</code></td>
+<td>yes, <code>Dockerfile:104</code></td>
+<td>yes, <code>deploy.yml:116</code></td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>check_toolbars.mjs</code></td>
+<td>yes, <code>Dockerfile:112</code></td>
+<td>yes, <code>deploy.yml:117</code></td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>check_routes_parity.mjs</code></td>
+<td>no</td>
+<td>yes, <code>deploy.yml:127</code></td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>check_links.mjs</code></td>
+<td>yes, <code>Dockerfile:121</code> (after prerender)</td>
+<td>no</td>
+<td>yes (source links only, before the build exists)</td>
+<td>partly: crawlable links need <code>build/web</code></td>
+</tr>
+<tr>
+<td><code>check_bundle_size.mjs</code></td>
+<td>yes, <code>Dockerfile:162</code> (after <code>precompress.mjs</code>, <code>Dockerfile:151</code>)</td>
+<td>yes, <code>deploy.yml:161-164</code></td>
+<td>yes, but the loop at <code>deploy.sh:24</code> runs BEFORE <code>flutter build</code> (<code>deploy.sh:28</code>), so on a clean checkout it fails with "missing"</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>check_glossary.mjs</code></td>
+<td>no</td>
+<td>yes, <code>deploy.yml:181</code></td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>check_vouchers.mjs</code></td>
+<td>no</td>
+<td>yes, <code>deploy.yml:225</code></td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>check_deadfields.mjs</code></td>
+<td>no</td>
+<td>yes, <code>deploy.yml:235</code></td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>check_dialog_actions.mjs</code></td>
+<td>no</td>
+<td>yes, <code>deploy.yml:244</code></td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>check_density.mjs</code></td>
+<td>no</td>
+<td>yes, <code>deploy.yml:246-247</code> ("The console stays dense")</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>flutter analyze</code></td>
+<td>no</td>
+<td>yes, <code>deploy.yml:90-91</code></td>
+<td>yes, <code>deploy.sh:20</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>flutter test --exclude-tags golden</code></td>
+<td>no</td>
+<td>yes, <code>deploy.yml:93-96</code></td>
+<td>yes, <code>deploy.sh:21</code></td>
+<td>no</td>
+</tr>
+</tbody>
+</table></div>
+<p>Consequences for the redesign:</p>
+<ul>
+<li>The Coolify image (which is what serves admin.mavensflytravel.com) only enforces glyphs, contrast, motion, package consistency, toolbars, links and bundle size. Density, dialog actions, glossary, dead fields, vouchers, routes parity, the analyzer and the Dart tests are enforced only by the GitHub workflow and <code>deploy.sh</code>. A redesign batch must be green on BOTH lists.</li>
+<li><code>deploy.yml</code> runs on <code>pull_request</code> to <code>main</code>/<code>master</code> (<code>deploy.yml:37-40</code>), so every guard below is a PR gate. Deploy steps are skipped on PRs (<code>if: github.event_name != 'pull_request'</code>, e.g. <code>deploy.yml:326</code>).</li>
+<li>Goldens are NOT run in CI: <code>flutter test --exclude-tags golden</code> (<code>deploy.yml:96</code>). <code>dart_test.yaml:1-12</code> declares the <code>golden</code> tag: "pixel goldens — local only, SDK-pinned; excluded in CI". A restyle cannot turn CI red through a golden PNG; it can only do so through non-golden widget tests (section 3).</li>
+<li>The analyzer is a gate: "Analyzer errors are build errors" (<code>deploy.yml:87-91</code>). <code>analysis_options.yaml:22</code> includes <code>package:flutter_lints/flutter.yaml</code>; the only override is <code>deprecated_member_use: ignore</code> (<code>analysis_options.yaml:15</code>). <code>flutter analyze</code> exits 1 on info-level lints too (<code>analysis_options.yaml:10-12</code>), so an unused import or an unused private widget left behind by a restyle fails the PR.</li>
+</ul>
+<h3 id="11-results-of-running-every-guard-today-2026-12-03-this-checkout">1.1 Results of running every guard today (2026-12-03, this checkout)</h3>
+<p>Command: <code>cd /home/user/Mavensflymainwebsitenew &amp;&amp; node tool/build/&lt;name&gt;.mjs</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Guard</th>
+<th>Exit</th>
+<th>Output (last line)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>check_glyphs</code></td>
+<td>0 PASS</td>
+<td>"glyph check: every rendered character is covered by the 10 bundled fonts"</td>
+</tr>
+<tr>
+<td><code>check_toolbars</code></td>
+<td>0 PASS</td>
+<td>"toolbar check — 350 Rows across lib/features/admin / no Row pushes buttons off the screen with a Spacer"</td>
+</tr>
+<tr>
+<td><code>check_contrast</code></td>
+<td>0 PASS</td>
+<td>"all pass" (tightest: <code>lineStrong</code> 3.05:1 needs 3; <code>textTertiary</code> 4.53:1 needs 4.5; <code>success</code> on its tint 4.72:1 needs 4.5)</td>
+</tr>
+<tr>
+<td><code>check_motion</code></td>
+<td>0 PASS</td>
+<td>"reduced-motion check: 8 file(s) with looping animation ... all pass"</td>
+</tr>
+<tr>
+<td><code>check_package_consistency</code></td>
+<td>0 PASS</td>
+<td>"10 packages checked, 5 matched against lib/data/sample_data.dart, no disagreements" (5 non-fatal notes)</td>
+</tr>
+<tr>
+<td><code>check_bundle_size</code></td>
+<td>1 CANNOT RUN</td>
+<td>"FAIL main.dart.js.br — missing (run after precompress.mjs)". There is no <code>build/web</code> in this checkout, and this audit must not build. Not a real failure.</td>
+</tr>
+<tr>
+<td><code>check_density</code></td>
+<td><strong>1 FAIL</strong></td>
+<td>"DENSITY CHECK FAILED — 1 problem(s): lib/features/admin/quotation/quotation_new_flow.dart:139 panel padded at AppSpace.lg or wider."</td>
+</tr>
+<tr>
+<td><code>check_dialog_actions</code></td>
+<td>0 PASS</td>
+<td>"dialog-actions check: 109 actions list(s) across lib/ / none puts a Flex child where there is no Flex"</td>
+</tr>
+<tr>
+<td><code>check_glossary</code></td>
+<td>0 PASS</td>
+<td>"every status the backend writes is defined (10 vendor, 7 customer)"</td>
+</tr>
+<tr>
+<td><code>check_deadfields</code></td>
+<td>0 PASS</td>
+<td>"dead-field check: 75 stored field(s) across 4 models"</td>
+</tr>
+<tr>
+<td><code>check_routes_parity</code></td>
+<td>0 PASS</td>
+<td>"145 manifest routes; 53 declared router paths (65 runtime literals, 10 :param patterns, 12 city slugs) / all manifest routes resolve to a runtime route"</td>
+</tr>
+<tr>
+<td><code>check_links</code></td>
+<td>0 PASS (source only)</td>
+<td>"check_links: build/web not present — source links only / link check: 53 routes; 34 in-app navigations and 0 crawlable links resolved"</td>
+</tr>
+<tr>
+<td><code>check_vouchers</code></td>
+<td>0 PASS</td>
+<td>"voucher check — 3 companion voucher(s) across 1 file(s): -TAX, -ADV, -REFUND"</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>One guard is red on HEAD today.</strong> <code>check_density.mjs</code> fails on <code>lib/features/admin/quotation/quotation_new_flow.dart:139</code>:</p>
+<pre><code class="language-dart">        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpace.lg),
+</code></pre>
+<p>This is the popup-guided "new quotation" dialog (added in <code>504019a feat(console): Phase 2 — autosave drafts, popup flow, validity rail, list actions</code>). The line has no <code>// density: generous</code> acknowledgement. Because <code>deploy.yml:246-247</code> runs this guard, the GitHub workflow step "The console stays dense" fails for this branch as it stands. <code>git show main:…quotation_new_flow.dart</code> and <code>origin/main</code> carry the identical line 139, so the default branch has the same failure (I checked the source line, not the CI run history). The redesign must either append <code>// density: generous</code> to that line or drop the padding to <code>AppSpace.md</code>; it should not inherit a red baseline silently. (The Coolify image does not run this guard, so the admin console still builds and ships.)</p>
+<h3 id="12-check_glyphsmjs">1.2 <code>check_glyphs.mjs</code></h3>
+<ul>
+<li><strong>Scans:</strong> every <code>.dart</code> file under <code>lib/</code> (<code>check_glyphs.mjs:22</code>, <code>:168</code>), minus <code>lib/data/models/notification_templates.dart</code> (<code>:166</code>). Skips whole-line comments (<code>:174</code>), trailing <code>//</code> comments outside a string (<code>:185</code>, <code>stripTrailingComment</code> <code>:146-159</code>) and any line containing <code>debugPrint(</code> (<code>:187</code>). It does NOT parse strings: any non-ASCII character anywhere on a code line counts, whether or not it is ever rendered.</li>
+<li><strong>Rule:</strong> every code point &gt;= 128 must be in the <strong>intersection</strong> of the cmaps of all 10 TTFs in <code>assets/google_fonts</code> (5 Montserrat, 5 Nunito) (<code>:128-135</code>, "INTERSECT, do not union" <code>:112</code>). Exempt ranges ("delegated", <code>:48-56</code>): Arabic U+0600-06FF and U+FB50-FDFF, Devanagari/Bengali U+0900-09FF, everything &gt;= U+1F000 (emoji), U+FE0F, and the bidi controls U+200E-200F, U+202A-202E, U+2066-2069.</li>
+<li><strong>Failure text:</strong> "GLYPH CHECK FAILED — these render as tofu without a runtime font download" then "Use a character the bundled faces have (› – — · » are all safe), or a Material icon." (<code>:203-209</code>).</li>
+<li><strong>How to comply:</strong> use Material icons for arrows, ticks, crosses, stars and bullets-as-status. For text separators use only characters in both families.</li>
+</ul>
+<p>I probed the 10 bundled fonts with the guard's own cmap reader (copied to a scratch file, nothing in the repo touched). Result for characters a redesign is likely to reach for:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>SAFE in both families (allowed)</th>
+<th>FAILS the guard (missing from Nunito, or from both)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>›</code> U+203A, <code>‹</code> U+2039, <code>»</code> U+00BB, <code>«</code> U+00AB</td>
+<td><code>→</code> U+2192, <code>←</code> U+2190, <code>↑</code> U+2191, <code>↓</code> U+2193, <code>↗</code> U+2197, <code>↔</code> U+2194 (Montserrat has them, Nunito does not)</td>
+</tr>
+<tr>
+<td><code>–</code> U+2013, <code>—</code> U+2014, <code>−</code> U+2212, <code>·</code> U+00B7, <code>•</code> U+2022, <code>∙</code> U+2219, <code>…</code> U+2026</td>
+<td><code>✓</code> U+2713, <code>✔</code> U+2714, <code>✕</code> U+2715, <code>✗</code> U+2717 (in neither)</td>
+</tr>
+<tr>
+<td><code>×</code> U+00D7, <code>÷</code> U+00F7, <code>≈</code> U+2248, <code>≤</code> U+2264, <code>≥</code> U+2265, <code>±</code> U+00B1</td>
+<td><code>▲</code> U+25B2, <code>▼</code> U+25BC, <code>▶</code> U+25B6, <code>◀</code> U+25C0, <code>■</code> U+25A0, <code>□</code> U+25A1 (Montserrat only); <code>►</code> <code>●</code> <code>○</code> (neither)</td>
+</tr>
+<tr>
+<td><code>€</code> <code>£</code> <code>¥</code> <code>©</code> <code>®</code> <code>™</code> <code>°</code> <code>№</code> <code>½</code> <code>′</code> <code>″</code></td>
+<td><code>★</code> U+2605, <code>☆</code> U+2606, <code>⚠</code> U+26A0, <code>ℹ</code> U+2139, <code>✈</code> <code>☎</code> <code>✉</code> <code>❯</code> <code>⟶</code> <code>⋯</code> <code>⌘</code> <code>⏎</code> (neither)</td>
+</tr>
+<tr>
+<td>curly quotes <code>“ ” ‘ ’</code>, no-break space U+00A0, thin space U+2009, figure space U+2007</td>
+<td><code>₨</code> U+20A8 (rupee sign; write "PKR" or "Rs"), narrow no-break space U+202F</td>
+</tr>
+</tbody>
+</table></div>
+<p>Note the trap: emoji (&gt;= U+1F000) pass the guard but depend on a runtime download from fonts.gstatic.com (<code>check_glyphs.mjs:44-47</code>: "A visitor on a network that blocks fonts.gstatic.com sees boxes. That is a reason to be sparing with emoji in UI copy"). For a staff console used all day, treat emoji as not allowed in UI copy even though the guard lets them through.</p>
+<ul>
+<li><strong>Bad / good:</strong></li>
+</ul>
+<pre><code class="language-dart">Text('Lahore → Jeddah')            // BAD: U+2192 is not in Nunito
+Text('Lahore › Jeddah')            // GOOD
+Text('✓ Saved')                    // BAD: U+2713 is in neither face
+Row(children: [Icon(Icons.check, size: 16), Text('Saved')])   // GOOD
+</code></pre>
+<h3 id="13-check_toolbarsmjs">1.3 <code>check_toolbars.mjs</code></h3>
+<ul>
+<li><strong>Scans:</strong> every <code>.dart</code> under <code>lib/features/admin</code> (<code>check_toolbars.mjs:37</code>). 350 <code>Row(</code> calls today.</li>
+<li><strong>Rule (<code>:71-83</code>):</strong> for every line matching <code>\bRow\(</code>, take the text up to the matching <code>)</code>. It fails when ALL of these hold: the block contains <code>Spacer()</code>; the block contains none of <code>Expanded(</code>, <code>Flexible(</code>, <code>Wrap(</code>; and the block mentions two or more of <code>FilledButton|OutlinedButton|TextButton|ElevatedButton|SegmentedButton|DropdownButton</code> (<code>:63-64</code>).</li>
+<li><strong>What it does not see:</strong> <code>IconButton</code>, <code>PopupMenuButton</code>, <code>DropdownButtonFormField</code> (the regex is <code>\bDropdownButton\b</code>, and the word boundary stops it matching the longer name), custom buttons (for example a new <code>AdminButton</code> widget), and controls returned by a helper method. It is a text scan: the block is matched by counting parentheses only, so a <code>Spacer()</code> in a nested Row counts against the outer Row too, and a nested <code>Expanded(</code> anywhere inside excuses the outer Row.</li>
+<li><strong>Why it matters for 390px:</strong> "a Spacer cannot go negative, and a button sized to its own label cannot shrink ... the right-hand end — which is where the primary action lives — is simply clipped off the screen. Nothing throws in a release build" (<code>:8-13</code>). Three were live: Files toolbar, Quotations toolbar, Reminder row (<code>:17-23</code>). The most recent fix is in git: <code>6e315e1 Fix toolbar check: Wrap instead of Row+Spacer in quotation new flow</code>.</li>
+<li><strong>How to comply:</strong> <code>Wrap(spacing:, runSpacing:)</code> for toolbars, or give the Row an <code>Expanded</code>/<code>Flexible</code> child (<code>:91-93</code>).</li>
+<li><strong>Design consequence:</strong> if the redesign introduces its own button components (not named <code>FilledButton</code> etc.), this guard goes blind to them. The rule still has to be honoured by hand at 390px, and <code>test/responsive_overflow_test.dart</code> (section 3) is the behavioural back-stop.</li>
+<li><strong>Bad / good:</strong></li>
+</ul>
+<pre><code class="language-dart">// BAD
+Row(children: [
+  Text('Quotations'),
+  const Spacer(),
+  OutlinedButton(onPressed: f, child: const Text('Export')),
+  FilledButton(onPressed: g, child: const Text('New quotation')),
+])
+// GOOD (a)
+Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [...])
+// GOOD (b)
+Row(children: [
+  const Expanded(child: Text('Quotations', overflow: TextOverflow.ellipsis)),
+  OutlinedButton(...), FilledButton(...),
+])
+</code></pre>
+<h3 id="14-check_contrastmjs">1.4 <code>check_contrast.mjs</code></h3>
+<ul>
+<li><strong>Scans:</strong> ONE file, <code>lib/core/design/tokens.dart</code> (<code>check_contrast.mjs:23</code>). It reads token values by regex <code>static const &lt;name&gt; = Color(0x(FF)?RRGGBB)</code> and follows aliases up to depth 4 (<code>:49-63</code>). It does <strong>not</strong> read <code>lib/features/admin/design/admin_tokens.dart</code> (AdminColors) or <code>lib/core/design/console_palette.dart</code>. The newer "Mavens Live" palette is therefore not contrast-checked by any guard.</li>
+<li><strong>Rule:</strong> text needs 4.5:1, icons and large type 3:1 (<code>:66</code>, <code>:160</code>).</li>
+<li>Site foregrounds <code>textPrimary, textSecondary, textTertiary, gold700 (text), gold600 (icon), ink500 (text), ink400 (icon), ink300 (icon, exempt as decorative)</code> against 7 light grounds: <code>FFFFFF, F4F3EF, E5EBF1, C8D7EB, BACDE6, E6EFFA, D7E5F5</code> (<code>:67-71</code>, <code>:96-104</code>, <code>:109</code>).</li>
+<li>Console foregrounds <code>success, error, warning</code> (text) and <code>lineStrong</code> (icon) against <code>FFFFFF</code> and console page ground <code>F2F6FC</code> (<code>:80-92</code>).</li>
+<li>Fixed pairs (<code>:123-137</code>): <code>navGroup</code>/<code>navItem</code>/<code>navIcon</code> on <code>ink500</code>; white on <code>navSelected</code>; white on <code>ink800</code>; <code>success</code>/<code>error</code> on their own 9% tint; <code>warning</code> on its own 10% tint.</li>
+<li>Dark console: 22 <code>ConsoleDark</code> slots against 6 <code>ConsoleDark</code> grounds <code>paper, surface, mist, ink50, ink100, gold100</code> (<code>:221-254</code>).</li>
+<li><strong>Hard dependency on token NAMES.</strong> The script throws <code>token &lt;name&gt; not found in tokens.dart</code> (<code>:62</code>) or <code>class ConsoleDark not found in tokens.dart</code> (<code>:40</code>) if any name it looks up is renamed or removed. Names that must keep existing in <code>lib/core/design/tokens.dart</code> as <code>static const X = Color(0x...)</code> or an alias: <code>textPrimary, textSecondary, textTertiary, gold700, gold600, ink500, ink400, ink300, ink800, success, error, warning, lineStrong, navGroup, navItem, navIcon, navSelected</code>, and inside <code>abstract final class ConsoleDark {</code>: <code>paper, surface, mist, ink50, ink100, gold100, textPrimary, textSecondary, textTertiary, accent, accentStrong, success, error, warning, info, ink950, ink900, ink800, ink700, ink600, ink500, ink400, ink300, gold700, gold600, gold500, gold400, lineStrong</code>. The class must stay declared in the exact form <code>abstract final class ConsoleDark {</code> ... newline <code>}</code> (<code>:38-39</code>).</li>
+<li><strong>Current headroom is thin:</strong> <code>lineStrong #6991B8</code> is 3.05:1 on <code>F2F6FC</code> (needs 3.0); <code>textTertiary #3F5875</code> is 4.53:1 (needs 4.5); <code>gold700 #0052A6</code> 4.70:1; <code>success #1A7A4C</code> 4.72:1 on its tint; <code>error #B3442E</code> 4.87:1 on its tint. Any redesign that lightens these, or darkens the page ground, tips the guard.</li>
+<li><strong>Brand colours against the guard's grounds:</strong> navy <code>#102748</code> is <code>textPrimary</code> today (9.22:1 worst case). Blue <code>#004577</code> is <code>ink500</code> (6.12:1). Ice blue <code>#0E7BDA</code> is not a token the guard checks. Computed with the guard's own formula: <strong>4.32:1 on white, 3.98:1 on the console page ground <code>F2F6FC</code></strong>, and white text on an ice-blue fill is also 4.32:1. All three are under the 4.5:1 text floor. So ice blue is NOT safe as body-size text, and an ice-blue primary button with a white label fails at normal label sizes. Use ice blue for icons, focus rings, selection outlines, charts and large type (3:1 applies); put white labels on blue <code>#004577</code> (9.92:1) or navy <code>#102748</code> (14.94:1); for text links use <code>gold700 #0052A6</code> (4.70:1 worst case) or darker.</li>
+<li><strong>How to comply:</strong> change values in <code>tokens.dart</code> only with the guard run after; add any new semantic colour pair the redesign introduces (for example AdminColors text on AdminColors surface) to the script's lists in the same commit, otherwise the new palette ships unmeasured.</li>
+<li><strong>Bad / good:</strong></li>
+</ul>
+<pre><code class="language-dart">static const lineStrong = Color(0xFF8FB0D1);   // BAD: 2.08:1 on F2F6FC, guard fails (needs 3:1)
+static const lineStrong = Color(0xFF6991B8);   // GOOD: 3.05:1
+</code></pre>
+<h3 id="15-check_motionmjs">1.5 <code>check_motion.mjs</code></h3>
+<ul>
+<li><strong>Scans:</strong> <code>.dart</code> under <code>lib/</code>, <strong>excluding</strong> <code>lib/features/admin/</code> and <code>lib/features/account/</code> (<code>check_motion.mjs:27</code>: "The admin console is a private back-office tool used by staff on a desktop ... out of scope here").</li>
+<li><strong>Rule:</strong> a file that contains <code>.repeat(</code>, <code>repeat: true</code> or <code>repeat(reverse:</code> (<code>:31</code>) must also contain <code>AppMotion.reduced(</code> or a comment containing <code>reduced-motion-exempt:</code> (<code>:36-37</code>).</li>
+<li><strong>Reach into the redesign:</strong> code inside <code>lib/features/admin/**</code> is not policed. Shared code under <code>lib/core/**</code> IS. If a new skeleton shimmer, spinner or pulsing status dot for the console is written in <code>lib/core/widgets/</code> or <code>lib/core/design/</code>, it must read <code>AppMotion.reduced(context)</code>. 8 files loop today, all excused.</li>
+<li><strong>Recommendation beyond the guard:</strong> premium SaaS standard means honouring reduced motion in the console too, even though the guard does not force it.</li>
+<li><strong>Bad / good:</strong></li>
+</ul>
+<pre><code class="language-dart">// lib/core/widgets/skeleton.dart
+_c = AnimationController(vsync: this, duration: d)..repeat();              // BAD (no AppMotion.reduced in file)
+if (!AppMotion.reduced(context)) _c.repeat(); else _c.value = 1;           // GOOD
+</code></pre>
+<h3 id="16-check_package_consistencymjs">1.6 <code>check_package_consistency.mjs</code></h3>
+<ul>
+<li><strong>Scans:</strong> <code>lib/data/sample_data.dart</code> and <code>tool/seo/routes.mjs</code> (<code>check_package_consistency.mjs:37-38</code>).</li>
+<li><strong>Rule:</strong> for each package id in the SEO manifest that also exists in <code>sample_data.dart</code>: same <code>pricePkr</code>, same <code>nights</code>, SEO <code>days == nights + 1</code>, and the app title must be contained in the SEO title (<code>:108-133</code>). Fails if either parser matches zero packages (<code>:83-90</code>).</li>
+<li><strong>Reach into the redesign:</strong> none, as long as the UI-only redesign does not touch <code>lib/data/sample_data.dart</code>. Do not reformat that file (the parser depends on <code>id: '...'</code>, <code>title: '...'</code>, <code>pricePkr: N</code>, <code>nights: N</code> shapes, <code>:45-50</code>). This file also feeds fallback data to any admin "Packages &amp; Services" screen when Firestore is empty, so it is tempting to edit for screenshots: do not.</li>
+</ul>
+<h3 id="17-check_bundle_sizemjs">1.7 <code>check_bundle_size.mjs</code></h3>
+<ul>
+<li><strong>Scans:</strong> <code>build/web/*.br</code> after <code>tool/build/precompress.mjs</code> (<code>check_bundle_size.mjs:26</code>, <code>:29-37</code>).</li>
+<li><strong>Rule:</strong> <code>main.dart.js.br</code> &lt;= <strong>1,050,000 bytes</strong> (required); <code>canvaskit/canvaskit.wasm.br</code> and <code>canvaskit/chromium/canvaskit.wasm.br</code> &lt;= 2,500,000; <code>canvaskit/skwasm.wasm.br</code> &lt;= 1,400,000; <code>canvaskit/canvaskit.js.br</code>, <code>canvaskit/skwasm.js.br</code> &lt;= 40,000; <code>flutter_bootstrap.js.br</code> &lt;= 20,000. At least one <code>.wasm.br</code> must exist (<code>:61-64</code>).</li>
+<li><strong>Headroom:</strong> the script's own notes record "live 993,481 B; CI-built 1,014,180 B" on 18 Nov 2026 (<code>:21-22</code>). Against the CI figure that leaves about <strong>35,800 bytes of brotli</strong> before the build fails. "never raise a budget to make a red build green without a written reason" (<code>:11-12</code>).</li>
+<li><strong>Could not run today:</strong> no <code>build/web</code> in this checkout and this audit may not build. The current real size on this branch is unknown; the redesign's first batch should record it before adding anything.</li>
+<li><strong>How to comply:</strong> no new packages (charts, icon packs, animation libraries, data-table packages). No new bundled font weights. Prefer deleting the older visual system as the newer one replaces it, in the same batch, so net bytes fall. Put heavy admin-only screens behind the existing deferred-import pattern if one exists (check <code>lib/core/routing/app_router.dart</code> before assuming). Measure with <code>flutter build web --release --no-web-resources-cdn &amp;&amp; node tool/build/precompress.mjs &amp;&amp; node tool/build/check_bundle_size.mjs</code> after every batch.</li>
+</ul>
+<h3 id="18-check_densitymjs">1.8 <code>check_density.mjs</code></h3>
+<ul>
+<li><strong>Scans:</strong> <code>.dart</code> under <code>lib/features/admin</code> (<code>check_density.mjs:36</code>), line by line.</li>
+<li><strong>Rule 1 (<code>:62-71</code>):</strong> a line matching <code>EdgeInsets.all(AppSpace.(lg|xl|xxl))</code> must contain the text <code>density: generous</code> on the same line. Today there are 7 such lines, 6 acknowledged, 1 not (the failure in 1.1).</li>
+<li><strong>Rule 2 (<code>:80-87</code>):</strong> a line containing <code>AppType.h2()</code> with no <code>fontSize:</code> on that line or the next, and no <code>density: generous</code>, fails: "bare AppType.h2() is 32px. A console section title is AppType.h2Page() (24)."</li>
+<li><strong>What it does not see:</strong> <code>EdgeInsets.symmetric(...)</code>, <code>EdgeInsets.fromLTRB(...)</code>, raw numbers (<code>EdgeInsets.all(24)</code>), and the newer tokens (<code>AdminSpacing.*</code>). A redesign that moves the console onto AdminSpacing will pass this guard trivially, which means the guard stops protecting density. Decide deliberately: either extend the guard to AdminSpacing in the same batch, or record that density is now carried by the design system's component padding.</li>
+<li><strong>The stated intent to honour:</strong> "The console is an application, not a page. Dense where data lives, generous where decisions are made — and say which is which on the line." (<code>:108-110</code>). History: "<code>h2</code> at 32 sat at the top of every section and 64 panels padded themselves at 24px" (<code>:6-10</code>).</li>
+<li><strong>Bad / good:</strong></li>
+</ul>
+<pre><code class="language-dart">padding: const EdgeInsets.all(AppSpace.lg),                        // BAD
+padding: const EdgeInsets.all(AppSpace.md),                        // GOOD (data surface)
+padding: const EdgeInsets.all(AppSpace.lg), // density: generous   // GOOD (empty state, confirmation)
+Text('Vendors', style: AppType.h2())                               // BAD (32px)
+Text('Vendors', style: AppType.h2Page())                           // GOOD (24px)
+</code></pre>
+<h3 id="19-check_dialog_actionsmjs">1.9 <code>check_dialog_actions.mjs</code></h3>
+<ul>
+<li><strong>Scans:</strong> every <code>.dart</code> under <code>lib/</code> (<code>check_dialog_actions.mjs:46</code>); 109 <code>actions: [</code> lists today.</li>
+<li><strong>Rule (<code>:48-78</code>):</strong> inside any <code>actions: [ ... ]</code> list, a DIRECT child (bracket depth 1) may not be <code>Spacer(</code> or <code>Expanded(</code>. Nested ones are fine.</li>
+<li><strong>Why:</strong> "<code>AlertDialog.actions</code> is an OverflowBar, not a Flex ... <code>Expanded</code> outside a Flex throws at LAYOUT time ... In a release web build Flutter paints a thrown layout as a plain grey box." The "Add booking" form shipped as a grey rectangle this way (<code>:4-15</code>).</li>
+<li><strong>Note:</strong> the regex is <code>\bactions:\s*\[</code>, so it also matches <code>AppBar(actions: [...])</code> and any custom widget with an <code>actions:</code> parameter. If the redesign builds an <code>AdminPageHeader(actions: [...])</code> that lays its actions out in a Row, an <code>Expanded</code> as a direct child would be legal Flutter but still fail this guard. Name that parameter something else (<code>trailing:</code>) or keep Flex children out of it.</li>
+<li><strong>How to comply:</strong> left-aligned destructive buttons in a confirm dialog ("Delete" on the left, "Cancel / Save" on the right) must be done in the dialog CONTENT, or with <code>actionsAlignment: MainAxisAlignment.spaceBetween</code>, never with a <code>Spacer()</code>.</li>
+<li><strong>Bad / good:</strong></li>
+</ul>
+<pre><code class="language-dart">AlertDialog(actions: [TextButton(...), const Spacer(), FilledButton(...)])        // BAD
+AlertDialog(actionsAlignment: MainAxisAlignment.spaceBetween,
+            actions: [TextButton(...), FilledButton(...)])                          // GOOD
+</code></pre>
+<h3 id="110-check_glossarymjs">1.10 <code>check_glossary.mjs</code></h3>
+<ul>
+<li><strong>Scans:</strong> <code>functions/vendor-status.js</code> (exports <code>VENDOR_STATUS</code>), <code>functions/track.js</code> (<code>const CUSTOMER_STATUS = {</code> block) and <code>lib/features/admin/procurement_settings.dart</code> (<code>check_glossary.mjs:19-34</code>).</li>
+<li><strong>Rule (<code>:43-51</code>):</strong> every vendor status value and every customer status label (except "Cancelled") must appear in <code>procurement_settings.dart</code> as a single-quoted Dart string literal, exactly, e.g. <code>'Awaiting quote'</code> with the quotes.</li>
+<li><strong>Reach into the redesign:</strong> this pins a FILE PATH and exact STRING LITERALS. If the Procurement Settings glossary moves to another file, is renamed, or its terms are re-cased, re-worded or switched to double quotes, the guard fails with "MISSING vendor status: ... has no definition in the glossary". 10 vendor + 7 customer terms today. The status vocabulary is also written into vendor sheets and customer trackers by the backend, so the words themselves are out of scope for UI copy changes.</li>
+</ul>
+<h3 id="111-check_deadfieldsmjs">1.11 <code>check_deadfields.mjs</code></h3>
+<ul>
+<li><strong>Scans:</strong> fields of 4 files: <code>lib/data/models/booking_crm.dart</code>, <code>lib/data/models/booking_spec.dart</code>, <code>lib/features/admin/booking_documents.dart</code>, <code>lib/features/admin/booking_providers.dart</code> (<code>check_deadfields.mjs:45-50</code>); looks for readers under <code>lib/</code>, <code>functions/</code>, <code>server/</code> (<code>:54-56</code>).</li>
+<li><strong>Rule:</strong> a <code>final</code> field that is serialised (<code>'name': x</code> in the file) and that nothing reads as <code>.name</code> outside its own file, nor inside it on a non-plumbing line, must have <code>READ BY NOTHING</code> in its doc comment (<code>:72</code>, <code>:117-146</code>).</li>
+<li><strong>Reach into the redesign:</strong> indirect but real. If a restyle REMOVES the only place a Booking CRM field is displayed (for example drops a column or a detail row to simplify a screen), that field becomes "read by nothing" and this guard fails. 75 stored fields are tracked. When a screen stops showing a field, either keep a reader or add the acknowledgement; better, treat a field disappearing from the UI as a product decision to flag, not a styling one.</li>
+</ul>
+<h3 id="112-check_routes_paritymjs-and-113-check_linksmjs">1.12 <code>check_routes_parity.mjs</code> and 1.13 <code>check_links.mjs</code></h3>
+<ul>
+<li><strong>Scans:</strong> <code>lib/core/routing/app_router.dart</code>, <code>lib/data/content/city_data.dart</code>, <code>tool/seo/routes.mjs</code> (<code>check_routes_parity.mjs:28-30</code>); <code>check_links.mjs</code> additionally scans every <code>.dart</code> under <code>lib/</code> for <code>context.go('/x')</code>, <code>context.push('/x')</code>, <code>context.replace('/x')</code> with a literal path (<code>check_links.mjs:64</code>, <code>:80-91</code>) and every redirect target in the router (<code>:72-78</code>), plus <code>&lt;a href&gt;</code> in <code>build/web/**/index.html</code> when a build exists.</li>
+<li><strong>Rule:</strong> every prerendered manifest path must resolve to a router path; every literal navigation target in <code>lib/</code> must match a declared <code>path: '...'</code> in the router.</li>
+<li><strong>Reach into the redesign:</strong> the console has no per-section URL today (the sidebar swaps a builder). If the redesign adds deep links (<code>context.go('/admin/quotations')</code>), each literal target must be declared as a <code>path:</code> in <code>app_router.dart</code> in the same commit or <code>check_links</code> fails with <code>navigates to "/admin/quotations" — no such route</code>. Interpolated targets (<code>'/admin/$section'</code>) are not checked at all (<code>NAV</code> excludes <code>$</code>, <code>:64</code>), so they can 404 silently: prefer literals. Changing <code>app_router.dart</code> also puts the redesign in range of <code>check_routes_parity</code> and <code>tool/build/check_spa_fallback.mjs</code> (<code>deploy.yml:135-136</code>), which proves the nginx SPA-fallback maps agree with the router. Adding admin routes is therefore not "UI only": it touches <code>docker/nginx.conf</code> maps. Flag for the plan.</li>
+</ul>
+<h3 id="114-check_vouchersmjs">1.14 <code>check_vouchers.mjs</code></h3>
+<ul>
+<li><strong>Scans:</strong> every <code>.dart</code> under <code>lib/</code> containing <code>refNo:</code> (<code>check_vouchers.mjs:67</code>, <code>:84-86</code>).</li>
+<li><strong>Rule:</strong> every <code>refNo: '${...}-SUFFIX'</code> must have a matching <code>_voidAutoVoucher('${...}-SUFFIX'</code> in the SAME file or a comment <code>// check_vouchers: -SUFFIX is terminal — &lt;why&gt;</code> (<code>:70-74</code>, <code>:98-103</code>). The three anchors <code>TAX</code>, <code>ADV</code>, <code>REFUND</code> must still be found somewhere or the guard fails as stale (<code>:131-141</code>).</li>
+<li><strong>Reach into the redesign:</strong> this guards voucher money rules in <code>lib/features/admin/admin_providers.dart</code> (the single file with all three today). It is a hard-constraint area: the redesign must not move, split or re-word the <code>autoPost(... refNo: '${doc.number}-TAX' ...)</code> calls. If someone tidies <code>admin_providers.dart</code> by moving the void branch into another file, the guard fails by design ("The retraction must live in the SAME file as the posting", <code>:76-79</code>).</li>
+</ul>
+<h3 id="115-guards-that-exist-but-are-outside-this-assignments-list">1.15 Guards that exist but are outside this assignment's list</h3>
+<p>Run by <code>deploy.yml</code> and able to fail on files near the console (all six were also run today and all exit 0: <code>check_owner_docs</code> "63 in-admin navigation labels checked against 37 sections", <code>check_sharing</code> "335 files, no copy advises publishing a sheet", <code>check_intake</code>, <code>check_campaign_fields</code>, <code>check_spa_fallback</code>, <code>check_indexes</code>): <code>check_spa_fallback.mjs</code> (<code>deploy.yml:136</code>), <code>check_indexes.mjs</code> (<code>:196</code>), <code>check_sharing.mjs</code> (<code>:205</code>, bans copy that tells anyone to publish a sheet: relevant to any re-worded helper text on the Google Sheets and Vendors screens), <code>check_intake.mjs</code> (<code>:214</code>, intake form field keys vs vendor columns), <code>check_campaign_fields.mjs</code> (<code>:258</code>), <code>check_owner_docs.mjs</code> (<code>:274</code>, walks every in-console navigation path the owner's instructions tell them to follow: see section 2.4). These are detailed in section 2 where they pin strings.</p>
+<hr />
+<h2 id="2-byte-locked-hash-pinned-and-source-pinned-files">2. Byte-locked, hash-pinned and source-pinned files</h2>
+<p>Method: <code>grep -rnIiE "sha256|sha1|md5|byte-locked|byte-identical|createHash|\.digest\("</code> over <code>test/</code>, <code>tool/build</code>, <code>tool/rules</code>, <code>tool/seo</code>, <code>.github</code>, <code>Dockerfile</code>, <code>deploy.sh</code>, <code>lib/</code>, plus a search for every test and guard that opens a source file with <code>File(...)</code>/<code>readFileSync</code>.</p>
+<h3 id="21-true-hash-or-byte-pins-none-on-console-ui-files">2.1 True hash or byte pins: none on console UI files</h3>
+<p>No test or guard computes a hash of any file under <code>lib/features/admin/</code>, <code>lib/core/design/</code> or <code>lib/core/utils/export/</code>. The only hashes found:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>What it hashes</th>
+<th>Reach into the redesign</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tool/seo/prerender.mjs:245-251</code></td>
+<td>sha256 of each prerendered route's <code>[title, desc, h1, body, jsonld]</code>, for sitemap <code>lastmod</code></td>
+<td>none (public SEO)</td>
+</tr>
+<tr>
+<td><code>tool/build/check_spa_fallback.mjs:12</code></td>
+<td>a comment recording an old md5 of homepage HTML</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>tool/rules/quotationnative.test.mjs:498</code></td>
+<td>asserts a value is a 64-hex sha256 (server-side quotation integrity)</td>
+<td>none on UI; it is a backend contract</td>
+</tr>
+<tr>
+<td><code>tool/rules/bookingmirror.test.mjs:74</code>, <code>:586</code></td>
+<td>"BOOKING_COLUMNS matches the Gateway byte for byte" (JS vs Apps Script column lists)</td>
+<td>none on UI</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="22-byte-locked-by-written-directive-no-machine-check-but-a-hard-constraint">2.2 "Byte-locked" by written directive (no machine check, but a hard constraint)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>The directive</th>
+<th>Enforced by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lib/core/design/tokens.dart</code></td>
+<td>"BRAND-LOCKED (owner directive, 2026-07-03): ink800 (#102748) and ink500 (#004577) are sampled from the official logo ... Do not change these — or the fonts in typography.dart — without the owner's approval." (<code>tokens.dart:13-16</code>). Dark palette is a separate class so "Nothing here touches them" (<code>tokens.dart:250-255</code>).</td>
+<td>Nothing hashes it. <code>check_contrast.mjs</code> reads token NAMES and VALUES from it (section 1.4), so renames break the build. <code>test/console_states_test.dart:151-169</code> pins <code>StatusTone</code> colours to <code>AppColors.warning/success/error/textTertiary</code>.</td>
+</tr>
+<tr>
+<td><code>lib/core/design/typography.dart</code></td>
+<td>Named as byte-locked by <code>lib/features/admin/design/admin_tokens.dart:5-6</code>: "it does not modify the shared brand files (<code>tokens.dart</code>, <code>typography.dart</code> — both byte-locked)".</td>
+<td><code>check_density.mjs</code> depends on the names <code>AppType.h2()</code> / <code>AppType.h2Page()</code> and <code>AppSpace.lg|xl|xxl</code>.</td>
+</tr>
+<tr>
+<td><code>lib/core/design/console_palette.dart</code></td>
+<td>"<code>ConsolePalette.light</code> is a compile-time alias of the tokens the console already used, so the light console is provably byte-identical after the sweep" (<code>console_palette.dart:48-52</code>). Keeps <code>AppColors</code> names on purpose.</td>
+<td>The golden tests import <code>cc</code> from it (<code>admin_redesign_golden_test.dart:17</code>, <code>golden_console_test.dart:26</code>, <code>phase1_goldens_test.dart:23</code>).</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/design/admin_tokens.dart</code></td>
+<td>"Admin-only. ... MUST NOT be imported by public-site code" (<code>admin_tokens.dart:3-4</code>).</td>
+<td>Nothing. A convention the redesign should keep, because importing it from public code pulls console styles into the public bundle.</td>
+</tr>
+<tr>
+<td><code>assets/google_fonts/*.ttf</code> (10 files)</td>
+<td>Subsets with a fixed unicode range; "re-subset it with the SAME range" (<code>assets/google_fonts/README.md</code>).</td>
+<td><code>check_glyphs.mjs</code> reads their cmaps; <code>test/flutter_test_config.dart:90-101</code> lists exactly these 10 faces and sets <code>allowRuntimeFetching = false</code> (<code>:82</code>), so asking for a weight that is not bundled (for example Montserrat w300 or w900) fails every test file's setup. The three golden tests register the same 10 files by name.</td>
+</tr>
+<tr>
+<td><code>lib/core/utils/export/print_language.dart</code></td>
+<td>The Urdu/English gate: "Every PDF generation action in the admin console asks through [showPrintLanguageDialog] BEFORE building the document" (<code>print_language.dart:1-7</code>). Hard constraint: do not change.</td>
+<td><code>test/quotation_console_phase1_test.dart</code> drives it by label (<code>find.text('Urdu — اردو')</code>, and asserts <code>find.text('Print language')</code> is absent in one flow).</td>
+</tr>
+</tbody>
+</table></div>
+<p>So "byte-locked" for the two brand files is a rule the previous redesign (2026-10-30) chose to honour by adding a new token file instead of editing them. The new redesign must decide once: either keep that rule (all new tokens go in <code>admin_tokens.dart</code>) or get the owner's approval to consolidate. It cannot quietly edit <code>tokens.dart</code>.</p>
+<h3 id="23-source-pinned-files-tests-and-guards-that-read-dart-source-as-text">2.3 Source-pinned files: tests and guards that read Dart source as text</h3>
+<p>These are the pins a restyle is most likely to trip, because they fail on a moved file, a renamed helper or a re-worded string even when behaviour is unchanged.</p>
+<p><strong>Guards (run on every PR):</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Guard</th>
+<th>File it opens</th>
+<th>What must survive</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>check_owner_docs.mjs:122-136</code></td>
+<td><code>lib/features/admin/admin_dashboard.dart</code></td>
+<td>The literal pattern <code>_Section(Icons.&lt;name&gt;, '&lt;Label&gt;'</code> must yield at least 20 sections, and <code>group: '&lt;NAME&gt;'</code> must list the rail groups. If the redesign replaces the <code>_sections</code> table with another structure (a nav config file, an enum, routes), this guard fails with "only N console sections parsed from admin_dashboard.dart — the pattern has moved". It also checks 63 bold navigation labels in <code>docs/OWNER-TODO.md</code> and <code>docs/COWORK-OWNER-TASKS.md</code> against section names and Dart string literals: <strong>renaming a sidebar section or a button the owner's instructions mention fails the build until the docs are updated in the same commit.</strong> Passes today: "63 in-admin navigation labels checked against 37 sections".</td>
+</tr>
+<tr>
+<td><code>check_glossary.mjs:32-34</code></td>
+<td><code>lib/features/admin/procurement_settings.dart</code></td>
+<td>Path and single-quoted status literals (section 1.10).</td>
+</tr>
+<tr>
+<td><code>check_contrast.mjs:23</code></td>
+<td><code>lib/core/design/tokens.dart</code></td>
+<td>Token names and class shape (section 1.4).</td>
+</tr>
+<tr>
+<td><code>check_deadfields.mjs:45-50</code></td>
+<td>4 Booking CRM files incl. <code>lib/features/admin/booking_documents.dart</code>, <code>booking_providers.dart</code></td>
+<td>File paths; fields still read somewhere (section 1.11).</td>
+</tr>
+<tr>
+<td><code>check_vouchers.mjs</code></td>
+<td>any <code>lib/**.dart</code> with <code>refNo:</code></td>
+<td><code>-TAX</code>, <code>-ADV</code>, <code>-REFUND</code> post and void in the same file (section 1.14).</td>
+</tr>
+<tr>
+<td><code>check_sharing.mjs</code></td>
+<td>every string literal in <code>lib/</code>, <code>server/</code>, <code>functions/</code>, <code>tool/sheets</code></td>
+<td>No UI copy may contain "anyone with (the) link" unless a negation (<code>never|not|don't|do not|no longer|avoid|without</code>) appears within the 90 characters before it. Relevant when re-writing helper text on Vendors / Google Sheets / Procurement screens.</td>
+</tr>
+<tr>
+<td><code>check_routes_parity.mjs</code>, <code>check_links.mjs</code>, <code>check_spa_fallback.mjs</code></td>
+<td><code>lib/core/routing/app_router.dart</code></td>
+<td><code>path: '...'</code> literals (section 1.12).</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Dart tests that read admin source (run on every PR, <code>flutter test --exclude-tags golden</code>):</strong> listed per file in section 3 (column "source-read"). The files they open: <code>admin_sidebar.dart</code>, <code>admin_dashboard.dart</code>, <code>admin_leads.dart</code>, <code>admin_booking_crm.dart</code>, <code>booking_calendar_view.dart</code>, <code>booking_detail.dart</code>, <code>booking_documents.dart</code>, <code>booking_documents_panel.dart</code>, <code>booking_reports_panel.dart</code>, <code>booking_quick_add.dart</code>, <code>admin_marketing.dart</code>, <code>admin_notify_matrix.dart</code>, <code>admin_settings.dart</code>, <code>admin_hotel_desk.dart</code>, plus <code>lib/data/models/booking_crm.dart</code>, <code>lib/data/models/marketing_page.dart</code>, <code>lib/features/marketing/campaign_screen.dart</code> and <code>firestore.rules</code>.</p>
+<p><strong>Node rigs under <code>tool/rules/</code> that read admin Dart source</strong> (run on every PR by <code>deploy.yml:313-321</code>, <code>node --test --test-concurrency=1 *.test.mjs</code> under the Firestore emulator; 76 rigs in total). 16 of them open files under <code>lib/features/admin/</code>. <code>admin_hotel_desk.dart</code> alone is opened by 13 rigs:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Rig</th>
+<th>Admin Dart files it opens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>apigates.test.mjs</code></td>
+<td><code>admin_hotel_desk.dart</code>, <code>admin_sheets.dart</code></td>
+</tr>
+<tr>
+<td><code>b2cspeed.test.mjs</code></td>
+<td><code>admin_dashboard.dart</code>, <code>admin_hotel_desk.dart</code>, <code>admin_invoices.dart</code>, <code>admin_leads.dart</code>, <code>admin_marketing.dart</code>, <code>admin_providers.dart</code> (and public files)</td>
+</tr>
+<tr>
+<td><code>bookingvoucher.test.mjs</code></td>
+<td><code>admin_hotel_desk.dart</code>, <code>booking_detail.dart</code>, <code>voucher_action.dart</code></td>
+</tr>
+<tr>
+<td><code>campaignlead.test.mjs</code></td>
+<td><code>admin_marketing.dart</code></td>
+</tr>
+<tr>
+<td><code>centrallead.test.mjs</code>, <code>costingprivacy.test.mjs</code>, <code>driveattach.test.mjs</code>, <code>migratetab.test.mjs</code>, <code>quotedoc.test.mjs</code>, <code>sheetcreate.test.mjs</code>, <code>vendorhealth.test.mjs</code>, <code>voucherperm.test.mjs</code></td>
+<td><code>admin_hotel_desk.dart</code></td>
+</tr>
+<tr>
+<td><code>leadsync.test.mjs</code></td>
+<td><code>admin_sheets.dart</code></td>
+</tr>
+<tr>
+<td><code>partymatch.test.mjs</code></td>
+<td><code>admin_finance.dart</code>, <code>admin_finance_saas.dart</code>, <code>admin_providers.dart</code></td>
+</tr>
+<tr>
+<td><code>sharing.test.mjs</code></td>
+<td><code>admin_hotel_desk.dart</code>, <code>admin_sheets.dart</code></td>
+</tr>
+<tr>
+<td><code>wavariables.test.mjs</code></td>
+<td><code>admin_wa_vendor_templates.dart</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>I listed these by grepping the rigs for <code>.dart</code> paths. I did NOT read each rig's assertions line by line (they are outside this assignment's test list), so the exact strings they require are not recorded here. <code>docs/specs/backend-app-ux.md:395-401</code> records that two of them were "source-grep assertions" matching <code>_confirmDelete(context)</code> and <code>_confirmDelete(context, ref)</code> in <code>b2cspeed.test.mjs</code>, and that they broke when a dialog moved from a row widget to its screen. <strong>Action for the plan:</strong> before any batch touches <code>admin_hotel_desk.dart</code>, <code>admin_invoices.dart</code>, <code>admin_leads.dart</code>, <code>admin_sheets.dart</code>, <code>admin_marketing.dart</code>, <code>admin_finance*.dart</code> or <code>admin_wa_vendor_templates.dart</code>, grep the 16 rigs for the strings they require from that file and carry the list into the batch.</p>
+<h3 id="24-golden-pngs">2.4 Golden PNGs</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Golden files</th>
+<th>Written by</th>
+<th>In git?</th>
+<th>Compared in CI?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>test/goldens/console-booking-list.png</code>, <code>-dark.png</code>, <code>-peek.png</code> (4320x2700 each = 1440x900 at 3x)</td>
+<td><code>test/golden_console_test.dart:294,314,331</code></td>
+<td>yes</td>
+<td>no (<code>@Tags(['golden'])</code>, <code>golden_console_test.dart:17</code>)</td>
+</tr>
+<tr>
+<td><code>test/goldens/phase1-builder-step7.png</code>, <code>phase1-list-skeleton.png</code>, <code>phase1-list-rows.png</code>, <code>phase1-vouchers-tab.png</code>, <code>phase1-pdf-actions-panel.png</code> (1440x900 at 1x)</td>
+<td><code>test/phase1_goldens_test.dart:212,226,267,283,301</code></td>
+<td>yes (last regenerated in <code>6434d7e test(console): regenerate Phase 1 goldens for Phase 2 screens</code>)</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>test/goldens/promo-desktop.png</code>, <code>promo-mobile.png</code></td>
+<td><code>test/golden_promo_test.dart:107,115</code></td>
+<td>yes</td>
+<td>no; public page, out of scope</td>
+</tr>
+<tr>
+<td><code>goldens/redesign-sidebar-expanded.png</code>, <code>-sidebar-collapsed.png</code>, <code>-topbar.png</code>, <code>-dashboard.png</code>, <code>-quotation-list.png</code>, <code>-quotation-builder.png</code>, <code>-quotation-review.png</code>, <code>-vouchers-scope.png</code>, <code>-quotation-button.png</code></td>
+<td><code>test/admin_redesign_golden_test.dart:124-269</code></td>
+<td><strong>NOT in <code>test/goldens/</code></strong> (10 files there, none named <code>redesign-*</code>). Copies exist in <code>docs/admin-redesign/screenshots/before/</code>.</td>
+<td>no</td>
+</tr>
+</tbody>
+</table></div>
+<p>Consequences:</p>
+<ul>
+<li><code>flutter test --tags golden</code> run locally without <code>--update-goldens</code> fails all 9 tests in <code>admin_redesign_golden_test.dart</code> today, because their golden files are missing. This is by design ("Not pixel-comparison goldens — read by a human", <code>admin_redesign_golden_test.dart:3-4</code>) but it means "the goldens pass" is not a usable gate.</li>
+<li>Every golden will differ after a restyle. That is expected; regenerate with <code>--update-goldens</code> and LOOK at them. <code>golden_console_test.dart:11-16</code> records the SDK they were rendered on (Flutter 3.47.2 stable) and that a different stable shifts stroked edges by a fraction of a percent.</li>
+<li><code>test/phase1_goldens_test.dart:349-350</code> writes a PDF to <code>../phase1-screenshots/preview-voucher.pdf</code>, OUTSIDE the repository. Anyone running the golden tag gets a stray directory beside the checkout.</li>
+</ul>
+<hr />
+<h2 id="3-tests-that-pin-admin-ui">3. Tests that pin admin UI</h2>
+<p>35 files under <code>test/</code> import <code>lib/features/admin</code> (11,693 lines). CI runs all of them except the three tagged <code>golden</code>.</p>
+<p>Method and limits: the six harness files named in section 4 were read in full (<code>flutter_test_config</code>, <code>admin_menu_drawer_test</code>, <code>console_states_test</code>, <code>admin_redesign_golden_test</code>, <code>golden_console_test</code>, <code>phase1_goldens_test</code>), as was <code>responsive_overflow_test</code>. For the other files I extracted and read every <code>group(</code>/<code>test(</code>/<code>testWidgets(</code> name, every <code>find.*</code> expression and every source-read assertion (<code>contains(</code>, <code>allMatches</code>, <code>RegExp</code>), not every line of every test body. Pure-logic bodies (expected numbers in pricing, ledger and report maths) were not read line by line; they pin behaviour the redesign may not touch anyway.</p>
+<p>"Restyle breaks it?" means: would a UI-layer redesign that keeps behaviour but changes labels, widget types, layout and file structure turn this test red.</p>
+<h3 id="31-widget-tests-they-build-the-ui-and-find-things-in-it">3.1 Widget tests (they build the UI and find things in it)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Test file</th>
+<th>What it pins</th>
+<th>Restyle breaks it?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>admin_menu_drawer_test.dart</code> (1 testWidgets)</td>
+<td>Pumps the real <code>AdminDashboard</code> at 960x700 with 8 provider overrides (<code>:39-63</code>). <strong>By icon:</strong> <code>find.byIcon(Icons.menu)</code> must find exactly one (<code>:81</code>). <strong>By type:</strong> <code>find.byType(Scaffold).first</code> must be the Scaffold whose <code>isDrawerOpen</code> flips to true after the tap (<code>:84-95</code>). Implies: below 980px the nav is a Material <code>Drawer</code> on the first <code>Scaffold</code>, opened by an <code>Icons.menu</code> button.</td>
+<td><strong>YES</strong> if the redesign changes the hamburger icon, uses a bottom sheet / custom overlay / <code>NavigationDrawer</code> on a different Scaffold, or changes the 980 breakpoint above 960. Update deliberately.</td>
+</tr>
+<tr>
+<td><code>console_states_test.dart</code> (9 testWidgets, 10 tests)</td>
+<td><code>AsyncSection</code> states. <strong>By Key:</strong> <code>ValueKey('console-skeleton')</code> present while loading (<code>:43</code>); <strong>by type:</strong> <code>CircularProgressIndicator</code> must be ABSENT while loading and with data (<code>:45</code>, <code>:99</code>). <strong>Exact/partial labels:</strong> "Could not load the leads", "does not have access", "Ask an admin", must NOT say "connection problem" for a denied read (<code>:58-64</code>); "not lost data" for other failures; exact button label <strong>"Try again"</strong> (<code>:77</code>, <code>:87</code>). <code>dialogWidth(c, ideal)</code>: 560 on desktop, <code>390 - 48</code> on a 390 phone, &gt;= 280 at 300 wide, 380 stays 380 (<code>:111-135</code>). <code>StatusTone</code> colours: all distinct; <code>needsReview == AppColors.warning</code>; <code>good == AppColors.success</code>; <code>bad == AppColors.error</code>; <code>idle == AppColors.textTertiary</code>; <code>StatusPill.tone('WON', StatusTone.good).color == AppColors.success</code> (<code>:141-169</code>). <strong>Source-read</strong> of <code>widgets/admin_sidebar.dart</code>: must contain <code>if (inGroup.isEmpty) continue;</code>, <code>message: widget.item.label</code>, <code>me.department.label</code>, the comment text <code>Pre-filtered, permission-visible destinations in nav order.</code>, <code>active: i == selected,</code>, <code>_CollapseToggle</code>, <code>onToggleCollapse</code> (<code>:199-230</code>).</td>
+<td><strong>YES</strong>, several ways: rewording the error copy or "Try again"; a loading state that uses a spinner or drops the <code>console-skeleton</code> key; changing dialog margins (the 48px rule); re-mapping status colours to AdminColors; and ANY rewrite or move of <code>admin_sidebar.dart</code> (the source-read fails on a renamed private class or even a reworded comment).</td>
+</tr>
+<tr>
+<td><code>app_table_widget_test.dart</code> (16 testWidgets, 6 tests)</td>
+<td>The shared <code>AppTable&lt;T&gt;</code>. <strong>Widget types:</strong> first <code>TextField</code> is the search; first <code>Checkbox</code> is select-all; <code>find.widgetWithText(FilledButton, 'Open')</code>, <code>(FilledButton, 'Tag')</code>, <code>(OutlinedButton, 'Delete')</code>, <code>(TextButton, 'Cancel')</code>; narrow quick view is a <code>BottomSheet</code>. <strong>Tooltips:</strong> 'Next page', 'Clear search'. <strong>Exact labels:</strong> "4 rows", "2 of 4", "4 selected", "2 selected", "4 selected (2 not shown by this filter)", "1–10 of 25", "11–20 of 25", "21–25 of 25", "1 / 3", "Clear the search", "No bookings yet"; partial: "Nothing matches", "4 rows are loaded", "Delete 4 rows?". Behaviour: 250ms search debounce (unfiltered at 50ms, filtered at 300ms); state remembered per <code>stateKey</code>; lays out at laptop height.</td>
+<td><strong>YES</strong>, heavily. Any change to the table's counter wording, pager format, bulk-bar wording, button widget types (FilledButton vs a custom button) or replacing the mobile peek <code>BottomSheet</code> with a full-screen page breaks it. This is the single most restyle-sensitive test.</td>
+</tr>
+<tr>
+<td><code>booking_quick_add_widget_test.dart</code> (9 testWidgets)</td>
+<td>The Add booking form. <strong>Exact labels:</strong> "Add booking", "Customer name <em>", "WhatsApp number", "What was booked </em>", "Selling price (PKR) <em>", "Airline </em>", "Hotel <em>", "City </em>", "Save &amp; Open", "Save &amp; New", "Save &amp; Duplicate"; partial "needs a customer name", "ADDED IN THIS SITTING" (present wide, absent narrow). Must NOT find text containing "Cost", "Margin", "Profit". The first <code>TextButton</code> in the tree is tapped in one test.</td>
+<td><strong>YES</strong> on any field label change (including the " *" required marker style), the three save-button labels, or the "ADDED IN THIS SITTING" heading. The no-Cost/Margin/Profit assertion is a privacy rule: keep it.</td>
+</tr>
+<tr>
+<td><code>quotation_console_phase1_test.dart</code> (11 testWidgets, 8 tests)</td>
+<td>Builder, list, bookings, PDF actions with a fake adapter. <strong>By Key:</strong> <code>ValueKey('console-table-skeleton')</code> on list and bookings loading (3 uses); <code>CircularProgressIndicator</code> absent. <strong>By type:</strong> <code>PopupMenuButton&lt;String&gt;</code>, <code>OutlinedButton</code>, and <code>TextFormField</code> found by key predicate. <strong>Exact labels:</strong> "Visas", "Add Adult line", "Payments &amp; review", "Document", "Save quotation", "Preview PDF", "Print PDF", "Download PDF", "Urdu — اردو", "Could not build the PDF on this device. Try again."; partial: "Saving quotation", "Rendering PDF", "Storing in Drive", "Saved. Quotation number: MFLY-UMR-2026-0001", "Could not load the rate masters"; must NOT show "PlatformException" or a raw error marker. Also <code>kGatewayWait['quotationVoucher'] == Duration(seconds: 210)</code> and the voucher PREVIEW band (hard-constraint territory).</td>
+<td><strong>YES</strong> on step names, button labels, save-stage wording, switching <code>OutlinedButton</code>/<code>PopupMenuButton&lt;String&gt;</code> to custom widgets, or dropping the skeleton key.</td>
+</tr>
+<tr>
+<td><code>phase1_wizard_test.dart</code> (9 testWidgets, 15 tests)</td>
+<td>Pricing maths (hard constraint, do not touch) plus builder UI. <strong>Keys:</strong> <code>TextFormField</code>s keyed <code>ValueKey('visa-…-type')</code>, <code>…-pax</code>, <code>…-rate</code> (found by predicate). <strong>Exact labels:</strong> "Payments &amp; review" (6 uses), "Save quotation", "Visas", "Add Adult line", "Price summary", "PKR 15400", "Saved. Quotation number: MFLY-UMR-2026-0001", "Retry save with the SAME number", "Try again", "Could not load quotations"; partial: "Not saved.", "Could not load the saved quotation", "saved in the Sheets system", "Do not save from this screen".</td>
+<td><strong>YES</strong> on labels and on the <code>TextFormField</code> + key scheme of visa lines. Note "PKR 15400" pins the money FORMAT in the price summary (no thousands separator there).</td>
+</tr>
+<tr>
+<td><code>quotation_phase2_test.dart</code> (7 testWidgets, 9 tests)</td>
+<td>The KEEP list: autosave drafts, restore, popup flow, validity, list KPIs, row actions, voucher picker. <strong>Exact labels:</strong> "New quotation — what are you quoting?", "Umrah Full Package", "Who is this quotation for?", "7 steps", "4-step builder · number issued on save", <code>widgetWithText(FilledButton, 'Create draft &amp; open builder')</code>, <code>widgetWithText(TextField, 'Customer name')</code>, "Continue where you left off", "Continue building", "Restore draft", "Discard draft", "DRAFTS", "SENT TO CUSTOMER", "CONFIRMED", "FOLLOW-UP NEEDED", "PDF stored", "No PDF yet", "Open / Edit", "Open quotation", "Download PDF", "Issue voucher", "Issued this session", "Hotels", "Hotel"; partial "Step 2 of 7", "Autosaved". Tooltip 'Refresh'. Keyboard: Ctrl+S saves, Ctrl+Enter advances. Draft store wording via <code>autosaveAgeLabel</code>.</td>
+<td><strong>YES</strong>. This file is the executable form of the "KEEP (restyle, never remove)" list. Every label above either stays or the test is updated in the same commit, with the feature still present.</td>
+</tr>
+<tr>
+<td><code>quotation_pdf_actions_test.dart</code> (6 testWidgets, 9 tests)</td>
+<td><code>QuotationPdfActions</code>. <strong>By type:</strong> <code>OutlinedButton</code> ancestors, <code>PopupMenuButton&lt;String&gt;</code>, <code>Tooltip</code>. <strong>Exact labels:</strong> "Download PDF", "Copy link", "Share on WhatsApp", "Email", "PDF not stored yet — save the PDF to Drive first", "PDF link copied". Logic: share text carries number + customer + link and NO amounts; 03xx becomes 92xx for WhatsApp.</td>
+<td><strong>YES</strong> on labels and on button widget types.</td>
+</tr>
+<tr>
+<td><code>voucher_pdf_button_test.dart</code> (1 testWidgets)</td>
+<td><code>find.byTooltip('Download voucher PDF')</code> and <code>find.byIcon(Icons.download)</code>, one each.</td>
+<td><strong>YES</strong> if the icon or tooltip changes.</td>
+</tr>
+<tr>
+<td><code>campaign_service_key_test.dart</code> (7 testWidgets, 15 tests)</td>
+<td>Mostly the PUBLIC campaign page (<code>MarketingLeadForm</code>, <code>FlightInquirySection</code>), out of scope. Admin part is a <strong>source-read</strong> of <code>admin_marketing.dart</code>: <code>campaignDocuments(</code> must occur exactly 2 times; batch-write anchors <code>set(ref, pageMap</code> and <code>set(target, docs.page</code> must exist.</td>
+<td><strong>YES</strong> if <code>admin_marketing.dart</code> is split into several files or its save code is refactored, even with identical behaviour.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="32-golden-tests-tagged-golden-not-run-in-ci">3.2 Golden tests (tagged <code>golden</code>, not run in CI)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Test file</th>
+<th>What it renders</th>
+<th>Restyle breaks it?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>admin_redesign_golden_test.dart</code> (9)</td>
+<td><code>AdminSidebar(items: kAdminNavItems, selected: 1, …)</code> expanded 300x900 and collapsed 120x900; <code>AdminTopBar(title: 'Quotations', group: 'OPERATIONS', dueCount: 3, …)</code> 1280x64; <code>DashboardSectionHeader</code>, <code>DashboardKpiCard</code>, <code>DashboardPanel</code>; <code>AdminQuotationList</code>, <code>AdminQuotationBuilder</code>, <code>AdminQuotationBookings</code>, <code>AdminQuotationButton</code>. Finds by text "Payments &amp; review", "Readiness check", "VOUCHERS".</td>
+<td>Pixel output always changes. <strong>Compile breaks</strong> if constructor parameters of <code>AdminSidebar</code>, <code>AdminTopBar</code>, <code>DashboardKpiCard</code>, <code>DashboardPanel</code>, <code>DashboardSectionHeader</code>, <code>AdminQuotationButton</code> change or <code>kAdminNavItems</code> is removed, and a compile error in ANY file under <code>test/</code> shows up in <code>flutter analyze</code>, which IS a CI gate. So signature changes must update this file in the same commit even though the test itself is excluded.</td>
+</tr>
+<tr>
+<td><code>golden_console_test.dart</code> (3)</td>
+<td><code>SectionToolbar(title:, subtitle:, count:)</code>, <code>AppTable</code> with <code>AppColumn</code>, <code>AppBulkAction</code>, <code>StatusPill</code>, <code>AppMeter</code>, <code>DetailRow</code>; light and dark (<code>consoleBrightness.value = true</code>, <code>consoleTheme(ConsolePalette.night, AppTheme.light)</code>). Taps <code>find.byType(Checkbox).at(1)</code> and <code>find.text('Bilal Ahmed')</code>.</td>
+<td>Same: pixels always; compile on any signature change to the older kit.</td>
+</tr>
+<tr>
+<td><code>phase1_goldens_test.dart</code> (5 + 1 PDF)</td>
+<td>Builder step 7, list skeleton, list rows, vouchers tab, PDF actions panel at a true 1440x900. Same labels and keys as <code>phase1_wizard_test</code>. Implements all 12 members of <code>QuotationAdapter</code> in <code>_GoldenFake</code> (<code>:35-94</code>).</td>
+<td>Same. Also breaks to compile if the <code>QuotationAdapter</code> interface changes (hard constraint says it should not).</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="33-source-read-and-logic-tests-no-widget-is-built">3.3 Source-read and logic tests (no widget is built)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Test file</th>
+<th>What it pins</th>
+<th>Restyle breaks it?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>booking_lens_test.dart</code> (47 tests, 13 source reads)</td>
+<td><strong>Source-read</strong> of <code>admin_booking_crm.dart</code>: <code>applyLens(</code> occurrence count; <code>int n(BookingLens l) =&gt; applyLens(</code>; <code>staffCan(me, 'bookings.update')</code>; <code>if (canManage)</code>; <code>bookingWindowProvider.notifier</code>; <code>.widen()</code>; <code>showBookingDetail(context, b.number)</code>; <code>showNewBooking(context, ref)</code>; <code>showBookingReports(context)</code>; must not contain <code>Placeholder</code>. Of <code>admin_dashboard.dart</code>: <code>AdminBookingCrmSection</code>, <code>_perm('bookings.view')</code>. Of <code>admin_leads.dart</code>: the label <code>Convert to booking</code>, <code>bookingForLead</code>, <code>BookingPrefill.fromLead(</code>. Of <code>booking_detail.dart</code>: <code>read from the invoice and the ledger</code>, <code>showInvoiceEditor</code>, <code>if (reason.trim().isEmpty) return;</code>, <code>showDatePicker</code>, <code>tzLabel</code>, <code>staffCan(me, 'bookings.cancel')</code>, <code>async.hasValue &amp;&amp; !async.hasError</code>, <code>is not there any more</code>, <code>bookingSpecFor(_kind).fields</code>, <code>for (final f in spec.fields) _field(f)</code>. Of <code>booking_reports_panel.dart</code>: <code>"Load more"</code>, <code>exportSheet(</code>, <code>exportPdf(</code>. Of <code>booking_quick_add.dart</code>: <code>repo.create(draft)</code> exactly once, <code>_inputs.values()</code>, <code>sellPkr: sell</code>, <code>needs a customer name</code>, <code>what the customer is paying</code>, <code>labelText: 'WhatsApp number'</code>, <code>_inputs.missing()</code>, <code>still needs:</code>, <code>nothing was written</code>, <code>class BookingPrefill</code>. Also <code>firestore.rules</code>.</td>
+<td><strong>YES</strong>, the most fragile source pin. It fixes private helper names, exact call expressions and user-facing phrases across 6 Booking CRM files. Splitting any of those files, renaming a helper, or re-wording "Convert to booking", "Load more", "is not there any more", "still needs:" breaks it. Treat as a checklist of behaviours to preserve, then update the strings deliberately.</td>
+</tr>
+<tr>
+<td><code>notify_events_test.dart</code> (27 tests, 6 source reads)</td>
+<td><strong>Source-read</strong> of <code>admin_notify_matrix.dart</code>: <code>notifyChannelLive(</code> count; no <code>resolveChannels</code>; <code>ch == 'inApp' || !enabled</code>; <code>for (final ch in ['whatsapp', 'push'])</code>; <code>not verified</code>. Of <code>admin_settings.dart</code>: <code>showNotifyMatrix(context)</code>. Of <code>admin_dashboard.dart</code>: <code>showMyNotifications(context)</code>, <code>_unreadOnly</code>, the label <code>Nothing matches that filter.</code>, <code>if (loud &amp;&amp; unread)</code>, <code>showBookingDetail(context, opens)</code>, <code>const prefix = 'confirmedBookings/'</code>, <code>if (opens.isNotEmpty) 'tap to open'</code>, <code>_ =&gt; switch (n.type) {</code>. Counts <code>pushNotification(</code> vs <code>event: '</code> in several files.</td>
+<td><strong>YES</strong> if the notification centre moves out of <code>admin_dashboard.dart</code> (likely in a shell redesign) or is rewritten. All strings exist today (verified by grep).</td>
+</tr>
+<tr>
+<td><code>booking_calendar_test.dart</code> (28 tests, 2 source reads)</td>
+<td><code>booking_calendar_view.dart</code>: contains <code>calendarEvents(</code>; <code>_grid(</code> exactly 2; <code>showBookingDetail(</code> exactly 2; no <code>confirmedBookingsProvider</code>. <code>admin_booking_crm.dart</code>: <code>BookingCalendar(bookings: mine)</code> and <strong><code>label: Text('Calendar')</code></strong>. Logic: event titles "Check-in — Hotel", "Check-out — Hotel", "Departs — Air ticket", "Returns — Air ticket", "Free cancellation ends".</td>
+<td><strong>YES</strong>: <code>label: Text('Calendar')</code> pins both the label and the widget that carries it (a <code>label:</code> parameter, e.g. a SegmentedButton segment or a button). Event titles are data-layer strings shown to staff.</td>
+</tr>
+<tr>
+<td><code>booking_documents_test.dart</code> (22 tests, 5 source reads)</td>
+<td><code>booking_documents.dart</code> and <code>booking_documents_panel.dart</code> must not contain <code>.delete(</code>; panel must not contain "remove document" in any case; <code>supersededAt</code> present; no <code>'dataUri'</code>; <code>collection('blob')</code>; <code>booking_detail.dart</code> contains <code>BookingDocumentsPanel(</code>. Slot labels 'passport', 'eticket', 'photo'.</td>
+<td><strong>YES</strong> if the documents panel is no longer mounted from <code>booking_detail.dart</code>, or if a restyle adds a "Remove document" action (a product rule: nothing is deleted, it is superseded).</td>
+</tr>
+<tr>
+<td><code>booking_reports_test.dart</code> (43 tests, 1 source read)</td>
+<td><code>booking_reports_panel.dart</code>: <code>buildBookingReport(</code> exactly once; <code>table.headers</code>, <code>table.rows</code>; the import line <code>import '../../core/utils/export/exporter.dart'</code>; <code>exportSheet(</code>, <code>exportPdf(</code>; <code>myBookingsProvider</code> and not <code>confirmedBookingsProvider</code>; <code>table.isEmpty || _busy</code>; <code>kReportPreviewRows</code>; the sentence <strong>"The export contains all of them."</strong> Report headers: 'Airline', 'PNR / airline locator', 'Check-in', 'Nights/days'.</td>
+<td><strong>YES</strong> if the panel file moves directory (the relative import string is pinned), or the preview-cap sentence is reworded.</td>
+</tr>
+<tr>
+<td><code>booking_crm_test.dart</code> (55 tests, 3 source reads)</td>
+<td>Several files must NOT contain <code>autoPost(</code>, <code>FinTxn(</code>, <code>collection('finTxns')</code>, <code>partyIdFor(</code> (Booking CRM never posts to the ledger). <code>booking_detail.dart</code> contains <code>b.leadId</code> and <code>b.leadCollection</code>. Model comments in <code>lib/data/models/booking_crm.dart</code>.</td>
+<td>Low. Breaks only if the lead link stops being shown on the booking detail.</td>
+</tr>
+<tr>
+<td><code>attribution_labels_test.dart</code> (21 tests, 1 source read)</td>
+<td><code>admin_leads.dart</code> contains <code>attributionRows(lead.attribution)</code> and <code>DetailRow('Source', sourceLabel(lead.source))</code>; must not contain <code>utm_term</code>. Labels: 'Paid social', 'Came from'.</td>
+<td><strong>YES</strong> if the lead detail stops using the <code>DetailRow</code> widget from <code>admin_ui.dart</code> for the Source row (widget-type pin by source text).</td>
+</tr>
+<tr>
+<td><code>request_summary_test.dart</code> (29 tests, 1 source read)</td>
+<td><code>admin_hotel_desk.dart</code>: no inline <code>${…nights…} nights</code> or <code>${…rooms…} rooms</code> formatting (regex); <code>requestSummaryLine(</code> exactly once; <code>_requestSummary(r)</code> occurrence count.</td>
+<td><strong>YES</strong> if a restyle formats nights/rooms inline in a new card, or calls the summary from a second place.</td>
+</tr>
+<tr>
+<td><code>campaign_content_keys_test.dart</code> (7 tests, 4 source reads)</td>
+<td><code>admin_marketing.dart</code>: no "Why-us bullets"; <code>final draft = &lt;String, dynamic&gt;{</code> followed within 700 chars by the merge expression; <code>countdownTitle: _cfg.countdownTitle</code>; no <code>_campCountdownTitle</code>.</td>
+<td><strong>YES</strong> if the campaign editor's save code is restructured.</td>
+</tr>
+<tr>
+<td><code>request_state_test.dart</code> (18 tests)</td>
+<td><code>request_state.dart</code> labels: "NO VENDOR MATCHED", "HELD", "PIPELINE OFF", "DELIVERY FAILED", "DELIVERED 2", "NOT SENT", and their sort ranks and tones.</td>
+<td><strong>YES</strong> if status wording or casing is changed in the derivation (for example to sentence case "Delivery failed"). Change the display at the pill, not in the derived label, or update the test deliberately.</td>
+</tr>
+<tr>
+<td><code>booking_crm_table_test.dart</code> (12 tests)</td>
+<td><code>admin_booking_crm.dart</code> column definitions via <code>app_table.dart</code>: the hidden <code>_deep</code> search column finds PNR, supplier and service field values and stays out of the CSV; every numeric column has a <code>sortKey</code>.</td>
+<td>Breaks if the Booking CRM list stops using <code>AppTable</code>/<code>AppColumn</code> or drops the <code>_deep</code> column. A new table component must keep these three behaviours.</td>
+</tr>
+<tr>
+<td><code>invoice_table_test.dart</code> (12 tests)</td>
+<td><code>admin_invoices.dart</code> columns: money sorts as money; outstanding from <code>balancePkr</code>; receipt is not given an invoice status; search reaches hidden columns.</td>
+<td>Same as above for Invoices &amp; Receipts.</td>
+</tr>
+<tr>
+<td><code>booking_reports_outstanding_test.dart</code>, <code>booking_costs_test.dart</code>, <code>booking_lifecycle_test.dart</code></td>
+<td>Report maths, <code>canSeeBookingCosts</code>, report ids ('margin', 'profitService', 'profitDay', 'all', 'upcoming', 'ttl', 'freecancel'), lifecycle through <code>BookingRepo</code> with a fake Firestore.</td>
+<td>No, unless report ids or headers are renamed.</td>
+</tr>
+<tr>
+<td><code>invoice_ledger_test.dart</code></td>
+<td><code>admin_providers.dart</code> ledger write order and <code>autoPost</code> results (voucher money rules: hard constraint).</td>
+<td>No. Do not touch.</td>
+</tr>
+<tr>
+<td><code>quotation_adapter_test.dart</code> (37 tests)</td>
+<td><code>QuotationDraft.toJson/fromJson</code>, adapter calls, numbering "MFLY-UMR-2026-0352" (hard constraints).</td>
+<td>No. Do not touch.</td>
+</tr>
+<tr>
+<td><code>d09_local_pdf_test.dart</code>, <code>document_theme_test.dart</code></td>
+<td>PDF render and Premium/Simple themes (hard constraint).</td>
+<td>No. Do not touch.</td>
+</tr>
+<tr>
+<td><code>delivery_test.dart</code>, <code>marketing_perf_test.dart</code></td>
+<td>Pure functions in <code>admin_delivery.dart</code>, <code>marketing_perf.dart</code>.</td>
+<td>No, unless those functions move file (import path).</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="34-what-this-means-in-practice">3.4 What this means in practice</h3>
+<ul>
+<li><strong>Exact-label pins to carry into the copy deck</strong> (changing any of these needs a same-commit test edit): "Try again", "Save quotation", "Payments &amp; review", "Price summary", "Preview PDF", "Print PDF", "Download PDF", "Copy link", "Share on WhatsApp", "Email", "Issue voucher", "Open / Edit", "Open quotation", "Restore draft", "Discard draft", "Continue where you left off", "Continue building", "Add booking", "Save &amp; Open", "Save &amp; New", "Save &amp; Duplicate", "Customer name <em>", "Selling price (PKR) </em>", "Convert to booking", "Calendar", "Load more", "Clear the search", "No bookings yet", the table counters ("4 rows", "2 of 4", "4 selected (2 not shown by this filter)", "1–10 of 25", "1 / 3"), the status words "DRAFTS", "SENT TO CUSTOMER", "CONFIRMED", "FOLLOW-UP NEEDED", "VOUCHERS", "NO VENDOR MATCHED", "HELD", "PIPELINE OFF", "DELIVERY FAILED", "NOT SENT".</li>
+<li><strong>Key pins:</strong> <code>ValueKey('console-skeleton')</code>, <code>ValueKey('console-table-skeleton')</code>, visa line fields <code>ValueKey('visa-&lt;id&gt;-type' | '-pax' | '-rate')</code>.</li>
+<li><strong>Widget-type pins:</strong> Material <code>Scaffold</code> + drawer + <code>Icons.menu</code>; <code>TextField</code> (table search, new-quotation customer name); <code>TextFormField</code> (builder lines); <code>Checkbox</code> (row select); <code>FilledButton</code>, <code>OutlinedButton</code>, <code>TextButton</code> with specific labels; <code>PopupMenuButton&lt;String&gt;</code> (row/PDF menus); <code>BottomSheet</code> (narrow quick view); <code>Tooltip</code>; absence of <code>CircularProgressIndicator</code> in loading states; <code>Icons.download</code>.</li>
+<li><strong>A premium redesign that introduces its own button, input or menu components will break the <code>widgetWithText(FilledButton, …)</code>, <code>byType(OutlinedButton)</code>, <code>byType(PopupMenuButton&lt;String&gt;)</code> finders even if labels are unchanged.</strong> Two ways through: build the new components as thin wrappers that still render the Material widget inside (finders keep working), or change the tests to find by Key / semantics label in the first batch, before any visual change, so later batches are judged on behaviour.</li>
+<li><strong>Four structural moves are pinned by source text:</strong> the sidebar file (<code>widgets/admin_sidebar.dart</code>), the section table (<code>_Section(Icons.…, '…'</code> in <code>admin_dashboard.dart</code>), the notification centre living in <code>admin_dashboard.dart</code>, and the Booking CRM file layout. The "one navigation model" goal touches all four. Plan a "re-point the pins" commit as part of the shell batch.</li>
+</ul>
+<hr />
+<h2 id="4-screenshot-capability-what-can-be-rendered-offline-today-and-a-harness-for-beforeafter">4. Screenshot capability: what can be rendered offline today, and a harness for before/after</h2>
+<h3 id="41-the-three-rendering-routes-that-already-exist">4.1 The three rendering routes that already exist</h3>
+<p><strong>Route A: widget render in <code>flutter test</code> (offline, no Firebase).</strong> Used by the three golden tests and by <code>tool/shots/campaign_shot_test.dart</code>. What makes it work:</p>
+<ul>
+<li><code>test/flutter_test_config.dart:77-105</code> runs before every test file: sets <code>GoogleFonts.config.allowRuntimeFetching = false</code> and primes the 10 bundled faces. It "does NOT register the faces for rendering" (<code>:56-60</code>); each screenshot file must do that itself.</li>
+<li>Font registration for real text: the golden tests load each TTF under the per-weight family name google_fonts asks for (<code>Montserrat_700</code>, <code>Nunito_500</code>, …) with <code>FontLoader</code> (<code>golden_console_test.dart:226-252</code>, <code>admin_redesign_golden_test.dart:52-77</code>). Without it text paints as Ahem boxes.</li>
+<li>Icon registration: <code>MaterialIcons-Regular.otf</code> is loaded from <code>$FLUTTER_ROOT/bin/cache/artifacts/material_fonts</code> or <code>$HOME/flutter-sdk/bin/cache/artifacts/material_fonts</code> (<code>golden_console_test.dart:273-285</code>). If neither path exists every icon renders as an empty box, silently.</li>
+<li>Real theme: <code>AppTheme.light</code> (<code>admin_redesign_golden_test.dart:93-104</code>), or <code>consoleTheme(ConsolePalette.night, AppTheme.light)</code> plus <code>consoleBrightness.value = true</code> for dark (<code>golden_console_test.dart:137-143</code>, <code>:303</code>).</li>
+<li>Asset images need <code>tester.runAsync(() =&gt; precacheImage(...))</code> (<code>admin_redesign_golden_test.dart:42-50</code> for <code>assets/images/logo.png</code>).</li>
+<li><strong>Viewport: use <code>tester.view.physicalSize</code> + <code>devicePixelRatio = 1.0</code>, never <code>setSurfaceSize</code> alone.</strong> <code>test/responsive_overflow_test.dart:19-39</code> documents the trap: <code>setSurfaceSize(Size(390, 900))</code> "DOES NOT make the app think it is on a 390px phone ... <code>MediaQuery.sizeOf()</code> ... returned <strong>800.0</strong>", so the app picks its desktop layout and paints it into a 390 surface: "a state that cannot exist". <code>phase1_goldens_test.dart:165-169</code> and <code>admin_menu_drawer_test.dart:70-72</code> do it correctly. <code>tool/shots/campaign_shot_test.dart:119-124</code> sets both, which is the safest pattern.</li>
+</ul>
+<p><strong>Route B: a standalone shot rig outside <code>test/</code>.</strong> <code>tool/shots/campaign_shot_test.dart</code> (public campaign page) "writes <code>build/shots/*.png</code> and passes whatever the page looks like. It lives OUTSIDE test/ so the default <code>flutter test</code> never picks it up" (<code>:14-21</code>). It captures the first <code>RenderRepaintBoundary</code> with <code>toImage(pixelRatio: 2.0)</code> (<code>:160-178</code>) at 1440x950, 1440x5200, 390x844 and 390x6400 (<code>:184-191</code>). This is the template to copy for the console.</p>
+<p><strong>Route C: real browser against the Firebase emulators.</strong> <code>tool/demo/admin-shot.mjs</code>: "Screenshots of the ADMIN DESK only — seeded data, real login" (<code>:1-6</code>). It seeds Firestore and Auth emulators with firebase-admin, serves <code>build/web</code>, drives Playwright Chromium, types the seeded staff login, clicks "Procurement Desk" via <code>flt-semantics</code>, and writes <code>tool/demo/proof/desk-desktop.png</code> (1600 wide) and <code>desk-laptop.png</code> (1000 wide) (<code>:74-124</code>). It needs a web build made with the emulator defines (<code>lib/data/firebase/firebase_bootstrap.dart:113-132</code>: <code>--dart-define=FIRESTORE_EMULATOR=127.0.0.1:8080</code> and <code>AUTH_EMULATOR</code>), Java 21 for the emulator, and Playwright at a hard-coded path (<code>:11</code>). It is the only route that renders screens whose widgets call <code>FirebaseFirestore.instance</code> directly, and the only one that shows the real CanvasKit rendering. It is slow and heavy; this audit did not run it.</p>
+<h3 id="42-what-the-17-existing-before-screenshots-really-show">4.2 What the 17 existing "before" screenshots really show</h3>
+<p><code>docs/admin-redesign/screenshots/before/</code> holds 17 PNGs (8 copies of <code>test/goldens/console-*</code> and <code>phase1-*</code>, 9 <code>redesign-*</code> from <code>admin_redesign_golden_test.dart</code>). Three cautions before anyone uses them as the baseline:</p>
+<ol>
+<li><strong>The 9 <code>redesign-*</code> shots were rendered with <code>setSurfaceSize</code> only</strong> (<code>admin_redesign_golden_test.dart:110</code>, <code>:128</code>, <code>:146</code>, <code>:166</code>, <code>:208</code>, <code>:217</code>, <code>:228</code>, <code>:252</code>, <code>:263</code>), i.e. in the mismatched state section 4.1 warns about. Evidence: <code>redesign-quotation-list.png</code> is 3840x2400, which is the 1280x800 surface at the test default device pixel ratio 3.0, while <code>MediaQuery</code> still reported the default 800x600 view. In that image the "New quotation" button sits on a second row under the filters, which is consistent with a narrow layout painted on a wide canvas (I viewed this one image; the other eight were not opened). Treat all nine as unreliable pictures of the console at 1280 until re-rendered with <code>tester.view.physicalSize</code>.</li>
+<li><strong><code>redesign-quotation-list.png</code> is labelled "empty state" but shows the error state.</strong> The test pumps <code>AdminQuotationList(viewer: _demoUser)</code> with no adapter (<code>:207-214</code>); the default is <code>LiveQuotationAdapter()</code> (<code>admin_quotation_list.dart:84</code>), which calls Firestore with no Firebase app. The image shows "Could not load quotations / Could not load the quotations. Check the connection and try again. / Try again". The same applies to <code>redesign-vouchers-scope.png</code> and the builder shots where no adapter is passed.</li>
+<li><strong>The 3 <code>console-booking-*</code> shots are a mock screen, not the Booking CRM.</strong> <code>golden_console_test.dart:145-212</code> builds a <code>SectionToolbar</code> + <code>AppTable</code> by hand from 7 invented rows (<code>:45-60</code>); it does not pump <code>AdminBookingCrmSection</code>. They show the kit, not the real section with its lens tiles, filters and calendar toggle.</li>
+</ol>
+<p>Only the 5 <code>phase1-*</code> shots are true 1440x900 renders of real screens with a fake adapter. <strong>No screenshot at 390 wide exists for any console screen.</strong> No full-shell screenshot (sidebar + top bar + section) exists.</p>
+<h3 id="43-the-rule-about-business-figures-in-screenshots">4.3 The rule about business figures in screenshots</h3>
+<p><code>test/admin_redesign_golden_test.dart:5-6</code>: "Content policy: empty states and generic component labels only; <strong>no business figures are invented for these screenshots.</strong>" and <code>:32-37</code>: "Demo identity for screenshots only — never a real staff record" (<code>demo@example.invalid</code>, "Demo User"). KPI cards are rendered with label "Sample KPI" and value "—" (<code>:181-191</code>).</p>
+<p>Older files do not follow it and should not be copied: <code>golden_console_test.dart:45-60</code> invents seven named customers with booking numbers and PKR amounts ("Ayesha Khan", "MF-BKG-260823-0007", 480000, "refund PKR 120000 owed"); <code>phase1_goldens_test.dart:236-258</code> uses "TEST WALKTHROUGH 2" with <code>netTotalPkr: 336105</code>; <code>tool/demo/admin-shot.mjs</code> seeds a "Demo Customer" with rate 250000 and uses a real-looking staff email address as the seeded login.</p>
+<p>For the redesign harness: populated states are needed to judge tables, so the rule needs an owner-level reading. The safe interpretation is: (a) empty, loading and error states for every section with no data at all; (b) populated states only with data that cannot be mistaken for the business's own: customers named "Sample customer 1…n", obviously round placeholder amounts, numbers in the real format but a reserved range (the tests already use <code>MFLY-UMR-2026-0001</code>), a "SAMPLE DATA" caption burned into the frame; (c) never real names, real phone numbers, real staff emails or figures copied from production. Flag (b) for approval before building fixtures.</p>
+<h3 id="44-why-most-sections-render-offline-with-no-new-fakes-their-empty-state">4.4 Why most sections render offline with no new fakes (their EMPTY state)</h3>
+<p>Every Firestore-backed provider the console reads returns an empty value when Firebase is not initialised. There are 73 <code>FirebaseBootstrap.initialized</code> gates in <code>lib/</code>, for example <code>lib/data/cms_providers.dart:19</code> and <code>lib/data/finance_providers.dart:14</code> (<code>if (!FirebaseBootstrap.initialized) return Stream.value(const []);</code>), <code>lib/features/admin/admin_providers.dart:128,151,159,173,215,228,389,417,430,443</code>, <code>admin_hotel_desk.dart:63,76,94,132,142,186,7865,8138</code>, <code>booking_providers.dart:46,62</code>, <code>admin_marketing.dart:39,52</code>, <code>admin_logs.dart:36</code>, <code>admin_wa_vendor_templates.dart:58</code>, <code>admin_delivery.dart:112,153</code>. <code>AdminRepo</code> only touches Firestore lazily (<code>FirebaseFirestore get _db =&gt; FirebaseFirestore.instance;</code>, <code>admin_providers.dart:503</code>), so constructing it is safe; calling a write is not.</p>
+<p>The one provider that must be overridden for anything to show is <code>staffSelfProvider</code>: offline it emits <code>null</code> (<code>admin_providers.dart:46</code>), which is the lockout screen. <code>test/admin_menu_drawer_test.dart:38-65</code> shows the working recipe: override <code>staffSelfProvider</code>, <code>leadsProvider</code>, <code>activityProvider</code>, <code>notificationsProvider</code>, <code>deskMetricsProvider</code>, <code>finTxnsProvider</code>, <code>partiesProvider</code>, <code>finAccountsProvider</code>, then <code>MaterialApp(home: AdminDashboard())</code>. That test is the proof that the whole shell plus the Dashboard section builds offline.</p>
+<p>There is no route or parameter to open a given section: <code>AdminDashboard</code> keeps the selection in private state (<code>int _index = 0;</code>, <code>admin_dashboard.dart:297</code>) and the layout switches on <code>MediaQuery.sizeOf(context).width &gt;= 980</code> (<code>:488</code>; below it the rail is a <code>Drawer(width: 264)</code>, <code>:530-532</code>). A harness reaches a section by tapping its label in the sidebar (wide) or tapping <code>Icons.menu</code> then the label (narrow).</p>
+<p>The Quotations module does not use providers at all. It takes a <code>QuotationAdapter</code> through its constructor (<code>widgets/admin_quotation_button.dart:33-38</code>, <code>quotation/admin_quotation_list.dart:81-87</code>), and four test files already implement fakes (<code>phase1_goldens_test.dart:35-94 _GoldenFake</code>, <code>phase1_wizard_test.dart:30 FakeQuotationAdapter</code>, <code>quotation_phase2_test.dart:28 _FakeAdapter</code>, <code>quotation_console_phase1_test.dart:45 _FakeTransport</code>). But <code>AdminDashboard</code> builds it as <code>AdminQuotationModule(viewer: me)</code> with no adapter (<code>admin_dashboard.dart:479-480</code>), so inside the full shell it always gets <code>LiveQuotationAdapter()</code> and shows the error state offline. To screenshot Quotations with data inside the shell, the harness must pump <code>AdminQuotationModule(viewer:, adapter: fake)</code> in its own frame, or the shell needs an injection seam (a small code change, to be decided in the plan).</p>
+<h3 id="45-section-by-section-providers-read-direct-firestore-use-what-a-harness-needs">4.5 Section by section: providers read, direct Firestore use, what a harness needs</h3>
+<p>How to read this table. "Providers" lists what the section's own file passes to <code>ref.watch/read</code> (extracted by grep; counts omitted). "Direct Firebase in widget code" lists <code>FirebaseFirestore.instance</code> / <code>FirebaseAuth.instance</code> call sites that are NOT inside a provider body, so <code>ProviderScope(overrides:)</code> cannot replace them; I classified each as build-time (runs when the screen or dialog builds) or action-time (runs on a tap) by reading the enclosing code. For <code>admin_hotel_desk.dart</code> (41 sites in 8,145 lines) I read the enclosing context of each site, not every line of the file. "Offline today" is what Route A is expected to show with only the <code>staffSelfProvider</code> override; apart from Dashboard and the Quotations pieces this is deduced from the gates in 4.4 and has NOT been run.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Section (sidebar label)</th>
+<th>Widget, file:line</th>
+<th>Providers read</th>
+<th>Direct Firebase in widget code</th>
+<th>Offline today (Route A)</th>
+<th>New fakes for a populated shot</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Dashboard</td>
+<td><code>AdminDashboardHome</code>, <code>admin_dashboard_home.dart:25</code></td>
+<td><code>leadsProvider</code>, <code>activityProvider</code>, <code>staffSelfProvider</code>, <code>partiesProvider</code>, <code>finTxnsProvider</code>, <code>finAccountsProvider</code>, <code>deskMetricsProvider</code></td>
+<td>none</td>
+<td><strong>Proven</strong>: empty dashboard (<code>admin_menu_drawer_test.dart</code>)</td>
+<td><code>Lead</code>, <code>ActivityEntry</code>, <code>FinTxn</code>, <code>Party</code>, <code>FinAccount</code> lists; <code>DeskMetrics</code> (constructor already shown in the drawer test)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Quotations</td>
+<td><code>AdminQuotationModule</code>, <code>widgets/admin_quotation_button.dart:30</code> (tabs: list, bookings/vouchers, masters; builder; new-quotation popup)</td>
+<td>none (constructor <code>QuotationAdapter</code>)</td>
+<td>none in the screens; <code>LiveQuotationAdapter</code> reads Firestore (<code>quotation_adapter.dart:924</code>, <code>:983</code>)</td>
+<td>Error state unless a fake adapter is passed. <strong>Proven</strong> with fakes: list rows, list skeleton, builder step 7, vouchers tab, PDF actions (<code>phase1_goldens_test.dart</code>)</td>
+<td>none new: reuse <code>_GoldenFake</code>; add rows for KPI strip, draft store entry for "Continue where you left off", masters rows</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Leads &amp; CRM</td>
+<td><code>AdminLeadsSection</code>, <code>admin_leads.dart:56</code></td>
+<td><code>staffSelfProvider</code>, <code>adminRepoProvider</code>, <code>leadsWindowProvider</code>, <code>staffListProvider</code>, <code>leadsProvider</code>, <code>leadNotesProvider</code></td>
+<td>build-time in the lead detail dialog: <code>FutureBuilder(future: FirebaseFirestore.instance.collection('bookings').doc(..).collection('documents')</code> (<code>:1534</code>); action-time: <code>BookingRepo(FirebaseFirestore.instance, …)</code> on Convert (<code>:1624</code>), <code>FirebaseAuth.instance.currentUser</code> in an error path (<code>:621</code>)</td>
+<td>List: empty. Lead detail dialog for a booking-type lead: throws (no Firebase app)</td>
+<td><code>Lead</code> list, <code>StaffMember</code> list, notes. Detail-with-documents needs Route C or a seam</td>
+</tr>
+<tr>
+<td>4</td>
+<td>CRM Insights</td>
+<td><code>AdminCrmInsights</code>, <code>admin_crm_insights.dart:23</code></td>
+<td><code>leadsProvider</code>, <code>staffListProvider</code>, <code>activityProvider</code></td>
+<td>none</td>
+<td>empty</td>
+<td><code>Lead</code>, <code>StaffMember</code>, <code>ActivityEntry</code> (shared with 1 and 3)</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Booking CRM</td>
+<td><code>AdminBookingCrmSection</code>, <code>admin_booking_crm.dart:216</code></td>
+<td><code>confirmedBookingsProvider</code>, <code>bookingWindowProvider</code>, <code>staffSelfProvider</code>, <code>myBookingsProvider</code>, <code>invoicesProvider</code></td>
+<td>none in the list. Booking detail dialog: build-time <code>BookingRepo(FirebaseFirestore.instance, …)</code> (<code>booking_detail.dart:82</code>) and a timeline <code>StreamBuilder</code> on <code>FirebaseFirestore.instance.collection('confirmedBookings')…collection('timeline')</code> (<code>:754</code>); quick-add save (<code>booking_quick_add.dart:617</code>), costing save (<code>booking_costing.dart:219</code>), documents repo (<code>booking_documents_panel.dart:31</code>)</td>
+<td>List, lens tiles, calendar: empty. Add booking form: <strong>proven</strong> to build (<code>booking_quick_add_widget_test.dart</code>). Booking detail: throws offline</td>
+<td><code>ConfirmedBooking</code> list (+ <code>InvoiceDoc</code>) for list/calendar. <strong>Booking detail needs Route C or a seam</strong></td>
+</tr>
+<tr>
+<td>6</td>
+<td>Marketing Pages</td>
+<td><code>AdminMarketingSection</code>, <code>admin_marketing.dart:65</code></td>
+<td><code>marketingPagesProvider</code>, <code>staffSelfProvider</code>, <code>campaignRoutingProvider</code></td>
+<td>action-time writes (<code>:398</code>, <code>:478</code>, <code>:563</code>, <code>:1006</code>); routing panel stream <code>campaignRequestsStream</code> is ungated (<code>campaign_routing_panel.dart:507-511</code>)</td>
+<td>empty list; campaign routing panel throws if it mounts the requests stream</td>
+<td><code>MarketingPage</code> list, routing map; routing panel needs Route C or a seam</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Google Sheets</td>
+<td><code>AdminSheetsSection</code>, <code>admin_sheets.dart:26</code></td>
+<td><code>staffSelfProvider</code>, <code>adminRepoProvider</code>, <code>sheetConnectionsProvider</code>, <code>sheetsSyncProvider</code>, <code>integrationSettingsProvider</code> (<code>lib/data/sheets/sheets_sync.dart:36,53,477</code>)</td>
+<td>none</td>
+<td>empty / not connected</td>
+<td>sheet connection docs, integration settings map</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Invoices &amp; Receipts</td>
+<td><code>AdminInvoicesSection</code>, <code>admin_invoices.dart:51</code></td>
+<td><code>staffSelfProvider</code>, <code>invoicesProvider</code>, <code>adminRepoProvider</code>, <code>paymentSettingsProvider</code>, <code>invoicesWindowProvider</code>, <code>finPermsProvider</code>, <code>docSettingsProvider</code></td>
+<td>action-time only (<code>FirebaseAuth.instance.currentUser</code> in a delete error path, <code>:391</code>)</td>
+<td>empty</td>
+<td><code>InvoiceDoc</code> list; doc/payment settings maps</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Packages &amp; Services</td>
+<td><code>AdminPackagesSection</code>, <code>admin_packages.dart:40</code></td>
+<td><code>adminRepoProvider</code>, <code>staffSelfProvider</code>, <code>adminPackagesProvider</code></td>
+<td>none</td>
+<td>empty</td>
+<td><code>TravelPackage</code> list (do NOT reuse <code>lib/data/sample_data.dart</code> prices as if real; see 1.6)</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Group Tickets</td>
+<td><code>AdminGroupTicketsSection</code>, <code>admin_group_tickets.dart:36</code></td>
+<td><code>staffSelfProvider</code>, <code>adminRepoProvider</code>, <code>groupTicketsProvider</code> (<code>lib/data/group_tickets_providers.dart:8</code>)</td>
+<td>none</td>
+<td>empty</td>
+<td><code>GroupTicket</code> list</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Services &amp; Rates</td>
+<td><code>AdminServicesCms</code>, <code>admin_services_cms.dart:18</code></td>
+<td><code>adminRepoProvider</code>, <code>servicesProvider</code>, <code>categoriesProvider</code>, <code>rateOptionsProvider</code> (<code>lib/data/cms_providers.dart:36-42</code>)</td>
+<td>none</td>
+<td>empty</td>
+<td><code>ServiceCategory</code>, <code>ServiceItem</code>, <code>RateOption</code></td>
+</tr>
+<tr>
+<td>12</td>
+<td>Visas</td>
+<td><code>AdminVisasScreen</code>, <code>admin_visas.dart:17</code></td>
+<td><code>visaProductsProvider</code> (<code>cms_providers.dart:103</code>), <code>adminRepoProvider</code></td>
+<td>none</td>
+<td>empty</td>
+<td><code>VisaCountry</code> list</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Procurement Desk</td>
+<td><code>AdminHotelDesk</code>, <code>admin_hotel_desk.dart:474</code></td>
+<td><code>adminRepoProvider</code>, <code>vendorsProvider</code>, <code>staffSelfProvider</code>, <code>hotelRequestsProvider</code>, <code>hotelQuotesProvider</code>, <code>procurementFxProvider</code>, <code>sheetsSyncProvider</code>, <code>marginPolicyProvider</code>, <code>integrationSettingsProvider</code>, <code>marketingPagesProvider</code>, <code>legacyVendorsProvider</code>, <code>docSettingsProvider</code>, <code>deskMetricsProvider</code>, <code>bookingMirrorFailuresProvider</code>, <code>adminHotelsProvider</code></td>
+<td>41 direct <code>FirebaseFirestore.instance</code> sites + <code>adminGateway(...)</code> HTTP calls. Those I checked are action-time or in sub-dialogs: connection health panel (<code>:1160-1330</code>, calls the gateway and reads <code>settings/integrations</code>), send-to-vendors ledger (<code>:3040-3044</code>), approve-quote batch (<code>:5150</code>), vendor sheet create/share (<code>:6433</code>, <code>:7071</code>), <code>_showSheetCodes</code> (<code>:1601</code>). Also <code>vendor_pipeline_dialogs.dart:64,293,756,883</code> and delivery streams (gated).</td>
+<td>Board and tabs: empty (expected). Health panel, send, approve, vendor dialogs: throw or hang offline</td>
+<td><code>HotelRequest</code>, <code>VendorQuote</code>, <code>Vendor</code> lists, FX and margin maps, <code>DeskMetrics</code>. <strong>Sub-dialogs need Route C.</strong> This is the largest and least mockable section</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Finance Dashboard</td>
+<td><code>FinanceDashboardScreen</code>, <code>admin_finance.dart:41</code></td>
+<td><code>finTxnsProvider</code>, <code>finPermsProvider</code>, <code>finAccountsProvider</code>, <code>adminRepoProvider</code>, <code>partiesProvider</code>, <code>bookingFilesProvider</code>, <code>serviceCostsProvider</code> (file-level list for all <code>admin_finance.dart</code> screens)</td>
+<td>none at build</td>
+<td>empty</td>
+<td><code>FinTxn</code>, <code>FinAccount</code>, <code>Party</code></td>
+</tr>
+<tr>
+<td>15</td>
+<td>Chart of Accounts</td>
+<td><code>ChartOfAccountsScreen</code>, <code>admin_finance.dart:92</code></td>
+<td>as 14</td>
+<td>none at build</td>
+<td>empty</td>
+<td><code>FinAccount</code></td>
+</tr>
+<tr>
+<td>16</td>
+<td>Journal Entry</td>
+<td><code>JournalEntryScreen</code>, <code>admin_journal.dart:33</code></td>
+<td><code>finPermsProvider</code>, <code>adminRepoProvider</code>, <code>finAccountsProvider</code></td>
+<td>action-time batch write (<code>:102</code>)</td>
+<td>empty form</td>
+<td><code>FinAccount</code></td>
+</tr>
+<tr>
+<td>17</td>
+<td>Bank Reconciliation</td>
+<td><code>BankReconcileScreen</code>, <code>admin_reconcile.dart:20</code></td>
+<td><code>finTxnsProvider</code>, <code>finAccountsProvider</code></td>
+<td>none</td>
+<td>empty</td>
+<td><code>FinTxn</code>, <code>FinAccount</code></td>
+</tr>
+<tr>
+<td>18</td>
+<td>Customers</td>
+<td><code>FinPartiesScreen(type: 'customer')</code>, <code>admin_finance.dart:76</code></td>
+<td>as 14</td>
+<td>action-time <code>parties</code> read on import (<code>:1771</code>)</td>
+<td>empty</td>
+<td><code>Party</code> (type customer), <code>FinTxn</code></td>
+</tr>
+<tr>
+<td>19</td>
+<td>Vendors</td>
+<td><code>FinPartiesScreen(type: 'vendor')</code>, <code>admin_finance.dart:76</code></td>
+<td>as 14</td>
+<td>as 18</td>
+<td>empty</td>
+<td><code>Party</code> (type vendor), <code>FinTxn</code></td>
+</tr>
+<tr>
+<td>20</td>
+<td>Statements</td>
+<td><code>PartyStatementsScreen</code>, <code>finance_statement.dart:23</code></td>
+<td><code>partiesProvider</code>, <code>finTxnsProvider</code>, <code>finPermsProvider</code>, <code>docSettingsProvider</code>, <code>adminRepoProvider</code></td>
+<td>action-time import loop (<code>:571</code>)</td>
+<td>empty</td>
+<td><code>Party</code>, <code>FinTxn</code>, doc settings</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Posting Center</td>
+<td><code>PostingCenterScreen</code>, <code>admin_finance_saas.dart:59</code></td>
+<td><code>finPermsProvider</code>, <code>adminRepoProvider</code>, <code>staffSelfProvider</code>, <code>staffListProvider</code>, <code>serviceCostsProvider</code>, <code>rateOptionsProvider</code>, <code>pricingSettingsProvider</code>, <code>financeUsersProvider</code>, <code>docSettingsProvider</code>, <code>adminPackagesProvider</code> (file-level list for all <code>admin_finance_saas.dart</code> screens)</td>
+<td>none</td>
+<td>empty</td>
+<td>depends on what it posts from: <code>InvoiceDoc</code>/<code>FinTxn</code></td>
+</tr>
+<tr>
+<td>22</td>
+<td>Vouchers</td>
+<td><code>VouchersScreen</code>, <code>admin_finance.dart:66</code></td>
+<td>as 14</td>
+<td>action-time: attachment blob read (<code>:663</code>), voucher create (<code>:1464</code>)</td>
+<td>empty register</td>
+<td><code>FinTxn</code> of each voucher type</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Bank &amp; Cash</td>
+<td><code>BankCashScreen</code>, <code>admin_finance.dart:108</code></td>
+<td>as 14</td>
+<td>none at build</td>
+<td>empty</td>
+<td><code>FinAccount</code> (bank/cash), <code>FinTxn</code></td>
+</tr>
+<tr>
+<td>24</td>
+<td>File Costing</td>
+<td><code>FileCostingScreen</code>, <code>admin_finance.dart:85</code></td>
+<td>as 14 (<code>bookingFilesProvider</code>)</td>
+<td>action-time: "From Booking" reads <code>bookings</code> (<code>:2110</code>), new file write (<code>:2189</code>)</td>
+<td>empty</td>
+<td><code>BookingFile</code> list</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Service Costing</td>
+<td><code>ServiceCostingScreen</code>, <code>admin_finance_saas.dart:264</code></td>
+<td>as 21 (<code>serviceCostsProvider</code>, <code>rateOptionsProvider</code>)</td>
+<td>none</td>
+<td>empty</td>
+<td><code>ServiceCost</code>, <code>RateOption</code></td>
+</tr>
+<tr>
+<td>26</td>
+<td>Reports &amp; Statements</td>
+<td><code>FinanceReportsScreen</code>, <code>admin_finance.dart:99</code></td>
+<td>as 14</td>
+<td>none at build</td>
+<td>empty reports</td>
+<td><code>FinTxn</code>, <code>FinAccount</code>, <code>Party</code></td>
+</tr>
+<tr>
+<td>27</td>
+<td>Tax &amp; Charges</td>
+<td><code>TaxChargesScreen</code>, <code>admin_finance_saas.dart:631</code></td>
+<td>as 21 (<code>pricingSettingsProvider</code>)</td>
+<td>none</td>
+<td>defaults</td>
+<td>pricing settings map</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Document Branding</td>
+<td><code>DocBrandingScreen</code>, <code>admin_finance_saas.dart:878</code></td>
+<td>as 21 (<code>docSettingsProvider</code>)</td>
+<td>none</td>
+<td>defaults</td>
+<td>doc settings map. Hard constraint: this screen configures PDF documents; restyle the screen, not the documents</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Finance Users</td>
+<td><code>FinanceUsersScreen</code>, <code>admin_finance_saas.dart:1275</code></td>
+<td>as 21 (<code>financeUsersProvider</code>, <code>staffListProvider</code>)</td>
+<td>none</td>
+<td>empty</td>
+<td><code>FinanceUser</code>, <code>StaffMember</code></td>
+</tr>
+<tr>
+<td>30</td>
+<td>Website Content</td>
+<td><code>AdminContentCms</code>, <code>admin_content_cms.dart:17</code></td>
+<td><code>adminRepoProvider</code>, <code>siteSettingsProvider</code>, <code>pricingSettingsProvider</code>, <code>heroSettingsProvider</code>, <code>botSettingsProvider</code></td>
+<td>none</td>
+<td>empty / defaults</td>
+<td>settings maps</td>
+</tr>
+<tr>
+<td>31</td>
+<td>User Management</td>
+<td><code>AdminStaffSection</code>, <code>admin_staff.dart:64</code></td>
+<td><code>adminRepoProvider</code>, <code>staffSelfProvider</code>, <code>staffListProvider</code></td>
+<td>action-time: create user through a secondary Firebase app (<code>:36-41</code>), password reset email (<code>:268</code>)</td>
+<td>list: empty</td>
+<td><code>StaffMember</code> list (demo identities only, per 4.3)</td>
+</tr>
+<tr>
+<td>32</td>
+<td>WhatsApp Templates</td>
+<td><code>AdminWhatsAppTemplates</code>, <code>admin_whatsapp_templates.dart:20</code></td>
+<td><code>waTemplatesProvider</code> (<code>lib/data/notifications.dart:207</code>), <code>adminRepoProvider</code></td>
+<td>none</td>
+<td>defaults</td>
+<td>templates map</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Vendor WA Templates</td>
+<td><code>AdminVendorWaTemplates</code>, <code>admin_wa_vendor_templates.dart:68</code></td>
+<td><code>vendorWaTemplatesProvider</code> (<code>:56</code>, gated)</td>
+<td>action-time: save (<code>:459</code>), delete (<code>:874</code>); API calls at <code>:92-313</code></td>
+<td>empty</td>
+<td>template docs</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Twilio / WhatsApp Setup</td>
+<td><code>AdminTwilioSetup</code>, <code>admin_twilio.dart:23</code></td>
+<td><code>notificationSettingsProvider</code> (<code>notifications.dart:196</code>), <code>adminRepoProvider</code></td>
+<td>action-time API call (<code>:148</code>)</td>
+<td>defaults</td>
+<td>settings map (never real credentials)</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Email &amp; AI Setup</td>
+<td><code>AdminEmailAiSetup</code>, <code>admin_email_ai.dart:28</code></td>
+<td><code>adminRepoProvider</code>, <code>notificationSettingsProvider</code></td>
+<td>action-time API call (<code>:175</code>)</td>
+<td>defaults</td>
+<td>settings map (never real credentials)</td>
+</tr>
+<tr>
+<td>36</td>
+<td>System Logs</td>
+<td><code>AdminSystemLogs</code>, <code>admin_logs.dart:63</code></td>
+<td><code>notificationOutboxProvider</code>, <code>internalQueueProvider</code>, <code>gatewayJobsProvider</code>, <code>emailLogProvider</code> (<code>:54-60</code>, shared stream helper gated at <code>:36</code>)</td>
+<td>none outside the providers</td>
+<td>empty</td>
+<td>four log lists</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Settings</td>
+<td><code>AdminSettingsSection</code>, <code>admin_settings.dart:243</code></td>
+<td><code>adminRepoProvider</code>, <code>paymentSettingsProvider</code>, <code>notificationSettingsProvider</code>, <code>currencyRatesProvider</code></td>
+<td><strong>build-time, ungated:</strong> <code>_MarketingTrackingCard.initState</code> calls <code>FirebaseFirestore.instance.doc('settings/marketing').get()</code> (<code>:741-746</code>), and the card is mounted directly in the section (<code>:388</code>). Also a read-back at <code>:790</code>.</td>
+<td><strong>Expected to throw</strong> when that card builds (no Firebase app). The only section whose first screen cannot be rendered by provider overrides</td>
+<td>Needs Route C, or a one-line gate (<code>if (!FirebaseBootstrap.initialized) return;</code>) / moving the read into a provider. That is a code change: plan decision</td>
+</tr>
+</tbody>
+</table></div>
+<p>Shell and gate (not sidebar sections but needed in the pack):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Surface</th>
+<th>File</th>
+<th>Offline today</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sidebar, expanded and collapsed</td>
+<td><code>widgets/admin_sidebar.dart</code>, fed by <code>kAdminNavItems</code> (<code>widgets/admin_nav_config.dart:72</code>)</td>
+<td><strong>Proven</strong> (<code>admin_redesign_golden_test.dart:109-143</code>)</td>
+<td>no providers</td>
+</tr>
+<tr>
+<td>Top bar</td>
+<td><code>widgets/admin_topbar.dart</code></td>
+<td><strong>Proven</strong> (<code>:145-163</code>)</td>
+<td>no providers; <code>dueCount</code> passed in</td>
+</tr>
+<tr>
+<td>Notification centre ("My notifications")</td>
+<td><code>admin_dashboard.dart</code> + <code>admin_notify_matrix.dart</code></td>
+<td>needs <code>notificationsProvider</code> override; <code>myNotifyPrefsProvider</code> is NOT gated (<code>admin_notify_matrix.dart:442-449</code> goes to <code>FirebaseFirestore.instance</code> whenever a staff member is present), so it must be overridden too</td>
+<td>new fake: <code>AppNotification</code> list, prefs map</td>
+</tr>
+<tr>
+<td>"Awaiting access" lockout</td>
+<td><code>admin_dashboard.dart:448-461</code></td>
+<td>reads <code>FirebaseAuth.instance.currentUser?.email</code> at build: throws offline</td>
+<td>Route C only</td>
+</tr>
+<tr>
+<td>Sign-in gate</td>
+<td><code>admin_screen.dart:21-34</code></td>
+<td>offline it shows the "backend not connected" waiting state, not the login form</td>
+<td>login form needs Route C</td>
+</tr>
+</tbody>
+</table></div>
+<p>Summary of 4.5: with one override (<code>staffSelfProvider</code>) Route A should render the first screen of <strong>36 of 37 sections in their empty state</strong> (2 proven by existing tests, 34 deduced, not run). Settings is the exception. Populated states need new fixtures for 23 model types (listed in 4.6). Surfaces that need the emulator route or a small injection seam: Settings (first screen), Booking detail, Lead detail documents, Marketing routing panel, Procurement sub-dialogs (health, send, approve, vendor sheet), the lockout screen and the login form.</p>
+<h3 id="46-proposed-harness-for-beforeafter-screenshots">4.6 Proposed harness for before/after screenshots</h3>
+<p>One rig, two viewports, same file used for "before" (run on today's code) and "after" (run on each redesign batch).</p>
+<p><strong>Location and invocation.</strong> <code>tool/shots/admin_console_shot_test.dart</code>, outside <code>test/</code> so <code>flutter test</code> and CI never pick it up (the convention <code>campaign_shot_test.dart:14-21</code> set). Run with <code>flutter test tool/shots/admin_console_shot_test.dart --dart-define=SHOT_SET=before</code> (or <code>after-batch-N</code>). Output: <code>docs/admin-redesign/screenshots/&lt;set&gt;/&lt;nn&gt;-&lt;section-slug&gt;--&lt;state&gt;--&lt;1440x900|390x844&gt;.png</code>. It asserts nothing about pixels; it fails only if a screen throws.</p>
+<p><strong>Setup (copy, do not reinvent).</strong>
+1. Register the 10 bundled faces under <code>&lt;Family&gt;_&lt;weight&gt;</code> and the bare family, plus <code>MaterialIcons</code> from the SDK cache, exactly as <code>golden_console_test.dart:226-285</code> and <code>campaign_shot_test.dart:47-77</code>. Fail loudly if <code>MaterialIcons-Regular.otf</code> is not found (today it is skipped silently and icons become boxes).
+2. <code>GoogleFonts.config.allowRuntimeFetching = false</code> (already suite-wide via <code>test/flutter_test_config.dart</code> only for files under <code>test/</code>; a rig under <code>tool/shots/</code> must set it itself).
+3. Viewport: <code>tester.view.physicalSize = size; tester.view.devicePixelRatio = 1.0; await tester.binding.setSurfaceSize(size);</code> with both torn down (<code>campaign_shot_test.dart:119-124</code>). Sizes: <code>Size(1440, 900)</code> and <code>Size(390, 844)</code>.
+4. Theme: <code>AppTheme.light</code> for the light set; a second pass with <code>consoleBrightness.value = true</code> + <code>consoleTheme(ConsolePalette.night, AppTheme.light)</code> for the dark set (<code>golden_console_test.dart:137-143</code>, <code>:303-304</code>). The console has a dark mode today; the pack should show whether the redesign keeps it.
+5. <code>precacheImage(AssetImage('assets/images/logo.png'))</code> inside <code>tester.runAsync</code> (<code>admin_redesign_golden_test.dart:42-50</code>).
+6. Do not use <code>pumpAndSettle</code> on screens with a skeleton shimmer or any repeating animation (it never settles); pump a fixed number of frames as <code>campaign_shot_test.dart:157-159</code> and <code>admin_menu_drawer_test.dart:76-78</code> do.
+7. Capture: find the root <code>RenderRepaintBoundary</code>, <code>toImage(pixelRatio: 2.0)</code>, write PNG (<code>campaign_shot_test.dart:160-178</code>).</p>
+<p><strong>Frame.</strong> Pump the real shell so the picture includes navigation:</p>
+<pre><code class="language-dart">ProviderScope(
+  overrides: [
+    staffSelfProvider.overrideWith((ref) =&gt; Stream.value(demoStaff)),   // 'Demo User', demo@example.invalid, superAdmin
+    ...fixtureOverrides(state),                                          // per state, below
+  ],
+  child: MaterialApp(theme: AppTheme.light, debugShowCheckedModeBanner: false,
+      home: const AdminDashboard()),
+)
+</code></pre>
+<p>then select the section: at 1440 tap <code>find.text('&lt;sidebar label&gt;')</code> in the rail; at 390 tap <code>find.byIcon(Icons.menu)</code> first (the drawer recipe from <code>admin_menu_drawer_test.dart:81-95</code>), capture the open drawer once, then tap the label. For Quotations pump <code>AdminQuotationModule(viewer: demoStaff, adapter: fake)</code> inside a small stand-in frame, until the shell can inject an adapter.</p>
+<p><strong>States per section (the matrix the redesign brief asks for).</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>empty</td>
+<td>no data overrides (providers return empty offline)</td>
+</tr>
+<tr>
+<td>loading</td>
+<td>override the section's main provider with a stream that never emits (<code>const Stream.empty()</code>); for Quotations a <code>Completer</code> gate as <code>phase1_goldens_test.dart:218</code></td>
+</tr>
+<tr>
+<td>error: no access</td>
+<td><code>Stream.error(Exception('[cloud_firestore/permission-denied] missing'))</code> (the string <code>console_states_test.dart:53</code> uses)</td>
+</tr>
+<tr>
+<td>error: connection</td>
+<td><code>Stream.error(Exception('unavailable'))</code></td>
+</tr>
+<tr>
+<td>populated</td>
+<td>fixture lists (subject to 4.3)</td>
+</tr>
+<tr>
+<td>primary dialog / editor open</td>
+<td>tap the section's primary action after the populated shot</td>
+</tr>
+<tr>
+<td>department view</td>
+<td>same with <code>demoStaff</code> in a non-admin department, to show the reduced sidebar</td>
+</tr>
+</tbody>
+</table></div>
+<p>That is 37 sections x 2 widths x at least 3 states (empty, loading or error, populated) = 222 images minimum per set, before dialogs and dark mode. Generate them in a loop over a table of <code>(label, slug, provider overrides)</code> so adding a state is one row.</p>
+<p><strong>Fixtures.</strong> One file, <code>tool/shots/admin_fixtures.dart</code>, exporting typed sample lists per model and a <code>fixtureOverrides(state)</code> function. Model types needing a fixture builder (none exists today outside the quotation fakes): <code>Lead</code>, <code>ActivityEntry</code>, <code>StaffMember</code>, <code>AppNotification</code>, <code>ConfirmedBooking</code>, <code>InvoiceDoc</code>, <code>MarketingPage</code>, <code>TravelPackage</code>, <code>GroupTicket</code>, <code>ServiceCategory</code>, <code>ServiceItem</code>, <code>RateOption</code>, <code>VisaCountry</code>, <code>HotelRequest</code>, <code>VendorQuote</code>, <code>Vendor</code>, <code>DeskMetrics</code>, <code>FinTxn</code>, <code>FinAccount</code>, <code>Party</code>, <code>BookingFile</code>, <code>ServiceCost</code>, <code>FinanceUser</code>, and the settings maps (doc, payment, pricing, site, hero, bot, notification, integration, WA templates). Keep fixtures out of <code>lib/</code> so they never enter the web bundle (bundle budget, section 1.7).</p>
+<p><strong>What Route A cannot show, and the fallback.</strong> For Settings, Booking detail, Lead detail documents, the Marketing routing panel, Procurement sub-dialogs, the lockout screen and the login form, either (a) extend <code>tool/demo/admin-shot.mjs</code> (Route C): seed the emulators with the same fixture data, build once with the emulator defines, and loop over the sidebar labels through <code>flt-semantics</code> at viewports 1440x900 and 390x844; or (b) add narrow injection seams during the redesign (a <code>firestoreProvider</code>, or moving the seven in-widget reads listed in 4.5 behind providers). Option (b) is a behaviour-neutral refactor of UI-layer files but it is still a code change to the data access of those widgets, so it needs to be named in the plan and approved. Route C also gives the only true-browser check (CanvasKit text rendering, real scroll and hover) and should be used for a final sample of 8 to 10 key screens per batch even where Route A works.</p>
+<p><strong>Known limits to state in the approval pack.</strong> Route A renders with the Flutter test engine, not CanvasKit in Chrome: text anti-aliasing and shadows differ slightly from production. PNGs are SDK-dependent at the sub-percent level (<code>golden_console_test.dart:11-16</code>), so "before" and "after" must be rendered on the same Flutter version. A widget render cannot show hover, focus rings in motion, or scroll behaviour.</p>
+<p><strong>This machine.</strong> I did not check whether a Flutter SDK is installed here, and did not run any <code>flutter</code> command (the assignment forbids builds and long-running processes). The harness above is a proposal from reading the code, not a tested script.</p>
+<hr />
+<h2 id="5-ux-decisions-already-made-docsspecs-that-the-redesign-should-honour-or-consciously-revisit">5. UX decisions already made (docs/specs) that the redesign should honour or consciously revisit</h2>
+<h3 id="51-docsspecsbackend-app-uxmd-the-console-stops-being-a-website-shipped-in-1e8bd66-pr-212">5.1 <code>docs/specs/backend-app-ux.md</code> ("The console stops being a website", shipped in <code>1e8bd66</code>, PR #212)</h3>
+<p>The design spine of the last console overhaul. Its six principles (<code>backend-app-ux.md:15-37</code>) are compatible with the Linear/Stripe/HubSpot target and should be treated as standing decisions:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Decision</th>
+<th>Where</th>
+<th>Honour or revisit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>"The workspace never goes away": open a panel over the list and come back to the same filter, scroll position and selected row</td>
+<td><code>:18-21</code></td>
+<td>Honour. This is why row click opens a quick view beside the table instead of navigating (<code>:413-434</code> of <code>app_table_widget_test.dart</code>). A redesign that turns every row click into a page navigation reverses it.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>"Entry is a station, not a trip": Save / Save &amp; New / Save &amp; Duplicate, the last saved records listed beside the form</td>
+<td><code>:22-25</code>, click counts <code>:57-61</code></td>
+<td>Honour. Pinned by <code>booking_quick_add_widget_test.dart</code> ("Save &amp; Open", "Save &amp; New", "Save &amp; Duplicate", "ADDED IN THIS SITTING"). Conflict to resolve with the brief's "one clear primary action per screen": three save buttons need a primary + split/secondary treatment, not removal.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>"The list is a tool, not a report": search, sort, filter, choose columns, select many, bulk act, export, in the list</td>
+<td><code>:29-31</code></td>
+<td>Honour. Delivered by <code>AppTable&lt;T&gt;</code> (<code>lib/features/admin/widgets/app_table.dart</code>). Three claims "each pinned by a test" (<code>:112-121</code>): export = filtered rows + visible columns; select-all takes the filtered set; hidden selections are declared ("4 selected (2 not shown by this filter)").</td>
+</tr>
+<tr>
+<td>4</td>
+<td>"Density is respect": "dense where data lives, generous where decisions are made"</td>
+<td><code>:32-34</code>; enforced by <code>check_density.mjs</code></td>
+<td>Revisit consciously. Premium SaaS spacing tends to be more generous than this console's 16px panels and 11.5px dense body. Keep the principle (20 rows visible, not 6) and re-express it in the new tokens; update or retire the guard in the same batch (section 1.8).</td>
+</tr>
+<tr>
+<td>5</td>
+<td>"Feedback is immediate and specific": a saved indicator beside the thing saved "beats a toast that has already gone"</td>
+<td><code>:35-37</code></td>
+<td>Honour, with one correction: the spec's example text is "✓ Saved 12:42". The character U+2713 is in neither bundled font (section 1.2) and would fail <code>check_glyphs</code> if rendered as text. Use <code>Icons.check</code> + "Saved 12:42".</td>
+</tr>
+<tr>
+<td>6</td>
+<td>"Nothing changes what the code DOES. Every panel is redrawn around the mechanism underneath it"</td>
+<td><code>:41-44</code></td>
+<td>Honour. Same as this redesign's hard constraints.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>"No screen is left half-migrated. A wave finishes a pattern everywhere it applies, or it is not in the wave."</td>
+<td><code>:45-46</code></td>
+<td>Honour, and note it has NOT held: two visual systems live side by side today. The redesign's batches should each finish a pattern across all 37 sections.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>"Keyboard is an accelerator, never a requirement. Every shortcut has a visible control that does the same thing."</td>
+<td><code>:47-48</code></td>
+<td>Honour (Ctrl+S / Ctrl+Enter in the builder are pinned by <code>quotation_phase2_test.dart</code>).</td>
+</tr>
+<tr>
+<td>9</td>
+<td>"Density has a floor. Contrast and hit targets stay accessible; <code>check_contrast.mjs</code> still has to pass."</td>
+<td><code>:49-50</code></td>
+<td>Honour; extend the contrast guard to the new palette (section 1.4).</td>
+</tr>
+<tr>
+<td>10</td>
+<td>One click on a row peeks; the explicit "Open" control goes through. <code>onDoubleTap</code> was removed because every click paid the 300ms double-tap wait</td>
+<td><code>:138-147</code></td>
+<td>Honour. Do not add double-click-to-open.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Table state (search, sort, hidden columns, page, selection) is remembered per <code>stateKey</code>, in memory only, per session. "a filter somebody set three weeks ago silently hiding rows today is a support call"</td>
+<td><code>:128-131</code></td>
+<td>Honour: do not persist list filters to local storage or the server. (Autosave DRAFTS for quotations are a separate, kept feature.)</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Table search is debounced at 250ms in the kit; clearing is instant</td>
+<td><code>:245-261</code></td>
+<td>Honour; pinned by two tests.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Booking CRM: a hidden searchable <code>_deep</code> column keeps PNR / confirmation / visa number / supplier search working and never exports</td>
+<td><code>:176-188</code></td>
+<td>Honour; pinned by <code>booking_crm_table_test.dart</code>. Any new table component needs "searchable but never rendered or exported" columns.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Booking CRM columns "Needs doing" and "In" (days to travel, coloured by tier) exist "because a list should answer without being opened"; no-date sorts last</td>
+<td><code>:169-172</code>, <code>:190-194</code></td>
+<td>Honour.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Leads: bulk actions stay one batched write each behind <code>runGuarded</code>; a non-overseer gets no checkbox column at all ("the absence of a control rather than a disabled one")</td>
+<td><code>:224-236</code></td>
+<td>Honour. Design rule to carry: permission-gated controls are hidden, not disabled, in this console. (The desk audit's finding 6 argues the opposite for lead delete; see 5.3.)</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Leads keeps its own 19-column Excel/PDF export, gated on <code>crm.export</code>; the table's export is switched OFF there. "Two export buttons producing different files is worse than one."</td>
+<td><code>:238-243</code></td>
+<td>Honour: one export per screen. Same on the procurement board (<code>:333-335</code>).</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Procurement board: two derived states ("To suppliers", "To customer") are sortable columns, sorted by RANK (broken first, then waiting, then done), not alphabetically; the quick view says in words why a request is held</td>
+<td><code>:303-325</code></td>
+<td>Honour; pinned by <code>request_state_test.dart</code>. Status labels are upper-case words from <code>request_state.dart</code>.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Procurement board keeps all row actions (send/re-send, internal costing PDF, communications log, delete, conditional send-to-vendors, repair-row, retry-customer)</td>
+<td><code>:327-335</code></td>
+<td>Honour: restyle, never remove.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Accounts: every money column is numeric, right-aligned, tabular figures, with a <code>sortKey</code>; Outstanding reads the model's <code>balancePkr</code>; overpayment shows negative; a receipt does not show an invoice status</td>
+<td><code>:351-365</code></td>
+<td>Honour; pinned by <code>invoice_table_test.dart</code>. Tabular figures depend on the <code>tnum</code> feature kept in the font subsets (<code>assets/google_fonts/README.md</code>).</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Domain-specific delete confirmations must survive: invoice delete explains that the document AND its auto-posted ledger entries go together and that a paid invoice's receipt stays; leads bulk delete counts inquiries and bookings separately and warns about passport/CNIC scans. <code>AppBulkAction.confirms: false</code> suppresses the generic dialog when an action has a better one</td>
+<td><code>:380-393</code></td>
+<td>Honour. The brief's "confirmation on destructive actions" must NOT be met with one generic "Delete N rows?" dialog; that exact regression already happened once.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>"Read what a widget does before deleting it, not just whether anything still points at it."</td>
+<td><code>:403-410</code></td>
+<td>Honour as a process rule for every batch.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Numbers recorded there that are now stale and should not be quoted: "41,097 lines across lib/features/admin/" and "934 Dart tests · 174 node suites · 14 build guards" (<code>:91</code>, <code>:371-372</code>). <code>deploy.yml:75</code> says 1,011 tests; <code>tool/build/</code> has 19 <code>check_*.mjs</code> guards today; <code>admin_hotel_desk.dart</code> alone is 8,145 lines.</p>
+<h3 id="52-docsspecsbooking-crm-uxmd-booking-crm-ux--backend-ui--the-audit-and-what-it-decided">5.2 <code>docs/specs/booking-crm-ux.md</code> ("Booking CRM UX + backend UI — the audit, and what it decided")</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Decision</th>
+<th>Where</th>
+<th>Honour or revisit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Cost and margin are hidden from the desk. Gate: <code>accounts.costing</code> (<code>canSeeBookingCosts(me)</code>: Accounts department by membership, Super Admin / system admins, or an explicit grant). Behind it: Cost and Margin figures, the cost input in the component editor, the costing panel, four profit reports. Never behind it: selling price, paid, outstanding</td>
+<td><code>:33-35</code>, <code>:50-60</code></td>
+<td>Honour. Privacy rule, pinned by <code>booking_quick_add_widget_test.dart</code> (no "Cost", "Margin", "Profit" text in the form) and <code>booking_costs_test.dart</code>. Screenshots for a desk user must be taken with a non-Accounts demo staff to prove it.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>"Hidden is not zeroed — the cost controller carries the stored figure through an edit made by someone who cannot see it."</td>
+<td><code>:62-63</code></td>
+<td>Honour: a restyled editor must keep the hidden field in the form state.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>The Procurement Desk still shows supplier cost and margin to the buying desk ("Not touched")</td>
+<td><code>:65-68</code></td>
+<td>Honour: do not "harmonise" by hiding cost there.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>One-click Add Booking: customer, phone (optional), service, that service's own fields, selling price, save; one write at the end; nothing created until Save</td>
+<td><code>:70-75</code></td>
+<td>Honour (<code>booking_quick_add.dart</code>).</td>
+</tr>
+<tr>
+<td>5</td>
+<td>The quick form and the component editor share <code>booking_service_form.dart</code>, rendered from <code>BookingSpec</code>, so fields cannot drift</td>
+<td><code>:77-78</code>, <code>:14</code></td>
+<td>Honour: forms are generated from the spec; the redesign styles the generated fields, it does not hand-lay-out per service.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Converting a lead opens the same form through <code>BookingPrefill.fromLead</code></td>
+<td><code>:80-82</code></td>
+<td>Honour; pinned by <code>booking_lens_test.dart</code>.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Selling price is authoritative from the linked invoice when one exists; "Nothing new posts to the ledger" from the Booking CRM</td>
+<td><code>:40-44</code>, <code>:99-104</code></td>
+<td>Honour (hard constraint: money rules). The money panel text "read from the invoice and the ledger" is pinned.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Reports behind the costing gate: profit per booking, by service, by day, by month, each with a TOTAL row</td>
+<td><code>:106-107</code></td>
+<td>Honour.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Console: "A search on the rail that filters what is drawn rather than what exists; a group heading only when something under it survived; the department named in the footer." Payment and travel-window filters on the booking list; selling figure on every row</td>
+<td><code>:109-114</code></td>
+<td><strong>Revisit consciously.</strong> The rail search no longer exists: <code>test/console_states_test.dart:181-190</code> records that the 30 Oct 2026 redesign "rewrote the dashboard and moved the rail into <code>AdminSidebar</code>, dropping the search entirely" and says: "If the search comes back, that is a feature decision, not a test fix". With 37 destinations, a command palette or rail search is an obvious candidate for the new navigation model; it must be decided, not drifted into. The other two (no empty group headings, department named in the rail footer) are still true and pinned by source-read.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="53-docsspecsdesk-auditjson-7-findings-on-the-procurement-desk-and-leads-added-in-421f7df-fixes-in-35139bd">5.3 <code>docs/specs/desk-audit.json</code> (7 findings on the Procurement Desk and Leads; added in <code>421f7df</code>, fixes in <code>35139bd</code>)</h3>
+<p>Line numbers inside the JSON are stale (it cites <code>admin_hotel_desk.dart:95-104</code>, <code>:1171-1176</code> from when the file was far shorter). The UX-relevant decisions and open items:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Priority</th>
+<th>Finding (title)</th>
+<th>UX consequence for the redesign</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>P0</td>
+<td>"One malformed hotelQuotes doc silently blanks ALL quotes in the admin"</td>
+<td>The root UX fault: lists read <code>ref.watch(provider).value ?? const []</code>, so an error renders as "nothing here". The fix pattern exists (<code>AsyncSection</code>, <code>admin_ui.dart:339</code>, pinned by <code>console_states_test.dart</code>) and is used in 18 admin files, but <code>.value ?? const […]</code> still appears on 83 lines under <code>lib/features/admin/</code>. "Designed empty/loading/error states" means migrating those call sites, which is UI-layer work.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>P0</td>
+<td>"Join mismatch: importer keys quotes by UPPERCASED requestRef…"</td>
+<td>Data bug, not UI. Do not touch in the redesign; do not paper over it with UI copy.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>P1</td>
+<td>"Per-quote delete action is missing — a bad imported quote can never be removed"</td>
+<td>A per-quote delete was asked for, with a confirm. <code>admin_hotel_desk.dart</code> has <code>Icons.delete_outline</code> actions at <code>:2694</code> and <code>:5802</code> today; whether one of them is the per-quote delete is for the procurement audit (G05/G06) to confirm. If present, keep it (destructive, needs confirmation).</td>
+</tr>
+<tr>
+<td>4</td>
+<td>P1</td>
+<td>"hotelQuotesProvider truncates at 2000 docs in documentId order"</td>
+<td>Data bug. Out of scope; flag only.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>P2</td>
+<td>"Request delete exists but only on the list row; dialog lacks it…"</td>
+<td>Decision asked for: the delete action should also be reachable from the request dialog where the operator inspects the request. Carry into the request detail design.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>P2</td>
+<td>"Lead delete exists but is superAdmin-only, buried in the detail dialog, and orphans the notes subcollection"</td>
+<td>Asks to "decide the intended audience" and suggests "show a disabled button with a tooltip so the capability is discoverable", plus a list-row delete. This conflicts with decision 5.1 #15 (hide, do not disable). The redesign needs ONE rule for permission-gated actions (hidden vs disabled-with-reason) and should get the owner to choose.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>P2</td>
+<td>"Empty-state copy sends gateway-mode operators to a dead-end remedy"</td>
+<td>The copy "No quotations yet. Sync vendor sheets or copy the request into them." is still in the code today (<code>admin_hotel_desk.dart:4046</code>). The audit proposed branching the text for gateway-managed vendors ("the server pull imports them automatically every 15 minutes… check the request reference on their sheet matches"). Empty states in the redesign must name a next step that actually works for that mode. Note <code>check_sharing.mjs</code> when rewording anything about sheets.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="54-decisions-recorded-in-tests-and-guards-rather-than-specs-found-while-reading-for-sections-1-to-3">5.4 Decisions recorded in tests and guards rather than specs (found while reading for sections 1 to 3)</h3>
+<ul>
+<li>Loading is a skeleton that holds the page shape, never a bare spinner (<code>console_states_test.dart:31-47</code>; quotation list/bookings <code>quotation_console_phase1_test.dart</code> "item 4 — table skeletons, no bare spinner").</li>
+<li>A denied read "names the door, and does not look like an outage": different copy for permission-denied vs connection failure; a retry button only when a retry exists ("no retry callback means no dead button") (<code>console_states_test.dart:49-88</code>).</li>
+<li>A dialog never exceeds the viewport minus 48px and never goes below 280px (<code>dialogWidth</code>, <code>admin_ui.dart:566-569</code>).</li>
+<li>Each status tone has its own colour; "needs review" is the warning colour, not a blue (<code>console_states_test.dart:138-170</code>).</li>
+<li>Errors shown to staff never contain raw exception text (<code>quotation_console_phase1_test.dart</code> item 18: no "PlatformException"; "Could not build the PDF on this device. Try again.").</li>
+<li>Quotation numbers are issued by the server on save; the UI never invents one ("4-step builder · number issued on save", <code>quotation_phase2_test.dart</code>; on-screen notice in the list). Hard constraint.</li>
+<li>No copy may tell anyone to share a sheet with "anyone with the link" (<code>check_sharing.mjs</code>).</li>
+<li>No toolbar may lose its right-hand buttons on a narrow window (<code>check_toolbars.mjs</code>), and no dialog may put a Flex child in <code>actions</code> (<code>check_dialog_actions.mjs</code>).</li>
+<li>The owner's written instructions (<code>docs/OWNER-TODO.md</code>, <code>docs/COWORK-OWNER-TASKS.md</code>) name console sections and buttons; <code>check_owner_docs.mjs</code> fails the build when they stop matching. A new navigation model therefore includes rewriting those two documents.</li>
+</ul></div></body></html>

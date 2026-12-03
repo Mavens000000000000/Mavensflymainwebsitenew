@@ -1,0 +1,1124 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G09 Booking CRM — documents, calendar, costing and reports — audit</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="g09-booking-crm--documents-calendar-costing-and-reports--audit">G09 Booking CRM — documents, calendar, costing and reports — audit</h1>
+<p>Verified 2026-12-03 by an independent re-read: 0 refuted, 8 corrected, 0 screens added, 6 problems added.</p>
+<p>(Corrections: G09-P5 severity major to minor and wording; G09-P8 and G09-P36 wording (tooltips also open on long-press); G09-P27 wording with measured widths; S13 report count 27; business flag 1 line number; business flag 13 arithmetic; must-keep 1 test wording; the MF-RPT line in exporter.dart is :73, not :72. Every screen, label and line in the inventory was re-checked against the source; the completeness grep found no screen, dialog, tab or menu the auditor missed.)</p>
+<h2 id="summary-for-synthesis">Summary for synthesis</h2>
+<ul>
+<li><strong>What these screens are for.</strong> Four pieces of the Booking CRM section: the <strong>DOCUMENTS</strong> checklist and the <strong>COSTING &amp; PROFIT</strong> panel inside the booking detail dialog, the <strong>Calendar</strong> view (the 'List' | 'Calendar' switch on the Booking CRM header), and the <strong>Booking reports</strong> dialog (the 'Reports' button). Three of the seven files hold only logic (booking_documents.dart, booking_calendar.dart, booking_reports.dart). They set the labels, the report definitions and the Firestore writes.</li>
+<li><strong>Count.</strong> 42 problems (2 blocker, 14 major, 26 minor). 15 inventory entries: 2 panels, 1 tab (calendar), 4 dialogs (file upload, document viewer, 'Add a cost', 'Booking reports') and 8 notable sub-widgets. All use the <strong>older</strong> console system (<code>cc.*</code>, <code>AppType</code>, <code>AppSpace</code>, <code>AdminPanel</code>, <code>InfoHint</code>, <code>StatusPill</code>). None uses <code>AdminColors</code>.</li>
+<li><strong>None of these screens calls the gateway.</strong> Everything is a direct Firestore stream or write, or a client-side export.</li>
+<li><strong>The 5 worst problems:</strong>
+  1. <strong>G09-P1 (blocker):</strong> 'Open' on an uploaded <strong>PDF</strong> shows only a PDF icon and 'Close'. Staff cannot view, download or print a stored e-ticket or visa PDF.
+  2. <strong>G09-P2 (blocker):</strong> the X ('Remove this cost') deletes a cost line on one click. There is no confirm and no undo, and the timeline only says 'Booking updated'.
+  3. <strong>G09-P3 (major):</strong> while documents load, or if loading fails, every required document shows as missing with a red 'N MISSING' pill, which invites duplicate uploads.
+  4. <strong>G09-P7 / P6 (major):</strong> calendar times are converted to the browser's clock but labelled with the booking's timezone ('01:59 AST' for a 23:59 Makkah deadline). Calendar colours also don't match the legend.
+  5. <strong>G09-P11 / P13 / P14 / P12 / P37 (major):</strong> the money figures disagree:<ul>
+<li>The costing panel's Selling includes tax, but the margin report's Selling excludes it.</li>
+<li>In the margin report, 'Invoiced' is net while 'Outstanding' is gross.</li>
+<li>'Profit by service' gives one row per <em>combination</em> of services, not per service.</li>
+<li>'Air ticket bookings' appears twice in the picker.</li>
+<li>The costing panel says 'estimate — no invoice yet' on a booking whose invoice is cancelled, still loading or older than the newest 250 (P37).</li>
+</ul>
+</li>
+<li><strong>Also notable:</strong></li>
+<li><strong>G09-P39 (major):</strong> the reports hint promises "Load more" widens the window, but the list's button says 'Load older …' and is hidden for most department users, so their reports and calendar can never reach older bookings.</li>
+<li>A Hajj booking is called 'Umrah package' everywhere these screens print a service name (P40).</li>
+<li>The calendar is useless at phone width (cells about 50px wide, chips cut to 'Ahm…').</li>
+<li>Earlier versions of documents are counted but cannot be opened.</li>
+<li>Uploads have no progress state (minor; a duplicate needs the file re-picked). A missing stored file looks like a PDF (P41), and a wrong loose file can never be replaced (P42).</li>
+<li>Money reports silently fall back to estimates while invoices are loading.</li>
+<li><strong>What is already good:</strong></li>
+<li>The documents "never delete, supersede" model, with clear explanatory copy.</li>
+<li>The size limit is checked before upload, with a human message.</li>
+<li>Reports are defined as data: the preview and the export are the same table, a 60-row preview cap comes with an honest note, and filenames are dated.</li>
+<li>Cost-only reports are hidden from staff who can't see costs.</li>
+<li>The calendar is built from events (Monday-first, DST-safe), with a designed empty state for a day.</li>
+<li>The cost dialog has required markers and a human error message.</li>
+<li><strong>Hard constraints touched:</strong></li>
+<li>The reports PDF goes through the shared branded <code>exportPdf</code>. Its design and its report number format <code>MF-RPT-yymmdd-nnnn</code> (exporter.dart:73) must not change.</li>
+<li>The reports PDF does <strong>not</strong> go through the Urdu/English print-language gate.</li>
+<li>The money rules in booking_reports.dart:642-684 (Selling net of tax, cancelled invoices excluded, Outstanding = balancePkr) are pinned by tests and are business rules.</li>
+<li>Many source-text tests pin these files (see "Must-keep").</li>
+</ul>
+<h2 id="files-covered">Files covered</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Lines</th>
+<th>Range read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>lib/features/admin/booking_documents_panel.dart</td>
+<td>331</td>
+<td>1-331</td>
+</tr>
+<tr>
+<td>lib/features/admin/booking_documents.dart</td>
+<td>256</td>
+<td>1-256</td>
+</tr>
+<tr>
+<td>lib/features/admin/booking_calendar.dart</td>
+<td>276</td>
+<td>1-276</td>
+</tr>
+<tr>
+<td>lib/features/admin/booking_calendar_view.dart</td>
+<td>298</td>
+<td>1-298</td>
+</tr>
+<tr>
+<td>lib/features/admin/booking_costing.dart</td>
+<td>301</td>
+<td>1-301</td>
+</tr>
+<tr>
+<td>lib/features/admin/booking_reports.dart</td>
+<td>684</td>
+<td>1-684</td>
+</tr>
+<tr>
+<td>lib/features/admin/booking_reports_panel.dart</td>
+<td>318</td>
+<td>1-318</td>
+</tr>
+</tbody>
+</table></div>
+<p>I also read these for context, without auditing them:
+- admin_booking_crm.dart:228-345 (entry points)
+- booking_detail.dart:60-115 (where the panels sit)
+- booking_providers.dart:35-219 (bookingMoney, canSeeBookingCosts, windows)
+- booking_repo.dart:118-138 (save)
+- admin_ui.dart (runGuarded, dialogWidth, FilterDropdown)
+- admin_responsive.dart (DualPane)
+- exporter.dart:1-110
+- notifications.dart:236-265
+- booking_spec.dart:568-590</p>
+<h2 id="screen-inventory">Screen inventory</h2>
+<h3 id="g09-s1-documents-panel-in-the-booking-detail">G09-S1 DOCUMENTS (panel in the booking detail)</h3>
+<ul>
+<li><strong>Where:</strong> booking_documents_panel.dart:34 <code>BookingDocumentsPanel</code>.</li>
+<li><strong>Reached from:</strong> Booking CRM → click a booking → the booking detail dialog. The panel sits below the tasks (booking_detail.dart:106).</li>
+<li><strong>Who:</strong> anyone who can open the booking. Bookings are scoped by department in <code>visibleBookings</code>. 'Upload', 'Replace' and 'Upload another document' only show when <code>canManage</code> (= <code>bookings.update</code>).</li>
+<li><strong>Purpose:</strong> a checklist of the documents this booking's services need, plus any extra files on record.</li>
+<li><strong>Primary action:</strong> 'Upload another document' (:92). In practice the per-row 'Upload' is the main action.</li>
+<li><strong>Data shown:</strong></li>
+<li>Eyebrow 'DOCUMENTS' (:54) and an info hint: 'The required list comes from the services on this booking. Uploading over a file keeps the old one — a document trail is evidence, and nothing here deletes.' (:58-60).</li>
+<li>A pill: '${missing.length} MISSING' in red, or 'COMPLETE' in green (:63-65).</li>
+<li>One row per slot (S2).</li>
+<li>'ALSO ON FILE' (:83) with loose files (S3).</li>
+<li><strong>Actions:</strong> 'Upload another document' (TextButton.icon, :90-95) opens S4 with no slot.</li>
+<li><strong>Loading:</strong> none. <code>async.value ?? const &lt;BookingDocument&gt;[]</code> (:43) means that while loading, every slot renders as missing (G09-P3).</li>
+<li><strong>Empty:</strong> 'Add a service and the paperwork it needs appears here.' (:72-74). Plain text.</li>
+<li><strong>Error:</strong> raw: 'Could not load the documents: ${async.error}' (:69), and the checklist below it still shows everything as missing.</li>
+<li><strong>Feedback / destructive:</strong> toasts come from S4. Nothing here deletes, which is pinned by tests.</li>
+<li><strong>Narrow:</strong> the header Row has a Text, InfoHint, Spacer and one pill, which is fine. The rows use Expanded plus up to two text buttons (see S2).</li>
+<li><strong>Design system:</strong> old (<code>cc.gold600</code>, <code>cc.error</code>, <code>cc.success</code>, <code>AppType.eyebrow</code>, <code>AdminPanel</code>).</li>
+</ul>
+<h3 id="g09-s2-required-document-row----optional">G09-S2 Required document row ('<label>' / '<label> (optional)')</h3>
+<ul>
+<li><strong>Where:</strong> booking_documents_panel.dart:103 <code>_SlotRow</code>.</li>
+<li><strong>Who:</strong> 'Open' for everyone; 'Upload'/'Replace' need bookings.update.</li>
+<li><strong>Data shown:</strong></li>
+<li>Status icon: green check when filled, red error_outline when required and empty, grey circle when optional (:122-129).</li>
+<li>Label plus ' (optional)' (:134-137).</li>
+<li>A grey 11px line (:138-150) joining: the service label, the file name, the uploader email, '${n} earlier version(s)', and the hint when empty.</li>
+<li><strong>Actions:</strong></li>
+<li>'Open' (:153-158) when filled → S5.</li>
+<li>'Upload' or 'Replace' (:159-169) → S4 with <code>supersedes</code> set.</li>
+<li><strong>States:</strong> n/a, per row.</li>
+<li><strong>Problems:</strong> earlier versions are counted but cannot be opened (G09-P4). The uploader shows as an email with no date (G09-P18).</li>
+<li><strong>Narrow:</strong> two 11.5px text buttons beside an Expanded column. On a phone the column is about 150px, so the meta line wraps into several lines. Risky but it does not overflow.</li>
+<li><strong>Design system:</strong> old. Hard-coded <code>fontSize: 13</code>, <code>11</code>, <code>TextStyle(fontSize: 11.5)</code> ×2.</li>
+</ul>
+<h3 id="g09-s3-also-on-file-line">G09-S3 ALSO ON FILE line</h3>
+<ul>
+<li><strong>Where:</strong> booking_documents_panel.dart:175 <code>_FileLine</code>.</li>
+<li><strong>Shows:</strong> a file icon, the file name (ellipsised), and 'Open' (:192-196).</li>
+<li>Loose files are named after the file because the upload never asks for a name (G09-P19). Superseded loose files are hidden by <code>looseDocuments</code> (booking_documents.dart:159-162), but nothing in the UI can supersede a loose file: the line has only 'Open' (G09-P42, added on verification).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g09-s4-upload-a-document-system-file-chooser-images--pdf">G09-S4 Upload a document (system file chooser 'Images &amp; PDF')</h3>
+<ul>
+<li><strong>Where:</strong> booking_documents_panel.dart:207 <code>uploadBookingDocument</code>.</li>
+<li><strong>Reached from:</strong> 'Upload', 'Replace' or 'Upload another document'.</li>
+<li><strong>Flow:</strong>
+  1. <code>openFile</code> with the type group 'Images &amp; PDF' (png/jpg/jpeg/webp/pdf) (:216-219). If the user cancels, it returns silently.
+  2. Size check: over 600 KB (<code>kBookingDocMaxBytes</code>, booking_documents.dart:33) shows a red toast: '${file.name} is N KB. The limit is 600 KB — photograph the page rather than scanning it, or reduce the quality.' (:224-229). Good.
+  3. The MIME type is guessed from the extension (:232-239).
+  4. <code>runGuarded</code> → <code>BookingDocRepo.upload</code>, a batch that writes the metadata doc, blob/main and a timeline 'Document uploaded', and merges <code>supersededAt</code> onto the previous file (booking_documents.dart:198-247).
+  5. Toast on denial: 'Uploading a booking document needs "bookings.update".' Toast on success: '${file.name} saved.' or '${file.name} saved. The previous version is kept.' (:254-257). Any other error: 'Failed: <raw>' (runGuarded).
+  6. <code>pushNotification</code> with event 'booking.docs' to the department and the assignee (:263-275). This is unguarded (G09-P20).</li>
+<li><strong>Loading/progress:</strong> none. Buttons stay active during the encode and write (G09-P5).</li>
+<li><strong>Destructive:</strong> 'Replace' does not delete; the old file is kept. No confirm is needed.</li>
+<li><strong>Narrow:</strong> OS dialog, fine.</li>
+<li><strong>Design system:</strong> old (<code>cc.error</code> toast).</li>
+</ul>
+<h3 id="g09-s5-document-viewer-dialog-titled-with-the-file-name">G09-S5 Document viewer (dialog titled with the file name)</h3>
+<ul>
+<li><strong>Where:</strong> booking_documents_panel.dart:281 <code>viewBookingDocument</code>, showDialog at :296.</li>
+<li><strong>Flow:</strong></li>
+<li>Fetches the blob first, with no indicator (:285-293).</li>
+<li>On failure it shows the toast 'Could not open it: $e' (:290), which is raw.</li>
+<li>Then a <code>Dialog</code> shows: the file name (<code>AppType.h3</code>); a meta line of label · 'N KB' · uploader email; either an image in an <code>InteractiveViewer</code> (pinch/scroll zoom), <strong>or for a PDF only <code>Icon(Icons.picture_as_pdf_outlined, size: 44)</code></strong> (:318-322); and 'Close' (:324-326).</li>
+<li><strong>Primary action:</strong> 'Close'. A PDF has <strong>no way to be opened</strong> (G09-P1, blocker). The comment at :278-280 says a PDF "is offered as a card", but the card has no action.</li>
+<li><strong>Empty:</strong> if the blob is missing, <code>data</code> is '' and the dialog shows the PDF icon. Nothing says the file is missing (G09-P41, added on verification).</li>
+<li><strong>Narrow:</strong> the default Dialog insets are fine. The image is Flexible.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g09-s6-booking-crm--calendar">G09-S6 Booking CRM &gt; Calendar</h3>
+<ul>
+<li><strong>Where:</strong> booking_calendar_view.dart:20 <code>BookingCalendar</code>.</li>
+<li><strong>Reached from:</strong> the 'List' | 'Calendar' SegmentedButton on the Booking CRM header (admin_booking_crm.dart:298-313). Shown at admin_booking_crm.dart:342 with the department-scoped <code>mine</code>.</li>
+<li><strong>Who:</strong> anyone with Booking CRM access.</li>
+<li><strong>Layout:</strong> toolbar (S7), chips (S8), then the grid (S9) or the day list (S10). Month view is the default (:29).</li>
+<li><strong>Data:</strong></li>
+<li>Events come from <code>calendarEvents</code> (booking_calendar.dart:168): service start ('<startLabel> — <service>', e.g. 'Check-in — Hotel'), service end, each deadline (its kind label), and each task due date.</li>
+<li>Cancelled and on-hold bookings give nothing (booking_calendar.dart:96).</li>
+<li>Waived tasks are skipped. Done tasks are shown struck through.</li>
+<li><strong>Loading:</strong> none of its own. The parent shows <code>AsyncSection</code> until the first value (admin_booking_crm.dart:234-241).</li>
+<li><strong>Empty:</strong> a blank grid (G09-P23).</li>
+<li><strong>Error:</strong> handled by the parent.</li>
+<li><strong>The loaded-window limit is not stated</strong> (G09-P10).</li>
+<li><strong>Narrow:</strong> breaks for practical use (G09-P8).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g09-s7-calendar-toolbar">G09-S7 Calendar toolbar</h3>
+<ul>
+<li><strong>Where:</strong> booking_calendar_view.dart:56 <code>_header</code>, a <code>Wrap</code>.</li>
+<li><strong>Controls:</strong></li>
+<li>SegmentedButton 'Day' / 'Week' / 'Month' (labels from booking_calendar.dart:194-196).</li>
+<li>IconButton tooltip 'Previous' (chevron_left) and IconButton tooltip 'Next' (chevron_right).</li>
+<li>Range title (<code>spanTitle</code>: 'Wed 3 December 2026', '1–7 December 2026', or 'December 2026').</li>
+<li>TextButton 'Today'.</li>
+<li>Grey text '$count events loaded' (:88). The count covers all dates, not the visible range (G09-P22).</li>
+<li>InfoHint: 'One booking puts several events on the calendar — a departure, each check-in and check-out, every deadline and every task due date. Cancelled and on-hold bookings show nothing.' (:90-94).</li>
+<li><strong>Narrow:</strong> Wrap, ok.</li>
+</ul>
+<h3 id="g09-s8-event-type-chips">G09-S8 Event-type chips</h3>
+<ul>
+<li><strong>Where:</strong> booking_calendar_view.dart:99 <code>_legend</code>.</li>
+<li><strong>Controls:</strong></li>
+<li>Four <code>FilterChip</code>s with coloured dots: 'Service starts' (<code>cc.ink500</code>), 'Service ends' (<code>cc.textTertiary</code>), 'Deadline' (<code>cc.error</code>), 'Task due' (<code>cc.gold700</code>) (:286-291).</li>
+<li>Selecting chips narrows the calendar to only those kinds.</li>
+<li>'Show everything' (TextButton) appears when any chip is selected and clears them (:115-119).</li>
+<li><strong>Problems:</strong> the chips double as a legend and a filter (G09-P21). The colours drawn are overridden by urgency (G09-P6).</li>
+<li><strong>Narrow:</strong> Wrap, ok.</li>
+</ul>
+<h3 id="g09-s9-month--week-grid-with-event-chips">G09-S9 Month / week grid with event chips</h3>
+<ul>
+<li><strong>Where:</strong> booking_calendar_view.dart:123 <code>_grid</code>, :168 <code>_cell</code>, :205 <code>_chip</code>.</li>
+<li><strong>Header row:</strong> day names 'Mon'…'Sun' (Monday first).</li>
+<li><strong>Cells:</strong></li>
+<li>Cell width is <code>box.maxWidth / 7</code>. Height is <code>(maxHeight-26)/rows</code> clamped between 96 and 320 (:130-154).</li>
+<li>Today has a gold border. Days from other months use the paper colour.</li>
+<li>Each event is a one-line chip: '<customer or booking no.> · <title>', 10.5px, ellipsised. The left bar colour comes from <code>_eventColour</code>, and done events are struck through (:224-236).</li>
+<li>Each chip has a Tooltip (hover only) with the title, customer · booking number and detail (:211-214).</li>
+<li>Tapping a chip calls <code>showBookingDetail</code> (:210).</li>
+<li><strong>Overflow:</strong> a cell's events scroll inside it with no '+N more' (G09-P9). The comment at :131-132 promises a "+3" that does not exist.</li>
+<li><strong>Empty:</strong> blank cells (G09-P23).</li>
+<li><strong>Narrow:</strong> at 390px the cells are about 50px wide and the chips are unreadable (G09-P8). <strong>Breaks.</strong></li>
+</ul>
+<h3 id="g09-s10-day-list">G09-S10 Day list</h3>
+<ul>
+<li><strong>Where:</strong> booking_calendar_view.dart:244 <code>_dayList</code>.</li>
+<li><strong>Empty (designed):</strong> <code>EmptyState</code> with 'Nothing on this day' / 'No service starts, no deadline and no task falls here.' (:246-250).</li>
+<li><strong>Rows:</strong> an <code>AdminPanel</code> with a <code>ListTile</code>. Each row has:</li>
+<li>a 4px colour bar;</li>
+<li>the title at 14px, struck through if done;</li>
+<li>a subtitle 'HH:MM <tzLabel> · customer · booking no. · detail' (:270-276). The time is the browser-local time but the label is the event's own zone (G09-P7);</li>
+<li>a trailing <code>StatusPill(kind.label)</code>.</li>
+<li><strong>Tap:</strong> opens the booking.</li>
+<li><strong>Narrow:</strong> ok.</li>
+</ul>
+<h3 id="g09-s11-costing--profit-panel-in-the-booking-detail">G09-S11 COSTING &amp; PROFIT (panel in the booking detail)</h3>
+<ul>
+<li><strong>Where:</strong> booking_costing.dart:49 <code>BookingCostingPanel</code>.</li>
+<li><strong>Reached from:</strong> booking detail, rendered only when <code>canSeeBookingCosts(me)</code> (booking_detail.dart:97-99). That means the Accounts department, or the <code>accounts.costing</code> permission. The InfoHint calls this 'View &amp; manage costing'.</li>
+<li><strong>Who edits:</strong> <code>canManage</code> = bookings.update.</li>
+<li><strong>Purpose:</strong> what the booking cost and the gross profit. "Nothing here posts" (header comment :10-13).</li>
+<li><strong>Primary action:</strong> 'Add a cost' (TextButton.icon, :89-94) → S12.</li>
+<li><strong>Data shown:</strong></li>
+<li>Eyebrow 'COSTING &amp; PROFIT' with the InfoHint: 'Only staff with "View &amp; manage costing" see this panel at all. Nothing here posts to the ledger — the invoice does that. These figures decide the margin the owner reads, not the books.' (:84-87).</li>
+<li>'PER SERVICE' (9px eyebrow): '<service> · <supplier or —>' and 'PKR <int>' for every component, including cancelled ones (:99-110).</li>
+<li>'OTHER COSTS' with the InfoHint 'A courier, a bank charge, an internal expense, or a correction when a supplier's final invoice did not match the quote.' Each line can have an X IconButton, tooltip 'Remove this cost' (:176-182). Empty state: 'None recorded.' (:124).</li>
+<li>Three figures:<ul>
+<li>'SELLING' 'PKR n', captioned 'from invoice <no.>' or 'estimate — no invoice yet';</li>
+<li>'TOTAL COST';</li>
+<li>'GROSS PROFIT' with '<pct>%', green or red (:142-151).</li>
+</ul>
+</li>
+<li>A loss warning: 'This booking is being sold below what it cost. That is either a mistake in the figures or a loss somebody decided to take — worth knowing which.' (:155-159).</li>
+<li><strong>Actions:</strong></li>
+<li>'Add a cost' → S12 → <code>_write</code> → <code>BookingRepo.save(b.copyWith(otherCosts: …))</code>. That is a Firestore set/merge of the whole booking, plus the timeline entry 'Booking updated'.</li>
+<li>X 'Remove this cost' → <code>_removeCost</code> immediately (:136-138, :210-214). <strong>No confirm</strong> (G09-P2).</li>
+<li><strong>Loading:</strong> none. Invoices come from <code>bookingMoneyProvider</code> and are <code>value ?? []</code>, so while they load Selling is shown as the estimate, captioned 'estimate — no invoice yet' (G09-P37, added on verification).</li>
+<li><strong>Error:</strong> a failed save shows the toast 'Failed: <raw>' (runGuarded).</li>
+<li><strong>Feedback:</strong> none on success (G09-P24).</li>
+<li><strong>Amounts:</strong> no thousands separators (G09-P26).</li>
+<li><strong>Narrow:</strong> the header Row with a Spacer and the 'Add a cost' button overflows at 390px (G09-P27: about 330px of content in about 230px).</li>
+<li><strong>Design system:</strong> old. Several <code>fontSize:</code> overrides (9, 9, 9, 15, 10).</li>
+</ul>
+<h3 id="g09-s12-add-a-cost">G09-S12 Add a cost</h3>
+<ul>
+<li><strong>Where:</strong> booking_costing.dart:225 <code>_CostLineDialog</code> (AlertDialog, width <code>dialogWidth(context, 400)</code>).</li>
+<li><strong>Fields:</strong></li>
+<li>'What was it for *' (hint 'Courier, bank charge, supplier correction', autofocus).</li>
+<li>'Paid to'.</li>
+<li>'Amount (PKR) *' (helper text 'A negative amount records a refund or a correction downwards.').</li>
+<li><strong>Validation:</strong> on submit only. <code>int.tryParse</code>, so '12,000' and decimals are rejected (G09-P25). The error appears as a red line under the form: 'A cost needs a description and a whole number of rupees. An unnamed figure in a margin is a figure nobody can check.' (:288-290).</li>
+<li><strong>Buttons:</strong> 'Cancel' (TextButton) and 'Add' (FilledButton). There is no saving state; the write happens after the dialog closes.</li>
+<li><strong>Narrow:</strong> dialogWidth clamps, ok.</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g09-s13-booking-reports-dialog">G09-S13 Booking reports (dialog)</h3>
+<ul>
+<li><strong>Where:</strong> booking_reports_panel.dart:34 <code>showBookingReports</code>, :41 <code>_BookingReportsDialog</code>. A <code>Dialog</code> with <code>dialogWidth(context, 1100)</code> and 86% of the screen height.</li>
+<li><strong>Reached from:</strong> 'Reports' (OutlinedButton.icon) on the Booking CRM header (admin_booking_crm.dart:315-318).</li>
+<li><strong>Count:</strong> 27 reports (12 operations, 7 money, 8 by service); 20 for staff without costing.</li>
+<li><strong>Who:</strong> everyone with Booking CRM access. Bookings come from <code>myBookingsProvider</code> (department-scoped). Cost reports are hidden unless <code>bookingCostsVisibleProvider</code>. A requested cost report is swapped for the first non-cost one (:65-67).</li>
+<li><strong>Header:</strong> 'Booking reports' (<code>AppType.h2Page</code>) with the subtitle 'Run over the N bookings loaded in this console, within your department.' (:99-104). The close X IconButton has <strong>no tooltip</strong> (:108-111).</li>
+<li><strong>Body:</strong> a <code>DualPane</code>. On narrow screens the picker sits on top in a 220px box and the body goes below.</li>
+<li><strong>Loading:</strong> none. Invoices are <code>value ?? []</code> (G09-P15).</li>
+<li><strong>Error:</strong> silent for invoices. Export failure shows 'Failed: <raw>'.</li>
+<li><strong>Narrow:</strong> risky (G09-P35).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g09-s14-report-picker">G09-S14 Report picker</h3>
+<ul>
+<li><strong>Where:</strong> booking_reports_panel.dart:128 <code>_picker</code>.</li>
+<li><strong>Groups:</strong></li>
+<li><strong>'OPERATIONS':</strong> 'All bookings', 'Upcoming travel', 'Flight departures', 'Hotel check-ins', 'Hotel check-outs', 'Visa status', 'Pending bookings', 'Overdue tasks', 'Awaiting supplier confirmation', 'Completed bookings', 'Ticketing time limits', 'Free-cancellation deadlines'.</li>
+<li><strong>'MONEY':</strong> 'No invoice raised', 'Refunds owed', 'Cancelled bookings', plus for costing staff 'Profit and margin — per booking', 'Profit by service', 'Profit by day', 'Profit by month'.</li>
+<li><strong>'BY SERVICE':</strong> one '<Service label> bookings' per spec key except hajj. This gives 'Air ticket bookings' ×2, 'Hotel bookings', 'Visa bookings', 'Umrah package bookings', 'Tour bookings', 'Transport bookings' and 'Other service bookings' (G09-P12).</li>
+<li>The selected row has a gold background and bold text (:166-183). There is no other indicator.</li>
+</ul>
+<h3 id="g09-s15-report-preview-and-export">G09-S15 Report preview and export</h3>
+<ul>
+<li><strong>Where:</strong> booking_reports_panel.dart:185 <code>_body</code>, :268 <code>_preview</code>.</li>
+<li><strong>Header:</strong> the report title (<code>AppType.h3</code>) and its blurb, plus the <code>FilterDropdown</code> 'Booked' with the options 'Any time', 'Booked today', 'Booked this week', 'Booked this month' and 'Booked last month'. These render as 'Booked: Booked today' (G09-P32).</li>
+<li><strong>Toolbar:</strong></li>
+<li>'N rows' in gold, with an InfoHint: 'Reports run over the bookings currently loaded in the console (the newest 300 by default — "Load more" on the list widens it), and only over the departments you can see.' (:225-229).</li>
+<li>OutlinedButton 'Excel / CSV' (:232-241), which produces an .xlsx file.</li>
+<li>FilledButton 'PDF' (:243-251), which produces a branded PDF and opens the print/save dialog.</li>
+<li>Both are disabled when the table is empty or <code>_busy</code>. There is no spinner and no success message (G09-P30).</li>
+<li><strong>Preview:</strong> a <code>DataTable</code> inside two-way scrolling, up to 60 rows (<code>kReportPreviewRows</code>). Then: 'Showing the first 60 of N. The export contains all of them.' (:305-307).</li>
+<li><strong>Columns:</strong></li>
+<li>Default report: 'Booking', 'Customer', 'Phone', 'Service(s)', 'Status', 'Department', 'Assigned', 'Travel', 'Return', 'Days', 'Ready', 'Open work', 'Overdue', 'Awaiting supplier', 'Request', 'Invoice' (booking_reports.dart:399-403).</li>
+<li>Margin report: 'Booking', 'Customer', 'Service(s)', 'Department', 'Travel', 'Selling', 'Cost', 'Margin', 'Margin %', 'Invoice', 'Invoiced', 'Received', 'Outstanding'.</li>
+<li>Profit-by reports: '<Service(s)|Day|Month>', 'Bookings', 'Selling', 'Cost', 'Profit', 'Margin %', with a 'TOTAL' row.</li>
+<li>Cancellation reports: 'Booking', 'Customer', 'Phone', 'Service(s)', 'Cancelled on', 'By', 'Reason', 'Supplier penalty', 'Refund owed', 'Refund paid', 'Still owed'.</li>
+<li>Service reports: the columns come from the spec.</li>
+<li><strong>Empty (designed):</strong> <code>EmptyState</code> 'Nothing in this report', '<blurb> Nothing currently matches — which for most of these is the state to aim for.' (:256-261, G09-P31).</li>
+<li><strong>Narrow:</strong> the inner <code>Row</code> uses Expanded plus two buttons. The comment explains why, and the guard is satisfied. The table scrolls horizontally. Risky because of the limited height.</li>
+</ul>
+<h2 id="ux-problems">UX problems</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Sev</th>
+<th>Category</th>
+<th>Screen</th>
+<th>Where</th>
+<th>Quote</th>
+<th>What a new staff member experiences</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G09-P1</td>
+<td>blocker</td>
+<td>navigation-dead-end</td>
+<td>S5</td>
+<td>booking_documents_panel.dart:321</td>
+<td><code>child: Icon(Icons.picture_as_pdf_outlined, size: 44),</code></td>
+<td>'Open' on a PDF shows an icon and 'Close'. The PDF cannot be seen, downloaded or printed.</td>
+<td>Real PDF preview, or 'Open in new tab' / 'Download' from the same blob.</td>
+</tr>
+<tr>
+<td>G09-P2</td>
+<td>blocker</td>
+<td>destructive-confirm</td>
+<td>S11</td>
+<td>booking_costing.dart:137</td>
+<td><code>? () =&gt; _removeCost(context, ref, b, i)</code></td>
+<td>One click on the X deletes a cost line. There is no confirm and no undo, and the timeline says only 'Booking updated'.</td>
+<td>Confirm naming the line and amount; timeline detail; undo toast.</td>
+</tr>
+<tr>
+<td>G09-P3</td>
+<td>major</td>
+<td>loading-state</td>
+<td>S1</td>
+<td>booking_documents_panel.dart:43</td>
+<td><code>final docs = async.value ?? const &lt;BookingDocument&gt;[];</code></td>
+<td>While loading or after an error, every document shows as missing ('4 MISSING'), which invites duplicate uploads.</td>
+<td>Skeleton until loaded; explained error instead of the checklist.</td>
+</tr>
+<tr>
+<td>G09-P4</td>
+<td>major</td>
+<td>navigation-dead-end</td>
+<td>S2</td>
+<td>booking_documents_panel.dart:145</td>
+<td><code>'${s.history.length} earlier version'</code></td>
+<td>'1 earlier version' cannot be opened, although the trail is the promise of the panel.</td>
+<td>A 'Show earlier versions' disclosure with Open.</td>
+</tr>
+<tr>
+<td>G09-P5</td>
+<td>minor (severity corrected: was major)</td>
+<td>feedback</td>
+<td>S4</td>
+<td>booking_documents_panel.dart:241</td>
+<td><code>final ok = await runGuarded(</code></td>
+<td>No progress while the file encodes and writes; only the toast at the end. Re-clicking and re-picking the file stores it twice (one copy then hidden).</td>
+<td>'Uploading…' row state with buttons disabled.</td>
+</tr>
+<tr>
+<td>G09-P6</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S9</td>
+<td>booking_calendar_view.dart:296</td>
+<td><code>e.tier == AlertTier.critical \|\| e.tier == AlertTier.high</code></td>
+<td>Gold means 'Task due' but also unconfirmed starts. Red means 'Deadline' but also overdue tasks. The legend lies.</td>
+<td>One colour per type plus a separate urgency marker.</td>
+</tr>
+<tr>
+<td>G09-P7</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S10</td>
+<td>booking_calendar_view.dart:257</td>
+<td><code>final l = e.at.toLocal();</code></td>
+<td>A 23:59 Makkah deadline reads '01:59 AST'.</td>
+<td>Show the time in the event's zone, or label local time as PKT.</td>
+</tr>
+<tr>
+<td>G09-P8</td>
+<td>major</td>
+<td>responsive</td>
+<td>S9</td>
+<td>booking_calendar_view.dart:130</td>
+<td><code>final cellW = box.maxWidth / columns;</code></td>
+<td>On a phone the cells are about 50px and the chips are cut to 'Ahm…'. The details are only in a tooltip (hover or long-press); a tap opens the whole booking. (wording corrected)</td>
+<td>Agenda list under tablet width.</td>
+</tr>
+<tr>
+<td>G09-P9</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S9</td>
+<td>booking_calendar_view.dart:195</td>
+<td><code>: ListView.builder(</code></td>
+<td>Extra events scroll invisibly inside a 96px cell.</td>
+<td>Cap the chips and show '+N more'.</td>
+</tr>
+<tr>
+<td>G09-P10</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S6</td>
+<td>booking_calendar_view.dart:93</td>
+<td><code>'every task due date. Cancelled and on-hold bookings show '</code></td>
+<td>Bookings outside the loaded 300 are absent from the calendar and nothing says so.</td>
+<td>State the window and offer 'Load more', or load by date range.</td>
+</tr>
+<tr>
+<td>G09-P11</td>
+<td>major</td>
+<td>consistency</td>
+<td>S11</td>
+<td>booking_costing.dart:68</td>
+<td><code>final sell = money.hasInvoice ? money.invoicedPkr : b.sellPkr;</code></td>
+<td>The panel profit uses the tax-inclusive invoice total; the report uses the net figure. Two profits for one booking.</td>
+<td>One labelled basis everywhere (a business decision).</td>
+</tr>
+<tr>
+<td>G09-P12</td>
+<td>major</td>
+<td>consistency</td>
+<td>S14</td>
+<td>booking_reports.dart:302</td>
+<td><code>title: '${e.value.label} bookings',</code></td>
+<td>'Air ticket bookings' is listed twice.</td>
+<td>Unique titles per service kind.</td>
+</tr>
+<tr>
+<td>G09-P13</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S15</td>
+<td>booking_reports.dart:485</td>
+<td><code>'Selling', 'Cost', 'Margin', 'Margin %', 'Invoice', 'Invoiced',</code></td>
+<td>'Invoiced' is net and 'Outstanding' is gross, so the columns don't add up.</td>
+<td>Rename 'Invoiced' to 'Revenue (net of tax)' or add the gross figure.</td>
+</tr>
+<tr>
+<td>G09-P14</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S14</td>
+<td>booking_reports.dart:251</td>
+<td><code>'One row per service — what each line of business sold, what '</code></td>
+<td>'Profit by service' gives one row per combination ('Hotel, Visa').</td>
+<td>Fix the description, or split per service (a business decision).</td>
+</tr>
+<tr>
+<td>G09-P15</td>
+<td>major</td>
+<td>error-state</td>
+<td>S15</td>
+<td>booking_reports_panel.dart:70</td>
+<td><code>ref.watch(invoicesProvider).value ?? const &lt;InvoiceDoc&gt;[];</code></td>
+<td>Money reports silently use estimates and 0 received while invoices load or after they fail.</td>
+<td>A loading/error band, with export disabled until invoices load.</td>
+</tr>
+<tr>
+<td>G09-P16</td>
+<td>minor</td>
+<td>error-state</td>
+<td>S5</td>
+<td>booking_documents_panel.dart:290</td>
+<td><code>'Could not open it: $e'</code></td>
+<td>No loading cue. A raw exception on failure.</td>
+<td>Open the viewer at once with a loader; plain message plus Retry.</td>
+</tr>
+<tr>
+<td>G09-P17</td>
+<td>minor</td>
+<td>error-state</td>
+<td>S1</td>
+<td>booking_documents_panel.dart:69</td>
+<td><code>Text('Could not load the documents: ${async.error}',</code></td>
+<td>A raw error above an "all missing" list.</td>
+<td>Explained error plus Retry.</td>
+</tr>
+<tr>
+<td>G09-P18</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S2</td>
+<td>booking_documents_panel.dart:143</td>
+<td><code>s.current!.uploadedBy,</code></td>
+<td>The uploader shows as an email with no date.</td>
+<td>Name plus date.</td>
+</tr>
+<tr>
+<td>G09-P19</td>
+<td>minor</td>
+<td>form-validation</td>
+<td>S4</td>
+<td>booking_documents_panel.dart:94</td>
+<td><code>booking: booking, slot: '', label: '', componentId: ''),</code></td>
+<td>Loose files are listed by their camera file name.</td>
+<td>Ask for a short name.</td>
+</tr>
+<tr>
+<td>G09-P20</td>
+<td>minor</td>
+<td>error-state</td>
+<td>S4</td>
+<td>booking_documents_panel.dart:263</td>
+<td><code>await pushNotification(</code></td>
+<td>If the notification fails, the failure is silent.</td>
+<td>Guard it and warn quietly.</td>
+</tr>
+<tr>
+<td>G09-P21</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S8</td>
+<td>booking_calendar_view.dart:102</td>
+<td><code>FilterChip(</code></td>
+<td>The legend chips act as "show only" filters.</td>
+<td>Separate the legend from a 'Show:' filter.</td>
+</tr>
+<tr>
+<td>G09-P22</td>
+<td>minor</td>
+<td>status-clarity</td>
+<td>S7</td>
+<td>booking_calendar_view.dart:88</td>
+<td><code>Text('$count ${count == 1 ? "event" : "events"} loaded',</code></td>
+<td>The count is for all dates, not the visible range.</td>
+<td>Count the visible range.</td>
+</tr>
+<tr>
+<td>G09-P23</td>
+<td>minor</td>
+<td>empty-state</td>
+<td>S9</td>
+<td>booking_calendar_view.dart:193</td>
+<td><code>? const SizedBox.shrink()</code></td>
+<td>An empty month is a blank grid.</td>
+<td>'Nothing scheduled this week'.</td>
+</tr>
+<tr>
+<td>G09-P24</td>
+<td>minor</td>
+<td>feedback</td>
+<td>S12</td>
+<td>booking_costing.dart:221</td>
+<td><code>context, () =&gt; repo.save(b.copyWith(otherCosts: lines)));</code></td>
+<td>No saving state and no 'Cost added'.</td>
+<td>Toasts plus a saving state.</td>
+</tr>
+<tr>
+<td>G09-P25</td>
+<td>minor</td>
+<td>form-validation</td>
+<td>S12</td>
+<td>booking_costing.dart:286</td>
+<td><code>final amount = int.tryParse(_amount.text.trim());</code></td>
+<td>'12,000' is rejected with a generic message, and only on submit.</td>
+<td>Inline per-field validation; accept separators.</td>
+</tr>
+<tr>
+<td>G09-P26</td>
+<td>minor</td>
+<td>other</td>
+<td>S11</td>
+<td>booking_costing.dart:175</td>
+<td><code>Text('PKR $pkr', style: AppType.bodySmall()),</code></td>
+<td>'PKR 1245000'.</td>
+<td>Shared PKR formatter, right-aligned.</td>
+</tr>
+<tr>
+<td>G09-P27</td>
+<td>minor</td>
+<td>responsive</td>
+<td>S11</td>
+<td>booking_costing.dart:88</td>
+<td><code>const Spacer(),</code></td>
+<td>At 390px the header needs about 330px ('COSTING &amp; PROFIT' eyebrow ~185px with letter-spacing 3, the hint, 'Add a cost' ~120px) in about 230px, so it overflows and 'Add a cost' is clipped. (wording corrected with measured widths)</td>
+<td>Wrap, or put the action on its own line.</td>
+</tr>
+<tr>
+<td>G09-P28</td>
+<td>minor</td>
+<td>accessibility-contrast</td>
+<td>S13</td>
+<td>booking_reports_panel.dart:109</td>
+<td><code>icon: const Icon(Icons.close),</code></td>
+<td>The close X has no label.</td>
+<td>Tooltip 'Close'.</td>
+</tr>
+<tr>
+<td>G09-P29</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S15</td>
+<td>booking_reports_panel.dart:234</td>
+<td><code>label: const Text('Excel / CSV'),</code></td>
+<td>The button says CSV but the file is .xlsx.</td>
+<td>'Excel'.</td>
+</tr>
+<tr>
+<td>G09-P30</td>
+<td>minor</td>
+<td>feedback</td>
+<td>S15</td>
+<td>booking_reports_panel.dart:314</td>
+<td><code>setState(() =&gt; _busy = true);</code></td>
+<td>The buttons just grey out, there is no success message, and failures are raw.</td>
+<td>Spinner, success toast, plain failure message.</td>
+</tr>
+<tr>
+<td>G09-P31</td>
+<td>minor</td>
+<td>empty-state</td>
+<td>S15</td>
+<td>booking_reports_panel.dart:259</td>
+<td><code>message: '${_report.blurb} Nothing currently matches — '</code></td>
+<td>"State to aim for" is shown on an empty 'All bookings'.</td>
+<td>A neutral or per-report empty message.</td>
+</tr>
+<tr>
+<td>G09-P32</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S15</td>
+<td>booking_reports_panel.dart:203</td>
+<td><code>label: 'Booked',</code></td>
+<td>'Booked: Booked this month'.</td>
+<td>Rename to 'Period'.</td>
+</tr>
+<tr>
+<td>G09-P33</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S15</td>
+<td>booking_reports.dart:401</td>
+<td><code>'Assigned', 'Travel', 'Return', 'Days', 'Ready', 'Open work',</code></td>
+<td>Terse columns, 'yes'/'no', emails, raw numbers.</td>
+<td>Plain headers; formatted values in the preview.</td>
+</tr>
+<tr>
+<td>G09-P34</td>
+<td>minor</td>
+<td>status-clarity</td>
+<td>S13</td>
+<td>booking_reports_panel.dart:101</td>
+<td><code>'Run over the ${bookings.length} bookings loaded '</code></td>
+<td>Accounts and Admin are told 'within your department'.</td>
+<td>'within the departments you can see'.</td>
+</tr>
+<tr>
+<td>G09-P35</td>
+<td>minor</td>
+<td>responsive</td>
+<td>S15</td>
+<td>booking_reports_panel.dart:202</td>
+<td><code>FilterDropdown&lt;ReportPeriod&gt;(</code></td>
+<td>On a phone the dropdown squeezes the title, and the table is pushed below a 220px picker.</td>
+<td>Stack vertically; picker as a select.</td>
+</tr>
+<tr>
+<td>G09-P36</td>
+<td>minor</td>
+<td>accessibility-contrast</td>
+<td>S11</td>
+<td>booking_costing.dart:83</td>
+<td><code>'Only staff with "View &amp; manage costing" see this '</code></td>
+<td>Essential rules are hidden in 'i' tooltips that open only on hover or long-press (5 InfoHints across these files). (wording corrected)</td>
+<td>Visible helper text for essentials.</td>
+</tr>
+<tr>
+<td>G09-P37 [added on verification]</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S11</td>
+<td>booking_costing.dart:146</td>
+<td><code>'estimate — no invoice yet'</code></td>
+<td>Shown whenever no live invoice is found: while invoices load, when the invoice was cancelled, and when it is older than the newest 250. Accounts read 'no invoice yet' on a booking with an invoice number.</td>
+<td>Name the case ('Invoice cancelled', 'Invoice not loaded', 'Loading…'); never 'no invoice yet' when an invoice number exists.</td>
+</tr>
+<tr>
+<td>G09-P38 [added on verification]</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S15</td>
+<td>booking_reports.dart:243</td>
+<td><code>'Where an invoice exists its total is the selling figure.'</code></td>
+<td>The margin report says the invoice TOTAL is Selling, but it uses revenue net of tax (:654-656). A row checked against the invoice is lower by the tax with no explanation.</td>
+<td>Say 'invoice amount before tax', or add a Tax column. Wording only.</td>
+</tr>
+<tr>
+<td>G09-P39 [added on verification]</td>
+<td>major</td>
+<td>navigation-dead-end</td>
+<td>S15</td>
+<td>booking_reports_panel.dart:227</td>
+<td><code>the list widens it), and only over the departments</code></td>
+<td>The hint promises "Load more" on the list widens the reports. The button is labelled 'Load older (showing the newest 300)' (admin_booking_crm.dart:446) and is drawn only when the department-scoped count reaches 300 (<code>_loadOlder(mine.length)</code>, :372/:437), so most department users never get it: their reports and calendar cannot reach older bookings.</td>
+<td>One shared 'Showing bookings updated since <date> · Load older' control, shown whenever the raw window is full. Keep the test-pinned literal or update the test.</td>
+</tr>
+<tr>
+<td>G09-P40 [added on verification]</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S15</td>
+<td>booking_reports.dart:410</td>
+<td><code>[for (final c in b.components) bookingSpecFor(c.kind).label]</code></td>
+<td>'hajj' uses kUmrahSpec (booking_spec.dart:578), so a Hajj booking reads 'Umrah package' in reports, costing, document slots and calendar titles.</td>
+<td>Own label for Hajj (a spec decision).</td>
+</tr>
+<tr>
+<td>G09-P41 [added on verification]</td>
+<td>minor</td>
+<td>error-state</td>
+<td>S5</td>
+<td>booking_documents_panel.dart:295</td>
+<td><code>final isImage = data.startsWith('data:image');</code></td>
+<td>A missing stored file opens the viewer with the PDF icon, as if it were a PDF. Nothing says it is missing.</td>
+<td>'This file could not be found' state.</td>
+</tr>
+<tr>
+<td>G09-P42 [added on verification]</td>
+<td>minor</td>
+<td>navigation-dead-end</td>
+<td>S3</td>
+<td>booking_documents_panel.dart:192</td>
+<td><code>child: const Text('Open', style: TextStyle(fontSize: 11.5)),</code></td>
+<td>An 'ALSO ON FILE' line has only 'Open'. A file uploaded there by mistake can never be replaced or marked wrong.</td>
+<td>'Replace' (supersede) on loose files; still never delete.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="business-logic-flags-not-ux-fixes">Business-logic flags (not UX fixes)</h2>
+<ol>
+<li><strong>booking_costing.dart:68:</strong> the panel's Selling is <code>money.invoicedPkr</code>, which is the invoice <strong>totalPkr</strong>, including tax (booking_providers.dart:144). The reports use <strong>revenuePkr</strong>, which is net of tax (booking_reports.dart:654). The two profits disagree.</li>
+<li><strong>booking_costing.dart:210-214:</strong> removing a cost line deletes it. The timeline gets only 'Booking updated'. This contradicts the house rule in booking_documents.dart:17-18 that "nothing in this system deletes".</li>
+<li><strong>booking_costing.dart:103-108 and booking_crm.dart:856:</strong> cancelled components are listed and counted in Total cost and margin, without any mark.</li>
+<li><strong>booking_calendar.dart:99-143:</strong> calendar events include cancelled components of live bookings. docSlots skips them (booking_documents.dart:137).</li>
+<li><strong>booking_calendar_view.dart:257-272 and booking_reports.dart:471:</strong> a local clock time is printed with a foreign zone label (tzLabel). See the intent at booking_crm.dart:253-254.</li>
+<li><strong>booking_reports.dart:298-307:</strong> hajj is excluded from the per-service reports, so hajj components appear in none. 'groupTicket' produces a second report titled 'Air ticket bookings'.</li>
+<li><strong>booking_reports.dart:150-154:</strong> 'Flight departures' counts only kind 'flight', not 'groupTicket'.</li>
+<li><strong>booking_reports.dart:373-378:</strong> 'Profit by service' groups by the combination of services, not by service.</li>
+<li><strong>booking_reports.dart:276-295:</strong> the ticketing and free-cancel reports include deadlines that have already passed, although their blurbs say 'still ahead'.</li>
+<li><strong>booking_reports.dart:483-512:</strong> in the margin report, Invoiced is net while Received and Outstanding are gross. This is deliberate, but confusing.</li>
+<li><strong>booking_reports_panel.dart:68-70:</strong> reports run over the newest 300 bookings by updatedAt and the newest 250 invoices. A booking whose invoice is older falls back to the estimate silently.</li>
+<li><strong>booking_reports.dart:96-99:</strong> bookings with no createdAt are only in 'Any time'. This is intentional.</li>
+<li><strong>booking_reports.dart:163-167:</strong> the check-in/out windows use 24-hour <code>inDays</code>, not local days. <code>inDays</code> truncates, so a check-in 3 hours ago still counts and one 14 days 20 hours away is also included: 'within 14 days' really means up to just under 15. (corrected on verification)</li>
+<li><strong>booking_documents.dart:33:</strong> the 600 KB cap exists because of base64 in Firestore. It is an infrastructure rule.</li>
+<li><strong>booking_reports_panel.dart:51-52:</strong> an unknown report id falls back to 'All bookings', and a cost report requested by non-costing staff is silently swapped.</li>
+<li><strong>booking_spec.dart:578 [added on verification]:</strong> 'hajj' maps to kUmrahSpec, so every spec-derived label calls a Hajj component 'Umrah package' (and hajj has no per-service report).</li>
+<li><strong>booking_reports.dart:242-243 [added on verification]:</strong> the margin blurb (and the <code>_profitBy</code> comment at :523-525) say the invoice "total" is Selling; the figure is revenuePkr, net of tax. The rule is deliberate and pinned; the wording contradicts it.</li>
+<li><strong>booking_reports.dart:385 [added on verification]:</strong> bookings with no createdAt group as 'Undated' in Profit by day/month, and the newest-first string sort (:550) puts 'Undated' above every dated row.</li>
+<li><strong>admin_booking_crm.dart:437-438 [added on verification]:</strong> 'Load older' compares the department-scoped count with the raw 300 window, so department users rarely see it; the reports hint and the calendar depend on it. Outside this group's files.</li>
+</ol>
+<h2 id="must-keep-behaviours-found-here">Must-keep behaviours found here</h2>
+<ul>
+<li><strong>Documents never delete.</strong></li>
+<li>Replacing a file supersedes it and keeps the history (booking_documents.dart:242-245).</li>
+<li>Tests pin the absence of <code>.delete()</code> in booking_documents.dart and of <code>.delete(</code> and 'remove document' in booking_documents_panel.dart (test/booking_documents_test.dart:184-196). (corrected on verification)</li>
+<li><strong>Slots are derived from the specs, per component</strong> (booking_documents.dart:133-156). Tests in booking_documents_test.dart pin <code>missingDocuments</code> text such as 'Air ticket: Passport copy — …'.</li>
+<li><strong>The bytes are split into blob/main</strong> (test pins <code>collection('blob')</code> and no <code>'dataUri'</code> in the metadata).</li>
+<li><strong>Client-side 600 KB check and message</strong> (booking_documents_panel.dart:223-230).</li>
+<li><strong><code>BookingDocumentsPanel(</code> stays in booking_detail.dart</strong> (test, line 250).</li>
+<li><strong>Calendar:</strong></li>
+<li>The view uses only <code>calendarEvents(</code>.</li>
+<li>It must not contain <code>.deadlines</code>, <code>.tasks</code>, <code>startAt</code>, <code>endAt</code> or <code>confirmedBookingsProvider</code>.</li>
+<li><code>_grid(</code> occurs exactly 2 times.</li>
+<li><code>showBookingDetail(</code> occurs exactly 2 times.</li>
+<li>admin_booking_crm.dart keeps <code>BookingCalendar(bookings: mine)</code> and <code>label: Text('Calendar')</code>.</li>
+<li>(test/booking_calendar_test.dart:349-382)</li>
+<li><strong>Calendar titles and dates:</strong> event titles such as 'Check-in — Hotel', 'Departs — Air ticket' and 'Returns — Air ticket' (test lines 85-88), and the spanTitle formats, e.g. '31 August – 6 September 2026'.</li>
+<li><strong>Costing:</strong> the panel is shown only when <code>canSeeBookingCosts</code>; it never posts to the ledger.</li>
+<li><strong>Reports:</strong></li>
+<li><code>buildBookingReport(</code> is called exactly once in the panel.</li>
+<li>The panel uses <code>table.headers</code> and <code>table.rows</code>, the exporter import, <code>exportSheet(</code> and <code>exportPdf(</code>.</li>
+<li>It uses <code>myBookingsProvider</code> and not <code>confirmedBookingsProvider</code>.</li>
+<li>The InfoHint keeps the literal <code>"Load more"</code>.</li>
+<li>No 'TODO', 'Placeholder' or 'is coming' (test/booking_reports_test.dart:495-520; test/booking_lens_test.dart:350-361, 431-446).</li>
+<li>admin_booking_crm.dart keeps <code>showBookingReports(context)</code>.</li>
+<li><strong>Money rules</strong> in booking_reports.dart:642-684 (test/booking_reports_outstanding_test.dart).</li>
+<li><strong>Preview cap of 60 rows</strong> with its note; dated export filenames; the PDF note line.</li>
+<li><strong>[added on verification]</strong> Exports disabled when the table is empty or busy: the literal <code>table.isEmpty || _busy</code> is test-pinned (test/booking_reports_test.dart:524-526).</li>
+<li><strong>[added on verification]</strong> The four profit reports declare <code>needsCosts</code>; no operational report does; no non-cost report has a Cost/Margin/Margin %/Profit column (test/booking_costs_test.dart:99-135).</li>
+<li><strong>[added on verification]</strong> <code>kBookingDocMaxBytes == 600 * 1024</code> is test-pinned.</li>
+<li><strong>[added on verification]</strong> A negative cost line is a correction, not an error (test/booking_costs_test.dart:165); the dialog's helper text says so.</li>
+<li><strong>Not in these files:</strong> the PDF theme selection, the Urdu/English pre-print gate, voucher picker, autosave drafts, the list KPI strip and per-row actions. The reports PDF uses <code>exportPdf</code>, which does <strong>not</strong> pass through print_language.dart.</li>
+</ul>
+<h2 id="backend-contract-touched">Backend contract touched</h2>
+<p>No <code>POST /admin/gateway</code> action is called from these files (<code>grep gateway|AdminApi</code> gives 0 hits).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Name</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>firestore-read</td>
+<td>confirmedBookings/{n}/documents (stream)</td>
+<td>booking_documents.dart:175-179</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>confirmedBookings/{n}/documents/{id} (batch)</td>
+<td>booking_documents.dart:212</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>…/documents/{id}/blob/main</td>
+<td>booking_documents.dart:225</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>confirmedBookings/{n}/timeline 'Document uploaded'</td>
+<td>booking_documents.dart:230-241</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>…/documents/{prev} merge supersededAt</td>
+<td>booking_documents.dart:243-244</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td>…/blob/main get</td>
+<td>booking_documents.dart:251-253</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>notifications + notificationOutbox (event booking.docs)</td>
+<td>booking_documents_panel.dart:263</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td>confirmedBookings/{n} set-merge of the whole booking (BookingRepo.save) + timeline 'Booking updated'</td>
+<td>booking_costing.dart:219-221</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td>invoices (bookingMoneyProvider / invoicesProvider, newest 250)</td>
+<td>booking_costing.dart:63; booking_reports_panel.dart:70</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td>confirmedBookings (myBookingsProvider, newest 300)</td>
+<td>booking_reports_panel.dart:68</td>
+</tr>
+<tr>
+<td>other</td>
+<td>file_selector openFile</td>
+<td>booking_documents_panel.dart:219</td>
+</tr>
+<tr>
+<td>other</td>
+<td>exportSheet (.xlsx) / exportPdf (branded PDF)</td>
+<td>booking_reports_panel.dart:237, :248</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="design-system-usage-my-7-files-only">Design-system usage (my 7 files only)</h2>
+<p>Commands were run from <code>lib/features/admin</code> with <code>F="booking_documents_panel.dart booking_documents.dart booking_calendar.dart booking_calendar_view.dart booking_costing.dart booking_reports.dart booking_reports_panel.dart"</code>, then <code>grep -c -- "&lt;pattern&gt;" $F</code> summed per pattern:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Count</th>
+<th>Per file</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Color(0x</code></td>
+<td>0</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>Colors.</code></td>
+<td>0</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>cc.</code> (older palette)</td>
+<td>44</td>
+<td>docs_panel 12, calendar_view 13, costing 11, reports_panel 8</td>
+</tr>
+<tr>
+<td><code>AdminColors.</code></td>
+<td>0</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>fontSize:</code> literals</td>
+<td>16</td>
+<td>docs_panel 6, calendar_view 2, costing 5, reports_panel 3</td>
+</tr>
+<tr>
+<td><code>TextStyle(</code></td>
+<td>3</td>
+<td>docs_panel 3 (all <code>TextStyle(fontSize: 11.5)</code>)</td>
+</tr>
+<tr>
+<td><code>AppType.</code></td>
+<td>37</td>
+<td>docs_panel 9, calendar_view 7, costing 11, reports_panel 10</td>
+</tr>
+<tr>
+<td><code>GoogleFonts.</code></td>
+<td>0</td>
+<td>—</td>
+</tr>
+<tr>
+<td>ElevatedButton / FilledButton / OutlinedButton / TextButton</td>
+<td>0 / 2 / 1 / 9</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>IconButton(</code></td>
+<td>4</td>
+<td>3 with a tooltip; the reports close X has none</td>
+</tr>
+<tr>
+<td><code>SnackBar(</code></td>
+<td>2</td>
+<td>plus 3 <code>runGuarded(</code> which raise SnackBars</td>
+</tr>
+<tr>
+<td><code>AlertDialog(</code></td>
+<td>1</td>
+<td>costing; plus 2 raw <code>Dialog(</code> (viewer, reports)</td>
+</tr>
+<tr>
+<td>Circular/LinearProgressIndicator</td>
+<td>0</td>
+<td>—</td>
+</tr>
+<tr>
+<td>skeleton / shimmer</td>
+<td>0</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Shared components</td>
+<td>—</td>
+<td><code>AdminPanel</code> 4, <code>InfoHint</code> 5, <code>StatusPill</code> 3, <code>EmptyState</code> 2, <code>FilterDropdown</code> 1, <code>DualPane</code> 1, <code>dialogWidth</code> 2, <code>runGuarded</code> 3; <code>AppSpace.</code> 31, <code>AppRadius.</code> 1</td>
+</tr>
+</tbody>
+</table></div>
+<p>Everything here is the older console system. Nothing uses the Mavens Live <code>AdminColors</code>/<code>AdminSpacing</code> tokens. Commit 6f3fb05 ("Mavens Live redesign: responsive booking reports panel") only added <code>DualPane</code>.</p>
+<h2 id="redesign-recommendations">Redesign recommendations</h2>
+<p><strong>Pattern A: "record cards inside the booking" (S1-S3, S11).</strong> The documents checklist and the costing panel should become two cards in the same booking-detail layout. Each card has:
+- a header with a title, a one-line visible explanation (replacing the InfoHints), a status/KPI summary, and <strong>one</strong> card action ('Upload document' / 'Add a cost');
+- a skeleton on first load, and an explained error with Retry;
+- rows built from one shared list-row component (status icon, title, meta line with a person's name and date, trailing action).</p>
+<p>For documents:
+- The row's single button follows its state (Upload → Replace).
+- A 'Versions (n)' disclosure lists the superseded files with Open.</p>
+<p>For costing:
+- Three KPI tiles (Selling with its basis caption, Total cost, Gross profit and %).
+- Formatted PKR, right-aligned.
+- Remove sits behind a confirm dialog that names the line and amount, followed by an undo toast.
+- The same <code>BookingDocRepo.upload</code> and <code>BookingRepo.save</code> calls.</p>
+<p><strong>Pattern B: "action dialog with a progress state" (S4, S12).</strong>
+- Inline field validation and a saving state on the primary button.
+- A success toast ('passport.jpg saved. The previous version is kept.', 'Cost added').
+- Plain-language failures, keeping the 600 KB message.
+- Optional name field for loose uploads.</p>
+<p><strong>Pattern C: "file preview sheet" (S5).</strong>
+- Open at once with a loader.
+- Show an image preview, or a PDF preview with 'Download' / 'Open in new tab' as the primary action.
+- File details, Close. Shareable with any other in-console document viewer.</p>
+<p><strong>Pattern D: "calendar page" (S6-S10).</strong>
+- <strong>Toolbar:</strong> a Wrap with the segmented Day/Week/Month, the chevrons around the range title, 'Today', and an event count for the visible range.
+- <strong>Filters:</strong> a static legend for the four types plus urgency, and a separate 'Show:' filter.
+- <strong>Month cells:</strong> at most 3 chips, then '+N more' → day.
+- <strong>Phones (under about 600px):</strong> default to an agenda list (the S10 card) with a compact month strip.
+- <strong>Time and window:</strong> times in the event's own zone; a visible note about the loaded window with 'Load more'.
+- <strong>Unchanged:</strong> the events still come only from <code>calendarEvents</code>, and <code>_grid</code> and <code>showBookingDetail</code> keep their single definitions, which the tests pin.</p>
+<p><strong>Pattern E: "reports workspace" (S13-S15).</strong>
+- <strong>Promote to a full page</strong> inside Booking CRM rather than an 86%-height dialog.
+- <strong>Left:</strong> a grouped report list with unique titles and a clear selected state. On phones it becomes a searchable select at the top.
+- <strong>Header:</strong> title, one-line description and a 'Period' filter, stacked on phones.
+- <strong>Table:</strong> a shared data table with a sticky header, formatted PKR and dates, and plain column names.
+- <strong>Primary action:</strong> one 'Download' split button (Excel / PDF) with a spinner and success toast.
+- <strong>Money reports:</strong> a band saying "Invoices still loading", with downloads disabled until loaded.
+- <strong>Neutral empty state.</strong>
+- <strong>Unchanged:</strong> <code>buildBookingReport</code> is still called once, through the same <code>exportSheet</code>/<code>exportPdf</code> and the same PDF design.</p>
+<p>The money-basis disagreements (P11, P13, P14) and the report-definition quirks (hajj, groupTicket, past deadlines) need an owner decision first. The redesign must not change the figures on its own.</p>
+<h2 id="refuted-on-verification">Refuted on verification</h2>
+<p>None. Every one of the 36 original problems was confirmed at its cited line; four were corrected (P5 severity, P8, P27 and P36 wording) rather than refuted.</p></div></body></html>

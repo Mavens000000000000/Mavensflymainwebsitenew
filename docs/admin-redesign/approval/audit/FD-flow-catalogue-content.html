@@ -1,0 +1,1250 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FD: Website catalogue and content flow, end to end (as staff experience it)</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="fd-website-catalogue-and-content-flow-end-to-end-as-staff-experience-it">FD: Website catalogue and content flow, end to end (as staff experience it)</h1>
+<p>Scope: the staff member who keeps the website's packages, prices and words up to date. Every line of admin_packages, admin_group_tickets, admin_services_cms, admin_visas, admin_content_cms and lib/core/utils/export/import_preview.dart was followed into the repository methods they call (admin_providers.dart), the shared readers (lib/data/cms_providers.dart, lib/data/repositories.dart, lib/data/group_tickets_providers.dart), the seed (lib/data/seed_frontend_data.dart), the database rules for these collections (firestore.rules), the old storefront screens that read them, the old prerenderer (tool/seo) and the build that runs it (Dockerfile, .github/workflows/deploy.yml). To answer "does the public website change?", the live public website's own checkout at /home/user/mavensflyhtml was read, read-only, for where it gets its prices and words. Nothing was changed anywhere. 2026-12-03.</p>
+<p>Screen ids are from INDEX.json (group G13 unless another group is named). Problem ids (G13-P2) are from the group reports and PROBLEMS.md. Breaks with no screen problem number get this study's own reference, "FD F1" to "FD F12" (listed under "Friction points, ranked"). Owner questions are BF-NN, keep items KP-NNN.</p>
+<h2 id="summary-for-synthesis">Summary for synthesis</h2>
+<ol>
+<li><strong>The link the console promises does not exist.</strong> The live public website, mavensflytravel.com, is 174 hand-written static HTML files in a separate repository with no build step (docs/enterprise-audit/BRIEF.md:21). Its prices and words are typed into its own files: the ten packages and their prices in <code>assets/js/main.js:84</code> (<code>var PKGS=[</code>) and again in <code>assets/js/mf-booking.js:55-68</code>, the booking discount and tax fixed at 0 (<code>var BK_DISCOUNT_PCT=0, BK_TAX_PCT=0;</code>, main.js:252), the visa fees in each <code>visas/&lt;country&gt;/index.html</code>. It reads none of the Firestore collections or settings this flow writes (packages, groupTickets, categories, services, rates, visas, reviews, faqs, offers, posts, airlines, docRequirements, botRules, settings/pricing, hero, site, bot). Its only database traffic is writing enquiries and bookings and the "track my request" lookup (mf-config.js:66-76) (corrected on verification: was worded as if the tracker read Firestore. The static site reads nothing from Firestore at all: the tracker asks a server endpoint, <code>MF.API_BASE + '/trackRequest?'</code> (mf-track.js:105-110). Its writes are bookings (mf-booking.js:154, 161, 167), enquiries (mf-enquiry.js:76), visa applications (mf-visa.js:128, 146, 153), trip plans (mf-plan.js:102) and visit attribution (mf-attribution.js:156)). <strong>Nothing saved in Packages &amp; Services, Group Tickets, Services &amp; Rates, Visas or Website Content reaches mavensflytravel.com, today, by any route: not live, not at a build, not by a button.</strong> (FD F1, blocker.)</li>
+<li><strong>What the edits do reach:</strong> the OLD Flutter storefront that is still in this repository and still answers at <code>mavensfly.web.app</code> and <code>mavensfly.firebaseapp.com</code> (evidence/LIVE.md:374-387). [added on verification] It also answers on the console's own host: <code>admin.mavensflytravel.com/umrah-packages</code>, <code>/visas</code>, <code>/contact</code> and <code>/package/umrah-economy-15</code> return 200 with prerendered titles such as "Umrah Packages 2026 Pakistan — from PKR 285,000" (evidence/LIVE.md:363-373; BRIEF.md:23 "Old properties still answering | <code>admin.mavensflytravel.com/&lt;public path&gt;</code>"). That storefront reads every one of these collections live (<code>.snapshots()</code>, cms_providers.dart:22-30), so there a change shows within seconds, with no release step. The same repository's old prerenderer (tool/seo) bakes its OWN hard-coded copy of the packages and visas into static HTML (routes.mjs:68, 228) and reads Firestore only for news posts, campaign pages and SEO overrides, and only when the Docker image is built (corrected on verification: was "only when a push to <code>main</code> triggers a build (deploy.yml:23-41)". The prerender runs only inside the Docker build of the image Coolify serves at admin.mavensflytravel.com (Dockerfile:114; tool/seo/firestore-rest.mjs:3 "The prerenderer runs inside <code>docker build</code>"). The Firebase workflow does not run it (deploy.yml:108-110 "stay with the prerender in the Dockerfile"); it only pokes Coolify in its last step, after every earlier step has passed (deploy.yml:413-439), and that workflow has not passed on <code>main</code> since 2 October (BL-baseline.md:30). The Firebase copy has no prerendered pages: every path on mavensfly.web.app returns the same 18,302-byte page with one generic title (LIVE.md:374-387)). The public site no longer uses that prerender either (BRIEF.md:22, corrected on verification: was BRIEF.md:23).</li>
+<li><strong>Every "it is live" sentence in these screens is therefore wrong for the real website</strong>, and staff have no way to tell. Quoted promises: "Everything here shows live on the public site (Services pages)." (admin_services_cms.dart:59-62); "customers see changes instantly" (admin_visas.dart:43-44); "Saved — live now." (admin_content_cms.dart:174, 865, 1110); "It disappears from the public website immediately." (admin_content_cms.dart:359-361); "The package is removed from the backend and the website." (admin_packages.dart:290-291); "The public page will show this package at PKR 0." (admin_packages.dart:702-703). This is the wider form of owner question BF-123.</li>
+<li><strong>Prices can be saved wrong without a word</strong> (true even on the old storefront and in the console's own Service Costing page): a rate typed "32,000" is saved as PKR 0 under "Rate saved." (G13-P2, admin_services_cms.dart:462); group ticket price and seats typed with a comma are saved as 0, and 0 seats flips the group to Sold Out (G13-P3, admin_group_tickets.dart:851-869); a visa tier keeps only the digits, so "32000.50" becomes PKR 3,200,050 and "30 days | TBC" becomes PKR 0 (FD F4, admin_visas.dart:309-312). The editors read a typed number in four different ways (see Key numbers); only the package editor, the visa editor and the import accept a comma (admin_packages.dart:690-691, admin_visas.dart:311, import_preview.dart:33-39).</li>
+<li><strong>A zero price spreads.</strong> On the old storefront the homepage "from" price for Umrah and Tours is the lowest live package price (marketplace_section.dart:219-225), and the visa "from" price is the lowest visa tier (228-236). One package saved through "Save at PKR 0", or one visa tier saved as 0, makes the homepage say "from PKR 0" for the whole category. The guard's text speaks only of "this package" (FD F5).</li>
+<li><strong>Show/hide, reorder and delete are mostly silent.</strong> Package and group-ticket show/hide, every Services &amp; Rates row action, and content show/hide and delete are fire-and-forget writes with no result message (G13-P6, P8, P9, P10). The group-ticket eye and the assistant switch are shown to people the rules refuse, and fail with nothing said (G13-P8, G13-P21). Moving a package works inside whatever filter is on, so it can jump over rows the filter is hiding, and a new package always gets position 0, the same as the first seeded one (FD F7).</li>
+<li><strong>There is no undo anywhere and no record of what the old value was.</strong> Deletes say "There is no undo."; visa "Reset to defaults" deletes a hand-made visa outright (G13-P26, BF-73); every write in this flow logs through <code>_log</code>, which stores only a one-line summary (admin_providers.dart:612-621) (corrected on verification: was "the team activity feed stores only a one-line summary, never the old and new values". The feed CAN keep the old and new value: <code>logChange</code> writes <code>previousValue</code> and <code>newValue</code> (admin_providers.dart:505-531; cms_models.dart:1106-1127), and the hotel desk, finance and journal screens use it (admin_hotel_desk.dart:276, 4654; admin_finance.dart:1470; admin_journal.dart:120). No catalogue or content write does), and show/hide and reorder through <code>setEnabled</code>/<code>setOrder</code> write no activity line at all (651-659). [added on verification] A package delete is logged as <code>'Package $id'</code>, the database id only, not the title (admin_providers.dart:673).</li>
+<li><strong>The seed buttons put sample data on the storefront.</strong> "Import website content" (Packages, Services &amp; Rates) and "Sync website content" (Dashboard, Super Admin) seed every empty collection, including sample group tickets with 40 seats, status Available, visible, and the note "Sample group — update dates, seats and fare from the admin portal." (seed_frontend_data.dart:120-150; G13-P14, G02-P2, BF-74). The seed never overwrites real data (KP-144).</li>
+<li><strong>Two Contact &amp; Footer fields are dangerous or dead</strong> (FD F2, FD F3). "Office address" is saved and read by nothing: the footer prints the address written in code (footer.dart:205, <code>AppConstants.officeStreet</code>). "WhatsApp number (92XXXXXXXXXX)" has no check; any value with 11 or more digits replaces the number behind every WhatsApp button on the old storefront (cms_providers.dart:73-76), including a number typed with a leading 0 instead of 92.</li>
+<li><strong>Imports add, never update.</strong> Re-importing a package list or a group list creates duplicates (G13-P17, G13-P18); re-importing a rate list adds a second rate under every service and leaves the old price live beside the new one (FD F6, admin_services_cms.dart:270-283).</li>
+<li><strong>Hand-offs to make one click (detail at the end):</strong> "Publish to website" with a visible status per item (draft / on the website / changed since publish); one money box everywhere; "Preview on the website" from every editor; "Update prices from file" (match and update, with a before/after preview); "Undo" for show/hide, reorder and delete; one switch for "Assistant on the website" that says who may change it.</li>
+<li><strong>Keep</strong> (KP-135 to KP-144): the per-row brochure and fare-sheet PDFs, the Group Tickets KPI strip, cost hidden from non-cost users, the seats-follow-status rule, the "Save with no price?" guard, delete confirmations, the import preview, the fixed visa address, the gates that match the rules, the seed's never-overwrite rule.</li>
+<li>[added on verification] <strong>"Hidden" is not always hidden, even on the old storefront.</strong> A visa switched off with "Visible" disappears from the Visas list only (visa_assistance_screen.dart:22-23): its own page and its apply page still open by direct link (visa_country_screen.dart:23-25; visa_apply_screen.dart:221-223), and its tiers still count towards the homepage visa "from" price, because that loop has no <code>enabled</code> check (marketplace_section.dart:228-236). A hidden news post still opens by its link (news_screens.dart:113-115). Changing a news post's title changes its web address (the address is the title's words plus six characters of the id, cms_models.dart:635-640), so a link shared before the change shows "Post not found." (news_screens.dart:114-120) (FD F13).</li>
+<li>[added on verification] <strong>The first item published replaces the whole built-in list.</strong> For reviews, FAQs, airlines and booking documents the old storefront shows the built-in samples only while no enabled item exists; one enabled item replaces all of them, and hiding the last one brings every built-in sample back (home_screen.dart:882-886; reviews_screen.dart:61-64; faq_screen.dart:19-28; home_sections.dart:812-815, 935-938; booking_screen.dart:321-326). Offers have no built-in list: with none enabled the band is not shown (home_sections.dart:37-40). The console's empty text says only "the site shows its built-in content until you add items here." (admin_content_cms.dart:301-302) (FD F14).</li>
+<li>[added on verification] <strong>Two more ways to publish a price of 0 or below.</strong> The group-ticket editor has no "Save with no price?" guard: a blank "Selling price *" saves PKR 0 under "Group ticket saved." (admin_group_tickets.dart:869, 886); the package import accepts "0" as a price (the check only asks for a number, import_preview.dart:33-36) and writes it with no warning (admin_packages.dart:395-397). The package and rate editors accept a minus sign: "-5000" passes the package check and is saved (admin_packages.dart:690-698, 717-719) (FD F15).</li>
+</ol>
+<p>Key numbers:
+- Sidebar entries in this flow: 5 (Packages &amp; Services, Group Tickets, Services &amp; Rates, Visas, Website Content) plus the Dashboard's "Sync website content"; 38 screens and dialogs (G13-S1 to G13-S38).
+- Collections and settings documents this flow writes: 13 collections and 4 settings documents (listed in "Where each saved value goes").
+- Of those 17, the live public website reads 0. The old Flutter storefront reads all 17 (one field, "Office address" in settings/site, is read by nothing). The old prerenderer reads 1 of them (<code>posts</code>), only at a build.
+- Rules for reading a typed number: 4. Comma allowed and anything else refused with a message (package editor, import); anything that is not a plain whole number silently becomes 0 (rates, group tickets, package nights); every non-digit silently dropped (visa tiers); a decimal or silently 0 (Pricing tab).
+- Row actions that give no result message: show/hide on 4 screens (packages, group tickets, Services &amp; Rates, content lists), reorder on 2 (packages, Services &amp; Rates), delete on 2 (Services &amp; Rates, content lists).</p>
+<hr />
+<h2 id="where-the-public-website-gets-these-values-the-decisive-fact">Where the public website gets these values (the decisive fact)</h2>
+<pre><code> STAFF CONSOLE (admin.mavensflytravel.com/admin)
+   Packages &amp; Services | Group Tickets | Services &amp; Rates | Visas | Website Content
+                    |
+                    |  every Save, eye, arrow, bin = a direct Firestore write
+                    v
+            FIRESTORE (project mavensfly)
+   packages  groupTickets  categories  services  rates  visas
+   reviews  faqs  offers  posts  airlines  docRequirements  botRules
+   settings/pricing  settings/hero  settings/site  settings/bot
+        |                         |                          |
+        | live (seconds)          | only at a build          | NOTHING
+        v                         | (push to main)           |
+  OLD FLUTTER STOREFRONT          v                          x
+  mavensfly.web.app        OLD PRERENDER tool/seo            x
+  mavensfly.firebaseapp.com  reads: posts, marketingPages,   x
+  (this repo; Firebase copy   seoOverrides                    x
+   last published 2 Oct)                                     x
+                             packages + visas: its OWN       x
+                             copy typed in routes.mjs        x
+                                                             x
+                                    LIVE PUBLIC WEBSITE  mavensflytravel.com
+                                    174 static HTML files, separate repository
+                                    prices typed in main.js:84, mf-booking.js:55-68
+                                    visa fees typed in visas/&lt;country&gt;/index.html
+                                    discount and tax fixed at 0 (main.js:252)
+                                    reads from Firestore: only &quot;track my request&quot;
+</code></pre>
+<p>(corrected on verification: two labels in the diagram above are inexact and are kept only so earlier readers can match them. "reads from Firestore: only track my request" should read "reads nothing from Firestore; the tracker asks a server endpoint" (mf-track.js:105-110). "only at a build (push to main)" should read "only when the Docker image for admin.mavensflytravel.com is built" (Dockerfile:114; deploy.yml:108-110, 413-439). [added on verification] The old storefront box also answers on the console's own host, admin.mavensflytravel.com/<public path>, with the prerendered pages (LIVE.md:363-373).)</p>
+<p>How each part was established:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Claim</th>
+<th>Evidence (path:line, quoted)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The public site is a separate, hand-written static site</td>
+<td>docs/enterprise-audit/BRIEF.md:21: "174 hand-written static HTML files, one folder per URL ... No build step. Live pages are byte-identical to this checkout (verified)."</td>
+</tr>
+<tr>
+<td>This repository's storefront and prerender are no longer used by the public site</td>
+<td>BRIEF.md:22 (corrected on verification: was BRIEF.md:23): "The same repo still holds the OLD Flutter storefront and its SEO prerender (<code>tool/seo</code>), which the public site no longer uses."</td>
+</tr>
+<tr>
+<td>Public package prices are typed into the static site</td>
+<td>/home/user/mavensflyhtml/assets/js/main.js:83-84: "/<em> ---------- data (locked facts only) ---------- </em>/ var PKGS=[ {id:'umrah-economy-15',...,price:285000" ; assets/js/mf-booking.js:55-57: "Live package ids + from-prices + kind, copied from the merged build (main.js PKGS)."</td>
+</tr>
+<tr>
+<td>The booking calculator on the public site ignores settings/pricing</td>
+<td>main.js:252: "var BK_DISCOUNT_PCT=0, BK_TAX_PCT=0; /<em> live settings/pricing defaults; rows show only when &gt; 0 </em>/"; mf-booking.js:89: "var total = p.price * n; /<em> discount/tax are 0 in this build </em>/"</td>
+</tr>
+<tr>
+<td>The public site's database use</td>
+<td>mf-config.js:66-76: <code>MF.COLLECTIONS = { bookings, bookingDocuments, bookingNotes, inquiries, hotelRequests, hotelRequestStatus, packages, visas }</code>. A search of every script for <code>getDoc</code>, <code>onSnapshot</code> and <code>MF.firestore</code> finds only writes (<code>MF.firestoreAdd</code> in mf-booking.js:154, mf-enquiry.js:76, mf-plan.js:102, mf-visa.js:128, mf-attribution.js:156; [added on verification] also mf-booking.js:161, 167 and mf-visa.js:146, 153) and the track lookup (mf-track.js) (corrected on verification: the track lookup is not a Firestore read; it calls <code>MF.API_BASE + '/trackRequest?'</code> with <code>fetch</code> (mf-track.js:105-110). <code>getDoc</code> exists in mf-firebase.js:75 but nothing calls it). The names <code>packages</code> and <code>visas</code> are listed but never read. No page or script names groupTickets, botRules or any settings document.</td>
+</tr>
+<tr>
+<td>Visa fees on the public site are typed per page</td>
+<td>All 20 <code>visas/&lt;country&gt;/index.html</code> pages carry PKR amounts as plain text (6 to 26 each); <code>visas/uae/index.html</code>, for example, has PKR 10,000, 15,000, 20,000, 27,000, 32,000, 40,000, 44,000 and 61,000</td>
+</tr>
+<tr>
+<td>/admin on the public site goes to the console</td>
+<td>/home/user/mavensflyhtml/nginx.conf:77-78: <code>location = /admin { return 301 https://admin.mavensflytravel.com/admin; }</code></td>
+</tr>
+<tr>
+<td>The old storefront still answers</td>
+<td>evidence/LIVE.md:374-387: <code>mavensfly.web.app</code> and <code>mavensfly.firebaseapp.com</code> return 200 for <code>/</code>, <code>/umrah-packages</code>, <code>/visas</code>, <code>/contact</code>, <code>/package/umrah-economy-15</code></td>
+</tr>
+<tr>
+<td>[added on verification] It also answers on the console's host, with the prerendered pages</td>
+<td>evidence/LIVE.md:363-373, under "Other hosts serving the public site": <code>admin.mavensflytravel.com</code> <code>/umrah-packages</code> 200, title "Umrah Packages 2026 Pakistan — from PKR 285,000"; <code>/package/umrah-economy-15</code> 200, "15-Day Economy Umrah Package Pakistan — from PKR 285,000". On mavensfly.web.app every path returns the same 18,302 bytes and one generic title (374-387), so the Firebase copy carries no prerender</td>
+</tr>
+<tr>
+<td>The old storefront reads live</td>
+<td>lib/data/cms_providers.dart:10-12: "Shared CMS streams — consumed by BOTH the public storefront (read) and the admin portal (read/write)."; <code>_col</code> uses <code>.collection(collection).snapshots()</code> (22-24); packages through lib/data/repositories.dart:41-61</td>
+</tr>
+<tr>
+<td>The old prerender keeps its own copy of packages and visas</td>
+<td>tool/seo/routes.mjs:1-3: "Mirrors the app's Dart content (lib/data/content/*, lib/data/sample_data.dart); update both when data changes."; routes.mjs:68 <code>const packages = [</code>; routes.mjs:227 "// Condensed from lib/data/content/visa_countries_data.dart"</td>
+</tr>
+<tr>
+<td>The only check of that copy compares it with the sample file, never with what staff saved</td>
+<td>tool/build/check_package_consistency.mjs:37-38 (corrected on verification: was 36-37): <code>const DART = 'lib/data/sample_data.dart'; const SEO = 'tool/seo/routes.mjs';</code></td>
+</tr>
+<tr>
+<td>The old prerender reads Firestore only for posts, campaign pages and overrides</td>
+<td>tool/seo/posts.mjs:122 <code>const res = await list('posts');</code>; promo.mjs:44 <code>fetchRest('marketingPages', slug)</code>; overrides.mjs:166 <code>fetchOverrides</code>; no other <code>fetchDoc</code> or <code>listDocs</code> call in tool/seo</td>
+</tr>
+<tr>
+<td>A build happens only on a push to main</td>
+<td>.github/workflows/deploy.yml:23-41 (<code>push: branches: main, master</code>, <code>pull_request</code>, <code>workflow_dispatch</code>; no schedule); no file in functions/ or server/ starts a build when content is saved (search for <code>repository_dispatch</code>, <code>workflow_dispatch</code>, <code>redeploy</code>: the three hits, functions/vendor-pull.js:528, server/crons.js:7, server/app.js:2118, are comments or messages about other things) (corrected on verification: was presented as the prerender's trigger. This workflow builds and deploys Firebase Hosting and rules and does NOT run the prerender (deploy.yml:108-110); the prerender runs in the Docker build (Dockerfile:114), which the workflow starts only in its last step, through the <code>COOLIFY_WEBHOOK</code> secret, after a successful push run (deploy.yml:413-439). Whether Coolify also rebuilds on its own on each push cannot be told from the repository; docs/COOLIFY-DEPLOY.md:64 names that as an option. A run can also be started by hand (<code>workflow_dispatch</code>, deploy.yml:41))</td>
+</tr>
+</tbody>
+</table></div>
+<p>Consequence in plain words: a staff member who changes the Economy Umrah price in "Packages &amp; Services" changes it on mavensfly.web.app within seconds and on mavensflytravel.com never. The price a customer sees on the real website, and the price written into the customer's booking by the real website (mf-booking.js:87-89), stays whatever a developer last typed into the static site's files.</p>
+<hr />
+<h2 id="the-flow-as-a-diagram-as-the-console-presents-it-today">The flow as a diagram (as the console presents it today)</h2>
+<pre><code> [Sidebar: Packages &amp; Services G13-S1]       [Sidebar: Group Tickets G13-S6]
+   &quot;New Package / Service&quot; &gt; editor S3          &quot;New Group Ticket&quot; &gt; editor S8
+   row: Move up/down, Download PDF,              row: Fare sheet PDF, eye, Delete
+        eye, Delete &gt; confirm S4                 &quot;Import Excel&quot; &gt; S36 &gt; S37
+   &quot;Import Excel&quot; &gt; S36 &gt; S37                    (empty) &quot;Add first group&quot;
+   (empty) &quot;Import website content&quot; = SEED
+          |                                             |
+ [Sidebar: Services &amp; Rates G13-S10]           [Sidebar: Visas G13-S16]
+   Categories &gt; Services &gt; Rate options (S11)   &quot;New Visa&quot; / row &gt; editor S17
+   &quot;Add&quot; per column &gt; S12 / S13 / S14            &quot;Reset to defaults&quot; &gt; S18
+   row: Move up, eye, Edit, Delete &gt; S15         (no delete, no reorder)
+   &quot;Import Excel&quot; &gt; S36 &gt; S37
+   (no categories) &quot;Import website content&quot; = SEED
+          |                                             |
+ [Sidebar: Website Content G13-S19]  10 tabs
+   Reviews S20/S21  FAQs S22  Offers S23  News/Blog S24  Airlines S25/S26
+   Booking Docs S27  (list tabs: &quot;Add&quot;, eye, pencil, bin &gt; S34)
+   Pricing S28  AI Bot S29 (switch + texts + rules S30)  Hero S31  Contact &amp; Footer S32
+   (settings tabs: one &quot;Save&quot; each, Super Admin only by the rules)
+          |
+          v   every action = one direct Firestore write (no gateway, no server step)
+   saved in Firestore &gt; old Flutter storefront shows it within seconds
+                      &gt; LIVE public website: never (see the section above)
+                      &gt; console's own pages that read it: Service Costing (G11-S11)
+                        reads package and rate prices; the brochure and fare-sheet
+                        PDFs (KP-135) print the saved values for staff to send
+</code></pre>
+<hr />
+<h2 id="step-a-a-package-is-added-or-changed-packages--services">Step A. A package is added or changed (Packages &amp; Services)</h2>
+<p>Sidebar "Packages &amp; Services" (admin_dashboard.dart:151), screen G13-S1 <code>AdminPackagesSection</code> (admin_packages.dart:40). Shown to <code>packages.view</code>; the eye needs <code>packages.publish</code> (<code>_canPublish</code>, 50-51) and the bin <code>packages.delete</code> (52-53). "New Package / Service", "Import Excel", a row tap and the move arrows have no gate in the screen, although the rules need <code>packages.edit</code> or <code>packages.create</code> (firestore.rules:136-140).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Step</th>
+<th>Screen and exact label (path:line)</th>
+<th>What happens</th>
+<th>Feedback</th>
+<th>Where staff trip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A1</td>
+<td>Open the list</td>
+<td>G13-S1 title "Packages &amp; Services", subtitle "Every sellable product — flexible for any service type, fully manual fields." (admin_packages.dart:97-100); search "Search title / type / destination…" (134); "Type" filter (138)</td>
+<td>Reads <code>packages</code> live through <code>adminPackagesProvider</code> (admin_providers.dart:150-156), hidden ones included</td>
+<td>Skeleton, plain error with "Try again" (<code>AsyncSection</code>, 63-66)</td>
+<td>The list shows nothing about the public website: no "on the website since", no "last changed by". The only state shown is a red "hidden" pill (228-231) and a "featured" pill (224-227)</td>
+</tr>
+<tr>
+<td>A2</td>
+<td>Start a new one</td>
+<td>"New Package / Service" (123)</td>
+<td>Opens G13-S3 with <code>barrierDismissible: false</code> (417-424), title "New Package / Service" (493-495)</td>
+<td>none</td>
+<td>Offered to view-only roles; their Save then fails silently (G13-P4, G13-P42)</td>
+</tr>
+<tr>
+<td>A3</td>
+<td>Fill it in</td>
+<td>G13-S3: "Service type (any — e.g. Honeymoon Tour)" with suggestions G13-S38 (785, list at 28-38); "Storefront section" "Umrah pages" / "Tours pages" (511-523); "Featured" (533); "Title <em>" (543); "Price </em>" (562); "Currency" (570, default 'PKR', 449-450); "Nights (0 = n/a)" (578); hotels, image and gallery URLs, inclusions, exclusions, itinerary, documents, terms, FAQs and custom fields</td>
+<td>Nothing until Save</td>
+<td>none</td>
+<td>"Storefront section", not "Service type", decides whether the package appears under Umrah or Tours on the storefront (<code>category</code>, 712; repositories.dart:63-73). "Currency" is free text but every price is shown and charged as PKR (243; booking_screen.dart:99; BF-47). "Nights" typed as "14 nights" is saved as 0 with no message (723; G13-P28). Phone width breaks the form (G13-P29)</td>
+</tr>
+<tr>
+<td>A4</td>
+<td>Save</td>
+<td>"Save" (764)</td>
+<td>Title check: snackbar "Give the package a title before saving." (684-688). Price check: commas removed, then "The price is not a number — digits only, e.g. 185000." (690-697). Price 0 or blank opens G13-S5 "Save with no price?" / "The public page will show this package at PKR 0. Continue only if that is intended." / "Save at PKR 0" (698-708). Then <code>savePackage</code> writes the WHOLE document with <code>set()</code> (admin_providers.dart:662-669, 667), <code>enabled: e?.enabled ?? true</code>, <code>order: e?.order ?? 0</code> (admin_packages.dart:756-757), and one activity line 'Package "<title>"' (admin_providers.dart:668)</td>
+<td>Success: the dialog just closes (762). Failure: nothing; the call is not guarded (759-761), so a refused save leaves the dialog open with no message (G13-P4). No busy state; a second press can write a second package (G13-P5)</td>
+<td>The checks appear as snackbars behind the dialog (G13-S3). "The public page will show this package at PKR 0" is wrong twice: the real public site never shows it (FD F1), and on the old storefront the homepage "from" price for the whole category becomes PKR 0 (FD F5, marketplace_section.dart:219-225). A new package is visible at once even for a creator without <code>packages.publish</code> (BF-64)</td>
+</tr>
+<tr>
+<td>A5</td>
+<td>It reaches a website</td>
+<td>none</td>
+<td>Old storefront: <code>packagesProvider</code> keeps <code>enabled</code> packages sorted by <code>order</code> (repositories.dart:41-61) and shows them on the Umrah, Tours, home and package pages (umrah_packages_screen.dart, tours_screen.dart, home_screen.dart, package_detail_screen.dart) within seconds. Live public site: not at all (FD F1). A new package gets a database-made id (admin_providers.dart:666), so its old-storefront address is /package/<random id>, never in any sitemap</td>
+<td>none</td>
+<td>Staff cannot see, from the console, any of the three places a package price lives: Firestore, the static site's main.js and mf-booking.js, the old prerender's routes.mjs</td>
+</tr>
+<tr>
+<td>A6</td>
+<td>Show or hide</td>
+<td>Eye, tooltip "Hide from website" / "Show on website" (267), only with <code>packages.publish</code> (265)</td>
+<td><code>saveDoc('packages', id, {'enabled': !p.enabled}, logAs: '"&lt;title&gt;" hidden/published')</code> (276-279), not awaited</td>
+<td>none (G13-P6); the pill changes when the write lands</td>
+<td>A dropped connection looks like success. "Hide from website" hides it from the old storefront only (FD F1)</td>
+</tr>
+<tr>
+<td>A7</td>
+<td>Reorder</td>
+<td>"Move up" / "Move down" (247, 254)</td>
+<td><code>_swapOrder</code> writes two <code>order</code> values (304-310); the swap partner is the neighbour in the FILTERED view (176-180, 251, 258)</td>
+<td>none; a failure is not caught (G13-P7)</td>
+<td>With a search or type filter on, "Move up" swaps with the neighbouring row on screen and jumps over the rows the filter is hiding. The console sorts by order then title (68-73) but the storefront by order only (repositories.dart:53), so packages sharing one order number (every new package gets 0, 757) can appear in a different order on the storefront than in the console (FD F7)</td>
+</tr>
+<tr>
+<td>A8</td>
+<td>Delete</td>
+<td>Bin "Delete" (283), only with <code>packages.delete</code></td>
+<td>G13-S4 "Delete "<title>"?" / "The package is removed from the backend and the website." (287-291), then guarded <code>deletePackage</code> (295-296; admin_providers.dart:671-674)</td>
+<td>'"<title>" deleted.' or a refusal explained (<code>runGuarded</code>)</td>
+<td>No undo, no copy kept. "backend" is jargon (G13-P15). Service Costing keeps any cost record linked to the deleted package id (FD F10). [added on verification] The activity line is <code>'Package $id'</code>, the database id only (admin_providers.dart:673), so the feed cannot say which package was deleted</td>
+</tr>
+<tr>
+<td>A9</td>
+<td>Brochure</td>
+<td>"Download PDF" (261)</td>
+<td><code>printPackagePdf(p)</code> builds the brochure from the saved values (263)</td>
+<td>No busy state or error (G13-P43)</td>
+<td>The one reliable way a package reaches a customer today is this PDF, sent by staff (KP-135)</td>
+</tr>
+<tr>
+<td>A10</td>
+<td>Export</td>
+<td>"Excel" (112), "PDF" (118)</td>
+<td><code>exportSheet('mavensfly-packages.csv', …)</code> with an "Enabled" column, or the "Packages &amp; Services Catalogue" report (312-347)</td>
+<td>none</td>
+<td>The export has an "Enabled" column the import ignores (G13-P17). [added on verification] The "Excel" file is saved as .xlsx although the code names it .csv: <code>exportSheet</code> strips <code>.csv</code> and calls <code>exportXlsx</code> (exporter.dart:30-36), which is why it cannot be re-imported (G13-P1)</td>
+</tr>
+<tr>
+<td>A11</td>
+<td>[added on verification] Price below zero</td>
+<td>"Price *" (562)</td>
+<td>"-5000" is a number, so it passes the "not a number" check and, not being 0, skips "Save with no price?" (690-698); it is saved as PKR -5,000 (717-719). The rate editor reads "-5000" the same way (admin_services_cms.dart:462)</td>
+<td>none</td>
+<td>No lower limit on any price box in this flow (FD F15)</td>
+</tr>
+<tr>
+<td>A12</td>
+<td>[added on verification] Package import column "Category"</td>
+<td>G13-S36 column "Category", example "umrah" (admin_packages.dart:362)</td>
+<td>Only the exact word "tour" (any capitals) files the row under Tours; anything else, "Tours" included, files it under Umrah (389-391). A "Price PKR" of 0 passes the import check (import_preview.dart:33-36) and is written with no "Save with no price?" question (admin_packages.dart:395-397)</td>
+<td>"<n> record(s) imported."</td>
+<td>A tour imported as "Tours" appears on the Umrah pages of the old storefront; a 0 price reaches the homepage "from" price (FD F5, FD F15)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="step-b-a-group-ticket-is-added-or-changed-group-tickets">Step B. A group ticket is added or changed (Group Tickets)</h2>
+<p>Sidebar "Group Tickets" (admin_dashboard.dart:154), G13-S6 (admin_group_tickets.dart:36). Shown to <code>groupTickets.view</code>; delete needs <code>groupTickets.delete</code> (297). [added on verification] The code's own note says "Rules: groupTickets.delete, which no department default holds." (296), so the bin shows only for the Super Admin department, a System Admin role, or an account given that right in its own permission list (permissions.dart:458-470). New, edit, import and the eye have no gate (G13-P8). Cost is shown only to the Super Admin and the Accounts department (<code>seesCost</code>, 54-56; BF-59, KP-137).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Step</th>
+<th>Screen and exact label (path:line)</th>
+<th>What happens</th>
+<th>Feedback</th>
+<th>Where staff trip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>B1</td>
+<td>Open</td>
+<td>G13-S6 with KPI strip "Active groups", "Seats available", "Filling fast", "Sold out" (KP-136); filters; "No group tickets yet" with "Add first group" when empty (183, 190)</td>
+<td>Reads <code>groupTickets</code> live (group_tickets_providers.dart:8-25)</td>
+<td>Skeleton, error, "Try again"</td>
+<td>The empty text shows also when a filter matches nothing (G13-P13)</td>
+</tr>
+<tr>
+<td>B2</td>
+<td>New</td>
+<td>"New Group Ticket" (117)</td>
+<td>Opens G13-S8 with <code>showDialog</code> and no <code>barrierDismissible: false</code> (481-485)</td>
+<td>none</td>
+<td>One click outside the dialog discards everything typed (G13-P49)</td>
+</tr>
+<tr>
+<td>B3</td>
+<td>Fill in</td>
+<td>"Trip type" (604), "Class" (627), "Status" (648), "FLIGHT SEGMENTS" (662) with "Airline", "Flight #", "From <em>", "To </em>", "Date (15 Sep 2026)" (730), "Departs", "Arrives"; "Seats total" (777), "Seats available" (785), "Cost price (internal)" (cost users only), "Selling price *" (805), "Currency", "Notes", "Terms &amp; conditions (shown on PDF)"</td>
+<td>Nothing until Save</td>
+<td>none</td>
+<td>Dates and times are free text and "From <em>"/"To </em>" are not enforced (838-843 keeps a segment if EITHER city is filled; G13-P50). Changing "Trip type" trims segments (G13-P34)</td>
+</tr>
+<tr>
+<td>B4</td>
+<td>Save</td>
+<td>"Save group ticket" (889)</td>
+<td>Segments check "Add at least one flight segment." (844-850). Status is recomputed: 0 seats &gt; 'soldOut'; seats above 0 on a sold-out group &gt; 'available'; 'closed' stays (851-859; KP-138, BF-90). Numbers: <code>int.tryParse(_seatsAvailable.text) ?? 0</code>, <code>int.tryParse(_seatsTotal.text) ?? 0</code>, <code>int.tryParse(_cost.text) ?? 0</code>, <code>int.tryParse(_sell.text) ?? 0</code> (851-852, 866-869), no comma removal. Then <code>saveDoc('groupTickets', id, ticket.toMap())</code> (882-885)</td>
+<td>'Group ticket saved.' (886), dialog closes (887); a refusal is explained and the dialog stays</td>
+<td><strong>"118,000" is saved as 0 and "40 seats" or "4O" as 0 seats, which silently turns the group into Sold Out (G13-P3).</strong> The status the staff member chose is overruled with no message (G13-P33). No busy state</td>
+</tr>
+<tr>
+<td>B5</td>
+<td>It reaches a website</td>
+<td>none</td>
+<td>Old storefront: <code>publicGroupTicketsProvider</code> shows every enabled ticket that is not 'closed' (group_tickets_providers.dart:28-33) on the Group Tickets page, sorted by <code>order</code> then newest (17-22). Live public site: its group-tickets/index.html is static text (FD F1)</td>
+<td>none</td>
+<td>There are no move arrows for group tickets: a new ticket gets <code>order: 0</code> (876) and the order on the storefront cannot be changed from the console</td>
+</tr>
+<tr>
+<td>B6</td>
+<td>Show or hide</td>
+<td>Eye "Hide from website" / "Show on website" (282)</td>
+<td><code>saveDoc('groupTickets', id, {'enabled': …})</code> (291-294), not awaited, offered to everyone</td>
+<td>none (G13-P8)</td>
+<td>For a role the rules refuse (<code>groupTickets.edit</code>, firestore.rules:214), the eye does nothing and says nothing</td>
+</tr>
+<tr>
+<td>B7</td>
+<td>Delete</td>
+<td>"Delete" (299), <code>groupTickets.delete</code> only (297)</td>
+<td>G13-S9 "Delete group ticket?" / '"<airline> <route>" will be removed from the backend and the website.' (303-307); guarded delete (309-313)</td>
+<td>'<route> deleted.'</td>
+<td>No undo</td>
+</tr>
+<tr>
+<td>B8</td>
+<td>Fare sheet</td>
+<td>"Fare sheet PDF" (277)</td>
+<td><code>printGroupTicketPdf(t)</code> (279)</td>
+<td>none</td>
+<td>KP-135</td>
+</tr>
+<tr>
+<td>B9</td>
+<td>Import</td>
+<td>"Import Excel" (99)</td>
+<td>G13-S36 &gt; G13-S37; each valid row <code>saveDoc('groupTickets', null, …)</code>: always a NEW ticket (446-473); numbers here DO accept commas (420-421); unknown trip type becomes one-way (422-427; BF-121); the status is taken from the file and NOT recomputed from seats (467-470)</td>
+<td>"<n> record(s) imported."</td>
+<td>Re-importing duplicates every group (G13-P18). The same "118,000" that the editor saves as 0 is read correctly by the import: two rules on one screen</td>
+</tr>
+<tr>
+<td>B10</td>
+<td>[added on verification] Save with no price, or more seats free than exist</td>
+<td>"Selling price *" (805), "Seats total" (777), "Seats available" (785)</td>
+<td>Nothing checks the star: a blank or "0" selling price is saved as 0 (869). Nothing compares the two seat boxes: 50 available out of 40 total is saved as typed (866-867). A new ticket opens with both seat boxes at 0 (546-549), so saving it untouched makes it Sold Out (855-859; G13-P33)</td>
+<td>"Group ticket saved." (886)</td>
+<td>Unlike packages (KP-139) there is no "Save with no price?" question; a group can appear on the old storefront's Group Tickets page at PKR 0 (FD F15)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="step-c-a-service-rate-is-added-or-changed-services--rates">Step C. A service rate is added or changed (Services &amp; Rates)</h2>
+<p>Sidebar "Services &amp; Rates" (admin_dashboard.dart:157), G13-S10 <code>AdminServicesCms</code> (admin_services_cms.dart:18). Shown to the Super Admin and the Visas, Hotels, Ticketing and Transport departments (<code>_serviceDepts</code>, admin_dashboard.dart:91-96), matching <code>isServiceDept()</code> (firestore.rules:126-130, used by the rules at 146-157) (corrected on verification: was firestore.rules:146-156, which holds the three rules but not the function they call).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Step</th>
+<th>Screen and exact label (path:line)</th>
+<th>What happens</th>
+<th>Feedback</th>
+<th>Where staff trip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>C1</td>
+<td>Open</td>
+<td>Header "Services &amp; Rates" / "Categories › services › rate options. Everything here shows live on the public site (Services pages)." (57-63); three columns G13-S11: "Categories", "Services", "Rate options"</td>
+<td>Reads <code>categories</code>, <code>services</code>, <code>rates</code> with <code>.value ?? []</code> (32-37)</td>
+<td>No loading or error state (G13-P11)</td>
+<td>A slow or failed read looks like an empty price list, and then "Import website content" is offered (79-94). The header's promise is false for the live site (FD F1)</td>
+</tr>
+<tr>
+<td>C2</td>
+<td>Pick</td>
+<td>Click a category, then a service; "Select a category" / "Select a service" until then</td>
+<td>Filters in memory (40-45)</td>
+<td>Selected row tinted</td>
+<td>Three columns side by side do not fit a phone (G13-P30)</td>
+</tr>
+<tr>
+<td>C3</td>
+<td>Add or edit a rate</td>
+<td>Column icon "Add" (518) or row "Edit" (579) &gt; G13-S14 "New Rate" / "Edit Rate" (427): "Label (e.g. 28 Days Visa)" (434), "Price PKR" (440), "Detail (e.g. 3–7 working days)" (445)</td>
+<td>"Save" runs <code>saveDoc('rates', …)</code> with <code>pricePkr: int.tryParse(price.text.trim()) ?? 0</code> (454-468, 462)</td>
+<td>"Rate saved." (468); the dialog stays open with the reason on refusal</td>
+<td><strong>"32,000" or "Rs 32000" is saved as PKR 0 and the message still says "Rate saved." (G13-P2).</strong> On the old storefront the Services page then shows the rate at PKR 0 (category_screen.dart:156, 187)</td>
+</tr>
+<tr>
+<td>C4</td>
+<td>Add a category or service</td>
+<td>G13-S12 "New Category" (298): "Title (e.g. Umrah Visa)", "Short subtitle", "Owning department"; G13-S13 "New Service" (365): "Title (e.g. Saudi Umrah Visa)", "Description", "Photo URL (optional)"</td>
+<td><code>saveDoc('categories'|'services', …)</code>; a new category gets <code>order</code> = the current time in seconds (343), so it goes last</td>
+<td>"Category saved." / "Service saved."</td>
+<td>No required fields. On the old storefront homepage a new category is shown under All Services only if no word of four letters or more in its title matches a word of the eight built-in service titles (marketplace_section.dart:85-194, 245-260). A new category called "Hajj Packages" would not appear there, because "package" is in "Umrah Packages" (89); nothing in the console says so</td>
+</tr>
+<tr>
+<td>C5</td>
+<td>Reorder</td>
+<td>Row "Move up" (557)</td>
+<td><code>setOrder(collection, id, orderOf(items[i - 1]) - 1)</code> (562-563; admin_providers.dart:658-659), not awaited</td>
+<td>none (G13-P10)</td>
+<td>There is no "Move down". No activity line is written</td>
+</tr>
+<tr>
+<td>C6</td>
+<td>Show or hide</td>
+<td>Row eye "Disable (hide from site)" / "Enable" (568-573)</td>
+<td><code>setEnabled(collection, id, …)</code> (admin_providers.dart:651-656), not awaited</td>
+<td>none (G13-P10)</td>
+<td>Five different ways to say hidden across the group (G13-P40). No activity line</td>
+</tr>
+<tr>
+<td>C7</td>
+<td>Delete</td>
+<td>Row "Delete" (585)</td>
+<td>G13-S15 'Delete "<label>"?' / "This service/rate disappears from the public website immediately. There is no undo." (588-596); then <code>deleteDoc</code> not awaited (597-601)</td>
+<td>none (G13-P10)</td>
+<td>The same text is shown when deleting a whole category, whose services and rates are left behind (G13-P35, BF-71)</td>
+</tr>
+<tr>
+<td>C8</td>
+<td>Import</td>
+<td>"Import Excel" (70)</td>
+<td>G13-S36 &gt; G13-S37. Categories and services are matched by title and reused (225-269); every row with a "Rate label" ADDS a new rate (270-283), price with commas removed (276-278)</td>
+<td>"<n> record(s) imported."</td>
+<td><strong>Re-importing a price list to change prices leaves the old rate and the new rate both live under each service</strong> (FD F6). The count mixes categories, services and rates in one number</td>
+</tr>
+<tr>
+<td>C9</td>
+<td>Export</td>
+<td>"Excel" (77)</td>
+<td>mavensfly-services-rates.xlsx</td>
+<td>none</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="step-d-a-visa-is-added-or-changed-visas">Step D. A visa is added or changed (Visas)</h2>
+<p>Sidebar "Visas" (admin_dashboard.dart:160), G13-S16 <code>AdminVisasScreen</code> (admin_visas.dart:17). Super Admin or the Visas department (firestore.rules:198-200).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Step</th>
+<th>Screen and exact label (path:line)</th>
+<th>What happens</th>
+<th>Feedback</th>
+<th>Where staff trip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D1</td>
+<td>Open</td>
+<td>G13-S16, no title; "Visa rates, requirements and covers — customers see changes instantly. "Visa is charged as per number of days" — manage the day tiers per visa." (43-45); one card per visa with "POPULAR" (93) and a subtitle of tiers or "no rates set" (101-103)</td>
+<td><code>visaProductsProvider</code> merges saved visas OVER the built-in country list by address (cms_providers.dart:103-126)</td>
+<td>Skeleton, error, "Try again" (25-32)</td>
+<td>Staff cannot tell which visas are built-in, which are changed, which were added by hand (G13-P47). A hidden visa is shown only by a crossed-eye icon (69-75). "customers see changes instantly" is false for the live site (FD F1)</td>
+</tr>
+<tr>
+<td>D2</td>
+<td>New or edit</td>
+<td>"New Visa" (53), row "Edit" (109) or tap &gt; G13-S17 "New Visa" / "Edit <country>" (162)</td>
+<td><code>showDialog</code> without <code>barrierDismissible: false</code> (121-125)</td>
+<td>none</td>
+<td>A click outside loses the typing (G13-P49)</td>
+</tr>
+<tr>
+<td>D3</td>
+<td>Fill in</td>
+<td>"Visible" (177), "Popular" (186), "Country / destination *" (190), "URL slug * (e.g. uae — cannot change later)" (194-203, locked when editing: KP-142), "Visa type …", "Processing time", "Length of stay", "Cover photo URL (https://…)", "Rates by days — one per line as: 30 days</td>
+<td>32000" (208-210), "Required documents — one per line", "Overview (customer-facing)", "Note banner (optional)"</td>
+<td>Inline "Required" and "Lowercase letters, numbers and dashes only"</td>
+<td>Inline</td>
+</tr>
+<tr>
+<td>D4</td>
+<td>Save</td>
+<td>"Save" / "Saving…" (258)</td>
+<td>Each tier price: every character that is not a digit is removed, then read, else 0 (309-312). <code>saveDoc('visas', slug, visa.toMap())</code> with merge (317-319)</td>
+<td>Success: the dialog closes, no message (320). Failure: "Save failed: <raw error>" (321-325; G13-P27)</td>
+<td>**"32,000" works, but "32000.50" becomes PKR 3,200,050 and "30 days</td>
+</tr>
+<tr>
+<td>D5</td>
+<td>Hide</td>
+<td>"Visible" switch inside the editor (174-177), then Save</td>
+<td><code>enabled</code> saved with the rest</td>
+<td>as D4</td>
+<td>No eye on the list; hiding needs opening the editor</td>
+</tr>
+<tr>
+<td>D6</td>
+<td>Restore or delete</td>
+<td>"Reset to defaults" (250), edit only &gt; G13-S18 "Reset <country> to defaults?" / "Every price tier, processing time and document requirement typed for <country> is deleted and the built-in defaults come back. This cannot be undone." / "Reset" (231-239)</td>
+<td><code>deleteDoc('visas', slug)</code> (242-247)</td>
+<td>"<country> reset to defaults." (247)</td>
+<td>For a visa added by hand there is no built-in version, so "Reset" deletes the visa outright while saying defaults "come back" (G13-P26, BF-73). There is no other way to delete a visa, and no way to reorder (popular first, then A to Z, cms_providers.dart:110-113)</td>
+</tr>
+<tr>
+<td>D7</td>
+<td>[added on verification] What "Visible" off actually hides</td>
+<td>"Visible" switch (174-177)</td>
+<td>The old storefront's Visas list drops the visa (visa_assistance_screen.dart:22-23). Its country page and apply page look it up by address with no <code>enabled</code> check, so both still open from a saved link or search result (visa_country_screen.dart:23-25; visa_apply_screen.dart:221-223). The homepage visa "from" price loops over every visa, hidden ones included (marketplace_section.dart:228-236)</td>
+<td>as D4</td>
+<td>A visa hidden because its price is wrong still sets the homepage "from" price and can still be applied for by link (FD F13)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="step-e-website-words-are-added-or-changed-website-content-the-six-list-tabs">Step E. Website words are added or changed (Website Content, the six list tabs)</h2>
+<p>Sidebar "Website Content" (gated <code>content.edit</code>, admin_dashboard.dart:230), G13-S19 <code>AdminContentCms</code> (admin_content_cms.dart:17): a scrolling tab bar of ten tabs "Reviews", "FAQs", "Offers", "News/Blog", "Airlines", "Booking Docs", "Pricing", "AI Bot", "Hero", "Contact &amp; Footer" (30-41), with no page title or explanation. The six list tabs share one list, G13-S33 <code>_CrudList</code>; their collections are writable by <code>canEditContent()</code> (firestore.rules:161-205) (corrected on verification: that range also holds the visas rule, 198-202, which is Super Admin or Visas only, not <code>canEditContent()</code>; and any staff account may CREATE a review, <code>allow create: if isStaff() || …</code> (163), while changing or deleting one needs <code>canEditContent()</code> (172)).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Step</th>
+<th>Screen and exact label (path:line)</th>
+<th>What happens</th>
+<th>Feedback</th>
+<th>Where staff trip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>E1</td>
+<td>Open a list tab</td>
+<td>G13-S20 Reviews (collection 'reviews', 442), G13-S22 FAQs ('faqs', 907), G13-S23 Offers ('offers', 947), G13-S24 News/Blog ('posts', 991), G13-S25 Airlines ('airlines', 581), G13-S27 Booking Docs ('docRequirements', 708)</td>
+<td>Live read of the collection (cms_providers.dart:45-58, 91-97)</td>
+<td>Skeleton; error "Could not load the <collection> list" with the database name, no "Try again" (297; G13-P48); empty "Nothing yet — the site shows its built-in content until you add items here."</td>
+<td>Reviews sent in by customers arrive hidden (<code>enabled == false</code> is required for a customer's review, firestore.rules:163-171) and are only greyed, not marked "waiting for approval" (G13-P19)</td>
+</tr>
+<tr>
+<td>E2</td>
+<td>Add or edit</td>
+<td>"Add" (290) or pencil &gt; dialog: G13-S21 "New Review" (fields to "Stars (1–5)", 478; "Add photo / screenshot", 523; "Image too large (max 600 KB).", 508); G13-S35 "New FAQ" (919), "New Offer" (961, "Target path (/umrah-packages)", 966), "New Post / Announcement" (1003); G13-S26 "New Airline" ("Upload logo (PNG best)", 657); "New Required Document" ("Required for bookings of", 739)</td>
+<td>"Save" runs <code>runGuarded(onSave, success: …)</code> and closes only on success (427-429)</td>
+<td>"Saved." / "Review saved." (565) / "Airline saved." (692) / "Booking document saved." (776); a refusal keeps the dialog open with the reason (KP-140)</td>
+<td>No required fields and no checks (G13-P36); stars outside 1-5 are clamped silently (G13-P37). A new item gets <code>order</code> = the current time in seconds (240-242), so it goes to the end and cannot be moved: these lists have no reorder at all (G13-P45) (corrected on verification: true for reviews, FAQs, offers, airlines, booking documents and bot rules (556-557, 932-933, 976-977, 686-687, 769-771, 240-242); news posts have no order and are sorted newest first by <code>publishedAt</code>, which a new post gets at the moment of saving (cms_providers.dart:54-58; cms_models.dart:646-647))</td>
+</tr>
+<tr>
+<td>E3</td>
+<td>Show or hide</td>
+<td>Eye, tooltip "Hide from site" / "Show on site" (331-333)</td>
+<td><code>setEnabled(collection, id, …)</code> (334-337), not awaited</td>
+<td>none (G13-P9)</td>
+<td>No activity line (admin_providers.dart:651-656). Pencil and bin have no tooltip (G13-P39)</td>
+</tr>
+<tr>
+<td>E4</td>
+<td>Delete</td>
+<td>Red bin &gt; G13-S34 "Delete this item?" / "It disappears from the public website immediately. There is no undo." (355-362)</td>
+<td><code>deleteDoc(collection, idOf(item))</code> not awaited (364-365); the activity line reads "<collection>/<id> deleted" (admin_providers.dart:648)</td>
+<td>none (G13-P9)</td>
+<td>The message is false for the live site (FD F1). After the fact nobody can tell which review or FAQ was deleted: the log keeps only a database id</td>
+</tr>
+<tr>
+<td>E5</td>
+<td>It reaches a website</td>
+<td>none</td>
+<td>Old storefront, within seconds, enabled items only: reviews (home_screen.dart:884, reviews_screen.dart:62), FAQs (faq_screen.dart:21, home_sections.dart:936), offers (home_sections.dart:38), news (news_screens.dart:24), airlines (home_sections.dart:813), booking documents (booking_screen.dart:324). The old prerenderer also turns enabled news posts into static pages, at the next build only (posts.mjs:120-131). Live public site: never (its reviews/, faqs/ and news/ pages are hand-written)</td>
+<td>none</td>
+<td>—</td>
+</tr>
+<tr>
+<td>E6</td>
+<td>[added on verification] The first item, the last item</td>
+<td>Any list tab, "Add" or the eye</td>
+<td>On the old storefront reviews, FAQs, airlines and booking documents show built-in samples while no enabled item exists. One enabled item replaces the whole built-in list; hiding the last one brings every sample back (home_screen.dart:882-886; reviews_screen.dart:61-64; faq_screen.dart:19-28; home_sections.dart:812-815, 935-938; booking_screen.dart:321-326). Offers have no samples: with none enabled the band is not drawn (home_sections.dart:37-40)</td>
+<td>none</td>
+<td>Adding one real review removes every sample review at once; hiding all real reviews does not empty the section, it restores the samples. The console says only "the site shows its built-in content until you add items here." (301-302) (FD F14)</td>
+</tr>
+<tr>
+<td>E7</td>
+<td>[added on verification] Hide or rename a news post</td>
+<td>Eye, or pencil &gt; "Edit Post", "Title" (1006)</td>
+<td>The old storefront's news list drops a hidden post (news_screens.dart:23-24), but the post page finds it by address with no <code>enabled</code> check (113-115), so a shared link keeps working. The address is the title's words plus six characters of the id (cms_models.dart:635-640): after a title change the old address shows "Post not found." (news_screens.dart:114-120). The old prerender skips hidden posts and posts with no title or body (posts.mjs:134-140)</td>
+<td>none</td>
+<td>"Hide from site" does not take a post off the web; correcting a headline breaks every link already sent on WhatsApp (FD F13)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="step-f-website-settings-the-booking-calculator-and-the-assistant-switch-website-content-four-settings-tabs">Step F. Website settings, the booking calculator and the assistant switch (Website Content, four settings tabs)</h2>
+<p>All four write <code>settings/&lt;doc&gt;</code> through <code>saveSettings</code> (admin_providers.dart:1887-1900), which the rules allow only to the Super Admin (firestore.rules:832-835), while the tabs open for every <code>content.edit</code> holder (G13-P20).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Step</th>
+<th>Screen and exact label (path:line)</th>
+<th>What happens</th>
+<th>Feedback</th>
+<th>Where staff trip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>F1</td>
+<td>Booking calculator</td>
+<td>G13-S28 Pricing: "Booking price calculator" (827), "Applied live in the booking summary: subtotal − discount, then tax on the remainder. Set 0 to hide a line." (830), "Tax %" (838), "Discount %" (845), "Save" (894)</td>
+<td><code>saveSettings('pricing', {taxPct: double.tryParse(...) ?? 0, discountPct: …})</code> (856-860)</td>
+<td>"Saved — live now." (865) or "Nothing was saved: <error>" (887), which for a non-Super-Admin reads "Bad state: permission-denied: …" (G13-P20)</td>
+<td>"8,5" or "8 %" saves 0 with "Saved — live now." (G13-P22). The old storefront applies it to every package booking (booking_screen.dart:328-332, 97-109). <strong>The live public site never does: <code>BK_DISCOUNT_PCT=0, BK_TAX_PCT=0</code> (mavensflyhtml main.js:252).</strong> A second tax setting exists in Accounts "Tax &amp; Charges" (BF-44)</td>
+</tr>
+<tr>
+<td>F2</td>
+<td>Assistant on or off</td>
+<td>G13-S29 AI Bot: "Assistant on the website" with an unlabelled Switch (130-138)</td>
+<td><code>repo.saveSettings('bot', {'enabled': v})</code> straight from <code>onChanged</code>, not awaited (136-137)</td>
+<td>none. The switch shows the stored value, so a refused change simply springs back (G13-P21)</td>
+<td><strong>Shown to every content editor; only the Super Admin can change it; nobody else is told why it will not stay.</strong> The old storefront hides the chat bubble when <code>enabled</code> is false (assistant_widget.dart:326-328). The live public site has no part that reads this switch (FD F1)</td>
+</tr>
+<tr>
+<td>F3</td>
+<td>Assistant texts</td>
+<td>"Greeting message" (152), "Fallback (when the bot has no answer)" (159), "Save texts" / "Saving…" (195)</td>
+<td><code>saveSettings('bot', {greeting, fallback})</code> (167)</td>
+<td>"Saved — live now." (174) / "Nothing was saved: <error>" (186)</td>
+<td>Same Super Admin rule as F2</td>
+</tr>
+<tr>
+<td>F4</td>
+<td>Assistant rules</td>
+<td>"Automation rules" (202), a list of <code>botRules</code> in a fixed 420px box (210-212; G13-P44); G13-S30 "New Rule": "Keywords (comma separated)" (227), "Bot reply" (228)</td>
+<td>As E2 to E4 (<code>canEditContent()</code>, firestore.rules:188-190)</td>
+<td>"Saved."</td>
+<td>Rules are editable by content editors while the switch and texts above them are not: one card, two permission levels, no sign of which is which</td>
+</tr>
+<tr>
+<td>F5</td>
+<td>Homepage headline</td>
+<td>G13-S31 Hero: "Homepage hero text" (56), "Headline (use \n for line break)" (58), "Sub-headline", "Headline (Urdu, optional)", "Sub-headline (Urdu, optional)"; "Leave a field empty to use the built-in default." (1084)</td>
+<td>"Save" writes every field, trimmed (1102-1106)</td>
+<td>"Saved — live now." (1110) / "Nothing was saved: …" (1132)</td>
+<td>Fields stay blank until the settings document arrives (1066-1073) and Save is live meanwhile, so a fast Save can blank the live headline (G13-P23). "use \n for line break" is programmer wording (G13-P38)</td>
+</tr>
+<tr>
+<td>F6</td>
+<td>Contact and footer</td>
+<td>G13-S32 Contact &amp; Footer: "Contact, footer &amp; socials" (66): "WhatsApp number (92XXXXXXXXXX)" (68), "Phone shown on site", "Footer company description", "Facebook URL", "Instagram URL", "TikTok URL", "Office address" (74)</td>
+<td>As F5, into settings/site</td>
+<td>As F5</td>
+<td><strong>"WhatsApp number" has no check.</strong> On the old storefront any value with 11 or more digits replaces the number behind every WhatsApp button (cms_providers.dart:73-76; app_constants.dart:44), so "0325 7359610" (11 digits, no 92) is accepted and used (FD F3). <strong>"Office address" is saved and read by nothing:</strong> the footer prints the address written in code (footer.dart:205, <code>AppConstants.officeStreet</code>) and settings/site is read only by the footer (footer.dart:25) and this form (FD F2). On the live public site the number and address are typed into each page (FD F1)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="step-g-many-items-at-once-csv-import-with-its-preview">Step G. Many items at once (CSV import with its preview)</h2>
+<p>Shared by Packages ("Import Packages &amp; Services", admin_packages.dart:354-414), Group Tickets (admin_group_tickets.dart:416-479) and Services &amp; Rates (admin_services_cms.dart:206-287). Also used by Leads &amp; CRM (outside this flow).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Step</th>
+<th>Screen and exact label (path:line)</th>
+<th>What happens</th>
+<th>Feedback</th>
+<th>Where staff trip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G1</td>
+<td>Start</td>
+<td>"Import Excel" on G13-S1 (107), G13-S6 (99), G13-S10 (70) &gt; G13-S36: "Upload an Excel-compatible CSV file. Start from the sample template so the columns match — extra columns are ignored." (import_preview.dart:85-89); column chips with " *" for required (91-99)</td>
+<td>none</td>
+<td>none</td>
+<td>The button says Excel; the file must be CSV</td>
+</tr>
+<tr>
+<td>G2</td>
+<td>Template</td>
+<td>"Sample template" (109)</td>
+<td><code>downloadImportTemplate</code> (110-111)</td>
+<td>none</td>
+<td><strong>The template downloads as .xlsx; "Choose file" accepts only .csv or .txt, so the filled-in template cannot be picked (G13-P1)</strong></td>
+</tr>
+<tr>
+<td>G3</td>
+<td>Choose</td>
+<td>"Choose file" (115)</td>
+<td><code>pickCsvRows()</code> (122)</td>
+<td>"The file has no data rows below the header." (128)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>G4</td>
+<td>Preview</td>
+<td>G13-S37 "Preview — <title>" (206): "<n> valid row(s) ready · <m> row(s) with problems" (232), per-row errors such as "Row 4: Title is empty, Price PKR must be a number", first 12 valid rows</td>
+<td>Number columns accept commas (<code>requiredNumber</code>, <code>optionalNumber</code>, 33-39)</td>
+<td>In the dialog</td>
+<td>The preview never says whether a row will CREATE a new item or UPDATE an existing one. It always creates (G13-P17, G13-P18, FD F6)</td>
+</tr>
+<tr>
+<td>G5</td>
+<td>Import</td>
+<td>"Import <n> row(s)" (316)</td>
+<td>Calls the screen's <code>onImport</code> (322): packages <code>savePackage</code> with id '' (admin_packages.dart:387-409), group tickets <code>saveDoc(…, null, …)</code> (admin_group_tickets.dart:447-473), rates <code>addDoc('rates', …)</code> (admin_services_cms.dart:271-281); one write per row, in sequence, all visible at once</td>
+<td>"<n> record(s) imported." (328) or "Import failed: <raw error>" (335)</td>
+<td>A failure part-way leaves the first rows written and the message says only "Import failed" (G13-P41). Imported packages are visible at once (<code>enabled</code> defaults true, travel_package.dart:71) and the file's own "Enabled" column is not offered as an import column (G13-P17)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="step-h-the-seed-buttons-import-website-content-sync-website-content">Step H. The "seed" buttons (Import website content, Sync website content)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Step</th>
+<th>Screen and exact label (path:line)</th>
+<th>What happens</th>
+<th>Feedback</th>
+<th>Where staff trip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1</td>
+<td>From an empty package list</td>
+<td>G13-S1 empty state "No packages in the backend yet" / "Import everything currently shown on the website with one click, then edit freely — or start from a blank package." / "Import website content" (admin_packages.dart:150-171)</td>
+<td><code>seedFrontendData()</code> (159): for each of <code>packages</code>, <code>categories</code> (with services and rates), <code>groupTickets</code>, <code>docRequirements</code> that is EMPTY, writes the built-in sample data (seed_frontend_data.dart:21-173)</td>
+<td>"<n> records imported from the website content." (164-165); no error handling (G13-P14)</td>
+<td>Also shown when a filter matches nothing (G13-P12). "everything currently shown on the website" means the old storefront's built-in samples, not the live site's prices (FD F1)</td>
+</tr>
+<tr>
+<td>H2</td>
+<td>From an empty price list</td>
+<td>G13-S10 "Import website content" while there are no categories, including while still loading (admin_services_cms.dart:79-94)</td>
+<td>Same seed</td>
+<td>Same</td>
+<td>Can be pressed during a slow load; harmless only because the seed checks emptiness first (KP-144)</td>
+</tr>
+<tr>
+<td>H3</td>
+<td>From the Dashboard</td>
+<td>G02 greeting banner "Sync website content", Super Admin only (admin_dashboard_home.dart:265-288)</td>
+<td>Same seed</td>
+<td>"Website content is already in the backend." or "<n> records imported from the website content." (278-282)</td>
+<td>"Sync" suggests it updates the website; it only fills empty collections (G02-P3). If Group Tickets has been emptied, it puts sample groups back (BF-74)</td>
+</tr>
+<tr>
+<td>H4</td>
+<td>What the seed publishes</td>
+<td>none</td>
+<td>Sample group tickets: each Umrah route with <code>seatsTotal: 40</code>, <code>seatsAvailable: 40</code>, <code>status: 'available'</code>, <code>notes: 'Sample group — update dates, seats and fare from the admin portal.'</code>, no dates (seed_frontend_data.dart:120-150), visible by default (<code>enabled = true</code>, group_ticket.dart:104)</td>
+<td>none</td>
+<td>On the old storefront these appear at once as bookable groups with no dates (G02-P2, G13-P14). Packages are seeded with <code>order</code> 0 to n (seed_frontend_data.dart:27-31)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="where-each-saved-value-goes">Where each saved value goes</h2>
+<p>"Old storefront" is the Flutter storefront in this repository, still answering at mavensfly.web.app and mavensfly.firebaseapp.com ([added on verification] and at admin.mavensflytravel.com/<public path>, LIVE.md:363-373). "Old prerender" is tool/seo, run only inside a build ([added on verification] the Docker build of the admin.mavensflytravel.com image, Dockerfile:114; not the Firebase deploy, deploy.yml:108-110). "Live site" is mavensflytravel.com.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Console screen (id)</th>
+<th>Written to</th>
+<th>Who may write (firestore.rules)</th>
+<th>Old storefront reads it (live)</th>
+<th>Old prerender</th>
+<th>Live site</th>
+<th>Console's own readers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Packages &amp; Services (G13-S1, S3)</td>
+<td><code>packages/{id}</code>, whole document (admin_providers.dart:667)</td>
+<td>create: packages.edit or .create; change of <code>enabled</code>: also packages.publish; delete: packages.delete (134-144)</td>
+<td>yes: repositories.dart:41-88 (Umrah, Tours, home, package page, booking, homepage "from" price)</td>
+<td>no: own copy, routes.mjs:68</td>
+<td>no: main.js:84, mf-booking.js:58-68</td>
+<td>Service Costing G11-S11 (admin_finance_saas.dart:281); brochure PDF</td>
+</tr>
+<tr>
+<td>Group Tickets (G13-S6, S8)</td>
+<td><code>groupTickets/{id}</code></td>
+<td>create: groupTickets.edit or .create; update: .edit; delete: .delete (208-215)</td>
+<td>yes: group_tickets_providers.dart:28-33 (Group Tickets page)</td>
+<td>no</td>
+<td>no: group-tickets/index.html is static</td>
+<td>fare-sheet PDF</td>
+</tr>
+<tr>
+<td>Services &amp; Rates (G13-S10 to S15)</td>
+<td><code>categories</code>, <code>services</code>, <code>rates</code></td>
+<td>Super Admin or a service department (146-156)</td>
+<td>yes: category_screen.dart:22-187, marketplace_section.dart:258-260, hero_search.dart:98</td>
+<td>no</td>
+<td>no</td>
+<td>Service Costing G11-S11 (rates, admin_finance_saas.dart:282)</td>
+</tr>
+<tr>
+<td>Visas (G13-S16 to S18)</td>
+<td><code>visas/{slug}</code> (merged over the built-in list)</td>
+<td>Super Admin or Visas (198-200)</td>
+<td>yes: visa_assistance_screen.dart:23, visa_country_screen.dart, visa_apply_screen.dart, marketplace_section.dart:228-236 ([added on verification] only the list at 22-23 skips hidden visas; see D7)</td>
+<td>no: own copy, routes.mjs:228</td>
+<td>no: visas/<country>/index.html</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Reviews, FAQs, Offers, Airlines, Booking Docs (G13-S20 to S27)</td>
+<td><code>reviews</code>, <code>faqs</code>, <code>offers</code>, <code>airlines</code>, <code>docRequirements</code></td>
+<td>canEditContent() (161-205)</td>
+<td>yes (Step E5)</td>
+<td>no</td>
+<td>no</td>
+<td>—</td>
+</tr>
+<tr>
+<td>News/Blog (G13-S24)</td>
+<td><code>posts</code></td>
+<td>canEditContent() (187)</td>
+<td>yes: news_screens.dart:24</td>
+<td><strong>yes, at the next build only</strong> (posts.mjs:120-131)</td>
+<td>no: news/index.html is static</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Pricing (G13-S28)</td>
+<td><code>settings/pricing</code></td>
+<td>Super Admin only (832-835)</td>
+<td>yes: booking_screen.dart:328-332</td>
+<td>no</td>
+<td>no: main.js:252 fixes both at 0</td>
+<td>—</td>
+</tr>
+<tr>
+<td>AI Bot (G13-S29, S30)</td>
+<td><code>settings/bot</code>, <code>botRules</code></td>
+<td>settings: Super Admin; rules: canEditContent()</td>
+<td>yes: assistant_widget.dart:56-68, 110-111, 326-328</td>
+<td>no</td>
+<td>no</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Hero (G13-S31)</td>
+<td><code>settings/hero</code></td>
+<td>Super Admin</td>
+<td>yes: home_screen.dart:419-493</td>
+<td>no</td>
+<td>no</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Contact &amp; Footer (G13-S32)</td>
+<td><code>settings/site</code></td>
+<td>Super Admin</td>
+<td>yes, except "Office address": footer.dart:25-35, cms_providers.dart:73-76</td>
+<td>no: its own WHATSAPP and OFFICE_ADDRESS (routes.mjs:43, 57-65)</td>
+<td>no</td>
+<td>—</td>
+</tr>
+<tr>
+<td>(no screen)</td>
+<td><code>seoOverrides/{route}</code></td>
+<td>canEditContent() (181-183)</td>
+<td>no</td>
+<td>yes, at the next build (overrides.mjs:1-20, 166)</td>
+<td>no</td>
+<td>none: "what does not exist yet is a console screen that writes it" (cms_providers.dart:162-164)</td>
+</tr>
+</tbody>
+</table></div>
+<p>When a change shows, in plain words:
+- On the old storefront: within seconds, for everyone, with no review step and no "publish" button. Every save is a publication.
+- In the old prerender's static HTML: only news posts, campaign pages and SEO overrides, and only after the next push to <code>main</code> builds and deploys (deploy.yml:23-41) (corrected on verification: only after the next Docker build of the admin.mavensflytravel.com image (Dockerfile:114), which the Firebase workflow starts only in its last step after every earlier step passes (deploy.yml:413-439); the Firebase copy carries no prerender at all, LIVE.md:374-387). The console has no button that starts a build and does not say when the last one ran. That pipeline has not succeeded on <code>main</code> since 2 October (BL-baseline.md:30).
+- On the live public website: never. A developer has to edit the static site's files by hand.</p>
+<h2 id="reorder-showhide-delete-restore-one-table">Reorder, show/hide, delete, restore: one table</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Packages (S2)</th>
+<th>Group tickets (S7)</th>
+<th>Services &amp; Rates (S11)</th>
+<th>Visas (S16/S17)</th>
+<th>Content lists (S33)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reorder</td>
+<td>"Move up"/"Move down", inside the filtered view, failure not caught (admin_packages.dart:247-258, 304-310; G13-P7, FD F7)</td>
+<td>none (new ones get order 0, admin_group_tickets.dart:876)</td>
+<td>"Move up" only, not awaited (admin_services_cms.dart:557-564; G13-P10)</td>
+<td>none (popular, then A to Z)</td>
+<td>none (G13-P45)</td>
+</tr>
+<tr>
+<td>Show/hide</td>
+<td>eye, publish right, not awaited, no message (276-279; G13-P6)</td>
+<td>eye, no gate, not awaited, no message (291-294; G13-P8)</td>
+<td>eye "Disable (hide from site)", not awaited, no message, no log (568-573; G13-P10)</td>
+<td>"Visible" switch inside the editor, then Save (admin_visas.dart:174-177)</td>
+<td>eye "Hide from site", not awaited, no message, no log (admin_content_cms.dart:331-337; G13-P9)</td>
+</tr>
+<tr>
+<td>Delete</td>
+<td>confirm, guarded, message (287-296)</td>
+<td>confirm, guarded, message (303-313)</td>
+<td>confirm, NOT awaited, no message (588-601; G13-P10); a category leaves its services and rates behind (G13-P35, BF-71)</td>
+<td>no delete; "Reset to defaults" deletes a hand-made visa (G13-P26, BF-73)</td>
+<td>confirm, NOT awaited, no message (355-366; G13-P9)</td>
+</tr>
+<tr>
+<td>Restore</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+<td>"Reset to defaults" restores a built-in visa (242-247)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Undo</td>
+<td>none anywhere</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Record kept</td>
+<td>save, show/hide: activity line with the title (admin_providers.dart:668; admin_packages.dart:278-279); a move: "packages updated" twice (saveDoc default, admin_providers.dart:633); [added on verification] delete: "Package <database id>", no title (admin_providers.dart:673)</td>
+<td>save, show/hide, delete: activity line with the route (885, 293-294, 312)</td>
+<td>save and delete: line with the label (admin_services_cms.dart:346, 407, 467, 599-600); show/hide and order: none</td>
+<td>save and reset: "visa <country>" (admin_visas.dart:246, 319)</td>
+<td>save: line with the item for every list tab (corrected on verification: was "for reviews, airlines, rules, otherwise '<collection> updated'"; FAQs, offers, posts and booking documents also name the item: admin_content_cms.dart:245, 564, 691, 774-775, 936, 980, 1022); delete: "<collection>/<id> deleted" (admin_providers.dart:648); show/hide: none</td>
+</tr>
+</tbody>
+</table></div>
+<p>The activity feed stores who, department, action and a one-line summary (admin_providers.dart:612-621) and is read as the latest 80 entries (admin_providers.dart:428-438) on the Dashboard and CRM Insights. It never stores the old value, so even the Super Admin cannot tell what a price was before someone changed it (corrected on verification: was "It never stores the old value". The feed has <code>field</code>, <code>previousValue</code> and <code>newValue</code> (cms_models.dart:1106-1127) and <code>logChange</code> fills them (admin_providers.dart:505-531, whose own note says "anything that alters a request should come through here instead"); none of the writes in this flow calls it. The building block for "what was the price before" already exists).</p>
+<hr />
+<h2 id="friction-points-ranked">Friction points, ranked</h2>
+<h3 id="blocker">Blocker</h3>
+<ol>
+<li><strong>FD F1. The console does not reach the live public website, and says it does.</strong> Nothing this flow saves reaches mavensflytravel.com (section "Where the public website gets these values"). Staff are told "Everything here shows live on the public site" (admin_services_cms.dart:59-62), "customers see changes instantly" (admin_visas.dart:43-44), "Saved — live now." (admin_content_cms.dart:174, 865, 1110) and "It disappears from the public website immediately." (359-361). A staff member who lowers a price for a promotion, hides a sold-out group, or removes a wrong FAQ believes the customer now sees it; the customer does not. The live site's booking form writes its own typed price into the customer's booking (mf-booking.js:87-89), so a booking can arrive in the console at a price the console no longer shows. Related: BF-123 (asks this for some settings only), AUDIT.md section 5 (this flow was unmapped).</li>
+<li><strong>G13-P2. A rate typed "32,000" is saved as PKR 0 under "Rate saved."</strong> (admin_services_cms.dart:462). Seen on the old storefront's Services page and in Service Costing.</li>
+<li><strong>G13-P3. Group ticket price and seats typed with a comma are saved as 0; 0 seats makes the group Sold Out</strong> (admin_group_tickets.dart:851-869), with "Group ticket saved."</li>
+<li><strong>G13-P4. Package Save fails with no message</strong> for the roles that are offered the editor but may not save (admin_packages.dart:759-761).</li>
+<li><strong>G13-P8, G13-P21. The group-ticket eye and the "Assistant on the website" switch are shown to people the rules refuse</strong> and do nothing, silently (admin_group_tickets.dart:291; admin_content_cms.dart:136-137).</li>
+<li><strong>G13-P25. "New Visa" with an address already in use silently replaces that visa</strong> (admin_visas.dart:317-319).</li>
+<li><strong>G13-P1. The import template is .xlsx and the import takes only .csv</strong> (import_preview.dart:109, 122).</li>
+</ol>
+<h3 id="major">Major</h3>
+<ol start="8">
+<li><strong>FD F4. Visa tier prices keep only the digits.</strong> "32000.50" saves PKR 3,200,050; "30 days | TBC" saves PKR 0; both with the dialog simply closing (admin_visas.dart:309-312, 320). A 0 tier becomes the old storefront's homepage visa "from" price (marketplace_section.dart:228-236). Related G13-P24, G13-P27.</li>
+<li><strong>FD F5. One zero price becomes the whole category's "from" price.</strong> The homepage Umrah, Tours and visa "from" prices are the lowest live price (marketplace_section.dart:219-236). "Save at PKR 0" (admin_packages.dart:704) warns only about "this package". KP-139 keeps the guard; its words must name the homepage effect.</li>
+<li><strong>FD F6. Re-importing a rate list adds a second rate beside every existing one</strong> instead of updating the price (admin_services_cms.dart:270-283). The old price stays live. Same family as G13-P17 (packages) and G13-P18 (group tickets).</li>
+<li><strong>FD F3. "WhatsApp number (92XXXXXXXXXX)" has no check and, on the old storefront, re-points every WhatsApp button</strong> once it has 11 or more digits (admin_content_cms.dart:68; cms_providers.dart:73-76).</li>
+<li><strong>FD F2. "Office address" is saved and shown nowhere</strong> (admin_content_cms.dart:74; footer.dart:205). Staff who correct the address believe it is corrected.</li>
+<li><strong>FD F7. Reorder is unpredictable.</strong> Packages move within the filtered view; new packages and new group tickets all get position 0 (admin_packages.dart:757; admin_group_tickets.dart:876); the console breaks ties by title (admin_packages.dart:68-73) and the storefront does not (repositories.dart:53), so the console's order can differ from the storefront's. Group tickets, visas and the six content lists cannot be reordered at all (G13-P45).</li>
+<li><strong>FD F8. No undo and no old value anywhere</strong> (admin_providers.dart:612-621, 651-659). Deletes say "There is no undo."; a wrong price change cannot be traced back to what it was. (corrected on verification: "anywhere" means anywhere in this flow; the console's <code>logChange</code> already records old and new values for other screens, admin_providers.dart:505-531.)</li>
+<li><strong>Silent row actions:</strong> package show/hide (G13-P6), package reorder (G13-P7), content show/hide and delete (G13-P9), every Services &amp; Rates row action (G13-P10).</li>
+<li><strong>G13-P11.</strong> Services &amp; Rates has no loading or error state; a slow read looks like an empty price list and offers the seed.</li>
+<li><strong>G13-P14, G02-P2, BF-74.</strong> The seed buttons publish sample group fares (40 seats, no dates) to the old storefront.</li>
+<li><strong>G13-P17, G13-P18, G13-P41.</strong> Imports never update, lose status and flight numbers, and hide a half-finished import.</li>
+<li><strong>G13-P20, G13-P22, G13-P23.</strong> The four settings tabs open for content editors but only the Super Admin can save; a mistyped percent saves 0; Hero can be saved blank before it has loaded.</li>
+<li><strong>G13-P26, BF-73.</strong> "Reset to defaults" deletes a hand-made visa.</li>
+<li><strong>G13-P33, G13-P49, G13-P50.</strong> Group status is overruled without a word; the group and visa editors close on a stray click; dates are free text.</li>
+<li><strong>G13-P19, G13-P35, G13-P36.</strong> Waiting customer reviews are not marked; deleting a category leaves its services behind; content forms have no required fields.</li>
+<li><strong>FD F10. Service Costing (G11-S11) reads the catalogue's selling prices</strong> (admin_finance_saas.dart:281-282) and links costs by item id: a comma-zero rate shows a selling price of 0 there, and a deleted or re-imported item loses its cost record.</li>
+<li><strong>Responsive:</strong> the package, group-ticket and Services &amp; Rates screens do not fit a phone (G13-P29 to G13-P32).
+24a. [added on verification] <strong>FD F13. "Hide" leaves a door open.</strong> A hidden visa keeps its own page and apply page and still sets the homepage visa "from" price (D7); a hidden news post still opens by its link, and renaming a post breaks links already sent (E7). Owner wording matters: "Hide from site" promises more than it does even on the old storefront.
+24b. [added on verification] <strong>FD F14. All-or-nothing samples.</strong> Publishing the first review, FAQ, airline or booking document removes every built-in one; hiding the last brings them all back (E6). Nothing in the console shows which set the storefront is showing.
+24c. [added on verification] <strong>FD F15. No floor under a price.</strong> Group tickets have no zero-price guard (B10); imports write a 0 price with no question (A12); package and rate editors accept a minus price (A11). Same family as FD F4 and FD F5.</li>
+</ol>
+<h3 id="minor">Minor</h3>
+<ol start="25">
+<li><strong>FD F9.</strong> Four labels for one action: "Hide from website" (packages, group tickets), "Disable (hide from site)" (Services &amp; Rates), "Hide from site" (content lists), "Visible" (visas). G13-P40 counts five ways to say "hidden".</li>
+<li><strong>FD F11.</strong> Package "Currency" is free text while the list, the booking and the homepage treat every price as PKR (admin_packages.dart:243, 720-722; booking_screen.dart:99; BF-47).</li>
+<li><strong>FD F12.</strong> The old prerender carries a third copy of package and visa prices that is compared only with the sample file (check_package_consistency.mjs:37-38, corrected on verification: was 36-37), never with what staff saved; and <code>seoOverrides</code> can be written only in the Firebase console (cms_providers.dart:162-164). Both matter only while the old prerender is used.</li>
+<li>G13-P15 ("backend"), G13-P16 ("Excel"/"PDF"/"Import Excel"), G13-P37, G13-P38 (jargon: "URL slug", "Target path", "Hero", "AI Bot", "use \n for line break"), G13-P39 (icons without tooltips), G13-P43 (exports without busy state), G13-P44 (420px bot rules box), G13-P47 (untitled Visas page), G13-P48 (database names in error messages).</li>
+</ol>
+<h2 id="hand-offs-that-should-become-one-click">Hand-offs that should become one click</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Today (clicks and places)</th>
+<th>One click the redesign should offer</th>
+<th>Uses</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Change a price in the console; ask a developer to change main.js, mf-booking.js and the page's HTML; no one confirms both match</td>
+<td>"Publish to website" on each item and each list, with a per-item status: Draft / On the website / Changed since published, and the date and person of the last publish. Needs the missing link (next section)</td>
+<td>Firestore item + a publish step that writes the live site's data</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Type a price in four kinds of box with four rules</td>
+<td>One money box everywhere: accepts "32,000" and "Rs 32,000", flags "32000.50" and "TBC" inline before Save, shows the number it understood ("PKR 32,000")</td>
+<td>G13-P2, G13-P3, FD F4, G13-P22</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Save, then open the storefront in another tab to check</td>
+<td>"Preview on the website" from every editor, showing the card, the homepage "from" price and, for visas, the tier table as customers will see them</td>
+<td>the existing storefront widgets</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Export, edit, re-import: duplicates</td>
+<td>"Update prices from file": match on title or id, show "<n> will change, <m> new, <k> unchanged" with old and new price side by side, then apply</td>
+<td>import preview (KP-141)</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Eye, arrow, bin with no message and no undo</td>
+<td>Every row action ends in a message with "Undo" for a few seconds; delete moves the item to "Recently removed" for a period the owner chooses</td>
+<td>G13-P6 to P10, FD F8</td>
+</tr>
+<tr>
+<td>6</td>
+<td>"Assistant on the website" springs back silently for most staff</td>
+<td>One labelled switch that shows "Only the Super Admin can change this" to everyone else, and the result when it does change</td>
+<td>G13-P21</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Hide a sold-out group: open, set seats 0, save; or press the eye</td>
+<td>"Mark sold out" on the row, which keeps the seats-follow-status rule (KP-138)</td>
+<td>BF-90</td>
+</tr>
+<tr>
+<td>8</td>
+<td>"Import website content" / "Sync website content" fill every empty list, groups included</td>
+<td>Seed per section, with a list of what will be added and the sample group fares left out unless ticked</td>
+<td>KP-144, BF-74</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Change the office address in Contact &amp; Footer: nothing happens</td>
+<td>Either remove the field or make it the one source for the footer and every page; say which pages show it</td>
+<td>FD F2</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="the-link-between-the-console-and-the-public-static-website-that-does-not-exist-today">The link between the console and the public static website that does NOT exist today</h2>
+<p>Said plainly:</p>
+<ul>
+<li><strong>There is no link at all from the console to mavensflytravel.com.</strong> Not live (the static site reads none of these collections), not at a build (the static site has no build step: BRIEF.md:21), and not by a button (no console screen, server job or gateway action writes the static site's files or starts its deployment). Packages, group tickets, service rates, visas, reviews, FAQs, offers, news, airlines, booking documents, the booking calculator (fixed at 0), the homepage headline, the contact details and the footer on the real website are all typed by hand into the static site's repository. The real website has no chat assistant for the AI Bot tab to switch: its /travel-assistant page offers WhatsApp ("Chat with us — +92 325 7359610") and loads only main.js and the group-c, group-e and group-g scripts, none of which mentions an assistant, a bot or keywords.</li>
+<li><strong>The only live link from the console goes to the old Flutter storefront</strong> (mavensfly.web.app, mavensfly.firebaseapp.com), which reads the same collections in real time.</li>
+<li><strong>The only build-time link goes to the old prerender</strong> (tool/seo), which the public site no longer uses, and covers just news posts, campaign pages and SEO overrides.</li>
+<li>The link that does exist runs the other way: the live site writes enquiries and bookings into Firestore (mf-booking.js:154, mf-enquiry.js:76) and reads one thing back, the request tracker (mf-track.js) (corrected on verification: the tracker reads through a server endpoint, <code>/trackRequest</code> (mf-track.js:105-110), not from Firestore directly).</li>
+</ul>
+<p>What has to be decided before the redesign draws a "Publish" button: which of the two websites customers should see these values on, and therefore whether the console writes the static site's data (a publish step) or the static site starts reading Firestore. That is an owner decision (suggested question below), not a design choice.</p>
+<h2 id="owner-questions-this-flow-touches">Owner questions this flow touches</h2>
+<ul>
+<li><strong>BF-123</strong> Settings that may no longer reach the public website. This study answers it for the whole catalogue: none of it reaches the live site. Suggested wider question for the owner: "Should prices and words changed in the console appear on mavensflytravel.com? (a) Yes, add a Publish step; (b) No, the static site stays hand-edited and the console's catalogue screens are labelled 'internal only'; (c) Retire the catalogue screens."</li>
+<li><strong>BF-44</strong> Tax % and Discount % can be changed in two places (and, on the live site, in neither).</li>
+<li><strong>BF-47</strong> Package prices shown as PKR whatever the currency (FD F11).</li>
+<li><strong>BF-59</strong> Group ticket cost hidden by department, not permission.</li>
+<li><strong>BF-64</strong> A new package goes live without the publish right.</li>
+<li><strong>BF-71</strong> Deleting a category leaves its services and rates behind.</li>
+<li><strong>BF-73</strong> "Reset to defaults" deletes a hand-made visa.</li>
+<li><strong>BF-74</strong> "Sync website content" re-creates sample group tickets.</li>
+<li><strong>BF-90</strong> Group ticket status follows the seats left.</li>
+<li><strong>BF-121</strong> Group ticket import guesses the trip type.</li>
+<li>New, not yet in BF (for the owner list): should "Office address" in Contact &amp; Footer drive the footer, or be removed (FD F2)? Is a visa tier with no price ("TBC") allowed, and how should the website show it (FD F4)? Should the homepage "from" price ignore packages and tiers at PKR 0 (FD F5)? [added on verification] Should "Hide" on a visa or news post also close its page, and should a renamed post keep its old address working (FD F13)? Should the first real review or FAQ replace all the samples at once, or should the samples be switched off by hand (FD F14)? May a group ticket or an imported package be published at PKR 0 (FD F15)?</li>
+</ul>
+<h2 id="what-the-redesign-must-keep">What the redesign must keep</h2>
+<ul>
+<li><strong>KP-135</strong> Per-row "Download PDF" brochure and "Fare sheet PDF" (designs unchanged). Today these are the most reliable route from the catalogue to a customer.</li>
+<li><strong>KP-136</strong> Group Tickets KPI strip counting all tickets while the list count follows the filters.</li>
+<li><strong>KP-137</strong> Group ticket cost hidden from non-cost users in the list, editor, Excel and PDF.</li>
+<li><strong>KP-138</strong> Status follows seats: 0 seats is Sold Out, Closed stays manual (explain it on screen: G13-P33).</li>
+<li><strong>KP-139</strong> "Save with no price?" guard, the "not a number" check, the package editor that cannot be closed by a stray click, free-text type with suggestions.</li>
+<li><strong>KP-140</strong> Confirmation before every delete and the visa reset; dialogs stay open with the reason when a save is refused.</li>
+<li><strong>KP-141</strong> The import flow: template, required-column check, per-row errors with row numbers, preview, only valid rows written.</li>
+<li><strong>KP-142</strong> A visa's address cannot change after creation; saved visas override built-ins by address.</li>
+<li><strong>KP-143</strong> Row gates follow the rule keys (packages.publish, packages.delete, groupTickets.delete).</li>
+<li><strong>KP-144</strong> The seed never overwrites a collection that has data.</li>
+</ul>
+<h2 id="hard-constraints-this-flow-touches">Hard constraints this flow touches</h2>
+<ul>
+<li>PDF designs: package brochure (<code>package_pdf.dart</code>) and group fare sheet (<code>group_ticket_pdf.dart</code>), and the <code>exportPdf</code> report with its MF-RPT- reference. Restyle the buttons only.</li>
+<li>The seats-follow-status rule (admin_group_tickets.dart:851-859).</li>
+<li>Collection names, document shapes and ids, because the old storefront, the old prerender (<code>posts</code>, <code>seoOverrides</code>) and Service Costing read them: <code>packages</code> with <code>enabled</code> and <code>order</code>, <code>groupTickets</code>, <code>categories</code> with <code>dept</code>, <code>services</code> with <code>categoryId</code>, <code>rates</code> with <code>serviceId</code> and <code>pricePkr</code>, <code>visas/{slug}</code>, <code>settings/pricing|bot|hero|site</code>.</li>
+<li>Database rules for these collections (firestore.rules:134-216, 832-835): the screens' gates must keep matching them (KP-143). These rules have not been published since 2 October (BL-baseline.md:30), so the live rules may differ from the file read here.</li>
+<li><code>check_toolbars.mjs</code>: several header rows here are Row plus Spacer or Expanded and must be rebuilt as Wrap (G13 report).</li>
+<li><code>check_glyphs.mjs</code>: no U+2192 arrow in labels.</li>
+<li>No gateway action and no pricing calculation lives in these screens; a "Publish" step would be new server work, not a redesign of these screens.</li>
+</ul>
+<hr />
+<h2 id="technical-part-for-developers">Technical part (for developers)</h2>
+<ul>
+<li><strong>Writes.</strong> All through <code>AdminRepo</code> on the client, no gateway: <code>saveDoc</code> (merge set or add, then an <code>activity</code> line; admin_providers.dart:624-634), <code>addDoc</code> (638-643), <code>deleteDoc</code> (645-649), <code>setEnabled</code> and <code>setOrder</code> (plain <code>update</code>, no activity line; 651-659), <code>savePackage</code> (full <code>set</code>, 662-669), <code>deletePackage</code> (671-674), <code>saveSettings</code> (merge set into <code>settings/&lt;doc&gt;</code>, permission-denied turned into a StateError sentence; 1887-1900).</li>
+<li><strong>Un-awaited calls.</strong> admin_packages.dart:276 (eye), admin_group_tickets.dart:291 (eye), admin_services_cms.dart:562, 572, 598 (order, eye, delete), admin_content_cms.dart:136 (assistant switch), 334 (eye), 364 (delete). <code>_swapOrder</code> awaits its writes but is called from <code>onPressed</code> with nothing catching (admin_packages.dart:251, 258).</li>
+<li><strong>Number parsing.</strong> <code>int.tryParse(x.replaceAll(',', ''))</code> in the package editor (691, 717-718) and every import (import_preview.dart:33-39; admin_packages.dart:396; admin_group_tickets.dart:421; admin_services_cms.dart:276-277); <code>int.tryParse(x) ?? 0</code> with no comma removal in the rate editor (admin_services_cms.dart:462), the group ticket editor (admin_group_tickets.dart:852, 866-869) and package nights (admin_packages.dart:723, and import 398); <code>replaceAll(RegExp(r'[^0-9]'), '')</code> for visa tiers (admin_visas.dart:309-312); <code>double.tryParse(...) ?? 0</code> for Pricing (admin_content_cms.dart:858-860).</li>
+<li><strong>Readers.</strong> <code>_col</code> reads every document and sorts in the app, "No Firestore orderBy: a missing sort field would silently EXCLUDE the document" (cms_providers.dart:19-30); <code>packagesProvider</code> filters <code>enabled</code> and sorts by <code>order</code> only (repositories.dart:49-53) and, when the collection is empty, returns an empty list with an MF-ALERT log line rather than the samples (54-58); <code>visaProductsProvider</code> merges overrides by slug and sorts popular first then country (103-126).</li>
+<li><strong>Old prerender.</strong> Run in the Docker build after <code>flutter build web</code> (Dockerfile:59, 114); <code>check_package_consistency.mjs</code> (Dockerfile:96-104) compares routes.mjs with sample_data.dart only. Firestore is read over public REST with the browser key (firestore-rest.mjs:1-17). The sitemap date is the build date (routes.mjs:26-40).</li>
+<li><strong>Live static site</strong> (/home/user/mavensflyhtml, read only): PKGS in assets/js/main.js:84; PACKAGES in assets/js/mf-booking.js:58-68 with <code>price</code> used for the booking total (87-89); BK_DISCOUNT_PCT and BK_TAX_PCT fixed at 0 (main.js:252); visa tier price read back from the rendered <code>&lt;select&gt;</code> text (mf-visa.js:52-61); Firestore use limited to adds and the tracker (mf-config.js:66-76, mf-firebase.js:105-113) (corrected on verification: Firestore use is adds only; the tracker is a <code>fetch</code> to <code>MF.API_BASE + '/trackRequest'</code>, mf-track.js:105-110).</li>
+<li><strong>Deploy state.</strong> The Firebase deploy (the copy at mavensfly.web.app and the database rules) has not succeeded on <code>main</code> since 2 October (BL-baseline.md:30-32); the console image at admin.mavensflytravel.com is built separately from the Dockerfile. This study read the code in the repository, which may differ from what is running on either host. [added on verification] The Firebase workflow does not prerender (deploy.yml:108-110); its last step calls the <code>COOLIFY_WEBHOOK</code> secret to rebuild the Docker image, and warns "mavensflytravel.com was NOT redeployed" when the secret is missing (deploy.yml:413-439; that text still names mavensflytravel.com, which BRIEF.md:21 says is now served from the static repository). That same image serves the old storefront's public paths on admin.mavensflytravel.com (LIVE.md:363-373).</li>
+<li><strong>[added on verification] Other readers that skip <code>enabled</code>.</strong> visa_country_screen.dart:23-25, visa_apply_screen.dart:221-223, marketplace_section.dart:228-236 (visas) and news_screens.dart:113-115 (post page). Built-in fallback switches on "no enabled item" in home_screen.dart:882-886, reviews_screen.dart:61-64, faq_screen.dart:19-28, home_sections.dart:812-815 and 935-938, booking_screen.dart:321-326. <code>Post.slug</code> is title words plus <code>id.substring(0, 6)</code> (cms_models.dart:635-640).</li>
+<li><strong>[added on verification] Audit trail.</strong> <code>logChange</code> (admin_providers.dart:505-531) writes <code>field</code>, <code>previousValue</code>, <code>newValue</code> (cms_models.dart:1119-1130); every write in this flow uses <code>_log</code> (612-621) instead.</li>
+</ul>
+<h2 id="files-read-for-this-flow">Files read for this flow</h2>
+<ul>
+<li>lib/features/admin/admin_packages.dart (1-834), admin_group_tickets.dart (36-200, 208-320, 380-490, 540-894), admin_services_cms.dart (18-290, 418-616), admin_visas.dart (17-330), admin_content_cms.dart (17-256, 257-436, 438-780 labels, 792-900, 903-1030 labels, 1030-1147).</li>
+<li>lib/core/utils/export/import_preview.dart (1-343, focused on 33-39, 70-128, 206-336).</li>
+<li>lib/features/admin/admin_providers.dart (150-156, 425-438, 590-674, 1880-1900); admin_dashboard_home.dart (255-295); admin_finance_saas.dart (264-300).</li>
+<li>lib/data/cms_providers.dart (1-168), repositories.dart (1-162), group_tickets_providers.dart (1-34), seed_frontend_data.dart (1-176); models travel_package.dart, group_ticket.dart, content/content_models.dart (fromPricePkr), cms_models.dart (Post).</li>
+<li>Old storefront readers: lib/features/home/marketplace_section.dart (85-275), home_screen.dart (419-493, 884), home_sections.dart (38, 813, 936), hero_search.dart (98), services/category_screen.dart (22-187), booking/booking_screen.dart (95-110, 320-332), assistant/assistant_widget.dart (32-68, 110-111, 326-328), core/widgets/footer.dart (22-45, 165-220), core/constants/app_constants.dart (16, 39-68), visas screens (enabled filter).</li>
+<li>firestore.rules (126-216, 826-835).</li>
+<li>tool/seo/firestore-rest.mjs, prerender.mjs (1-80), routes.mjs (1-110, 224-290, 570-766, 1356-1450), posts.mjs (1-140), overrides.mjs (1-60, 160-188), promo.mjs (39-61); tool/build/check_package_consistency.mjs (1-60); Dockerfile; .github/workflows/deploy.yml (20-45).</li>
+<li>/home/user/mavensflyhtml (read only): assets/js/main.js (80-90, 252), mf-booking.js (50-92), mf-config.js (60-90), mf-firebase.js, mf-visa.js (1-61), nginx.conf (70-80), visas/uae/index.html (prices), group-tickets, news, reviews, faqs index pages (headings and scripts).</li>
+<li>docs/enterprise-audit/BRIEF.md (1-60), evidence/LIVE.md (363-387); docs/admin-redesign/AUDIT.md (sections 1, 4, 5), audit/G13-catalog-content.md, BF-business-flags.md (BF-44, 47, 59, 64, 71, 73, 74, 90, 121, 123), KP-keep-list.md (KP-135 to KP-144), BL-baseline.md, INDEX.json (G13 screens and problems, G02-P2, G02-P3, G11-S11), FA, FB and FC for form.</li>
+<li>[added on verification] Read for the verification pass: admin_providers.dart (500-535, 600-680, 1880-1905), cms_models.dart (600-660, 1078-1130), permissions.dart (458-471), admin_dashboard.dart (88-114, 224-232), group_ticket.dart (150-197), content_models.dart (73-141), visa_country_screen.dart (20-34), visa_apply_screen.dart (219-230), news_screens.dart (20-55, 104-125), info/faq_screen.dart (15-32), exporter.dart (25-40), csv_import.dart (48-52); tool/seo/posts.mjs (110-140), firestore-rest.mjs (1-20); .github/workflows/deploy.yml (1-45, 100-125, 405-440); docs/COOLIFY-DEPLOY.md, docs/COOLIFY_MIGRATION.md (trigger lines); /home/user/mavensflyhtml assets/js/mf-track.js (95-112), mf-firebase.js (60-115), the 20 visas/<country>/index.html pages (PKR counts), travel-assistant/index.html (scripts and WhatsApp line).</li>
+</ul>
+<h2 id="how-this-study-was-verified">How this study was verified</h2>
+<p>Re-read on 2026-12-03 by a second auditor working as a skeptic, read-only: every file below was opened in the repository or in /home/user/mavensflyhtml; nothing was changed except this study, and nothing was built or run.</p>
+<ul>
+<li><strong>Ids.</strong> All 107 distinct ids the study names (87 screen and problem ids, 10 BF, 10 KP) exist in INDEX.json, BF-business-flags.md and KP-keep-list.md, and each means what the study says. 0 removed.</li>
+<li><strong>Citations.</strong> The study carries about 450 path:line or line-number references. Every reference used as evidence in the summary, the "decisive fact" table, Steps A to H, the value table, the reorder table, the ranked list and the technical part was opened and its quoted label or code compared. Labels, line numbers and behaviour matched in all but the cases below. References that only name a file without a line (for example umrah_packages_screen.dart, tours_screen.dart) and the responsive problems G13-P29 to P32 were checked against INDEX.json, not re-measured.</li>
+<li><strong>Corrected: 9 errors, marked in 19 places.</strong> (1) The live site's "track my request" was described as a Firestore read; it is a call to a server endpoint (4 places). (2) The old prerender was said to run when a push to <code>main</code> triggers the Firebase deploy; it runs only in the Docker build of the admin.mavensflytravel.com image, and the Firebase copy has no prerender (4 places). (3) BRIEF.md:23 should be 22 (2 places). (4) "The activity feed never stores old and new values": the feed can (<code>logChange</code>), this flow does not use it (3 places). (5) check_package_consistency.mjs:36-37 should be 37-38 (2 places). (6) The Services &amp; Rates rule citation missed the <code>isServiceDept()</code> function (1). (7) The content rules range wrongly took in the visas rule and the review create rule (1). (8) News posts do not get a time-based order (1). (9) FAQs, offers, posts and booking documents do name the item in the activity line (1).</li>
+<li><strong>Added: 11 findings,</strong> shown as 6 new step rows (A11, A12, B10, D7, E6, E7), 3 new summary items (13 to 15), 3 new friction references (FD F13 to F15) and notes elsewhere: the old storefront also answers on admin.mavensflytravel.com; a package delete is logged by id only; the "Excel" export is an .xlsx; minus prices are accepted; the package import files "Tours" under Umrah and writes a 0 price unasked; the group-ticket delete bin shows by default only to the Super Admin and System Admin; group tickets have no zero-price guard and no seats check; a hidden visa keeps its pages and still sets the homepage "from" price; the first published review or FAQ replaces all built-in ones; a hidden news post still opens and a renamed one breaks its links; the static site's full list of form writes.</li>
+<li><strong>Not changed:</strong> the study's main conclusion (FD F1: nothing saved in these screens reaches mavensflytravel.com) was re-checked against the static site's scripts and holds. The key numbers (5 sidebar entries, 38 screens, 13 collections and 4 settings documents, 4 number-reading rules) hold.</li>
+</ul></div></body></html>

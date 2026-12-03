@@ -1,0 +1,2107 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Behaviours the redesign must keep (KP)</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="behaviours-the-redesign-must-keep-kp">Behaviours the redesign must keep (KP)</h1>
+<p>Phase 0 of the staff console redesign. Read-only: nothing here has been changed in the console.</p>
+<h2 id="what-this-is">What this is</h2>
+<p>The auditors listed 404 things that work today and must survive the redesign (restyled, never removed). Many were listed by several auditors, so they are merged here into <strong>172 items</strong>, grouped by the job staff are doing. For each: what the behaviour is, where it lives in the code, why it matters to the business, and which automated test or build check pins it today. "no test" means nothing in <code>test/</code>, <code>tool/rules/</code> or <code>tool/build/</code> checks it, so the redesign must take extra care there (or add a test).</p>
+<p>Items per flow: Quotation 32, Booking 24, Voucher 7, Procurement 38, Accounts 22, Leads and marketing 11, Catalogue 10, Staff and settings 10, Shell 18. Items with no test: 64.</p>
+<h2 id="the-eight-the-request-names">The eight the request names</h2>
+<p>The owner's request names six behaviours to keep, plus the PDF themes and the Urdu/English pre-print language gate:</p>
+<ul>
+<li><strong>KP-001</strong> Autosave drafts with restore: pinned by 4 test reference(s)</li>
+<li><strong>KP-002</strong> Popup-guided quotation creation: pinned by 4 test reference(s)</li>
+<li><strong>KP-003</strong> Validity indicator: pinned by 2 test reference(s)</li>
+<li><strong>KP-008</strong> PDF themes (Premium + Simple): pinned by 2 test reference(s)</li>
+<li><strong>KP-009</strong> Urdu/English pre-print language gate: pinned by 4 test reference(s)</li>
+<li><strong>KP-017</strong> List KPI strip: pinned by 2 test reference(s)</li>
+<li><strong>KP-018</strong> Per-row Open/Edit, Download, Print, WhatsApp, Duplicate: pinned by 2 test reference(s)</li>
+<li><strong>KP-057</strong> Voucher picker: pinned by 1 test reference(s)</li>
+</ul>
+<p>The list KPI strip and the per-row actions are named for the Quotations list; the same patterns on other lists (Procurement Desk, Booking CRM, Invoices, Leads, Group Tickets, Dashboard) are listed under their flows and should be kept the same way.</p>
+<hr />
+<h2 id="quotation-32">Quotation (32)</h2>
+<h3 id="kp-001-named-in-the-request-autosave-drafts-with-restore">KP-001 <strong>[named in the request: Autosave drafts with restore]</strong></h3>
+<p>Autosave drafts with restore: a new quotation is autosaved every 4 seconds when it changed and once more when the builder closes unsaved; the slot is cleared the moment a save succeeds; the builder offers 'Restore draft' (never applied silently); the list shows 'Continue where you left off' with type, customer, travellers, step progress, 'Autosaved <age>', 'Continue building' and 'Discard draft'; the chip reads 'Autosave on' / 'Autosaved HH:mm'; fields the save does not carry (remarks, agent, document title, theme, language) are kept in the browser copy.</p>
+<p><strong>Why it matters.</strong> Agents are interrupted by calls and walk-ins all day; this is the only thing that stops a half-built quotation being lost. Named in the request.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_phase2_test.dart:587 (pins "Restore draft")</code>; <code>test/quotation_phase2_test.dart:522 (pins "Continue where you left off")</code>; <code>test/quotation_phase2_test.dart:528 (pins "Discard draft")</code>; <code>test/quotation_phase2_test.dart:218 (pins "autosaveAgeLabel")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:161`; `lib/features/admin/quotation/admin_quotation_builder.dart:352`; `lib/features/admin/quotation/admin_quotation_builder.dart:187`; `lib/features/admin/quotation/quotation_draft_store.dart:60`; `lib/features/admin/quotation/quotation_draft_store.dart:172`; `lib/features/admin/quotation/admin_quotation_builder.dart:1090`; `lib/features/admin/quotation/admin_quotation_builder.dart:1054`; `lib/features/admin/quotation/quotation_draft_store.dart:85`; `lib/features/admin/quotation/admin_quotation_list.dart:683`; `test/quotation_phase2_test.dart:522`; `lib/features/admin/quotation/quotation_draft_store.dart:68`
+- Audit groups: G03, G04 (11 source entries merged)
+
+</details>
+
+<h3 id="kp-002-named-in-the-request-popup-guided-quotation-creation">KP-002 <strong>[named in the request: Popup-guided quotation creation]</strong></h3>
+<p>Popup-guided quotation creation: 'New quotation' opens 'New quotation — what are you quoting?' (service cards with step counts computed from the real builder), then 'Who is this quotation for?' ('Customer name'), then 'Create draft &amp; open builder' opens the builder prefilled; cancelling opens nothing.</p>
+<p><strong>Why it matters.</strong> It turns a 7-step form into two simple questions before the builder; staff learned the console this way. Named in the request.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_phase2_test.dart:396 (pins "what are you quoting?")</code>; <code>test/quotation_phase2_test.dart:403 (pins "Who is this quotation for?")</code>; <code>test/quotation_phase2_test.dart:407 (pins "Create draft &amp; open builder")</code>; <code>test/quotation_phase2_test.dart:384 (pins "showNewQuotationFlow")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/quotation_new_flow.dart:28`; `lib/features/admin/quotation/quotation_new_flow.dart:153`; `lib/features/admin/quotation/quotation_new_flow.dart:67`; `lib/features/admin/quotation/admin_quotation_list.dart:274`
+- Audit groups: G03, G04 (4 source entries merged)
+
+</details>
+
+<h3 id="kp-003-named-in-the-request-validity-indicator">KP-003 <strong>[named in the request: Validity indicator]</strong></h3>
+<p>Validity indicator: the step rail shows each step as valid, incomplete with the reason under its label, or still to do; the reasons are 'customer name missing', 'travellers missing', 'travel dates missing', 'agent details missing', 'stay dates missing', 'rate missing', 'duration missing', 'no priced lines yet'; display only, never blocks moving between steps.</p>
+<p><strong>Why it matters.</strong> Agents see at a glance what is missing before they try to save. Named in the request.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_phase2_test.dart:249 (pins "QuotationStepValidity")</code>; <code>test/quotation_phase2_test.dart:256 (pins "travellers missing")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:3445`; `lib/features/admin/quotation/quotation_step_validity.dart:42`
+- Audit groups: G03 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-004">KP-004</h3>
+<p>Save gate: 'Save quotation' (and Ctrl+S / Ctrl+Enter) works only when all five readiness checks pass, and the line 'To save, still needed: …' sits under the buttons on every step.</p>
+<p><strong>Why it matters.</strong> Stops incomplete quotations getting a number; tells the agent exactly what is missing.</p>
+<p><strong>Pinned by.</strong> <code>test/phase1_wizard_test.dart:459 (pins "group('readiness gating'")</code>; <code>test/phase1_wizard_test.dart:439 (pins "quotationReadinessChecks")</code>; <code>test/quotation_phase2_test.dart:324 (pins "quotationReadinessChecks")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:630`; `lib/features/admin/quotation/admin_quotation_builder.dart:3821`
+- Audit groups: G03 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-005">KP-005</h3>
+<p>The quotation number is issued only by the server on save (MFLY-<TYPE>-<YEAR>-<NNNN>, bookings MFLY-BKG-YYYY-NNNN, vouchers MFLY-VCH-YYYY-NNNN); the console only reads it back and shows the formats as patterns. After an 'upsert_failed' save the button 'Retry save with the SAME number' retries without taking a new number.</p>
+<p><strong>Why it matters.</strong> Numbering formats are a hard constraint; the same-number retry prevents gaps and duplicate numbers after a network failure.</p>
+<p><strong>Pinned by.</strong> <code>test/phase1_wizard_test.dart:607 (pins "Retry save with the SAME number")</code>; <code>test/phase1_wizard_test.dart:9 (pins "upsert_failed")</code>; <code>test/quotation_adapter_test.dart:571 (pins "upsert_failed")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:652`; `lib/features/admin/quotation/admin_quotation_builder.dart:2707`; `lib/features/admin/quotation/admin_quotation_models.dart:166`
+- Audit groups: G03, G04 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-006">KP-006</h3>
+<p>Staged save progress and results: 'Saving quotation…', 'Rendering PDF…', 'Storing in Drive…' with elapsed seconds; 'Saved. Quotation number: MFLY-…' or 'Not saved. …'; a PDF failure after a successful save is a warning on a saved quotation, never a failed save.</p>
+<p><strong>Why it matters.</strong> A save can take many seconds; honest stages stop agents pressing Save again and creating a second quotation.</p>
+<p><strong>Pinned by.</strong> <code>test/phase1_wizard_test.dart:567 (pins "Saved. Quotation number")</code>; <code>test/quotation_console_phase1_test.dart:683 (pins "Saved. Quotation number")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:202`; `lib/features/admin/quotation/admin_quotation_builder.dart:2726`; `lib/features/admin/quotation/admin_quotation_builder.dart:2733`
+- Audit groups: G03 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-007">KP-007</h3>
+<p>The 'Document' menu (Preview PDF, Print PDF, Download PDF, Save PDF to Drive, Preview voucher, Print voucher) plus visible 'Preview PDF' and 'Save quotation'; a PDF build failure says 'Could not build the PDF on this device. Try again.' with no raw error.</p>
+<p><strong>Why it matters.</strong> These are the agent's daily document actions; the plain error replaced a technical one.</p>
+<p><strong>Pinned by.</strong> <code>test/d09_local_pdf_test.dart:468 (pins "Save PDF to Drive")</code>; <code>test/quotation_console_phase1_test.dart:578 (pins "Save PDF to Drive")</code>; <code>test/quotation_console_phase1_test.dart:648 (pins "Could not build the PDF on this device")</code>; <code>test/quotation_console_phase1_test.dart:574 (pins "Preview voucher")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:3692`; `lib/features/admin/quotation/admin_quotation_builder.dart:911`
+- Audit groups: G03 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-008-named-in-the-request-pdf-themes-premium--simple">KP-008 <strong>[named in the request: PDF themes (Premium + Simple)]</strong></h3>
+<p>PDF themes Premium and Simple: chosen per quotation on the last step ('Premium — 4-page magazine' / 'Simple — 1-page dense'), stored as 'premium' / 'simple', sent as the theme code, unknown codes fall back to Premium; the owner-only default theme setting; reopening a quotation restores its theme and stored-PDF link; renderQuotationPdf dispatches to the Premium or Simple builder, and the voucher PDF has the same two shells.</p>
+<p><strong>Why it matters.</strong> PDF designs and themes must not change in the redesign (hard constraint). Named in the request.</p>
+<p><strong>Pinned by.</strong> <code>test/d09_local_pdf_test.dart:56 (pins "DocumentTheme.premium")</code>; <code>test/document_theme_test.dart:17 (pins "DocumentTheme.premium")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:2604`; `lib/features/admin/quotation/admin_quotation_builder.dart:436`; `lib/features/admin/quotation/document/document_pdf.dart:20`; `lib/features/admin/quotation/document/document_models.dart:20`; `lib/features/admin/quotation/document/voucher_pdf.dart:23`; `lib/features/admin/quotation/document/document_models.dart:68`
+- Audit groups: G03, G04 (6 source entries merged)
+
+</details>
+
+<h3 id="kp-009-named-in-the-request-urduenglish-pre-print-language-gate">KP-009 <strong>[named in the request: Urdu/English pre-print language gate]</strong></h3>
+<p>Urdu/English pre-print language gate: the gate itself (showPrintLanguageDialog: 'Print language · پرنٹ کی زبان', 'Choose the language for this document.', 'English' / 'اردو (Urdu)', 'Cancel · منسوخ کریں' / 'Print · پرنٹ کریں'; cancelling builds no PDF; the choice is remembered for the session, default English), and in the quotation builder the last-step 'Document language' picker ('English' / 'Urdu — اردو'), which is the one language for preview, print, download and the stored PDF and is remembered for other screens. No PDF action on the Procurement Desk calls the gate today (see BF flag on the language question); nothing may change the gate itself.</p>
+<p><strong>Why it matters.</strong> Hard constraint: customers read Urdu or English; the owner's order is that language is chosen before a document is made. Named in the request.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_console_phase1_test.dart:319 (pins "PrintLanguagePreference")</code>; <code>test/quotation_console_phase1_test.dart:595 (pins "Urdu — اردو")</code>; <code>test/quotation_adapter_test.dart:364 (pins "DocumentLanguage.urdu")</code>; <code>test/quotation_console_phase1_test.dart:379 (pins "DocumentLanguage.urdu")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:2632`; `lib/features/admin/quotation/admin_quotation_builder.dart:819`; `lib/features/admin/quotation/document/document_models.dart:42`; `lib/core/utils/export/print_language.dart:44`; `lib/features/admin/admin_hotel_desk.dart:2267`; `lib/core/utils/export/print_language.dart:3`
+- Audit groups: G03, G04, G05 (5 source entries merged)
+
+</details>
+
+<h3 id="kp-010">KP-010</h3>
+<p>Sample and preview marks are decided by the data: a quotation PDF with no number is a sample (isSample) and a voucher with no number is a preview ('PREVIEW — NOT ISSUED'); a stored PDF always has its number stamped in first, so it is never a sample.</p>
+<p><strong>Why it matters.</strong> Stops an unnumbered quotation or voucher being mistaken for a real one.</p>
+<p><strong>Pinned by.</strong> <code>test/d09_local_pdf_test.dart:290 (pins "isSample")</code>; <code>test/quotation_console_phase1_test.dart:376 (pins "PREVIEW — NOT ISSUED")</code>; <code>test/phase1_goldens_test.dart:347 (pins "isPreview")</code>; <code>test/quotation_console_phase1_test.dart:337 (pins "isPreview")</code>; <code>test/d09_local_pdf_test.dart:14 (pins "quotationPdfStore")</code>; <code>test/quotation_adapter_test.dart:523 (pins "quotationPdfStore")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:877`; `lib/features/admin/quotation/document/document_models.dart:372`; `lib/features/admin/quotation/quotation_adapter.dart:1101`
+- Audit groups: G03, G04 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-011">KP-011</h3>
+<p>Reopening a saved quotation loads every field, with honest banners for not found, failed load and Sheets-only records.</p>
+<p><strong>Why it matters.</strong> Agents reopen old quotations daily; a wrong 'not found' would make them retype.</p>
+<p><strong>Pinned by.</strong> <code>test/phase1_wizard_test.dart:56 (pins "reopen hydration")</code>; <code>test/quotation_adapter_test.dart:271 (pins "reopen hydration")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:415`
+- Audit groups: G03 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-012">KP-012</h3>
+<p>Rate lists: the four rate masters load in parallel; a failure for one kind leaves the others working and never blocks typing a line by hand; sample rates are labelled as samples everywhere they can be picked; a rate of 0 prints as a dash; the masters are read-only in the console (edited in the Google Sheets workbook).</p>
+<p><strong>Why it matters.</strong> A slow or failed rate list must not stop a quotation; sample prices must never look real.</p>
+<p><strong>Pinned by.</strong> <code>test/phase1_goldens_test.dart:89 (pins "mastersIsMock")</code>; <code>test/phase1_wizard_test.dart:161 (pins "mastersIsMock")</code>; <code>test/quotation_adapter_test.dart:894 (pins "quotationMasters")</code>; <code>tool/rules/quotationnative.test.mjs:427 (pins "quotationMasters")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:376`; `lib/features/admin/quotation/admin_quotation_builder.dart:3250`; `lib/features/admin/quotation/admin_quotation_builder.dart:381`; `lib/features/admin/quotation/admin_quotation_masters.dart:127`
+- Audit groups: G03, G04 (4 source entries merged)
+
+</details>
+
+<h3 id="kp-013">KP-013</h3>
+<p>Stable test handles in the builder: field keys per line ('visa-<n>-type', '-pax', '-rate', 'hotel-<n>-…', 'trn-<n>-…', 'svc-<n>-…'), ValueKey('discount-value'), and the step and button labels 'Visas', 'Hotels', 'Price summary', 'Payments &amp; review', 'Add Adult line', 'Save quotation'.</p>
+<p><strong>Why it matters.</strong> The automated tests find fields by these keys and labels; renaming them breaks the safety net.</p>
+<p><strong>Pinned by.</strong> <code>test/phase1_goldens_test.dart:185 (pins "Add Adult line")</code>; <code>test/phase1_wizard_test.dart:240 (pins "Add Adult line")</code>; <code>test/phase1_wizard_test.dart:687 (pins "Price summary")</code>; <code>test/admin_redesign_golden_test.dart:237 (pins "Payments &amp; review")</code>; <code>test/phase1_goldens_test.dart:207 (pins "Payments &amp; review")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:1748`; `lib/features/admin/quotation/admin_quotation_builder.dart:1308`
+- Audit groups: G03 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-014">KP-014</h3>
+<p>Keyboard shortcuts: Ctrl+S save, Ctrl+Enter next or save, Ctrl+P print, Esc back (all obey the save gate).</p>
+<p><strong>Why it matters.</strong> Fast agents work from the keyboard.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_phase2_test.dart:617 (pins "LogicalKeyboardKey.keyS")</code>; <code>test/quotation_phase2_test.dart:624 (pins "LogicalKeyboardKey.enter")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:1163`
+- Audit groups: G03 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-015">KP-015</h3>
+<p>Pricing math: on-screen totals, the PDF and the saved totals come from the same functions (liveQuotationPricing, QuotationPricing: gross, discount types including Round To Total, blank discount = no discount, net, default exchange rate 77); the list's instant row uses the same grammar.</p>
+<p><strong>Why it matters.</strong> Pricing math is a hard constraint; one source of truth means the screen and the PDF can never disagree.</p>
+<p><strong>Pinned by.</strong> <code>test/phase1_wizard_test.dart:193 (pins "liveQuotationPricing")</code>; <code>test/phase1_wizard_test.dart:189 (pins "QuotationPricing")</code>; <code>test/quotation_adapter_test.dart:441 (pins "QuotationPricing")</code>; <code>test/phase1_wizard_test.dart:328 (pins "Round To Total")</code>; <code>tool/rules/quotationadapter.test.mjs:274 (pins "Round To Total")</code>; <code>test/quotation_adapter_test.dart:441 (pins "defaultRoe")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:569`; `lib/features/admin/quotation/admin_quotation_models.dart:517`; `lib/features/admin/quotation/document/document_wiring.dart:107`
+- Audit groups: G03, G04 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-016">KP-016</h3>
+<p>Stored-PDF actions once a quotation has a number (Preview, Print, Download, WhatsApp, Copy link, Email); link rule: stored URL first, else the Drive view link, else disabled with 'PDF not stored yet — save the PDF to Drive first'; 'PDF link copied'.</p>
+<p><strong>Why it matters.</strong> These are how the agent sends the quotation to the customer.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_pdf_actions_test.dart:127 (pins "PDF not stored yet")</code>; <code>test/quotation_pdf_actions_test.dart:192 (pins "PDF link copied")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:2795`; `lib/features/admin/quotation/quotation_pdf_actions.dart:39`; `test/quotation_pdf_actions_test.dart:118`
+- Audit groups: G03, G04 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-017-named-in-the-request-list-kpi-strip">KP-017 <strong>[named in the request: List KPI strip]</strong></h3>
+<p>List KPI strip on Quotations: four tappable cards 'Drafts', 'Sent to customer', 'Confirmed', 'Follow-up needed' (rendered in capitals) that set the Status filter.</p>
+<p><strong>Why it matters.</strong> The agent's daily picture of their pipeline. Named in the request (the same pattern exists on other lists, listed under their flows).</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_phase2_test.dart:483 (pins "SENT TO CUSTOMER")</code>; <code>test/quotation_phase2_test.dart:485 (pins "FOLLOW-UP NEEDED")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_list.dart:627`; `test/quotation_phase2_test.dart:482`
+- Audit groups: G04 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-018-named-in-the-request-per-row-openedit-download-print-whatsapp-duplicate">KP-018 <strong>[named in the request: Per-row Open/Edit, Download, Print, WhatsApp, Duplicate]</strong></h3>
+<p>Per-row quotation actions: 'Open / Edit', 'Download PDF', 'Print PDF', 'Share on WhatsApp', 'Duplicate', plus 'More actions' (Preview PDF, Copy link, Email) and the row's own Open; PDF actions are disabled with the reason until a PDF is stored.</p>
+<p><strong>Why it matters.</strong> The five things an agent does to a quotation every day, one tap each. Named in the request.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_phase2_test.dart:492 (pins "Open / Edit")</code>; <code>test/quotation_pdf_actions_test.dart:206 (pins "Share on WhatsApp")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_list.dart:797`; `test/quotation_pdf_actions_test.dart:118`
+- Audit groups: G04 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-019">KP-019</h3>
+<p>Duplicate rule: same content, no number, status Draft, payments cleared, 'prepared by' the viewer; a Sheets-only record refuses with 'was saved in the Sheets system — its lines cannot be duplicated'.</p>
+<p><strong>Why it matters.</strong> Lets agents reuse a quotation without copying its number or payments.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_list.dart:333`
+- Audit groups: G04 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-020">KP-020</h3>
+<p>PDF status chip per row: 'PDF stored' / 'No PDF yet'.</p>
+<p><strong>Why it matters.</strong> Tells the agent whether the quotation can be sent yet.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_phase2_test.dart:488 (pins "PDF stored")</code>; <code>test/quotation_phase2_test.dart:489 (pins "No PDF yet")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_list.dart:587`
+- Audit groups: G04 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-021">KP-021</h3>
+<p>Refresh keeps rows on screen while reloading (the bookings list reuses its data for 60 seconds, Refresh always re-reads); the list reloads after returning from the builder; a saved row appears at once and the builder tells the list on every successful save.</p>
+<p><strong>Why it matters.</strong> No blank list flashes; the saved quotation is visible immediately.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:658`; `lib/features/admin/quotation/admin_quotation_list.dart:133`; `lib/features/admin/quotation/admin_quotation_bookings.dart:199`
+- Audit groups: G03, G04 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-022">KP-022</h3>
+<p>Role scope on the quotation list: the owner sees all quotations, staff see their own (by 'prepared by').</p>
+<p><strong>Why it matters.</strong> Current visibility rule (see the BF flag on who sees other agents' quotations).</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_list.dart:175`
+- Audit groups: G04 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-023">KP-023</h3>
+<p>Quotation status colours are mapped onto the shared StatusTone grammar (decision written in the code).</p>
+<p><strong>Why it matters.</strong> One colour language across the console.</p>
+<p><strong>Pinned by.</strong> <code>test/console_states_test.dart:141 (pins "StatusTone")</code>; <code>tool/build/check_contrast.mjs:131 (pins "StatusTone")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_list.dart:203`
+- Audit groups: G04 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-024">KP-024</h3>
+<p>Loading and error states on the quotation and bookings lists: delayed skeleton keyed 'console-table-skeleton', 'Could not load quotations' with 'Try again'.</p>
+<p><strong>Why it matters.</strong> An empty list is never shown while loading; failures are explained.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_console_phase1_test.dart:523 (pins "console-table-skeleton")</code>; <code>test/phase1_wizard_test.dart:792 (pins "Could not load quotations")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_list.dart:487`; `test/quotation_console_phase1_test.dart:523`
+- Audit groups: G04 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-025">KP-025</h3>
+<p>Remembered table state 'admin.quotations' and 'admin.quotation.bookings' (search, sort, columns, page survive leaving the section).</p>
+<p><strong>Why it matters.</strong> Agents come back to the list exactly as they left it.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_list.dart:504`
+- Audit groups: G04 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-026">KP-026</h3>
+<p>Wire values: status, client type, discount type, basis and scope labels are sent to and read from the server; the type code is the number prefix; eight quotation types with their section letters decide which builder steps exist; the 'confirmed family' (Confirmed, Partially Paid, Fully Paid, Paid Closed) feeds the Confirmed KPI and the voucher picker. Display wording may change only through a separate display map.</p>
+<p><strong>Why it matters.</strong> Backend contract: changing a label would change what the server receives.</p>
+<p><strong>Pinned by.</strong> <code>test/d09_local_pdf_test.dart:58 (pins "umrahFullPackage")</code>; <code>test/phase1_goldens_test.dart:239 (pins "umrahFullPackage")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/quotation_adapter.dart:254`; `lib/features/admin/quotation/admin_quotation_models.dart:27`; `lib/features/admin/quotation/admin_quotation_models.dart:80`
+- Audit groups: G04 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-027">KP-027</h3>
+<p>The quotation module is one entry with three tabs (list, bookings and vouchers, masters) sharing one adapter, given the signed-in viewer.</p>
+<p><strong>Why it matters.</strong> Keeps one source of data for all three tabs.</p>
+<p><strong>Pinned by.</strong> <code>test/admin_redesign_golden_test.dart:28 (pins "admin_quotation_button")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/widgets/admin_quotation_button.dart:30`; `lib/features/admin/admin_dashboard.dart:479`
+- Audit groups: G03, G01 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-028">KP-028</h3>
+<p>Document content sources: terms, included and excluded lists come from settings/docs (quotationTerms, quotationTermsUrdu, quotationIncluded, quotationExcluded); PDF fonts and logos load from assets/pdf/ with a built-in fallback.</p>
+<p><strong>Why it matters.</strong> Document content and fonts are part of the PDF design (hard constraint).</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/document/document_wiring.dart:426`; `lib/features/admin/quotation/document/document_pdf_fonts.dart:63`
+- Audit groups: G04 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-029">KP-029</h3>
+<p>Share text is amount-free (greeting, customer name, document kind and number, link); WhatsApp link rule (digits only, leading 0 becomes 92, no phone opens the share picker); email subject '<kind> <number> — MavensFLY Travel &amp; Tours'.</p>
+<p><strong>Why it matters.</strong> Prices belong in the PDF; vouchers are price-free; the number rule is shared with the desk.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_pdf_actions_test.dart:59 (pins "MavensFLY Travel &amp; Tours")</code>; <code>tool/rules/quotationnative5.test.mjs:172 (pins "MavensFLY Travel &amp; Tours")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/quotation_pdf_actions.dart:49`; `lib/features/admin/quotation/quotation_pdf_actions.dart:64`
+- Audit groups: G04 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-030">KP-030</h3>
+<p>Line cards rebuild their text boxes with fresh keys whenever a draft is applied (restore, reopen, duplicate), so loaded values always show.</p>
+<p><strong>Why it matters.</strong> Without it a restored draft shows empty boxes.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:507`
+- Audit groups: G03 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-031">KP-031</h3>
+<p>Golden images that pin today's look and need deliberate re-approval after a restyle: redesign-quotation-builder.png, redesign-quotation-review.png, redesign-quotation-button.png, phase1-builder-step7.png, plus list rows, list skeleton, vouchers tab and stored-PDF panel renders.</p>
+<p><strong>Why it matters.</strong> They are the visual record of today's screens.</p>
+<p><strong>Pinned by.</strong> <code>test/admin_redesign_golden_test.dart:224 (pins "redesign-quotation-builder.png")</code>; <code>test/phase1_goldens_test.dart:212 (pins "phase1-builder-step7")</code>; <code>test/admin_redesign_golden_test.dart:248 (pins "redesign-quotation-review")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_builder.dart:67`; `test/phase1_goldens_test.dart:226`
+- Audit groups: G03, G04 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-032">KP-032</h3>
+<p>Developer script that writes eight sample PDFs (Premium and Simple, quotation and voucher, English and Urdu).</p>
+<p><strong>Why it matters.</strong> The quick way to check PDF designs did not change.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/document/render_sample_pdfs.dart:19`
+- Audit groups: G04 (1 source entries merged)
+
+</details>
+
+<h2 id="booking-24">Booking (24)</h2>
+<h3 id="kp-033">KP-033</h3>
+<p>Booking CRM KPI strip: nine tappable tiles whose counts come from the same lens rules as the list (applyLens, BookingLens ids and labels).</p>
+<p><strong>Why it matters.</strong> Operations' daily picture; counts and list can never disagree.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_lens_test.dart:59 (pins "applyLens")</code>; <code>test/booking_lifecycle_test.dart:232 (pins "applyLens")</code>; <code>test/booking_lens_test.dart:58 (pins "BookingLens")</code>; <code>test/booking_lifecycle_test.dart:232 (pins "BookingLens")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_booking_crm.dart:384`; `lib/features/admin/admin_booking_crm.dart:131`
+- Audit groups: G08 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-034">KP-034</h3>
+<p>Deep search: one box finds a booking by PNR, supplier reference, supplier name, invoice or quotation number and any service field, through a hidden column that is not exported.</p>
+<p><strong>Why it matters.</strong> Staff search by whatever the customer or supplier quotes.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_crm_table_test.dart:108 (pins "_deep")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_booking_crm.dart:658`
+- Audit groups: G08 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-035">KP-035</h3>
+<p>Booking table: stable unique column ids, numeric sort keys, days-to-travel sorts by number with no date last; opens sorted by soonest travel; 'Needs doing' states the problem in words (bookingProblems).</p>
+<p><strong>Why it matters.</strong> Pinned by the table tests.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_crm_table_test.dart:162 (pins "bookingProblems")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_booking_crm.dart:519`; `lib/features/admin/admin_booking_crm.dart:677`; `lib/features/admin/admin_booking_crm.dart:281`
+- Audit groups: G08 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-036">KP-036</h3>
+<p>Per-row Open and the Quick view peek with its own Open button; booking alerts in the bell open the booking.</p>
+<p><strong>Why it matters.</strong> Restyle, never remove.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_lens_test.dart:382 (pins "showBookingDetail(context, b.number)")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_booking_crm.dart:360`
+- Audit groups: G08 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-037">KP-037</h3>
+<p>'Load older' widens the 300-booking window; CSV export of what is on screen.</p>
+<p><strong>Why it matters.</strong> The only way to reach older bookings (see BF flag on partial totals).</p>
+<p><strong>Pinned by.</strong> <code>test/booking_lens_test.dart:354 (pins "bookingWindowProvider.notifier")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_booking_crm.dart:436`
+- Audit groups: G08 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-038">KP-038</h3>
+<p>Write actions are hidden from view-only staff (bookings.update; canManage).</p>
+<p><strong>Why it matters.</strong> Pinned as source text.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_lens_test.dart:267 (pins "staffCan(me, 'bookings.update')")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_booking_crm.dart:244`
+- Audit groups: G08 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-039">KP-039</h3>
+<p>Booking reports: 'Reports' opens the drawer; preview, Excel and PDF are the same table; exports through the shared branded writers (report number MF-RPT-, design unchanged); department-scoped via myBookingsProvider; the hint keeps the words 'Load more'; preview capped at 60 rows with 'Showing the first N of M. The export contains all of them.'; exports disabled when empty or busy; file names mavensfly-bookings-<report>-<period>-<yyyymmdd>; the PDF note states filter, row count and date; no placeholder text; cost reports hidden from staff without costing rights and no non-cost report carries a cost column.</p>
+<p><strong>Why it matters.</strong> Pinned by the reports tests; the PDF design is a hard constraint.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_lens_test.dart:443 (pins "showBookingReports(context)")</code>; <code>test/booking_costs_test.dart:128 (pins "buildBookingReport(")</code>; <code>test/booking_lifecycle_test.dart:245 (pins "buildBookingReport(")</code>; <code>test/booking_reports_test.dart:526 (pins "table.isEmpty || _busy")</code>; <code>test/booking_costs_test.dart:100 (pins "needsCosts")</code>; <code>test/booking_lens_test.dart:351 (pins "Load more")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_booking_crm.dart:318`; `lib/features/admin/booking_reports_panel.dart:80-82`; `lib/features/admin/booking_reports_panel.dart:237-250`; `lib/features/admin/booking_reports_panel.dart:68`; `lib/features/admin/booking_reports_panel.dart:227`; `lib/features/admin/booking_reports_panel.dart:140`; `lib/features/admin/booking_reports_panel.dart:303-308`; `lib/features/admin/booking_reports.dart:617-624`; `lib/features/admin/booking_reports.dart:631-640`; `lib/features/admin/booking_reports_panel.dart:235`; `lib/features/admin/booking_reports.dart:239-273`; `lib/features/admin/booking_reports_panel.dart:34`
+- Audit groups: G08, G09 (12 source entries merged)
+
+</details>
+
+<h3 id="kp-040">KP-040</h3>
+<p>Report money rules: Selling = invoice revenue net of tax, cancelled invoices excluded; Outstanding = the invoice balance.</p>
+<p><strong>Why it matters.</strong> Money rule pinned by tests (see the BF flag on profit figures for the wording).</p>
+<p><strong>Pinned by.</strong> <code>test/booking_reports_outstanding_test.dart:3 (pins "invoiceSellingTotals")</code>; <code>test/booking_reports_test.dart:581 (pins "invoiceSellingTotals")</code>; <code>test/invoice_ledger_test.dart:72 (pins "balancePkr")</code>; <code>test/invoice_table_test.dart:84 (pins "balancePkr")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_reports.dart:654-684`
+- Audit groups: G09 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-041">KP-041</h3>
+<p>The booking detail posts nothing to the ledger; MONEY says its figures are 'read from the invoice and the ledger' and offers the invoice editor; the costing panel shows only to costing users, editing needs bookings.update, and posts nothing.</p>
+<p><strong>Why it matters.</strong> Ledger money rule: only Invoices &amp; Receipts posts.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_lens_test.dart:312 (pins "read from the invoice and the ledger")</code>; <code>test/booking_costs_test.dart:41 (pins "canSeeBookingCosts")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_detail.dart:264`; `lib/features/admin/booking_costing.dart:46-58`
+- Audit groups: G08, G09 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-042">KP-042</h3>
+<p>A task cannot be marked 'Not required' without a reason.</p>
+<p><strong>Why it matters.</strong> Audit of skipped work.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_lens_test.dart:320 (pins "if (reason.trim().isEmpty) return;")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_detail.dart:699`
+- Audit groups: G08 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-043">KP-043</h3>
+<p>Deadlines are chosen with a date picker and carry a time-zone label.</p>
+<p><strong>Why it matters.</strong> Supplier deadlines are quoted in Saudi or Pakistan time (see BF flag on time zones).</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_detail.dart:1075`
+- Audit groups: G08 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-044">KP-044</h3>
+<p>Cancelling needs bookings.cancel and records reason, penalty and refund owed; 'Mark refund paid' is the only control that ends the refund chase, asks first and reports success or failure.</p>
+<p><strong>Why it matters.</strong> Refunds are money owed to customers.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_detail.dart:120`; `lib/features/admin/booking_detail.dart:226`
+- Audit groups: G08 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-045">KP-045</h3>
+<p>A booking that no longer exists says so ('is not there any more') instead of spinning.</p>
+<p><strong>Why it matters.</strong> No endless spinner.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_lens_test.dart:369 (pins "is not there any more")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_detail.dart:57`
+- Audit groups: G08 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-046">KP-046</h3>
+<p>The service form is drawn from the service spec; nights are counted from the dates, never typed; switching service keeps the answers both services share.</p>
+<p><strong>Why it matters.</strong> One definition of each service's fields for form, documents and voucher.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_lens_test.dart:375 (pins "bookingSpecFor(_kind).fields")</code>; <code>test/booking_lens_test.dart:376 (pins "for (final f in spec.fields) _field(f)")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_detail.dart:944`; `lib/features/admin/booking_service_form.dart:146`
+- Audit groups: G08 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-047">KP-047</h3>
+<p>Cost and margin hidden unless Accounts or accounts.costing, and hidden cost is carried through an edit, never zeroed; Add booking never asks for cost, margin or profit.</p>
+<p><strong>Why it matters.</strong> Owner directive: supplier cost is secret.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_quick_add_widget_test.dart:94 (pins "it never asks the desk what the booking cost")</code>; <code>test/booking_costs_test.dart:41 (pins "canSeeBookingCosts")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_detail.dart:79`; `lib/features/admin/booking_quick_add.dart:339`
+- Audit groups: G08 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-048">KP-048</h3>
+<p>Add booking is one form and one write: 'Add booking', 'Customer name <em>', 'WhatsApp number', 'What was booked </em>', 'Selling price (PKR) *', 'Save &amp; New', 'Save &amp; Duplicate', 'Save &amp; Open' and the service fields; refusals in words ('needs a customer name', 'what the customer is paying', 'still needs:', 'nothing was written' with the form kept open); 'ADDED IN THIS SITTING' panel and '<number> saved HH:MM'; reusing a saved booking clears the customer and supplier reference.</p>
+<p><strong>Why it matters.</strong> Fast entry for operations; pinned by the Add booking widget test.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_quick_add_widget_test.dart:138 (pins "Save &amp; Duplicate")</code>; <code>test/booking_quick_add_widget_test.dart:89 (pins "Selling price (PKR) *")</code>; <code>test/booking_quick_add_widget_test.dart:146 (pins "ADDED IN THIS SITTING")</code>; <code>test/booking_lens_test.dart:467 (pins "nothing was written")</code>; <code>tool/rules/gateway.test.mjs:235 (pins "nothing was written")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_quick_add.dart:211`; `lib/features/admin/booking_quick_add.dart:593`; `lib/features/admin/booking_quick_add.dart:477`; `lib/features/admin/booking_quick_add.dart:570`
+- Audit groups: G08 (4 source entries merged)
+
+</details>
+
+<h3 id="kp-049">KP-049</h3>
+<p>Lead conversion hands the booking form everything the lead knows (BookingPrefill.fromLead), keeps the lead id and request reference, and Add booking opens on the lead's service or the user's department.</p>
+<p><strong>Why it matters.</strong> No retyping between lead and booking.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_lens_test.dart:260 (pins "BookingPrefill.fromLead")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_quick_add.dart:82`; `lib/features/admin/booking_quick_add.dart:170`
+- Audit groups: G08 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-050">KP-050</h3>
+<p>Booking number format MF-BKG-YYMMDD-NNNNN0, made once per save and used as the record id.</p>
+<p><strong>Why it matters.</strong> Numbering is a hard constraint (see BF flag on numbers made in the browser).</p>
+<p><strong>Pinned by.</strong> <code>test/doc_number_test.dart:34 (pins "does not repeat itself across a run of documents")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_quick_add.dart:620`
+- Audit groups: G08 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-051">KP-051</h3>
+<p>The booking pop-up and Add booking cannot be closed by a click on the dimmed background (to be extended to the service, cancel and deadline dialogs).</p>
+<p><strong>Why it matters.</strong> Prevents losing a half-typed booking.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_detail.dart:39`
+- Audit groups: G08 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-052">KP-052</h3>
+<p>Calendar: reachable from Booking CRM ('Calendar'); draws every booking the user may see, not the current filter; events only from calendarEvents(); month and week share one grid and clicking an event opens the booking; Monday-first weeks; cancelled and on-hold bookings add no events; done tasks stay, struck through.</p>
+<p><strong>Why it matters.</strong> Pinned by the calendar tests.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_calendar_test.dart:250 (pins "calendarEvents")</code>; <code>test/booking_lifecycle_test.dart:279 (pins "calendarEvents")</code>; <code>test/booking_calendar_test.dart:370 (pins "BookingCalendar(bookings: mine)")</code>; <code>test/booking_calendar_test.dart:365 (pins "_grid(")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_booking_crm.dart:342`; `lib/features/admin/booking_calendar_view.dart:36-37`; `lib/features/admin/booking_calendar_view.dart:210`; `lib/features/admin/booking_calendar_view.dart:20`; `lib/features/admin/booking_calendar.dart:209-231`; `lib/features/admin/booking_calendar.dart:96`
+- Audit groups: G08, G09 (6 source entries merged)
+
+</details>
+
+<h3 id="kp-053">KP-053</h3>
+<p>A new booking's service starts as 'On request', never 'Confirmed'; Confirmed needs a supplier reference to count.</p>
+<p><strong>Why it matters.</strong> Stops unconfirmed services looking confirmed.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_quick_add.dart:641`
+- Audit groups: G08 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-054">KP-054</h3>
+<p>The customer's email is saved in lower case (the customer's My Account page matches on it).</p>
+<p><strong>Why it matters.</strong> Customers find their bookings.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_quick_add.dart:624`
+- Audit groups: G08 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-055">KP-055</h3>
+<p>Booking documents are never deleted: uploading into a filled slot supersedes and keeps the old file; required slots come from each service's spec, cancelled services skipped; file bytes fetched only on Open; 600 KB limit with its message; upload notifies the booking's department and assignee ('booking.docs'); the panel is embedded in the booking detail.</p>
+<p><strong>Why it matters.</strong> Passports and tickets are evidence; tests forbid deletion.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_documents_test.dart:47 (pins "supersededAt")</code>; <code>test/booking_documents_test.dart:236 (pins "kBookingDocMaxBytes")</code>; <code>test/booking_documents_test.dart:250 (pins "BookingDocumentsPanel(")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_documents.dart:242-245`; `lib/features/admin/booking_documents.dart:133-156`; `lib/features/admin/booking_documents.dart:225`; `lib/features/admin/booking_documents_panel.dart:223-230`; `lib/features/admin/booking_documents_panel.dart:263-275`; `lib/features/admin/booking_documents_panel.dart:34`; `lib/features/admin/booking_documents.dart:33`
+- Audit groups: G09 (7 source entries merged)
+
+</details>
+
+<h3 id="kp-056">KP-056</h3>
+<p>The cost dialog accepts a negative amount as a refund or downward correction.</p>
+<p><strong>Why it matters.</strong> Pinned by test ('a negative line is a correction downwards, not an error').</p>
+<p><strong>Pinned by.</strong> <code>test/booking_costs_test.dart:165 (pins "a negative line is a correction downwards")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/booking_costing.dart:267-268`
+- Audit groups: G09 (1 source entries merged)
+
+</details>
+
+<h2 id="voucher-7">Voucher (7)</h2>
+<h3 id="kp-057-named-in-the-request-voucher-picker">KP-057 <strong>[named in the request: Voucher picker]</strong></h3>
+<p>Voucher picker: a searchable list of confirmed quotations and bookings ('<booking> › <quotation>') that fills the number; the typed number stays as the fallback.</p>
+<p><strong>Why it matters.</strong> Staff no longer copy numbers by hand. Named in the request.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_phase2_test.dart:634 (pins "voucher tab: pick fills the number")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_bookings.dart:723`
+- Audit groups: G04 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-058">KP-058</h3>
+<p>A quotation booking row's 'Issue voucher' fills the voucher form's quotation number and switches to the VOUCHERS tab; 'Open quotation' opens the builder; 'Issued this session' lists what was issued.</p>
+<p><strong>Why it matters.</strong> The one-click hand-off from a booking to its voucher.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_phase2_test.dart:685 (pins "Issued this session")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_bookings.dart:165`; `test/quotation_phase2_test.dart:668`
+- Audit groups: G04 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-059">KP-059</h3>
+<p>Voucher money rule: vouchers are price-free. The quotation voucher is always requested with carriesAmounts: false and an amount refuses before any call; VoucherDocument.issue throws if any amount is present; bookings carry no money fields; the voucher PDF never prints an amount column.</p>
+<p><strong>Why it matters.</strong> Hard constraint: a voucher sent to a hotel or transporter must never show what the customer paid.</p>
+<p><strong>Pinned by.</strong> <code>test/phase1_goldens_test.dart:74 (pins "carriesAmounts")</code>; <code>test/phase1_wizard_test.dart:141 (pins "carriesAmounts")</code>; <code>test/quotation_adapter_test.dart:707 (pins "voucher_amount_local")</code>; <code>test/document_theme_test.dart:1 (pins "price-free")</code>; <code>test/document_theme_test.dart:53 (pins "VoucherDocument")</code>; <code>test/phase1_goldens_test.dart:306 (pins "VoucherDocument")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_bookings.dart:525`; `lib/features/admin/quotation/admin_quotation_bookings.dart:31`; `lib/features/admin/quotation/document/document_models.dart:414`; `lib/features/admin/quotation/document/voucher_pdf.dart:23`
+- Audit groups: G04 (4 source entries merged)
+
+</details>
+
+<h3 id="kp-060">KP-060</h3>
+<p>Voucher error codes and messages are shown as received: voucher_amount_local, voucher_failed (console), voucher_refused, voucher_state_unknown (server).</p>
+<p><strong>Why it matters.</strong> Error codes are a hard constraint; staff and support read them.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_adapter_test.dart:677 (pins "voucher_refused")</code>; <code>tool/rules/quotationadapter.test.mjs:359 (pins "voucher_refused")</code>; <code>tool/rules/quotationadapter.test.mjs:31 (pins "voucher_state_unknown")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/quotation_adapter.dart:1601`
+- Audit groups: G04 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-061">KP-061</h3>
+<p>Seven voucher scopes FULL / HOTEL / TRANSPORT / ZIYARAT / VISA / FLIGHT / TOUR, sent as their label.</p>
+<p><strong>Why it matters.</strong> Wire values the server reads.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/quotationnative2.test.mjs:729 (pins "ZIYARAT")</code>; <code>tool/rules/quotationnative5.test.mjs:127 (pins "ZIYARAT")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/quotation/admin_quotation_models.dart:131`
+- Audit groups: G04 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-062">KP-062</h3>
+<p>Procurement and Booking CRM vouchers: issue once, then the button shows the number and re-opens it ('Issue voucher' / 'Open voucher'); a 409 'not ready' answer is a dialog listing what to fix, never an error; all through the shared issueAndOpenVoucher with no local catch. On the desk, 'Open voucher' stays visible without either voucher right (pinned; see BF flag on buttons the database refuses).</p>
+<p><strong>Why it matters.</strong> Issuing is idempotent on the server for these two routes; the not-ready list tells staff exactly what is missing.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/bookingvoucher.test.mjs:266 (pins "issueAndOpenVoucher")</code>; <code>tool/rules/bookingvoucher.test.mjs:260 (pins "VoucherNotReady")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/voucher_action.dart:41`; `lib/features/admin/admin_hotel_desk.dart:4315`; `lib/features/admin/admin_hotel_desk.dart:4375`; `lib/features/admin/admin_hotel_desk.dart:4341`; `lib/features/admin/booking_detail.dart:378`
+- Audit groups: G04, G05, G06, G08 (6 source entries merged)
+
+</details>
+
+<h3 id="kp-063">KP-063</h3>
+<p>Finance voucher PDF: per-row download ('Download voucher PDF'), gated on 'export', still available on voided vouchers.</p>
+<p><strong>Why it matters.</strong> Accounts must be able to reprint any voucher, voided ones included, for the audit trail.</p>
+<p><strong>Pinned by.</strong> <code>test/voucher_pdf_button_test.dart:36 (pins "Download voucher PDF")</code>; <code>test/voucher_pdf_button_test.dart:28 (pins "VoucherPdfDownloadButton")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/widgets/voucher_pdf_button.dart:37`; `lib/features/admin/admin_finance.dart:793`
+- Audit groups: G04, G10 (2 source entries merged)
+
+</details>
+
+<h2 id="procurement-38">Procurement (38)</h2>
+<h3 id="kp-064">KP-064</h3>
+<p>Desk KPI strip above the request list: 13 tiles computed from loaded requests and quotes, never stored.</p>
+<p><strong>Why it matters.</strong> The desk's live picture of what needs doing (same pattern as the quotation KPI strip).</p>
+<p><strong>Pinned by.</strong> <code>test/admin_menu_drawer_test.dart:47 (pins "deskMetricsProvider")</code>; <code>test/admin_menu_drawer_test.dart:47 (pins "DeskMetrics")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:2333`
+- Audit groups: G05 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-065">KP-065</h3>
+<p>Per-row request actions: row menu (retry customer message, send / re-send to vendors, internal costing PDF, communications log, delete) plus Open; a single click opens Quick view (side panel or bottom sheet), which prints the 'To suppliers' and 'To customer' reasons in words and is the touch-screen route to them.</p>
+<p><strong>Why it matters.</strong> Daily desk actions; restyle, never remove (same rule as the quotation row actions).</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:2583`; `lib/features/admin/admin_hotel_desk.dart:2487`; `lib/features/admin/admin_hotel_desk.dart:2731`
+- Audit groups: G05, G07 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-066">KP-066</h3>
+<p>Request list: CSV and PDF export follow the active status chip, desk chip and search from one column definition; table state key 'desk-requests'; the notice 'Showing the latest 400 requests — older ones are not on this board or in its search.'; skeleton, 'Could not load the desk queue' and 'Try again' while loading or failed.</p>
+<p><strong>Why it matters.</strong> What is exported is what is on screen; staff are told when the board is partial; an empty queue is never shown while loading.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:2890`; `lib/features/admin/admin_hotel_desk.dart:2472`; `lib/features/admin/admin_hotel_desk.dart:2460`; `lib/features/admin/admin_hotel_desk.dart:2121`
+- Audit groups: G05 (4 source entries merged)
+
+</details>
+
+<h3 id="kp-067">KP-067</h3>
+<p>Permission gates pinned by tests: Diagnostics on procurement.manage; 'Central Leads' and 'Booking Data' on crm.edit; 'Need booking', 'Payment received' and the email quotation on procurement.manage (disabled, not hidden, without it); 'Settings' and 'Delete request' for the owner only.</p>
+<p><strong>Why it matters.</strong> The tests read the source to make sure each check sits right before its button.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/apigates.test.mjs:156 (pins "emailQuote")</code>; <code>tool/rules/gatewaycontract.test.mjs:10 (pins "emailQuote")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:2218`; `lib/features/admin/admin_hotel_desk.dart:2251`; `lib/features/admin/admin_hotel_desk.dart:4110`; `lib/features/admin/admin_hotel_desk.dart:2574`; `lib/features/admin/admin_hotel_desk.dart:4109`; `lib/features/admin/admin_hotel_desk.dart:4995`
+- Audit groups: G05, G06 (6 source entries merged)
+
+</details>
+
+<h3 id="kp-068">KP-068</h3>
+<p>Central Leads dialog with 'Send test row' (reports inline, disabled while running) and the complete submission view ('Everything submitted', document tiles, image viewer).</p>
+<p><strong>Why it matters.</strong> Staff check the register works before relying on it.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/centrallead.test.mjs:278 (pins "Send test row")</code>; <code>tool/rules/centrallead.test.mjs:278 (pins "_showCentralLeads")</code>; <code>tool/rules/centrallead.test.mjs:280 (pins "Everything submitted")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:724`; `lib/features/admin/admin_hotel_desk.dart:3671`
+- Audit groups: G05 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-069">KP-069</h3>
+<p>Diagnostics rows 'Vendor sheet privacy' / 'PUBLIC LINK on' and 'SYNC FAILING', a scrolling body and 'Copy report'.</p>
+<p><strong>Why it matters.</strong> How the owner and support find out why suppliers are not answering.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/sharing.test.mjs:114 (pins "PUBLIC LINK on")</code>; <code>tool/rules/vendorhealth.test.mjs:100 (pins "SYNC FAILING")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:1425`
+- Audit groups: G05 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-070">KP-070</h3>
+<p>Send-to-vendors dialog: vendor preview, re-send warning, per-vendor result streamed live, and an honest 45-second stop that never says 'failed' ('do not click again').</p>
+<p><strong>Why it matters.</strong> Prevents double sends to suppliers.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:3031`
+- Audit groups: G05 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-071">KP-071</h3>
+<p>Delete request removes its documents in the same batch (owner only).</p>
+<p><strong>Why it matters.</strong> No half-deleted request.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:3791`
+- Audit groups: G05 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-072">KP-072</h3>
+<p>Cancelling a request always asks first and states the effect on the customer's tracker.</p>
+<p><strong>Why it matters.</strong> The customer sees CANCELLED immediately.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:4172`
+- Audit groups: G05, G06 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-073">KP-073</h3>
+<p>Approval confirmation names the supplier and price, shows selling price, cost, margin, difference from the cheapest and the cautions from the comparison, and says what approval does; dismissing cancels. A quote whose rupee cost is unknown (foreign currency, no rate) cannot be approved: 'Cannot approve — {reason}'.</p>
+<p><strong>Why it matters.</strong> The last check before a price goes to the customer; the currency guard exists because a SAR quote was once approved as PKR.</p>
+<p><strong>Pinned by.</strong> <code>test/fx_quote_cost_test.dart:128 (pins "compareQuotes")</code>; <code>test/pdf_gallery_test.dart:225 (pins "compareQuotes")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:4485`; `lib/features/admin/admin_hotel_desk.dart:5124`
+- Audit groups: G05, G06 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-074">KP-074</h3>
+<p>Private costing: approval writes cost and margin to hotelRequests/{id}/private/costing and the selling price on the request; the customer price is shown large, supplier cost and margin small and never sent to the customer. Pricing maths (compareQuotes, costOf, applyMargin) untouched.</p>
+<p><strong>Why it matters.</strong> Supplier cost must never reach a customer document.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/costingprivacy.test.mjs:17 (pins "private/costing")</code>; <code>tool/rules/vendorpull.test.mjs:473 (pins "private/costing")</code>; <code>tool/rules/costingprivacy.test.mjs:226 (pins "costingprivacy")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:5212`; `lib/features/admin/admin_hotel_desk.dart:4939`
+- Audit groups: G05, G06 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-075">KP-075</h3>
+<p>Floating-screenshot notice on a quote ('floating-image' marker, 'Supplier pasted the screenshot FLOATING over the sheet…') and the extraction note shown.</p>
+<p><strong>Why it matters.</strong> Tells staff why a supplier's price could not be read automatically.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/driveattach.test.mjs:108 (pins "floating-image")</code>; <code>tool/rules/gateway.test.mjs:965 (pins "floating-image")</code>; <code>tool/rules/driveattach.test.mjs:8 (pins "FLOATING over")</code>; <code>tool/rules/driveattach.test.mjs:211 (pins "extractNote")</code>; <code>tool/rules/server.test.mjs:898 (pins "extractNote")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:4791`
+- Audit groups: G05, G06 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-076">KP-076</h3>
+<p>Desk PDFs: customer quotation from a quote (selling price only) and the WhatsApp-to-customer link; internal costing sheet from the row menu, labelled never to be sent to a customer; per-quote customer actions Download PDF, Email (approved quotes), WhatsApp. Document designs unchanged.</p>
+<p><strong>Why it matters.</strong> The desk's equivalent of the quotation row actions; PDF designs are a hard constraint.</p>
+<p><strong>Pinned by.</strong> <code>test/pdf_gallery_test.dart:200 (pins "printQuotationPdf")</code>; <code>test/pdf_gallery_test.dart:234 (pins "printInternalCostingPdf")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:4972`; `lib/features/admin/admin_hotel_desk.dart:2554`; `lib/features/admin/admin_hotel_desk.dart:4960`
+- Audit groups: G05, G06 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-077">KP-077</h3>
+<p>Request numbers: MF-REQ-YYYYMMDD-NNNN from nextRequestNumber, shown exactly as stored; test rows numbered TEST-<milliseconds>; the success message names the new number.</p>
+<p><strong>Why it matters.</strong> Numbering is a hard constraint; the number is what staff and suppliers quote.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:957`; `lib/features/procurement/new_request_dialog.dart:145`; `lib/features/procurement/new_request_dialog.dart:250`
+- Audit groups: G05, G07 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-078">KP-078</h3>
+<p>Request status words: the summary line, supplier and customer state labels, tones, ranks and the order of checks ('NO VENDOR MATCHED', 'HELD', 'PIPELINE OFF', 'DELIVERY FAILED', 'DELIVERED n', 'NOT SENT', 'EMAILED + WHATSAPP', 'EMAIL FAILED'); requestNeedsAttention is the single 'needs a human' rule.</p>
+<p><strong>Why it matters.</strong> These words are what the desk scans all day.</p>
+<p><strong>Pinned by.</strong> <code>test/request_state_test.dart:46 (pins "NO VENDOR MATCHED")</code>; <code>tool/rules/gateway.test.mjs:242 (pins "NO VENDOR MATCHED")</code>; <code>test/request_state_test.dart:167 (pins "requestNeedsAttention")</code>; <code>test/request_state_test.dart:113 (pins "EMAILED + WHATSAPP")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:437`; `lib/features/admin/request_state.dart:55`; `lib/features/admin/request_state.dart:164`
+- Audit groups: G05, G07 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-079">KP-079</h3>
+<p>'Set final rate' writes the confirmed rate and the selling price together.</p>
+<p><strong>Why it matters.</strong> The two must never disagree (see BF flag on decimals in this box).</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/quotedoc.test.mjs:221 (pins "confirmedRatePkr: rate,")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:4090`
+- Audit groups: G05 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-080">KP-080</h3>
+<p>Create / Connect / Repair for the Central Leads and Booking Data registers stay single gateway calls (the server refuses a second press); the redesign adds a busy state and no automatic retries.</p>
+<p><strong>Why it matters.</strong> A retry could create a second sheet.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/centrallead.test.mjs:42 (pins "createCentralLeadsSheet")</code>; <code>tool/rules/gatewaycontract.test.mjs:212 (pins "createCentralLeadsSheet")</code>; <code>tool/rules/apigates.test.mjs:142 (pins "createBookingSheet")</code>; <code>tool/rules/bookingmirror.test.mjs:180 (pins "createBookingSheet")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:1003`
+- Audit groups: G05 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-081">KP-081</h3>
+<p>Row action 'Refresh this row in the vendor sheets (no messages sent)' (writes rowRepair: true) exists but is unreachable today; the redesign restores it and must not delete it as dead code.</p>
+<p><strong>Why it matters.</strong> It repairs a supplier sheet row without messaging anyone.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:3481`
+- Audit groups: G05 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-082">KP-082</h3>
+<p>The manual status chips never offer 'Sent to vendors', 'Waiting for vendor response' or 'Some vendors have replied'; only the system sets those.</p>
+<p><strong>Why it matters.</strong> Stops staff faking supplier progress.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:4148`
+- Audit groups: G06 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-083">KP-083</h3>
+<p>'Need booking' / 'Payment received' result reports both legs separately: sheet updated and WhatsApp sent, or 'sheet updated, but WhatsApp did NOT go out — call them.'</p>
+<p><strong>Why it matters.</strong> Staff know when to pick up the phone.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:4467`
+- Audit groups: G06 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-084">KP-084</h3>
+<p>Read-status badge on each quote (extracted / reviewed / needs review / failed / off / removed / processing); saving the ticket form marks it reviewed.</p>
+<p><strong>Why it matters.</strong> Shows which supplier prices were read by the machine and which a person checked.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:5340`
+- Audit groups: G06 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-085">KP-085</h3>
+<p>Vendor health: red 'SYNC FAILING' pill with the last error as tooltip, separate from Active; a failed sync records health and never touches Active; 'Active vendor' is written only when a person moved it; the row shows last reply pull and last tab sync and 'no result recorded'; every gateway attempt is stamped on the vendor before the call.</p>
+<p><strong>Why it matters.</strong> A broken sheet must be visible without switching the supplier off.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/vendorhealth.test.mjs:100 (pins "SYNC FAILING")</code>; <code>tool/rules/vendorhealth.test.mjs:25 (pins "syncHealthy")</code>; <code>test/staff_list_timestamp_sweep_test.dart:19 (pins "lastGatewayAttemptAt")</code>; <code>tool/rules/vendorhealth.test.mjs:169 (pins "lastGatewayAttemptAt")</code>; <code>tool/rules/vendorhealth.test.mjs:43 (pins "_enabledTouched")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:5712`; `lib/features/admin/admin_hotel_desk.dart:5730`; `lib/features/admin/admin_hotel_desk.dart:6329`; `lib/features/admin/admin_hotel_desk.dart:6433`; `lib/features/admin/admin_hotel_desk.dart:6838`
+- Audit groups: G06 (5 source entries merged)
+
+</details>
+
+<h3 id="kp-086">KP-086</h3>
+<p>Supplier sheet addresses are credentials: exports show only 'configured' / 'not configured'; supplier health never shows the sheet URL; sheet-sharing help text says 'Private sheet. Share it with the vendor's email as Editor … Never set it to "Anyone with the link".' and a 'Make private' button exists.</p>
+<p><strong>Why it matters.</strong> Anyone with a sheet address can change supplier prices.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/apigates.test.mjs:120 (pins "Anyone with the link")</code>; <code>tool/rules/leadsheet.test.mjs:158 (pins "Anyone with the link")</code>; <code>tool/rules/sharing.test.mjs:130 (pins "Make private")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:5817`; `lib/features/admin/admin_delivery.dart:315`; `lib/features/admin/admin_hotel_desk.dart:7429`
+- Audit groups: G06, G02 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-087">KP-087</h3>
+<p>Delete-vendor confirmation explains the consequence and recommends switching Active off instead; turning OFF 'Include in auto fan-out' or 'Active vendor' asks first (turning on does not).</p>
+<p><strong>Why it matters.</strong> Removing a supplier by accident stops requests reaching them.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:5933`; `lib/features/admin/admin_hotel_desk.dart:7186`
+- Audit groups: G06 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-088">KP-088</h3>
+<p>Double-press guards on Save in the vendor form and the hotel form.</p>
+<p><strong>Why it matters.</strong> No duplicate suppliers or hotels.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:6512`
+- Audit groups: G06 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-089">KP-089</h3>
+<p>Pinned gateway status strip in the vendor form: reserves its space so buttons never move, shows a spinner and a seconds counter while running ('s elapsed', 'up to two minutes'), and a selectable result in a scroll box.</p>
+<p><strong>Why it matters.</strong> The one good 'long wait' pattern in the console; the model for other waits.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/vendorhealth.test.mjs:151 (pins "_gwSeconds")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:7219`
+- Audit groups: G06 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-090">KP-090</h3>
+<p>'Plan migration (dry run)' calls planMigration and reports 'DRY RUN — nothing was changed.'; the 7-minute message 'STILL RUNNING after seven minutes — this is the browser giving up, NOT the script failing.' and the fixed client time limits.</p>
+<p><strong>Why it matters.</strong> Honest long-running jobs; tests pin the wording and limits.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/vendorhealth.test.mjs:203 (pins "DRY RUN — nothing was changed")</code>; <code>tool/rules/migratetab.test.mjs:246 (pins "STILL RUNNING after seven minutes")</code>; <code>tool/rules/headerplan.test.mjs:285 (pins "planMigration")</code>; <code>tool/rules/migrateexec.test.mjs:173 (pins "planMigration")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:6638`; `lib/features/admin/admin_hotel_desk.dart:6774`
+- Audit groups: G06 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-091">KP-091</h3>
+<p>'Create sheet' writes the sheet id into the form and the vendor record before sharing, so a second press cannot create a second sheet; the Sheet ID field refuses a token, a full link or a short id as typed and blocks Save.</p>
+<p><strong>Why it matters.</strong> Prevents duplicate supplier sheets and pasted credentials.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:7061`; `lib/features/admin/admin_hotel_desk.dart:7003`
+- Audit groups: G06 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-092">KP-092</h3>
+<p>The booking-sync panel says 'No sync failures recorded.' rather than showing nothing.</p>
+<p><strong>Why it matters.</strong> An empty panel looks broken.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_hotel_desk.dart:8098`
+- Audit groups: G06 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-093">KP-093</h3>
+<p>Server rule: a vendor whose services list is empty matches no request ('NO VENDOR MATCHED'); the form's wording must follow this rule (see BF flag on 'no service ticked').</p>
+<p><strong>Why it matters.</strong> Pinned by the gateway tests.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/gateway.test.mjs:242 (pins "every service unticked")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `tool/rules/gateway.test.mjs:242`
+- Audit groups: G06 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-094">KP-094</h3>
+<p>Status glossaries: the supplier and customer lists in the procurement settings keep every backend status as a quoted string; the customer tracker glossary has seven plain steps and no supplier stage.</p>
+<p><strong>Why it matters.</strong> The build fails if a status goes missing (check_glossary).</p>
+<p><strong>Pinned by.</strong> <code>tool/build/check_glossary.mjs (build guard) (pins "check_glossary")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/procurement_settings.dart:65`; `lib/features/admin/procurement_settings.dart:111`; `lib/features/admin/procurement_settings.dart:1`
+- Audit groups: G07 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-095">KP-095</h3>
+<p>Settings dialogs: the hub opens child panels on the desk after closing itself; the vendor pipeline reloads its settings on every open so a stale copy can never be saved over real values; a failed save keeps the dialog open with everything typed.</p>
+<p><strong>Why it matters.</strong> Stops 'the button does nothing' and silent overwrites.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/procurement_settings.dart:211`; `lib/features/admin/vendor_pipeline_dialogs.dart:291`; `lib/features/admin/vendor_pipeline_dialogs.dart:826`
+- Audit groups: G07 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-096">KP-096</h3>
+<p>Credentials in the vendor pipeline: the sheet token is masked by default, revealed on purpose and copied without being shown; rotating asks first and rotates both ends in one call; a blank token or Gateway URL never overwrites the stored one (the redesign must keep this guard and close the hole after a failed load).</p>
+<p><strong>Why it matters.</strong> Credential safety.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/apigates.test.mjs:191 (pins "rotateToken")</code>; <code>tool/rules/gateway.test.mjs:409 (pins "rotateToken")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/vendor_pipeline_dialogs.dart:490`; `lib/features/admin/vendor_pipeline_dialogs.dart:529`; `lib/features/admin/vendor_pipeline_dialogs.dart:776`
+- Audit groups: G07 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-097">KP-097</h3>
+<p>First-time warning before customer emails start; sheet and WhatsApp switches are separate per service, with template coverage shown beside the switch.</p>
+<p><strong>Why it matters.</strong> Prevents customers being emailed by surprise.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/vendor_pipeline_dialogs.dart:719`; `lib/features/admin/vendor_pipeline_dialogs.dart:930`
+- Audit groups: G07 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-098">KP-098</h3>
+<p>New request form: 'Lead source', 'Campaign (optional)', 'Lead destination' with 'Register only' and routing {vendors: …}; calendar date pickers writing YYYY-MM-DD with a warning for unreadable dates; customer email lower-cased; every desk request also writes the Leads &amp; CRM copy; the note that customer details never reach supplier sheets; intake field keys per service checked against the supplier sheet columns.</p>
+<p><strong>Why it matters.</strong> The request shape is what supplier sheets and the customer's account read.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/centrallead.test.mjs:164 (pins "Lead destination")</code>; <code>tool/rules/fanout.test.mjs:1399 (pins "Lead destination")</code>; <code>tool/rules/centrallead.test.mjs:290 (pins "Register only")</code>; <code>tool/rules/fanout.test.mjs:1399 (pins "Register only")</code>; <code>tool/build/check_intake.mjs (build guard) (pins "check_intake")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/procurement/new_request_dialog.dart:176`; `lib/features/procurement/new_request_dialog.dart:78`; `lib/features/procurement/new_request_dialog.dart:171`; `lib/features/procurement/new_request_dialog.dart:224`; `lib/features/procurement/new_request_dialog.dart:398`; `lib/features/procurement/request_intake.dart:32`
+- Audit groups: G07 (6 source entries merged)
+
+</details>
+
+<h3 id="kp-099">KP-099</h3>
+<p>Supplier WhatsApp templates: Test sends the chosen service; the preview comes from the server (no hard-coded sample); a just-saved template is validated at once; coverage is computed across every event and service after the list loads; delete asks first and explains the fallback; template ids are masked in lists.</p>
+<p><strong>Why it matters.</strong> Pinned by the WhatsApp template tests.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/wavariables.test.mjs:198 (pins "previewWaVariables")</code>; <code>tool/rules/wavariables.test.mjs:205 (pins "_testService")</code>; <code>tool/rules/server.test.mjs:656 (pins "testWaTemplate")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_wa_vendor_templates.dart:95`; `lib/features/admin/admin_wa_vendor_templates.dart:154`; `lib/features/admin/admin_wa_vendor_templates.dart:478`; `lib/features/admin/admin_wa_vendor_templates.dart:494`; `lib/features/admin/admin_wa_vendor_templates.dart:864`; `lib/features/admin/admin_wa_vendor_templates.dart:891`
+- Audit groups: G07 (6 source entries merged)
+
+</details>
+
+<h3 id="kp-100">KP-100</h3>
+<p>Gateway honesty: gateway calls answer with a job id and the console waits per action (default 90 seconds); a wait that runs out is 'Still running … It has NOT failed', never a failure; a failed job keeps its message and job id.</p>
+<p><strong>Why it matters.</strong> Backend contract; stops staff repeating actions that are still running.</p>
+<p><strong>Pinned by.</strong> <code>test/quotation_console_phase1_test.dart:326 (pins "kGatewayWait")</code>; <code>tool/rules/gateway.test.mjs:391 (pins "gatewayJobs")</code>; <code>tool/rules/rules.test.mjs:798 (pins "gatewayJobs")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/data/admin_api.dart:107`; `lib/data/admin_api.dart:75`
+- Audit groups: G04, G06 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-101">KP-101</h3>
+<p>Delivery tab: send-out records parsed with delivered / failed / not-configured counts; supplier health has six states including the neutral 'Unknown — the last read was cut off mid-flight' (never red); held send-outs amber ('HELD — nothing sent: <reason>'), failures red with plain wording for pii_in_payload and empty_requirement_payload (server codes, do not rename); only failing suppliers are expanded.</p>
+<p><strong>Why it matters.</strong> The desk's answer to 'did it go out?'.</p>
+<p><strong>Pinned by.</strong> <code>test/delivery_test.dart:9 (pins "FanoutRecord")</code>; <code>tool/rules/fanout.test.mjs:654 (pins "pii_in_payload")</code>; <code>tool/rules/gateway.test.mjs:354 (pins "pii_in_payload")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_delivery.dart:94`; `lib/features/admin/admin_delivery.dart:266`; `lib/features/admin/admin_delivery.dart:71`; `lib/features/admin/admin_delivery.dart:418`
+- Audit groups: G02 (4 source entries merged)
+
+</details>
+
+<h2 id="accounts-22">Accounts (22)</h2>
+<h3 id="kp-102">KP-102</h3>
+<p>Finance Dashboard KPI strip (eight tiles) and the home screen's Accounts Pulse rule: 'Sales today' / 'Received today' count only live (approved, not voided) vouchers dated today.</p>
+<p><strong>Why it matters.</strong> Money rule pinned by test ('Sales today counts what the rest of the screen counts').</p>
+<p><strong>Pinned by.</strong> <code>test/dashboard_and_aging_test.dart:63 (pins "Sales today counts what the rest of the screen counts")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:255`; `lib/features/admin/admin_dashboard_home.dart:814`
+- Audit groups: G10, G02 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-103">KP-103</h3>
+<p>File Costing totals readout 'Sell · Cost · Margin' for the current filter.</p>
+<p><strong>Why it matters.</strong> Accounts' quick check of file profit.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:2376`
+- Audit groups: G10 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-104">KP-104</h3>
+<p>Accounts numbering: vouchers docNumber('MF-VCH'), booking files docNumber('MF-FILE') with the existing number kept on edit, stable import numbers MF-FILE / MF-VCH-BK plus '-TAX' that make re-import safe, and the invoice number made once per editor with a double-submit guard (one invoice per Save however many taps).</p>
+<p><strong>Why it matters.</strong> Numbering formats are a hard constraint; stable import numbers stop double posting on re-import.</p>
+<p><strong>Pinned by.</strong> <code>test/import_refund_test.dart:34 (pins "stableImportRef")</code>; <code>test/doc_number_test.dart:27 (pins "keeps the invoice shape already printed on issued PDFs")</code>; <code>test/doc_number_test.dart:12 (pins "carries the full date, day included")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:1434`; `lib/features/admin/admin_finance.dart:2741`; `lib/features/admin/admin_finance.dart:2195`; `lib/features/admin/admin_invoices.dart:866`
+- Audit groups: G10, G11 (4 source entries merged)
+
+</details>
+
+<h3 id="kp-105">KP-105</h3>
+<p>Tax split on booking import: sale posted net of tax plus a tax journal to Taxes Payable; both dated on the booking's date, not the import date.</p>
+<p><strong>Why it matters.</strong> Money rule; keeps the sale in the right month's P&amp;L.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_tax_split_test.dart:31 (pins "revenue is the total MINUS the tax")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:2295`; `lib/features/admin/admin_finance.dart:2264`
+- Audit groups: G10 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-106">KP-106</h3>
+<p>Debit/credit mapping per voucher type (sale, receipt, bill, payment, expense, transfer, journal).</p>
+<p><strong>Why it matters.</strong> The core accounting rule.</p>
+<p><strong>Pinned by.</strong> <code>test/dashboard_and_aging_test.dart:128 (pins "VoucherType.receipt")</code>; <code>test/finance_math_test.dart:64 (pins "VoucherType.receipt")</code>; <code>test/finance_math_test.dart:44 (pins "kAccountsReceivableId")</code>; <code>test/import_refund_test.dart:24 (pins "kAccountsReceivableId")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:1422`
+- Audit groups: G10 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-107">KP-107</h3>
+<p>Currency rule: the PKR figure is filled from amount x rate and must pass fxAgreesPkr, the same check as the database rule; the voucher dialog shows the conversion live as you type.</p>
+<p><strong>Why it matters.</strong> Money rule; the database refuses a voucher that does not agree.</p>
+<p><strong>Pinned by.</strong> <code>test/fintxn_currency_test.dart:144 (pins "fxAgreesPkr")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:1364`
+- Audit groups: G10 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-108">KP-108</h3>
+<p>Void keeps the voucher for the audit trail and asks first ('Void this voucher?').</p>
+<p><strong>Why it matters.</strong> Vouchers are never deleted.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:816`
+- Audit groups: G10 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-109">KP-109</h3>
+<p>Approval flow: entries by users without 'approve' post as PENDING and approvers see 'Approve entry'; a compound journal posts all lines in one batch and only when balanced.</p>
+<p><strong>Why it matters.</strong> The only separation of duties the console has (see BF flag on self-approval).</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/rules.test.mjs:539 (pins "finance approval control")</code>; <code>tool/rules/rules.test.mjs:571 (pins "an ungoverned accounts member still posts approved")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:1312`; `lib/features/admin/admin_journal.dart:103`
+- Audit groups: G10, G11 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-110">KP-110</h3>
+<p>Voucher attachments stored in finTxns/{id}/blob/main and fetched only when viewed.</p>
+<p><strong>Why it matters.</strong> Keeps the ledger fast.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:1467`
+- Audit groups: G10 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-111">KP-111</h3>
+<p>Party handling: search-as-you-type by name or phone; create a new customer or vendor from inside the voucher form and have it selected; typing past a selection clears it; Posting Center sale tiles limit the picker to customers; the voucher date allows two years ahead; decimals rounded; the 'is not a number' message.</p>
+<p><strong>Why it matters.</strong> Pinned by the party-matching source guards.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/partymatch.test.mjs:221 (pins "partymatch")</code>; <code>tool/rules/partymatch.test.mjs:78 (pins "nameKey")</code>; <code>test/parse_pkr_test.dart:41 (pins "is not a number")</code>; <code>tool/rules/docextract.test.mjs:105 (pins "is not a number")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:1078`; `lib/features/admin/admin_finance.dart:979`; `lib/features/admin/admin_finance_saas.dart:75`
+- Audit groups: G10, G11 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-112">KP-112</h3>
+<p>CSV party import skips existing parties by phone then name and never re-applies an opening balance.</p>
+<p><strong>Why it matters.</strong> Prevents doubled opening balances.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:1786`
+- Audit groups: G10 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-113">KP-113</h3>
+<p>Statement and report PDFs (Statement of Account, report PDFs, party statement 'PDF in new tab' / 'Download statement' with scope label, opening, lines and aging) built by the shared branded writer; aging computed as of the period's last moment so lines and buckets agree.</p>
+<p><strong>Why it matters.</strong> Document designs are a hard constraint.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:2069`; `lib/features/admin/finance_statement.dart:243`; `lib/features/admin/finance_statement.dart:173`
+- Audit groups: G10, G11 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-114">KP-114</h3>
+<p>Delete booking file asks first with an honest explanation; account edit keeps fields the dialog does not show (parent, currency, notes).</p>
+<p><strong>Why it matters.</strong> No silent loss of account data.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance.dart:2703`; `lib/features/admin/admin_finance.dart:2952`
+- Audit groups: G10 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-115">KP-115</h3>
+<p>Invoices &amp; Receipts KPI strip: 'Outstanding', 'Collected (receipts)', 'Invoices'.</p>
+<p><strong>Why it matters.</strong> Same pattern as the quotation KPI strip (see BF flag on company-wide totals).</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_invoices.dart:192`
+- Audit groups: G11 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-116">KP-116</h3>
+<p>Invoice table: per-row Open (row click) and quick-view peek; per-row 'Delete' with the ledger-consequence confirmation ('receivables and revenue go back', 'its receipt is a separate', 'needs the Super Admin account', 'you are signed in as …'); invoiceColumns() with numeric sorts, Outstanding from the balance, receipts labelled RECEIPT; 'Load older (showing newest N)'.</p>
+<p><strong>Why it matters.</strong> Pinned by the invoice table test and source guards.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/b2cspeed.test.mjs:333 (pins "receivables and revenue go back")</code>; <code>test/invoice_table_test.dart:40 (pins "invoiceColumns")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_invoices.dart:282`; `lib/features/admin/admin_invoices.dart:288`; `tool/rules/b2cspeed.test.mjs:327`; `lib/features/admin/admin_invoices.dart:461`; `lib/features/admin/admin_invoices.dart:312`
+- Audit groups: G11 (5 source entries merged)
+
+</details>
+
+<h3 id="kp-117">KP-117</h3>
+<p>Invoice document actions: Print / download PDF (design and theme unchanged), Excel export, Edit, 'Mark paid › receipt' (prints the receipt PDF after posting), 'Cancel invoice' (void plus refund) offered only to holders of the finance 'void' right; 'Mark paid' hidden for receipts, paid, cancelled or nothing-outstanding invoices.</p>
+<p><strong>Why it matters.</strong> The accountant's daily invoice actions (see BF flags on part payments and cancellations).</p>
+<p><strong>Pinned by.</strong> <code>test/pdf_gallery_test.dart:111 (pins "printInvoicePdf")</code>; <code>test/invoice_ledger_test.dart:37 (pins ""Mark paid" on a cancelled invoice")</code>; <code>test/invoice_ledger_test.dart:66 (pins "the amount that would post is the REMAINDER")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_invoices.dart:660`; `lib/features/admin/admin_invoices.dart:663`; `test/invoice_ledger_test.dart:37`; `lib/features/admin/admin_invoices.dart:739`
+- Audit groups: G11 (4 source entries merged)
+
+</details>
+
+<h3 id="kp-118">KP-118</h3>
+<p>New invoices are B2C with no chooser; historical B2B documents still render ('B2B — Travel Agent').</p>
+<p><strong>Why it matters.</strong> The business is B2C; old documents must still open.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/b2cspeed.test.mjs:274 (pins "B2B — Travel Agent")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_invoices.dart:444`
+- Audit groups: G11 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-119">KP-119</h3>
+<p>Invoice save result says plainly whether it was 'saved and posted to the ledger' or 'SAVED, but NOT posted to the ledger'.</p>
+<p><strong>Why it matters.</strong> The only signal that an invoice is not in the books (see BF flag on unposted invoices).</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_invoices.dart:1222`
+- Audit groups: G11 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-120">KP-120</h3>
+<p>Tax posting repair: a dry run ('Check what would change') before a confirmed re-post, naming skipped invoices.</p>
+<p><strong>Why it matters.</strong> The model pattern for any bulk money change.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance_saas.dart:1115`
+- Audit groups: G11 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-121">KP-121</h3>
+<p>Document Branding fields feed every PDF (invoice, receipt, statement, quotation, server-sent quotation); PDF layouts and the Premium / Simple themes must not change.</p>
+<p><strong>Why it matters.</strong> Hard constraint.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_finance_saas.dart:1045`
+- Audit groups: G11 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-122">KP-122</h3>
+<p>Visa CSV import skips rows whose reference is already in the ledger and derives a stable reference per row.</p>
+<p><strong>Why it matters.</strong> No double posting on re-import.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/finance_statement.dart:625`
+- Audit groups: G11 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-123">KP-123</h3>
+<p>Reconciliation ticks are saved on each voucher, so an accountant can stop and resume.</p>
+<p><strong>Why it matters.</strong> Month-end work survives interruptions.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_reconcile.dart:168`
+- Audit groups: G11 (1 source entries merged)
+
+</details>
+
+<h2 id="leads-and-marketing-11">Leads and marketing (11)</h2>
+<h3 id="kp-124">KP-124</h3>
+<p>Leads KPI strip: Today's leads, New / untouched, Follow-ups due, Converted, Lost, Payment pending.</p>
+<p><strong>Why it matters.</strong> Same pattern as the quotation KPI strip.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_leads.dart:634`
+- Audit groups: G12 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-125">KP-125</h3>
+<p>Per-row Open (full lead) and quick-view peek in the leads table; Excel and PDF export with 19 columns including Reference and Value (PDF through the house document theme).</p>
+<p><strong>Why it matters.</strong> Daily actions; PDF design unchanged.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_leads.dart:391`; `lib/features/admin/admin_leads.dart:1038`
+- Audit groups: G12 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-126">KP-126</h3>
+<p>Convert to booking refuses a second booking for the same lead (bookingForLead) and opens the full form prefilled.</p>
+<p><strong>Why it matters.</strong> A lead converts once.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_lens_test.dart:258 (pins "bookingForLead")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_leads.dart:1627`
+- Audit groups: G12 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-127">KP-127</h3>
+<p>Attribution panel 'WHERE THIS LEAD CAME FROM' with the source shown in words (sourceLabel).</p>
+<p><strong>Why it matters.</strong> Marketing spend decisions depend on it.</p>
+<p><strong>Pinned by.</strong> <code>test/attribution_labels_test.dart:77 (pins "sourceLabel")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_leads.dart:1101`
+- Audit groups: G12 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-128">KP-128</h3>
+<p>Bulk delete confirmation that counts inquiries and bookings and warns about passport/CNIC documents; source guards on 'Load older leads', the 250 ms search pause, 'Delete', 'passport / CNIC', 'needs the Super Admin account', 'you are signed in as …'.</p>
+<p><strong>Why it matters.</strong> Leads carry identity documents.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/b2cspeed.test.mjs:53 (pins "Load older leads")</code>; <code>tool/rules/b2cspeed.test.mjs:101 (pins "needs the Super Admin account")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_leads.dart:437`; `lib/features/admin/admin_leads.dart:599`
+- Audit groups: G12 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-129">KP-129</h3>
+<p>The notes box clears only after the note is saved; the New Lead dialog stays open on a failed save; bulk 'Set status' skips booking leads the account cannot change and reports the count.</p>
+<p><strong>Why it matters.</strong> No lost notes or silent partial updates.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_leads.dart:1395`; `lib/features/admin/admin_leads.dart:580`
+- Audit groups: G12 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-130">KP-130</h3>
+<p>Campaign draft and publish are separate, and Publish asks first naming the campaign and dates; Save is acknowledged by the server (bounded write, read-back, dialog stays open on failure); page and routing are written in one batch at Save and Duplicate; Save merges over the draft and carries the countdown title; the editor cannot be closed by clicking outside; new campaigns default to No-index; fare mismatch hint warns but never blocks; Duplicate asks for the new address and refuses an existing one; form question keys cannot be renamed; the routing banner says whether supplier routing is configured.</p>
+<p><strong>Why it matters.</strong> A campaign page is a live advert; these stop accidental publishing and broken lead routing.</p>
+<p><strong>Pinned by.</strong> <code>test/campaign_service_key_test.dart:182 (pins "campaignDocuments")</code>; <code>test/campaign_content_keys_test.dart:96 (pins "countdownTitle")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_marketing.dart:349`; `lib/features/admin/admin_marketing.dart:1049`; `lib/features/admin/admin_marketing.dart:1028`; `lib/features/admin/admin_marketing.dart:930`; `lib/features/admin/admin_marketing.dart:623`; `lib/features/admin/admin_marketing.dart:673`; `lib/features/admin/admin_marketing.dart:743`; `lib/features/admin/admin_marketing.dart:442`; `lib/features/admin/campaign_form_panel.dart:364`; `lib/features/admin/campaign_routing_panel.dart:379`
+- Audit groups: G12 (10 source entries merged)
+
+</details>
+
+<h3 id="kp-131">KP-131</h3>
+<p>Campaign index and seed guards: Save adds the slug to doc('_index'); the list ignores '_index'; the Saudi seed writes its routing record with merge.</p>
+<p><strong>Why it matters.</strong> Pinned by source guards (see BF flag on the Saudi seed).</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/rules.test.mjs:381 (pins "campaignRouting/saudi-promo-tickets")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_marketing.dart:60`; `lib/features/admin/admin_marketing.dart:601`
+- Audit groups: G12 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-132">KP-132</h3>
+<p>Lead performance and CRM Insights arithmetic: pipeline, won and lost PKR, ranking by money, campaign and source as separate tables; the screen table and both exports built from the same headers and rows; Excel and branded PDF export.</p>
+<p><strong>Why it matters.</strong> Pinned by the marketing performance test; PDF design unchanged.</p>
+<p><strong>Pinned by.</strong> <code>test/marketing_perf_test.dart:172 (pins "rankedByValue")</code>; <code>test/marketing_perf_test.dart:119 (pins "groupLeads")</code>; <code>test/marketing_perf_test.dart:47 (pins "LeadPerf")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/marketing_perf.dart:140`; `lib/features/admin/admin_crm_insights.dart:44`; `lib/features/admin/admin_crm_insights.dart:193`; `lib/features/admin/admin_crm_insights.dart:221`
+- Audit groups: G12, G02 (4 source entries merged)
+
+</details>
+
+<h3 id="kp-133">KP-133</h3>
+<p>Dashboard lead figures and the activity feed are narrowed to the user's own department unless owner or Accounts.</p>
+<p><strong>Why it matters.</strong> A privacy rule, not a layout choice.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_dashboard_home.dart:49`
+- Audit groups: G02 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-134">KP-134</h3>
+<p>Follow-up reminders are sent once per console session when the lead list first loads.</p>
+<p><strong>Why it matters.</strong> Today's only reminder mechanism (see BF flag).</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_dashboard.dart:352`
+- Audit groups: G01 (1 source entries merged)
+
+</details>
+
+<h2 id="catalogue-10">Catalogue (10)</h2>
+<h3 id="kp-135">KP-135</h3>
+<p>Per-row 'Download PDF' of the package brochure and 'Fare sheet PDF' of a group ticket (designs unchanged).</p>
+<p><strong>Why it matters.</strong> Sales send these to customers; PDF designs are a hard constraint.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_packages.dart:261`; `lib/features/admin/admin_group_tickets.dart:277`
+- Audit groups: G13 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-136">KP-136</h3>
+<p>Group Tickets KPI strip (Active groups, Seats available, Filling fast, Sold out) counts all tickets, while the list count follows the filters.</p>
+<p><strong>Why it matters.</strong> Same pattern as the quotation KPI strip.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_group_tickets.dart:126`; `lib/features/admin/admin_group_tickets.dart:81`
+- Audit groups: G13 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-137">KP-137</h3>
+<p>Group ticket cost price hidden from non-cost users in the list, editor, Excel and PDF export (export columns mirror each other).</p>
+<p><strong>Why it matters.</strong> Supplier cost is secret.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_group_tickets.dart:359`
+- Audit groups: G13 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-138">KP-138</h3>
+<p>Group status follows seats: 0 seats = Sold Out; Closed stays manual.</p>
+<p><strong>Why it matters.</strong> Stated rule (see BF flag).</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_group_tickets.dart:855`
+- Audit groups: G13 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-139">KP-139</h3>
+<p>Packages: 'Save with no price?' guard before a package goes public at PKR 0 and the 'not a number' price check; the editor cannot be closed by clicking outside; package type is free text with suggestions.</p>
+<p><strong>Why it matters.</strong> Stops a free package appearing on the website.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_packages.dart:698`; `lib/features/admin/admin_packages.dart:422`; `lib/features/admin/admin_packages.dart:28`
+- Audit groups: G13 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-140">KP-140</h3>
+<p>Confirmation before deleting packages, group tickets, services and rates, content items, and before resetting a visa; content and service dialogs stay open with the reason when a save is refused.</p>
+<p><strong>Why it matters.</strong> Website content is live.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_visas.dart:231`; `lib/features/admin/admin_content_cms.dart:427`
+- Audit groups: G13 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-141">KP-141</h3>
+<p>Import flow: sample template, required-column check, per-row error list with row numbers, preview before writing, only valid rows imported.</p>
+<p><strong>Why it matters.</strong> The model import pattern.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/core/utils/export/import_preview.dart:168`
+- Audit groups: G13 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-142">KP-142</h3>
+<p>Visa address (slug) cannot change after creation; visas override built-ins by slug.</p>
+<p><strong>Why it matters.</strong> Website addresses and links depend on it.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_visas.dart:194`
+- Audit groups: G13 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-143">KP-143</h3>
+<p>Row action gates follow the database rule keys: packages.publish for Show / Hide, packages.delete and groupTickets.delete for Delete.</p>
+<p><strong>Why it matters.</strong> Buttons match what the database allows.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/rules.test.mjs:113 (pins "packages.publish")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_packages.dart:265`
+- Audit groups: G13 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-144">KP-144</h3>
+<p>Import website content is idempotent: each collection is seeded only while it is empty, so real data is never overwritten.</p>
+<p><strong>Why it matters.</strong> Keep this if the button is rescoped (see BF flag on sample group tickets).</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/data/seed_frontend_data.dart:21`
+- Audit groups: G13 (1 source entries merged)
+
+</details>
+
+<h2 id="staff-and-settings-10">Staff and settings (10)</h2>
+<h3 id="kp-145">KP-145</h3>
+<p>Permission prerequisites ticked automatically and enforced again at save (withPermPrerequisites); permsConfigured: true written on every save so an emptied account is not treated as unrestricted; department admins locked to their department and to permissions they hold; 'Apply department defaults' skips deliberately emptied accounts.</p>
+<p><strong>Why it matters.</strong> Pinned by the permission tests; security rules.</p>
+<p><strong>Pinned by.</strong> <code>test/permission_prereq_test.dart:15 (pins "withPermPrerequisites")</code>; <code>test/booking_costs_test.dart:31 (pins "permsConfigured")</code>; <code>test/permissions_test.dart:212 (pins "permsConfigured")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_staff.dart:887`; `lib/features/admin/admin_staff.dart:896`; `lib/features/admin/admin_staff.dart:536-539`; `lib/features/admin/admin_staff.dart:122`
+- Audit groups: G14 (4 source entries merged)
+
+</details>
+
+<h3 id="kp-146">KP-146</h3>
+<p>Staff mobile number normalised to +92 form and the WhatsApp-verified flag forced off without a valid number; password-reset success claimed only on success, with a specific 'has no login yet' message; Delete user asks first.</p>
+<p><strong>Why it matters.</strong> Honest staff administration.</p>
+<p><strong>Pinned by.</strong> <code>test/phone_test.dart:13 (pins "checkPhone(")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_staff.dart:902`; `lib/features/admin/admin_staff.dart:267-284`; `lib/features/admin/admin_staff.dart:309`
+- Audit groups: G14 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-147">KP-147</h3>
+<p>Owner's 'Notification events' matrix: untouched events follow the built-in default (only changes stored); In-app is always ticked; Settings opens it with showNotifyMatrix(context) ('Event &amp; channel matrix').</p>
+<p><strong>Why it matters.</strong> Pinned by the notification tests.</p>
+<p><strong>Pinned by.</strong> <code>test/notify_events_test.dart:177 (pins "showNotifyMatrix(context)")</code>; <code>test/notify_events_test.dart:50 (pins "notifyChannelLive(")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_notify_matrix.dart:245`; `lib/features/admin/admin_settings.dart:578`; `lib/features/admin/admin_notify_matrix.dart:36`
+- Audit groups: G01, G14, G07 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-148">KP-148</h3>
+<p>My notifications: a person can only switch a channel off for themselves; ticks the owner disabled are greyed, not ignored; in-app can never be switched off; staff are offered WhatsApp and Push; the unverified-number warning says 'not verified'; the dashboard calls showMyNotifications(context).</p>
+<p><strong>Why it matters.</strong> Pinned by the notification tests (see BF flag on the Email channel).</p>
+<p><strong>Pinned by.</strong> <code>test/notify_events_test.dart:163 (pins "for (final ch in ['whatsapp', 'push'])")</code>; <code>test/notify_events_test.dart:162 (pins "ch == 'inApp' || !enabled")</code>; <code>test/notify_events_test.dart:169 (pins "not verified")</code>; <code>tool/rules/apigates.test.mjs:222 (pins "not verified")</code>; <code>test/notify_events_test.dart:178 (pins "showMyNotifications(context)")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_notify_matrix.dart:406`; `lib/features/admin/admin_notify_matrix.dart:396`; `lib/features/admin/admin_notify_matrix.dart:242`; `lib/features/admin/admin_notify_matrix.dart:245`; `lib/features/admin/admin_notify_matrix.dart:351`
+- Audit groups: G01, G07 (7 source entries merged)
+
+</details>
+
+<h3 id="kp-149">KP-149</h3>
+<p>Settings: the muted-events banner and 'MUTED' / 'on' chip labels; Marketing &amp; Tracking save reported only after reading the values back from the server.</p>
+<p><strong>Why it matters.</strong> The read-back is one of the two model save confirmations in the console.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_settings.dart:448`; `lib/features/admin/admin_settings.dart:786-806`
+- Audit groups: G14 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-150">KP-150</h3>
+<p>Email &amp; AI: credentials go to write-only vault records and the password and key boxes are cleared after save; 'Send test email' shows its result inline.</p>
+<p><strong>Why it matters.</strong> Credentials never sit in readable settings.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/configreport.test.mjs:61 (pins "secrets/smtp")</code>; <code>tool/rules/rules.test.mjs:334 (pins "secrets/smtp")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_email_ai.dart:110-125`; `lib/features/admin/admin_email_ai.dart:169-189`
+- Audit groups: G14 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-151">KP-151</h3>
+<p>Google Sheets lead import: 'Sync now' asks the server first and uses the browser importer only as a fallback; row 'Test connection' dry run; health pills 'connected' / 'never synced' / 'sync error'; sync allowed for sheets.sync, sheets.manage or crm.edit and managing for sheets.manage; Edit keeps server-owned status fields; Remove asks first and says imported leads stay.</p>
+<p><strong>Why it matters.</strong> Pinned by the lead-sync and permission source guards.</p>
+<p><strong>Pinned by.</strong> <code>tool/rules/apigates.test.mjs:86 (pins "_canSync")</code>; <code>tool/rules/leadsync.test.mjs:262 (pins "never synced")</code>; <code>tool/rules/leadsync.test.mjs:312 (pins "leadsync")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_sheets.dart:90-98`; `lib/features/admin/admin_sheets.dart:351`; `lib/features/admin/admin_sheets.dart:318-325`; `lib/features/admin/admin_sheets.dart:44-54`; `lib/features/admin/admin_sheets.dart:598-601`; `lib/features/admin/admin_sheets.dart:401`
+- Audit groups: G14 (6 source entries merged)
+
+</details>
+
+<h3 id="kp-152">KP-152</h3>
+<p>Staff WhatsApp templates: 'Reset all to defaults' asks first; live WhatsApp-style preview beside each editor; the default messages keep their emoji and symbols (shown with a fallback font; do not strip the wording to satisfy the glyph check, which skips this message file at tool/build/check_glyphs.mjs:166).</p>
+<p><strong>Why it matters.</strong> These are the messages staff and the owner receive.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_whatsapp_templates.dart:114`; `lib/features/admin/admin_whatsapp_templates.dart:186`; `lib/features/admin/admin_whatsapp_templates.dart:221`
+- Audit groups: G07 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-153">KP-153</h3>
+<p>Twilio / WhatsApp setup: credential boxes never pre-filled; changing the sending number shows old and new and asks first; a blank sender keeps the stored one; saving credentials never switches WhatsApp on; the test verdict is printed inside the card.</p>
+<p><strong>Why it matters.</strong> Credential safety and honest tests.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_twilio.dart:34`; `lib/features/admin/admin_twilio.dart:82`; `lib/features/admin/admin_twilio.dart:122`; `lib/features/admin/admin_twilio.dart:235`
+- Audit groups: G07 (4 source entries merged)
+
+</details>
+
+<h3 id="kp-154">KP-154</h3>
+<p>System Logs: read-only, newest first (limit 120); loading, denied and empty shown differently; rows kept while refreshing; 'Failures only' filter on all four tabs; phone numbers masked.</p>
+<p><strong>Why it matters.</strong> The owner's audit view.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_logs.dart:44`; `lib/features/admin/admin_logs.dart:383`; `lib/features/admin/admin_logs.dart:95`; `lib/features/admin/admin_logs.dart:199`
+- Audit groups: G02 (4 source entries merged)
+
+</details>
+
+<h2 id="shell-18">Shell (18)</h2>
+<h3 id="kp-155">KP-155</h3>
+<p>Sidebar: order, labels and gates of the 36 sections (plus 'Quotations' after 'Dashboard'); the rail receives only the already-filtered list; the owner-documents guard reads section names from this table; 'AdminBookingCrmSection' with _perm('bookings.view'); no 'Agents' ledger entry (historical agent vouchers explained in a comment).</p>
+<p><strong>Why it matters.</strong> The build fails if an owner document names a missing section; several tests read this file.</p>
+<p><strong>Pinned by.</strong> <code>test/booking_lens_test.dart:250 (pins "AdminBookingCrmSection")</code>; <code>tool/build/check_owner_docs.mjs (build guard) (pins "check_owner_docs")</code>; <code>tool/rules/b2cspeed.test.mjs:266 (pins "HISTORICAL agent vouchers keep")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_dashboard.dart:115`; `lib/features/admin/admin_dashboard.dart:116`; `lib/features/admin/admin_dashboard.dart:129`; `lib/features/admin/admin_dashboard.dart:181`
+- Audit groups: G01 (4 source entries merged)
+
+</details>
+
+<h3 id="kp-156">KP-156</h3>
+<p>Sidebar source pins: 'if (inGroup.isEmpty) continue;', the item label as tooltip, the department label, 'Pre-filtered, permission-visible destinations in nav order.', 'active: i == selected,', '_CollapseToggle', 'onToggleCollapse'.</p>
+<p><strong>Why it matters.</strong> Pinned by the console states test.</p>
+<p><strong>Pinned by.</strong> <code>test/console_states_test.dart:199 (pins "if (inGroup.isEmpty) continue;")</code>; <code>test/console_states_test.dart:228 (pins "_CollapseToggle")</code>; <code>test/console_states_test.dart:222 (pins "Pre-filtered, permission-visible destinations in nav order.")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/widgets/admin_sidebar.dart:110`
+- Audit groups: G01 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-157">KP-157</h3>
+<p>Menu icon at 960 px wide opens the drawer.</p>
+<p><strong>Why it matters.</strong> Pinned by the menu drawer test.</p>
+<p><strong>Pinned by.</strong> <code>test/admin_menu_drawer_test.dart:81 (pins "find.byIcon(Icons.menu)")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_dashboard.dart:306`
+- Audit groups: G01 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-158">KP-158</h3>
+<p>Sign-in: never reveals whether an email exists (one message for wrong password and unknown account; 'If an account exists…' reset wording); password managers can fill it; Enter submits; the button truly disables with a spinner; no public registration link.</p>
+<p><strong>Why it matters.</strong> Security and convenience.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_screen.dart:194`; `lib/features/admin/admin_screen.dart:296`; `lib/features/admin/admin_screen.dart:486`
+- Audit groups: G01 (3 source entries merged)
+
+</details>
+
+<h3 id="kp-159">KP-159</h3>
+<p>Forced password change before the console opens while mustChangePassword is true; the flag is cleared on success.</p>
+<p><strong>Why it matters.</strong> New staff must replace the temporary password.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_screen.dart:45`
+- Audit groups: G01 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-160">KP-160</h3>
+<p>'Connecting' screen retries with a widening gap; three access states: still checking (spinner), could not check (retry), confirmed no access (sign out); 'no answer yet' is never shown as 'no access'.</p>
+<p><strong>Why it matters.</strong> A slow network must not lock staff out.</p>
+<p><strong>Pinned by.</strong> <code>test/staff_gate_test.dart:35 (pins "the lockout still works")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_screen.dart:76`; `lib/features/admin/admin_dashboard.dart:374`
+- Audit groups: G01 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-161">KP-161</h3>
+<p>Dark mode: top-bar toggle, saved in the browser ('mf.console.dark'), loaded before first paint, navy rail in both modes, reset when the console is left.</p>
+<p><strong>Why it matters.</strong> Staff preference; the reset protects the old storefront.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_dashboard.dart:314`
+- Audit groups: G01 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-162">KP-162</h3>
+<p>Notification bell with unread count; Notifications dialog with 'Unread' and group filters, 'Mark all read', the loud pill only on unread urgent / high alerts, booking alerts opening the booking; source pins in the notification test.</p>
+<p><strong>Why it matters.</strong> Pinned by the notification tests.</p>
+<p><strong>Pinned by.</strong> <code>test/notify_events_test.dart:219 (pins "Nothing matches that filter.")</code>; <code>test/notify_events_test.dart:226 (pins "if (loud &amp;&amp; unread)")</code>; <code>test/notify_events_test.dart:235 (pins "tap to open")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_dashboard.dart:620`; `lib/features/admin/admin_dashboard.dart:599`
+- Audit groups: G01 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-163">KP-163</h3>
+<p>Connection banner: a write probe every 120 seconds, three strikes before the alarm, clears on the first success, 'Reload now'.</p>
+<p><strong>Why it matters.</strong> Stops false alarms (see BF flag).</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/firestore_health.dart:62`; `lib/features/admin/firestore_health.dart:83`
+- Audit groups: G01, G02 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-164">KP-164</h3>
+<p>The console code loads only when /admin is opened, in its own theme and error boundary; part of how the bundle budget (1,050,000 bytes brotli) is met.</p>
+<p><strong>Why it matters.</strong> Hard constraint: bundle size.</p>
+<p><strong>Pinned by.</strong> <code>tool/build/check_bundle_size.mjs (build guard) (pins "check_bundle_size")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/core/routing/app_router.dart:93`
+- Audit groups: G01 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-165">KP-165</h3>
+<p>Build guards that apply to any change in the console: check_glyphs (single chevron U+203A, never U+2192), check_toolbars (a Row with a Flexible; action bars as Wrap), check_contrast, check_motion, check_density ('// density: generous' on wide padding), check_dialog_actions (no Spacer or Expanded directly in a dialog's actions), check_sharing, check_package_consistency.</p>
+<p><strong>Why it matters.</strong> The request requires these to stay green.</p>
+<p><strong>Pinned by.</strong> <code>tool/build/check_glyphs.mjs (build guard) (pins "check_glyphs")</code>; <code>tool/build/check_toolbars.mjs (build guard) (pins "check_toolbars")</code>; <code>tool/build/check_contrast.mjs (build guard) (pins "check_contrast")</code>; <code>tool/build/check_motion.mjs (build guard) (pins "check_motion")</code>; <code>tool/build/check_package_consistency.mjs (build guard) (pins "check_package_consistency")</code>; <code>tool/build/check_density.mjs (build guard) (pins "check_density")</code>; <code>tool/build/check_dialog_actions.mjs (build guard) (pins "check_dialog_actions")</code>; <code>tool/build/check_sharing.mjs (build guard) (pins "check_sharing")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/widgets/admin_topbar.dart:101`; `tool/build/check_density.mjs:62`; `lib/features/admin/quotation/admin_quotation_builder.dart:3681`; `lib/features/admin/admin_hotel_desk.dart:5368`; `tool/build/check_dialog_actions.mjs:19`; `lib/features/admin/vendor_pipeline_dialogs.dart:1105`; `lib/features/procurement/new_request_dialog.dart:413`; `lib/features/admin/admin_wa_vendor_templates.dart:541`
+- Audit groups: G01, G02, G03, G06, G07 (8 source entries merged)
+
+</details>
+
+<h3 id="kp-166">KP-166</h3>
+<p>Rail contrast contract: navigation text, icon and group colours measured against the rail gradient's lightest stop and kept AA.</p>
+<p><strong>Why it matters.</strong> Readability; check_contrast.</p>
+<p><strong>Pinned by.</strong> <code>tool/build/check_contrast.mjs (build guard) (pins "check_contrast")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/widgets/admin_sidebar.dart:11`
+- Audit groups: G01 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-167">KP-167</h3>
+<p>The server serves the console only at the exact path /admin and redirects the admin host's root there; any per-section address must stay on /admin (query or fragment) or needs a server change.</p>
+<p><strong>Why it matters.</strong> Outside the UI layer; gated by check_spa_fallback.</p>
+<p><strong>Pinned by.</strong> <code>tool/build/check_spa_fallback.mjs (build guard) (pins "check_spa_fallback")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `docker/nginx.conf:171`
+- Audit groups: G01 (1 source entries merged)
+
+</details>
+
+<h3 id="kp-168">KP-168</h3>
+<p>Golden test constructors: AdminSidebar and AdminTopBar with their current parameters and kAdminNavItems; DashboardSectionHeader, DashboardKpiCard and DashboardPanel in 'redesign: dashboard components'.</p>
+<p><strong>Why it matters.</strong> A restyle must keep these compiling or update them on purpose.</p>
+<p><strong>Pinned by.</strong> <code>test/admin_redesign_golden_test.dart:113 (pins "kAdminNavItems")</code>; <code>test/admin_redesign_golden_test.dart:165 (pins "redesign: dashboard components")</code>; <code>test/admin_redesign_golden_test.dart:181 (pins "DashboardKpiCard")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/widgets/admin_sidebar.dart:34`; `lib/features/admin/dashboard/dashboard_kpi_card.dart:13`
+- Audit groups: G01, G02 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-169">KP-169</h3>
+<p>dialogWidth keeps every dialog inside the viewport.</p>
+<p><strong>Why it matters.</strong> Pinned by the console states test.</p>
+<p><strong>Pinned by.</strong> <code>test/console_states_test.dart:107 (pins "dialogWidth")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_dashboard.dart:646`; `lib/features/admin/admin_finance.dart:941`
+- Audit groups: G01, G10 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-170">KP-170</h3>
+<p>AsyncSection: loading skeleton 'console-skeleton', 'Could not load <what>' and 'Try again'.</p>
+<p><strong>Why it matters.</strong> The shared loading and error pattern.</p>
+<p><strong>Pinned by.</strong> <code>test/console_states_test.dart:43 (pins "console-skeleton")</code></p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/widgets/admin_ui.dart:339`; `lib/features/admin/admin_finance.dart:118`
+- Audit groups: G02, G10 (2 source entries merged)
+
+</details>
+
+<h3 id="kp-171">KP-171</h3>
+<p>Dashboard KPI strip (Leads Pulse, Pipeline &amp; Payments tiles; 5/4/3/2 columns by pane width, measured on the content pane); department pulses gated before subscribing; the procurement tile is 'Awaiting payment', not 'Payment pending' (different things).</p>
+<p><strong>Why it matters.</strong> Same pattern as the quotation KPI strip; labels must not collide.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/admin_dashboard_home.dart:322`; `lib/features/admin/admin_dashboard_home.dart:651`; `lib/features/admin/admin_dashboard_home.dart:387`; `lib/features/admin/admin_dashboard_home.dart:749`
+- Audit groups: G02 (4 source entries merged)
+
+</details>
+
+<h3 id="kp-172">KP-172</h3>
+<p>Money and date shapes: rs() gives 'Rs 45,000' and '(Rs 45,000)' for negatives; dayOf gives '21 Oct 2026'.</p>
+<p><strong>Why it matters.</strong> One money and date language across the console.</p>
+<p><strong>Pinned by.</strong> no test</p>
+<details><summary>Technical: where it lives</summary>
+
+- `lib/features/admin/widgets/admin_ui.dart:994`
+- Audit groups: G02, G04 (2 source entries merged)
+
+</details>
+
+<hr />
+<h2 id="items-no-test-pins-64">Items no test pins (64)</h2>
+<p>These depend on care during the redesign; each is a candidate for a new test before its screen is restyled.</p>
+<ul>
+<li><strong>KP-019</strong> (Quotation) Duplicate rule: same content, no number, status Draft, payments cleared, 'prepared by' the viewer; a Sheets-only record refuses with 'was sa…</li>
+<li><strong>KP-021</strong> (Quotation) Refresh keeps rows on screen while reloading (the bookings list reuses its data for 60 seconds, Refresh always re-reads); the list reloads a…</li>
+<li><strong>KP-022</strong> (Quotation) Role scope on the quotation list: the owner sees all quotations, staff see their own (by 'prepared by').</li>
+<li><strong>KP-025</strong> (Quotation) Remembered table state 'admin.quotations' and 'admin.quotation.bookings' (search, sort, columns, page survive leaving the section).</li>
+<li><strong>KP-028</strong> (Quotation) Document content sources: terms, included and excluded lists come from settings/docs (quotationTerms, quotationTermsUrdu, quotationIncluded,…</li>
+<li><strong>KP-030</strong> (Quotation) Line cards rebuild their text boxes with fresh keys whenever a draft is applied (restore, reopen, duplicate), so loaded values always show.</li>
+<li><strong>KP-032</strong> (Quotation) Developer script that writes eight sample PDFs (Premium and Simple, quotation and voucher, English and Urdu).</li>
+<li><strong>KP-043</strong> (Booking) Deadlines are chosen with a date picker and carry a time-zone label.</li>
+<li><strong>KP-044</strong> (Booking) Cancelling needs bookings.cancel and records reason, penalty and refund owed; 'Mark refund paid' is the only control that ends the refund ch…</li>
+<li><strong>KP-051</strong> (Booking) The booking pop-up and Add booking cannot be closed by a click on the dimmed background (to be extended to the service, cancel and deadline…</li>
+<li><strong>KP-053</strong> (Booking) A new booking's service starts as 'On request', never 'Confirmed'; Confirmed needs a supplier reference to count.</li>
+<li><strong>KP-054</strong> (Booking) The customer's email is saved in lower case (the customer's My Account page matches on it).</li>
+<li><strong>KP-065</strong> (Procurement) Per-row request actions: row menu (retry customer message, send / re-send to vendors, internal costing PDF, communications log, delete) plus…</li>
+<li><strong>KP-066</strong> (Procurement) Request list: CSV and PDF export follow the active status chip, desk chip and search from one column definition; table state key 'desk-reque…</li>
+<li><strong>KP-070</strong> (Procurement) Send-to-vendors dialog: vendor preview, re-send warning, per-vendor result streamed live, and an honest 45-second stop that never says 'fail…</li>
+<li><strong>KP-071</strong> (Procurement) Delete request removes its documents in the same batch (owner only).</li>
+<li><strong>KP-072</strong> (Procurement) Cancelling a request always asks first and states the effect on the customer's tracker.</li>
+<li><strong>KP-077</strong> (Procurement) Request numbers: MF-REQ-YYYYMMDD-NNNN from nextRequestNumber, shown exactly as stored; test rows numbered TEST-<milliseconds>; the success m…</li>
+<li><strong>KP-081</strong> (Procurement) Row action 'Refresh this row in the vendor sheets (no messages sent)' (writes rowRepair: true) exists but is unreachable today; the redesign…</li>
+<li><strong>KP-082</strong> (Procurement) The manual status chips never offer 'Sent to vendors', 'Waiting for vendor response' or 'Some vendors have replied'; only the system sets th…</li>
+<li><strong>KP-083</strong> (Procurement) 'Need booking' / 'Payment received' result reports both legs separately: sheet updated and WhatsApp sent, or 'sheet updated, but WhatsApp di…</li>
+<li><strong>KP-084</strong> (Procurement) Read-status badge on each quote (extracted / reviewed / needs review / failed / off / removed / processing); saving the ticket form marks it…</li>
+<li><strong>KP-087</strong> (Procurement) Delete-vendor confirmation explains the consequence and recommends switching Active off instead; turning OFF 'Include in auto fan-out' or 'A…</li>
+<li><strong>KP-088</strong> (Procurement) Double-press guards on Save in the vendor form and the hotel form.</li>
+<li><strong>KP-091</strong> (Procurement) 'Create sheet' writes the sheet id into the form and the vendor record before sharing, so a second press cannot create a second sheet; the S…</li>
+<li><strong>KP-092</strong> (Procurement) The booking-sync panel says 'No sync failures recorded.' rather than showing nothing.</li>
+<li><strong>KP-095</strong> (Procurement) Settings dialogs: the hub opens child panels on the desk after closing itself; the vendor pipeline reloads its settings on every open so a s…</li>
+<li><strong>KP-097</strong> (Procurement) First-time warning before customer emails start; sheet and WhatsApp switches are separate per service, with template coverage shown beside t…</li>
+<li><strong>KP-103</strong> (Accounts) File Costing totals readout 'Sell · Cost · Margin' for the current filter.</li>
+<li><strong>KP-108</strong> (Accounts) Void keeps the voucher for the audit trail and asks first ('Void this voucher?').</li>
+<li><strong>KP-110</strong> (Accounts) Voucher attachments stored in finTxns/{id}/blob/main and fetched only when viewed.</li>
+<li><strong>KP-112</strong> (Accounts) CSV party import skips existing parties by phone then name and never re-applies an opening balance.</li>
+<li><strong>KP-113</strong> (Accounts) Statement and report PDFs (Statement of Account, report PDFs, party statement 'PDF in new tab' / 'Download statement' with scope label, open…</li>
+<li><strong>KP-114</strong> (Accounts) Delete booking file asks first with an honest explanation; account edit keeps fields the dialog does not show (parent, currency, notes).</li>
+<li><strong>KP-115</strong> (Accounts) Invoices &amp; Receipts KPI strip: 'Outstanding', 'Collected (receipts)', 'Invoices'.</li>
+<li><strong>KP-119</strong> (Accounts) Invoice save result says plainly whether it was 'saved and posted to the ledger' or 'SAVED, but NOT posted to the ledger'.</li>
+<li><strong>KP-120</strong> (Accounts) Tax posting repair: a dry run ('Check what would change') before a confirmed re-post, naming skipped invoices.</li>
+<li><strong>KP-121</strong> (Accounts) Document Branding fields feed every PDF (invoice, receipt, statement, quotation, server-sent quotation); PDF layouts and the Premium / Simpl…</li>
+<li><strong>KP-122</strong> (Accounts) Visa CSV import skips rows whose reference is already in the ledger and derives a stable reference per row.</li>
+<li><strong>KP-123</strong> (Accounts) Reconciliation ticks are saved on each voucher, so an accountant can stop and resume.</li>
+<li><strong>KP-124</strong> (Leads and marketing) Leads KPI strip: Today's leads, New / untouched, Follow-ups due, Converted, Lost, Payment pending.</li>
+<li><strong>KP-125</strong> (Leads and marketing) Per-row Open (full lead) and quick-view peek in the leads table; Excel and PDF export with 19 columns including Reference and Value (PDF thr…</li>
+<li><strong>KP-129</strong> (Leads and marketing) The notes box clears only after the note is saved; the New Lead dialog stays open on a failed save; bulk 'Set status' skips booking leads th…</li>
+<li><strong>KP-133</strong> (Leads and marketing) Dashboard lead figures and the activity feed are narrowed to the user's own department unless owner or Accounts.</li>
+<li><strong>KP-134</strong> (Leads and marketing) Follow-up reminders are sent once per console session when the lead list first loads.</li>
+<li><strong>KP-135</strong> (Catalogue) Per-row 'Download PDF' of the package brochure and 'Fare sheet PDF' of a group ticket (designs unchanged).</li>
+<li><strong>KP-136</strong> (Catalogue) Group Tickets KPI strip (Active groups, Seats available, Filling fast, Sold out) counts all tickets, while the list count follows the filter…</li>
+<li><strong>KP-137</strong> (Catalogue) Group ticket cost price hidden from non-cost users in the list, editor, Excel and PDF export (export columns mirror each other).</li>
+<li><strong>KP-138</strong> (Catalogue) Group status follows seats: 0 seats = Sold Out; Closed stays manual.</li>
+<li><strong>KP-139</strong> (Catalogue) Packages: 'Save with no price?' guard before a package goes public at PKR 0 and the 'not a number' price check; the editor cannot be closed…</li>
+<li><strong>KP-140</strong> (Catalogue) Confirmation before deleting packages, group tickets, services and rates, content items, and before resetting a visa; content and service di…</li>
+<li><strong>KP-141</strong> (Catalogue) Import flow: sample template, required-column check, per-row error list with row numbers, preview before writing, only valid rows imported.</li>
+<li><strong>KP-142</strong> (Catalogue) Visa address (slug) cannot change after creation; visas override built-ins by slug.</li>
+<li><strong>KP-144</strong> (Catalogue) Import website content is idempotent: each collection is seeded only while it is empty, so real data is never overwritten.</li>
+<li><strong>KP-149</strong> (Staff and settings) Settings: the muted-events banner and 'MUTED' / 'on' chip labels; Marketing &amp; Tracking save reported only after reading the values back from…</li>
+<li><strong>KP-152</strong> (Staff and settings) Staff WhatsApp templates: 'Reset all to defaults' asks first; live WhatsApp-style preview beside each editor; the default messages keep thei…</li>
+<li><strong>KP-153</strong> (Staff and settings) Twilio / WhatsApp setup: credential boxes never pre-filled; changing the sending number shows old and new and asks first; a blank sender kee…</li>
+<li><strong>KP-154</strong> (Staff and settings) System Logs: read-only, newest first (limit 120); loading, denied and empty shown differently; rows kept while refreshing; 'Failures only' f…</li>
+<li><strong>KP-158</strong> (Shell) Sign-in: never reveals whether an email exists (one message for wrong password and unknown account; 'If an account exists…' reset wording);…</li>
+<li><strong>KP-159</strong> (Shell) Forced password change before the console opens while mustChangePassword is true; the flag is cleared on success.</li>
+<li><strong>KP-161</strong> (Shell) Dark mode: top-bar toggle, saved in the browser ('mf.console.dark'), loaded before first paint, navy rail in both modes, reset when the cons…</li>
+<li><strong>KP-163</strong> (Shell) Connection banner: a write probe every 120 seconds, three strikes before the alarm, clears on the first success, 'Reload now'.</li>
+<li><strong>KP-171</strong> (Shell) Dashboard KPI strip (Leads Pulse, Pipeline &amp; Payments tiles; 5/4/3/2 columns by pane width, measured on the content pane); department pulses…</li>
+<li><strong>KP-172</strong> (Shell) Money and date shapes: rs() gives 'Rs 45,000' and '(Rs 45,000)' for negatives; dayOf gives '21 Oct 2026'.</li>
+</ul>
+<details><summary>Technical: how the test column was made</summary>
+
+For each item, its distinctive labels, keys and class names were searched with `grep -rnF` in `test/`, `tool/rules/` and `tool/build/`, counting only real test files (`*_test.dart`, `*.test.mjs`) and the `tool/build/check_*.mjs` build guards. Up to two places per search term are listed, as file:line plus the term found. Terms too general to mean anything (for example "Refresh" or a number prefix used as sample data) were not counted. A listed place shows the term is checked there; it does not prove every part of the item is covered.
+
+</details></div></body></html>

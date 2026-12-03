@@ -1,0 +1,362 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AUDIT.md corrections: applied and rejected</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="auditmd-corrections-applied-and-rejected">AUDIT.md corrections: applied and rejected</h1>
+<p>Two skeptics read <a href="../audit.html">AUDIT.md</a> against its evidence and proposed 23 corrections. Before using any of them, each was checked again here against the code, the database rules or INDEX.json. Written 3 December 2026. Nothing in the console was changed.</p>
+<p><strong>Result: 23 applied, 0 rejected</strong>, plus 4 follow-on edits where the same corrected claim was repeated elsewhere in the report. By type: 2 wrong, 3 missing, 9 overstated, 3 unsupported, 6 unclear.</p>
+<p>Line numbers below are AUDIT.md lines before the edits.</p>
+<h2 id="applied">Applied</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Where in AUDIT.md</th>
+<th>Type</th>
+<th>What was wrong</th>
+<th>Checked here</th>
+<th>Now reads</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>§2, line 39</td>
+<td>wrong</td>
+<td>The questions are grouped by number of choices (1, 2, 3, 4) and sorted by length only within each group, so long two-choice questions come before short three-choice ones.</td>
+<td>Re-sorted the 144 question lines: they follow (number of choices, question length) exactly, and do not follow length alone. BF-09 (2 choices, 157 characters) is at line 147; BF-110 (3 choices, 35 characters) at line 149; BF-82 (4 choices) is last at line 184.</td>
+<td>"the one-choice confirmations, then the two-choice, three-choice and four-choice questions; inside each group, from the shortest question to the longest."</td>
+</tr>
+<tr>
+<td>2</td>
+<td>§4 Procurement Desk, line 449</td>
+<td>missing</td>
+<td>G06-P79 is a blocker but was the only desk blocker in that line without the marker.</td>
+<td>INDEX.json: G06-P79 severity "blocker". The desk's 10 blockers are G05-P4, P5, P6, P60, G06-P1, P2, P3, P4, P79 and G07-P19. <code>functions/request-fanout.js:1060</code> <code>if (Array.isArray(v.services) &amp;&amp; v.services.length === 0) return false;</code></td>
+<td>"G06-P79 (blocker) and G06-P80 … services and priority: a supplier saved with no service ticked receives no requests at all;"</td>
+</tr>
+<tr>
+<td>3</td>
+<td>§6 table, line 982</td>
+<td>overstated</td>
+<td>FC's 15 silent actions cover accounts and admin screens, not accounts alone.</td>
+<td>FC-flow-accounts-admin.md:663-664 lists Currency Rates save (admin_settings.dart:51-64), Notification settings save, WhatsApp templates save, staff record write, among others; FC scope (line 3) covers admin_staff, admin_settings, admin_twilio and more.</td>
+<td>"FC: 15 actions in the accounts and admin screens (among them Save File, the currency-rate save and the notification-settings save) give no message on success, failure or both."</td>
+</tr>
+<tr>
+<td>4</td>
+<td>§6 technical note, line 997</td>
+<td>unclear</td>
+<td>The stated search does not produce 3 of the 27 kept problems.</td>
+<td>Re-ran the search over quote, experience and fix of the 855 problems in INDEX.json: 30 candidates, 24 of them kept (not kept: G06-P37, G06-P74, G08-P55, G09-P25, G10-P49, G12-P16). G03-P10, G05-P6 and G11-P4 are kept but not found by the search. Severity split of the 27 is 10 blocker, 9 major, 8 minor, as stated.</td>
+<td>"… (30 problems, 24 kept), plus three found by reading the form-validation and error-state problems (G03-P10, G05-P6, G11-P4); each was read and kept only if …"</td>
+</tr>
+<tr>
+<td>5</td>
+<td>§6, line 1002</td>
+<td>unsupported</td>
+<td>"Most of the problems" was never counted; the biggest types (status words 117, technical labels 110, dead ends 38) are not fixed by the five shared parts.</td>
+<td>INDEX.json <code>counts.by_category</code>: status-clarity 117, label-jargon 110, navigation-dead-end 38, consistency 84; error-state 113, responsive 77, destructive-confirm 42, empty-state 20, loading-state 17. No overlap count exists in AUDIT.md.</td>
+<td>"… would deal with the silent saves, the misread number boxes, the missing confirmations, the raw error text, the lists that break on a phone and the empty/loading confusion …; the status words, technical labels and dead ends still need screen-by-screen wording and routing work."</td>
+</tr>
+<tr>
+<td>6</td>
+<td>§5 intro, line 915</td>
+<td>missing</td>
+<td>Two flows have no end-to-end mapping and the report did not say so: the website catalogue and content work, and the campaign page's life in Marketing Pages.</td>
+<td>Searches in FA, FB and FC: "Packages &amp; Services"/admin_packages, "group ticket", "Website Content"/content_cms and admin_visas each 0 in all three. "Marketing Pages" appears only in FB, for supplier routing (FB-flow-procurement.md:7, :217, and the "Campaign routing" heading at :222; the skeptic cited :224).</td>
+<td>Adds: "Two flows have no end-to-end study yet: … For these, section 4 gives the screen-level findings only, and the plan should map both before Phase 0 is signed off."</td>
+</tr>
+<tr>
+<td>7</td>
+<td>§4 Shell, line 239</td>
+<td>overstated</td>
+<td>G01-P8 is about phone width only; it says nothing about tablets.</td>
+<td>INDEX.json G01-P8: "On a 390px phone … it can take at most half of what is left: 5px … at 360px the row overflows". No tablet claim.</td>
+<td>"G01-P8 on a 390 px phone the section title in the top bar is squeezed to about 5 pixels, so a phone user sees no page name;"</td>
+</tr>
+<tr>
+<td>8</td>
+<td>§4 Dashboard, line 257</td>
+<td>overstated</td>
+<td>Only a System Admin outside the Accounts department is affected.</td>
+<td>INDEX.json G02-P45: "'System Admin' role who is not in the Accounts department". firestore.rules:641-647 <code>isAccounts()</code> = super admin or <code>department == 'accounts'</code>.</td>
+<td>"G02-P45 a System Admin who is not in the Accounts department sees a permanent 'Could not load the books' panel;"</td>
+</tr>
+<tr>
+<td>9</td>
+<td>§5.1 step 12, line 932</td>
+<td>missing</td>
+<td>G08-P60 names two save buttons, not one.</td>
+<td>INDEX.json G08-P60: "saves with 'Save &amp; New' or 'Save &amp; Duplicate' and then presses 'Done'".</td>
+<td>"… after \"Save &amp; New\" or \"Save &amp; Duplicate\" (G08-P60)"</td>
+</tr>
+<tr>
+<td>10</td>
+<td>§1, line 13</td>
+<td>unclear</td>
+<td>Section 5 maps four flows from three studies, and sign-in and staff set-up are not "daily".</td>
+<td>AUDIT.md §5 has headings 5.1 to 5.4; FC-flow-accounts-admin.md:1 is "Accounts and Admin flows". The seven studies are DS1, DS2, GR, FA, FB, FC, RS.</td>
+<td>"Seven studies covered the design system (two studies), the sales, procurement, and accounts-and-admin flows (three studies), the safety checks and the best admin products"</td>
+</tr>
+<tr>
+<td>11</td>
+<td>§1 item 4, line 23</td>
+<td>overstated</td>
+<td>The form zeroes the house margin and the service rows it holds, but a zero service rule falls back to the registry "Margin %", and supplier deals are not touched.</td>
+<td><code>lib/data/models/margin.dart:169</code> <code>if (s != null &amp;&amp; !s.isZero) return s;</code>; <code>:208</code> <code>if (own != null &amp;&amp; !own.isZero) continue; // an explicit rule wins</code> then the registry <code>marginPct</code> becomes the service rule. <code>admin_hotel_desk.dart:2081-2087</code> writes byVendor only from the rows it holds plus removed deals as <code>'value': 0</code>, with the comment "Zeroed, not deleted: saveSettings merges". <code>admin_hotel_desk.dart:1725-1726</code> reads <code>ref.read(marginPolicyProvider).value ?? const MarginPolicy()</code> once.</td>
+<td>"4. \"Margins &amp; currency\" can save the house margin and every service margin on that form as 0 without a word; any service with no 'Margin %' in the vendor pipeline settings is then quoted at the supplier's cost (G05-P60, G05-P4)."</td>
+</tr>
+<tr>
+<td>12</td>
+<td>§1 item 5, line 24</td>
+<td>overstated</td>
+<td>"Cancel booking" does change the status; what never happens is moving on from Confirmed.</td>
+<td><code>booking_repo.dart:142</code> <code>Future&lt;void&gt; setStage(</code> has no caller in <code>lib/</code> (search returns only the definition). <code>booking_repo.dart:178</code> <code>stage: BookingStage.cancelled,</code>. <code>booking_detail.dart:120-125</code> shows "Cancel booking" when permitted and not already cancelled.</td>
+<td>"5. A booking never moves on from 'Confirmed': nothing on screen sets Processing, Travelling, Completed or On hold, and only 'Cancel booking' changes the status (G08-P1)."</td>
+</tr>
+<tr>
+<td>13</td>
+<td>§1 item 9, line 28</td>
+<td>overstated</td>
+<td>A new quotation offers "Restore draft"; the old draft is lost only if staff carry on without pressing it. Duplicate gives no offer.</td>
+<td><code>admin_quotation_builder.dart:331-343</code>: with <code>initialDraft</code> (Duplicate) the draft is applied and no offer is made; otherwise <code>_restoreOffer = _draftStore.load(widget.viewer.name);</code>. <code>:169-176</code> <code>_autosaveTick</code> saves every 4 seconds with no check of <code>_restoreOffer</code>.</td>
+<td>"9. Duplicate always overwrites the one unfinished draft, and so does a new quotation unless 'Restore draft' is pressed first; nothing warns (G03-P3, G04-P5)."</td>
+</tr>
+<tr>
+<td>14</td>
+<td>§1 item 8, line 27</td>
+<td>overstated</td>
+<td>Worked out from code and rules, never tried with a real new account; G01-P1 says so.</td>
+<td>INDEX.json G01-P1 ends "Read from code and rules, not run live; confirm once with a freshly created account." firestore.rules:26-29 <code>email_verified == true</code>; :1008 <code>allow read: if isStaff();</code>; <code>admin_dashboard.dart:408-414</code> "Could not check your access" / "This is a connection problem, not a permission one".</td>
+<td>"8. By the code and the database rules, new staff cannot get in and are told it is a connection problem (G01-P1; to be confirmed once with a newly created account)."</td>
+</tr>
+<tr>
+<td>15</td>
+<td>§5.4 step 1, line 967</td>
+<td>wrong</td>
+<td>A switched-off account cannot read its own staff record, so it sees the "connection problem" card, not "Awaiting access".</td>
+<td>firestore.rules:1007-1008 <code>match /staff/{email} { allow read: if isStaff();</code> and :43-48 <code>isStaff()</code> needs <code>get(staffPath()).data.enabled == true</code>; no other read rule for <code>/staff</code>. <code>admin_providers.dart:89-90</code> <code>attempt++; if (attempt &gt;= 5) rethrow;</code> then <code>admin_dashboard.dart:408-414</code> shows "Could not check your access … This is a connection problem". The console's own "disabled = no access" branch (<code>admin_providers.dart:83-85</code>) is never reached.</td>
+<td>"suspended staff, like new staff, are by the rules shown 'Could not check your access … This is a connection problem', because the database will not let a switched-off account read its own staff record; the 'Awaiting access' card written for them is not reached (G01-P10 needs re-checking against firestore.rules:1008)"</td>
+</tr>
+<tr>
+<td>16</td>
+<td>§6 table, line 985</td>
+<td>unsupported</td>
+<td>"5" and "3" are an illustration, never measured.</td>
+<td><code>admin_quotation_list.dart:631-635</code> counts <code>QuotationStatus.sent \|\| QuotationStatus.followUp</code>; :656 <code>onTap: () =&gt; setState(() =&gt; _statusFilter = QuotationStatus.sent)</code>; :182 filters by that one status.</td>
+<td>"G04-P7 ('Sent to customer' counts Sent and Follow-up, but tapping it lists Sent only)"</td>
+</tr>
+<tr>
+<td>17</td>
+<td>§8 table, line 1054</td>
+<td>unsupported</td>
+<td>Same made-up 5 and 3.</td>
+<td>Same lines as #16.</td>
+<td>"G04-P7: \"Sent to customer\" counts Sent and Follow-up quotations, but tapping it lists only Sent ones"</td>
+</tr>
+<tr>
+<td>18</td>
+<td>§5.2 step 1, line 940</td>
+<td>overstated</td>
+<td>Not "always": when staff choose "Register only" the message says no supplier was contacted.</td>
+<td><code>new_request_dialog.dart:251-256</code>: <code>_destination == 'none' ? '$number recorded on the Central Leads register — no vendor was contacted.' : '… fans out to the … suppliers now.'</code></td>
+<td>"Unless staff choose not to contact suppliers, the form says the request \"fans out to the … suppliers now\", whatever the owner's switches say (G07-P91, G07-P92)."</td>
+</tr>
+<tr>
+<td>19</td>
+<td>§8 table, line 1056</td>
+<td>overstated</td>
+<td>The footer also has "Close", and "Cancel booking" shows only with the cancel permission on a booking not already cancelled.</td>
+<td><code>booking_detail.dart:89</code> <code>width: dialogWidth(context, 760)</code>; :115-129 <code>actions:</code> holds the conditional "Cancel booking" and <code>const Text('Close')</code>.</td>
+<td>"G08-P31: the booking is a 760 px pop-up whose footer offers only a red \"Cancel booking\" and \"Close\""</td>
+</tr>
+<tr>
+<td>20</td>
+<td>§1 item 3, line 22</td>
+<td>unclear</td>
+<td>"Desk staff" is too broad: only approvers outside Accounts fail.</td>
+<td>firestore.rules:641-647 <code>isAccounts()</code>; :743-744 ledger <code>allow read: if isAccounts(); allow create: if isAccounts()</code>; <code>admin_providers.dart:1156-1161</code> autoPost reads <code>finTxns</code> first; <code>admin_hotel_desk.dart:5270</code> <code>autoPost(voucher: VoucherType.bill, …)</code>; :5296 "Approving needs the procurement.manage permission — nothing was changed."</td>
+<td>"3. When anyone outside Accounts approves a supplier quote, the approval stops halfway (no supplier bill is written) and the message wrongly says nothing was changed (G06-P1, G06-P2)."</td>
+</tr>
+<tr>
+<td>21</td>
+<td>§1, line 17</td>
+<td>unclear</td>
+<td>Calling the whole builder good clashes with top problems 1 and 9 and its four blockers; what is good is its guidance.</td>
+<td>INDEX.json: G03 blockers are G03-P1, P2, P3, P4. AUDIT.md §4 Quotations "What is good" lists the step rail, autosave and restore, and plain messages when a save, PDF or status change fails; G03-quotations-builder.md:45 "Plain messages wherever a save, PDF or status call fails".</td>
+<td>"<strong>Works well already.</strong> The quotation builder's guidance (a step list that shows what is still missing, autosave with restore, and plain messages when a save or PDF fails);"</td>
+</tr>
+<tr>
+<td>22</td>
+<td>§6 table, line 982</td>
+<td>unclear</td>
+<td>"Writes not awaited" and "error handling" are programmer words in the owner's table.</td>
+<td><code>admin_leads.dart:1174-1175</code> <code>if (d != null) repo.setLeadDept(lead, d); Navigator.pop(context);</code> (save not waited for); <code>admin_staff.dart:851-941</code> has <code>try</code> and <code>finally</code> with no <code>catch</code>.</td>
+<td>"The screen does not wait to hear whether the save worked, or never checks; or the result appears behind the open window, where nobody sees it."</td>
+</tr>
+<tr>
+<td>23</td>
+<td>§5.1 intro, line 919</td>
+<td>unclear</td>
+<td>"Built with nothing handed to it" is programmer wording.</td>
+<td><code>admin_dashboard.dart:569</code> <code>Expanded(child: visible[index].builder()),</code>; the only section changes are <code>_go(i)</code> at :270, :517, :557.</td>
+<td>"The console cannot open one section from another with the customer already filled in: each section starts blank and knows nothing about what the agent was just looking at (technical: <code>admin_dashboard.dart:569</code>)."</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="follow-on-edits-the-same-corrected-claim-repeated-elsewhere">Follow-on edits (the same corrected claim repeated elsewhere)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Follows</th>
+<th>Was</th>
+<th>Now</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>§4 Booking CRM, line 321</td>
+<td>#12</td>
+<td>"G08-P1 a booking's status can never be changed (blocker);"</td>
+<td>"G08-P1 a booking never moves on from 'Confirmed'; only 'Cancel booking' changes its status (blocker);"</td>
+</tr>
+<tr>
+<td>§4 Procurement Desk, line 449</td>
+<td>#20</td>
+<td>"for desk staff the last step is always refused"</td>
+<td>"for anyone outside Accounts the last step (the supplier bill) is always refused"</td>
+</tr>
+<tr>
+<td>§4 Procurement Desk, line 449</td>
+<td>#11</td>
+<td>"'Margins &amp; currency' can save every margin as 0 and delete currency rates (blockers)"</td>
+<td>"'Margins &amp; currency' can save the house margin and every service margin on the form as 0 and delete currency rates (blockers)"</td>
+</tr>
+<tr>
+<td>§5.2 step 5, line 944</td>
+<td>#20</td>
+<td>"stops at the vendor bill for desk staff"</td>
+<td>"stops at the vendor bill for anyone outside Accounts"</td>
+</tr>
+</tbody>
+</table></div>
+<p>Also added: "· 11 How this report was checked" in the Contents line, and the new section 11 at the end of AUDIT.md.</p>
+<h2 id="rejected">Rejected</h2>
+<p>None. Every correction's evidence held when checked against the code, the rules or INDEX.json. One small citation slip in correction 6: the skeptic cited FB line 224 for campaign routing; the heading "Campaign routing" is at FB-flow-procurement.md:222 and the routing text at :217. The correction itself stands.</p>
+<h2 id="left-for-the-group-files-not-changed-by-this-task">Left for the group files (not changed by this task)</h2>
+<ul>
+<li><strong>G01-P10</strong> (G01-shell-navigation-login.json/.md, and so PROBLEMS.md and INDEX.json) still says a suspended person sees "Awaiting access". By firestore.rules:1007-1008 and :43-48 they see "Could not check your access". The finding should be re-checked and reworded.</li>
+<li><strong>G04-P7</strong> (G04-quotations-list-bookings-vouchers.json/.md) still says "the card says 5 and the table shows 3". Those numbers are an illustration and should be removed.</li>
+<li>After either change, regenerate the index: <code>cd /home/user/Mavensflymainwebsitenew &amp;&amp; python3 tool/enterprise_audit/admin/aggregate_audit.py</code>.</li>
+</ul></div></body></html>

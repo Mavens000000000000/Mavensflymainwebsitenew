@@ -37,6 +37,29 @@ def md(text):
     return markdown.markdown(text or "", extensions=["tables", "fenced_code", "sane_lists"])
 
 
+def gh_slug(value, separator="-"):
+    """GitHub's heading anchor: lower case, drop everything but letters, digits, spaces, hyphens and underscores,
+    spaces to hyphens (the rule check_section2.py uses for the links into the BF register)."""
+    return re.sub(r"[^\w\- ]", "", re.sub(r"<[^>]+>", "", value).strip().lower()).replace(" ", "-")
+
+
+def md_doc(text):
+    return markdown.markdown(text or "", extensions=["tables", "fenced_code", "sane_lists", "toc"],
+                             extension_configs={"toc": {"slugify": gh_slug}})
+
+
+CODE_REF = re.compile(r"\s*\((?=[^()]*(?:\.(?:dart|js|mjs|cjs|md|json|rules|py|ya?ml|html|css)\b|\.dart:|\.js:))[^()]*\)")
+LINE_REF = re.compile(r"\s*\(\d{2,5}(?:-\d{1,5})?(?:,\s*\d{2,5}(?:-\d{1,5})?)*\)(?=[\s.,;:]|$)")
+
+
+def owner_words(text):
+    """The register's text without its code references, for the owner's page: '(admin_visas.dart:43-44)' and bare line
+    numbers such as '(225)' go; the register itself keeps them."""
+    t = CODE_REF.sub("", text or "")
+    t = LINE_REF.sub("", t)
+    return re.sub(r"\s+([.,;:])", r"\1", t)
+
+
 def esc(s):
     return html.escape(str(s or ""))
 
@@ -158,12 +181,55 @@ def note_line(note):
     return ("Holds " + base if base.startswith("batch") else base) + (" · added while the plan was written" if is_new else "")
 
 
-def doc_page(title, body_md, back):
-    body = md(body_md)
-    body = re.sub(r"<table>", '<div class="scroll"><table>', body).replace("</table>", "</table></div>")
+def doc_page(title, body_html, back):
+    body = re.sub(r"<table>", '<div class="scroll"><table>', body_html).replace("</table>", "</table></div>")
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
 <style>{CSS}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="{back}">‹ Back to the approval page</a></p>{body}</div></body></html>'''
+
+
+SPECIAL = {"AUDIT.md": "audit.html", "PLAN.md": "plan.html", "PLAN-owner-summary.md": "summary.html"}
+
+
+def out_name(rel_md):
+    """docs/admin-redesign-relative .md path -> published page path."""
+    return SPECIAL.get(rel_md, rel_md[:-3] + ".html")
+
+
+def render_docs(seeds=("AUDIT.md", "PLAN.md", "PLAN-owner-summary.md"), depth=2):
+    """Render AUDIT.md, PLAN.md and every .md file they link to (up to `depth` links away, inside docs/admin-redesign)
+    as pages of the published artifact, with their links rewritten: .md to the published page (anchors kept), data
+    files (.json) and folders to plain text, anything outside docs/admin-redesign to plain text."""
+    pages, queue, seen = {}, [(x, 0) for x in seeds], set(seeds)
+    while queue:
+        rel, d = queue.pop(0)
+        src = os.path.join(D, rel)
+        if not os.path.isfile(src):
+            continue
+        html_body = md_doc(open(src, encoding="utf-8").read())
+        here = os.path.dirname(rel)
+
+        def fix(m):
+            href, text = m.group(1), m.group(2)
+            if re.match(r"^(https?:|mailto:|#)", href):
+                return m.group(0)
+            path, _, anchor = href.partition("#")
+            target = os.path.normpath(os.path.join(here, path)).replace(os.sep, "/")
+            if target.startswith("..") or not target.endswith(".md") or not os.path.isfile(os.path.join(D, target)):
+                return text
+            if target not in seen and d + 1 <= depth:
+                seen.add(target)
+                queue.append((target, d + 1))
+            if target not in seen:
+                return text
+            link = os.path.relpath(out_name(target), os.path.dirname(out_name(rel)) or ".").replace(os.sep, "/")
+            return f'<a href="{link}{"#" + anchor if anchor else ""}">{text}</a>'
+
+        html_body = re.sub(r'<a href="([^"]+)">(.*?)</a>', fix, html_body, flags=re.S)
+        title = re.search(r"(?m)^#\s+(.+)$", open(src, encoding="utf-8").read())
+        back = "../" * out_name(rel).count("/") or "./"
+        pages[out_name(rel)] = doc_page(title.group(1) if title else rel, html_body, back)
+    return pages
 
 
 def main():
@@ -210,8 +276,9 @@ def main():
         flags_html.append(
             f'<article class="item" id="{fid}"><div class="item-head"><div class="heads"><span class="tag warn">Your decision</span></div>'
             f'<h3><span class="num">{esc(fid)}</span> {esc(f.get("title"))}</h3></div>'
-            f'<dl class="answers"><div><dt>Today</dt><dd>{md(f.get("today"))}</dd></div>'
-            f'<div><dt>Why it matters</dt><dd>{md(f.get("risk"))}</dd></div></dl>'
+            f'<dl class="answers"><div><dt>Today</dt><dd>{md(owner_words(f.get("today")))}</dd></div>'
+            f'<div><dt>Why it matters</dt><dd>{md(owner_words(f.get("risk")))}</dd></div></dl>'
+            f'<p class="sub"><a href="audit/BF-business-flags.html#{gh_slug(fid + " " + f.get("title", ""))}">The full entry, with the evidence ›</a></p>'
             f'<fieldset class="decide"><legend>{esc(f.get("question"))}</legend>{radios}</fieldset>'
             f'<label class="q" for="{qid}"><span>Anything to add (optional)</span><input type="text" id="{qid}" autocomplete="off" placeholder="Your note"></label></article>')
     more = len(BF) - len(ask) - len([x for x in in_plan if x in byid])
@@ -259,11 +326,26 @@ const QUESTIONS = {json.dumps(questions)};
 {JS.replace("mf-round2-pack-v1", "mf-console-pack-v1").replace("My decisions on MavensFLY design round 2", "My decisions on the MavensFLY staff console redesign")}
 </script>
 '''
+    def fix_main(m):
+        href, text = m.group(1), m.group(2)
+        if re.match(r"^(https?:|mailto:|#)", href) or not re.search(r"\.md(#|$)", href):
+            return m.group(0)
+        path, _, anchor = href.partition("#")
+        target = os.path.normpath(path).replace(os.sep, "/")
+        if target.startswith("..") or not os.path.isfile(os.path.join(D, target)):
+            return text
+        return f'<a href="{out_name(target)}{"#" + anchor if anchor else ""}">{text}</a>'
+    page = re.sub(r'<a href="([^"]+)">(.*?)</a>', fix_main, page, flags=re.S)
     open(os.path.join(OUT, "console-pack.html"), "w", encoding="utf-8").write(page)
-    open(os.path.join(OUT, "audit.html"), "w", encoding="utf-8").write(doc_page("Console audit", AUDIT or "(not written yet)", "./"))
-    open(os.path.join(OUT, "plan.html"), "w", encoding="utf-8").write(doc_page("Console redesign plan", PLAN or "(not written yet)", "./"))
-    json.dump({"audit.html": os.path.join(OUT, "audit.html"), "plan.html": os.path.join(OUT, "plan.html")},
-              open(os.path.join(OUT, "files.json"), "w"), indent=1)
+    pages = render_docs()
+    files = {}
+    for name, html_text in pages.items():
+        dest = os.path.join(OUT, name)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        open(dest, "w", encoding="utf-8").write(html_text)
+        files[name] = dest
+    json.dump(files, open(os.path.join(OUT, "files.json"), "w"), indent=1)
+    print(f"document pages: {len(pages)}")
     print(f"page {len(page)} bytes; plan questions {sum(len(q) for _, q in PQS)} in {len(PQS)} groups "
           f"({', '.join(q['id'] for _, qs in PQS for q in qs)}); BF asked {len(ask)} ({', '.join(f['id'] for f in ask)}) "
           f"+ {len([x for x in in_plan if x in byid])} inside the plan's questions, of {len(BF)}; "

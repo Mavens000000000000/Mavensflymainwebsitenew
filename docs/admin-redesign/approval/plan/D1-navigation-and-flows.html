@@ -1,0 +1,2275 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D1. Navigation and flows of the redesigned console (draft)</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="d1-navigation-and-flows-of-the-redesigned-console-draft">D1. Navigation and flows of the redesigned console (draft)</h1>
+<p>Phase 0d, plan only. Written 3 December 2026 from the Phase 0 audit (<a href="../audit.html">AUDIT.md</a> and audit/) and a read-only look at the shell code. <strong>Nothing in the console has been changed.</strong> Every recommendation names the screens (for example G01-S17) and the problems (for example G01-P8) it deals with; owner questions are linked by their BF number in <a href="../audit/BF-business-flags.html">BF-business-flags.md</a>. New questions that have no BF number yet are numbered <strong>N1 to N12</strong> and collected in section 5.3.</p>
+<p><strong>Contents.</strong> 0 The plan on one page · 1 Today's navigation and what confuses staff · 2 The proposed navigation · 3 Phone width (about 390 px) · 4 The four flows, before and after, with every dead end closed · 5 What must stay exactly, and the owner decisions this depends on · 6 Suggested build order for the navigation · 7 What each design skill changed in this draft · Appendix A: today's 37 sections and their gates</p>
+<hr />
+<h2 id="0-the-plan-on-one-page">0. The plan on one page</h2>
+<p><strong>Today.</strong> The console is one long navy list of up to 37 sections under three shouted headings (OPERATIONS, ACCOUNTING, MANAGE). The whole console has one web address, so a refresh drops you on Dashboard, nothing can be bookmarked or sent to a colleague, and the browser's Back button leaves the console. Each section opens blank and knows nothing about the customer you were just looking at, so the sales flow is five islands joined by the agent's memory (FA counts at least 43 clicks and 16 separate surfaces for one Umrah package from lead to paid). On a phone the page title in the top bar is about 5 pixels wide.</p>
+<p><strong>Proposed.</strong>
+1. <strong>The same sections, the same permissions, in five groups named in business words:</strong> Sales, Operations, Website, Accounts, Setup. Each group folds. No section is added or removed, and no permission gate changes. Labels are proposals for the owner (N1).
+2. <strong>One page shape everywhere:</strong> a top bar that says where you are; a page header with the page name and <strong>one</strong> main button in the same top-right place (bottom of the screen on a phone); then filters, the list, and the record.
+3. <strong>Every section and record gets its own address</strong> inside <code>/admin</code> (for example <code>/admin?s=bookings&amp;id=&lt;booking number&gt;</code>). Refresh, Back, bookmarks and "send this link to a colleague" all work. No server change, and the public site's routes are not touched.
+4. <strong>Find, from anywhere</strong> (Ctrl+K or the search icon): customers, phone numbers, quotation, booking, invoice and voucher numbers, PNRs and section names, plus your pinned and recent records.
+5. <strong>Records link to each other.</strong> A quotation shows its booking and voucher; a booking shows its quotation and invoice; an invoice shows its receipt. Where a link exists in the data it is one click; where it would need a new stored field, the owner decides first.
+6. <strong>Each flow becomes a guided path</strong> where the next step is the main button: enquiry › quotation › send › customer accepted › voucher › invoice › payment, and the same for supplier requests, accounts work and staff set-up.
+7. <strong>On a phone:</strong> the same menu as a drawer, lists as cards, every form and record as a full-screen sheet, and the main button within thumb reach. No bottom tab bar (section 3 says why).
+8. <strong>Every one of the 38 dead ends the audit found has a way out</strong> (section 4.6): 30 by the navigation alone, 8 once the owner answers the business rule behind them.</p>
+<p><strong>What it does not do.</strong> It changes no numbering format, no price or money rule, no voucher rule, no error code, no gateway action or payload, no PDF and no language gate. It changes screens only.</p>
+<hr />
+<h2 id="1-todays-navigation-and-what-confuses-staff">1. Today's navigation and what confuses staff</h2>
+<h3 id="11-what-staff-see">1.1 What staff see</h3>
+<p><strong>In plain words.</strong> After signing in, everyone lands on Dashboard. The navy rail on the left lists every section the person may open, in a fixed order, under three headings. An accountant sees 16 look-alike rows under ACCOUNTING; the owner sees all 37. Below 980 px wide the rail becomes a drawer opened from a menu icon. The top bar shows two arrow buttons, the group word, the section name, the date, the bell, the dark-mode switch, a "View website" icon and the account chip.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Group (today)</th>
+<th>Sections, in order</th>
+<th>Who sees them by default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OPERATIONS (13)</td>
+<td>Dashboard, Quotations, Leads &amp; CRM, CRM Insights, Booking CRM, Marketing Pages, Google Sheets, Invoices &amp; Receipts, Packages &amp; Services, Group Tickets, Services &amp; Rates, Visas, Procurement Desk</td>
+<td>Dashboard and Quotations: everyone. The rest by permission or department (Appendix A)</td>
+</tr>
+<tr>
+<td>ACCOUNTING (16)</td>
+<td>Finance Dashboard, Chart of Accounts, Journal Entry, Bank Reconciliation, Customers, Vendors, Statements, Posting Center, Vouchers, Bank &amp; Cash, File Costing, Service Costing, Reports &amp; Statements, Tax &amp; Charges, Document Branding, Finance Users</td>
+<td>Department Accounts with <code>accounts.view</code>, and the owner. All 16 share one gate</td>
+</tr>
+<tr>
+<td>MANAGE (8)</td>
+<td>Website Content, User Management, WhatsApp Templates, Vendor WA Templates, Twilio / WhatsApp Setup, Email &amp; AI Setup, System Logs, Settings</td>
+<td>Five are for the two owner accounts only; the others by permission</td>
+</tr>
+</tbody>
+</table></div>
+<p>The full table with each gate is in Appendix A (copied from G01-S13, <code>admin_dashboard.dart:115-251</code> and <code>:479</code>). An HR login by default sees three rows: Dashboard, Quotations, User Management.</p>
+<h3 id="12-how-it-works-underneath">1.2 How it works underneath</h3>
+<p><strong>In plain words.</strong> The console remembers which section is open as a single number in memory, not in the web address. Opening a section builds it from nothing and hands it nothing. The two arrow buttons in the top bar keep their own history, which is lost on refresh.</p>
+<details><summary>Technical</summary>
+
+- `/admin` is one `GoRoute` (`lib/core/routing/app_router.dart:84`), loaded as a deferred library (`admin.loadLibrary`, KP-164) with its own theme and error boundary. `main.dart:46` uses the path URL strategy.
+- The open section is `int _index` (`admin_dashboard.dart:297`); the frame renders `Expanded(child: visible[index].builder())` (`:569`), a fresh build on every switch (G01-P7). `_go`, `_goBack`, `_goForward` and the `_back` / `_forward` lists (`:267-295`) are the only navigation.
+- `visible` is `allSections.where((s) => s.allowed(me))` (`:484-486`): the rail only ever receives the filtered list (KP-155).
+- `widgets/admin_nav_config.dart` holds a second, drifted copy of the list (`kAdminNavItems`) read only by the golden test (KP-168).
+- Records open as dialogs (`showBookingDetail(context, number)`, `booking_detail.dart:33`; lead, invoice, request dialogs) or as pushed full-screen routes (the quotation builder, `admin_quotation_list.dart:260-261`). None has an address.
+- The server hands the app only the exact path `/admin` (`docker/nginx.conf:168-171`, map `$mf_spa_fallback`, guarded by `check_spa_fallback.mjs`, KP-167). `/admin/vouchers` is a server 404 today; `/admin?s=vouchers` reaches the app, because the map matches `$uri`, which excludes the query string.
+
+</details>
+
+<h3 id="13-what-confuses-staff">1.3 What confuses staff</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What a staff member experiences</th>
+<th>Problems</th>
+<th>Screens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Refresh, a crash or reopening the tab drops them on Dashboard; nothing can be bookmarked or sent; browser Back leaves the console; the tab title never changes</td>
+<td>G01-P6</td>
+<td>G01-S12</td>
+</tr>
+<tr>
+<td>Switching section throws away filters, scroll position, an open record or a half-typed form, with no warning</td>
+<td>G01-P7, G04-P61, G08-P23</td>
+<td>G01-S12, G04-S1, G08-S1</td>
+</tr>
+<tr>
+<td>Two sets of Back and Forward (the browser's and the console's) that do different things</td>
+<td>G01-P33</td>
+<td>G01-S17</td>
+</tr>
+<tr>
+<td>On a phone the page name is about 5 px wide; on tablets and small laptops it gets at most about 120 px</td>
+<td>G01-P8, G01-P39</td>
+<td>G01-S17</td>
+</tr>
+<tr>
+<td>37 rows, no search, no folding, no favourites, no recent list (a rail search existed until 30 Oct 2026)</td>
+<td>G01-P11</td>
+<td>G01-S13</td>
+</tr>
+<tr>
+<td>System words for section names ("Booking CRM", "Procurement Desk", "Posting Center", "Twilio / WhatsApp Setup", "System Logs") and headings in capitals</td>
+<td>G01-P12</td>
+<td>G01-S13</td>
+</tr>
+<tr>
+<td>Near-twin names: Statements / Reports &amp; Statements; Packages &amp; Services / Services &amp; Rates; File Costing / Service Costing; WhatsApp Templates / Vendor WA Templates; User Management / Finance Users; Customers beside Leads &amp; CRM</td>
+<td>G01-P13</td>
+<td>G01-S13</td>
+</tr>
+<tr>
+<td>Shared icons (Invoices &amp; Receipts and System Logs; Vendors and View website)</td>
+<td>G01-P14</td>
+<td>G01-S14</td>
+</tr>
+<tr>
+<td>The narrow rail is forgotten on every page load</td>
+<td>G01-P15</td>
+<td>G01-S14</td>
+</tr>
+<tr>
+<td>The group word in the top bar is a hidden link that jumps somewhere the person did not ask for</td>
+<td>G01-P32</td>
+<td>G01-S17</td>
+</tr>
+<tr>
+<td>The highlighted row can be scrolled out of sight; the phone drawer always opens at the top</td>
+<td>G01-P43</td>
+<td>G01-S13, G01-S15</td>
+</tr>
+<tr>
+<td>"View website" replaces the console with the old storefront in the same tab</td>
+<td>G01-P9</td>
+<td>G01-S17, G01-S18</td>
+</tr>
+<tr>
+<td>The account menu has only "View website" and "Sign out": no change password, no alert settings</td>
+<td>G01-P30, G01-P25</td>
+<td>G01-S18, G01-S19</td>
+</tr>
+<tr>
+<td>Name and role shown twice, spelled two ways</td>
+<td>G01-P31</td>
+<td>G01-S16, G01-S17</td>
+</tr>
+<tr>
+<td>Alerts: a frozen copy of the list; only booking alerts open anything; loading and failure look like "no alerts"</td>
+<td>G01-P3, G01-P4, G01-P37</td>
+<td>G01-S19</td>
+</tr>
+<tr>
+<td>Sections shown to people who then get a lock (Tax &amp; Charges and Document Branding for every Accounts user; Rates for every staff member)</td>
+<td>G11-P8, G04-P48</td>
+<td>G11-S10, G04-S16</td>
+</tr>
+<tr>
+<td>Sections inside sections: Quotations has a tab bar, then a heading, then a second tab bar; the tabs are in capitals and "MASTERS" does not say "rates"</td>
+<td>G04-P23, G03-P41</td>
+<td>G03-S1, G04-S7</td>
+</tr>
+<tr>
+<td>The same click does different things: a quotation row opens the full builder, a booking row only peeks</td>
+<td>RS §3.4 (no problem number)</td>
+<td>G04-S1, G08-S4</td>
+</tr>
+<tr>
+<td>Nothing on Dashboard can be clicked</td>
+<td>G02-P8, G02-P9</td>
+<td>G02-S3, G02-S9</td>
+</tr>
+<tr>
+<td>One section cannot open another with the customer filled in: every hand-off is a pop-up over the current section or "go to the sidebar and search again"</td>
+<td>FA summary, <code>admin_dashboard.dart:569</code></td>
+<td>G01-S12</td>
+</tr>
+<tr>
+<td>Dark mode swaps in a different set of button, field and dialog shapes</td>
+<td>G01-P40</td>
+<td>G01-S17</td>
+</tr>
+<tr>
+<td>Text in the shell as small as 8 px</td>
+<td>G01-P34</td>
+<td>G01-S16, G01-S17</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>The underlying fault (design-everyday-things):</strong> the console's model is "a list of 37 screens", while staff think in customers and trips ("this customer's Umrah: quoted, accepted, voucher out, half paid"). Every confusion above is the gap between those two models.</p>
+<hr />
+<h2 id="2-the-proposed-navigation">2. The proposed navigation</h2>
+<h3 id="21-rules-the-whole-console-follows">2.1 Rules the whole console follows</h3>
+<p>These are the navigation rules every screen plan must meet. Each comes from the RS principles (RS §16), checked against the skills listed in section 7.</p>
+<ol>
+<li><strong>Where am I?</strong> Every page answers the six orientation questions at a glance (the Trunk test): which product (navy rail and logo), which page (page title in the header and in the browser tab), the major sections (rail), my options (one main button, then the rest), where I am in the hierarchy (breadcrumb: list › record), and where search is (Find, always in the top bar).</li>
+<li><strong>One main button per page, in one fixed place.</strong> Top right of the page header on desktop and tablet; a sticky button at the bottom of the screen on a phone. Every other action is outlined, an icon with a tooltip, or under "More".</li>
+<li><strong>Every section, tab, saved view and record has an address.</strong> Refresh and Back return to it.</li>
+<li><strong>Never lose someone's work.</strong> Any form with unsaved changes asks before it is left, by any route: another section, Back, Sign out, View website, Reload now, closing a sheet.</li>
+<li><strong>Show only what the person may use; explain the rest in business words.</strong> Gates are unchanged; a hidden section stays hidden; a visible action the person may not use is greyed with the reason ("Only Accounts can post to the books"), never a permission key.</li>
+<li><strong>One click from a record to its relatives</strong> (lead, quotation, booking, voucher, invoice, payment), when the link exists in the data.</li>
+<li><strong>The number on a tile is the number of rows it opens</strong>, and the tile opens them.</li>
+</ol>
+<h3 id="22-the-rail-five-groups-in-business-words">2.2 The rail: five groups in business words</h3>
+<p><strong>In plain words.</strong> The same sections, grouped by the work people do rather than by department of the company, named the way a travel agent would say them. Each group folds, and remembers whether it was folded. The group holding the open page is always open. Search sits at the top of the rail (it opens Find), followed by up to five pinned records.</p>
+<p>Gates do not change: each row below keeps exactly today's gate from Appendix A. Labels are <strong>proposals</strong>; the owner approves the final words (N1). Renaming means updating the owner's two instruction documents in the same change, because <code>check_owner_docs.mjs</code> checks 63 navigation labels in them (GR item 9).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Proposed group</th>
+<th>Proposed label</th>
+<th>Today's section</th>
+<th>Gate (unchanged)</th>
+<th>Problems resolved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(top, no heading)</td>
+<td>Home</td>
+<td>Dashboard</td>
+<td>everyone</td>
+<td>G02-P8, G02-P9 (tiles and rows open their lists, section 2.3)</td>
+</tr>
+<tr>
+<td><strong>Sales</strong></td>
+<td>Quotations</td>
+<td>Quotations</td>
+<td>everyone; stays directly after Home (owner order of 30 Oct 2026, KP-155)</td>
+<td>G03-P41, G04-P23 (sub-pages renamed, section 2.5)</td>
+</tr>
+<tr>
+<td></td>
+<td>Enquiries</td>
+<td>Leads &amp; CRM</td>
+<td><code>crm.view</code></td>
+<td>G01-P12, G01-P13</td>
+</tr>
+<tr>
+<td></td>
+<td>Invoices and receipts</td>
+<td>Invoices &amp; Receipts</td>
+<td><code>invoices.view</code></td>
+<td>G01-P14 (own icon)</td>
+</tr>
+<tr>
+<td></td>
+<td>Sales reports</td>
+<td>CRM Insights</td>
+<td><code>crm.insights</code></td>
+<td>G01-P12</td>
+</tr>
+<tr>
+<td><strong>Operations</strong></td>
+<td>Bookings</td>
+<td>Booking CRM</td>
+<td><code>bookings.view</code></td>
+<td>G01-P12, F12 ("booking" means one thing in the rail)</td>
+</tr>
+<tr>
+<td></td>
+<td>Supplier requests</td>
+<td>Procurement Desk</td>
+<td><code>procurement.view</code></td>
+<td>G01-P12 (and the hotel icon replaced)</td>
+</tr>
+<tr>
+<td><strong>Website</strong></td>
+<td>Packages</td>
+<td>Packages &amp; Services</td>
+<td><code>packages.view</code></td>
+<td>G01-P13</td>
+</tr>
+<tr>
+<td></td>
+<td>Group fares</td>
+<td>Group Tickets</td>
+<td><code>groupTickets.view</code></td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>Price list</td>
+<td>Services &amp; Rates</td>
+<td>department Visa, Hotels, Ticketing, Transport, or owner</td>
+<td>G01-P13</td>
+</tr>
+<tr>
+<td></td>
+<td>Visas</td>
+<td>Visas</td>
+<td>department Visa, or owner</td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>Website content</td>
+<td>Website Content</td>
+<td><code>content.edit</code></td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>Campaign pages</td>
+<td>Marketing Pages</td>
+<td><code>marketing.view</code></td>
+<td>G01-P12</td>
+</tr>
+<tr>
+<td><strong>Accounts</strong> (folds; four quiet sub-labels)</td>
+<td><em>Bill and collect:</em> Customer accounts</td>
+<td>Customers</td>
+<td>Accounts department with <code>accounts.view</code>, or owner</td>
+<td>G01-P13 (no longer beside "Enquiries")</td>
+</tr>
+<tr>
+<td></td>
+<td>Customer statements</td>
+<td>Statements</td>
+<td>same</td>
+<td>G01-P13</td>
+</tr>
+<tr>
+<td></td>
+<td><em>Pay and record:</em> Record a transaction</td>
+<td>Posting Center</td>
+<td>same</td>
+<td>G01-P12</td>
+</tr>
+<tr>
+<td></td>
+<td>Accounting entries</td>
+<td>Vouchers</td>
+<td>same</td>
+<td>F12 ("voucher" keeps its travel meaning, section 2.8)</td>
+</tr>
+<tr>
+<td></td>
+<td>Journal entry</td>
+<td>Journal Entry</td>
+<td>same</td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>Bank and cash</td>
+<td>Bank &amp; Cash</td>
+<td>same</td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>Supplier accounts</td>
+<td>Vendors</td>
+<td>same</td>
+<td>G01-P14 (own icon), FC D12 (no clash with the suppliers tab)</td>
+</tr>
+<tr>
+<td></td>
+<td><em>Close the month:</em> Money overview</td>
+<td>Finance Dashboard</td>
+<td>same</td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>Match bank statement</td>
+<td>Bank Reconciliation</td>
+<td>same</td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>Reports</td>
+<td>Reports &amp; Statements</td>
+<td>same</td>
+<td>G01-P13</td>
+</tr>
+<tr>
+<td></td>
+<td>Booking file profit</td>
+<td>File Costing</td>
+<td>same</td>
+<td>G01-P13</td>
+</tr>
+<tr>
+<td></td>
+<td>Package costs</td>
+<td>Service Costing</td>
+<td>same</td>
+<td>G01-P13</td>
+</tr>
+<tr>
+<td><strong>Setup</strong> (folded by default)</td>
+<td>Staff and access</td>
+<td>User Management</td>
+<td>owner or <code>users.view</code></td>
+<td>G01-P13</td>
+</tr>
+<tr>
+<td></td>
+<td>Finance permissions</td>
+<td>Finance Users</td>
+<td>Accounts gate (as today)</td>
+<td>G01-P13</td>
+</tr>
+<tr>
+<td></td>
+<td>Chart of accounts</td>
+<td>Chart of Accounts</td>
+<td>Accounts gate (as today)</td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>Tax and charges</td>
+<td>Tax &amp; Charges</td>
+<td>Accounts gate (as today); inside, owner only (BF-54)</td>
+<td>G11-P8</td>
+</tr>
+<tr>
+<td></td>
+<td>Document wording</td>
+<td>Document Branding</td>
+<td>Accounts gate (as today); inside, owner only (BF-54)</td>
+<td>G11-P8</td>
+</tr>
+<tr>
+<td></td>
+<td>Lead sheets</td>
+<td>Google Sheets</td>
+<td><code>sheets.view</code></td>
+<td></td>
+</tr>
+<tr>
+<td></td>
+<td>Staff WhatsApp messages</td>
+<td>WhatsApp Templates</td>
+<td>owner only</td>
+<td>G01-P13</td>
+</tr>
+<tr>
+<td></td>
+<td>Supplier WhatsApp messages</td>
+<td>Vendor WA Templates</td>
+<td><code>procurement.manage</code></td>
+<td>G01-P12, G01-P13</td>
+</tr>
+<tr>
+<td></td>
+<td>WhatsApp connection</td>
+<td>Twilio / WhatsApp Setup</td>
+<td>owner only</td>
+<td>G01-P12</td>
+</tr>
+<tr>
+<td></td>
+<td>Email and AI connection</td>
+<td>Email &amp; AI Setup</td>
+<td>owner only</td>
+<td>G01-P12</td>
+</tr>
+<tr>
+<td></td>
+<td>Activity log</td>
+<td>System Logs</td>
+<td>owner only</td>
+<td>G01-P12, G01-P14</td>
+</tr>
+<tr>
+<td></td>
+<td>Settings</td>
+<td>Settings</td>
+<td>owner only</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>What each person sees, by default.</strong> An accountant: Home, Quotations, Enquiries, Invoices and receipts, the Accounts group (12 rows in four folding sub-labels) and the four accounts rows in Setup. A sales agent: Home, Quotations, Enquiries, Invoices and receipts, Bookings, and some of the Website group (Appendix A). An HR login: Home, Quotations, Staff and access. Empty groups are skipped, as today (KP-156).</p>
+<p><strong>Why Setup holds four accounts screens.</strong> Chart of accounts, Tax and charges, Document wording and Finance permissions are set once and changed rarely; two of them open only for the owner (G11-P8). Moving them out of the daily list leaves the Accounts group as the four jobs FC found accountants think in (FC summary 1). Their gate does not change, so an accountant still finds them, folded under Setup.</p>
+<p><strong>What the rail does not do</strong> (RS §1.1): no personal reordering, so that "click the third item" works over the phone; no counts that the section cannot match (principle 7).</p>
+<details><summary>Technical</summary>
+
+- The `_Section(Icons.<x>, '<Label>'` table in `admin_dashboard.dart` stays the single source, with the same predicates; add a `group` value per row and an optional sub-label. `check_owner_docs.mjs:122-136` parses that exact pattern and `group: '<NAME>'`; keep both shapes, or update the guard in the same commit (GR §2.4). The owner documents `docs/OWNER-TODO.md` and `docs/COWORK-OWNER-TASKS.md` are rewritten in the same commit.
+- Pins to keep or re-point together, in one "re-point the pins" commit (GR item 9, KP-155, KP-156, KP-168): `test/console_states_test.dart:191-231` (seven strings in `admin_sidebar.dart`), `test/booking_lens_test.dart:248-251` (`AdminBookingCrmSection`, `_perm('bookings.view')`), `test/notify_events_test.dart:175-241`, `tool/rules/b2cspeed.test.mjs:261-267` (no "Agents" ledger entry, comment kept), `test/admin_redesign_golden_test.dart` (constructors and `kAdminNavItems`). Delete the drifted `kAdminNavItems` copy or make it the source, in that commit.
+- Folded state per group and the collapsed rail are kept in browser storage beside `mf.console.dark` (G01-P15), each read in try/catch.
+- Scroll the active row into view on every section change and when the drawer opens (G01-P43).
+- One distinct Material icon per destination (G01-P14). Rail contrast stays measured against the gradient's lightest stop (KP-166).
+
+</details>
+
+<h3 id="23-what-each-role-lands-on">2.3 What each role lands on</h3>
+<p><strong>In plain words.</strong> Everyone still lands on <strong>Home</strong> after signing in (it is the one section every person may open), and after that a refresh returns them to wherever they were. Home is no longer the same page for everyone: its first block is "Needs you today", built for the person's role, and every tile and row in it opens the matching list. The blocks use only figures the console already reads today; nothing new is counted.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Role (by today's departments and gates)</th>
+<th>"Needs you today" (first block on Home)</th>
+<th>Main button on Home</th>
+<th>Pinned by default (person can change)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Sales</strong> (Sales, Umrah, Tours, Visa, Ticketing, Group Tickets)</td>
+<td>Follow-ups due, each row opening the enquiry (G02-S9, G02-P8; what "due" means is BF-110); "Continue where you left off" for an unfinished quotation draft (KP-001, G04-S3); quotations marked follow-up needed (KPI strip, KP-017; counts per BF-89)</td>
+<td>New quotation</td>
+<td>Quotations, Enquiries</td>
+</tr>
+<tr>
+<td><strong>Operations</strong> (Hotels, Transport, Ticketing with <code>procurement.view</code>; booking departments with <code>bookings.view</code>)</td>
+<td>Bookings: departing today and tomorrow, overdue tasks, awaiting (the morning board tiles, G08-S2); supplier requests by next step (G02-S5, "Awaiting payment" kept as is, KP-171)</td>
+<td>New request (procurement) or Add booking (bookings), whichever the person may use</td>
+<td>Supplier requests, Bookings</td>
+</tr>
+<tr>
+<td><strong>Accounts</strong> (department Accounts with <code>accounts.view</code>)</td>
+<td>Invoices not yet in the books (needs BF-22 a); accounting entries awaiting approval (the existing pending flag; FC D3); the existing Accounts Pulse tiles (G02-S6)</td>
+<td>Record a transaction</td>
+<td>Invoices and receipts, Accounting entries</td>
+</tr>
+<tr>
+<td><strong>Admin and owner</strong> (the two owner accounts; the System Admin role)</td>
+<td>Everything above that the person may open, plus delivery failures from the Activity log, with its window stated ("of the newest 120", G02-P34)</td>
+<td>none: Home is a reading page for the owner</td>
+<td>Activity log, Staff and access</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Rules.</strong> Each block loads, empties and fails on its own, with a skeleton, never "Rs 0" while loading (G02-P1). A block the person cannot read is not shown at all (G02-P45, BF-54). Who sees company-wide money and colleagues' performance is BF-57; until it is answered, Home shows exactly the blocks it shows today.</p>
+<details><summary>Technical</summary>
+
+- Same providers as `admin_dashboard_home.dart`; department pulses stay gated before they subscribe (KP-171). The Dashboard KPI strip's 5/4/3/2 columns by pane width (KP-171) becomes the KPI strip of the design system.
+- "Not yet in the books" reads the existing `ledgerPending: true` stamp (`admin_providers.dart:1300-1303`), which today nothing reads; showing it is a read, but the "Post to ledger" action behind it is BF-22.
+- Landing on Home is today's behaviour (`_index = 0`). Per-role landing on a different section was considered and rejected: it would make "where do I start" differ between colleagues, and the address already restores the last place.
+
+</details>
+
+<h3 id="24-the-top-bar">2.4 The top bar</h3>
+<p><strong>In plain words.</strong> The top bar says where you are and holds the four things that belong to the whole console: the page name, Find, alerts and your account. Everything page-specific moves into the page header below it.</p>
+<p><strong>Desktop and tablet (600 px and wider), left to right:</strong> breadcrumb and page title (the title always gets its width first) · Find box with "Ctrl+K" hint · bell with unread count (capped at "99+", G01-P24) · account chip (initials; name and role at 1200 px and wider).</p>
+<p><strong>Removed from the top bar:</strong> the console's own Back and Forward arrows (the browser's work once pages have addresses, G01-P33); the group word (G01-P32); the date pill (moves to Home's greeting); the dark-mode switch and "View website" (into the account menu, G01-P9).</p>
+<p><strong>Breadcrumb:</strong> list › record, never the group. Examples: "Bookings › MF-BKG-… <customer name>", "Quotations › New quotation". On a list page the breadcrumb is just the page title. The "›" is U+203A, as <code>check_glyphs</code> requires (KP-165).</p>
+<p><strong>Account menu</strong> (one home for personal things, G01-P30, G01-P25, G01-P31): name, email, department and role spelled one way · My notifications · Change password · Dark mode (only if the owner keeps it, see DS decisions; G01-P40) · View the live website (opens mavensflytravel.com in a new tab, G01-P9) · Sign out (asks first only if something is unsaved, G01-P29).</p>
+<p><strong>System banner</strong> (G01-S21): one slot above the top bar for console-wide messages; on a phone one short line and "Details" (G01-P42). Its timing rules stay (KP-163, BF-108).</p>
+<h3 id="25-the-same-page-anatomy-everywhere">2.5 The same page anatomy everywhere</h3>
+<p><strong>In plain words.</strong> Every page is built from the same five layers, always in the same order and the same places, so that once a person has learned one page they have learned them all. A page uses only the layers it needs.</p>
+<pre><code>+---------------------------------------------------------------------------+
+| TOP BAR   Bookings › MF-BKG-… &lt;customer&gt;             [Find  Ctrl+K] (bell) (AK) |
++---------------------------------------------------------------------------+
+| PAGE HEADER   Title                                   [More v] [ MAIN BUTTON ] |
+|               one line: what this page is for / whose records you see      |
+| SUB-PAGES     Quotations | Bookings and vouchers | Rates       (if any)    |
+| KPI STRIP     [tile: count = rows it opens] [tile] [tile] [tile]          |
+| FILTER BAR    [Search........] [Status: Sent x] [Dept: Umrah x] Clear filters |
++---------------------------------------------------------------------------+
+| LIST (table on desktop, cards on phone)            | PEEK (1200 px +)       |
+|  row  row  row ...                                  |  key facts, main action, |
+|  &quot;Showing the newest 300 · Load older&quot;              |  Open                  |
++---------------------------------------------------------------------------+
+</code></pre>
+<ol>
+<li><strong>Page header.</strong> Page title (24 px, the console scale in the design-system draft), one line saying what the page is for or whose records are shown ("Showing your quotations" / "Showing all staff's quotations", RS §11), the <strong>main button</strong> top right, and a "More" menu for import, export, settings and guides (G05-P7, G11-P9, G12-P12). A read-only page has no main button rather than an invented one.</li>
+<li><strong>Sub-pages</strong> (only where a section has areas): one row of tabs in sentence case, which scrolls sideways on a phone, each with its own address. Quotations: Quotations / Bookings and vouchers / Rates (G03-P41, G04-P23; Rates hidden from people who cannot use it, G04-P48). Supplier requests: Requests / Suppliers / Delivery / Hotels (G05-P58). Bookings: List / Calendar. Settings: Branding / Payment details / Currency / Notifications / Website tracking (G14 direction). No second tab bar inside a tab: Bookings and vouchers becomes one list with a "Vouchers issued" filter, not two tabs (G04-P23).</li>
+<li><strong>KPI strip</strong> (KP-017, kept on every list that has one today): tiles are saved views; tapping one filters the list and shows as selected; the count equals the rows it opens (RS principle 3; BF-89 for the quotation counts). Where a total covers a partial window it says so (BF-79).</li>
+<li><strong>Filter bar:</strong> one search box per page (G11-P9), filter chips that show their value, and "Clear filters". A list emptied by filters says "No quotations match these filters" with "Clear filters", never "No quotations yet" (G04-P13, G13-P12).</li>
+<li><strong>List and record.</strong> The list uses AppTable everywhere (search, sort, columns, export of what is on screen, 50 per page, per-session memory, KP-025). <strong>A row click always does the same thing:</strong> at 1200 px and wider it opens the peek beside the list (key facts, the record's main action, "Open"); narrower, it opens the record page. Rows that today open the builder directly (G04-S1) get the same peek (RS §3.4). Per-row actions keep their one-click rule (KP-018, section 3.3).</li>
+</ol>
+<p><strong>The record page</strong> (replaces the large pop-ups: lead G12-S12, booking G08-S6 at 760 px, invoice G11-S4, request G05-S16, statement G11-S22):</p>
+<pre><code>| ‹ Bookings                                                                  |
+| MF-BKG-… · &lt;customer name&gt;         [Confirmed]      [More v] [ MAIN BUTTON ] |
+| Related:  Enquiry · Quotation MFLY-… · Voucher MFLY-VCH-… · Invoice MF-INV-… |
++-------------------------------+------------------------------+-------------+
+| Overview (customer, money,    | The work (services, tasks,   | Activity    |
+| alerts)                       | documents)                   | (timeline)  |
+</code></pre>
+<ul>
+<li><strong>Header:</strong> number exactly as issued, customer name, status as a word, the validity indicator where one exists (KP-003), <strong>one main button that changes with the stage</strong> (section 4 gives it for every record), and "More" for the rest. Destructive actions ("Cancel booking", "Delete") live at the bottom of "More", in red, separated, never beside Close (G08-P31, RS §3.1).</li>
+<li><strong>Related strip:</strong> the record's relatives as links (section 2.8).</li>
+<li><strong>Body:</strong> desktop has three columns (overview, the work, activity); a phone has one column of folding sections in the same order, activity near the top (RS §3.2, §3.3).</li>
+<li><strong>Leaving:</strong> Back returns to the list exactly as it was (filters, scroll, page), because the list's state is in its address and its table memory.</li>
+</ul>
+<p><strong>Forms:</strong> creating or editing a record opens a side sheet on desktop (a full-screen sheet on a phone) with the title, the fields, and a sticky footer holding Cancel and the one save button; the result is shown inside the sheet, never behind it (G06-P5, G10-P12). Three or fewer fields, or a yes/no confirmation, stay a small dialog (ux-designer decision tree). The quotation builder keeps its own full page (KP-001, KP-002, KP-003), with an address.</p>
+<p><strong>Section by section, the one main button</strong> (the screen plan restyles each; this fixes the place and the word):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Main button</th>
+<th>Problems resolved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Home</td>
+<td>by role (section 2.3)</td>
+<td>G02-P8, G02-P9</td>
+</tr>
+<tr>
+<td>Quotations</td>
+<td>New quotation</td>
+<td>G04-P17 (rows lose their filled "Open / Edit"; the label stays, KP-018)</td>
+</tr>
+<tr>
+<td>Quotations › Bookings and vouchers</td>
+<td>Issue voucher (with confirmation, G04-P30)</td>
+<td>G04-P23</td>
+</tr>
+<tr>
+<td>Enquiries</td>
+<td>New enquiry</td>
+<td>G12-P12</td>
+</tr>
+<tr>
+<td>Invoices and receipts</td>
+<td>New invoice</td>
+<td>G11-P9</td>
+</tr>
+<tr>
+<td>Sales reports</td>
+<td>none (Export under More)</td>
+<td>G02-P24</td>
+</tr>
+<tr>
+<td>Bookings</td>
+<td>Add booking</td>
+<td>G08-P16 (greyed with a reason instead of a permission key)</td>
+</tr>
+<tr>
+<td>Supplier requests</td>
+<td>New request</td>
+<td>G05-P7 ("Sync all vendor sheets" demoted to More, G05-P8)</td>
+</tr>
+<tr>
+<td>Supplier requests › Suppliers</td>
+<td>Add supplier</td>
+<td></td>
+</tr>
+<tr>
+<td>Packages / Group fares / Visas / Campaign pages</td>
+<td>New package / New group fare / New visa / New campaign</td>
+<td>G13 direction, G12 direction</td>
+</tr>
+<tr>
+<td>Price list</td>
+<td>Add (for the level being viewed)</td>
+<td>G13-S11</td>
+</tr>
+<tr>
+<td>Website content</td>
+<td>Add (for the list being viewed)</td>
+<td>G13 direction</td>
+</tr>
+<tr>
+<td>Customer accounts / Supplier accounts</td>
+<td>New customer / New supplier</td>
+<td></td>
+</tr>
+<tr>
+<td>Customer statements</td>
+<td>Download statement</td>
+<td></td>
+</tr>
+<tr>
+<td>Record a transaction</td>
+<td>none (each tile opens its form)</td>
+<td></td>
+</tr>
+<tr>
+<td>Accounting entries</td>
+<td>New entry</td>
+<td>G10-P17</td>
+</tr>
+<tr>
+<td>Journal entry</td>
+<td>Post journal</td>
+<td></td>
+</tr>
+<tr>
+<td>Bank and cash</td>
+<td>Transfer</td>
+<td>G10-P19</td>
+</tr>
+<tr>
+<td>Match bank statement</td>
+<td>Finish matching (needs N9)</td>
+<td>G11-P3</td>
+</tr>
+<tr>
+<td>Money overview / Reports / Package costs / Activity log</td>
+<td>none</td>
+<td></td>
+</tr>
+<tr>
+<td>Booking file profit</td>
+<td>New file</td>
+<td></td>
+</tr>
+<tr>
+<td>Staff and access</td>
+<td>Add staff member</td>
+<td></td>
+</tr>
+<tr>
+<td>Finance permissions</td>
+<td>Add finance user</td>
+<td></td>
+</tr>
+<tr>
+<td>Settings pages, Tax and charges, Document wording, Staff WhatsApp messages</td>
+<td>Save (sticky, appears with "N unsaved changes")</td>
+<td>G14-P20, G07-P64</td>
+</tr>
+<tr>
+<td>Supplier WhatsApp messages</td>
+<td>Add template</td>
+<td>G07-P49</td>
+</tr>
+<tr>
+<td>Lead sheets</td>
+<td>Connect a sheet</td>
+<td>G14-P41</td>
+</tr>
+<tr>
+<td>WhatsApp connection / Email and AI connection</td>
+<td>Save (one per card) and "Send test" beside it</td>
+<td>G07-P72</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="26-find-ctrlk-and-pinned-or-recent-records">2.6 Find (Ctrl+K) and pinned or recent records</h3>
+<p><strong>In plain words.</strong> A customer calls with a phone number or a PNR. Today the agent must guess which section holds the record. Find is one box, always in the top bar (a full-screen search page on a phone), that also opens with Ctrl+K or "/". It finds records the person is already allowed to see, and section names. When the box is empty it shows the person's pinned and recent records.</p>
+<p><strong>What it searches, and how:</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Typed</th>
+<th>Result</th>
+<th>Where it looks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A section name or old name ("costing", "vendors", "logs")</td>
+<td>the section</td>
+<td>the visible section list (so it never reveals a gated section)</td>
+</tr>
+<tr>
+<td>A number in an issued format (MFLY-…, MF-BKG-…, MF-INV-…, RCP…, MF-VCH-…, JV…, request numbers)</td>
+<td>"Open <number>"</td>
+<td>the same lists the person can open, then the record page, which checks access itself</td>
+</tr>
+<tr>
+<td>A name, phone number or PNR</td>
+<td>up to five results per kind (Enquiries, Quotations, Bookings, Invoices), each labelled with its kind and status</td>
+<td>the lists already loaded for that person, inside the same windows those lists use (the newest 250 leads, the newest 300 bookings, and so on), and it says so: "Searched the newest 300 bookings" (BF-79)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>What it is not:</strong> not a "run any command" palette (RS §1.4: commands suit engineers; every action already has a button), and not a new server search: it adds no gateway action and no new database query.</p>
+<p><strong>Pinned and recent:</strong> the last five records opened and up to five pins, per person and per browser. Stored: the record's kind, number and customer name only, never money or phone numbers (RS §1.5). Shown in Find when empty and as a short "Pinned" block at the top of the rail.</p>
+<details><summary>Technical</summary>
+
+- Built from Flutter's own `Shortcuts`, `Actions` and overlay widgets inside the deferred admin library: no package, nothing added to `main.dart.js` (bundle 1,007,011 of 1,050,000 bytes, BL; "trim, never raise").
+- Sources per kind follow the person's gates: leads only with `crm.view`, bookings only with `bookings.view`, and so on; quotations with the list's own role scope (KP-022, BF-58). The Booking CRM's hidden deep-search column (PNRs, supplier references, `admin_booking_crm.dart:646-672`) is reused, not rebuilt.
+- A provider that is not yet subscribed is not opened just for Find on every keystroke: Find searches what is loaded and offers "Search in Bookings" to open the section with the text in its search box. Whether Find may warm the other lists in the background is a cost question to measure in the build spike.
+- Write "Ctrl+K" in plain text, never "⌘" (check_glyphs).
+- Pins and recent items in browser storage, every read in try/catch (as `admin_quotation_list.dart:122-124` does).
+
+</details>
+
+<h3 id="27-addresses-deep-links-for-every-section-tab-view-and-record">2.7 Addresses (deep links) for every section, tab, view and record</h3>
+<p><strong>In plain words.</strong> Every page and record gets its own address. A link pasted in the staff WhatsApp group opens the same booking for a colleague (if they are allowed to see it). Refresh keeps you where you were. The browser's Back and Forward work inside the console. The browser tab shows the page name. This works with today's server: the address stays <code>/admin</code>, with the page after a "?".</p>
+<p><strong>The scheme:</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Opens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/admin</code></td>
+<td>Home</td>
+</tr>
+<tr>
+<td><code>/admin?s=bookings</code></td>
+<td>Bookings list</td>
+</tr>
+<tr>
+<td><code>/admin?s=bookings&amp;view=departing-today</code></td>
+<td>Bookings with the "Departing today" tile selected (how Home tiles open lists, G02-P9)</td>
+</tr>
+<tr>
+<td><code>/admin?s=bookings&amp;id=&lt;booking number&gt;</code></td>
+<td>that booking's record page</td>
+</tr>
+<tr>
+<td><code>/admin?s=quotations&amp;tab=bookings</code></td>
+<td>Quotations › Bookings and vouchers</td>
+</tr>
+<tr>
+<td><code>/admin?s=quotations&amp;id=&lt;quotation number&gt;&amp;step=review</code></td>
+<td>the builder at the review step (how "Create PDF" on a row lands on the right step, G04-P20)</td>
+</tr>
+<tr>
+<td><code>/admin?s=requests&amp;id=&lt;request number&gt;</code></td>
+<td>that supplier request</td>
+</tr>
+<tr>
+<td><code>/admin?s=settings&amp;tab=notifications</code></td>
+<td>Settings › Notifications</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Rules.</strong>
+- <strong>Section keys are fixed English words</strong>, not the visible labels, so renaming a label never breaks a saved link.
+- <strong>Record numbers appear exactly as issued</strong>, only made safe for an address. No format changes.
+- <strong>No customer data in the address:</strong> no names, phone numbers, search text or amounts. Server logs record addresses; record numbers are business references and acceptable, a phone number is not.
+- <strong>Access is checked on arrival.</strong> A section the person may not open, or a record they may not see, shows the same "You do not have access to this page. Ask the CEO office." with a "Go to Home" button, never the record (RS §1.6).
+- <strong>History:</strong> opening a section or a record adds a Back step; changing a filter, a tile or the peek replaces the address without adding one, so Back does not walk through every filter.
+- <strong>Unsaved work:</strong> leaving a page with unsaved changes by address change (Back, a link, Find) asks first (rule 4).</p>
+<details><summary>Technical</summary>
+
+- **Recommended: query parameters on `/admin`, read inside the console** (RS §1.6 option B). `AdminDashboard` reads `GoRouterState.of(context).uri.queryParameters` and writes with `context.go('/admin?…')` / replace. The route table in `app_router.dart` is not edited, so the public routes, `check_routes_parity.mjs` (53 router paths) and `check_spa_fallback.mjs` are untouched; nginx already serves `/admin` with any query string because `$mf_spa_fallback` maps `$uri`.
+- **Not recommended now:** `/admin/<section>` sub-paths. They need a server-configuration change (`docker/nginx.conf:168-171`) and new routes in the shared router; both are outside the UI layer and need the owner's approval (N2).
+- **To verify in the first shell batch, before anything else is built on it:** (1) that `_page` keyed on `state.pageKey` keeps the same page (and the loaded deferred library) when only the query changes, so sections switch without a page transition or a reload; (2) that `_PixelPageViewObserver` (`app_router.dart:72-77`) does not fire a Meta Pixel "PageView" for console address changes; if it does, console navigation must use replacement or the observer must skip `/admin` (a router change, so N2 again); (3) that browser Back inside the console leaves the deferred library loaded.
+- The tab title is set from the page title (G01-P6).
+- The section's in-memory index (`_index`) becomes derived from the address; the `_back` and `_forward` lists and the top-bar arrows are removed (G01-P33). This changes `AdminTopBar`'s constructor, which the golden test pins (KP-168): re-point in the same commit.
+- Keep sections alive? Keeping every visited section alive would keep its database subscriptions open. Plan: list state is restored from the address plus AppTable's existing per-session memory (KP-025); only a section with unsaved form input is kept alive until it is saved or discarded. Measure reads in the spike.
+
+</details>
+
+<h3 id="28-cross-links-between-quotation-booking-voucher-invoice-and-payment">2.8 Cross-links between quotation, booking, voucher, invoice and payment</h3>
+<p><strong>In plain words.</strong> Each record shows a "Related" strip under its title with its relatives. A relative that exists is a link. A relative that does not exist yet, where the console already has a way to create it, shows that next step as a button ("Raise invoice"). Two links need a stored field that is not written today; the owner decides those first.</p>
+<p><strong>One meaning per word on screen</strong> (FA F12): <strong>Booking</strong> means the operations record in Bookings; the quotation system's confirmed booking is shown as "Quotation booking MFLY-BKG-…". <strong>Voucher</strong> means the customer's travel voucher (MFLY-VCH-… and the per-service voucher in Bookings); the accounting register becomes <strong>Accounting entries</strong> and its "New Voucher" becomes "New entry" (the MF-VCH reference keeps its format). The stored labels and wire values do not change; only words on screen do (GR "wire values").</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>From › to</th>
+<th>Today</th>
+<th>Proposed</th>
+<th>What it needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Enquiry › new quotation</td>
+<td>none (FA F5)</td>
+<td>"Create quotation" on the enquiry: the popup opens with name, WhatsApp, email and notes filled</td>
+<td>UI only: prefill of the header the popup already builds</td>
+</tr>
+<tr>
+<td>Quotation › its enquiry</td>
+<td>none</td>
+<td>not stored. After save, the result panel offers "Mark enquiry as Quoted" when the quotation was started from an enquiry in this session</td>
+<td>storing a lead id on the quotation would change the <code>quotationSave</code> payload: out of scope (FA constraints)</td>
+</tr>
+<tr>
+<td>Quotation › quotation booking</td>
+<td>number shown as plain text after a status change (F8)</td>
+<td>link to the booking's row in Bookings and vouchers</td>
+<td>UI only</td>
+</tr>
+<tr>
+<td>Quotation booking › quotation</td>
+<td>yes ("Open quotation", G04-S8)</td>
+<td>kept, as a Related link</td>
+<td>who may open priced quotations: BF-58</td>
+</tr>
+<tr>
+<td>Quotation booking › voucher</td>
+<td>"Issue voucher" (KP-057, the voucher picker)</td>
+<td>kept; the issued voucher stays listed for the session and on the booking row (G04-P29)</td>
+<td>UI only; repeat issue is BF-08</td>
+</tr>
+<tr>
+<td>Voucher › PDF</td>
+<td>none (G04-P31)</td>
+<td>honest "PDF not available yet"</td>
+<td>BF-100</td>
+</tr>
+<tr>
+<td>Quotation booking › Bookings record</td>
+<td>none (FA F2, G04-P40)</td>
+<td>"Add to Bookings" opens Add booking prefilled from the quotation</td>
+<td>prefill is UI only; writing the quotation number into the booking's existing <code>quotationNumber</code> field, so the two link both ways, is <strong>N3</strong></td>
+</tr>
+<tr>
+<td>Bookings record › invoice</td>
+<td>"Raise invoice" opens a prefilled editor, never linked back (G08-P2, F9)</td>
+<td>kept as the booking's main button when no invoice exists; the invoice number shown when linked</td>
+<td>linking back is <strong>BF-31</strong></td>
+</tr>
+<tr>
+<td>Quotation or quotation booking › invoice</td>
+<td>none (F10)</td>
+<td>"Raise invoice" prefilled with customer and one line per quotation block with that block's total as already computed</td>
+<td>UI only; no price is recalculated. Invoice money rules unchanged</td>
+</tr>
+<tr>
+<td>Invoice › its booking or quotation</td>
+<td>none</td>
+<td>shown only if BF-31 (a) is chosen</td>
+<td>BF-31</td>
+</tr>
+<tr>
+<td>Invoice › receipt and payment</td>
+<td>"Mark paid › receipt", full balance only</td>
+<td>"Record payment" as the invoice's main button</td>
+<td><strong>BF-24</strong>; until answered, "Mark paid › receipt" stays, labelled "Receive the full balance"</td>
+</tr>
+<tr>
+<td>Invoice › the books</td>
+<td>"SAVED, but NOT posted" for non-Accounts staff, and nothing lists it (F11)</td>
+<td>"Not yet in the books" status and list; "Post to ledger" for Accounts</td>
+<td><strong>BF-22</strong></td>
+</tr>
+<tr>
+<td>Enquiry › Bookings record</td>
+<td>yes ("Convert to booking", KP)</td>
+<td>kept</td>
+<td>lead marked Won on every save: BF-86</td>
+</tr>
+<tr>
+<td>Enquiry › invoice</td>
+<td>yes ("Create invoice")</td>
+<td>kept</td>
+<td></td>
+</tr>
+<tr>
+<td>Supplier request › voucher</td>
+<td>yes ("Issue voucher", idempotent)</td>
+<td>kept as the main button once issued</td>
+<td></td>
+</tr>
+<tr>
+<td>Supplier request › Bookings record</td>
+<td>none (FB step 14)</td>
+<td>"Add to Bookings" prefilled from the request</td>
+<td><strong>N4</strong></td>
+</tr>
+<tr>
+<td>Any record › customer's other records</td>
+<td>none</td>
+<td>"Other records for this customer" under the Related strip: the same phone number found by Find in the loaded lists</td>
+<td>UI only; matches on phone number in loaded windows, says so</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="29-leaving-without-losing-work">2.9 Leaving without losing work</h3>
+<p><strong>In plain words.</strong> The console never throws away typing without asking. One shared check asks "Leave without saving? Your changes to <record> will be lost." with "Keep editing" (default) and "Leave without saving", whenever a form with changes would be left: another section, the browser's Back, a link, Find, Sign out, View website, Reload now, Esc, or a tap outside a sheet.</p>
+<p>Resolves G01-P7, G01-P29, G03-P4, G12-P6, G10-P58, G13-P49, G01-P28 (the alert-settings sheet), G01-P45. The quotation builder's autosave and restore stay exactly as they are (KP-001); the guard is in addition. Where a draft can be restored, the guard says so ("Your draft is kept; you can continue later") instead of warning; whether drafts also cover edits of saved quotations is BF-68.</p>
+<h3 id="210-alerts-as-navigation">2.10 Alerts as navigation</h3>
+<p><strong>In plain words.</strong> The bell opens a panel on the right (full screen on a phone) that updates live. Every alert about a record has "Open", which goes to that record's address and marks the alert read. Loading, failure and "no alerts" look different.</p>
+<p>Resolves G01-P3 (live list), G01-P4 (every alert with a record opens it: lead, booking, invoice, payment, supplier request), G01-P5, G01-P26 (day headings, time on the right, "Show older"), G01-P36, G01-P37, G01-P41. "My notifications" opens from the panel and from the account menu with one name (G01-P25). Kept (KP-162): the unread count, the Unread and group filters, "Mark all read", the loud pill only on unread urgent or high alerts, booking alerts opening the booking. <code>test/notify_events_test.dart:175-241</code> pins source strings in <code>admin_dashboard.dart</code>; moving the panel to its own file updates that test on purpose, in the shell batch.</p>
+<h3 id="211-what-people-may-not-do">2.11 What people may not do</h3>
+<p><strong>In plain words.</strong> A section a person can never open stays out of their rail, as today. Inside a page, a button they may not use is greyed with one line saying why and whom to ask, instead of failing after the click. Permission keys such as "bookings.update" never appear (G08-P16, G12-P9).</p>
+<p>Which buttons to hide or grey depends on <strong>BF-54</strong>; which sections a permission tick can open depends on <strong>BF-53</strong>; which finance ticks really work depends on <strong>BF-55</strong>. Until answered, the console keeps today's visibility and only rewrites the words of the messages.</p>
+<hr />
+<h2 id="3-phone-width-about-390-px">3. Phone width (about 390 px)</h2>
+<p><strong>In plain words.</strong> Agents answer WhatsApp enquiries on their phones, so 390 px is a working width, not an overflow case (RS §12). On a phone the console keeps the same menu, the same pages and the same main buttons; only their arrangement changes. Nothing scrolls sideways except inside a data table that the person chose to open wide.</p>
+<p><strong>Widths.</strong> One set of breakpoints for the whole console (replacing about 11 values today, RS §12): under 600 px phone; 600 to 839 tablet; 840 to 1199 desktop; 1200 and wider desktop with the peek beside lists. The rail follows the same widths: under 840 px the menu icon opens the full rail as a drawer; from 840 to 1199 px a 72 px icon rail stays inline and the menu icon still opens the full drawer; from 1200 px the full rail is inline and can be collapsed. Today the switch is at 980 px. The drawer test pins "the menu icon opens the drawer at 960 px" (KP-157), which this keeps.</p>
+<h3 id="31-navigation-on-a-phone">3.1 Navigation on a phone</h3>
+<ul>
+<li><strong>Top bar</strong> (G01-P8): menu icon · page title (or "‹ Bookings" back link on a record page, with the record title as the page title) · Find icon · bell. Nothing else. The title gets all the remaining width.</li>
+<li><strong>Drawer</strong> (G01-S15): the same rail as desktop (groups, folding, pinned block, search at the top), the active row scrolled into view (G01-P43), and at its foot the person's name with the account items: My notifications, Change password, View the live website, Sign out. The drawer's opening test stays as it is (KP-157, <code>test/admin_menu_drawer_test.dart</code>).</li>
+<li><strong>No bottom tab bar.</strong> G01 suggested one; RS §12 advises against it, and this draft agrees: a bottom bar holds three to five places, while roles need between 3 and 37, so it would either hide most of the console or differ between colleagues. Find and the pinned block give the same one-tap reach.</li>
+</ul>
+<h3 id="32-lists-as-cards">3.2 Lists as cards</h3>
+<p>Under 600 px every AppTable list renders as cards, from the same data (RS §12). Each card has three lines and at most two visible actions:</p>
+<pre><code>+--------------------------------------------+
+| &lt;customer name&gt;                  [Sent]    |
+| &lt;quotation number&gt; · &lt;date&gt;               |
+| Rs &lt;total&gt;                 (WhatsApp) (More)|
++--------------------------------------------+
+</code></pre>
+<ul>
+<li>Tap the card: the record page (the quotation builder for a quotation, as today's "Open / Edit").</li>
+<li>The KPI strip becomes one row of tiles that scrolls sideways (G12-P12, G08-P26); the filter bar becomes a search box plus a "Filters" button that opens a full-screen sheet ending in "Show N results".</li>
+<li>Page header and filters scroll away with the list, so the list always has the screen (G05-P9, G12-P12, G08-P26, G04-P1, G04-P2).</li>
+<li>"Showing the newest 300 · Load older" stays visible under the last card (G08-P9, G09-P39).</li>
+</ul>
+<p><strong>Per-row actions on a phone (KP-018).</strong> Desktop keeps every row action one click away: Open / Edit (the row), Download PDF, Print PDF, WhatsApp and Duplicate as icons with tooltips, the rest under "More" (G04-S5, G04-S6). On a phone card the tap opens, WhatsApp and Download sit on the card, and Print and Duplicate move into the card's "More" sheet, two taps away. The owner confirms this reading of the keep rule (<strong>N5</strong>). The labels pinned by tests ("Open / Edit", "Download PDF", "Print PDF") do not change.</p>
+<h3 id="33-actions-and-the-main-button">3.3 Actions and the main button</h3>
+<ul>
+<li>The page's main button becomes a full-width button fixed at the bottom of the screen, above the system's gesture area, within thumb reach. It is the same button with the same word as on desktop.</li>
+<li>"More" opens a bottom sheet with one action per row, 48 px tall, destructive actions last and in red.</li>
+<li>Every tap target is at least 44 px (G01-P24's badge, G07-P52's 16 px icons, G14-P41's six unlabelled icons).</li>
+</ul>
+<h3 id="34-dialogs-as-full-screen-sheets">3.4 Dialogs as full-screen sheets</h3>
+<ul>
+<li>Every create or edit form, every record page, the peek, the filter sheet, Find, the alerts panel, "My notifications" and the owner's notification rules open full screen on a phone, with a title bar holding "Close" (or "‹ Back" inside a sequence) and a sticky footer with the save button (G01-P41, G01-P44, G03-P27, G06-P6, G08-P31, G11-P34, G12-P13, G12-P14, G13-P29).</li>
+<li>Small confirmations (one sentence, two buttons) stay as small centred dialogs; their buttons stack when the words do not fit (<code>check_dialog_actions</code>: no Spacer or Expanded in the actions list).</li>
+<li>The quotation popup (KP-002) keeps its two pages and becomes a full-screen sheet with "‹ Back" between them (G03-P27, F23: closing on page 2 asks first).</li>
+<li>The request record replaces the request dialog whose footer cannot fit (G06-P6): on a phone its stage actions are the sticky main button plus a "More" sheet; the seven "Move to:" chips become a "Change status" sheet (BF-83 decides which moves are allowed).</li>
+</ul>
+<details><summary>Technical</summary>
+
+- `dialogWidth` keeps its viewport clamp (KP-169); under 600 px the shared sheet component returns a full-screen route instead.
+- Toolbars and footers use `Wrap` or `Expanded`, never a `Spacer` beside two intrinsic-width controls (`check_toolbars`, KP-165); `check_toolbars` cannot see custom components, so every batch is also checked by eye at 390 px (GR §1).
+- The screenshot rig of GR §4.6 captures every page at 1440 and 390 px before and after each batch (AUDIT §3: no 390 px screenshot exists today).
+
+</details>
+
+<hr />
+<h2 id="4-the-four-flows-before-and-after">4. The four flows, before and after</h2>
+<p>Each flow is written as the staff member lives it. "Before" cites the audit; "After" says what changes on screen, which address each step lives at, and which owner answer it waits for. Where a step depends on an unanswered BF, the "After" column says what the console does <strong>until</strong> the answer, which is always today's behaviour with honest words.</p>
+<h3 id="41-sales-enquiry--quotation--send--accepted--voucher--invoice--payment">4.1 Sales: enquiry › quotation › send › accepted › voucher › invoice › payment</h3>
+<p><strong>Before (FA, AUDIT §5.1).</strong> Five islands joined by memory: at least 43 clicks before any service line is typed, 4 sidebar sections, 16 surfaces; the customer's name and phone typed up to 3 times, the price up to 3 times; payment state in 5 unconnected places.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Step</th>
+<th>Before</th>
+<th>After</th>
+<th>Waits for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>An enquiry arrives</td>
+<td>Lead pop-up (G12-S12) closes after every small change (FA F14); department, assignee, payment and document changes can fail silently (G12-P2, G12-P20); status closes before it saves (G12-P3); no call or WhatsApp link</td>
+<td><strong>Enquiry record page</strong> at <code>?s=enquiries&amp;id=…</code>. Each field saves in place with its own "Saved" or reason (screen plan). Phone and WhatsApp are tap-to-call and tap-to-chat. <strong>Main button: Create quotation</strong></td>
+<td>BF-101 (how numbers become WhatsApp links); BF-118</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Start the quotation</td>
+<td>No hand-off; 6 facts retyped (F5); popup breaks on a phone (G03-P27)</td>
+<td>"Create quotation" opens the popup (KP-002) with name, WhatsApp, email and notes filled. Starting from Quotations › New quotation still works as today</td>
+<td>none (UI prefill)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Build</td>
+<td>Step 1 re-asks the popup (F18); hidden-step lines still count (G03-P12)</td>
+<td>Builder at <code>?s=quotations&amp;id=new</code>, with its step rail, validity indicator and autosave untouched (KP-001, KP-003); Esc and Back guarded (G03-P4, section 2.9)</td>
+<td>BF-03, BF-68, BF-69</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Save</td>
+<td>Result only at the bottom of the last step (G03-P2, F6); re-saving a saved quotation issues a new number (G03-P1)</td>
+<td><strong>One result panel at the top of the builder</strong> from any step: number as issued, PDF state, and the next step as the main button. On a saved quotation the Save button says plainly what it will do</td>
+<td><strong>BF-01</strong> (until answered: "Saving these changes gives the quotation a new number"), BF-99</td>
+</tr>
+<tr>
+<td>5</td>
+<td>PDF</td>
+<td>Preview, Print and Download are three names for one action (G04-P14, F24); language and theme chosen after the payments form (F16)</td>
+<td>The panel shows the chosen theme and language with "Change", which goes to the step where they are chosen. <strong>The pickers and the pre-print language gate are not moved or changed</strong> (KP-008, KP-009)</td>
+<td>BF-95, BF-96</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Send</td>
+<td>Row WhatsApp and Email have no recipient (G04-P58, F15); sending does not mark Sent (F7)</td>
+<td><strong>Main button after save: Send on WhatsApp</strong> (to the quotation's own number); then, in the same panel, "Mark as Sent" (the existing status call), so the "Sent to customer" tile can be trusted; and, when the quotation was started from an enquiry in this session, "Mark enquiry as Quoted" (the lead status staff set by hand today)</td>
+<td>BF-102 (messages stay price-free), BF-89</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Follow up</td>
+<td>"Valid until" is a fixed sentence (G03-P36, F13)</td>
+<td>The list's KPI tile "Follow-up needed" opens exactly its rows (KP-017); the validity indicator shows the date the existing rule gives</td>
+<td>BF-07, BF-89, BF-110</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Customer accepts</td>
+<td>Choosing Confirmed / Partially Paid / Fully Paid makes a booking number at once, no confirmation (G03-P8, F8)</td>
+<td><strong>Main button: Customer accepted.</strong> A confirmation names the status, says "This creates a booking number", runs the existing status call once, then shows the new MFLY-BKG number as a link to Quotations › Bookings and vouchers › that booking</td>
+<td><strong>BF-82</strong> (until answered, the dialog explains which statuses create a booking; no status is removed); BF-81</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Hand to operations</td>
+<td>The booking lives in a register Bookings never sees (F2, G04-P40)</td>
+<td>On the quotation booking: "Add to Bookings" opens Add booking prefilled; afterwards the Related strip shows both</td>
+<td><strong>N3</strong> (two-way link), BF-33, BF-116</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Voucher</td>
+<td>One click takes a numbered voucher (G04-P30); issued list vanishes on leaving the tab (G04-P29); no PDF (G04-P31); slow request shown as connection error (G04-P59)</td>
+<td><strong>Main button on the quotation booking: Issue voucher</strong>, with a confirmation naming the booking and saying a voucher number will be taken; progress with seconds on the button; the result names the number; issued vouchers stay listed for the session and on the booking row. The voucher picker stays (KP-057), price-free rule kept</td>
+<td><strong>BF-08</strong>, <strong>BF-100</strong>, BF-87</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Invoice</td>
+<td>Retyped from scratch (F10); "Raise invoice" not linked back (G08-P2); 85,000 saved as 0 (G11-P61); sales staff get a red "NOT posted" as the normal result (F11)</td>
+<td>"Raise invoice" on the quotation booking or Bookings record opens the invoice form prefilled (customer, one line per quotation block with its existing total). Sales staff see a plain "Saved. Accounts will post it to the books" and the invoice shows "Not yet in the books"</td>
+<td><strong>BF-31</strong>, <strong>BF-22</strong>, BF-18 (money input rule), BF-23</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Payment</td>
+<td>Builder payments go nowhere (G03-P37, F4); "Mark paid › receipt" takes the full balance (G11-P16) and is shown to staff it always fails for</td>
+<td><strong>Main button on an unpaid invoice: Record payment</strong> (or, until BF-24 is answered, "Receive the full balance" with today's posting). Greyed with the reason for people who cannot post. The builder's payments list is labelled for what it is</td>
+<td><strong>BF-24</strong>, <strong>BF-02</strong>, BF-25, BF-26, BF-54</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Close the enquiry</td>
+<td>Lead marked Won only on "Save &amp; Open" (G08-P60)</td>
+<td>The enquiry's Related strip shows the booking; status follows the existing Won write</td>
+<td><strong>BF-86</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Order of operations kept exactly</strong> (FA constraints): <code>quotationSave</code> returns the number › the PDF is rendered in the browser and stored with <code>quotationPdfStore</code> › <code>quotationStatus</code> with a confirmed status makes the MFLY-BKG booking on the server › <code>quotationBookings</code> lists it › <code>quotationVoucher {quotationNo, scope}</code> issues the voucher, refused if it carries amounts. Status, scope, client type and theme go to the server as their display words, so on-screen renames use a display map, never the sent value. Only the invoice path posts to the books; Bookings never posts (<code>booking_detail.dart:264-267</code>).</p>
+<p><strong>Dead ends closed in this flow:</strong> FA hand-offs 1 to 9 (FA "Hand-offs that DO NOT exist"): 1 and 5 by steps 2 and 6; 2 by step 6's "Mark enquiry as Quoted" offer (a stored link is out of scope); 3 by step 9 (N3); 4 by steps 11-12 (BF-02, BF-22, BF-24); 6 by BF-31; 7 by BF-100; 8 needs N11; 9 by Find (section 2.6). Problems: G04-P20, G04-P29, G04-P31 (section 4.6).</p>
+<h3 id="42-procurement-request--suppliers--quotes--approval--hold--issue--voucher">4.2 Procurement: request › suppliers › quotes › approval › hold › issue › voucher</h3>
+<p><strong>Before (FB, AUDIT §5.2).</strong> One request passes 14 hand-offs and 4 screens; after it appears, the request dialog is the whole working surface: 3 footer buttons, 7 "Move to:" chips, up to 6 controls per quote. After approval the board goes blind: no status, column or tile for "asked to hold", "held", "told to issue", "issued" or "voucher issued", and twelve facts the server writes are never shown.</p>
+<p><strong>After, in one sentence.</strong> The request becomes a record page whose main button always names the next step, with a "Next step" column on the list and a stage strip on the record built from facts the server already writes.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Step</th>
+<th>Before</th>
+<th>After</th>
+<th>Waits for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>New request</td>
+<td>Form promises "fans out to suppliers now" whatever the switches (G07-P91, G07-P92); a half-save reads "Could not save" (G07-P2); the Leads warning is lost (G07-P1); campaign list may be empty (G05-P63)</td>
+<td>"New request" (main button on Supplier requests) opens a side sheet; it ends on the <strong>same delivery result panel</strong> as Send to suppliers: who got the sheet row, who got WhatsApp, or why it was held (FB hand-off 7)</td>
+<td>BF-136, BF-137</td>
+</tr>
+<tr>
+<td>2</td>
+<td>On the desk</td>
+<td>Page cannot scroll on a phone (G05-P9); zeros while loading (G05-P10); two search boxes (G05-P13)</td>
+<td>Supplier requests list: page header, the KPI strip kept, desk chips as one filter, a <strong>"Next step" column</strong> (Send · Waiting for quotes · Compare · Ask to hold · Tell to issue · Issue voucher · Done) derived from fields already on the request, peek at 1200 px</td>
+<td>none (display only; no status is written)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Send to suppliers</td>
+<td>Preview can name the wrong suppliers (FB); "Send to vendors now" skips preview (FB 3b); "Refresh this row" unreachable (G05-P20); Gateway suppliers shown as not configured (G06-P52)</td>
+<td>Record main button <strong>Send to suppliers</strong> while not sent, held or unmatched. NO VENDOR MATCHED shows the server's reason with a link to the screen that fixes it (FB hand-off 5). "Refresh supplier sheet row (no messages sent)" back under More</td>
+<td>BF-129, BF-133, BF-134, BF-94</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Quotes come back</td>
+<td>"Synced 0 quotations" (G06-P46); empty list tells staff to press a button that does nothing for them (G05-P8)</td>
+<td>Quotes appear on the record as they arrive; "Sync all" demoted to More with an honest count</td>
+<td>none</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Compare and approve</td>
+<td>Approve sends customer email and WhatsApp and tells every supplier won or lost, unannounced (FB 1); can run twice (FB 2); stops at the vendor bill for non-Accounts staff with a false message (G06-P1, G06-P2); no undo (G06-P87)</td>
+<td>Main button <strong>Approve and send to customer</strong>: one confirmation listing every message it will send (customer email, customer WhatsApp, price on the tracker, won or lost to N suppliers) and what it records (price, cost, margin, difference from cheapest, kept as today); runs the <strong>existing approve chain once</strong>, with a busy state; ends on one result line per step</td>
+<td><strong>BF-10</strong>, BF-11, BF-12, BF-13, BF-15, BF-19, BF-130</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Customer quoted</td>
+<td>Email icon sends at once, no busy state (G06-P31); four contact paths, two unrecorded</td>
+<td>Under More: "Email the quotation again", "WhatsApp the customer", "Quotation PDF", each with a busy state and "last sent <time>"</td>
+<td>BF-97, BF-131</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Customer confirms</td>
+<td>Status chips publish on one tap (G06-P8); "Set final rate" unchecked, "185000.50" becomes Rs 18,500,050 (G05-P6)</td>
+<td>"Change status" sheet with a confirmation that says who will be told; "Set final rate" uses the shared money input</td>
+<td>BF-83, BF-18</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Ask to hold</td>
+<td>"Need booking": no busy sign up to 2 minutes, can be sent twice (G05-P53)</td>
+<td>Main button <strong>Ask <supplier> to hold</strong> with seconds counter; afterwards the stage strip shows "Asked <time>" from the stored <code>needBooking</code> fact</td>
+<td><strong>BF-17</strong></td>
+</tr>
+<tr>
+<td>9</td>
+<td>Payment received</td>
+<td>Same; records no money (FB 13); "failed" when still running (G06-P82)</td>
+<td>Main button <strong>Payment received: tell <supplier> to issue</strong>; honest "still running"</td>
+<td><strong>BF-17</strong>; FB hand-off 3 (open the receipt entry first) needs BF-24</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Issued, voucher</td>
+<td>"Open voucher" offered to staff the server refuses (G06-P81); voucher tab opens after a wait browsers block (G04-P53)</td>
+<td>Main button <strong>Issue voucher</strong> (<code>POST /admin/voucher/&lt;id&gt;</code>, same number each press); the voucher opens from a link in the result, not a delayed new tab</td>
+<td>BF-54</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Into Bookings</td>
+<td>Nothing creates a Bookings record (FB step 14)</td>
+<td>"Add to Bookings" prefilled from the request</td>
+<td><strong>N4</strong></td>
+</tr>
+<tr>
+<td>12</td>
+<td>Cancel</td>
+<td>Tells no supplier, leaves the bill (FB 13)</td>
+<td>"Cancel request" at the bottom of More; the confirmation says what happens to suppliers and the bill as it is today</td>
+<td><strong>BF-16</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Supplier set-up</strong> (Suppliers tab): "Save" on Edit supplier must not wipe sync history (G06-P4); the form's words match what the server does (G06-P79, G06-P80, BF-133, BF-134); creating a sheet saves the supplier first (FB hand-off 8); the procurement settings become one page with sections at <code>?s=requests&amp;tab=settings</code>, so checking two panels is one click (G07-P41).</p>
+<p><strong>Order of operations kept exactly</strong> (FB constraints): the <code>hotelRequests</code> create sets off the server fan-out; the flags <code>fanoutRetry</code>, <code>rowRepair</code>, <code>notifyCustomerRetry</code> keep their shapes; <code>selectedQuoteId</code> triggers the customer messages and won/lost; <code>status: CONFIRMED</code> triggers the supplier's "won"; the approve chain (<code>compareQuotes</code>, <code>applyMargin</code>, <code>costOf</code>, the bill through <code>autoPost</code>, the confirmed rate writing <code>sellingPkr</code>) is called once and never recomputed on screen; 24 gateway actions and <code>POST /admin/voucher/&lt;requestId&gt;</code> unchanged; the request number from <code>nextRequestNumber</code>. <code>check_glossary.mjs</code> and the <code>tool/rules/*.test.mjs</code> pins on <code>admin_hotel_desk.dart</code> must have their strings extracted before that file is touched (GR).</p>
+<p><strong>Dead ends closed:</strong> G02-P41, G05-P20, G05-P43, G06-P76 (N10), G06-P87 (BF-11), G07-P41 (section 4.6); FB hand-offs 1 to 8.</p>
+<h3 id="43-accounts-bill--collect--pay--close-the-month">4.3 Accounts: bill › collect › pay › close the month</h3>
+<p><strong>Before (FC, AUDIT §5.3).</strong> 16 ACCOUNTING entries plus Invoices &amp; Receipts. A sale can enter the books six ways and a receipt three, with no cross-check; invoices raised outside Accounts are never posted and nothing lists them; posting a voucher shows nothing, not even its reference; approving is one silent tap; reconciliation has no finish.</p>
+<p><strong>After, in one sentence.</strong> The Accounts group is ordered by the four jobs, Home shows the waiting work, every tile opens its list, and every posting ends with its reference.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Before</th>
+<th>After</th>
+<th>Waits for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Bill</strong></td>
+<td>Invoices outside Accounts saved, never posted, never listed (FC A1); 85,000 saved as 0 (G11-P61); empty name or line does nothing (G11-P13); Delete shown to all (G11-P10)</td>
+<td>Invoices and receipts: "Not yet in the books" tile and status; invoice record with <strong>Post to ledger</strong> for Accounts; inline field messages; Delete hidden or greyed for those who cannot</td>
+<td><strong>BF-22</strong>, BF-18, BF-54, BF-78</td>
+</tr>
+<tr>
+<td><strong>Collect</strong></td>
+<td>Full-balance only (G11-P16); statements open on "Visas only" (G11-P31); two statements per customer (G10-P22)</td>
+<td>Invoice main button <strong>Record payment</strong>; one "Statement" per customer and supplier, from the customer's record and from Customer statements</td>
+<td><strong>BF-24</strong>, <strong>BF-45</strong>, BF-26, BF-27</td>
+</tr>
+<tr>
+<td><strong>Pay and record</strong></td>
+<td>"Save Voucher" shows nothing (G10-P11); "Approve" one silent tap (G10-P7); results behind the dialog (G10-P12); raw errors (G10-P15); a pending journal called "posted" (G11-P64); toolbar unusable on a phone (G10-P17, G10-P18)</td>
+<td>Record a transaction › the existing voucher form › result inside the form: "Saved as MF-VCH-…" with "Open entry". Accounting entries: an <strong>"Awaiting approval (N)"</strong> tile (FC D3) with Approve and Return per entry, each confirmed and reported</td>
+<td><strong>BF-35</strong>, BF-23, BF-38, BF-39</td>
+</tr>
+<tr>
+<td><strong>Close the month</strong></td>
+<td>Reconciliation: no sign, decimals lost, refused ticks revert silently, no finish (G11-P2 to P4, FC A6); reports a one-time snapshot that treats "not loaded" as empty books (G10-P1); four profit figures (FC A10-A13)</td>
+<td>Match bank statement: signed difference ("Bank is Rs … above the books"), save result per tick, <strong>Finish matching</strong> (N9); Reports: each opens as a page with its own dates and a "Refresh", skeleton until loaded; every profit figure labelled with where it comes from</td>
+<td><strong>N9</strong>, BF-29, BF-39, BF-41, BF-42</td>
+</tr>
+<tr>
+<td><strong>Costing</strong></td>
+<td>File Costing can lose a sale or a cost line (G10-P2, G10-P6); "From Booking" can do nothing (G10-P8); no search (G10-P32)</td>
+<td>Booking file profit: search; "From booking" with progress and a result; the file links to the booking's invoice instead of posting a second sale (FC D11)</td>
+<td>BF-23, BF-37, BF-46</td>
+</tr>
+<tr>
+<td><strong>Overview</strong></td>
+<td>Finance Dashboard tiles static (FC D13); System Admin outside Accounts sees a permanent error (G02-P45)</td>
+<td>Money overview: each tile opens its filtered list or report (for example Receivable › receivables ageing); blocks a person cannot read are not shown</td>
+<td>BF-34, BF-54, BF-57</td>
+</tr>
+<tr>
+<td><strong>Setup</strong></td>
+<td>Tax &amp; Charges and Document Branding lock the Accounts Admin out (G11-P8); a mistyped Tax % saved live as 0 (G11-P1); 7 of 14 finance ticks do nothing (G11-P62)</td>
+<td>Under Setup; shown read-only with "Only the owner account can change live pricing" for others, or hidden; inline number checks</td>
+<td><strong>BF-54</strong>, BF-43, BF-44, <strong>BF-55</strong>, BF-56</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Order of operations kept exactly</strong> (FC E): numbering MF-INV, MF-INV-B2B, RCP (invoice number with INV replaced), -ADV, -TAX, -REFUND, MF-VCH, MF-VCH-BK, MF-FILE, JV, MF-IMP; delete, cancel and de-duplicate find vouchers by these prefixes. Receipt = full remaining balance until BF-24; refunds debit receivables and credit the account the money came into; vouchers carry <code>approved</code> from the poster's own right; the currency check (<code>fxAgreesPkr</code>); tax posted as a separate journal to Taxes Payable. "Record payment" and "Post to ledger" call the existing repo paths, never new arithmetic. Invoice, statement and voucher PDFs and the nine Document Branding keys unchanged.</p>
+<p><strong>Dead ends closed:</strong> G02-P18, G10-P32, G10-P48, G10-P50 (N8), G11-P8 (BF-54), G11-P34 (section 4.6); FC hand-offs D1 to D15 (D1 BF-22, D2 BF-24, D3 BF-35 for self-approval, D4 BF-31, D5 BF-45, D6 and D7 section 4.4, D8 section 4.4, D9 N9, D10 and D12 section 4.4, D11 BF-23, D13 this table, D14 and D15 section 4.4).</p>
+<h3 id="44-admin-sign-in-staff-settings-alerts-did-it-go-out">4.4 Admin: sign-in, staff, settings, alerts, "did it go out?"</h3>
+<p><strong>Before (FC B, G01, AUDIT §5.4).</strong> New staff, and suspended staff, are told "This is a connection problem" with no way to sign out; adding a person takes two screens and two permission systems (58 chips, then 14 boxes); three settings cards can save blanks over real data; one WhatsApp event can be switched off in three places; "did it go out?" is answered in five places.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Step</th>
+<th>Before</th>
+<th>After</th>
+<th>Waits for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Open the console</td>
+<td>Up to four different waiting screens (G01-P23); raw errors (G01-P22, G01-S5)</td>
+<td>One "front door" page for every pre-console state; one launch screen, then the console skeleton; plain sentence first, technical text under "Details"</td>
+<td>none</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Sign in</td>
+<td>Firebase words and codes for some failures (G01-P16, G01-P17)</td>
+<td>Same page, inline checks before sending, one plain fallback; no account enumeration (KP-158)</td>
+<td>BF-108</td>
+</tr>
+<tr>
+<td>3</td>
+<td>First login</td>
+<td>Unverified email refused and called a connection problem; no Sign out (G01-P1, G01-P38); a failed second step shows nothing (G01-P2)</td>
+<td>"Confirm your email" step when the refusal is the verification rule; <strong>Sign out on every front-door and crash screen</strong>; the forced password change kept (KP-159) with every failure reported</td>
+<td><strong>BF-51</strong>, BF-63</td>
+</tr>
+<tr>
+<td>4</td>
+<td>No access / suspended</td>
+<td>Same card for new and suspended people, pointing to a section called "Staff" that does not exist (G01-P10, as corrected: suspended people in fact see "Could not check your access")</td>
+<td>"No access yet" and "Your access is switched off" told apart where the console can tell (a refusal versus no connection); "Ask the CEO office"; names "Staff and access" exactly</td>
+<td>none (G01-P10 is now corrected in its group file: by <code>firestore.rules:1007-1008</code> a switched-off account cannot read its own record, so what the console can tell apart is "refused" from "no connection")</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Add a staff member</td>
+<td>Two screens, two permission systems (FC B2); preset wipes ticks (G14-P5); failed save silent, half-created login (G14-P2); re-creating shows a password that does not work (G14-P1)</td>
+<td>Staff and access › <strong>Add staff member</strong>: one sequence (details, department, role preset with the ticks shown, and for Accounts the finance role in the same sequence, written to the same two records as today, FC D6), then a result page that says exactly what was created</td>
+<td><strong>BF-52</strong>, <strong>BF-53</strong>, <strong>BF-55</strong>, BF-56, BF-62, BF-67; "Send invite" (FC D7) waits for BF-51</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Suspend or delete</td>
+<td>"Suspend" on one click (G14-P3); delete sends staff to the Firebase console (G14-P7)</td>
+<td>Confirmation naming the person and the consequence in plain words</td>
+<td>BF-52</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Settings</td>
+<td>One long page of six unrelated cards; blanks saved over real data (G14-P22, G14-P23, G14-P55); two save models (G14-P20); logo reset on one click (G14-P25)</td>
+<td>Settings with sub-pages and addresses (Branding, Payment details, Currency, Notifications, Website tracking); each page waits for its stored values before Save is possible, one sticky Save, leave guard</td>
+<td>BF-48, BF-124, BF-141</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Alerts and messages</td>
+<td>One event silenced in three places (FC B3-B5); CEO number in two places (FC D15); "Reset all" does not reset (G07-P93); matrix unusable on a phone (G01-P44)</td>
+<td><strong>One place per event</strong>: Settings › Notifications holds the owner's rules (one row per event, cards on a phone); each staff member's own choices under "My notifications"; message wording under Staff WhatsApp messages, linked from each event row</td>
+<td>BF-76, BF-109, BF-125, BF-138, BF-60</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Did it go out?</td>
+<td>Five places (FC item 14); green tick on queued (G02-P32); DELIVERY says "nothing yet" while loading and sends staff to a resend that does not exist (G02-P39, G02-P41)</td>
+<td><strong>Activity log</strong> is the one place for "did it go out?": a word status per row (Sent / Waiting / Held / Failed), search and date filter, and every row opens its source record or supplier (FC D10, D12). Supplier requests › Delivery keeps its per-supplier view and links in</td>
+<td>BF-94, BF-107</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Lead sheets</td>
+<td>Connect, map, test are three unconnected actions (FC B9); editing a paused connection switches it on (G14-P40)</td>
+<td>"Connect a sheet" is one guided sequence: link › map columns › test › switch on, each step showing its result</td>
+<td>BF-128, BF-127, BF-65</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Order of operations kept exactly</strong> (G01, FC E): sign-in › staff record read with retries › forced password change › console; the gate reads only the person's own staff record; the two owner accounts keep their made-up record (BF-62); a person may change only <code>mustChangePassword</code> and <code>notify</code> on their own record; only overrides are stored in the owner's notification rules, in-app always on (G01 must-keep); health banner three strikes (KP-163); gateway actions <code>testWhatsApp</code>, <code>testEmail</code>, the template actions and <code>syncLeadSheet</code> unchanged.</p>
+<p><strong>Dead ends closed:</strong> G01-P30, G01-P38, G02-P36, G14-P7 (section 4.6).</p>
+<h3 id="45-not-yet-studied-end-to-end-website-catalogue-and-campaign-pages">4.5 Not yet studied end to end: website catalogue and campaign pages</h3>
+<p>AUDIT §5 records that two flows have no end-to-end study: keeping the website catalogue up to date (Packages, Group fares, Price list, Visas, Website content, CSV import) and a campaign page's life (create, edit, publish, pause). This draft gives them only their place in the rail (Website group), the page anatomy (section 2.5) and the one dead end the screen audit found there (G12-P4, a live campaign cannot be re-published, BF-91). Two flow studies for them (FD, catalogue and content; FE, campaign pages) were started after this draft began and were not yet in <code>audit/</code> when it was written. <strong>This section must be completed from FD and FE before their batches start</strong>, as AUDIT §5 asks; nothing here should be read as a design for them.</p>
+<h3 id="46-every-dead-end-in-the-audit-and-how-it-is-closed">4.6 Every dead end in the audit, and how it is closed</h3>
+<p>The audit records 38 problems of type "navigation-dead-end" (INDEX.json <code>counts.by_category</code>). Each is closed below. "N" and "BF" rows are closed only once the owner answers; until then the screen says honestly what happens today.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Sev.</th>
+<th>Screen</th>
+<th>Dead end</th>
+<th>Closed by</th>
+<th>Waits for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G01-P4</td>
+<td>major</td>
+<td>G01-S19</td>
+<td>Only booking alerts open anything</td>
+<td>Every alert with a record has "Open" to its address (2.10)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G01-P6</td>
+<td>major</td>
+<td>G01-S12</td>
+<td>One address for everything</td>
+<td>Addresses (2.7)</td>
+<td>none (N2 only for sub-paths)</td>
+</tr>
+<tr>
+<td>G01-P9</td>
+<td>major</td>
+<td>G01-S17</td>
+<td>"View website" replaces the console</td>
+<td>Account menu item, live site, new tab (2.4)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G01-P30</td>
+<td>major</td>
+<td>G01-S18</td>
+<td>No change password, no alert settings</td>
+<td>Account menu items (2.4)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G01-P32</td>
+<td>minor</td>
+<td>G01-S17</td>
+<td>Group word is a hidden jump</td>
+<td>Breadcrumb list › record; group word removed (2.4)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G01-P38</td>
+<td>major</td>
+<td>G01-S10</td>
+<td>No Sign out when access cannot be checked</td>
+<td>Sign out on every front-door and crash screen (4.4)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G02-P8</td>
+<td>major</td>
+<td>G02-S9</td>
+<td>Follow-up rows do nothing</td>
+<td>Rows open the enquiry; "View all N" opens Enquiries filtered (2.3)</td>
+<td>none (wording: BF-110, what "due" means)</td>
+</tr>
+<tr>
+<td>G02-P9</td>
+<td>major</td>
+<td>G02-S3</td>
+<td>18 tiles, none clickable</td>
+<td>Every tile opens its list at an address with that view (2.3, 2.7)</td>
+<td>none (wording: BF-111)</td>
+</tr>
+<tr>
+<td>G02-P18</td>
+<td>minor</td>
+<td>G02-S6</td>
+<td>"Open the Finance Dashboard", no link</td>
+<td>Retry in place and a link to Money overview</td>
+<td>none (who sees the block: BF-54)</td>
+</tr>
+<tr>
+<td>G02-P36</td>
+<td>minor</td>
+<td>G02-S22</td>
+<td>"Turn this setting on", no link</td>
+<td>Empty state button opens Settings › that page (2.7)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G02-P41</td>
+<td>major</td>
+<td>G02-S28</td>
+<td>"Press resend" where no resend exists</td>
+<td>Delivery rows open the request (where Send lives); supplier rows open the supplier (4.2, 4.4)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G04-P20</td>
+<td>minor</td>
+<td>G04-S5</td>
+<td>Greyed PDF buttons point to an action on another screen</td>
+<td>"Create PDF" opens the quotation at the PDF step (<code>&amp;step=review</code>, 2.7)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G04-P29</td>
+<td>blocker</td>
+<td>G04-S11</td>
+<td>Issued vouchers vanish on leaving the tab</td>
+<td>Session-wide list, last voucher on the booking row (4.1 step 10)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G04-P31</td>
+<td>major</td>
+<td>G04-S9</td>
+<td>Six grey buttons, "save to Drive first"</td>
+<td>Honest "PDF not available yet", share buttons hidden (4.1 step 10)</td>
+<td>none (whether a PDF must exist: BF-100)</td>
+</tr>
+<tr>
+<td>G04-P48</td>
+<td>major</td>
+<td>G04-S16</td>
+<td>Every staff member opens Rates to a lock</td>
+<td>Rates tab hidden from people who cannot use it, and its data not loaded for them (2.5)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G05-P20</td>
+<td>major</td>
+<td>G05-S6</td>
+<td>"Refresh this row" unreachable</td>
+<td>Back under the request's More (4.2 step 3)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G05-P43</td>
+<td>major</td>
+<td>G05-S17</td>
+<td>PDF attachments cannot be opened</td>
+<td>Open or Download for every file type</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G06-P76</td>
+<td>minor</td>
+<td>G06-S23</td>
+<td>Hotels cannot be deleted or found</td>
+<td>Search and row menu; Delete only if approved</td>
+<td>N10</td>
+</tr>
+<tr>
+<td>G06-P87</td>
+<td>major</td>
+<td>G06-S8</td>
+<td>An approval cannot be taken back</td>
+<td>"Change approved supplier" with stated consequences</td>
+<td>BF-11</td>
+</tr>
+<tr>
+<td>G07-P41</td>
+<td>major</td>
+<td>G07-S1</td>
+<td>Settings hub closes before each panel</td>
+<td>One settings page with sections (4.2)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G08-P1</td>
+<td>blocker</td>
+<td>G08-S6</td>
+<td>Booking status cannot move</td>
+<td>Status control in the booking header calling the existing stage write</td>
+<td>BF-84</td>
+</tr>
+<tr>
+<td>G08-P9</td>
+<td>major</td>
+<td>G08-S1</td>
+<td>Older bookings unreachable for department staff</td>
+<td>"Showing the newest 300 · Load older" always visible (3.2)</td>
+<td>none (wording of totals: BF-79)</td>
+</tr>
+<tr>
+<td>G08-P32</td>
+<td>major</td>
+<td>G08-S14</td>
+<td>Customer details and assignee cannot be corrected</td>
+<td>"Edit customer" and "Reassign" through the existing save</td>
+<td>N6</td>
+</tr>
+<tr>
+<td>G08-P33</td>
+<td>major</td>
+<td>G08-S10</td>
+<td>A service added by mistake cannot be removed</td>
+<td>"Remove service" for services with no voucher, or a clear cancel path</td>
+<td>N7 (with BF-85, BF-116)</td>
+</tr>
+<tr>
+<td>G08-P53</td>
+<td>minor</td>
+<td>G08-S21</td>
+<td>"Added in this sitting" rows do nothing</td>
+<td>Rows open the booking; labelled "Use as template"</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G08-P62</td>
+<td>minor</td>
+<td>G08-S15</td>
+<td>History stops at 40 lines, silently</td>
+<td>"Showing the latest 40 · Show earlier"</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G09-P1</td>
+<td>blocker</td>
+<td>G09-S5</td>
+<td>Uploaded PDF cannot be opened</td>
+<td>Open in new tab and Download</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G09-P4</td>
+<td>major</td>
+<td>G09-S2</td>
+<td>"1 earlier version" cannot be opened</td>
+<td>Earlier versions listed with date, uploader and Open</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G09-P39</td>
+<td>major</td>
+<td>G09-S15</td>
+<td>Reports hint names a button that rarely appears</td>
+<td>One shared "Load older" for list, calendar and reports</td>
+<td>none (wording of totals: BF-79)</td>
+</tr>
+<tr>
+<td>G09-P42</td>
+<td>minor</td>
+<td>G09-S3</td>
+<td>A wrong loose file stays for good</td>
+<td>"Replace" (the existing supersede); never delete</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G10-P32</td>
+<td>major</td>
+<td>G10-S14</td>
+<td>No search on File Costing</td>
+<td>Search in the filter bar (2.5)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G10-P48</td>
+<td>minor</td>
+<td>G10-S2</td>
+<td>"Go to another section and tick a switch"</td>
+<td>"Add a bank or cash account" opens the existing account form</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G10-P50</td>
+<td>minor</td>
+<td>G10-S19</td>
+<td>Accounts and parties cannot be retired</td>
+<td>"Archive" setting the existing enabled flag, confirmed</td>
+<td>N8</td>
+</tr>
+<tr>
+<td>G11-P8</td>
+<td>major</td>
+<td>G11-S10</td>
+<td>Accounts Admin locked out of two screens</td>
+<td>Hidden, or read-only with the real requirement (4.3)</td>
+<td>BF-54</td>
+</tr>
+<tr>
+<td>G11-P34</td>
+<td>major</td>
+<td>G11-S22</td>
+<td>Statement has no Close</td>
+<td>Statement opens as a page with Back, or a sheet with Close (3.4)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G12-P4</td>
+<td>major</td>
+<td>G12-S19</td>
+<td>A live campaign cannot be re-published</td>
+<td>"Publish changes" on a live campaign</td>
+<td>BF-91</td>
+</tr>
+<tr>
+<td>G12-P41</td>
+<td>major</td>
+<td>G12-S14</td>
+<td>PDF documents cannot be opened</td>
+<td>Open or Download for every file type</td>
+<td>none</td>
+</tr>
+<tr>
+<td>G14-P7</td>
+<td>major</td>
+<td>G14-S4</td>
+<td>Delete sends staff to the Firebase console</td>
+<td>Plain words about what remains (4.4 step 6)</td>
+<td>none (re-creating a login: BF-52)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Tally:</strong> 38 dead ends. <strong>30</strong> are closed by the navigation and page anatomy alone; for 7 of those an owner answer may still change the words shown (BF-52, BF-54, BF-79, BF-100, BF-110, BF-111), not the route. <strong>8</strong> have their route designed but open only once the owner answers the business rule behind them: G06-P87 (BF-11), G08-P1 (BF-84), G11-P8 (BF-54), G12-P4 (BF-91), G08-P32 (N6), G08-P33 (N7), G10-P50 (N8), G06-P76 (N10). The flow studies' missing hand-offs (FA 9, FB 8, FC 15) are covered in sections 4.1 to 4.4.</p>
+<hr />
+<h2 id="5-what-must-stay-exactly-and-the-owner-decisions-this-depends-on">5. What must stay exactly, and the owner decisions this depends on</h2>
+<h3 id="51-what-must-stay-exactly">5.1 What must stay exactly</h3>
+<p><strong>In plain words.</strong> The redesign moves and renames things on screen. It does not change who may open what, what the server is asked to do, in what order, or what numbers and money come out.</p>
+<p><strong>Permission gates.</strong>
+- All 37 gates exactly as in Appendix A, including the department-only gates (Accounts, Price list, Visas) and the owner-only gates (five Setup sections) (KP-155; BF-53 asks whether they should stay department-only).
+- The rail and Find receive only the already-filtered list; a gated section is never shown, searched or reachable by address (KP-155, KP-156; section 2.7 "access is checked on arrival").
+- Quotations stays open to everyone and directly after Home (owner order of 30 Oct 2026).
+- Inside sections: cost and margin hidden in Bookings and shown in Supplier requests (GR §5; BF-59); the quotation list's role scope (KP-022, BF-58); the finance rights resolved as today (BF-56).</p>
+<p><strong>The order of operations the backend expects</strong> (detailed in sections 4.1 to 4.4):
+- Quotations: save › store PDF › status › bookings list › voucher. A confirmed status creates the booking on the server; the voucher is refused if it carries amounts; a retry keeps the same number ("Retry save with the SAME number", G03-S27).
+- Supplier requests: create › server fan-out › quotes pulled › the approve chain called once › customer messages on <code>selectedQuoteId</code> › supplier "won" on <code>CONFIRMED</code> › <code>needBooking</code> › <code>paymentReceived</code> › <code>POST /admin/voucher/&lt;id&gt;</code>. A quote cannot be approved without a currency rate (BF-130).
+- Accounts: only the invoice path posts a sale from the sales side; Bookings never posts; "Record payment" and "Post to ledger", if approved, call the existing posting code.
+- Sign-in: staff record read › forced password change › console.</p>
+<p><strong>Fixed values.</strong> Numbering formats (MFLY-…, MF-BKG, MF-INV, RCP, MF-VCH and the rest, FA and FC constraints); status, scope, client type, discount type and theme sent as their display words, so on-screen renames go through a display map; server error codes kept and only the words around them change; the Urdu/English pre-print gate (<code>print_language.dart</code>) and the Premium and Simple PDF themes untouched; brand colours and the two fonts.</p>
+<p><strong>Behaviours to keep, restyled</strong> (KP): autosave with restore (KP-001), popup-guided creation (KP-002), the validity indicator (KP-003), PDF themes and language gate (KP-008, KP-009), the list KPI strip (KP-017), per-row Open / Edit, Download, Print, WhatsApp, Duplicate (KP-018; N5 for phones), the voucher picker (KP-057), remembered table state (KP-025), and the shell items KP-155 to KP-172 (sign-in wording, forced password change, three access states, dark-mode storage, bell and filters, health banner, deferred console library, guards, rail contrast, <code>/admin</code>-only serving, dialog width clamp, skeleton and "Try again", Dashboard KPI strip, money and date shapes).</p>
+<p><strong>Guards and pins this navigation work touches</strong> (GR): <code>check_owner_docs.mjs</code> (section table pattern and 63 labels in the owner's two documents), <code>test/console_states_test.dart</code>, <code>test/booking_lens_test.dart</code>, <code>test/notify_events_test.dart</code>, <code>tool/rules/b2cspeed.test.mjs</code>, <code>test/admin_redesign_golden_test.dart</code>, <code>test/admin_menu_drawer_test.dart</code>, <code>check_spa_fallback.mjs</code>, <code>check_routes_parity.mjs</code>, <code>check_glyphs</code> ("›" U+203A, never U+2192; "Ctrl+K" in letters), <code>check_toolbars</code>, <code>check_dialog_actions</code>, <code>check_density</code>, <code>check_contrast</code>, the bundle budget (1,050,000 bytes brotli for <code>main.dart.js.br</code>; nothing for navigation goes outside the deferred console library). They are re-pointed in one commit per batch, never loosened.</p>
+<p><strong>Deliberately not done.</strong> No new package; no change to the route table in <code>app_router.dart</code>; no server-configuration change; no new gateway action; no server-side search; no new stored field without an owner answer; no personal reordering of the rail; no bottom tab bar.</p>
+<h3 id="52-owner-decisions-this-draft-depends-on-bf">5.2 Owner decisions this draft depends on (BF)</h3>
+<p>Bold: answer before the navigation batch that needs it.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Questions</th>
+<th>What they decide here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Shell and permissions</td>
+<td><strong>BF-53</strong>, <strong>BF-54</strong>, BF-55, BF-57, BF-58, BF-60, BF-79, BF-89, BF-106, BF-108, BF-110, BF-111</td>
+<td>Which sections and buttons each person sees; what Home shows; whether totals say "of the newest N"; whether opening the console keeps sending follow-up reminders (kept until answered, KP "once per session")</td>
+</tr>
+<tr>
+<td>Sales</td>
+<td><strong>BF-01</strong>, <strong>BF-02</strong>, BF-03, BF-07, BF-08, <strong>BF-22</strong>, <strong>BF-24</strong>, <strong>BF-31</strong>, BF-33, BF-68, BF-69, BF-81, <strong>BF-82</strong>, BF-85, <strong>BF-86</strong>, BF-95, BF-96, BF-99, <strong>BF-100</strong>, BF-101, BF-102, BF-116</td>
+<td>The main button at each stage of a quotation, booking and invoice, and which Related links exist</td>
+</tr>
+<tr>
+<td>Procurement</td>
+<td><strong>BF-10</strong>, BF-11, BF-12, BF-13, BF-15, BF-16, <strong>BF-17</strong>, BF-19, BF-83, BF-94, BF-97, BF-129, BF-130, BF-131, BF-133, BF-134, BF-136, BF-137</td>
+<td>Who may approve; the order of "Ask to hold" and "Payment received"; what Cancel and Undo approval do</td>
+</tr>
+<tr>
+<td>Accounts</td>
+<td><strong>BF-22</strong>, <strong>BF-23</strong>, <strong>BF-24</strong>, BF-26, BF-27, BF-29, BF-34, <strong>BF-35</strong>, BF-37, BF-38, BF-39, BF-41, BF-42, BF-43, BF-44, <strong>BF-45</strong>, BF-46, BF-56, BF-78</td>
+<td>The "Not yet in the books" list, "Record payment", the approval queue, statement defaults, which profit figure is the books'</td>
+</tr>
+<tr>
+<td>Admin</td>
+<td><strong>BF-51</strong>, <strong>BF-52</strong>, BF-62, BF-63, BF-65, BF-67, BF-76, BF-107, BF-109, BF-124, BF-125, BF-127, BF-128, BF-138, BF-141</td>
+<td>First login, adding staff, one place per alert, the guided sheet connection</td>
+</tr>
+<tr>
+<td>Statuses</td>
+<td><strong>BF-84</strong>, BF-87, BF-88, BF-91</td>
+<td>Whether booking stages move; campaign re-publishing</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="53-new-questions-raised-by-this-draft-no-bf-number-yet">5.3 New questions raised by this draft (no BF number yet)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Choices</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>N1</strong></td>
+<td>May the sidebar be regrouped into Sales, Operations, Website, Accounts and Setup, and renamed in business words (section 2.2)? KP-155 keeps today's "order, labels and gates"; gates are not touched.</td>
+<td>(a) Yes, with the words in 2.2 · (b) Yes, with my changes to the words · (c) Keep today's order and names; only fold the groups</td>
+<td>Every other navigation change can go ahead under (c); (a) or (b) also rewrites <code>docs/OWNER-TODO.md</code> and <code>docs/COWORK-OWNER-TASKS.md</code> in the same change</td>
+</tr>
+<tr>
+<td>N2</td>
+<td>Addresses: query on <code>/admin</code> (no server change), or <code>/admin/&lt;section&gt;</code> sub-paths (needs a server-configuration change and new routes in the shared router)?</td>
+<td>(a) Query on <code>/admin</code> (recommended) · (b) Sub-paths, as a separate approved server change</td>
+<td>(a) is inside the UI layer</td>
+</tr>
+<tr>
+<td><strong>N3</strong></td>
+<td>When a quotation booking is added to Bookings, may the console write the quotation number into the booking's existing "quotation number" field, so the two records link both ways?</td>
+<td>(a) Yes · (b) Prefill only, no link</td>
+<td>Closes FA F2 (two registers)</td>
+</tr>
+<tr>
+<td>N4</td>
+<td>May a supplier request with an issued voucher be added to Bookings, prefilled, so operations see it?</td>
+<td>(a) Yes, by a button · (b) No</td>
+<td>Closes FB step 14</td>
+</tr>
+<tr>
+<td>N5</td>
+<td>On a phone, may Print and Duplicate sit under the card's "More" (two taps) while Open, WhatsApp and Download stay on the card?</td>
+<td>(a) Yes · (b) All five on the card</td>
+<td>KP-018 reading at 390 px</td>
+</tr>
+<tr>
+<td>N6</td>
+<td>May staff correct a booking's customer details and hand it to a colleague ("Edit customer", "Reassign"), through the existing booking save?</td>
+<td>(a) Yes · (b) Owner and managers only · (c) No</td>
+<td>G08-P32</td>
+</tr>
+<tr>
+<td>N7</td>
+<td>May a service added by mistake be removed from a booking when no voucher was issued for it? (Related: BF-85, BF-116.)</td>
+<td>(a) Yes · (b) Only marked Cancelled, with clearer words</td>
+<td>G08-P33</td>
+</tr>
+<tr>
+<td>N8</td>
+<td>May accounts, customers and suppliers be archived (hidden from pickers, history kept)?</td>
+<td>(a) Yes · (b) No</td>
+<td>G10-P50</td>
+</tr>
+<tr>
+<td>N9</td>
+<td>May "Finish matching" on a bank statement save a record (statement date, closing balance, the ticked entries)?</td>
+<td>(a) Yes · (b) No: matching stays tick-by-tick</td>
+<td>FC D9, G11-P3</td>
+</tr>
+<tr>
+<td>N10</td>
+<td>May hotels on the Supplier requests › Hotels tab be deleted (confirmed), or only hidden?</td>
+<td>(a) Delete · (b) Hide only, with search</td>
+<td>G06-P76</td>
+</tr>
+<tr>
+<td>N11</td>
+<td>May invoices and receipts be sent to the customer on WhatsApp or email from the console, and should the message carry the amount?</td>
+<td>(a) Yes, with the amount · (b) Yes, without · (c) No</td>
+<td>FA F21 and hand-off 8</td>
+</tr>
+<tr>
+<td>N12</td>
+<td>Dark mode: finish it with a full dark set, or remove the switch? (Shared with the design-system draft; RS §14.)</td>
+<td>(a) Finish · (b) Remove</td>
+<td>G01-P40; decides whether "Dark mode" is in the account menu</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="6-suggested-build-order-for-the-navigation">6. Suggested build order for the navigation</h2>
+<p>The design system's tokens and core components come first, as the request requires; the navigation batches start only after the shared button, input, sheet, table-to-card, badge, toast, empty-state and page-header components exist. Each batch is one verifiable step: build, analyser, tests and every guard green; before and after screenshots at 1440 and 390 px; a plain-language changelog.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Batch</th>
+<th>Content</th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nav-0</td>
+<td>Screenshot rig for the shell (GR §4.6). Spike that proves the address scheme: same page on query change, no Meta Pixel page view, deferred library stays loaded (2.7). No visible change</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Nav-1</td>
+<td>Addresses for every section and sub-page, tab title, browser Back, the leave guard, the new top bar and account menu; console arrows removed; pins re-pointed in one commit</td>
+<td>N2 (a)</td>
+</tr>
+<tr>
+<td>Nav-2</td>
+<td>Rail: groups, folding, remembered state, active row in view, distinct icons; labels as approved; owner documents rewritten in the same commit</td>
+<td>N1, BF-53</td>
+</tr>
+<tr>
+<td>Nav-3</td>
+<td>Find and pinned / recent</td>
+<td>Nav-1</td>
+</tr>
+<tr>
+<td>Nav-4</td>
+<td>Record pages and the Related strip, sales first (enquiry, quotation booking, booking, invoice), then supplier requests</td>
+<td>BF-22, BF-24, BF-31, N3 for their links</td>
+</tr>
+<tr>
+<td>Nav-5</td>
+<td>Alerts panel with "Open" for every record</td>
+<td>Nav-1</td>
+</tr>
+<tr>
+<td>Nav-6</td>
+<td>Home "Needs you today" per role, every tile opening its list</td>
+<td>BF-54, BF-57, BF-110, BF-111</td>
+</tr>
+</tbody>
+</table></div>
+<p>The screen-by-screen plan sequences these with the screen batches; this table only fixes their order relative to each other.</p>
+<hr />
+<h2 id="7-what-each-design-skill-changed-in-this-draft">7. What each design skill changed in this draft</h2>
+<ul>
+<li><strong>interface-design.</strong> Pushed the draft from "a tidier sidebar" to "navigation is the product". Domain first: the console's world is a trip file (enquiry, quotation, booking, voucher, invoice, payment), so the signature element is the <strong>Related strip</strong> that threads one customer's trip across sections, and the record page is built around it. "One focal point per view" became the fixed place of the single main button. "Use what exists" kept AppTable, its peek, the builder's step rail and the Booking CRM's deep search instead of new pieces, and ruled out any new package. Named defaults were rejected: a 37-row flat rail, a bottom tab bar, a "run any command" palette.</li>
+<li><strong>ux-heuristics.</strong> The Trunk test became rule 1 and decided the top bar (page title gets width first, breadcrumb list › record, Find always visible). "Consistency and standards" produced one meaning each for "booking" and "voucher" and one row-click behaviour. "Recognition rather than recall" produced Find with pinned and recent items. "User control and freedom" produced working browser Back and the leave guard. The severity scale ordered the dead-end register and the "first to answer" marks.</li>
+<li><strong>design-everyday-things.</strong> Framed today's confusion as a mismatch of conceptual models (37 screens against one customer's trip) and the fix as making the system image match the trip. The gulf of evaluation produced the result panel after every hand-off ("Saved as … · next: Send on WhatsApp") and the stage strip on supplier requests. Signifiers: tiles and alert rows that look clickable are clickable. Constraints: greyed actions with a reason instead of failures after the click; order enforced only where the owner says so (BF-17, BF-82).</li>
+<li><strong>ux-designer.</strong> The modal / side panel / full-page decision tree set the rule for small dialogs, side sheets and record pages. The notification tree set toasts for results, banners for system state and the badge on the bell. The mobile checklist set the 44 px targets, the thumb-reach main button and full-screen sheets. "7±2" capped group sizes and led to the Accounts sub-labels and the folded Setup group.</li>
+</ul>
+<hr />
+<h2 id="appendix-a-todays-37-sections-and-their-gates">Appendix A. Today's 37 sections and their gates</h2>
+<p>Copied from G01-S13 (<code>admin_dashboard.dart:76-113</code> for the predicates, <code>:115-251</code> and <code>:479</code> for the entries). Gates do not change in this plan.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Label today</th>
+<th>Group today</th>
+<th>Gate</th>
+<th>Proposed (section 2.2)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Dashboard</td>
+<td>OPERATIONS</td>
+<td>everyone</td>
+<td>Home</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Quotations</td>
+<td>OPERATIONS</td>
+<td>everyone (owner order 30 Oct 2026)</td>
+<td>Sales › Quotations</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Leads &amp; CRM</td>
+<td>OPERATIONS</td>
+<td><code>crm.view</code></td>
+<td>Sales › Enquiries</td>
+</tr>
+<tr>
+<td>4</td>
+<td>CRM Insights</td>
+<td>OPERATIONS</td>
+<td><code>crm.insights</code></td>
+<td>Sales › Sales reports</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Booking CRM</td>
+<td>OPERATIONS</td>
+<td><code>bookings.view</code></td>
+<td>Operations › Bookings</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Marketing Pages</td>
+<td>OPERATIONS</td>
+<td><code>marketing.view</code></td>
+<td>Website › Campaign pages</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Google Sheets</td>
+<td>OPERATIONS</td>
+<td><code>sheets.view</code></td>
+<td>Setup › Lead sheets</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Invoices &amp; Receipts</td>
+<td>OPERATIONS</td>
+<td><code>invoices.view</code></td>
+<td>Sales › Invoices and receipts</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Packages &amp; Services</td>
+<td>OPERATIONS</td>
+<td><code>packages.view</code></td>
+<td>Website › Packages</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Group Tickets</td>
+<td>OPERATIONS</td>
+<td><code>groupTickets.view</code></td>
+<td>Website › Group fares</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Services &amp; Rates</td>
+<td>OPERATIONS</td>
+<td>department Visa, Hotels, Ticketing or Transport, or owner</td>
+<td>Website › Price list</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Visas</td>
+<td>OPERATIONS</td>
+<td>department Visa, or owner</td>
+<td>Website › Visas</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Procurement Desk</td>
+<td>OPERATIONS</td>
+<td><code>procurement.view</code></td>
+<td>Operations › Supplier requests</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Finance Dashboard</td>
+<td>ACCOUNTING</td>
+<td>owner, or department Accounts and <code>accounts.view</code></td>
+<td>Accounts › Money overview</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Chart of Accounts</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Setup › Chart of accounts</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Journal Entry</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Accounts › Journal entry</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Bank Reconciliation</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Accounts › Match bank statement</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Customers</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Accounts › Customer accounts</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Vendors</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Accounts › Supplier accounts</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Statements</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Accounts › Customer statements</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Posting Center</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Accounts › Record a transaction</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Vouchers</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Accounts › Accounting entries</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Bank &amp; Cash</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Accounts › Bank and cash</td>
+</tr>
+<tr>
+<td>24</td>
+<td>File Costing</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Accounts › Booking file profit</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Service Costing</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Accounts › Package costs</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Reports &amp; Statements</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Accounts › Reports</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Tax &amp; Charges</td>
+<td>ACCOUNTING</td>
+<td>same (inside: owner only)</td>
+<td>Setup › Tax and charges</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Document Branding</td>
+<td>ACCOUNTING</td>
+<td>same (inside: owner only)</td>
+<td>Setup › Document wording</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Finance Users</td>
+<td>ACCOUNTING</td>
+<td>same</td>
+<td>Setup › Finance permissions</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Website Content</td>
+<td>MANAGE</td>
+<td><code>content.edit</code></td>
+<td>Website › Website content</td>
+</tr>
+<tr>
+<td>31</td>
+<td>User Management</td>
+<td>MANAGE</td>
+<td>owner, or <code>users.view</code></td>
+<td>Setup › Staff and access</td>
+</tr>
+<tr>
+<td>32</td>
+<td>WhatsApp Templates</td>
+<td>MANAGE</td>
+<td>the two owner accounts</td>
+<td>Setup › Staff WhatsApp messages</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Vendor WA Templates</td>
+<td>MANAGE</td>
+<td><code>procurement.manage</code></td>
+<td>Setup › Supplier WhatsApp messages</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Twilio / WhatsApp Setup</td>
+<td>MANAGE</td>
+<td>the two owner accounts</td>
+<td>Setup › WhatsApp connection</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Email &amp; AI Setup</td>
+<td>MANAGE</td>
+<td>the two owner accounts</td>
+<td>Setup › Email and AI connection</td>
+</tr>
+<tr>
+<td>36</td>
+<td>System Logs</td>
+<td>MANAGE</td>
+<td>the two owner accounts</td>
+<td>Setup › Activity log</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Settings</td>
+<td>MANAGE</td>
+<td>the two owner accounts</td>
+<td>Setup › Settings</td>
+</tr>
+</tbody>
+</table></div>
+<p>How <code>_perm</code> resolves (<code>permissions.dart:458</code>): the owner and the System Admin role hold every key; an account with a saved permission map is checked against it; otherwise the department defaults apply. The ACCOUNTING gate needs department Accounts as well as <code>accounts.view</code>, so a System Admin outside Accounts does not see it (BF-53).</p></div></body></html>

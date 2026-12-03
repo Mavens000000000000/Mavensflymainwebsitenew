@@ -1,0 +1,2438 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DS1 — Design system today: tokens and shared components</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="ds1--design-system-today-tokens-and-shared-components">DS1 — Design system today: tokens and shared components</h1>
+<p>Phase 0 audit, read-only. Written 2026-12-03 from the working tree at commit bdcd975.
+STATUS: complete (sections 0 to 10).</p>
+<p>File legend (every file name below is unique in the repo):
+<code>tokens.dart</code> = lib/core/design/tokens.dart · <code>typography.dart</code> = lib/core/design/typography.dart · <code>console_palette.dart</code> = lib/core/design/console_palette.dart · <code>app_theme.dart</code> = lib/core/theme/app_theme.dart (the only file in lib/core/theme/) · <code>admin_tokens.dart</code> = lib/features/admin/design/admin_tokens.dart · <code>admin_ui.dart</code>, <code>app_table.dart</code>, <code>admin_responsive.dart</code>, <code>admin_sidebar.dart</code>, <code>admin_topbar.dart</code> = lib/features/admin/widgets/… · <code>dashboard_*.dart</code> = lib/features/admin/dashboard/… · other <code>admin_*.dart</code>, <code>booking_*.dart</code> = lib/features/admin/… · guards = tool/build/check_*.mjs.</p>
+<p>Counts are grep counts over lib/features/admin (84 Dart files, 60,700 lines), excluding the PDF code in quotation/document/ unless stated. Contrast ratios are WCAG 2.x relative-luminance ratios computed with the same formula as tool/build/check_contrast.mjs:25-32.</p>
+<h2 id="summary-for-synthesis">Summary for synthesis</h2>
+<ol>
+<li><strong>There is one live token set, not two.</strong> <code>admin_tokens.dart</code> (AdminColors, AdminSpacing, AdminRadius, AdminShadow, AdminType, AdminBreakpoints; "Mavens Live", commit 28954ce, 2026-10-30) is imported by no file in lib/ or test/. Sidebar, top bar, dashboard cards and every quotation screen import <code>tokens.dart</code> + <code>typography.dart</code> (+ <code>console_palette.dart</code>). Treat AdminColors as an unused proposal. Its text greys fail contrast (textTertiary #98A2B6 = 2.57:1 on white, textSecondary #6B778C = 4.29:1 on its own page ground).</li>
+<li><strong>Live system = <code>cc</code> (ConsolePalette) over AppColors</strong>, plus AppSpace / AppRadius / AppShadows / AppMotion / AppType and the <code>AppTheme.console</code> Material theme. About 1,120 <code>cc.*</code> colour reads and 822 <code>AppType.*</code> calls in the console.</li>
+<li><strong>Ice blue #0E7BDA exists</strong> as <code>AppColors.gold500</code> (tokens.dart:38) and is <code>ColorScheme.secondary</code> (app_theme.dart:25). It measures 4.32:1 on white and white on it is 4.32:1, so it cannot carry body-size text or small white labels. The console's working interactive blue is gold600 #0063BE (5.95:1), reached as <code>cc.accent</code>.</li>
+<li><strong>No gold exists.</strong> <code>gold100…gold700</code> are a blue ramp since the owner directive of 2026-07-07 (tokens.dart:31-42). The only conflict is the name: <code>cc.gold600</code> is read 73 times and means "accent blue".</li>
+<li><strong>"Byte-locked" is a convention, not a checksum.</strong> Nothing hashes tokens.dart or typography.dart. What breaks if they change: test/console_theme_test.dart (30+ exact values, lines 44-198), check_contrast.mjs (parses tokens.dart by regex and fails the build under 4.5:1 / 3:1), check_motion.mjs (needs the literal <code>AppMotion.reduced(</code>), golden PNGs, and the remaining public Flutter routes that paint from the same constants. New tokens can be added beside them; existing values and declaration syntax should not move.</li>
+<li><strong>The type scale is the marketing site's.</strong> The scale offers 12 styles; the console overrides the size 370 times with 28 distinct values (8 to 40). <code>AppType.bodySmall</code> (Nunito 14.5/1.65 w500) is 503 of 822 calls. Unstyled text and text typed into fields fall back to the site body style, Nunito 16.5px at 1.75 line height (typography.dart:119-122, app_theme.dart:42).</li>
+<li><strong>Smallest type on screen:</strong> 8px (role under the user name, admin_topbar.dart:363), 8.5px (every StatusPill, admin_ui.dart:174; the bell badge, admin_topbar.dart:187), 9px (AppTable column headers, row count and pager; top-bar breadcrumb and date). 61 literal sizes are below 11px.</li>
+<li><strong>Faces:</strong> Montserrat for headings, eyebrows, pills, button labels, column headers and money (<code>AppType.price</code>); Nunito for body. Bundled weights 400/500/600/700/800 of each (assets/google_fonts). The Material fallback family "Roboto" is aliased to Nunito-Regular (pubspec.yaml:101-104). No monospace face is bundled; one screen asks for one (admin_wa_vendor_templates.dart:209).</li>
+<li><strong>Spacing</strong> AppSpace 2/4/6/8/10/12/16/24/32/48 (tokens.dart:172-197); used mostly as md=16 (454) and sm=8 (357); 253 raw EdgeInsets numbers remain. <strong>Radius</strong> AppRadius 8/12/16/24/32/40/pill; in use sm 12 (44), md 16 (37), pill (25), xs 8 (19), plus 18 literal <code>circular(8)</code>. <strong>Shadows</strong> e1/e2/e3 tinted #004577; shared cards still use the heavier marketing <code>AppShadows.rest</code> (StatCard, AdminPanel).</li>
+<li><strong>Borders are two strengths at once.</strong> Theme-drawn controls (inputs, outlined buttons, dialogs, dividers, chips) use lineStrong #6991B8 = 3.31:1; hand-drawn containers (AdminPanel, StatCard, FilterDropdown, AppTable frame and rows) use <code>cc.line</code> #C9D7E9 = 1.46:1 (71 reads against 1 read of <code>cc.lineStrong</code>).</li>
+<li><strong>Motion:</strong> <code>AppMotion.uiFast</code> 110ms and <code>uiBase</code> 160ms exist (tokens.dart:473-474) and are used only by the theme's button styles. No console file reads AppMotion; they hard-code 160ms + Curves.easeOut (4 places), a 1100ms skeleton pulse and a 250ms search debounce. Section changes have no transition. check_motion.mjs skips lib/features/admin (line 27).</li>
+<li><strong>Dark console is partial.</strong> <code>cc</code> flips about 1,120 colour reads correctly, but <code>consoleTheme()</code> builds dark from <code>ThemeData.dark()</code> (console_palette.dart:257) and so loses every <code>AppTheme.console</code> override: compact buttons and fields, 8px radii, focus rings, tab, snackbar, list-tile and chip themes, and the Montserrat/Nunito text theme. Shared pieces that hard-code white or AppColors break: ConsoleSelectCard selected state = white on #E8EFF7, 1.16:1 (admin_ui.dart:859,878); the four dashboard widgets paint white cards under light text, 1.16:1; the dashboard greeting name drops to 1.66:1. Decide in the plan: finish dark or remove the toggle.</li>
+<li><strong>Contrast guard coverage:</strong> check_contrast.mjs reads tokens.dart only. It does not see admin_tokens.dart, alpha tints other than the three StatusPill pairs, literals, or any call site. It passes today. Unchecked failures found by hand: Dashboard KPI label ink300 at 90% on white = 2.77:1 at 10px (dashboard_kpi_card.dart:68-71); StatusPill "good" on a selected or page-ground row = 3.94 to 4.38:1; avatar initial on the light end of goldGradient = 3.01:1.</li>
+<li><strong>Shared components that exist and are used:</strong> dialogWidth (70 call sites / 23 files), DetailRow (59/5), StatusPill (45/17), runGuarded (40/17), AdminPanel (29/16), StatCard (25/6), AsyncSection (25/17), FilterDropdown (21/7), confirmDialog (20/16), SectionToolbar (17/17), EmptyState (14/12), InfoHint (12/9), AppTable (6/6), ToolbarSearch (5/5), ConsoleSelectCard (4/2), ConsoleTableSkeleton (2/2). <strong>Unused:</strong> AppMeter, MoneyText, ResponsivePage, AdminQuotationButton.</li>
+<li><strong>There is no shared button, text field, select, dialog shell, tabs, toast, page header or form-validation component.</strong> Screens call Material directly: 139 FilledButton, 99 OutlinedButton, 155 TextButton, 147 IconButton, 238 TextField, 299 InputDecoration, 56 DropdownButtonFormField, 112 showDialog, 89 AlertDialog, about 150 snackbars, 7 TabBar, 6 SegmentedButton. Styling comes from <code>AppTheme.console</code>, with 38 local <code>styleFrom</code> overrides.</li>
+<li><strong>Three KPI cards, three panels, three empty states, four table styles</strong> live side by side (StatCard / DashboardKpiCard / finance <code>_Kpi</code>; AdminPanel / DashboardPanel / finance <code>_PanelCard</code>; EmptyState / AppTable empty / <code>_DashboardEmpty</code>; AppTable / finance <code>_ReportTable</code> / DataTable ×2 / ListTile lists in 24 files).</li>
+<li><strong>AppTable is the strongest asset:</strong> search with 250ms debounce, sort, column chooser, bulk select with honest counts, CSV export of what is on screen, 50-row pages, quick-view panel (side panel at ≥1180px, bottom sheet below), per-session memory. Only 6 screens use it. On a phone it scrolls sideways; rows are 38px with 32px icon buttons.</li>
+<li><strong>Feedback rules today:</strong> <code>runGuarded</code> is silent on success unless the caller passes a message, and prints <code>Failed: $e</code> (the raw exception) on failure (admin_ui.dart:747-774). Of 150 snackbars, 116 are the default navy bar, 30 are red (<code>cc.error</code>), 1 is green; 43 print an exception's text to staff. Inline validation barely exists: 5 <code>errorText:</code> and 11 <code>validator:</code> against 253 text fields.</li>
+<li><strong>Breakpoints are not a system:</strong> 400, 420, 560, 640, 760, 900, 940, 980, 1080, 1180 all appear as literals; two different classes are both named <code>AdminBreakpoints</code> (admin_tokens.dart:189, unused; admin_responsive.dart:24). 19 different dialog widths are passed to <code>dialogWidth</code> (380 to 1100).</li>
+<li><strong>Guards a v2 must keep green:</strong> glyphs (passes), toolbars (passes, 350 Rows), dialog actions (passes, 109 lists), contrast (passes), motion (passes; console exempt), and density. <strong>check_density.mjs fails in this working tree</strong> on quotation/quotation_new_flow.dart:139 (<code>EdgeInsets.all(AppSpace.lg)</code> with no <code>// density: generous</code> marker).</li>
+<li><strong>Cheapest migration:</strong> keep <code>cc</code> and AppType as the engine and add a v2 semantic layer that aliases them; fix the theme once (text theme, snackbar variants, dark built from the console theme); build about 12 missing components; then migrate screen by screen. Do not adopt AdminSpacing/AdminRadius names: <code>md</code>, <code>lg</code>, <code>xl</code> mean different numbers there than in AppSpace/AppRadius.</li>
+</ol>
+<hr />
+<h2 id="0-corrections-to-the-brief-and-how-the-console-is-wired">0. Corrections to the brief, and how the console is wired</h2>
+<p><strong>0.1 The "newer Mavens Live tokens" are not in use.</strong>
+- <code>grep -rn "admin_tokens" lib test tool</code> returns one hit, a comment (test/flutter_test_config.dart:19). <code>grep -rn "AdminColors\|AdminType\|AdminSpacing\|AdminRadius\|AdminShadow" lib test</code> returns nothing outside admin_tokens.dart itself.
+- The files the brief lists as using the newer tokens import the older ones: admin_sidebar.dart:26-27 (<code>tokens.dart</code>, <code>typography.dart</code>), admin_topbar.dart:25-27 (adds <code>console_palette.dart</code>), dashboard_kpi_card.dart:10-11, dashboard_panel.dart:9-10, dashboard_progress_bar.dart:9, dashboard_section_header.dart:8-9, and all of quotation/*.dart (for example admin_quotation_list.dart:13-15).
+- So "two visual systems side by side" is true visually (the 2026-10-30 chrome looks different from older screens) but both are painted from the same constants. The differences are in how each file overrides sizes and which components it rolls for itself.</p>
+<p><strong>0.2 Theme wiring (three layers).</strong>
+1. <code>MaterialApp.router(theme: AppTheme.light)</code> (lib/main.dart:109): the public site's theme.
+2. The <code>/admin</code> route wraps <code>AdminScreen</code> in <code>Theme(data: AppTheme.console)</code> (lib/core/routing/app_router.dart:95-97). <code>AppTheme.console</code> is <code>light.copyWith(...)</code> (app_theme.dart:168-331).
+3. <code>AdminDashboard.build</code> wraps the signed-in console in <code>Theme(data: consoleTheme(cc, Theme.of(context)))</code> inside a <code>ValueListenableBuilder</code> on <code>consoleBrightness</code> (admin_dashboard.dart:359-365). In light, <code>consoleTheme</code> returns the inherited theme untouched (console_palette.dart:256). In dark it returns a new theme built from <code>ThemeData.dark()</code> (console_palette.dart:257-313).</p>
+<p><strong>0.3 <code>cc</code> is a global, not an inherited value.</strong> <code>ConsolePalette get cc =&gt; consoleBrightness.value ? ConsolePalette.night : ConsolePalette.light</code> (console_palette.dart:316-317). Any widget can read it without a BuildContext; the console root rebuilds when it changes. <code>AppType</code> colour defaults also resolve through <code>cc</code> (typography.dart:61 and every style after it), so a style called with no colour follows the console brightness.</p>
+<hr />
+<h2 id="1-palettes">1. Palettes</h2>
+<p>Four sources of colour reach the screen: (a) AppColors, read through <code>cc</code> or directly; (b) ConsoleDark, read through <code>cc</code> in dark; (c) Material ColorScheme tones generated by the theme; (d) raw literals. A fifth, AdminColors, is defined and unused.</p>
+<h3 id="11-appcolors--the-light-palette-tokensdart17-169-consolepalettelight-aliases-it-slot-for-slot-console_palettedart135-167">1.1 AppColors — the light palette (tokens.dart:17-169). <code>ConsolePalette.light</code> aliases it slot for slot (console_palette.dart:135-167).</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Token</th>
+<th>Hex</th>
+<th>Line</th>
+<th>Role in the console</th>
+<th><code>cc.</code> reads</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ink950</td>
+<td>#05101F</td>
+<td>19</td>
+<td>darkest stop of the rail gradient</td>
+<td>0</td>
+</tr>
+<tr>
+<td>ink900</td>
+<td>#0A1B33</td>
+<td>20</td>
+<td>tooltip ground on the rail; bulk-bar text</td>
+<td>4</td>
+</tr>
+<tr>
+<td>ink800</td>
+<td>#102748</td>
+<td>21</td>
+<td>brand navy; headings; primary button fill; snackbar ground</td>
+<td>52</td>
+</tr>
+<tr>
+<td>ink700</td>
+<td>#0C325B</td>
+<td>22</td>
+<td>secondary heading / icon</td>
+<td>20</td>
+</tr>
+<tr>
+<td>ink600</td>
+<td>#063C69</td>
+<td>23</td>
+<td>primary button hover (app_theme.dart:55)</td>
+<td>2</td>
+</tr>
+<tr>
+<td>ink500</td>
+<td>#004577</td>
+<td>24</td>
+<td>brand blue; links and figures; focus ring on ConsoleSelectCard</td>
+<td>57</td>
+</tr>
+<tr>
+<td>ink400</td>
+<td>#2E6B9C</td>
+<td>25</td>
+<td>icons</td>
+<td>1</td>
+</tr>
+<tr>
+<td>ink300</td>
+<td>#6D94BA</td>
+<td>26</td>
+<td>decorative only (guard exempts it, check_contrast.mjs:109)</td>
+<td>0 via cc; 2 via AppColors</td>
+</tr>
+<tr>
+<td>ink200</td>
+<td>#A8BFD8</td>
+<td>27</td>
+<td>site outlined-button border; <code>navGroup</code></td>
+<td>2</td>
+</tr>
+<tr>
+<td>ink100</td>
+<td>#D6E1EE</td>
+<td>28</td>
+<td>progress-bar track (dashboard_progress_bar.dart:24)</td>
+<td>6</td>
+</tr>
+<tr>
+<td>ink50</td>
+<td>#E9F0F9</td>
+<td>29</td>
+<td>tinted fill</td>
+<td>14</td>
+</tr>
+<tr>
+<td>gold700</td>
+<td>#0052A6</td>
+<td>36</td>
+<td>"accentStrong"; <code>info</code>; count pill text; sort arrow</td>
+<td>56</td>
+</tr>
+<tr>
+<td>gold600</td>
+<td>#0063BE</td>
+<td>37</td>
+<td>"accent"; input focus; tab indicator; StatCard default; EmptyState icon</td>
+<td>73</td>
+</tr>
+<tr>
+<td>gold500</td>
+<td>#0E7BDA</td>
+<td>38</td>
+<td><strong>ice blue</strong>; ColorScheme.secondary; route-loading spinner</td>
+<td>7</td>
+</tr>
+<tr>
+<td>gold400</td>
+<td>#3D99EC</td>
+<td>39</td>
+<td>light stop of goldGradient (avatar)</td>
+<td>1</td>
+</tr>
+<tr>
+<td>gold300</td>
+<td>#7FBFF6</td>
+<td>40</td>
+<td>snackbar action text; hero eyebrow</td>
+<td>7</td>
+</tr>
+<tr>
+<td>gold200</td>
+<td>#BFDFFA</td>
+<td>41</td>
+<td>hero greeting name</td>
+<td>1</td>
+</tr>
+<tr>
+<td>gold100</td>
+<td>#E8F2FC</td>
+<td>42</td>
+<td>count pill, bulk bar, peeked row, EmptyState circle</td>
+<td>17</td>
+</tr>
+<tr>
+<td>paper</td>
+<td>#F2F6FC</td>
+<td>47</td>
+<td>page ground (Scaffold, admin_dashboard.dart:527)</td>
+<td>10</td>
+</tr>
+<tr>
+<td>surface</td>
+<td>#FFFFFF</td>
+<td>48</td>
+<td>cards, tables, top bar, dialogs</td>
+<td>33</td>
+</tr>
+<tr>
+<td>mist</td>
+<td>#E2EAF6</td>
+<td>49</td>
+<td>table header band, chips, skeleton bars, selected row</td>
+<td>19</td>
+</tr>
+<tr>
+<td>line</td>
+<td>#C9D7E9</td>
+<td>50</td>
+<td>hairline; hand-drawn card and table borders</td>
+<td>71</td>
+</tr>
+<tr>
+<td>lineOnDark</td>
+<td>white 18%</td>
+<td>51</td>
+<td>not used in console</td>
+<td>0</td>
+</tr>
+<tr>
+<td>lineStrong</td>
+<td>#6991B8</td>
+<td>69</td>
+<td>"frame you can see": theme borders, AppTable header rule</td>
+<td>1 (plus 8 in app_theme.dart)</td>
+</tr>
+<tr>
+<td>textPrimary</td>
+<td>#102748</td>
+<td>74</td>
+<td>= ink800</td>
+<td>71</td>
+</tr>
+<tr>
+<td>textSecondary</td>
+<td>#2E425C</td>
+<td>75</td>
+<td>default body colour of AppType.body/bodySmall/bodyDense</td>
+<td>70</td>
+</tr>
+<tr>
+<td>textTertiary</td>
+<td>#3F5875</td>
+<td>83</td>
+<td>muted labels, captions, InfoHint icon, labelSmall default</td>
+<td>169</td>
+</tr>
+<tr>
+<td>textOnDark / Muted / Faint</td>
+<td>white / 91% / 75%</td>
+<td>84-86</td>
+<td>sign-in panel only (admin_screen.dart)</td>
+<td>0</td>
+</tr>
+<tr>
+<td>whatsapp</td>
+<td>#1FAD53</td>
+<td>89</td>
+<td>not reachable through <code>cc</code>; not used in console</td>
+<td>0</td>
+</tr>
+<tr>
+<td>success</td>
+<td>#1A7A4C</td>
+<td>98</td>
+<td>paid / won / confirmed</td>
+<td>118</td>
+</tr>
+<tr>
+<td>error</td>
+<td>#B3442E</td>
+<td>99</td>
+<td>failed / lost / destructive; the most-read colour in the console</td>
+<td>203</td>
+</tr>
+<tr>
+<td>warning</td>
+<td>#8A5A00</td>
+<td>105</td>
+<td>"awaiting a person"</td>
+<td>22</td>
+</tr>
+<tr>
+<td>info</td>
+<td>= gold700</td>
+<td>106</td>
+<td>defined, almost unused</td>
+<td>1</td>
+</tr>
+<tr>
+<td>navGroup</td>
+<td>= ink200 #A8BFD8</td>
+<td>122</td>
+<td>rail group headers</td>
+<td>AppColors only</td>
+</tr>
+<tr>
+<td>navItem</td>
+<td>#DCE8F5</td>
+<td>125</td>
+<td>rail labels</td>
+<td>AppColors only</td>
+</tr>
+<tr>
+<td>navIcon</td>
+<td>#B9CFE6</td>
+<td>128</td>
+<td>rail icons</td>
+<td>AppColors only</td>
+</tr>
+<tr>
+<td>navSelected</td>
+<td>= gold600</td>
+<td>138</td>
+<td>named for the guard; the rail paints the gradient</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Gradients (all <code>const LinearGradient</code>, top-left to bottom-right): <code>navSelectedGradient</code> gold600 → gold700 → ink500 (139-143); <code>inkGradient</code> ink950 → ink800 → ink500 (147-152), the rail and the sign-in panel; <code>goldGradient</code> gold400 → gold500 → ink500 (155-159), the top-bar avatar (admin_topbar.dart:343) ; <code>bandGradient</code> #E6EFFA → #D7E5F5 (164-168), site only. The dashboard hero uses its own inline gradient ink950 → ink800 → gold500 (admin_dashboard_home.dart:154-163).</p>
+<p><code>BrandColors</code> (app_theme.dart:10-18) is a seven-name facade over AppColors (<code>gold = gold500</code>). No console file uses it (27 uses, all in three public screens).</p>
+<h3 id="12-consoledark--the-dark-palette-tokensdart274-349-consolepalettenight-aliases-it-console_palettedart169-201">1.2 ConsoleDark — the dark palette (tokens.dart:274-349). <code>ConsolePalette.night</code> aliases it (console_palette.dart:169-201).</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Slot</th>
+<th>Hex</th>
+<th>Line</th>
+<th></th>
+<th>Slot</th>
+<th>Hex</th>
+<th>Line</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>paper</td>
+<td>#0A1420</td>
+<td>276</td>
+<td></td>
+<td>ink950</td>
+<td>#F2F7FC</td>
+<td>330</td>
+</tr>
+<tr>
+<td>surface</td>
+<td>#121F30</td>
+<td>279</td>
+<td></td>
+<td>ink900</td>
+<td>#EDF3FA</td>
+<td>331</td>
+</tr>
+<tr>
+<td>mist</td>
+<td>#1A2A3D</td>
+<td>282</td>
+<td></td>
+<td>ink800</td>
+<td>= textPrimary #E8EFF7</td>
+<td>332</td>
+</tr>
+<tr>
+<td>line</td>
+<td>#24374D</td>
+<td>285</td>
+<td></td>
+<td>ink700</td>
+<td>#CBDEF3</td>
+<td>333</td>
+</tr>
+<tr>
+<td>lineStrong</td>
+<td>#6D8FBB</td>
+<td>290</td>
+<td></td>
+<td>ink600</td>
+<td>#B1D0EE</td>
+<td>334</td>
+</tr>
+<tr>
+<td>textPrimary</td>
+<td>#E8EFF7</td>
+<td>292</td>
+<td></td>
+<td>ink500</td>
+<td>= accentStrong #93CBF8</td>
+<td>335</td>
+</tr>
+<tr>
+<td>textSecondary</td>
+<td>#B4C6DA</td>
+<td>293</td>
+<td></td>
+<td>ink400</td>
+<td>= accent #6FB4F2</td>
+<td>336</td>
+</tr>
+<tr>
+<td>textTertiary</td>
+<td>#8FA6BF</td>
+<td>294</td>
+<td></td>
+<td>ink300</td>
+<td>#4E8FC9</td>
+<td>337</td>
+</tr>
+<tr>
+<td>accent</td>
+<td>#6FB4F2</td>
+<td>297</td>
+<td></td>
+<td>ink200</td>
+<td>#3A5F85</td>
+<td>338</td>
+</tr>
+<tr>
+<td>accentStrong</td>
+<td>#93CBF8</td>
+<td>298</td>
+<td></td>
+<td>ink100</td>
+<td>#1E3550</td>
+<td>339</td>
+</tr>
+<tr>
+<td>success</td>
+<td>#5FD39B</td>
+<td>302</td>
+<td></td>
+<td>ink50</td>
+<td>#17293E</td>
+<td>340</td>
+</tr>
+<tr>
+<td>error</td>
+<td>#FF9483</td>
+<td>303</td>
+<td></td>
+<td>gold700</td>
+<td>#93CBF8</td>
+<td>342</td>
+</tr>
+<tr>
+<td>warning</td>
+<td>#E9B44C</td>
+<td>304</td>
+<td></td>
+<td>gold600</td>
+<td>#6FB4F2</td>
+<td>343</td>
+</tr>
+<tr>
+<td>info</td>
+<td>#93CBF8</td>
+<td>305</td>
+<td></td>
+<td>gold500</td>
+<td>#5FA6E8</td>
+<td>344</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>gold400</td>
+<td>#4A90D6</td>
+<td>345</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>gold300</td>
+<td>#2E67A2</td>
+<td>346</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>gold200</td>
+<td>#204B78</td>
+<td>347</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>gold100</td>
+<td>#16314D</td>
+<td>348</td>
+</tr>
+</tbody>
+</table></div>
+<p>The ramps are inverted on purpose: a high ink number is still "the heading colour", a low one is still "a faint fill" (tokens.dart:307-328). <code>cc.onAccent</code> is white in light and <code>ConsoleDark.paper</code> in dark (console_palette.dart:206).</p>
+<p>Consequence that matters for components: in dark, <code>cc.ink800</code> used as a <strong>fill</strong> becomes near-white (#E8EFF7). Any widget that paints "navy fill + <code>Colors.white</code> content" inverts into white on near-white. See §6.</p>
+<h3 id="13-material-colorscheme-tones-not-in-any-token-file">1.3 Material ColorScheme tones (not in any token file)</h3>
+<ul>
+<li>Light console: <code>ColorScheme.fromSeed(seedColor: ink800, primary: ink800, secondary: gold500, surface: surface, error: error)</code> (app_theme.dart:22-28). Only those five roles are pinned. <code>primaryContainer</code>, <code>secondaryContainer</code>, <code>tertiary</code>, <code>outline</code>, <code>outlineVariant</code>, <code>surfaceContainer*</code>, <code>onSurfaceVariant</code> are generated by Material 3 from the navy seed. They paint whatever the theme does not override: <code>FilledButton.tonal</code> (3 uses), SegmentedButton selected fill (6 uses), FilterChip/ChoiceChip selected fill (15 uses), Switch (37) and Checkbox (11) tracks, date pickers (15), popup-menu surfaces (9), <code>LinearProgressIndicator</code> tracks (8), disabled states.</li>
+<li>Dark console: <code>ThemeData.dark().colorScheme.copyWith(primary: accent, onPrimary: onAccent, surface, onSurface, secondaryContainer: gold200, onSecondaryContainer: accentStrong, error, onError, outline: lineStrong)</code> (console_palette.dart:258-277). Every other role is Material's default dark baseline (purple-grey family), with no navy tint.</li>
+<li>A v2 should pin the full ColorScheme in both brightnesses so no Material widget shows a colour that is not a token.</li>
+</ul>
+<h3 id="14-raw-literals-in-console-screens-light-only-invisible-to-cc-and-to-the-contrast-guard">1.4 Raw literals in console screens (light-only, invisible to <code>cc</code> and to the contrast guard)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Literal</th>
+<th>What it paints</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>admin_hotel_desk.dart:3827, 3829, 4679</td>
+<td>0x22B3442E, 0x221E8E5A, 0x111E8E5A</td>
+<td>private status pill and row tints; #1E8E5A is the pre-fix success green that tokens.dart:90-98 retired</td>
+</tr>
+<tr>
+<td>admin_journal.dart:329-330; admin_reconcile.dart:143</td>
+<td>0x221E8E5A, 0x22B3442E</td>
+<td>balanced / unbalanced strip</td>
+</tr>
+<tr>
+<td>admin_logs.dart:155; admin_delivery.dart:334, 377</td>
+<td>0x0BB3442E</td>
+<td>failed-row tint</td>
+</tr>
+<tr>
+<td>admin_whatsapp_templates.dart:207, 218, 223</td>
+<td>#E7FFDB, #B8E6A6, #1F2C34</td>
+<td>WhatsApp bubble mock-up (intentional imitation)</td>
+</tr>
+<tr>
+<td>admin_wa_vendor_templates.dart:200</td>
+<td>#F2F6FA</td>
+<td>preview box; text inside follows <code>cc</code> and is unreadable in dark</td>
+</tr>
+<tr>
+<td>admin_dashboard_home.dart:238, 247, 254</td>
+<td>#C9D9EC, #9DB6D4</td>
+<td>hero body text and date; these are the old rail colours that tokens.dart:124-127 replaced with navItem / navIcon</td>
+</tr>
+<tr>
+<td>admin_marketing.dart:1370</td>
+<td>#B26A00</td>
+<td>a warning text; 4.24:1 on white; <code>cc.warning</code> exists for this</td>
+</tr>
+<tr>
+<td>admin_quotation_builder.dart:3664; admin_topbar.dart:95</td>
+<td>0x14004577, 0x0F004577</td>
+<td>inline copies of AppShadows.e2 / e1</td>
+</tr>
+<tr>
+<td>admin_sidebar.dart:67, 115, 237</td>
+<td>white 12%, white 8%, black 25%</td>
+<td>rail dividers and active-row shadow</td>
+</tr>
+<tr>
+<td>admin_tokens.dart</td>
+<td>24 literals</td>
+<td>unused file</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>Colors.white</code> appears 43 times in console screens, mostly as text or icons on a navy fill (see §6 for which invert in dark).</p>
+<h3 id="15-admincolors--defined-unused-admin_tokensdart20-82">1.5 AdminColors — defined, unused (admin_tokens.dart:20-82)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Token</th>
+<th>Hex</th>
+<th>Line</th>
+<th>Closest live token</th>
+<th>Same?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>navy</td>
+<td>#102748</td>
+<td>22</td>
+<td>ink800</td>
+<td>identical</td>
+</tr>
+<tr>
+<td>navyDeep</td>
+<td>#0B1D36</td>
+<td>23</td>
+<td>ink900 #0A1B33</td>
+<td>no</td>
+</tr>
+<tr>
+<td>blue</td>
+<td>#004577</td>
+<td>24</td>
+<td>ink500</td>
+<td>identical</td>
+</tr>
+<tr>
+<td>blueStrong</td>
+<td>#00365E</td>
+<td>25</td>
+<td>ink600 #063C69</td>
+<td>no</td>
+</tr>
+<tr>
+<td>blueSoft</td>
+<td>#E3EEF7</td>
+<td>26</td>
+<td>mist #E2EAF6 / gold100 #E8F2FC</td>
+<td>no</td>
+</tr>
+<tr>
+<td>background</td>
+<td>#F7F9FC</td>
+<td>37</td>
+<td>paper #F2F6FC</td>
+<td>no (lighter, greyer)</td>
+</tr>
+<tr>
+<td>backgroundSecondary</td>
+<td>#E9EEF5</td>
+<td>38</td>
+<td>mist #E2EAF6</td>
+<td>no</td>
+</tr>
+<tr>
+<td>surface</td>
+<td>#FFFFFF</td>
+<td>39</td>
+<td>surface</td>
+<td>identical</td>
+</tr>
+<tr>
+<td>border</td>
+<td>#DEE5EE</td>
+<td>40</td>
+<td>line #C9D7E9</td>
+<td>no (fainter: 1.27:1 vs 1.46:1 on white)</td>
+</tr>
+<tr>
+<td>borderStrong</td>
+<td>#B7C2D4</td>
+<td>41</td>
+<td>lineStrong #6991B8</td>
+<td>no (1.80:1 vs 3.31:1)</td>
+</tr>
+<tr>
+<td>textPrimary</td>
+<td>#102748</td>
+<td>44</td>
+<td>textPrimary</td>
+<td>identical</td>
+</tr>
+<tr>
+<td>textSecondary</td>
+<td>#6B778C</td>
+<td>45</td>
+<td>textSecondary #2E425C</td>
+<td>no (4.52:1 vs 10.24:1 on white)</td>
+</tr>
+<tr>
+<td>textTertiary</td>
+<td>#98A2B6</td>
+<td>46</td>
+<td>textTertiary #3F5875</td>
+<td>no (2.57:1 vs 7.33:1)</td>
+</tr>
+<tr>
+<td>textOnNavy / Muted</td>
+<td>#FFFFFF / #B9C8DE</td>
+<td>47-48</td>
+<td>white / navIcon #B9CFE6</td>
+<td>near</td>
+</tr>
+<tr>
+<td>success / successBg</td>
+<td>#157A46 / #E3F3E9</td>
+<td>51-52</td>
+<td>success #1A7A4C / 9% tint #EAF3EF</td>
+<td>no</td>
+</tr>
+<tr>
+<td>warning / warningBg</td>
+<td>#9A6B12 / #FBF1DC</td>
+<td>53-54</td>
+<td>warning #8A5A00 / 10% tint #F3EFE6</td>
+<td>no</td>
+</tr>
+<tr>
+<td>error / errorBg</td>
+<td>#B3261E / #F9E4E2</td>
+<td>55-56</td>
+<td>error #B3442E / 9% tint #F8EEEC</td>
+<td>no</td>
+</tr>
+<tr>
+<td>info / infoBg</td>
+<td>= blue / = blueSoft</td>
+<td>57-58</td>
+<td>info = gold700 #0052A6</td>
+<td>no</td>
+</tr>
+<tr>
+<td>brandGradient</td>
+<td>navy → blue</td>
+<td>30-34</td>
+<td>inkGradient (three stops from ink950)</td>
+<td>no</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>AdminColors.statusColors(String)</code> (61-81) maps status words to a foreground/background pair: confirmed, fully paid, paid closed, approved, active → success; sent, follow-up, partially paid, pending → warning; cancelled, expired, rejected → error; anything else → info. The live system does the same job with <code>StatusTone</code> (admin_ui.dart:108-135), which has six tones and no background tokens (the pill computes a 9% tint). The two disagree on what "sent" and "pending" look like (AdminColors: amber; StatusTone: caller's choice, usually <code>waiting</code> = accent blue).</p>
+<p>No ice blue, no dark column, no accent ramp in AdminColors.</p>
+<h3 id="16-overlaps-and-conflicts-between-palettes">1.6 Overlaps and conflicts between palettes</h3>
+<ol>
+<li>Navy #102748 and blue #004577 agree everywhere (ink800/ink500, AdminColors.navy/blue, textPrimary). Brand colours are safe.</li>
+<li>Ice blue #0E7BDA exists only as <code>gold500</code>. AdminColors does not have it. In the console it is read 7 times through <code>cc</code> and paints the right-hand end of the dashboard hero.</li>
+<li>Accent blue is <code>gold600</code> #0063BE in the live system and <code>blue</code> #004577 in AdminColors. A v2 must pick one interactive blue; #0063BE is the only one of the three (0063BE, 0E7BDA, 004577) that both passes 4.5:1 on white and is visibly different from heading navy.</li>
+<li><code>info</code> means #0052A6 (live) or #004577 (AdminColors). <code>StatusTone.working</code> uses ink500 #004577 and <code>StatusTone.waiting</code> uses gold600 #0063BE (admin_ui.dart:128-129): two blues one step apart carry two different meanings in the same table.</li>
+<li>Status greens, ambers and reds differ by a few points in every palette (live, AdminColors, the retired #1E8E5A still in five literals).</li>
+<li>Page ground: #F2F6FC (live) vs #F7F9FC (AdminColors). Borders: the live <code>line</code> is already too faint for structure (1.46:1) and AdminColors.border is fainter (1.27:1).</li>
+<li>Dark: only the live system has it.</li>
+</ol>
+<hr />
+<h2 id="2-contrast">2. Contrast</h2>
+<h3 id="21-what-toolbuildcheck_contrastmjs-checks-exactly">2.1 What tool/build/check_contrast.mjs checks, exactly</h3>
+<ul>
+<li>Input: tokens.dart only (line 23). It finds <code>static const &lt;name&gt; = Color(0x(FF)?RRGGBB)</code> by regex and follows <code>static const a = b;</code> aliases up to four deep (lines 49-63). A class-scoped lookup is used for ConsoleDark (lines 37-42, 49).</li>
+<li>Thresholds: 4.5:1 for anything tagged <code>text</code>, 3.0:1 for <code>icon</code> (lines 160, 184, 196, 259).</li>
+<li>Block 1, site foregrounds against seven light grounds (lines 67-71, 96-104): textPrimary, textSecondary, textTertiary, gold700, ink500 as text; gold600, ink400, ink300 as icon; against #FFFFFF, the four paper-grade samples #F4F3EF / #E5EBF1 / #C8D7EB / #BACDE6, and the band #E6EFFA / #D7E5F5. ink300 is exempt as decorative (line 109).</li>
+<li>Block 2, fixed pairs (lines 123-137): navGroup, navItem (text) and navIcon (icon) on ink500; white on navSelected; white on ink800; success, error on their own 9% tint over white; warning on its own 10% tint over white.</li>
+<li>Block 3, console foregrounds (lines 80-92): success, error, warning as text and lineStrong as icon, against #FFFFFF and #F2F6FC.</li>
+<li>Block 4, dark console (lines 221-271): 22 ConsoleDark foregrounds (textPrimary, textSecondary, textTertiary, accent, accentStrong, success, error, warning, info, ink950…ink400, gold700…gold500 as text; ink300, gold400, lineStrong as icon) against six dark grounds (paper, surface, mist, ink50, ink100, gold100).</li>
+<li>It exits 1 with a list of failures, 0 with "all pass". CI runs it (.github/workflows/deploy.yml:114).</li>
+</ul>
+<p>What it does not check: admin_tokens.dart; <code>cc.mist</code>, <code>gold100</code> or <code>ink50</code> as light grounds; any <code>withValues(alpha:)</code> tint other than the three pill pairs; white or <code>onAccent</code> on any fill except navSelected and ink800; gold500; literals; the dashboard hero; the avatar gradient; any dark pair involving a light-locked surface.</p>
+<p>Its output today (run read-only on this tree): all pass. Worst light figures: textTertiary 4.53:1 on the paper-grade corner, gold700 4.70:1, lineStrong 3.05:1 on #F2F6FC, success on its tint 4.72:1. Worst dark figures: dark.ink300 3.63:1, dark.gold400 3.72:1, dark.lineStrong 3.75:1, dark.gold500 4.82:1, dark.textTertiary 4.98:1 (all on <code>ink100</code>).</p>
+<h3 id="22-live-palette-light--computed">2.2 Live palette, light — computed</h3>
+<p>Text and icon colours on the five grounds the console actually paints:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Foreground</th>
+<th>on surface #FFFFFF</th>
+<th>on paper #F2F6FC</th>
+<th>on mist #E2EAF6</th>
+<th>on gold100 #E8F2FC</th>
+<th>on ink50 #E9F0F9</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>textPrimary / ink800 #102748</td>
+<td>14.94</td>
+<td>13.77</td>
+<td>12.33</td>
+<td>13.19</td>
+<td>13.01</td>
+</tr>
+<tr>
+<td>textSecondary #2E425C</td>
+<td>10.24</td>
+<td>9.45</td>
+<td>8.46</td>
+<td>9.04</td>
+<td>8.93</td>
+</tr>
+<tr>
+<td>textTertiary #3F5875</td>
+<td>7.33</td>
+<td>6.76</td>
+<td>6.05</td>
+<td>6.47</td>
+<td>6.39</td>
+</tr>
+<tr>
+<td>ink500 #004577</td>
+<td>9.92</td>
+<td>9.14</td>
+<td>8.19</td>
+<td>8.75</td>
+<td>8.64</td>
+</tr>
+<tr>
+<td>ink400 #2E6B9C</td>
+<td>5.68</td>
+<td>5.23</td>
+<td>4.69</td>
+<td>5.01</td>
+<td>4.95</td>
+</tr>
+<tr>
+<td>ink300 #6D94BA</td>
+<td>3.18</td>
+<td><strong>2.94</strong></td>
+<td><strong>2.63</strong></td>
+<td><strong>2.81</strong></td>
+<td><strong>2.77</strong></td>
+</tr>
+<tr>
+<td>gold700 #0052A6</td>
+<td>7.62</td>
+<td>7.02</td>
+<td>6.29</td>
+<td>6.72</td>
+<td>6.64</td>
+</tr>
+<tr>
+<td>gold600 #0063BE (accent)</td>
+<td>5.95</td>
+<td>5.49</td>
+<td>4.91</td>
+<td>5.25</td>
+<td>5.19</td>
+</tr>
+<tr>
+<td>gold500 #0E7BDA (ice blue)</td>
+<td><strong>4.32</strong></td>
+<td><strong>3.98</strong></td>
+<td><strong>3.56</strong></td>
+<td><strong>3.81</strong></td>
+<td><strong>3.76</strong></td>
+</tr>
+<tr>
+<td>gold400 #3D99EC</td>
+<td>3.01</td>
+<td><strong>2.78</strong></td>
+<td><strong>2.49</strong></td>
+<td><strong>2.66</strong></td>
+<td><strong>2.63</strong></td>
+</tr>
+<tr>
+<td>success #1A7A4C</td>
+<td>5.34</td>
+<td>4.92</td>
+<td><strong>4.41</strong></td>
+<td>4.71</td>
+<td>4.65</td>
+</tr>
+<tr>
+<td>error #B3442E</td>
+<td>5.55</td>
+<td>5.12</td>
+<td>4.58</td>
+<td>4.90</td>
+<td>4.84</td>
+</tr>
+<tr>
+<td>warning #8A5A00</td>
+<td>5.93</td>
+<td>5.47</td>
+<td>4.89</td>
+<td>5.23</td>
+<td>5.16</td>
+</tr>
+<tr>
+<td>line #C9D7E9 (border)</td>
+<td>1.46</td>
+<td>1.35</td>
+<td>1.21</td>
+<td>1.29</td>
+<td>1.27</td>
+</tr>
+<tr>
+<td>lineStrong #6991B8 (border)</td>
+<td>3.31</td>
+<td>3.05</td>
+<td><strong>2.73</strong></td>
+<td><strong>2.92</strong></td>
+<td><strong>2.88</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>Bold = below 4.5:1 for text or below 3:1 for a boundary.</p>
+<p>White (or <code>cc.onAccent</code>) on fills: ink800 14.94 · ink600 11.30 · ink500 9.92 · gold700 7.62 · gold600 5.95 · error 5.55 · warning 5.93 · success 5.34 · <strong>gold500 4.32</strong> · <strong>gold400 3.01</strong> · <strong>whatsapp 2.93</strong>.</p>
+<p>StatusPill (text at 8.5px bold on a 9% tint of itself, admin_ui.dart:154, 173-174), by what the pill sits on:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Tone → token</th>
+<th>pill on white card</th>
+<th>pill on paper</th>
+<th>pill on mist (selected row)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>waiting → gold600</td>
+<td>5.21</td>
+<td>4.83</td>
+<td><strong>4.35</strong></td>
+</tr>
+<tr>
+<td>working → ink500</td>
+<td>8.48</td>
+<td>7.85</td>
+<td>7.06</td>
+</tr>
+<tr>
+<td>needsReview → warning</td>
+<td>5.21</td>
+<td>4.84</td>
+<td><strong>4.35</strong></td>
+</tr>
+<tr>
+<td>good → success</td>
+<td>4.72</td>
+<td><strong>4.38</strong></td>
+<td><strong>3.94</strong></td>
+</tr>
+<tr>
+<td>bad → error</td>
+<td>4.87</td>
+<td>4.51</td>
+<td><strong>4.06</strong></td>
+</tr>
+<tr>
+<td>idle → textTertiary</td>
+<td>6.42</td>
+<td>5.95</td>
+<td>5.34</td>
+</tr>
+</tbody>
+</table></div>
+<p>On a peeked AppTable row (ground gold100, app_table.dart:833-834) the "good" pill is 4.19:1. The guard only measures the white-card column.</p>
+<p>Rail (always navy): navGroup on ink500 5.25 (on ink800 7.90, on ink950 10.10) · navItem on ink500 7.98 · navIcon on ink500 6.20 · white on gold600 5.95. The comments in tokens.dart:125 and 128 say 7.85 and 6.14; the guard prints 7.98 and 6.20.</p>
+<p>Snackbar (app_theme.dart:302-311): white on ink800 14.94; action text gold300 on ink800 7.60; <code>runGuarded</code> error variant white on #B3442E 5.55.</p>
+<p>Other pairs found in shared components:
+- Dashboard KPI label: ink300 at 90% alpha on white = <strong>2.77:1</strong>, 10px bold caps (dashboard_kpi_card.dart:68-71).
+- Top-bar avatar initial: white on goldGradient = <strong>3.01:1</strong> at the gold400 corner, 4.32 mid, 9.92 at the ink500 corner; 14px bold (admin_topbar.dart:342-348).
+- Dashboard hero: body literal #C9D9EC on ink500 6.90; date literal #9DB6D4 on ink500 4.76; white on the gold500 end of the gradient 4.32 (admin_dashboard_home.dart:154-163, 238, 247).
+- Count pill: gold700 on gold100 6.72 (admin_ui.dart:285-290). Bulk bar: ink900 on gold100 15.23 (app_table.dart:644, 659).
+- Primary button keyboard focus: a 2px ink800 border on an ink800 fill = <strong>1.00:1</strong> (app_theme.dart:194-197). The comment says the ring is drawn outside the button; a <code>side</code> is drawn on the button's own edge, so on a navy button it cannot be seen. Needs a browser check, but by the numbers the primary button has no visible focus ring.
+- Input focus border gold600 on white 5.95, 1.5px (app_theme.dart:251). Outlined-button focus ink800 2px against lineStrong 1.2px rest (app_theme.dart:209-221).</p>
+<h3 id="23-live-palette-dark--computed">2.3 Live palette, dark — computed</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Foreground</th>
+<th>paper #0A1420</th>
+<th>surface #121F30</th>
+<th>mist #1A2A3D</th>
+<th>ink50 #17293E</th>
+<th>ink100 #1E3550</th>
+<th>gold100 #16314D</th>
+<th>gold200 #204B78</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>textPrimary #E8EFF7</td>
+<td>15.98</td>
+<td>14.33</td>
+<td>12.56</td>
+<td>12.73</td>
+<td>10.78</td>
+<td>11.46</td>
+<td>7.75</td>
+</tr>
+<tr>
+<td>textSecondary #B4C6DA</td>
+<td>10.61</td>
+<td>9.51</td>
+<td>8.34</td>
+<td>8.45</td>
+<td>7.16</td>
+<td>7.61</td>
+<td>5.14</td>
+</tr>
+<tr>
+<td>textTertiary #8FA6BF</td>
+<td>7.39</td>
+<td>6.62</td>
+<td>5.81</td>
+<td>5.88</td>
+<td>4.98</td>
+<td>5.30</td>
+<td><strong>3.58</strong></td>
+</tr>
+<tr>
+<td>accent #6FB4F2</td>
+<td>8.37</td>
+<td>7.50</td>
+<td>6.58</td>
+<td>6.67</td>
+<td>5.65</td>
+<td>6.00</td>
+<td><strong>4.06</strong></td>
+</tr>
+<tr>
+<td>accentStrong #93CBF8</td>
+<td>10.71</td>
+<td>9.60</td>
+<td>8.41</td>
+<td>8.53</td>
+<td>7.22</td>
+<td>7.68</td>
+<td>5.19</td>
+</tr>
+<tr>
+<td>success #5FD39B</td>
+<td>9.95</td>
+<td>8.92</td>
+<td>7.82</td>
+<td>7.92</td>
+<td>6.71</td>
+<td>7.13</td>
+<td>4.82</td>
+</tr>
+<tr>
+<td>error #FF9483</td>
+<td>8.66</td>
+<td>7.76</td>
+<td>6.80</td>
+<td>6.90</td>
+<td>5.84</td>
+<td>6.21</td>
+<td><strong>4.20</strong></td>
+</tr>
+<tr>
+<td>warning #E9B44C</td>
+<td>9.79</td>
+<td>8.78</td>
+<td>7.69</td>
+<td>7.80</td>
+<td>6.60</td>
+<td>7.02</td>
+<td>4.74</td>
+</tr>
+<tr>
+<td>ink300 #4E8FC9</td>
+<td>5.38</td>
+<td>4.82</td>
+<td>4.23</td>
+<td>4.28</td>
+<td>3.63</td>
+<td>3.86</td>
+<td>2.61</td>
+</tr>
+<tr>
+<td>ink200 #3A5F85</td>
+<td>2.78</td>
+<td>2.50</td>
+<td>2.19</td>
+<td>2.22</td>
+<td>1.88</td>
+<td>2.00</td>
+<td>1.35</td>
+</tr>
+<tr>
+<td>gold500 #5FA6E8</td>
+<td>7.15</td>
+<td>6.41</td>
+<td>5.62</td>
+<td>5.70</td>
+<td>4.82</td>
+<td>5.13</td>
+<td>3.47</td>
+</tr>
+<tr>
+<td>gold400 #4A90D6</td>
+<td>5.51</td>
+<td>4.94</td>
+<td>4.33</td>
+<td>4.39</td>
+<td>3.72</td>
+<td>3.96</td>
+<td>2.67</td>
+</tr>
+<tr>
+<td>gold300 #2E67A2</td>
+<td>3.16</td>
+<td>2.83</td>
+<td>2.48</td>
+<td>2.51</td>
+<td>2.13</td>
+<td>2.26</td>
+<td>1.53</td>
+</tr>
+<tr>
+<td>line #24374D (border)</td>
+<td>1.52</td>
+<td>1.37</td>
+<td>1.20</td>
+<td>1.21</td>
+<td>1.03</td>
+<td>1.09</td>
+<td>1.35</td>
+</tr>
+<tr>
+<td>lineStrong #6D8FBB (border)</td>
+<td>5.55</td>
+<td>4.98</td>
+<td>4.37</td>
+<td>4.42</td>
+<td>3.75</td>
+<td>3.98</td>
+<td>2.69</td>
+</tr>
+</tbody>
+</table></div>
+<p>The gold200 column is not in the guard; it is the fill of a tonal button in dark (console_palette.dart:272) and holds accentStrong text at 5.19. StatusPill in dark, on a 9% tint over dark surface: waiting 6.41 · working 7.96 · needsReview 7.46 · good 7.47 · bad 6.67 · idle 5.72. <code>onAccent</code> (dark paper) on accent 8.37, on error 8.66.</p>
+<p>Dark-mode pairs that fail because a component is not palette-aware (see §6): white on <code>cc.ink800</code> fill <strong>1.16</strong> · light text on a hard-coded white card <strong>1.16</strong> · <code>cc.gold200</code> text on the navy hero <strong>1.66</strong> · <code>cc.gold300</code> on the navy hero <strong>2.55</strong> · light text on the #F2F6FA literal box <strong>1.07 to ~1.6</strong>.</p>
+<h3 id="24-admincolors--computed-unused-recorded-so-nobody-adopts-it-as-is">2.4 AdminColors — computed (unused, recorded so nobody adopts it as is)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Foreground</th>
+<th>surface #FFFFFF</th>
+<th>background #F7F9FC</th>
+<th>backgroundSecondary #E9EEF5</th>
+<th>blueSoft #E3EEF7</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>textPrimary #102748</td>
+<td>14.94</td>
+<td>14.16</td>
+<td>12.81</td>
+<td>12.69</td>
+</tr>
+<tr>
+<td>textSecondary #6B778C</td>
+<td>4.52</td>
+<td><strong>4.29</strong></td>
+<td><strong>3.88</strong></td>
+<td><strong>3.84</strong></td>
+</tr>
+<tr>
+<td>textTertiary #98A2B6</td>
+<td><strong>2.57</strong></td>
+<td><strong>2.43</strong></td>
+<td><strong>2.20</strong></td>
+<td><strong>2.18</strong></td>
+</tr>
+<tr>
+<td>blue #004577</td>
+<td>9.92</td>
+<td>9.40</td>
+<td>8.51</td>
+<td>8.42</td>
+</tr>
+<tr>
+<td>blueStrong #00365E</td>
+<td>12.43</td>
+<td>11.79</td>
+<td>10.66</td>
+<td>10.56</td>
+</tr>
+<tr>
+<td>success #157A46</td>
+<td>5.38</td>
+<td>5.10</td>
+<td>4.61</td>
+<td>4.57</td>
+</tr>
+<tr>
+<td>warning #9A6B12</td>
+<td>4.68</td>
+<td><strong>4.44</strong></td>
+<td><strong>4.02</strong></td>
+<td><strong>3.98</strong></td>
+</tr>
+<tr>
+<td>error #B3261E</td>
+<td>6.54</td>
+<td>6.20</td>
+<td>5.61</td>
+<td>5.55</td>
+</tr>
+<tr>
+<td>border #DEE5EE</td>
+<td>1.27</td>
+<td>1.20</td>
+<td>1.09</td>
+<td>1.08</td>
+</tr>
+<tr>
+<td>borderStrong #B7C2D4</td>
+<td>1.80</td>
+<td>1.70</td>
+<td>1.54</td>
+<td>1.53</td>
+</tr>
+</tbody>
+</table></div>
+<p>Status pairs: success on successBg 4.68 · warning on warningBg <strong>4.17</strong> · error on errorBg 5.36 · info on infoBg 8.42. On navy: white 14.94, textOnNavyMuted 8.81; on blue: white 9.92, muted 5.85.</p>
+<p>The file's header calls the status colours "accessible on white" (admin_tokens.dart:50). That holds on white only; <code>AdminType.caption</code> uses textTertiary at 11px (admin_tokens.dart:157-160), which is 2.57:1.</p>
+<hr />
+<h2 id="3-typography">3. Typography</h2>
+<h3 id="31-apptype--the-live-scale-typographydart49-199-all-styles-are-functions-color-color-returning-a-googlefonts-style-the-colour-default-resolves-through-cc">3.1 AppType — the live scale (typography.dart:49-199). All styles are functions <code>({Color? color})</code> returning a <code>GoogleFonts</code> style; the colour default resolves through <code>cc</code>.</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Style</th>
+<th>Family</th>
+<th>Size</th>
+<th>Weight</th>
+<th>Line height</th>
+<th>Tracking</th>
+<th>Default colour</th>
+<th>Line</th>
+<th>Console calls</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>display</td>
+<td>Montserrat</td>
+<td>60</td>
+<td>800</td>
+<td>1.04</td>
+<td>−1.4</td>
+<td>textPrimary</td>
+<td>50-62</td>
+<td>2 (sign-in)</td>
+</tr>
+<tr>
+<td>displayMobile</td>
+<td>Montserrat</td>
+<td>34</td>
+<td>800</td>
+<td>1.14</td>
+<td>−0.7</td>
+<td>textPrimary</td>
+<td>64-66</td>
+<td>0</td>
+</tr>
+<tr>
+<td>h1</td>
+<td>Montserrat</td>
+<td>42</td>
+<td>800</td>
+<td>1.1</td>
+<td>−1.0</td>
+<td>textPrimary</td>
+<td>68-75</td>
+<td>2</td>
+</tr>
+<tr>
+<td>h2</td>
+<td>Montserrat</td>
+<td>32</td>
+<td>700</td>
+<td>1.15</td>
+<td>−0.6</td>
+<td>textPrimary</td>
+<td>77-84</td>
+<td>10</td>
+</tr>
+<tr>
+<td>h2Page</td>
+<td>Montserrat</td>
+<td>24</td>
+<td>700</td>
+<td>1.25</td>
+<td>−0.3</td>
+<td>textPrimary</td>
+<td>105-112</td>
+<td>7</td>
+</tr>
+<tr>
+<td>h3</td>
+<td>Montserrat</td>
+<td>18</td>
+<td>700</td>
+<td>1.3</td>
+<td>−0.1</td>
+<td>textPrimary</td>
+<td>86-93</td>
+<td>122</td>
+</tr>
+<tr>
+<td>body</td>
+<td>Nunito</td>
+<td>16.5</td>
+<td>500</td>
+<td>1.75</td>
+<td>—</td>
+<td>textSecondary</td>
+<td>119-122</td>
+<td>39</td>
+</tr>
+<tr>
+<td>bodySmall</td>
+<td>Nunito</td>
+<td>14.5</td>
+<td>500</td>
+<td>1.65</td>
+<td>—</td>
+<td>textSecondary</td>
+<td>124-127</td>
+<td>503</td>
+</tr>
+<tr>
+<td>bodyDense</td>
+<td>Nunito</td>
+<td>11.5</td>
+<td>500</td>
+<td>1.4</td>
+<td>—</td>
+<td>textSecondary</td>
+<td>135-138</td>
+<td>14</td>
+</tr>
+<tr>
+<td>labelSmall</td>
+<td>Montserrat</td>
+<td>9</td>
+<td>700</td>
+<td>1.3</td>
+<td>0.8</td>
+<td>textTertiary</td>
+<td>146-153</td>
+<td>21</td>
+</tr>
+<tr>
+<td>eyebrow</td>
+<td>Montserrat</td>
+<td>12</td>
+<td>700</td>
+<td>(none)</td>
+<td>3.0</td>
+<td>gold600</td>
+<td>156-162</td>
+<td>91</td>
+</tr>
+<tr>
+<td>button</td>
+<td>Montserrat</td>
+<td>14.5</td>
+<td>700</td>
+<td>(none)</td>
+<td>0.3</td>
+<td>(none)</td>
+<td>164-168</td>
+<td>3 (plus every themed button)</td>
+</tr>
+<tr>
+<td>price</td>
+<td>Montserrat</td>
+<td>26</td>
+<td>800</td>
+<td>(none)</td>
+<td>−0.5</td>
+<td>textPrimary, tabular figures</td>
+<td>177-184</td>
+<td>8</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>AppType.textTheme()</code> (186-198) starts from <code>GoogleFonts.nunitoTextTheme()</code> and sets displayLarge = display, displayMedium = h1, headlineMedium = h2, titleLarge = h3, bodyLarge = bodyMedium = body, bodySmall = bodySmall, labelLarge = button. All other Material slots (titleMedium, titleSmall, labelMedium, labelSmall, headlineSmall…) are Nunito at Material's default sizes.</p>
+<h3 id="32-what-the-console-theme-does-with-it-app_themedart168-331">3.2 What the console theme does with it (app_theme.dart:168-331)</h3>
+<ul>
+<li>headlineMedium → h2Page 24 (line 329). Everything else in the text theme is inherited from the site.</li>
+<li>Buttons: label = AppType.button (Montserrat 14.5 bold), padding 16 × 10 (lines 178-180, 203-205).</li>
+<li>Fields: label and hint = bodySmall 14.5 (246-247), content padding 12 × 10, <code>isDense</code> (244-248). The typed text takes Material's default for a field, <code>bodyLarge</code>, which is AppType.body: <strong>Nunito 16.5px with 1.75 line height</strong>. Nothing in the console theme sets it. AppTable's search overrides it to bodyDense 11.5 (app_table.dart:513).</li>
+<li>Dialog title = h3 18; dialog body = bodySmall 14.5 (282-283). <code>confirmDialog</code> overrides the body to <code>AppType.body()</code> 16.5 (admin_ui.dart:724), so a confirmation reads larger than any other dialog.</li>
+<li>Tabs: selected bodySmall bold in ink800, unselected bodySmall in textTertiary, indicator gold600 sized to the label (285-296).</li>
+<li>Snackbar text: bodySmall white (304). List tile: title bodySmall textPrimary, subtitle bodyDense (316-317). Chip label: bodyDense textPrimary (323).</li>
+<li>A bare <code>Text('…')</code> with no style inherits <code>bodyMedium</code> = 16.5/1.75 Nunito 500 in textSecondary. 60 raw <code>TextStyle(...)</code> in console files set only size or colour and inherit the rest the same way.</li>
+</ul>
+<h3 id="33-how-the-scale-is-really-used">3.3 How the scale is really used</h3>
+<ul>
+<li>370 literal <code>fontSize:</code> values in console files; 261 of them are <code>.copyWith(fontSize: …)</code> on an AppType style. Distribution (size × count): 8×1 · 8.5×11 · 9×14 · 9.5×4 · 10×14 · 10.5×17 · 11×50 · 11.5×63 · 12×44 · 12.5×22 · 13×23 · 13.5×12 · 14×24 · 14.5×4 · 15×36 · 16×4 · 17×4 · 18×6 · 19×1 · 20×1 · 21×1 · 22×3 · 24×4 · 28×1 · 30×1 · 32×1 · 34×3 · 40×1.</li>
+<li>So the real working sizes are 11, 11.5, 12, 12.5, 13 and 15, none of which is the token most called (bodySmall 14.5). <code>bodyDense</code> 11.5 was added for this and is called 14 times while 11.5 is hand-written 63 times.</li>
+<li><code>eyebrow</code> (12px, tracking 3.0, accent blue) is called 91 times and almost always re-sized: 8.5 for pills, 9 for StatCard labels, 10 for the KPI card and report-table headers, 11 for rail group headers and panel titles. It is the de facto "small caps label" with five sizes.</li>
+<li>Weights set by hand: w700 ×72, w600 ×37, w500 ×10, w800 ×6, w400 ×4. Tracking set by hand: 12 different values from −0.5 to 2.8.</li>
+<li>Tabular figures: 8 places in 7 files, plus <code>AppType.price</code> and AppTable numeric cells (app_table.dart:873-877). Most money in lists is not tabular unless it goes through AppTable with <code>numeric: true</code>.</li>
+</ul>
+<h3 id="34-smallest-sizes-and-where-staff-meet-them">3.4 Smallest sizes and where staff meet them</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Size</th>
+<th>Where</th>
+<th>Cite</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8</td>
+<td>role under the name in the top bar, e.g. "CEO / SUPER ADMIN"</td>
+<td>admin_topbar.dart:362-363</td>
+</tr>
+<tr>
+<td>8.5</td>
+<td>every StatusPill; bell unread count; finance KPI labels; procurement status pills</td>
+<td>admin_ui.dart:174 · admin_topbar.dart:187 · admin_finance.dart:362 · admin_hotel_desk.dart:3838</td>
+</tr>
+<tr>
+<td>9</td>
+<td>AppTable column headers, "N rows", "1–50 of N", "1 / 3", "Quick view"; top-bar group crumb and date; StatCard label; rail "Collapse"; user-card role</td>
+<td>app_table.dart:550, 788, 917, 924, 1015 · admin_topbar.dart:128, 156 · admin_ui.dart:73 · admin_sidebar.dart:424, 374</td>
+</tr>
+<tr>
+<td>10 to 10.5</td>
+<td>KPI card label; StatCard caption; report-table headers</td>
+<td>dashboard_kpi_card.dart:71 · admin_ui.dart:85 · admin_finance.dart:3629</td>
+</tr>
+<tr>
+<td>11.5</td>
+<td>AppTable cell text; DetailRow label</td>
+<td>app_table.dart:873-879 · admin_ui.dart:818</td>
+</tr>
+</tbody>
+</table></div>
+<p>12 of the 8/8.5 sites: admin_hotel_desk.dart:3838, 4716, 4738, 5358 · admin_finance.dart:362, 766 · admin_visas.dart:96 · admin_reconcile.dart:222 · finance_statement.dart:693 · admin_ui.dart:174 · admin_topbar.dart:187, 363.</p>
+<h3 id="35-admintype--defined-unused-admin_tokensdart128-186-getters-colours-hard-coded-to-admincolors-so-not-dark-aware">3.5 AdminType — defined, unused (admin_tokens.dart:128-186). Getters, colours hard-coded to AdminColors (so not dark-aware).</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Style</th>
+<th>Family</th>
+<th>Size</th>
+<th>Weight</th>
+<th>Line height</th>
+<th>Tracking</th>
+<th>Colour</th>
+<th>Nearest live style</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>h1</td>
+<td>Montserrat</td>
+<td>28</td>
+<td>700</td>
+<td>1.2</td>
+<td>−0.5</td>
+<td>textPrimary</td>
+<td>none (h2Page 24, h2 32)</td>
+</tr>
+<tr>
+<td>h2</td>
+<td>Montserrat</td>
+<td>20</td>
+<td>700</td>
+<td>1.25</td>
+<td>−0.25</td>
+<td>textPrimary</td>
+<td>none (h3 18, h2Page 24)</td>
+</tr>
+<tr>
+<td>h3</td>
+<td>Montserrat</td>
+<td>16</td>
+<td>600</td>
+<td>1.3</td>
+<td>—</td>
+<td>textPrimary</td>
+<td>h3 is 18/700</td>
+</tr>
+<tr>
+<td>title</td>
+<td>Montserrat</td>
+<td>14</td>
+<td>600</td>
+<td>1.35</td>
+<td>—</td>
+<td>textPrimary</td>
+<td>none</td>
+</tr>
+<tr>
+<td>body</td>
+<td>Nunito</td>
+<td>14</td>
+<td>400</td>
+<td>1.5</td>
+<td>—</td>
+<td>textPrimary</td>
+<td>bodySmall is 14.5/500/1.65</td>
+</tr>
+<tr>
+<td>bodySecondary</td>
+<td>Nunito</td>
+<td>14</td>
+<td>400</td>
+<td>1.5</td>
+<td>—</td>
+<td>textSecondary</td>
+<td>—</td>
+</tr>
+<tr>
+<td>small</td>
+<td>Nunito</td>
+<td>12</td>
+<td>400</td>
+<td>1.45</td>
+<td>—</td>
+<td>textSecondary</td>
+<td>bodyDense is 11.5/500</td>
+</tr>
+<tr>
+<td>caption</td>
+<td>Nunito</td>
+<td>11</td>
+<td>500</td>
+<td>1.4</td>
+<td>0.4</td>
+<td>textTertiary</td>
+<td>labelSmall is Montserrat 9/700</td>
+</tr>
+<tr>
+<td>label</td>
+<td>Nunito</td>
+<td>13</td>
+<td>600</td>
+<td>1.4</td>
+<td>—</td>
+<td>textPrimary</td>
+<td>none</td>
+</tr>
+<tr>
+<td>money</td>
+<td>Nunito</td>
+<td>22</td>
+<td>700</td>
+<td>1.2</td>
+<td>—</td>
+<td>navy, tabular</td>
+<td>price is Montserrat 26/800</td>
+</tr>
+<tr>
+<td>moneySmall</td>
+<td>Nunito</td>
+<td>14</td>
+<td>700</td>
+<td>1.3</td>
+<td>—</td>
+<td>textPrimary, tabular</td>
+<td>none</td>
+</tr>
+<tr>
+<td>navItem</td>
+<td>Nunito</td>
+<td>13.5</td>
+<td>600</td>
+<td>1.3</td>
+<td>—</td>
+<td>(none)</td>
+<td>rail uses bodySmall at 13.5, w500 / w700 (admin_sidebar.dart:260-269)</td>
+</tr>
+<tr>
+<td>navSection</td>
+<td>Montserrat</td>
+<td>11</td>
+<td>700</td>
+<td>1.4</td>
+<td>1.0</td>
+<td>(none)</td>
+<td>rail uses eyebrow at 11, tracking 1.4 (admin_sidebar.dart:126-129)</td>
+</tr>
+</tbody>
+</table></div>
+<p>AdminType is the closer fit for a dense console (14/13/12/11 steps with sensible line heights) and lines up with what the code hand-writes. Its money styles are Nunito where the live <code>price</code> is Montserrat: a decision the plan must make once.</p>
+<h3 id="36-duplicates-and-gaps">3.6 Duplicates and gaps</h3>
+<ul>
+<li>Two definitions of every role (page title 24 vs 28, section title 18 vs 20/16, body 14.5 vs 14, caption 9/11.5 vs 11/12).</li>
+<li>Missing in the live scale and hand-written instead: a 12 to 13px body (hand-written 89 times at 12/12.5/13), a 15px sub-heading (36 times, all <code>h3().copyWith(fontSize: 15)</code> style), an 11px label (50 times), a tabular money style below 26px, a field-input style, a table-header style, a badge style.</li>
+<li>Line height is undefined on eyebrow, button and price, so every pill and button takes the font's natural leading.</li>
+<li>No style is defined for links, code/monospace, or helper/error text under a field.</li>
+</ul>
+<h3 id="37-font-bundle-constraints">3.7 Font bundle constraints</h3>
+<ul>
+<li>Bundled: Montserrat Regular/Medium/SemiBold/Bold/ExtraBold and Nunito Regular/Medium/SemiBold/Bold/ExtraBold, subset to Latin + punctuation + arrows + maths ranges (assets/google_fonts/README.md). No italics. The dashboard hero asks for <code>FontStyle.italic</code> on the user's first name (admin_dashboard_home.dart:219-221); with no italic face bundled this is a synthesized slant.</li>
+<li>tool/build/check_glyphs.mjs fails the build if any character in a Dart string is missing from every bundled font; it passes today ("every rendered character is covered by the 10 bundled fonts"). U+2192 is not in Nunito; use U+203A.</li>
+<li>test/flutter_test_config.dart:90-101 pre-loads exactly these ten faces and turns runtime fetching off; a v2 that adds a weight (for example 300 or 900) must bundle the TTF and add it there.</li>
+</ul>
+<hr />
+<h2 id="4-spacing-radius-elevation-borders-motion-density">4. Spacing, radius, elevation, borders, motion, density</h2>
+<h3 id="41-spacing">4.1 Spacing</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>AppSpace (tokens.dart:172-197)</th>
+<th>px</th>
+<th>Console uses</th>
+<th></th>
+<th>AdminSpacing (admin_tokens.dart:85-100, unused)</th>
+<th>px</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>xxs</td>
+<td>2</td>
+<td>0</td>
+<td></td>
+<td>—</td>
+<td></td>
+</tr>
+<tr>
+<td>xs</td>
+<td>4</td>
+<td>13</td>
+<td></td>
+<td>xs</td>
+<td>4</td>
+</tr>
+<tr>
+<td>xs2</td>
+<td>6</td>
+<td>2</td>
+<td></td>
+<td>—</td>
+<td></td>
+</tr>
+<tr>
+<td>sm</td>
+<td>8</td>
+<td>357</td>
+<td></td>
+<td>sm</td>
+<td>8</td>
+</tr>
+<tr>
+<td>sm2</td>
+<td>10</td>
+<td>9</td>
+<td></td>
+<td>—</td>
+<td></td>
+</tr>
+<tr>
+<td>smd</td>
+<td>12</td>
+<td>19</td>
+<td></td>
+<td><strong>md</strong></td>
+<td>12</td>
+</tr>
+<tr>
+<td>md</td>
+<td>16</td>
+<td>454</td>
+<td></td>
+<td><strong>lg</strong></td>
+<td>16</td>
+</tr>
+<tr>
+<td>lg</td>
+<td>24</td>
+<td>88</td>
+<td></td>
+<td><strong>xl</strong></td>
+<td>24</td>
+</tr>
+<tr>
+<td>xl</td>
+<td>32</td>
+<td>25</td>
+<td></td>
+<td><strong>xxl</strong></td>
+<td>32</td>
+</tr>
+<tr>
+<td>xxl</td>
+<td>48</td>
+<td>1</td>
+<td></td>
+<td>xxxl</td>
+<td>48</td>
+</tr>
+<tr>
+<td>section / sectionMobile</td>
+<td>64 / 44</td>
+<td>0</td>
+<td></td>
+<td>cardGap 16; <code>page(compact)</code> = 16 or 24 all round</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>The two scales use the same names for different numbers from <code>md</code> upward. Anyone moving code between them by name changes every gap.</p>
+<p>Raw numbers still carry much of the layout: 253 <code>EdgeInsets</code> with literal numbers in 40 files; <code>EdgeInsets.all(16)</code> ×10, <code>all(12)</code> ×5, <code>all(10)</code> ×4; SizedBox gaps of 2, 3, 5, 6, 7, 10 are common in the shared kit itself (admin_ui.dart:60, 80, 239, 296, 676).</p>
+<p>Page padding is each screen's own job: the shell gives the section the whole area under the top bar with no padding (admin_dashboard.dart:567). <code>EdgeInsets.all(AppSpace.md)</code> appears 104 times and is the de facto page and card padding. <code>ResponsivePage</code> (16/24/32 by width, max 1440) exists for this and has no callers (admin_responsive.dart:154-182).</p>
+<h3 id="42-radius">4.2 Radius</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>AppRadius (tokens.dart:209-220)</th>
+<th>px</th>
+<th>Console uses</th>
+<th></th>
+<th>AdminRadius (admin_tokens.dart:103-110, unused)</th>
+<th>px</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>xs</td>
+<td>8</td>
+<td>19</td>
+<td></td>
+<td>sm</td>
+<td>8</td>
+</tr>
+<tr>
+<td>sm</td>
+<td>12</td>
+<td>44</td>
+<td></td>
+<td>md (<code>card</code>)</td>
+<td>12</td>
+</tr>
+<tr>
+<td>md</td>
+<td>16</td>
+<td>37</td>
+<td></td>
+<td>lg</td>
+<td>16</td>
+</tr>
+<tr>
+<td>lg</td>
+<td>24</td>
+<td>2</td>
+<td></td>
+<td>—</td>
+<td></td>
+</tr>
+<tr>
+<td>xl / xxl</td>
+<td>32 / 40</td>
+<td>0</td>
+<td></td>
+<td>—</td>
+<td></td>
+</tr>
+<tr>
+<td>pill</td>
+<td>999</td>
+<td>25</td>
+<td></td>
+<td>pill</td>
+<td>999</td>
+</tr>
+</tbody>
+</table></div>
+<p>Same naming trap (AppRadius.md = 16, AdminRadius.md = 12). Literals: <code>circular(8)</code> ×18, <code>circular(3)</code> ×4, <code>circular(999)</code> ×3, <code>circular(6)</code> ×2, <code>circular(20)</code> ×2.</p>
+<p>What gets which radius today: buttons, fields, snackbars, list tiles 8 (app_theme.dart:182, 206, 309, 319, 335) · AppTable toolbar controls, FilterDropdown, rail rows, quick-view panel 12 (app_table.dart:539, 569, 605; admin_ui.dart:594; admin_sidebar.dart:233) · cards, panels, dialogs, AppTable frame 16 (app_theme.dart:232, 279; admin_ui.dart:51, 705; app_table.dart:429) · dashboard hero 24 · pills and ConsoleSelectCard 999. A 38px search field with a 12px radius sits next to themed fields with 8px.</p>
+<h3 id="43-elevation">4.3 Elevation</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Token</th>
+<th>Layers (colour alpha, blur, y)</th>
+<th>Line</th>
+<th>Console uses</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AppShadows.e1 "attached"</td>
+<td>#004577 6%, 10, 2</td>
+<td>tokens.dart:378-380</td>
+<td>7 (among them AppTable frame, DashboardKpiCard, DashboardPanel, ConsoleSelectCard selected)</td>
+</tr>
+<tr>
+<td>AppShadows.e2 "lifted"</td>
+<td>8%, 18, 5 + 4%, 4, 1</td>
+<td>382-385</td>
+<td>1 (quotation builder total card)</td>
+</tr>
+<tr>
+<td>AppShadows.e3 "over"</td>
+<td>14%, 44, 18 + 8%, 12, 4</td>
+<td>387-390</td>
+<td>0</td>
+</tr>
+<tr>
+<td>AppShadows.rest (marketing card)</td>
+<td>8%, 8, 3 + 12%, 20, 8</td>
+<td>392-395</td>
+<td>5 (StatCard, AdminPanel, finance <code>_Kpi</code> and <code>_PanelCard</code>, dashboard hero)</td>
+</tr>
+<tr>
+<td>AppShadows.hover / goldGlow</td>
+<td>marketing</td>
+<td>397-404</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Dialog</td>
+<td>Material elevation 18 with shadowColor #004577 20%</td>
+<td>app_theme.dart:276-277</td>
+<td>all dialogs (light only)</td>
+</tr>
+<tr>
+<td>Inline copies</td>
+<td>#004577 6% blur 10 y 2 (top bar); #004577 8% (builder); black 25% blur 8 y 2 (active rail row)</td>
+<td>admin_topbar.dart:93-99 · admin_quotation_builder.dart:3664 · admin_sidebar.dart:236-240</td>
+<td></td>
+</tr>
+<tr>
+<td>AdminShadow e1/e2/e3 (unused)</td>
+<td>#102748 6% / 8% / 12%, blur 8 / 16 / 28, y 2 / 4 / 10</td>
+<td>admin_tokens.dart:113-123</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>The comment at tokens.dart:365-369 defines the tiers by what the thing is (table = e1, menu = e2, dialog = e3). The shared <code>AdminPanel</code> and <code>StatCard</code> do not follow it: they use <code>rest</code>, the two-layer marketing shadow the same comment calls "far too heavy for a data table" (tokens.dart:357). So a KPI card (rest) visibly floats higher than the table beneath it (e1), and the dashboard's own KPI card (e1) sits flatter than the leads KPI card (rest).</p>
+<h3 id="44-borders">4.4 Borders</h3>
+<ul>
+<li>Theme-drawn: 0.8px lineStrong on cards, dialogs, dividers, chips (app_theme.dart:233, 237-238, 280, 326); 1px lineStrong on fields, 1.5px gold600 focused, error red for errors (249-253); 1.2px lineStrong on outlined buttons, gold600 on hover, 2px ink800 on focus (209-221).</li>
+<li>Hand-drawn in the kit: 1px <code>cc.line</code> on AdminPanel, StatCard, FilterDropdown, AppTable frame, quick-view panel, top-bar bottom edge, Columns chip (admin_ui.dart:52, 593, 706; app_table.dart:430, 606, 1001; admin_topbar.dart:92); 0.6px <code>cc.line</code> between AppTable rows (app_table.dart:839); <code>cc.lineStrong</code> once, under the AppTable header (app_table.dart:744).</li>
+<li>Result: a field or an outlined button has a border you can see (3.31:1); the card it sits in, and the lines between table rows, are 1.46:1 on white and 1.21:1 on a selected row. In dark the same split is 4.98:1 against 1.37:1.</li>
+</ul>
+<h3 id="45-motion">4.5 Motion</h3>
+<p>Tokens (tokens.dart:407-499):
+- <code>AppMotion.ambient = false</code> (428): the site's motion switch. With it off, <code>fast</code>, <code>base</code> and <code>slow</code> are 1ms (461-464).
+- <code>AppMotion.ui = true</code> (443): console feedback. <code>uiFast</code> = 110ms, <code>uiBase</code> = 160ms (473-474). <code>easeOut</code> = Curves.easeOutCubic (465).
+- <code>AppMotion.reduced(context)</code> = <code>!ambient || MediaQuery.disableAnimations</code> (497-498). Because <code>ambient</code> is false it is <strong>always true</strong>. Any console animation gated on it would never run.</p>
+<p>Use in the console: <code>AppMotion.*</code> appears 0 times in lib/features/admin. The theme uses <code>uiFast</code> for button state changes (app_theme.dart:198, 222). Everything else is literal:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What moves</th>
+<th>Duration / curve</th>
+<th>Cite</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rail row hover and selection; collapse toggle hover</td>
+<td>160ms, Curves.easeOut</td>
+<td>admin_sidebar.dart:222-223, 406</td>
+</tr>
+<tr>
+<td>ConsoleSelectCard select</td>
+<td>160ms, Curves.easeOut</td>
+<td>admin_ui.dart:873-874</td>
+</tr>
+<tr>
+<td>Skeleton pulse (both skeletons)</td>
+<td>1100ms repeat, opacity 0.45 to 0.80</td>
+<td>admin_ui.dart:407-410, 457, 495-498, 556</td>
+</tr>
+<tr>
+<td>Table skeleton appears after</td>
+<td>200ms</td>
+<td>admin_ui.dart:476</td>
+</tr>
+<tr>
+<td>AppTable search debounce</td>
+<td>250ms</td>
+<td>app_table.dart:278</td>
+</tr>
+<tr>
+<td>Tooltip wait</td>
+<td>250ms (InfoHint), 300ms (collapsed rail)</td>
+<td>admin_ui.dart:788 · admin_sidebar.dart:303</td>
+</tr>
+<tr>
+<td>Page route change</td>
+<td>fade + 1.2% rise, easeOutCubic, Material's default route duration</td>
+<td>app_theme.dart:342-364</td>
+</tr>
+<tr>
+<td>Section change inside the console</td>
+<td>none: the builder's widget is swapped in place</td>
+<td>admin_dashboard.dart:567</td>
+</tr>
+<tr>
+<td>Dialog open, menu open, snackbar</td>
+<td>Material defaults</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Only 4 <code>AnimatedContainer</code> and 2 <code>AnimatedBuilder</code> exist in the console. The skeletons read <code>MediaQuery.maybeDisableAnimationsOf</code> directly (admin_ui.dart:422-423, 515-516), which is correct given the <code>reduced</code> trap above.</p>
+<p>What tool/build/check_motion.mjs enforces (lines 22-60): for every Dart file under lib/ <strong>except</strong> lib/features/admin and lib/features/account (SKIP, line 27), if the file contains <code>.repeat(</code>, <code>repeat: true</code> or <code>repeat(reverse:</code> (line 31) it must also contain <code>AppMotion.reduced(</code> or a comment with <code>reduced-motion-exempt:</code> (lines 36-37, 57). It passes today on 3 public files. For the console it enforces nothing; a v2 that adds a looping animation in lib/features/admin is not checked, and one added in lib/core (for example a shared spinner) is.</p>
+<h3 id="46-density-markers-toolbuildcheck_densitymjs">4.6 Density markers (tool/build/check_density.mjs)</h3>
+<p>Scans every Dart file under lib/features/admin (line 36) for two things:
+1. A line matching <code>EdgeInsets.all(AppSpace.(lg|xl|xxl))</code> (line 62). It must carry the text <code>density: generous</code> on the same line (line 37, 64) or the build fails with "panel padded at AppSpace.lg or wider".
+2. A line with a bare <code>AppType.h2()</code> (line 80) where neither that line nor the next has <code>fontSize:</code> (lines 81-82) and no <code>density: generous</code>. Fails with "bare AppType.h2() is 32px. A console section title is AppType.h2Page() (24)".</p>
+<p>It does not look at <code>EdgeInsets.symmetric</code>, <code>fromLTRB</code>, <code>only</code>, literal numbers, or other type styles. The former rail-padding check was removed on 2026-11-09 (lines 91-101).</p>
+<p>Markers present today (9): admin_finance.dart:680 · admin_dashboard.dart:401, 409, 440, 447 · admin_finance_saas.dart:32 · admin_screen.dart:557, 687, 697.</p>
+<p><strong>State today: the guard fails.</strong> <code>node tool/build/check_density.mjs</code> exits 1 with: <code>lib/features/admin/quotation/quotation_new_flow.dart:139  panel padded at AppSpace.lg or wider.</code> The line is <code>padding: const EdgeInsets.all(AppSpace.lg),</code> inside the new-quotation dialog. CI runs this guard (.github/workflows/deploy.yml:247), so either the tree differs from what last built or the next deploy is red. Flag for whoever owns the build.</p>
+<p>A v2 that renames the spacing scale must keep this regex meaningful or the guard silently stops guarding.</p>
+<h3 id="47-control-heights-and-touch-targets-what-the-numbers-produce">4.7 Control heights and touch targets (what the numbers produce)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Height</th>
+<th>Cite</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Top bar</td>
+<td>52</td>
+<td>admin_topbar.dart:86</td>
+</tr>
+<tr>
+<td>Rail row / collapse toggle / brand header</td>
+<td>44 / 48 / 76</td>
+<td>admin_sidebar.dart:224, 407, 156</td>
+</tr>
+<tr>
+<td>Rail width expanded / collapsed / drawer</td>
+<td>248 / 72 / 264</td>
+<td>admin_sidebar.dart:72 · admin_dashboard.dart:530</td>
+</tr>
+<tr>
+<td>AppTable toolbar controls (search, Columns, Export, bulk buttons)</td>
+<td>38</td>
+<td>app_table.dart:500, 510, 565, 673</td>
+</tr>
+<tr>
+<td>AppTable row (dense default / not dense)</td>
+<td>min 38 / 46</td>
+<td>app_table.dart:729, 831</td>
+</tr>
+<tr>
+<td>AppTable row "Open" icon button</td>
+<td>32 × 32</td>
+<td>app_table.dart:897-898</td>
+</tr>
+<tr>
+<td>Themed button</td>
+<td>10px vertical padding + 14.5px label: about 40</td>
+<td>app_theme.dart:178-180</td>
+</tr>
+<tr>
+<td>Themed field</td>
+<td>10px vertical padding + 16.5px text at 1.75: about 49</td>
+<td>app_theme.dart:244-245</td>
+</tr>
+<tr>
+<td>ConsoleSelectCard</td>
+<td>min 44</td>
+<td>admin_ui.dart:875</td>
+</tr>
+<tr>
+<td>StatusPill</td>
+<td>2.5px padding + 8.5px text: about 16</td>
+<td>admin_ui.dart:152</td>
+</tr>
+<tr>
+<td>InfoHint icon</td>
+<td>15px icon + 4px side padding, no minimum target</td>
+<td>admin_ui.dart:790-793</td>
+</tr>
+</tbody>
+</table></div>
+<p>At 390px, the only controls that meet a 44px touch target by construction are rail rows and ConsoleSelectCard.</p>
+<hr />
+<h2 id="5-component-inventory">5. Component inventory</h2>
+<p>Shared console components live in six files: admin_ui.dart (1,030 lines), app_table.dart (1,047), admin_responsive.dart (216), admin_sidebar.dart (433), admin_topbar.dart (373), dashboard_*.dart (261 in four files), plus admin_quotation_button.dart and voucher_pdf_button.dart. From lib/core the console also uses <code>BrandLogo</code> (admin_settings, admin_screen, admin_sidebar), <code>GoldButton</code> and <code>GeometricPattern</code> (sign-in only), <code>package_card.dart</code> (admin_visas, admin_services_cms, admin_packages, admin_invoices) and <code>external_links.dart</code> (6 files). "Call sites / files" exclude the defining file and comments.</p>
+<h3 id="51-buttons--no-shared-component">5.1 Buttons — no shared component</h3>
+<ul>
+<li>Screens call Material directly: <code>FilledButton</code> / <code>.icon</code> 139 in 38 files; <code>OutlinedButton</code> 99 in 32; <code>TextButton</code> 155 in 36; <code>IconButton</code> 147 in 35 (140 <code>tooltip:</code> strings in 34 files); <code>FilledButton.tonal</code> 3; <code>ElevatedButton</code> 0.</li>
+<li>Look comes from <code>AppTheme.console</code> (app_theme.dart:176-224): Filled = ink800 fill, ink600 on hover, white Montserrat 14.5 bold label, padding 16×10, radius 8, no elevation, state change 110ms. Outlined = ink800 label, 1.2px lineStrong border, gold600 border on hover, same padding and radius. Text = ink800 label, 6% gold500 overlay (app_theme.dart:96-104, inherited from the site).</li>
+<li>38 local <code>styleFrom(...)</code> overrides in 15 files change this per call: recolour to <code>cc.error</code> for destructive, to <code>cc.ink800</code> (already the default), <code>visualDensity: compact</code>, own padding and radius 12 in AppTable (app_table.dart:564-571, 672-680, 686-694), radius 8 hard-coded in AdminQuotationButton (admin_quotation_button.dart:96-111).</li>
+<li>Button labels with a raw <code>TextStyle(fontSize: 12)</code> are common in the procurement desk (admin_hotel_desk.dart:4098-4099, 5306-5307), so buttons on one screen have 12px Nunito labels and on the next 14.5px Montserrat.</li>
+<li>No size variants, no loading state, no destructive variant, no icon-only variant with an enforced tooltip and target. Spinners are hand-made in 12 files at nine different small sizes (13, 14, 15, 16, 18, 19, 22, 26, 28px; stroke 2, 2.2 or 2.5).</li>
+<li><code>GoldButton</code> (lib/core/widgets/gold_button.dart:9-27; label, onPressed, icon, compact) is the site's gradient CTA and appears once, on the sign-in screen (admin_screen.dart). It is the only button in the console with a proper Semantics label and FocusableActionDetector.</li>
+<li><code>AdminQuotationButton({onOpen, compact})</code> (admin_quotation_button.dart:79-125): navy button labelled "Quotation" with a request_quote icon. No caller in lib/ (only a golden test). The file's real export is <code>AdminQuotationModule</code>, the three-tab host "QUOTATIONS / BOOKINGS &amp; VOUCHERS / MASTERS" (lines 30-69).</li>
+<li><code>VoucherPdfDownloadButton({txn, debit, credit, partyName})</code> (voucher_pdf_button.dart:19-45): 16px download icon in <code>cc.ink500</code>, tooltip "Download voucher PDF". One caller (admin_finance.dart).</li>
+</ul>
+<h3 id="52-inputs-selects-search-filters--one-filter-and-one-search-wrapper-everything-else-raw">5.2 Inputs, selects, search, filters — one filter and one search wrapper; everything else raw</h3>
+<ul>
+<li><code>TextField(</code> 238 in 29 files, <code>TextFormField(</code> 15 in 5, <code>InputDecoration(</code> 299 in 35, <code>labelText:</code> 273, <code>helperText:</code> 55, <code>hintText:</code> 34. Look comes from the theme (app_theme.dart:243-254): white fill, 1px lineStrong border radius 8, 1.5px gold600 focused, <code>cc.error</code> when in error, content padding 12×10, label and hint 14.5px. Typed text is 16.5px/1.75 (see §3.2).</li>
+<li>Validation: <code>errorText:</code> 5 times in 3 files, <code>validator:</code> 11 in 5 files, one <code>Form(</code>. There is no shared field that owns label, required mark, helper, error text and character or number formatting. Most forms validate on Save and report through a snackbar.</li>
+<li>Selects: <code>DropdownButtonFormField</code> 56 in 22 files, <code>DropdownButton&lt;</code> 10 in 6. Pickers: date/time pickers 15 in 8 files, all Material default. Toggles: Switch/SwitchListTile 37 in 15 files, Checkbox 11 in 9, Radio 1, SegmentedButton 6 in 6 files, FilterChip 10, ChoiceChip 5, ActionChip 2.</li>
+<li><code>FilterDropdown&lt;T&gt;({label, value, items, display, onChanged})</code> (admin_ui.dart:572-615). A bordered box (1px <code>cc.line</code>, radius 12, white, 10px side padding) around a dense <code>DropdownButton</code> with no underline. Every option reads "Label: value" in bodySmall 14.5 textPrimary (line 607). No fixed height, no "clear" affordance, no multi-select. 21 call sites in 7 files: admin_leads (6), admin_booking_crm (5), admin_invoices (3), admin_quotation_list (3), admin_group_tickets (2), admin_packages (1), booking_reports_panel (1).</li>
+<li><code>ToolbarSearch({hint, onChanged, width = 230})</code> (admin_ui.dart:618-641). A 230px themed TextField with a search icon (18px) and <code>isDense</code>. No clear button, no debounce, no controller (so it cannot show a remembered query). 5 call sites: admin_group_tickets, admin_invoices, admin_leads, admin_packages, admin_staff.</li>
+<li>AppTable has its own, better search (app_table.dart:508-544): 260×38, 11.5px text, radius 12, clear button with tooltip "Clear search", 250ms debounce, remembered text. So screens that use both a SectionToolbar search and an AppTable can show two search boxes with different sizes, radii and behaviour.</li>
+</ul>
+<h3 id="53-tables-and-lists">5.3 Tables and lists</h3>
+<p><strong><code>AppTable&lt;T&gt;</code></strong> (app_table.dart:190-259). Constructor: <code>rows</code>, <code>columns</code> (List<AppColumn\<T>>), <code>rowId</code>, optional <code>stateKey</code>, <code>onOpen</code>, <code>quickView</code>, <code>rowActions</code>, <code>actionsWidth = 76</code>, <code>bulkActions = []</code>, <code>searchHint = 'Search'</code>, <code>initialSortId</code>, <code>initialAscending = true</code>, <code>pageSize = 50</code>, <code>exportName</code>, <code>emptyTitle = 'Nothing here yet'</code>, <code>emptyHint = ''</code>, <code>toolbarExtras = []</code>, <code>dense = true</code>.
+<code>AppColumn&lt;T&gt;</code> (50-90): <code>id</code>, <code>label</code>, <code>text</code> (plain-text extractor used by search, sort fallback and export), optional <code>cell</code> (rich widget), <code>width</code>, <code>flex = 1</code>, <code>numeric</code>, <code>hiddenByDefault</code>, <code>sortKey</code>, <code>searchable = true</code>.
+<code>AppBulkAction&lt;T&gt;</code> (93-117): <code>label</code>, <code>icon</code>, <code>onRun</code>, <code>destructive</code>, <code>confirms = true</code>.</p>
+<p>Features, as staff see them:
+- Toolbar (502-576), a Wrap so it folds on narrow widths: search box; a count in 9px caps, "12 rows" or "3 of 12" (545-551); any <code>toolbarExtras</code>; a "Columns" chip that opens a tick list and reads "Columns · 2 hidden" (578-615); an "Export" outlined button when <code>exportName</code> is set, disabled when no rows (554-573).
+- Export writes <code>&lt;name&gt;-YYYY-MM-DD.csv</code> of the filtered rows and visible columns, then a snackbar: "Exported 12 rows and 6 columns — exactly what is on screen, not the whole list." (379-395).
+- Bulk bar when rows are ticked (619-700): full-width gold100 band, "3 selected" or "3 selected (1 not shown by this filter)", "Clear", then one button per action (tonal, or outlined red for destructive). A destructive action with <code>confirms</code> opens "Delete 3 rows?" / "This applies to every selected row, including any the current filter is not showing." / "Cancel" + the action label (702-725). That confirm button is the default navy, not red, unlike <code>confirmDialog</code>.
+- Header band (737-773): <code>cc.mist</code> fill, lineStrong rule under it, select-all checkbox (selects the filtered set only), column labels in Montserrat 9px bold textSecondary, a 12px gold700 arrow on the sorted column. Click a header to sort; click again to reverse (369-377).
+- Rows (804-909): min height 38 (46 when <code>dense: false</code>), 0.6px <code>cc.line</code> rule, hover tint mist 55%, selected = mist, peeked = gold100. Cell text bodyDense 11.5 textPrimary, tabular figures and right-aligned when <code>numeric</code>. Trailing slot of <code>actionsWidth</code> holds <code>rowActions</code> plus a 32×32 "Open" icon button (tooltip "Open"). Single click opens the quick view if there is one, otherwise calls <code>onOpen</code>. There is deliberately no double-click (809-821).
+- Pager when more than one page (911-933): "1–50 of 312", previous/next chevrons with tooltips, "1 / 7".
+- Empty (935-976): 28px inbox icon, <code>emptyTitle</code> in h3, <code>emptyHint</code>. When a search hides everything: search_off icon, 'Nothing matches "khan"', "312 rows are loaded — the search is hiding them, nothing is missing.", and a "Clear the search" text button.
+- Quick view (980-1046): at window width ≥ 1180 a 380px panel beside the table headed "Quick view" with a close button and a filled "Open" button; below 1180 a bottom sheet at 82% height.
+- Narrow widths (451-470): if the table needs more width than it has (fixed columns + 120px per flexible column + action slot + 38 for the checkbox, 329-339) it keeps that width and scrolls sideways inside its frame. There is no stacked "card per row" layout for phones.
+- Memory (173-188, 280-299): with a <code>stateKey</code>, search text, sort, hidden columns, page and selection survive leaving the section, for the session only (not saved to disk, by design).
+- Frame (426-437): white, 1px <code>cc.line</code>, radius 16, shadow e1.
+- No loading state of its own (callers wrap it in AsyncSection or show ConsoleTableSkeleton), no column resize or reorder, no sticky header (the table is a Column inside the page scroll), no row-density toggle in the UI, no per-column filters, no totals row.</p>
+<p>Used by 6 screens: admin_leads.dart, admin_invoices.dart, admin_booking_crm.dart, admin_hotel_desk.dart, quotation/admin_quotation_list.dart, quotation/admin_quotation_bookings.dart. Tests: test/app_table_widget_test.dart, booking_crm_table_test.dart, invoice_table_test.dart.</p>
+<p><strong>Everything else that shows rows rolls its own:</strong>
+- Finance <code>_ReportTable({headers, rows})</code> (admin_finance.dart:3605-3651): a Flutter <code>Table</code> with a navy (<code>cc.ink800</code>) header row, 10px caps header text in <code>cc.onAccent</code>, 12px body, no sort, search, export, alignment or tabular figures. Used across statements and reports.
+- <code>DataTable(</code> twice: admin_crm_insights.dart:242 and booking_reports_panel.dart:276 (Material default look).
+- <code>ListTile(</code> 53 times in 24 files (admin_finance 8, quotation_pdf_actions 6, admin_quotation_builder 6, booking_detail 4…) and <code>Card(</code> 33 times in 10 files (admin_quotation_builder 7, admin_finance 6, admin_settings 6, admin_finance_saas 5): lists of cards with their own row layout. Finance has <code>_VoucherTile</code> (admin_finance.dart:702), booking detail has <code>_ComponentTile</code> and <code>_TaskTile</code> (booking_detail.dart:561, 626).
+- So a staff member sees four table grammars: AppTable (white header band, 9px caps), report table (navy header band), Material DataTable, and card lists.</p>
+<h3 id="54-cards-panels-kpi-cards--three-of-each">5.4 Cards, panels, KPI cards — three of each</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>API</th>
+<th>Spec</th>
+<th>Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AdminPanel({child, padding})</code> admin_ui.dart:693-712</td>
+<td>padding defaults to none</td>
+<td>white, 1px <code>cc.line</code>, radius 16, shadow <code>rest</code></td>
+<td>29 call sites / 16 files (booking_detail 5, admin_email_ai 4, admin_wa_vendor_templates 4, admin_twilio 3, admin_crm_insights 2, …)</td>
+</tr>
+<tr>
+<td><code>DashboardPanel({title, child, trailing})</code> dashboard_panel.dart:12-60</td>
+<td>—</td>
+<td>white (hard-coded <code>AppColors.surface</code>), 1px <code>AppColors.line</code>, radius 16, shadow e1, padding 20; title in caps Montserrat 11px bold gold700 tracking 1.3, then a 1px rule</td>
+<td>4 call sites, admin_dashboard_home.dart only</td>
+</tr>
+<tr>
+<td>finance <code>_PanelCard({title, child})</code> admin_finance.dart:387-411</td>
+<td>—</td>
+<td>white, <code>cc.line</code>, radius 16, shadow <code>rest</code>, padding 16; title is a raw <code>AppType.eyebrow</code> (12px, tracking 3.0, gold600), not upper-cased</td>
+<td>finance overview</td>
+</tr>
+<tr>
+<td>Material <code>Card(</code></td>
+<td>—</td>
+<td>theme: white, 0.8px lineStrong, radius 16, no shadow (app_theme.dart:230-235)</td>
+<td>33 uses / 10 files</td>
+</tr>
+<tr>
+<td><code>StatCard({label, value, icon, color, caption, onTap})</code> admin_ui.dart:18-92</td>
+<td>colour defaults to <code>cc.gold600</code></td>
+<td>fixed width 190, padding 16, radius 16, <code>cc.line</code>, shadow <code>rest</code>; 17px icon in a 10% tinted radius-12 square; label caps Montserrat 9px tracking 1.2 textTertiary; value Montserrat 24 bold; caption Nunito 10.5</td>
+<td>25 call sites / 6 files: admin_crm_insights 7, admin_leads 6, admin_group_tickets 4, admin_quotation_list 4 (the quotation list KPI strip, a KEEP item), admin_invoices 3, admin_booking_crm 1</td>
+</tr>
+<tr>
+<td><code>DashboardKpiCard({label, value, color, icon})</code> dashboard_kpi_card.dart:13-109</td>
+<td>all required</td>
+<td>flexible width; 4px top bar, gradient navy → <code>color</code>; label caps 10px tracking 1.2 in ink300 at 90% (2.77:1); value <code>AppType.price</code> at 32; 44px circular icon chip, gradient tint + 30% border; radius 16, <code>AppColors.line</code>, e1</td>
+<td>admin_dashboard_home.dart via <code>_KpiWrap</code> (5/4/3/2 columns at ≥1180 / ≥900 / ≥640 / below, lines 661-700)</td>
+</tr>
+<tr>
+<td>finance <code>_Kpi(label, value, icon, color)</code> admin_finance.dart:330-385</td>
+<td>positional</td>
+<td>fixed width 250, padding 18, radius 16, <code>cc.line</code>, <code>rest</code>; label caps 8.5px; value <code>AppType.price</code> at 21; 36px circular icon chip</td>
+<td>finance overview</td>
+</tr>
+</tbody>
+</table></div>
+<p>Same job, three sets of numbers: value at 24 / 32 / 21px; label at 9 / 10 / 8.5px; icon chip square 31px / circle 44px / circle 36px; shadow rest / e1 / rest; width fixed 190 / fluid / fixed 250. None has a trend, a comparison, a loading state or an empty state. <code>StatCard</code> takes <code>onTap</code> but shows no hover or pressed cue beyond the ink ripple.</p>
+<h3 id="55-badges-chips-pills">5.5 Badges, chips, pills</h3>
+<ul>
+<li><code>StatusPill(text, color)</code> and <code>StatusPill.tone(text, StatusTone)</code> (admin_ui.dart:138-177). Pill radius, padding 8×2.5, fill = colour at 9%, border = colour at 40%, text upper-cased, Montserrat 8.5px bold tracking 1, one line with ellipsis. 45 call sites in 17 files. Only 2 use <code>.tone(...)</code> directly; 28 more pass <code>StatusTone.x.color</code> by hand (6 files); the rest pass a raw <code>cc.</code> colour chosen at the call site, which is what <code>StatusTone</code> was written to stop (admin_ui.dart:94-107).</li>
+<li><code>StatusTone</code> (108-135): waiting → gold600, working → ink500, needsReview → warning, good → success, bad → error, idle → textTertiary.</li>
+<li>Private pills: procurement <code>_statusPill</code> (admin_hotel_desk.dart:3825-3840), padding 10×5, solid tint from literals, 8.5px tracking 1.1; <code>_Pill</code> (campaign_form_panel.dart:404-417), radius 3, padding 6×1, raw eyebrow at 12px tracking 3.0. Count pill inside SectionToolbar (admin_ui.dart:281-291): gold100 fill, gold700 Montserrat 12 bold.</li>
+<li>Material chips: FilterChip 10 uses in 9 files, ChoiceChip 5 in 3, ActionChip 2, Chip 2; theme gives 11.5px label, 0.8px lineStrong border, mist fill, pill shape (app_theme.dart:322-327, 115-122). The quotation type chips restyle ChoiceChip to a navy fill with a white 13px label (admin_quotation_builder.dart:3297-3312).</li>
+<li><code>ConsoleSelectCard({label, selected, onSelected, leading, stretch = true})</code> (admin_ui.dart:839-936): the "selectable button" grammar. Min height 44, pill radius, padding 14×10; selected = <code>cc.ink800</code> fill, white 13px bold label, e1 shadow; unselected = white, 1px <code>cc.line</code>, 13px textSecondary label; keyboard focus = 2px <code>cc.ink500</code> ring; 160ms transition; Semantics with label, button and selected state. With <code>onSelected: null</code> it is display-only and shows a trailing check_circle or radio_button_unchecked icon. 4 call sites: admin_quotation_builder (3), admin_quotation_bookings (1).</li>
+</ul>
+<h3 id="56-dialogs-and-dialogwidth">5.6 Dialogs and <code>dialogWidth</code></h3>
+<ul>
+<li><code>showDialog</code> 112 in 29 files; <code>AlertDialog(</code> 89 in 26; <code>Dialog(</code> 11 in 8; <code>SimpleDialog(</code> 4; one <code>showModalBottomSheet</code> (AppTable's quick view). Biggest users: admin_hotel_desk 33, admin_finance 16, admin_leads 9.</li>
+<li>Look comes from the theme (app_theme.dart:273-284): white, radius 16, 0.8px lineStrong border, elevation 18 with a #004577 20% shadow, title h3 18, body bodySmall 14.5. There is no shared dialog shell: no standard header with a close button, no sticky footer, no scroll rule, no full-screen form on phones.</li>
+<li><code>double dialogWidth(BuildContext, double ideal)</code> (admin_ui.dart:566-569) returns <code>ideal</code>, capped at viewport width − 48 and never below 280. 70 call sites in 23 files (admin_hotel_desk 14, admin_finance 8, booking_detail 6, …). 19 different ideals are in use: 380×5, 400, 420×4, 440×3, 460×12, 480×7, 500, 520×10, 540, 560×7, 600, 620×4, 640×6, 680, 700, 720×2, 760, 900, 1100. Dialogs that skip it rely on AlertDialog's own limits or set constraints by hand (quotation_new_flow.dart:134-137: maxWidth 760, maxHeight 92%).</li>
+<li><code>Future&lt;bool&gt; confirmDialog(context, {title, message, confirmLabel = 'Delete', destructive = true})</code> (admin_ui.dart:715-740): AlertDialog with the message at 16.5px, "Cancel" text button, and a filled confirm button that is red (<code>cc.error</code>) when destructive. 20 call sites in 16 files. Labels in use besides the default "Delete": "Cancel invoice", "Cancel request", "Remove", "Reset", "Reset all", "Publish", "Mark paid", "Create test users", "Save at PKR 0", "Re-post N". 4 calls pass <code>destructive: false</code>.</li>
+<li>tool/build/check_dialog_actions.mjs (lines 39-78) fails the build if <code>Spacer(</code> or <code>Expanded(</code> is a direct child of any <code>actions: [</code> list anywhere in lib/. Passes today over 109 lists.</li>
+<li>The notification centre is a private dialog in admin_dashboard.dart:590-600.</li>
+</ul>
+<h3 id="57-toasts--snackbars">5.7 Toasts / snackbars</h3>
+<ul>
+<li>150 <code>SnackBar(...)</code> constructions in 31 files. No wrapper other than <code>runGuarded</code>.</li>
+<li>Theme (app_theme.dart:302-311): floating, navy ink800, white 14.5px, radius 8, no shadow, action text gold300. Default Material duration (4s) and position (bottom).</li>
+<li>Grounds, counted inside each <code>SnackBar(...)</code>: 116 take the theme's navy, 30 set <code>cc.error</code>, 1 sets <code>cc.success</code>, 3 choose by a condition. So "Saved", "Copied" and most failures are the same navy bar; only one success in the console is green. 43 snackbars interpolate a caught exception (<code>$e</code>) into the text staff read.</li>
+<li><code>Future&lt;bool&gt; runGuarded(context, op, {denied, success})</code> (admin_ui.dart:747-774): runs a write; on success shows a snackbar only if <code>success:</code> was passed (23 of 40 call sites pass one, 17 give no confirmation); on failure shows a red snackbar, either the permission sentence "Your account does not have permission for this action. Ask an admin to grant it under User Management." or <code>Failed: &lt;exception text&gt;</code>. 40 call sites in 17 files (admin_leads 8, admin_content_cms 4, admin_finance_saas 4, admin_sheets 4, …).</li>
+<li>No success/warning/info variants, no icon, no "Undo", no persistent error banner, no queue rule. <code>FirestoreHealthBanner</code> (firestore_health.dart) is the one persistent banner and sits above the top bar (admin_dashboard.dart:537).</li>
+</ul>
+<h3 id="58-empty-loading-and-error-states">5.8 Empty, loading and error states</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Spec</th>
+<th>Used</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>EmptyState({icon, title, message, action})</code> admin_ui.dart:644-690</td>
+<td>centred, max 380 wide; 34px icon in a gold100 circle; title h3 18; message bodySmall textTertiary; optional action widget</td>
+<td>14 call sites / 12 files</td>
+</tr>
+<tr>
+<td>AppTable empty (app_table.dart:935-976)</td>
+<td>28px plain icon, h3 title, hint; search-aware copy and a "Clear the search" button</td>
+<td>every AppTable</td>
+</tr>
+<tr>
+<td><code>_DashboardEmpty({icon, message})</code> admin_dashboard_home.dart:872-909</td>
+<td>24px icon in a 52px mist circle, one line of bodySmall, no title, no action</td>
+<td>dashboard panels</td>
+</tr>
+<tr>
+<td><code>AsyncSection&lt;T&gt;({value, builder, onRetry, what = 'this section'})</code> admin_ui.dart:339-388</td>
+<td>loading → <code>_ConsoleSkeleton</code>; error → cloud_off icon 36, "Could not load {what}", then either the permission sentence or "A connection problem, not lost data. {exception text}", and a filled "Try again" if <code>onRetry</code> is given</td>
+<td>25 call sites / 17 files; 24 pass <code>onRetry</code></td>
+</tr>
+<tr>
+<td><code>_ConsoleSkeleton</code> admin_ui.dart:393-463</td>
+<td>one 220×18 bar, three 86px blocks, one 120px block, mist fill radius 8, pulsing; the same shape for every screen (a table screen shows three KPI-shaped blocks while loading)</td>
+<td>via AsyncSection only</td>
+</tr>
+<tr>
+<td><code>ConsoleTableSkeleton({rows = 8, delay = 200ms})</code> admin_ui.dart:472-562</td>
+<td>header row + 8 rows of five mist bars; appears only after 200ms; pulsing; static under reduced motion</td>
+<td>2 call sites: admin_quotation_list, admin_quotation_bookings</td>
+</tr>
+<tr>
+<td>Bare spinners</td>
+<td><code>CircularProgressIndicator</code> 24 uses in 12 files; <code>LinearProgressIndicator</code> 8 in 6</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Screens with a large surface and no shared loading/empty/error treatment: admin_settings, admin_finance_saas, admin_journal, admin_reconcile, admin_services_cms, admin_twilio, admin_email_ai, admin_notify_matrix, admin_quotation_builder, booking_detail (none of them calls AsyncSection). The error state prints the raw exception to staff in every case.</p>
+<h3 id="59-page-headers-section-headers-tabs">5.9 Page headers, section headers, tabs</h3>
+<ul>
+<li>The top bar already shows the section name (h3 at 15px, admin_topbar.dart:135-137) and the group crumb. Many screens then repeat a title in the page.</li>
+<li><code>SectionToolbar({title, subtitle, count, actions = []})</code> (admin_ui.dart:251-332): title h2Page 24; optional count pill; optional subtitle bodySmall textTertiary; actions in a Wrap on the right, stacking under the title below 640px of available width. 17 call sites in 17 files: admin_booking_crm, admin_crm_insights, admin_email_ai, admin_group_tickets, admin_invoices, admin_leads, admin_logs, admin_marketing, admin_packages, admin_sheets, admin_staff, admin_twilio, admin_wa_vendor_templates, admin_whatsapp_templates, admin_quotation_bookings, admin_quotation_list, admin_quotation_masters.</li>
+<li>Screens that write their own page title: <code>AppType.h2Page()</code> by hand in admin_services_cms.dart:57 ("Services &amp; Rates"), admin_settings.dart:316 ("Settings"), admin_notify_matrix.dart:90, booking_reports_panel.dart:99, finance_statement.dart:190, admin_invoices.dart:584; <code>h2().copyWith(fontSize: 24)</code> in admin_hotel_desk.dart:2173, admin_reconcile.dart:87, admin_journal.dart:203; 22px in admin_journal.dart:181; 19px in booking_detail.dart:140. admin_finance.dart and admin_finance_saas.dart (the 17 accounting sections) have no h2-level title in the page at all; they rely on the top bar and on tabs.</li>
+<li><code>DashboardSectionHeader({icon, title, trailing})</code> (dashboard_section_header.dart:11-50): 32px navy-gradient circle with a white 16px icon, title h3 at 17px, optional trailing widget. 1 call site (admin_dashboard_home.dart, "Procurement Pulse").</li>
+<li>Tabs: <code>TabBar</code> in 7 files, no wrapper. Theme: label-width gold600 indicator, 14.5px, selected bold navy (app_theme.dart:285-296). The quotation module overrides indicator to <code>cc.ink500</code> and unselected colour to textSecondary (admin_quotation_button.dart:48-50). Label casing differs by screen: ALL CAPS in quotations, procurement desk and system logs ("QUOTATIONS", "REQUESTS", "GATEWAY JOBS"; admin_quotation_button.dart:52-54, admin_hotel_desk.dart:2385-2388, admin_logs.dart:109-112), Title Case in Website Content ("Reviews", "FAQs", "Contact &amp; Footer"; admin_content_cms.dart:31-40), sentence case in procurement settings ("Where things live"; procurement_settings.dart:196-197). Website Content has 10 tabs in one bar. <code>SegmentedButton</code> is used as a second tab-like control in 6 files.</li>
+</ul>
+<h3 id="510-small-helpers">5.10 Small helpers</h3>
+<ul>
+<li><code>InfoHint(message)</code> (admin_ui.dart:779-797): 15px info icon in textTertiary with a tooltip (250ms wait, max 340 wide). 12 call sites / 9 files. Hover on desktop, long-press on touch; the target is about 23px wide.</li>
+<li><code>DetailRow(label, value)</code> (admin_ui.dart:800-828): 150px label column in 11.5px textTertiary, selectable value in 14.5px textPrimary; renders nothing when the value is empty. 59 call sites / 5 files (admin_invoices 20, admin_leads 19, booking_detail 10, admin_booking_crm 6, admin_hotel_desk 4). At 390px the fixed 150px label leaves about half the dialog for the value.</li>
+<li><code>AppMeter(percent, {width = 44, tone})</code> (admin_ui.dart:189-248): 5px progress bar plus "60%" in 9px tabular figures; green at 100, navy at ≥50, amber below. No callers.</li>
+<li><code>DashboardProgressBar({value})</code> (dashboard_progress_bar.dart:11-38): 6px bar, ink100 track, navy → blue gradient fill, hard-coded AppColors. 1 call site.</li>
+<li>Formatters (admin_ui.dart:991-1030): <code>rs(int)</code> → "Rs 45,000" and "(Rs 45,000)" for negatives; <code>rsBare(int)</code>; <code>dayOf(DateTime?)</code> → "21 Aug 2026"; <code>momentOf(DateTime?)</code> → "21 Aug, 14:30"; <code>momentOfRaw(Object?)</code>; null → "—". Adoption is thin: <code>rs</code> in 4 console files, <code>dayOf</code> in 4, <code>momentOf</code> in 1, <code>rsBare</code> in 1. The comment at 971-989 records that money was printed three ways; that is still largely true outside those files. (These are display helpers, not pricing math; leave the numbers they print alone.)</li>
+</ul>
+<h3 id="511-shell-components">5.11 Shell components</h3>
+<ul>
+<li><code>AdminSidebar({items, selected, onSelect, collapsed, onToggleCollapse, isDrawer = false, me})</code> (admin_sidebar.dart:34-144). Always navy (<code>AppColors.inkGradient</code>), 248 wide or a 72px icon rail, or a 264px drawer below 980px window width (admin_dashboard.dart:488, 528-530). Brand header 76 high with the white logo and "CONSOLE" (11px caps). Groups from <code>kAdminNavGroups</code> with 11px caps headers and 8% white dividers. Rows 44 high, radius 12, 20px icon, 13.5px label; active = navSelectedGradient + white bold + shadow; hover = 6% white over 160ms; collapsed rows get a navy tooltip. Foot: identity card (initial, name, role in 9px caps) and a "Collapse" toggle. There is no search, no favourites, no badge counts, no nested levels: up to 37 flat rows, depending on the person's permissions.</li>
+<li><code>AdminTopBar({title, group, me, showMenuButton, onMenuPressed, onBack, onForward, onGroup, dueCount, onOpenNotifications, isDark, onToggleBrightness, onViewWebsite, onSignOut})</code> (admin_topbar.dart:32-220). 52 high, white, <code>cc.line</code> bottom edge. Left: menu button below 980, back and forward arrows (tooltips "Back" / "Nothing to go back to", "Forward" / "Nothing ahead"), group crumb in 9px, title in 15px Montserrat, date chip "Thu, 3 Dec 2026" in 9px (crumb and date only above 760px). Right: bell with red count, light/dark toggle ("Switch to dark"), "View website", account chip (gradient avatar, name 12.5px, role 8px caps) opening a menu with "View website" and "Sign out". No global search, no "create" button, no help. At 390px the fixed controls take roughly 380px by their own sizes (menu 48, two compact arrows about 80, bell 48, two dividers 26, two icon buttons 96, avatar chip 50, padding 24), which leaves the page title almost no room (estimate from the code, not measured in a browser).</li>
+<li><code>AdminNavItem</code> and <code>kAdminNavGroups</code> (OPERATIONS, ACCOUNTING, MANAGE) live in widgets/admin_nav_config.dart:41-64 and are used by the sidebar. The same file's <code>kAdminNavItems</code> list (line 72 onward, described in its header as "the single source of truth" for navigation) is read by no file in lib/: the dashboard builds the rail from its own <code>_sections</code> table (admin_dashboard.dart:476-512). Two copies of the section list exist and only one is live. (Navigation structure itself is G01's subject.)</li>
+</ul>
+<h3 id="512-responsive-helpers-admin_responsivedart">5.12 Responsive helpers (admin_responsive.dart)</h3>
+<ul>
+<li><code>AdminBreakpoints.narrow = 640</code>, <code>.compact = 420</code>; <code>context.isNarrow</code>, <code>context.isCompact</code> (24-38). No caller uses the extension outside the file.</li>
+<li><code>AdaptiveRow({children, spacing = 16, crossAxisAlignment, mainAxisAlignment})</code> (47-99): a Row that becomes a full-width Column below 640, unwrapping Expanded/Flexible. 1 call site (admin_whatsapp_templates).</li>
+<li><code>DualPane({side, main, sideWidth = 250, sideCollapsedHeight = 220, spacing = 16})</code> (107-146): side + main, stacked below 640. 1 call site (booking_reports_panel).</li>
+<li><code>ResponsivePage({child, maxWidth = 1440})</code> (154-182): 16 / 24 / 32 page padding. 0 call sites.</li>
+<li><code>MoneyText(value, {style, align = right, color})</code> (190-216): tabular figures, right-aligned, defaults to <code>AppType.body</code> (16.5px). 0 call sites.</li>
+<li>Breakpoints actually used across the console: 400 and 560 (LayoutBuilder), 640 (SectionToolbar admin_ui.dart:307; KPI wrap), 760 (top bar admin_topbar.dart:78; dashboard hero), 900, 940, 980 (rail vs drawer), 1080, 1180 (AppTable quick view app_table.dart:405, 981; KPI wrap). test/responsive_overflow_test.dart and test/console_states_test.dart:121-127 exercise 390 and 300px for some widgets.</li>
+</ul>
+<h3 id="513-what-has-no-shared-component-at-all">5.13 What has no shared component at all</h3>
+<p>Button, icon button, link, text field, number/money field, date field, select, multi-select, checkbox/switch row, form section, form-level error summary, dialog shell, drawer/side sheet, tabs, segmented control, toast, inline alert/banner, tooltip style (light console uses Material's default tooltip; only the rail styles its own), avatar, breadcrumb, pagination outside AppTable, stepper (the quotation wizard draws its own, quotation_new_flow.dart:566-586 and admin_quotation_builder.dart:3538-3558), file-upload row, timeline/activity log, key-value grid, stat-with-trend, chart container, skeleton variants per layout, command palette, keyboard-shortcut hints (shortcuts exist in exactly one file).</p>
+<hr />
+<h2 id="6-the-dark-console-how-it-works-and-who-honours-it">6. The dark console: how it works and who honours it</h2>
+<p><strong>Mechanism.</strong> <code>consoleBrightness</code> is a global <code>ValueNotifier&lt;bool&gt;</code> (console_palette.dart:213), saved in localStorage under <code>mf.console.dark</code> (215, 233-238). <code>AdminDashboard.initState</code> loads it before first paint (admin_dashboard.dart:314); <code>dispose</code> resets the live value to light so the public site never inherits it (329). The top bar's moon/sun button calls <code>setConsoleBrightness(!cc.dark)</code> (admin_dashboard.dart:563-564). The root rebuilds through a <code>ValueListenableBuilder</code> and wraps the console in <code>Theme(data: consoleTheme(cc, Theme.of(context)))</code> (359-365).</p>
+<p><strong>What follows the switch.</strong>
+- Every <code>cc.*</code> read (about 1,120) and every <code>AppType</code> style called without a colour (the default resolves through <code>cc</code>, typography.dart:8-21).
+- Material surfaces through <code>consoleTheme</code> in dark: scaffold, canvas, card, divider, dialog and popup-menu backgrounds, menus, tooltip ground, icon colour, snackbar ground and text, and the ColorScheme roles listed in §1.3 (console_palette.dart:278-313).</p>
+<p><strong>What does not follow it.</strong>
+1. <strong>The whole <code>AppTheme.console</code> layer is dropped in dark.</strong> <code>consoleTheme</code> starts from <code>ThemeData.dark()</code> (console_palette.dart:257) and copies only colours. Lost: compact button padding, 8px button radius and focus borders (app_theme.dart:176-224); dense fields with lineStrong borders and the gold600 focus border (243-254); dialog shape, border and title style (273-284); tab styling (285-296); floating snackbar with radius 8 (302-311); dense list tiles (312-321); chip styling (322-327); the card border (230-235); and the text theme (<code>dark.textTheme</code> at Material's default sizes and family, console_palette.dart:304-307; this build registers the fallback family "Roboto" as Nunito Regular, pubspec.yaml:101-104, so unstyled text should still draw in Nunito, but button labels lose Montserrat and the tuned weights). By the code, in dark: buttons take Material 3's pill shape and default padding, fields lose the white fill, the visible border and the compact padding and fall back to Material's default decoration unless the call site sets its own border, dialogs get Material's 28px corners and lose their border. The console changes shape as well as colour. (Read from the theme code; not observed in a browser.)
+2. <strong>Sign-in and the rail are light-locked on purpose.</strong> admin_screen.dart reads AppColors 33 times and <code>cc</code> never; brightness is not loaded until the dashboard mounts. admin_sidebar.dart reads AppColors only (documented at lines 5-9). Both are navy in either mode.
+3. <strong>The four dashboard widgets are light-locked by accident.</strong> dashboard_kpi_card.dart:33-35, 53, dashboard_panel.dart:28-30, dashboard_progress_bar.dart:24, 31 and dashboard_section_header.dart:32 hard-code <code>AppColors.surface</code>, <code>AppColors.line</code>, <code>AppColors.ink100</code>. Their text uses AppType defaults, which do flip. In dark the Dashboard shows white cards with #E8EFF7 figures and titles on them: 1.16:1 (dashboard_kpi_card.dart:78, dashboard_section_header.dart:44). The content placed inside DashboardPanel by admin_dashboard_home.dart uses <code>cc.*</code> and has the same problem.
+4. <strong>Navy fill + hard-coded white.</strong> In dark <code>cc.ink800</code> is #E8EFF7, so these become white on near-white (1.16:1): ConsoleSelectCard selected state (admin_ui.dart:859, 878, 894, 908); quotation type chips (admin_quotation_builder.dart:3302, 3309-3310); the wizard's current-step number (quotation_new_flow.dart:576-584; admin_quotation_builder.dart:3540-3556); the edit icon tile on the quotation list (admin_quotation_list.dart:708-711); the service icon tile in the new-quotation dialog (quotation_new_flow.dart:263-266); the "NET TOTAL (PKR)" band, a <code>cc.ink800 → cc.ink500</code> gradient with white figures (admin_quotation_builder.dart:2335-2365), where the most important number on the step is white on #E8EFF7 to #93CBF8.
+5. <strong><code>cc</code> ramp colours on a fixed navy ground.</strong> The dashboard hero keeps a fixed navy gradient (admin_dashboard_home.dart:154-163) but colours the user's first name with <code>cc.gold200</code> (line 221) and the role line with <code>cc.gold300</code> (196, 205). In dark those are #204B78 and #2E67A2: 1.66:1 and 2.55:1 on the navy.
+6. <strong>Literal light boxes</strong> (see §1.4): the template preview box #F2F6FA with palette-following text (admin_wa_vendor_templates.dart:200-209).
+7. <strong>Top bar shadow</strong> is an inline light-tinted literal (admin_topbar.dart:93-99); harmless, but not a token.</p>
+<p><strong>Which screens honour it.</strong> By colour reads alone, every section screen is <code>cc</code>-based. Of the 72 non-PDF console files only 11 read AppColors directly: admin_screen (33), admin_sidebar (11), the four dashboard_*.dart (14 together), admin_dashboard_home (3), admin_finance (2), and one read each in admin_finance_saas, admin_hotel_desk, admin_settings and admin_topbar. So lists, forms and dialogs built from <code>cc</code> + AppType read correctly in dark: Leads, Booking CRM, Invoices, Group Tickets, Packages, Staff, Sheets, Logs, the finance module, the procurement desk. The screens that are visibly broken in dark are the Dashboard (points 3 and 5) and the Quotations flow (point 4), which are the two newest and most-used. Every screen changes control shape in dark (point 1).</p>
+<p><strong>Test coverage.</strong> One golden, test/goldens/console-booking-dark.png (test/golden_console_test.dart:305-314), covers the Booking CRM list. Goldens are tagged and excluded from CI (.github/workflows/deploy.yml:93-96). check_contrast.mjs proves the palette, not the components.</p>
+<p><strong>For the plan.</strong> Dark mode is not a hard constraint and not on the KEEP list. Either scope it out of v2 (remove the toggle, keep <code>cc</code> as the indirection) or make it a first-class requirement: build dark from the console theme, forbid <code>Colors.white</code> and <code>AppColors.*</code> in console widgets, and add <code>onFill</code> tokens.</p>
+<hr />
+<h2 id="7-byte-locked-what-it-means-and-what-breaks">7. "Byte-locked": what it means and what breaks</h2>
+<p>The phrase appears once, in admin_tokens.dart:5-6 ("it does not modify the shared brand files (<code>tokens.dart</code>, <code>typography.dart</code> — both byte-locked)"). tokens.dart itself says "BRAND-LOCKED (owner directive, 2026-07-03)" about ink800, ink500 and the fonts (tokens.dart:13-16), and assets/google_fonts/README.md:3 says typography.dart is "brand-locked to Montserrat for display and Nunito for body".</p>
+<p>There is no checksum. <code>grep -rn -i "sha256\|sha1\|md5\|byte-lock"</code> over tool/, test/ and .github/ finds no hash of either file. Both files were last changed by commit e1c5d53 ("A dark console, and the theme polish under it", #215), so they are edited when there is a reason.</p>
+<p>What actually holds them in place:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>What it pins</th>
+<th>Cite</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>test/console_theme_test.dart, run in CI by <code>flutter test --exclude-tags golden</code></td>
+<td>exact values: site button vertical padding 38, console 20; field padding 36 / 20; card radius = AppRadius.lg / md; AppType.h2 = 32, h3 = 18, h2Page = 24; dialog radius and title 18; tab indicator = gold600, tab label = ink800; snackbar ground = ink800, floating; list tile dense; card and divider borders = lineStrong (console) and line (site); <code>AppColors.line</code> = #C9D7E9; <code>AppMotion.ambient</code> false, fast/base = 1ms, <code>ui</code> true, uiFast &lt; 160, uiBase &lt; 240; AppSpace xxs 2, xs2 6, sm2 10, smd 12; AppRadius.xs 8; bodyDense 11.5; labelSmall 9, w700, tracking &gt; 0.5; ink800 #102748, ink950 #05101F, ink500 #004577, paper #F2F6FC; gold700 #0052A6, gold600 #0063BE, gold500 #0E7BDA, gold400 #3D99EC; console primary = site primary; console body family = site body family</td>
+<td>lines 44-198</td>
+</tr>
+<tr>
+<td>tool/build/check_contrast.mjs, run in CI</td>
+<td>reads tokens.dart by regex: needs <code>abstract final class &lt;Name&gt; {</code> … <code>\n}</code> (line 39) and <code>static const &lt;name&gt; = Color(0x…)</code> or <code>static const &lt;name&gt; = &lt;other&gt;;</code> (lines 51-60). Renaming or removing any of textPrimary, textSecondary, textTertiary, gold700, gold600, ink500, ink400, ink300, success, error, warning, lineStrong, navGroup, navItem, navIcon, navSelected, ink800, or any of the 28 ConsoleDark names it lists, throws "token … not found". Changing a value fails if a ratio drops under 4.5 or 3.0</td>
+<td>lines 23-63, 67-137, 221-254</td>
+</tr>
+<tr>
+<td>tool/build/check_motion.mjs, run in CI</td>
+<td>public files with a looping animation must contain the literal <code>AppMotion.reduced(</code></td>
+<td>lines 31-37</td>
+</tr>
+<tr>
+<td>tool/build/check_density.mjs, run in CI</td>
+<td>regexes on the names <code>AppSpace.lg/xl/xxl</code> and <code>AppType.h2()</code></td>
+<td>lines 62, 80</td>
+</tr>
+<tr>
+<td>Golden PNGs (local only)</td>
+<td>test/goldens: console-booking-list, -dark, -peek; phase1-builder-step7, -list-rows, -list-skeleton, -pdf-actions-panel, -vouchers-tab. Any token change re-renders them. test/admin_redesign_golden_test.dart also names nine <code>redesign-*.png</code> files (lines 124-269) that are not in test/goldens</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Shared use</td>
+<td>tokens.dart and typography.dart are imported by 52 and 56 console files and by every remaining public Flutter screen; <code>AppTheme.light</code> is still the MaterialApp theme (lib/main.dart:109). <code>ConsolePalette.light</code> is a <code>const</code> alias of AppColors (console_palette.dart:135-167), so a value change moves the site and the console together</td>
+<td>—</td>
+</tr>
+<tr>
+<td>tool/audit/README.md:215-219</td>
+<td>documents planting a contrast violation in tokens.dart as the way to prove the guard works</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Practical reading for v2: adding new tokens or new styles to these files, or in a new console-only file, breaks nothing. Changing an existing value or name has a known, finite blast radius listed above; the tests would have to change in the same commit and the public pages would move too. The PDF themes do not read these files (quotation/document/document_pdf_theme.dart has its own colours), so the document designs are not coupled to console tokens.</p>
+<hr />
+<h2 id="8-inconsistencies-ranked">8. Inconsistencies, ranked</h2>
+<p>Ranked by how much each would confuse staff today or slow the redesign. "Staff" = what a travel agent trips over; "Build" = what slows the work.</p>
+<ol>
+<li><strong>No shared form field and almost no inline validation</strong> (Staff, Build). 253 text fields, 66 dropdowns, 5 <code>errorText:</code>, 11 <code>validator:</code>. Errors arrive as a snackbar after Save, often as <code>Failed: &lt;exception&gt;</code> (admin_ui.dart:769) or "A connection problem, not lost data. <exception>" (admin_ui.dart:374); 43 of the 150 snackbars print exception text. The redesign's "inline validation with human-readable messages" has nothing to stand on.</li>
+<li><strong>Silent success</strong> (Staff). <code>runGuarded</code> shows nothing after a successful write unless the caller adds a message; 17 of 40 call sites do not. Outside <code>runGuarded</code>, success and neutral messages are the same navy bar (116 of 150 snackbars); one is green. "Immediate feedback after every action" needs a toast component with variants.</li>
+<li><strong>Four table grammars, and the good one is on 6 screens</strong> (Staff, Build). AppTable vs finance <code>_ReportTable</code> vs DataTable vs card lists. Search, sort, export and paging exist on Leads, Invoices, Booking CRM, Procurement, Quotations and Bookings/Vouchers, and nowhere in the 17 accounting sections.</li>
+<li><strong>Type is too small where staff read most</strong> (Staff). Status pills at 8.5px, table headers and counts at 9px, table cells at 11.5px, while a confirmation dialog body is 16.5px and typed field text is 16.5px with 1.75 leading. 61 literal sizes are under 11px.</li>
+<li><strong>Three KPI cards, three panels, three empty states</strong> (Staff, Build). §5.4, §5.8. The Dashboard, Leads and Finance show "the same card" at three sizes with three label sizes and two shadow weights.</li>
+<li><strong>Page title is different on every family of screens</strong> (Staff). SectionToolbar 24px on 17 screens; hand-written 24, 22 or 19 on 11 more; nothing on the accounting screens; and the top bar repeats the name at 15px on all of them.</li>
+<li><strong>Dark mode changes the shape of controls and breaks the Dashboard and Quotations</strong> (Staff). §6. A staff member who presses the moon button gets differently shaped buttons and fields, white KPI cards with invisible figures, and an invisible NET TOTAL.</li>
+<li><strong>Borders: visible on controls, nearly invisible on containers and table rows</strong> (Staff). lineStrong 3.31:1 vs line 1.46:1 (§4.4). Row separation in the main tables is 0.6px at 1.46:1.</li>
+<li><strong>Status colour is still chosen at the call site</strong> (Staff). <code>StatusTone</code> exists; most pills pass a raw colour. Two near-identical blues mean "waiting" and "working". Procurement and campaign screens have private pills with different padding, radius and tint. A third, unused mapping (<code>AdminColors.statusColors</code>) disagrees with both.</li>
+<li><strong>Tab labels: three casings; tabs vs SegmentedButton for the same job</strong> (Staff). §5.9.</li>
+<li><strong>Destructive confirmation is inconsistent</strong> (Staff). <code>confirmDialog</code> makes the confirm button red and labels it by action; AppTable's bulk confirm uses the default navy button (app_table.dart:715-717); 89 AlertDialogs are hand-built with their own button order and wording.</li>
+<li><strong>19 dialog widths, no dialog shell</strong> (Build, Staff). No shared header, close button, footer or phone behaviour; long forms in AlertDialogs on a 390px screen are 342px wide with 49px-high fields.</li>
+<li><strong>Two search boxes and two filter styles</strong> (Staff). ToolbarSearch (230px, radius 8, no clear, no debounce) vs AppTable search (260×38, radius 12, clear, debounce). FilterDropdown repeats its label inside every option ("Status: All").</li>
+<li><strong>Shadow tiers are defined and not followed</strong> (Build). AdminPanel and StatCard use the marketing <code>rest</code> shadow; tables and the newer dashboard cards use e1.</li>
+<li><strong>Radii disagree inside one toolbar</strong> (Staff, minor). Themed buttons and fields 8; AppTable's controls and FilterDropdown 12; cards 16.</li>
+<li><strong>Money and dates</strong> (Staff). The shared <code>rs</code>/<code>dayOf</code>/<code>momentOf</code> formatters are used in a handful of files; tabular figures in 7 files. Columns of money outside AppTable do not align.</li>
+<li><strong>Primary button has no visible keyboard focus</strong> (Staff with keyboards). 2px ink800 border on an ink800 fill (app_theme.dart:194-197). Needs a browser check.</li>
+<li><strong>Breakpoints are ad hoc</strong> (Build). Ten literal widths; the rail switches at 980, the top bar at 760, the toolbar at 640, the quick view at 1180; two classes named <code>AdminBreakpoints</code>.</li>
+<li><strong>Dead and duplicate code presents as a second design system</strong> (Build). admin_tokens.dart (194 lines), AppMeter, MoneyText, ResponsivePage, AdminQuotationButton and the <code>kAdminNavItems</code> list in admin_nav_config.dart are unused in lib/; <code>AdminSpacing.md</code> ≠ <code>AppSpace.md</code>, <code>AdminRadius.md</code> ≠ <code>AppRadius.md</code>. Anyone reading the repo believes there are two live systems (the brief did).</li>
+<li><strong>Motion tokens unused; <code>AppMotion.reduced</code> is a trap</strong> (Build). §4.5.</li>
+<li><strong>Token names lie</strong> (Build). <code>gold*</code> is blue; <code>AppColors.info</code> is "gold700"; <code>eyebrow</code> is used as a generic small-caps label at five sizes.</li>
+<li><strong>Unpinned Material tones</strong> (Staff, minor). Switches, tonal buttons, segmented buttons, chips and date pickers take seed-generated colours no token names (§1.3); in dark they take Material's purple-grey baseline.</li>
+<li><strong>The density guard is red</strong> (Build). quotation_new_flow.dart:139 (§4.6).</li>
+<li><strong>Hard-coded light literals</strong> (Build, minor). 20-odd <code>Color(0x…)</code> in screens (§1.4), five of them the retired success green.</li>
+</ol>
+<hr />
+<h2 id="9-what-design-system-v2-needs">9. What design system v2 needs</h2>
+<h3 id="91-decisions-the-plan-must-take-first">9.1 Decisions the plan must take first</h3>
+<ol>
+<li>One interactive blue. By the numbers: #0063BE (5.95:1 on white, white on it 5.95:1) is the only brand-family blue that works for links, focus, selected states and small labels. Ice blue #0E7BDA (4.32:1) is safe for large display type (≥ 24px, or ≥ 18.66px bold), icons, charts, illustration and fills under navy text of 18px or more; not for body text, not under small white text. Navy #102748 stays text and primary-button fill; #004577 stays the brand gradient partner and a "figure that matters" colour.</li>
+<li>Dark mode: in or out (§6).</li>
+<li>Money face: Montserrat (<code>AppType.price</code>, live) or Nunito (<code>AdminType.money</code>, unused). Tabular figures either way.</li>
+<li>Base text size for a dense console. The code already votes: 13 to 14px body, 12px secondary, 11 to 12px table cells, nothing under 11px.</li>
+<li>Page-title rule: either the top bar carries the title and pages start with actions, or pages carry it and the top bar carries only the breadcrumb. Today both do.</li>
+</ol>
+<h3 id="92-missing-tokens">9.2 Missing tokens</h3>
+<ul>
+<li><strong>Semantic colour roles</strong> (today: raw ramp steps at call sites): text.primary / secondary / muted / disabled / onFill / link; surface.page / card / raised / sunken / overlay; border.subtle / default / strong / focus; action.primary / hover / pressed / disabled, action.secondary, action.danger; selection.fill / border; per status (success, warning, danger, info, neutral, brand): fg, bg, border, solid, onSolid, with every fg-on-bg pair in the contrast guard. Hover, pressed, focus-ring, disabled and scrim colours do not exist as tokens today.</li>
+<li><strong>Full ColorScheme pin</strong> for both brightnesses so Material widgets cannot introduce un-named colours (§1.3).</li>
+<li><strong>Type scale for an application</strong>: page title 22 to 24, section title 16 to 18, card title 14 to 15, body 14, body-small 13, caption 12, label/overline 11 to 12 with modest tracking, table header 12, table cell 13, button 13 to 14, input 14, helper/error 12, badge 11, money (large, medium, cell) with tabular figures, numeric code style for references (quotation, booking and voucher numbers must stay unambiguous: tabular, no letter-spacing tricks; the number formats themselves are a hard constraint and are not touched). Explicit line height on every style. Floor of 11px.</li>
+<li><strong>Spacing</strong>: the 4pt scale is fine (2, 4, 6, 8, 10, 12, 16, 24, 32, 48). Add named layout tokens: page gutter (desktop 24, phone 16), card padding (16 / 12), section gap, form row gap, toolbar gap, table cell padding, control heights (32 compact, 36 or 40 default, 44 touch).</li>
+<li><strong>Radius</strong>: three steps are enough (6 or 8 control, 12 card, 16 dialog) + pill. Today 8, 12 and 16 are all used for controls.</li>
+<li><strong>Elevation</strong>: keep e1/e2/e3, retire <code>rest</code> from the console, add a focus-ring token and a sticky-header shadow.</li>
+<li><strong>Border widths</strong>: one hairline (1px) and one strong (1.5 to 2px focus); today 0.6, 0.8, 1, 1.2, 1.4, 1.5, 1.6, 2 all occur.</li>
+<li><strong>Motion</strong>: durations 110 (hover, press), 160 (select, expand), 220 (dialog, drawer, toast); one standard curve, one emphasised curve; a reduced-motion helper that reads only <code>MediaQuery.disableAnimations</code> (not <code>AppMotion.reduced</code>).</li>
+<li><strong>Breakpoints</strong>: one set, for example phone &lt; 640, tablet 640 to 1023, desktop ≥ 1024, wide ≥ 1280, used by rail, top bar, toolbars, tables and dialogs alike. Note the three current switches (640, 760, 980, 1180) are baked into tests (test/app_table_widget_test.dart:443, 469; test/console_states_test.dart:121-127).</li>
+<li><strong>Z-order / layering</strong> names (sticky header, drawer, dialog, toast, tooltip).</li>
+<li><strong>Icon sizes</strong>: 16 (inline, the current mode: 143 uses), 18 or 20 (buttons, nav), 24 (empty states). Today 13 to 44 in 13 steps.</li>
+<li><strong>Density markers</strong>: keep <code>// density: generous</code> working, or replace check_density's two regexes in the same change.</li>
+</ul>
+<h3 id="93-missing-components-build-once-in-one-console-only-library">9.3 Missing components (build once, in one console-only library)</h3>
+<p>Priority A, needed by every screen: Button (primary, secondary, ghost, danger; sizes; loading; icon-only with required tooltip and 44px touch target on phones) · TextField, NumberField/MoneyField, DateField, Select (searchable), each with label, required mark, helper, inline error · FormSection and form-level error summary · Dialog shell (title, close, scroll body, sticky footer; full-screen below 640) and ConfirmDialog (danger variant, action-named button) · Toast (success, error, warning, info; optional action such as Undo; plain-language error with details behind a "Details" control) · PageHeader (title, count, one primary action, secondary actions in an overflow menu, filters row) · Tabs (one casing, scrollable, with counts) · StatusBadge driven only by tone (minimum 11px text) · EmptyState, ErrorState, Skeleton variants (table, form, cards, detail).</p>
+<p>Priority B, for the data screens: DataTable v2 = today's AppTable features kept (search, sort, columns, bulk, export-what-you-see, pager, quick view, memory) plus built-in loading/error, sticky header, a row-action menu that keeps per-row Open / Edit / Download / Print / WhatsApp / Duplicate reachable (KEEP list), and a phone layout (card per row with the two or three key columns and the action menu) in place of sideways scroll · FilterBar (chips with clear-all, saved in the same per-session memory) · KpiCard and a KPI strip (one card; the quotation list KPI strip is a KEEP item and restyles onto it) · Card/Panel (one) · DetailList (label/value grid that stacks on phones) · Drawer/side sheet (the quick view generalised) · Stepper (for the popup-guided quotation flow, KEEP) · Validity indicator, autosave/"draft restored" banner and voucher picker as named components so the KEEP behaviours are restyled, not rebuilt (their logic lives in quotation/quotation_step_validity.dart, quotation_draft_store.dart, voucher_action.dart and stays as is) · Avatar · Breadcrumb · Inline alert/banner · Tooltip theme · Money and Date text widgets wrapping <code>rs</code>, <code>dayOf</code>, <code>momentOf</code>.</p>
+<p>Priority C: command palette / global search, keyboard-shortcut hints, chart container, timeline/activity log, file-upload row.</p>
+<h3 id="94-constraints-every-v2-component-must-respect">9.4 Constraints every v2 component must respect</h3>
+<ul>
+<li>Faces: Montserrat and Nunito only, weights 400 to 800, no italics, no monospace (none bundled). Any new character must exist in both faces (check_glyphs.mjs); use U+203A, never U+2192.</li>
+<li>Layout: no <code>Row</code> with a <code>Spacer</code> plus two or more intrinsic-width buttons and no Expanded/Flexible/Wrap (check_toolbars.mjs:63-81 counts FilledButton, OutlinedButton, TextButton, ElevatedButton, SegmentedButton, DropdownButton by name; a v2 <code>AppButton</code> wrapper would not be counted, so either keep "Button" detectable or extend the guard). No <code>Spacer</code>/<code>Expanded</code> directly in a dialog's <code>actions:</code> (check_dialog_actions.mjs).</li>
+<li>Contrast: every new foreground/background pair should be added to check_contrast.mjs, which today can only read tokens.dart. If v2 tokens live in a new file the guard needs a second input path, or the new tokens need to be declared in tokens.dart in the syntax it parses.</li>
+<li>Bundle: main.dart.js.br ≤ 1,050,000 bytes (check_bundle_size.mjs:30); the last recorded CI build was 1,014,180 (same file, line 21-22), so headroom was about 36 KB brotli as of that 18 Nov 2026 note (not re-measured here; no build was run). A component library adds code; retiring admin_tokens.dart, the unused helpers and the three duplicate KPI/panel/empty implementations gives some back. No new packages for UI (no icon packs, no animation libraries, no chart library without measuring).</li>
+<li>Tests: test/console_theme_test.dart pins the current theme values (§7). Changing <code>AppTheme.console</code> means updating that file in the same change. Golden files re-render.</li>
+<li>UI layer only; English only; PDF themes and the print-language gate (lib/core/utils/export/print_language.dart) untouched. Nothing in this audit's scope reads or writes POST /admin/gateway payloads.</li>
+</ul>
+<h3 id="95-cheapest-migration-path-from-cc--apptype-to-one-token-set">9.5 Cheapest migration path from <code>cc</code> / AppType to one token set</h3>
+<p>Step 0, housekeeping (no visual change): delete or quarantine admin_tokens.dart and the unused AppMeter, MoneyText, ResponsivePage, AdminQuotationButton and <code>kAdminNavItems</code> (or mark them deprecated; check test/ first, AdminQuotationButton has a golden test); rename one of the two <code>AdminBreakpoints</code>; add the <code>// density: generous</code> marker or change the padding at quotation_new_flow.dart:139 so the guard is green.</p>
+<p>Step 1, add the v2 token layer as aliases (no visual change). Keep <code>cc</code> as the resolution mechanism (it is context-free, already at 1,120 call sites, and already dark-capable). Add semantic getters on <code>ConsolePalette</code> next to <code>accent</code>/<code>accentStrong</code> (console_palette.dart:128-129 shows the pattern): <code>border =&gt; line</code>, <code>borderStrong =&gt; lineStrong</code>, <code>brand =&gt; ink800</code>, <code>link =&gt; gold600</code>, <code>fillSubtle =&gt; mist</code>, <code>fillAccent =&gt; gold100</code>, <code>onFill =&gt; onAccent</code>, status fg/bg pairs. Add console type styles as new functions in a console-only file that call <code>GoogleFonts</code> exactly as typography.dart does and default their colour through <code>cc</code>. Nothing existing is renamed, so tokens.dart and typography.dart keep their values and the pinned tests stay green.</p>
+<p>What can be aliased one-to-one:
+- Colours: every <code>cc.inkNNN</code> / <code>cc.goldNNN</code> read maps to a role by position (ink800 → text.primary or brand fill; ink500 → brand.secondary; gold600 → accent; gold700 → accent.strong; gold100 → fillAccent; mist → fillSubtle; line → border.subtle). The awkward ones are ink800 and ink500 used as <em>fills</em> under white content (the sites in §6 point 4); those need <code>onFill</code> instead of <code>Colors.white</code>, by hand.
+- Spacing and radius: AppSpace and AppRadius already are the scale; only names would change. Not worth renaming.
+- Shadows: <code>AppShadows.rest</code> → e1 in AdminPanel, StatCard, <code>_Kpi</code>, <code>_PanelCard</code> (4 edits).
+- Type: <code>AppType.h2Page</code> → pageTitle; <code>h3</code> → sectionTitle; <code>labelSmall</code> → overline; <code>bodyDense</code> → tableCell. Alias, then change the alias's numbers once.</p>
+<p>What must be rewritten (cannot be aliased):
+- The 370 <code>fontSize:</code> overrides. Each is a local decision; they collapse to about ten roles but each call site has to be re-pointed. A script can do the unambiguous ones (<code>AppType.eyebrow(...).copyWith(fontSize: 8.5…</code> → badge style; <code>h3().copyWith(fontSize: 15)</code> → cardTitle).
+- <code>AppTheme.console</code> and <code>consoleTheme</code>: set bodyLarge/bodyMedium/titleMedium/labelLarge for the console, pin the full ColorScheme, add snackbar variants, and build the dark theme from the console theme instead of <code>ThemeData.dark()</code>. This is one file each and fixes every raw Material widget at once, which is the largest visual gain per line changed. It also changes values that test/console_theme_test.dart pins.
+- The components in §9.3. The existing kit can be upgraded in place for the ones with stable APIs: StatusPill (size and tone only), EmptyState, AdminPanel, SectionToolbar → PageHeader, AsyncSection (plain-language error, layout-aware skeleton), confirmDialog, runGuarded (always confirm success; humanise failure), FilterDropdown, ToolbarSearch (merge with AppTable's), AppTable (phone layout, sticky header). Because 16 shared components already sit behind 400-odd call sites (§5 counts), upgrading them in place restyles large parts of Leads, Booking CRM, Invoices, Packages, Staff, Sheets and Quotations with no screen edits.
+- Screens that bypass the kit: the finance module (admin_finance.dart 3,652 lines, admin_finance_saas.dart 1,511, admin_journal, admin_reconcile, finance_statement) with its own KPI, panel, tile and report table; the procurement desk (admin_hotel_desk.dart 8,145 lines, 33 dialogs, private pills, 12 sub-11px sizes); admin_settings, admin_content_cms, admin_services_cms. These are per-screen work.
+- The 250-odd text fields and 112 dialogs: mechanical but large. A shared field that accepts the same <code>InputDecoration</code> arguments lets most be moved by search-and-replace.</p>
+<p>Suggested order: Step 0 → Step 1 → theme fix → upgrade the 16 existing shared components → new Priority A components → migrate screens by family, starting with the six AppTable screens (highest reuse), then quotations (KEEP list to honour), then finance and procurement (most bespoke).</p>
+<hr />
+<h2 id="10-hard-constraint-touchpoints-found-in-this-scope">10. Hard-constraint touchpoints found in this scope</h2>
+<ul>
+<li><strong>Brand colours</strong>: navy #102748 and blue #004577 are <code>AppColors.ink800</code> / <code>ink500</code> and are asserted by test/console_theme_test.dart:180-183. Ice blue #0E7BDA is <code>gold500</code>, asserted at line 189. Contrast limits for ice blue are in §2.2 and §9.1.</li>
+<li><strong>Fonts</strong>: only the ten bundled TTFs; see §3.7. No italic, no monospace.</li>
+<li><strong>Guards</strong>: glyphs, toolbars, dialog actions, contrast and motion pass on this tree; density fails (§4.6). check_toolbars detects buttons by Material class name (§9.4). check_contrast reads tokens.dart only (§2.1, §9.4). check_motion exempts the console (§4.5).</li>
+<li><strong>Bundle</strong>: about 36 KB brotli of headroom at the last recorded build, 18 Nov 2026 (§9.4).</li>
+<li><strong>KEEP items that sit on shared components</strong>: the quotation list KPI strip is four <code>StatCard</code>s (admin_quotation_list.dart:644-666); the list skeleton is <code>ConsoleTableSkeleton</code>; the "Voucher scope" selector (admin_quotation_bookings.dart:587-593) and the builder's selectors are <code>ConsoleSelectCard</code>; the list and bookings tables are <code>AppTable</code> with <code>rowActions</code>. Restyling these four components restyles the KEEP items; these components are referenced by test/quotation_console_phase1_test.dart, test/console_states_test.dart, test/app_table_widget_test.dart and test/golden_console_test.dart, so renaming them or changing their keys (<code>console-skeleton</code>, <code>console-table-skeleton</code>) means updating those tests.</li>
+<li><strong>Formatters</strong>: <code>rs</code>, <code>rsBare</code>, <code>dayOf</code>, <code>momentOf</code> in admin_ui.dart are display-only helpers. They are not the numbering or pricing code; document strings and PDF formatting live separately under quotation/document/ and lib/core/utils/export/.</li>
+<li><strong>Not touched by anything above</strong>: POST /admin/gateway actions and payloads, numbering formats, voucher money rules, error codes, PDF themes, the print-language gate, server/, firestore.rules, tool/seo, public routes, the staff Android app.</li>
+</ul></div></body></html>

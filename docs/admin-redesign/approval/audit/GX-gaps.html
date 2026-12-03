@@ -1,0 +1,410 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GX: Completeness check of the console inventory</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="gx-completeness-check-of-the-console-inventory">GX: Completeness check of the console inventory</h1>
+<p>Group GX, "Completeness check: screens the group audits missed". Data file: <code>GX-gaps.json</code> (validator prints <code>OK GX-gaps.json: 0 screens, 0 problems, 21 refuted</code>).</p>
+<h2 id="in-one-paragraph">In one paragraph</h2>
+<p>Nothing is missing. Every dialog the script flagged, all 37 sidebar sections, every tab inside them, the console's one web address and every Dart file under <code>lib/features/admin</code> already has an entry in the audit. The file that sits outside the groups, <code>admin_tokens.dart</code>, is covered by the design-system study DS1. It draws nothing on screen. So GX adds no screens and no problems. It records each "missing" suspicion with the entry that covers it. Three small points about screens that are already covered are noted at the end, for the plan. One tooling gap affects step 5: the aggregator does not read a file named <code>GX-…</code>, so INDEX.json does not list GX. This changes no count, because GX has no screens or problems (see "Step 5").</p>
+<h2 id="what-was-checked-and-how">What was checked, and how</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Method</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. The 19 candidate dialogs, sheets and pickers</td>
+<td>Opened the code at each line, found what it shows (title, builder class, the button that opens it), then looked it up in INDEX.json by file, builder line and title</td>
+<td>19 of 19 covered</td>
+</tr>
+<tr>
+<td>1b. A wider scan of my own</td>
+<td>Every <code>showDialog</code>, <code>showModalBottomSheet</code>, <code>showDatePicker</code>, <code>showDateRangePicker</code>, <code>showTimePicker</code>, <code>PopupMenuButton&lt;</code>, <code>MenuAnchor(</code> and <code>MaterialPageRoute(</code> in <code>lib/features/admin</code> (141 hits), matched against every <code>path:line</code> in INDEX.json, including line numbers quoted inside the text of screens, problems, must-keeps and backend calls, within 60 lines</td>
+<td>Two not matched: <code>app_table.dart:704</code> (already a candidate) and <code>app_table.dart:580</code>, the "Columns" chooser. Both covered (see below)</td>
+</tr>
+<tr>
+<td>1c. Other kinds of overlay</td>
+<td>grep for <code>showAdaptiveDialog</code>, <code>DialogRoute</code>, <code>OverlayEntry</code>, <code>showCupertino…</code>, <code>showSearch</code>, <code>Overlay.of</code>, <code>DropdownMenu&lt;</code>, <code>Autocomplete</code></td>
+<td>4 hits, all inside dialogs that are already in the inventory (voucher form party search <code>admin_finance.dart:979</code> = G10-S28; <code>admin_packages.dart:771</code>; <code>vendor_pipeline_dialogs.dart:114</code> and <code>:957</code> inside G07-S5 and G07-S6)</td>
+</tr>
+<tr>
+<td>2. Sidebar</td>
+<td>The 37 entries in G01's <code>nav_gates</code>, compared with the code (<code>admin_dashboard.dart:115-251</code>, 36 <code>_Section(</code> entries, plus 'Quotations' added at <code>:479</code>) and with the landing screen in INDEX.json</td>
+<td>37 of 37 have a landing entry</td>
+</tr>
+<tr>
+<td>2b. Tabs inside sections</td>
+<td>Every <code>TabBar</code> / <code>DefaultTabController</code> / <code>TabController</code> / view-switching <code>SegmentedButton</code> in <code>lib/features/admin</code></td>
+<td>Every tab has an entry</td>
+</tr>
+<tr>
+<td>2c. Console routes</td>
+<td><code>lib/core/routing/app_router.dart</code></td>
+<td>One console route, <code>/admin</code>. Its three states are covered</td>
+</tr>
+<tr>
+<td>3. Files</td>
+<td>Every one of the 84 Dart files under <code>lib/features/admin</code> compared with <code>groups[].files</code> in INDEX.json</td>
+<td>83 in some group; <code>design/admin_tokens.dart</code> covered by DS1</td>
+</tr>
+<tr>
+<td>3b. Files that draw UI but have no screen entry</td>
+<td>Files with <code>Widget build(</code> or a dialog and zero screens whose <code>where</code> names them</td>
+<td>Two: <code>widgets/admin_ui.dart</code> and <code>widgets/app_table.dart</code>. Both are shared kits, described in DS1, and their dialogs and panels are listed on the screens that use them</td>
+</tr>
+<tr>
+<td>3c. Code outside <code>lib/features/admin</code> that the console opens</td>
+<td>Followed the console's own imports into <code>lib/</code>. Looked for files with dialogs or pickers</td>
+<td>Three: <code>core/utils/export/import_preview.dart</code> (G13), <code>core/utils/export/print_language.dart</code> (G04), <code>features/procurement/new_request_dialog.dart</code> (G07). All three are in a group's file list</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="1-the-19-candidates-item-by-item">1. The 19 candidates, item by item</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align: right;">#</th>
+<th>Candidate</th>
+<th>What it shows (from the code)</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td><code>admin_finance.dart:1614</code> (showDialog)</td>
+<td><code>_PartyStatementDialog(party: p)</code>, opened by tapping a row on Customers or Vendors. The row subtitle ends 'tap for ledger &amp; aging'. Its title is <code>'${party.name} — Ledger'</code> (<code>:2004</code>)</td>
+<td>Covered by <strong>G10-S13</strong> "<party name> — Ledger"</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td><code>admin_finance.dart:2415</code> (showDialog)</td>
+<td><code>_FileDialog(existing: f)</code>, opened by tapping a file row on File Costing. Built at <code>:2533</code></td>
+<td>Covered by <strong>G10-S16</strong> "New Booking File / File <file no>" (its reached_from: "tapping a file row on File Costing")</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td><code>admin_hotel_desk.dart:1462</code> (showDialog)</td>
+<td>The 'Diagnostics' dialog (title <code>:1482</code>) with the 'Copy report' button and the live check rows ('API server', 'Email channel', 'Sheet Gateway' …). This is the display step of <code>_showDiagnostics</code> (<code>:1080</code>)</td>
+<td>Covered by <strong>G05-S10</strong> "Diagnostics" (cites <code>:1080</code>)</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td><code>admin_hotel_desk.dart:1850</code> (showDialog)</td>
+<td><code>title: const Text('Margins &amp; currency')</code> (<code>:1884</code>), the body of <code>_editMargins</code> (<code>:1724</code>)</td>
+<td>Covered by <strong>G05-S12</strong> "Margins &amp; currency"</td>
+</tr>
+<tr>
+<td style="text-align: right;">5</td>
+<td><code>admin_hotel_desk.dart:2483</code> (showDialog)</td>
+<td><code>_RequestDialog(requestId: r.id)</code> (class <code>:3849</code>), the <code>onOpen</code> of the REQUESTS table</td>
+<td>Covered by <strong>G05-S16</strong> (request dialog)</td>
+</tr>
+<tr>
+<td style="text-align: right;">6</td>
+<td><code>admin_hotel_desk.dart:3632</code> (showDialog)</td>
+<td><code>'${r.number} — complete submission'</code> (<code>:3644</code>), the body of <code>_showFullSubmission</code> (<code>:3566</code>)</td>
+<td>Covered by <strong>G05-S17</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">7</td>
+<td><code>admin_hotel_desk.dart:5674</code> (showDialog)</td>
+<td><code>_VendorDialog()</code> from the 'Add vendor' button on the VENDORS tab (class <code>:6275</code>)</td>
+<td>Covered by <strong>G06-S18</strong> "Add vendor / Edit vendor — {name}" (cites ':5673')</td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td><code>admin_hotel_desk.dart:5780</code> (showDialog)</td>
+<td><code>_VendorDetailDialog</code> from the row icon with tooltip 'View details' (class <code>:6063</code>)</td>
+<td>Covered by <strong>G06-S16</strong> (vendor details; cites ':5778')</td>
+</tr>
+<tr>
+<td style="text-align: right;">9</td>
+<td><code>admin_hotel_desk.dart:5790</code> (showDialog)</td>
+<td><code>_VendorDialog(existing: v)</code> from the row icon with tooltip 'Edit'</td>
+<td>Covered by <strong>G06-S18</strong> (cites ':5788')</td>
+</tr>
+<tr>
+<td style="text-align: right;">10</td>
+<td><code>admin_marketing.dart:621</code> (showDialog)</td>
+<td><code>_CampaignEditor(existing: existing)</code> with <code>barrierDismissible: false</code>. The comment explains why: "this is a ~60-field editor, and one click on the dim background used to discard everything typed". Built at <code>:1093</code></td>
+<td>Covered by <strong>G12-S23</strong> "New campaign / Edit — <slug>"</td>
+</tr>
+<tr>
+<td style="text-align: right;">11</td>
+<td><code>booking_detail.dart:1009</code> (showDatePicker)</td>
+<td>The standard date picker, then a time picker (<code>:1020</code>). It sits behind the 15 px calendar icon of the start and end date rows (<code>_dateRow</code>, <code>:992</code>, used at <code>:915</code> and <code>:918</code>) inside the service dialog</td>
+<td>Covered by <strong>G08-S18</strong> (service dialog). The icon is <strong>G08-P43</strong> (cites <code>:1007</code>). The dismissed time picker saving 00:00 is <strong>G08-P55</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">12</td>
+<td><code>booking_quick_add.dart:114</code> (showDialog)</td>
+<td><code>_QuickAddDialog</code>, 'Add booking' (built at <code>:211</code>), opened by <code>showNewBooking</code> once the <code>bookings.update</code> check passes</td>
+<td>Covered by <strong>G08-S20</strong> "Add booking"</td>
+</tr>
+<tr>
+<td style="text-align: right;">13</td>
+<td><code>vendor_pipeline_dialogs.dart:96</code> (showDialog)</td>
+<td><code>title: const Text('Services registry')</code> (<code>:100</code>), body of <code>showServiceRegistryDialog</code> (<code>:33</code>)</td>
+<td>Covered by <strong>G07-S5</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">14</td>
+<td><code>vendor_pipeline_dialogs.dart:347</code> (showDialog)</td>
+<td><code>title: const Text('Vendor pipeline')</code> (<code>:351</code>), body of <code>showVendorPipelineDialog</code> (<code>:282</code>)</td>
+<td>Covered by <strong>G07-S3</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">15</td>
+<td><code>vendor_pipeline_dialogs.dart:939</code> (showDialog)</td>
+<td><code>title: const Text('Vendor notification pipelines')</code> (<code>:943</code>), body of <code>showNotificationPipelinesDialog</code> (<code>:869</code>)</td>
+<td>Covered by <strong>G07-S6</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">16</td>
+<td><code>quotation/quotation_new_flow.dart:489</code> (showDatePicker)</td>
+<td>The standard date picker behind the 'Travel from' and 'Travel to' buttons ('Pick a date' until chosen). <code>_dateField</code>, used at <code>:370-371</code> in the second popup</td>
+<td>Covered by <strong>G03-S4</strong> "Who is this quotation for?" (its purpose names "travel dates") and <strong>G03-P18</strong> (cites <code>:370</code>). See observation A below</td>
+</tr>
+<tr>
+<td style="text-align: right;">17</td>
+<td><code>widgets/admin_ui.dart:720</code> (showDialog)</td>
+<td>The shared <code>confirmDialog</code> (<code>:715-740</code>): message, 'Cancel', and a red confirm button labelled 'Delete' unless the caller names the action</td>
+<td>Covered. The component is described in DS1 (its §5, "20 call sites in 16 files"). All 20 call sites have their own entry: G12-S17, G05-S20 / G06-S2, G10-S17, G13-S18, G13-S15, G14-S27, G13-S4, G13-S5, G11-S6, G11-S7, G13-S9, G13-S34, G07-S15, G11-S15, G11-S17, G12-S21, G07-S13, G14-S4, G14-S5, G08-S16</td>
+</tr>
+<tr>
+<td style="text-align: right;">18</td>
+<td><code>widgets/app_table.dart:704</code> (showDialog)</td>
+<td>The shared table's bulk confirm: <code>'${a.label} ${chosen.length} row(s)?'</code> / 'This applies to every selected row, including any the current filter is not showing.' It appears only for a bulk action that is both <code>destructive</code> and <code>confirms</code></td>
+<td>Covered by DS1 (its line 544, which also notes the confirm button is navy, not red). <strong>No staff member can see it today.</strong> The only table with bulk actions is Leads &amp; CRM (<code>admin_leads.dart:399</code>). Its one destructive action, 'Delete', sets <code>confirms: false</code> (<code>admin_leads.dart:599-608</code>) and uses its own dialog, G12-S9 "Delete N leads?". See observation B</td>
+</tr>
+<tr>
+<td style="text-align: right;">19</td>
+<td><code>widgets/app_table.dart:985</code> (showModalBottomSheet)</td>
+<td>The table's 'Quick view' as a bottom sheet (82% of the height) on windows narrower than 1180 px. At 1180 px and wider it is a side panel</td>
+<td>Covered by <strong>G05-S5</strong> (its reached_from names "bottom sheet below that"), <strong>G08-S5</strong>, <strong>G11-S3</strong> and <strong>G12-S4</strong> (the four tables that pass a <code>quickView</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Found by the wider scan (not in the script's list):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align: right;">#</th>
+<th>Place</th>
+<th>What it shows</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">20</td>
+<td><code>widgets/app_table.dart:580</code> (PopupMenuButton)</td>
+<td>The 'Columns' chip (tooltip 'Choose columns'). It opens a tick list of columns and then reads 'Columns · N hidden'</td>
+<td>Covered by DS1 (its line 542) and named in <strong>G08-S4</strong> "Bookings table (search …, Columns, Export)". G08-P13 is about this chip. The G05 must-keep "Table state key 'desk-requests' (saved search, sort, hidden columns)" protects what it saves</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="2-sidebar-tabs-and-routes">2. Sidebar, tabs and routes</h2>
+<p><strong>Sidebar (37 sections, all covered).</strong> The code has 36 <code>_Section(</code> entries in <code>_sections</code> (<code>admin_dashboard.dart:115-251</code>). 'Quotations' is added in front of the rest at <code>:479</code> (gate <code>_any</code>). That makes 37, the same as G01's <code>nav_gates</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Section › landing entry</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OPERATIONS</td>
+<td>Dashboard › G02-S1 · Quotations › G03-S1 · Leads &amp; CRM › G12-S1 · CRM Insights › G02-S16 · Booking CRM › G08-S1 · Marketing Pages › G12-S18 · Google Sheets › G14-S21 · Invoices &amp; Receipts › G11-S1 · Packages &amp; Services › G13-S1 · Group Tickets › G13-S6 · Services &amp; Rates › G13-S10 · Visas › G13-S16 · Procurement Desk › G05-S1</td>
+</tr>
+<tr>
+<td>ACCOUNTING</td>
+<td>Finance Dashboard › G10-S1 · Chart of Accounts › G10-S18 · Journal Entry › G11-S25 · Bank Reconciliation › G11-S28 · Customers › G10-S9 · Vendors › G10-S10 · Statements › G11-S21 · Posting Center › G11-S9 · Vouchers › G10-S3 · Bank &amp; Cash › G10-S2 · File Costing › G10-S14 · Service Costing › G11-S11 · Reports &amp; Statements › G10-S21 · Tax &amp; Charges › G11-S13 · Document Branding › G11-S18 · Finance Users › G11-S19</td>
+</tr>
+<tr>
+<td>MANAGE</td>
+<td>Website Content › G13-S19 · User Management › G14-S1 · WhatsApp Templates › G07-S14 · Vendor WA Templates › G07-S10 · Twilio / WhatsApp Setup › G07-S16 · Email &amp; AI Setup › G14-S16 · System Logs › G02-S21 · Settings › G14-S8</td>
+</tr>
+</tbody>
+</table></div>
+<p>The shell around them is also covered: the expanded rail G01-S13, the collapsed rail G01-S14, the phone and tablet drawer G01-S15 (<code>admin_dashboard.dart:530</code>), the top bar G01-S17, the account menu G01-S18, notifications G01-S19 and G01-S20.</p>
+<p><strong>Tabs (all covered).</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Where the tabs are</th>
+<th>Tab › entry</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Quotations (<code>admin_quotation_button.dart:47-54</code>)</td>
+<td>QUOTATIONS › G04-S1 · BOOKINGS &amp; VOUCHERS › G04-S7 · MASTERS › G04-S12</td>
+</tr>
+<tr>
+<td>Bookings &amp; vouchers (<code>admin_quotation_bookings.dart:148-156</code>)</td>
+<td>CONFIRMED BOOKINGS › G04-S8 · VOUCHERS › G04-S9</td>
+</tr>
+<tr>
+<td>Rate masters (<code>admin_quotation_masters.dart:143-155</code>)</td>
+<td>HOTEL, VISA, TRANSPORT + ZIYARAT, SERVICE CATALOG › G04-S13 · QUOTATION TYPES › G04-S14 · RATE CHANGE LOG › G04-S15</td>
+</tr>
+<tr>
+<td>Procurement Desk (<code>admin_hotel_desk.dart:2380-2389</code>)</td>
+<td>REQUESTS › G05-S4 · VENDORS › G06-S13 · DELIVERY › G02-S26 · HOTELS › G06-S23</td>
+</tr>
+<tr>
+<td>Procurement settings (<code>procurement_settings.dart:195-198</code>)</td>
+<td>'Where things live' › G07-S1 · 'What the words mean' › G07-S2</td>
+</tr>
+<tr>
+<td>Website Content (<code>admin_content_cms.dart:26-40</code>)</td>
+<td>Reviews › G13-S20 · FAQs › G13-S22 · Offers › G13-S23 · News/Blog › G13-S24 · Airlines › G13-S25 · Booking Docs › G13-S27 · Pricing › G13-S28 · AI Bot › G13-S29 · Hero › G13-S31 · Contact &amp; Footer › G13-S32</td>
+</tr>
+<tr>
+<td>System Logs (<code>admin_logs.dart:102-115</code>)</td>
+<td>EMAIL › G02-S22 · GATEWAY JOBS › G02-S23 · NOTIFICATIONS › G02-S24 · INTERNAL QUEUE › G02-S25</td>
+</tr>
+<tr>
+<td>Booking CRM 'List' / 'Calendar' switch (<code>admin_booking_crm.dart:298-309</code>)</td>
+<td>List › G08-S1 and G08-S4 · Calendar › G09-S6</td>
+</tr>
+</tbody>
+</table></div>
+<p>The other <code>SegmentedButton</code>s are filters or form fields inside screens that are already listed, not separate views. They are: File Costing 'All / Open / Closed' (<code>admin_finance.dart:2366</code>, G10-S14), Statements 'Customers / B2B Agents' (<code>finance_statement.dart:286</code>, G11-S21), the journal line 'Debit / Credit' (<code>admin_journal.dart:253</code>, G11-S25), the new-quotation client type (<code>quotation_new_flow.dart:298</code>, G03-S4) and the calendar span (<code>booking_calendar_view.dart:62</code>, G09-S6).</p>
+<p><strong>Routes (all covered).</strong> <code>app_router.dart</code> has one console route, <code>/admin</code> (<code>:83-114</code>). Its loading screen 'Opening the MavensFly console…' is G01-S1. 'The console failed to load' is G01-S2. 'The console failed to render' is G01-S3. Sections have no web address of their own. That is already raised as G01-P6 ("The address bar always reads /admin…"). The other routes in the file belong to the public site, which this redesign does not touch.</p>
+<h2 id="3-files">3. Files</h2>
+<ul>
+<li>84 Dart files under <code>lib/features/admin</code>. 83 appear in some group's <code>files</code>.</li>
+<li><code>lib/features/admin/design/admin_tokens.dart</code> (194 lines) is in no group. <strong>DS1 covers it</strong>: §1.5 "AdminColors — defined, unused (admin_tokens.dart:20-82)", §2.4, §3.5 "AdminType — defined, unused", and finding 19 ("Dead and duplicate code presents as a second design system"). I re-checked two of DS1's claims:</li>
+<li>No file in <code>lib/</code> or <code>test/</code> imports it. A grep finds only a comment at <code>test/flutter_test_config.dart:19</code>.</li>
+<li><code>textTertiary = Color(0xFF98A2B6)</code> (<code>admin_tokens.dart:46</code>) on white works out to 2.57:1, as DS1 says.</li>
+</ul>
+<p>It draws nothing on screen, so it needs no screen entry. GX lists it in <code>files</code> so the file check closes mechanically.
+- 26 files have no screen entry. 24 of them draw no UI: models, providers, repositories, PDF engines, the draft store, the validity rules and the unused nav list. The other two are the shared kits <code>widgets/admin_ui.dart</code> and <code>widgets/app_table.dart</code>. Both are described component by component in DS1 (§5, and its lines 26 and 29). Their dialogs and panels are listed where they are used (items 17 to 20 above).</p>
+<h2 id="4-audit-of-what-was-missing">4. Audit of what was missing</h2>
+<p>Nothing was missing, so there are no new screens or problems. The JSON has empty <code>screens</code> and <code>problems</code>, and the 21 suspicions are in <code>refuted</code> with the entry that covers each one.</p>
+<h3 id="observations-on-covered-screens-for-the-plan-not-new-entries">Observations on covered screens (for the plan; not new entries)</h3>
+<p>These are not in the group files in these words. GX cannot attach a problem to another group's screen, so they are written here.</p>
+<ul>
+<li><strong>A. Quotation popup dates (G03-S4).</strong> 'Travel from' and 'Travel to' each open their own picker with fixed limits <code>firstDate: DateTime(2024)</code> and <code>lastDate: DateTime(2032)</code> (<code>quotation_new_flow.dart:491-493</code>). 'Travel to' is not limited by 'Travel from', so a return date before departure is accepted and passed to the builder as <code>takeOff</code> / <code>returnDate</code> (<code>:117-118</code>). The builder's own pickers run from 2020 to 2100 (<code>admin_quotation_builder.dart:3096-3097</code>). G03-P35 already reports the builder side ("a return date before take-off gives a negative 'Trip days'"). The redesign should apply the same date rule in both places. The date check belongs to the form; nothing here touches numbering or pricing.</li>
+<li><strong>B. AppTable's bulk confirm cannot be reached today (<code>app_table.dart:704</code>).</strong> If the redesign gives bulk actions to more tables (Invoices, Booking CRM, Quotations all use AppTable), this generic dialog will appear for the first time. Its confirm button is the default navy, not red like <code>confirmDialog</code> (DS1, its line 544). Its text names neither the records nor what is lost. Design it with the other confirmations rather than inheriting it.</li>
+<li><strong>C. Service dialog date window (G08-S18, <code>booking_detail.dart:1009-1013</code>).</strong> The picker allows one year back (<code>DateTime.now().subtract(const Duration(days: 365))</code>) to two years ahead. When a service's saved date is older than a year, the picker is opened with a start date outside its own range. I did not run this, so I do not claim what staff see. It should be checked on the screenshot rig before the date fields are restyled.</li>
+</ul>
+<h2 id="5-step-5-the-aggregator">5. Step 5: the aggregator</h2>
+<p>I ran <code>python3 tool/enterprise_audit/admin/aggregate_audit.py</code>. The aggregator only reads files whose names match <code>G[0-9][0-9]-*.json</code> (<code>tool/enterprise_audit/admin/aggregate_audit.py:36</code>), so it does not pick up <code>GX-gaps.json</code>. INDEX.json still lists 14 groups. GX has no screens, problems, flags, must-keeps or backend calls, so every count in INDEX.json, INVENTORY.md and PROBLEMS.md is already correct. The only difference is that <code>groups[]</code> lacks a GX row, and with it the record that <code>admin_tokens.dart</code> was checked. To include GX, one character class needs to change in that glob, for example to <code>G[0-9X]*-*.json</code>. That file is outside what this task may write, so I left it unchanged.</p></div></body></html>

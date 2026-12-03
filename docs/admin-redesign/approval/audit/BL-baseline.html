@@ -1,0 +1,202 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BL: verified baseline of today&#x27;s console build</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="bl-verified-baseline-of-todays-console-build">BL: verified baseline of today's console build</h1>
+<p>Run on 3 December 2026 against the code on branch <code>claude/homepage-travel-redesign-lceb3b</code> (console code last changed in commit <code>6e315e1</code>, 2 December 23:58 +0500). Nothing was changed to make these pass. They are the numbers the redesign must keep green.</p>
+<p><strong>In plain words:</strong> today's console code compiles with no analyzer issues. Every automatic test that the deploy pipeline runs passes. 16 of its 17 source checks pass; one, the console density check, fails on one line. The deploy workflow on <code>main</code> has not succeeded since 2 October, so neither the Firebase copy of the console nor the database rules have been published since then (see the correction below). The release build compiles and stays under its size limit, with little room to spare: the budgeted file is 1,007,011 bytes compressed against a limit of 1,050,000. The only failing tests are pixel-comparison "golden" screenshots. The project deliberately keeps those out of the deploy pipeline, because they depend on the exact Flutter version they were drawn with.</p>
+<h2 id="toolchain">Toolchain</h2>
+<ul>
+<li>Flutter 3.50.1 (stable, released 18–20 November 2026), Dart 3.14.0: the current stable release. The deploy pipeline uses the same channel without a pinned version (<code>subosito/flutter-action@v2</code> with <code>channel: stable</code> in <code>.github/workflows/deploy.yml</code>; <code>ghcr.io/cirruslabs/flutter:stable</code> in the Dockerfile).</li>
+<li><code>flutter pub get</code> on this SDK moves seven transitive test and analyzer packages in <code>pubspec.lock</code> (<code>_fe_analyzer_shared</code> 99.0.0 to 111.0.0, <code>analyzer</code> 12.1.0 to 14.7.0, <code>clock</code> 1.1.2 to 1.1.3, <code>stack_trace</code> 1.12.1 to 1.12.2, <code>test</code> 1.31.1 to 1.32.0, <code>test_api</code> 0.7.12 to 0.7.14, <code>test_core</code> 0.6.18 to 0.6.20), adds <code>listen</code> 1.0.1, and raises the lock's Dart floor from 3.12.0 to 3.13.0. The pipeline runs <code>flutter pub get</code> on the same stable SDK, so it resolves the same way at build time. The lock file in the repository was left unchanged.</li>
+</ul>
+<h2 id="what-was-run-in-the-deploy-pipelines-order">What was run, in the deploy pipeline's order</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Step (as in <code>.github/workflows/deploy.yml</code>)</th>
+<th>Command</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dart analyzer</td>
+<td><code>flutter analyze</code></td>
+<td><strong>No issues found</strong> (24 s)</td>
+</tr>
+<tr>
+<td>Dart tests, goldens excluded</td>
+<td><code>flutter test</code> (all tests were run; the pipeline runs <code>--exclude-tags golden</code>)</td>
+<td><strong>1,318 passed, 13 failed. All 13 failures are in the three files tagged <code>golden</code></strong>: <code>admin_redesign_golden_test.dart</code> (9: its reference images are not in the repository, "Could not be compared against non-existent file"), <code>golden_console_test.dart</code> (2) and <code>golden_promo_test.dart</code> (2: pixel differences on this SDK). With the pipeline's <code>--exclude-tags golden</code>, nothing fails.</td>
+</tr>
+<tr>
+<td>Glyphs</td>
+<td><code>node tool/build/check_glyphs.mjs</code></td>
+<td>pass: "every rendered character is covered by the 10 bundled fonts"</td>
+</tr>
+<tr>
+<td>Contrast</td>
+<td><code>node tool/build/check_contrast.mjs</code></td>
+<td>pass: "all pass" (weakest exempt pair: dark.lineStrong #6D8FBB, 3.75:1, borders only)</td>
+</tr>
+<tr>
+<td>Motion</td>
+<td><code>node tool/build/check_motion.mjs</code></td>
+<td>pass: "all pass"</td>
+</tr>
+<tr>
+<td>Package consistency</td>
+<td><code>node tool/build/check_package_consistency.mjs</code></td>
+<td>pass: 10 packages checked, 5 matched against <code>lib/data/sample_data.dart</code>, no disagreements (2 notes: malaysia-tour and thailand-tour are prerendered but not in the sample data)</td>
+</tr>
+<tr>
+<td>Toolbars</td>
+<td><code>node tool/build/check_toolbars.mjs</code></td>
+<td>pass: 350 Rows across <code>lib/features/admin</code>, "no Row pushes buttons off the screen with a Spacer"</td>
+</tr>
+<tr>
+<td>Routes parity</td>
+<td><code>node tool/build/check_routes_parity.mjs</code></td>
+<td>pass: 145 manifest routes; 53 declared router paths; all resolve</td>
+</tr>
+<tr>
+<td>SPA fallback</td>
+<td><code>node tool/build/check_spa_fallback.mjs</code></td>
+<td>pass: "every real route reaches the app, every bogus slug 404s"</td>
+</tr>
+<tr>
+<td>Release build</td>
+<td><code>flutter build web --release --no-web-resources-cdn</code></td>
+<td><strong>built</strong> in 94 s (<code>build/web</code>, 51 MB with the bundled CanvasKit)</td>
+</tr>
+<tr>
+<td>Bundle size</td>
+<td><code>node tool/build/precompress.mjs &amp;&amp; node tool/build/check_bundle_size.mjs</code></td>
+<td><strong>pass</strong>: "every shipped file is under budget". <code>main.dart.js.br</code> <strong>1,007,011 B</strong> against the 1,050,000 B budget (42,989 B, 4.1%, of headroom). CanvasKit files 2,271,173 / 1,551,043 / 1,216,263 B, each under its own budget.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Correction (found during consolidation, re-run by me):</strong> the GitHub pipeline also runs eleven more source checks after the build. Ten pass on today's code: glossary, indexes, sharing, intake, vouchers, dead fields, dialog actions, campaign fields, owner docs, and the bundle-size check above. <strong>One fails: <code>check_density.mjs</code> ("The console stays dense")</strong>, on <code>lib/features/admin/quotation/quotation_new_flow.dart:139</code>: "panel padded at AppSpace.lg or wider", with no <code>// density: generous</code> marker.</p>
+<p><strong>What GitHub's records show (read with <code>gh api</code>, 3 December).</strong> The deploy workflow ("Deploy to Firebase", <code>.github/workflows/deploy.yml</code>) last succeeded on <code>main</code> on <strong>2 October 2026, 01:08 UTC</strong> (commit 266e489). Every run on <code>main</code> since then has failed or been cancelled; of the latest 100, 41 failed and 30 were cancelled (the other 29 runs in that list are a separate uptime job). The most recent three stop at the density check; the two before stopped at the toolbar check. This is the same problem as finding A05-10 of the main audit: "The console's own checks have failed on every push since 2 October."</p>
+<p><strong>Why this is not a one-line fix to push.</strong> A one-line repair is ready on the working branch (<code>f99db3c</code>). It adds the check's own marker, a comment, so the compiled code and the layout do not change. With it, all 17 source checks pass locally, the analyzer is clean and <code>test/quotation_phase2_test.dart</code> passes (16 of 16). But once that check passes, the pipeline goes on: it runs the database-rule test rigs under the emulator, then <strong>deploys Firebase Hosting</strong> (project <code>mavensfly</code>), then <strong>publishes the Firestore rules to production</strong>. Those rules have not been published since 2 October, so a green run would put two months of rule changes live at once. That is exactly the step the owner asked to approve first ("database rules are not changed without approval"; the main audit's A05-10 and A17-03 ask for a comparison with the live rules and a test away from the live database). So the repair stays off <code>main</code> until the owner decides, with that consequence in front of him.</p>
+<p>Not run, on purpose: the API smoke test (<code>tool/build/smoke_server.sh</code>, server code, outside this redesign's scope), and the Dockerfile's later steps <code>tool/seo/prerender.mjs</code>, <code>check_links</code>, <code>check_meta</code>, <code>check_schema</code> (public-site SEO, outside scope) and <code>tool/seo/indexnow.mjs</code> (it contacts an outside service).</p>
+<h2 id="where-the-consoles-code-sits-in-the-build-and-what-the-size-limit-covers">Where the console's code sits in the build, and what the size limit covers</h2>
+<ul>
+<li>The budget (<code>tool/build/check_bundle_size.mjs</code>) covers <code>main.dart.js.br</code>, the code every visitor downloads first: <strong>1,007,011 B</strong> of 1,050,000 B. The script's own comment asks that a budget be lowered after each trim and never raised to turn a red build green.</li>
+<li>The console itself is loaded later, as a deferred part, when <code>/admin</code> opens: <code>main.dart.js_1.part.js</code> (1,875,002 B raw, <strong>394,518 B</strong> brotli) holds the console screens (it is the only file containing "Procurement Desk", "Chart of Accounts" and "Booking CRM"). All 30 deferred parts together are 699,481 B brotli. <strong>No budget covers the deferred parts today.</strong></li>
+<li>What this means for the redesign: work inside <code>lib/features/admin/</code> lands mostly in the console's deferred part, where no check would notice growth; work on shared tokens and widgets used by the first screen lands in the budgeted file, where only 42,989 B are left. The plan should (a) keep the budgeted file at or under today's size, and (b) propose a budget for the console part at today's 394,518 B so that the redesign can only make it smaller. That second point changes a build check, so it is the owner's decision.</li>
+</ul>
+<h2 id="files-the-toolchain-touched">Files the toolchain touched</h2>
+<p><code>flutter pub get</code> rewrote <code>pubspec.lock</code> and the generated Windows plugin files (<code>windows/flutter/generated_plugin_registrant.cc</code>, <code>windows/flutter/generated_plugins.cmake</code>). All three were put back to the committed versions after the runs; <code>build/</code> and <code>.dart_tool/</code> are ignored by git.</p>
+<h2 id="screenshots">Screenshots</h2>
+<p>There is no screenshot of any console screen at 390 px wide, and no full-shell screenshot (see GR §4.2). The 17 images in <code>docs/admin-redesign/screenshots/before/</code> are test goldens, three of them of a mock screen. The redesign plan's first batch builds the screenshot harness GR §4.6 proposes, so that every batch has before and after images at 1440 and 390 px.</p></div></body></html>

@@ -1,0 +1,1418 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G02 Dashboard home, CRM insights, system health, logs and delivery — audit</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="g02-dashboard-home-crm-insights-system-health-logs-and-delivery--audit">G02 Dashboard home, CRM insights, system health, logs and delivery — audit</h1>
+<p>Verified 2026-12-03 by an independent re-read: 0 refuted, 12 corrected, 1 screens added, 6 problems added.</p>
+<h2 id="summary-for-synthesis">Summary for synthesis</h2>
+<ul>
+<li><strong>What these screens are for.</strong> The home screen every login lands on (Dashboard), the owner's lead-performance view (CRM Insights), the red "cannot save" banner that sits above every section, the owner-only record of emails / Google Sheets actions / staff alerts (System Logs), and the DELIVERY tab of the Procurement Desk ("did the request reach the supplier"). All five are <strong>read-only views</strong> apart from two buttons: 'Sync website content' (writes sample content) and 'Reload now' (reloads the page).</li>
+<li><strong>Count.</strong> 30 inventory entries: 3 sidebar sections, 5 tabs, 14 panels, 2 banners, 6 shared widgets. <strong>No dialogs, bottom sheets or popup menus exist in these files</strong> (<code>showDialog|showModalBottomSheet|showGeneralDialog|Navigator.push|PopupMenuButton|SegmentedButton</code> = 0, grep repeated on verification; one <code>TabBar</code>, admin_logs.dart:102). No forms, no text inputs.</li>
+<li><strong>50 problems: 0 blocker, 21 major, 29 minor. 24 business-logic flags.</strong></li>
+<li><strong>What verification changed.</strong> Every one of the auditor's 44 claims was found in the code; none was refuted. The three "blockers" were lowered to major: each is real, but each is a false zero or an unconfirmed write in a view that otherwise works, not something that stops a member of staff doing their job (reasons in the table). Two majors were lowered to minor (P3, P22). Seven entries had a fact or line corrected (P7, P11, P19, P26, P28, P31, P41). Six problems and one widget were added.</li>
+<li><strong>The 5 worst</strong>
+  1. <strong>Accounts Pulse cannot be trusted as built. G02-P1 (major)</strong>: it prints 'Outstanding Rs 0' and 'Bank &amp; cash Rs 0' while the customer list / bank accounts are still loading or have failed (<code>.value ?? const []</code>). <strong>G02-P45 (major, added)</strong>: it is shown to the System Admin role, whom the database refuses, so that role's home screen carries a permanent 'Could not load the books — open the Finance Dashboard for details.' pointing at a section they do not have.
+  2. <strong>G02-P39 (major)</strong> The DELIVERY tab turns loading and failed reads into 'No suppliers yet…', 'Nothing distributed yet…', 'No pulls recorded yet…'. The screen whose only job is to say "is it working" says "nothing happened" before it has read.
+  3. <strong>G02-P2 (major)</strong> 'Sync website content' on the home banner writes sample packages, services, rates, group tickets and document lists into any empty list — one click, no confirmation, no busy state, no error handling.
+  4. <strong>G02-P4 (major)</strong> Dark mode: the dashboard's KPI cards and panels stay white while their text switches to the dark palette, so numbers become near-white on white. <strong>G02-P6 (major)</strong>: in light mode a money value such as 'Rs 250,000' does not fit the tile — at four tiles per row on a 1280px laptop the text column is about 146px for a 32px figure — and is cut with "…" (arithmetic from the code, not seen in a browser).
+  5. <strong>G02-P7 / G02-P23 (major)</strong> Lead totals on the Dashboard and on CRM Insights ('Converted (all)', 'Total leads') are counted from only the newest 250 enquiries + 250 bookings loaded, and nothing says so; a department user gets only their slice of that window. <strong>G02-P32 / G02-P33 (major)</strong>: System Logs puts a green tick on anything that has not failed — 'running', 'queued', 'HELD', 'not processed yet' — and 'Failures only' hides some rows it draws in red.</li>
+<li><strong>Navigation dead ends.</strong> Nothing on the Dashboard is clickable: 18 tiles, the follow-up list, the activity list (G02-P8, P9). DELIVERY tells staff to "press resend" where there is no resend (G02-P41). Two error messages name a section or setting without linking to it (G02-P18, P36).</li>
+<li><strong>Already good.</strong> System Logs separates loading / denied / empty properly (<code>AsyncSection</code>, skeleton, plain-words error, 'Try again'). The KPI grid breaks 5/4/3/2 columns by the real pane width. Supplier health has six honest states, including a neutral "Unknown — connection blip" that never blames the supplier. Staff phone numbers are masked in the logs. Supplier sheet URLs (credentials) are never shown. The CRM table and its two exports are built from one list, so they cannot disagree. The connection banner no longer cries wolf (three strikes). A login with only half of the lead access (enquiries or bookings) still gets a dashboard (admin_providers.dart:333-345).</li>
+<li><strong>Hard constraints touched.</strong></li>
+<li>No POST /admin/gateway action is called from any of these files (no import of <code>admin_api.dart</code>; grep repeated on verification). <code>gatewayJobs</code> is only <em>read</em>.</li>
+<li><code>exportPdf</code> (admin_crm_insights.dart:229) uses the shared branded report PDF layout and reads <code>settings/docs</code> for it (lib/core/utils/export/pdf_branding.dart:291) — a document design; restyle the button, not the PDF.</li>
+<li>Money rules: 'Sales today' / 'Received today' (<code>isLiveTxn</code>, date bounds) are pinned by test/dashboard_and_aging_test.dart; <code>rs()</code> formatting 'Rs 45,000' / '(Rs 45,000)'.</li>
+<li>Server error codes rendered here: <code>pii_in_payload</code>, <code>empty_requirement_payload</code> (admin_delivery.dart:73, :80) — keep the codes, only the wording is UI.</li>
+<li>Goldens/tests that pin this UI: test/admin_redesign_golden_test.dart ('redesign: dashboard components'), test/console_states_test.dart (AsyncSection), test/marketing_perf_test.dart, test/delivery_test.dart.</li>
+<li>Glyph guard: these files render '—', '·', '…', '›', '•' and one emoji ('🎉', admin_logs.dart:211; emoji are exempt in check_glyphs.mjs). U+2192 appears once, in a code comment only (dashboard/dashboard_progress_bar.dart:1), never in a rendered string.</li>
+<li>A build guard the brief does not list also covers these files: tool/build/check_density.mjs:62 fails on <code>EdgeInsets.all(AppSpace.lg|xl|xxl)</code> without <code>// density: generous</code> and on a bare <code>AppType.h2()</code> anywhere under lib/features/admin. The nine files pass it today.</li>
+<li>The connection probe writes to <code>_canary/probe</code>, a write the rules always refuse — rules and probe are a pair; do not touch.</li>
+<li>G02-P45 is fixed in the UI gate only (admin_dashboard_home.dart:391-395); firestore.rules stays as it is.</li>
+<li><strong>Design system.</strong> Zero <code>AdminColors</code> / <code>AdminSpacing</code> / <code>AdminRadius</code> / <code>AdminShadow</code> references in this group. The "Mavens Live" dashboard widgets (dashboard/*.dart) are painted from fixed <code>AppColors.*</code> constants (20 uses in the group) — a third dialect that ignores dark mode. Everything else is the older <code>cc</code> + <code>AppType</code> + <code>AppSpace</code> system (87 <code>cc.</code> uses), with 37 <code>fontSize:</code> literals from 9 to 34.</li>
+</ul>
+<h2 id="files-covered">Files covered</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Lines</th>
+<th>Range read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>lib/features/admin/admin_dashboard_home.dart</td>
+<td>909</td>
+<td>1-909</td>
+</tr>
+<tr>
+<td>lib/features/admin/dashboard/dashboard_kpi_card.dart</td>
+<td>110</td>
+<td>1-110</td>
+</tr>
+<tr>
+<td>lib/features/admin/dashboard/dashboard_panel.dart</td>
+<td>61</td>
+<td>1-61</td>
+</tr>
+<tr>
+<td>lib/features/admin/dashboard/dashboard_progress_bar.dart</td>
+<td>39</td>
+<td>1-39</td>
+</tr>
+<tr>
+<td>lib/features/admin/dashboard/dashboard_section_header.dart</td>
+<td>51</td>
+<td>1-51</td>
+</tr>
+<tr>
+<td>lib/features/admin/admin_crm_insights.dart</td>
+<td>278</td>
+<td>1-278</td>
+</tr>
+<tr>
+<td>lib/features/admin/firestore_health.dart</td>
+<td>145</td>
+<td>1-145</td>
+</tr>
+<tr>
+<td>lib/features/admin/admin_logs.dart</td>
+<td>430</td>
+<td>1-430</td>
+</tr>
+<tr>
+<td>lib/features/admin/admin_delivery.dart</td>
+<td>429</td>
+<td>1-429</td>
+</tr>
+</tbody>
+</table></div>
+<p>Also read to follow calls (not audited as screens): widgets/admin_ui.dart (StatCard :18, SectionToolbar :251, AsyncSection :339, EmptyState :644, AdminPanel :693, rs/rsBare :994-1000), admin_providers.dart (staffSelfProvider :44, staffListProvider :127, leads window :205-231, leadsProvider :333, activityProvider :429), admin_hotel_desk.dart (providers :62-206, tab bar :2380-2499), lib/data/finance_providers.dart :25-44, lib/data/seed_frontend_data.dart 1-176, marketing_perf.dart 1-150, lib/core/utils/export/exporter.dart 1-120, lib/core/design/console_palette.dart, tokens.dart, typography.dart, admin_dashboard.dart (section table :76-250, shell :359-545), firestore.rules (log collections).</p>
+<h2 id="screen-inventory">Screen inventory</h2>
+<h3 id="g02-s1-dashboard">G02-S1 Dashboard</h3>
+<ul>
+<li><strong>Where:</strong> lib/features/admin/admin_dashboard_home.dart:25 (<code>AdminDashboardHome</code>). <strong>Reached from:</strong> sidebar 'Dashboard' (group OPERATIONS), admin_dashboard.dart:116-118; the landing section. <strong>Who:</strong> every signed-in staff member (<code>_any</code>). Lead figures are narrowed to the user's department unless Super Admin or Accounts (:49-55).</li>
+<li><strong>Purpose:</strong> home screen — greeting, lead counts, optional procurement and money tiles, staff and campaign summaries, follow-ups due, today's activity.</li>
+<li><strong>Primary action:</strong> none — unclear. The only buttons are 'Sync website content' (Super Admin) and 'Refresh', both outlined, both in the banner.</li>
+<li><strong>Data shown:</strong> see S2–S10. Order on screen: banner; 'Leads Pulse' (5 tiles); 'Pipeline &amp; Payments' (4 tiles); 'Procurement Pulse' (5 tiles, if allowed); 'Accounts Pulse' (4 tiles, if allowed); 'Staff performance' + 'Campaign &amp; source performance'; 'Follow-ups due' + 'Daily work report'.</li>
+<li><strong>Loading:</strong> the whole page is one <code>AsyncSection</code> on leads (:43) — a pulsing skeleton until leads arrive. Nothing, not even the greeting, shows before that.</li>
+<li><strong>Empty:</strong> n/a for the page; tiles show 0.</li>
+<li><strong>Error:</strong> 'Could not load your dashboard' + either 'Your account does not have access to this data. Ask an admin to grant it under User Management.' or 'A connection problem, not lost data. <raw error text>' + 'Try again' (admin_ui.dart:368-380). This replaces the entire page (G02-P10). 'Try again' invalidates only the derived provider (G02-P11).</li>
+<li><strong>Feedback / destructive:</strong> see S2.</li>
+<li><strong>Forms:</strong> none.</li>
+<li><strong>Narrow (~390px):</strong> <code>Flex</code> rows turn vertical under 760 / 1000 px (:168, :403, :514); tiles go 2 per row (:322). Risk is the tile itself (G02-P6).</li>
+<li><strong>Design system:</strong> mixed — older <code>cc</code>/<code>AppType</code>/<code>AppSpace</code> in this file, "Mavens Live" widgets from dashboard/*.dart.</li>
+</ul>
+<h3 id="g02-s2-greeting-banner-good-morning-">G02-S2 Greeting banner ('Good morning, <first name>')</h3>
+<ul>
+<li><strong>Where:</strong> admin_dashboard_home.dart:143-307. <strong>Who:</strong> all; 'Sync website content' only when <code>isSuper</code> (:265).</li>
+<li><strong>Data shown:</strong> badge 'CEO · SUPER ADMIN' or the department label in capitals (:199-202, 9px); '<Good morning|Good afternoon|Good evening|Good night>, <first name>' at 34px with the name in italic light blue (:212-225); a paragraph — for Super Admin 'You have full authority across the entire portal — real-time visibility into bookings, leads, payments, agents, vendors, accounting &amp; operations.', otherwise 'Your <department> workspace — leads, follow-ups and documents in real time.' (:228-236); today's date 'EEEE, d MMMM yyyy' (:250).</li>
+<li><strong>Actions:</strong></li>
+<li>'Sync website content' (OutlinedButton.icon, cloud-download icon, :266-288) → <code>seedFrontendData()</code> (lib/data/seed_frontend_data.dart:16): for each of <code>packages</code>, <code>categories</code> (+<code>services</code>, <code>rates</code>), <code>groupTickets</code>, <code>docRequirements</code> that is <strong>empty</strong>, batch-writes built-in sample content. Snackbar: 'Website content is already in the backend.' when 0 written, otherwise '<n> records imported from the website content.'</li>
+<li>'Refresh' (OutlinedButton.icon, :292-304) → <code>ref.invalidate(leadsProvider)</code> and <code>ref.invalidate(activityProvider)</code>.</li>
+<li><strong>Loading:</strong> none for either button (no busy state). <strong>Error:</strong> <code>seedFrontendData()</code> is awaited with no try/catch (:273-284) — a failed write shows nothing (silent). <strong>Feedback:</strong> snackbar on success only; 'Refresh' gives none.</li>
+<li><strong>Destructive:</strong> 'Sync website content' writes to live lists with <strong>no confirmation</strong> (G02-P2).</li>
+<li><strong>Narrow:</strong> stacks vertically under 760px; ok.</li>
+<li><strong>Design system:</strong> old. Fixed gradient <code>AppColors.ink950 → ink800 → gold500</code> (deliberately not <code>cc</code>, comment :148-153), three raw <code>Color(0x…)</code> literals (:238, :247, :254).</li>
+</ul>
+<h3 id="g02-s3-leads-pulse">G02-S3 Leads Pulse</h3>
+<ul>
+<li><strong>Where:</strong> admin_dashboard_home.dart:309-357. Header 'Leads Pulse' (bolt icon).</li>
+<li><strong>Data:</strong> five tiles, labels rendered in capitals by the card: 'Leads today' (created since midnight), 'New leads' (status new), 'Contacted', 'Quoted', 'Won this month' (wonAt, else createdAt, after the 1st, :64-69).</li>
+<li><strong>Actions:</strong> none. Tiles are not clickable (G02-P9).</li>
+<li><strong>Loading/Empty/Error:</strong> inherits S1. <strong>Narrow:</strong> 2 per row; value truncation risk (G02-P6).</li>
+<li><strong>Design system:</strong> mixed (<code>DashboardKpiCard</code> with colours passed from <code>cc</code>).</li>
+</ul>
+<h3 id="g02-s4-pipeline--payments">G02-S4 Pipeline &amp; Payments</h3>
+<ul>
+<li><strong>Where:</strong> admin_dashboard_home.dart:359-377. Header 'Pipeline &amp; Payments' (timeline icon).</li>
+<li><strong>Data:</strong> four tiles: 'Converted (all)' (status won), 'Lost', 'Payment pending' (won and not received), 'Follow-ups due' (open leads with follow-up before now + 24 h, :113-120). Three of the four wear the red icon whatever the number (G02-P20).</li>
+<li><strong>Actions:</strong> none. <strong>States:</strong> inherits S1.</li>
+<li><strong>Design system:</strong> mixed.</li>
+</ul>
+<h3 id="g02-s5-procurement-pulse">G02-S5 Procurement Pulse</h3>
+<ul>
+<li><strong>Where:</strong> admin_dashboard_home.dart:705-766 (<code>_ProcurementPulse</code>). <strong>Who:</strong> <code>staffCan(me, 'procurement.view')</code> (:387).</li>
+<li><strong>Data:</strong> 'New requests', 'Awaiting vendors', 'Need booking' (rateSelected + awaitingCustomer), 'Awaiting payment', 'Availability rate' ('—' or 'NN%').</li>
+<li><strong>Actions:</strong> none.</li>
+<li><strong>Loading / Error:</strong> none — <code>deskMetricsProvider</code> flattens loading and failure to empty lists (admin_hotel_desk.dart:205-206), so the tiles show 0 and '—' (G02-P13). <strong>Empty:</strong> zeros.</li>
+<li><strong>Design system:</strong> mixed.</li>
+</ul>
+<h3 id="g02-s6-accounts-pulse">G02-S6 Accounts Pulse</h3>
+<ul>
+<li><strong>Where:</strong> admin_dashboard_home.dart:771-867 (<code>_AccountsPulse</code>). <strong>Who:</strong> Super Admin, or role systemAdmin, or Accounts department with <code>accounts.view</code> (:391-395). The systemAdmin branch is wider than the sidebar's finance gate (<code>_accountsDept</code>, admin_dashboard.dart:112-114) and than the database rule (firestore.rules:641-653), so a System Admin outside Accounts only ever sees the error line below (G02-P45).</li>
+<li><strong>Data:</strong> 'Sales today', 'Received today', 'Outstanding', 'Bank &amp; cash', all through <code>rs()</code> ('Rs 45,000', negatives in brackets).</li>
+<li><strong>Actions:</strong> none.</li>
+<li><strong>Loading:</strong> one grey line 'Loading the books…' under the header (:789) — only while the voucher stream loads. <strong>Error:</strong> 'Could not load the books — open the Finance Dashboard for details.' (:787-788), no link, no retry (G02-P18). Parties and bank accounts have <strong>no</strong> loading or error state: <code>.value ?? const []</code> (:795-796) → 'Rs 0' (G02-P1).</li>
+<li><strong>Design system:</strong> mixed.</li>
+</ul>
+<h3 id="g02-s7-staff-performance-dashboard-panel">G02-S7 Staff performance (Dashboard panel)</h3>
+<ul>
+<li><strong>Where:</strong> admin_dashboard_home.dart:410-469. Title rendered 'STAFF PERFORMANCE'.</li>
+<li><strong>Data:</strong> top 8 assignees by lead count. Row: assignee as stored (an email, or '(unassigned)', :81), '<n> leads · <n> won · <n> open', a 6px win-rate bar with no number.</li>
+<li><strong>Actions:</strong> none. <strong>Empty (designed):</strong> 'Assign leads to staff to see performance here.' with a round icon. In practice unreachable when any lead exists, because unassigned leads make an '(unassigned)' row.</li>
+<li><strong>Narrow:</strong> ok (name ellipsised).</li>
+<li><strong>Design system:</strong> mixed (<code>DashboardPanel</code> + <code>AppColors.textPrimary</code> + <code>AppType</code>).</li>
+</ul>
+<h3 id="g02-s8-campaign--source-performance-dashboard-panel">G02-S8 Campaign &amp; source performance (Dashboard panel)</h3>
+<ul>
+<li><strong>Where:</strong> admin_dashboard_home.dart:475-508.</li>
+<li><strong>Data:</strong> top 8 by lead count; key is campaign, else source, else 'organic' (:99-103). Row: '<n> leads · <n> converted'.</li>
+<li><strong>Actions:</strong> none. <strong>Empty (designed):</strong> 'No leads yet — campaigns that bring leads will rank here.'</li>
+<li><strong>Design system:</strong> mixed.</li>
+</ul>
+<h3 id="g02-s9-follow-ups-due-dashboard-panel">G02-S9 Follow-ups due (Dashboard panel)</h3>
+<ul>
+<li><strong>Where:</strong> admin_dashboard_home.dart:521-542.</li>
+<li><strong>Data:</strong> first 8 due follow-ups (unsorted): red alarm icon, customer name, '<phone> · due <d MMM, h:mm a>'.</li>
+<li><strong>Actions:</strong> none — <code>ListTile</code> without <code>onTap</code> (G02-P8). <strong>Empty (plain):</strong> 'Nothing due — clear desk!'</li>
+<li><strong>Design system:</strong> mixed.</li>
+</ul>
+<h3 id="g02-s10-daily-work-report-dashboard-panel">G02-S10 Daily work report (Dashboard panel)</h3>
+<ul>
+<li><strong>Where:</strong> admin_dashboard_home.dart:548-623.</li>
+<li><strong>Data:</strong> '<n> actions by the team today' (only when there are some), then up to 10 entries: summary (one line), '<staff email> · <d MMM, h:mm a>'. When today has none, the 10 latest older entries are shown with no heading (G02-P16).</li>
+<li><strong>Actions:</strong> none.</li>
+<li><strong>Loading:</strong> <code>LinearProgressIndicator</code> (:551). <strong>Empty (plain):</strong> 'No activity yet.' <strong>Error (explained, no retry):</strong> 'Your account cannot read the activity feed.' or 'Could not load the activity feed — a connection problem, not lost data.' (:553-558).</li>
+<li><strong>Design system:</strong> mixed.</li>
+</ul>
+<h3 id="g02-s11-kpi-card-dashboardkpicard">G02-S11 KPI card (DashboardKpiCard)</h3>
+<ul>
+<li><strong>Where:</strong> lib/features/admin/dashboard/dashboard_kpi_card.dart:13. Used by S3–S6. Pinned by the golden 'redesign: dashboard components'.</li>
+<li><strong>What staff see:</strong> white rounded card, 4px navy-to-colour bar on top, 10px uppercase pale label, 32px bold value on one line, 44px tinted round icon on the right.</li>
+<li><strong>No states, no tap, no tooltip, no semantics label.</strong></li>
+<li><strong>Narrow:</strong> risky — value and label are <code>maxLines: 1</code> with ellipsis (:66-67, :76-77) (G02-P6).</li>
+<li><strong>Design system:</strong> "Mavens Live" look, but built from fixed <code>AppColors.*</code> (5) + <code>AppType</code> — not <code>AdminColors</code>, not <code>cc</code> (G02-P4).</li>
+</ul>
+<h3 id="g02-s12-dashboard-panel-dashboardpanel">G02-S12 Dashboard panel (DashboardPanel)</h3>
+<ul>
+<li><strong>Where:</strong> dashboard/dashboard_panel.dart:12. White card, blue 11px uppercase title, hairline, body. Has an unused <code>trailing</code> slot (:17).</li>
+<li><strong>Design system:</strong> fixed <code>AppColors.surface/line/gold700</code> — same dark-mode fault as S11.</li>
+</ul>
+<h3 id="g02-s13-section-header-dashboardsectionheader">G02-S13 Section header (DashboardSectionHeader)</h3>
+<ul>
+<li><strong>Where:</strong> dashboard/dashboard_section_header.dart:11. 32px gradient circle with a white icon, 17px title, unused <code>trailing</code> slot (:16).</li>
+<li><strong>Narrow:</strong> ok (title is <code>Expanded</code>).</li>
+</ul>
+<h3 id="g02-s14-progress-bar-dashboardprogressbar">G02-S14 Progress bar (DashboardProgressBar)</h3>
+<ul>
+<li><strong>Where:</strong> dashboard/dashboard_progress_bar.dart:11. 6px bar, navy-to-blue fill, value clamped 0–1. No label, no percentage, no semantics.</li>
+</ul>
+<h3 id="g02-s15-dashboard-empty-state-_dashboardempty">G02-S15 Dashboard empty state (_DashboardEmpty)</h3>
+<ul>
+<li><strong>Where:</strong> admin_dashboard_home.dart:872-909. 52px circle icon + one centred sentence (max 280px). Used only by S7 and S8; S9 and S10 use bare text (G02-P17). A separate <code>EmptyState</code> already exists in admin_ui.dart:644.</li>
+</ul>
+<h3 id="g02-s16-crm-insights">G02-S16 CRM Insights</h3>
+<ul>
+<li><strong>Where:</strong> lib/features/admin/admin_crm_insights.dart:23 (<code>AdminCrmInsights</code>). <strong>Reached from:</strong> sidebar 'CRM Insights' (OPERATIONS), admin_dashboard.dart:122-124. <strong>Who:</strong> <code>crm.insights</code>.</li>
+<li><strong>Purpose:</strong> all-lead performance for management (not department-scoped).</li>
+<li><strong>Primary action:</strong> none — unclear.</li>
+<li><strong>Header:</strong> <code>SectionToolbar</code> title 'CRM Insights', subtitle 'Live performance across campaigns, departments and staff — every lead accounted for.' (:76-81). The top bar already says 'CRM Insights' (G02-P28). No toolbar actions, no filter.</li>
+<li><strong>Loading:</strong> skeleton (AsyncSection on leads, :31). <strong>Error:</strong> 'Could not load the CRM insights' + explanation + 'Try again'. Activity and staff list are read with <code>.value ?? const []</code> (:29-30) — silent (G02-P22); staff names fall back to emails.</li>
+<li><strong>Forms:</strong> none. <strong>Narrow:</strong> risky (S17, S18). <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g02-s17-crm-insights-kpi-cards">G02-S17 CRM Insights KPI cards</h3>
+<ul>
+<li><strong>Where:</strong> admin_crm_insights.dart:83-123. Seven <code>StatCard</code>s (fixed 190px each): 'Total leads', 'Today', 'Pending' (new + working), 'Converted', 'Lost', 'Conversion' ('12.5%'), 'Actions today' with caption 'status changes, notes, assignments'.</li>
+<li><strong>Actions:</strong> none (<code>StatCard.onTap</code> exists but is not used).</li>
+<li><strong>Narrow:</strong> one card per row at 390px (G02-P27).</li>
+</ul>
+<h3 id="g02-s18-campaign-performance--source-performance--department-performance--staff-performance">G02-S18 Campaign performance / Source performance / Department performance / Staff performance</h3>
+<ul>
+<li><strong>Where:</strong> admin_crm_insights.dart:174-277 (<code>_perfTable</code>), called four times (:125-135).</li>
+<li><strong>Data:</strong> heading in capitals; a Material <code>DataTable</code> with 13 columns: '<Campaign|Source|Department|Staff member>', 'Total', 'Today', 'New', 'Working', 'Won', 'Lost', 'Payment pending', 'Payment received', 'Conversion %', 'Won (PKR)', 'Avg won (PKR)', 'Pipeline (PKR)' (:185-192). Ranked by money won. Untagged buckets read '(no campaign)' / '(unknown)'. Department uses <code>Department.byId(k).label</code> (G02-P26). Staff table omits unassigned leads (:48).</li>
+<li><strong>Actions (per table):</strong> icon button tooltip 'Export Excel' → <code>exportSheet('mavensfly-&lt;title&gt;.csv', headers, rows)</code> which downloads an .xlsx; icon button tooltip 'Export PDF' → <code>exportPdf(title, headers, rows)</code> (branded landscape report PDF, opens the browser print/save dialog).</li>
+<li><strong>Empty (plain):</strong> 'No data yet.' <strong>Feedback after export:</strong> none; failures unhandled (G02-P25).</li>
+<li><strong>Narrow:</strong> sideways scroll of 13 columns, no sticky first column (G02-P24).</li>
+<li><strong>Design system:</strong> old (<code>AdminPanel</code>, <code>DataTable</code>, 9.5px headings) — not the console's <code>AppTable</code>.</li>
+</ul>
+<h3 id="g02-s19-team-activity--today">G02-S19 TEAM ACTIVITY — TODAY</h3>
+<ul>
+<li><strong>Where:</strong> admin_crm_insights.dart:137-166.</li>
+<li><strong>Data:</strong> up to 30 of today's entries with action in {status, note, assign, update, followup}: summary, '<staff name> · <department label> · <d MMM, h:mm a>'.</li>
+<li><strong>Empty (plain):</strong> 'No CRM activity yet today.' — also shown while the feed is loading or after it failed (G02-P22).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g02-s20-connection-warning-banner">G02-S20 Connection warning banner</h3>
+<ul>
+<li><strong>Where:</strong> lib/features/admin/firestore_health.dart:44 (<code>FirestoreHealthBanner</code>), mounted above the top bar in admin_dashboard.dart:541. <strong>Who:</strong> everyone.</li>
+<li><strong>When it shows:</strong> after three consecutive write checks time out at 8 s (first check 6 s after load, then every 120 s). Clears on the next good check.</li>
+<li><strong>What staff see:</strong> full-width red strip, cloud-off icon, bold white text 'Cannot reach the database — this tab has failed to write for several minutes, so anything you save may not be stored. Check your connection, then retry.' and an outlined button 'Reload now'.</li>
+<li><strong>Actions:</strong> 'Reload now' → <code>reloadPage()</code> (browser reload) — immediate, no confirmation (G02-P30). No dismiss, no "check again".</li>
+<li><strong>Narrow:</strong> text and button share one row (G02-P31).</li>
+<li><strong>Design system:</strong> old (<code>cc.error</code>, <code>cc.onAccent</code>, raw paddings 16/10).</li>
+</ul>
+<h3 id="g02-s21-system-logs">G02-S21 System Logs</h3>
+<ul>
+<li><strong>Where:</strong> lib/features/admin/admin_logs.dart:63 (<code>AdminSystemLogs</code>). <strong>Reached from:</strong> sidebar 'System Logs' (MANAGE), admin_dashboard.dart:246-248. <strong>Who:</strong> Super Admin only.</li>
+<li><strong>Header:</strong> title 'System Logs', subtitle 'Every email attempt, Gateway action, and staff notification delivery — with the exact failure reason when something did not go out.' Toolbar action: FilterChip 'Failures only' (applies to all four tabs, :94-98).</li>
+<li><strong>Tabs:</strong> 'EMAIL', 'GATEWAY JOBS', 'NOTIFICATIONS', 'INTERNAL QUEUE' (scrollable TabBar, :108-113).</li>
+<li><strong>Row design (<code>_logTile</code>, :145-186):</strong> bordered card; red-tinted with red border and error icon when bad, otherwise white with a <strong>green tick</strong> (G02-P32); bold 13px title; right-aligned 11px meta; 11.5px detail text (red when bad).</li>
+<li><strong>Loading:</strong> skeleton per tab. <strong>Error:</strong> 'Could not load <the email log | the Gateway job log | the notification ledger | the internal queue>' + explanation + 'Try again'. <strong>Empty:</strong> a bordered note per tab (quoted below).</li>
+<li><strong>Primary action:</strong> none (read-only by design, :14-15). <strong>Forms:</strong> none.</li>
+<li><strong>Narrow:</strong> risky (G02-P37). <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g02-s22-email-tab">G02-S22 EMAIL tab</h3>
+<ul>
+<li><strong>Where:</strong> admin_logs.dart:188-228. Collection <code>emailLog</code>, newest 120.</li>
+<li><strong>Row:</strong> '<to> · <subject>' / '<via> · <d MMM, HH:mm:ss>' / error text or 'send failed'.</li>
+<li><strong>Empty:</strong> 'No emails attempted yet. Quotation emails land here the moment the desk approves a quote (Settings › integrations must have "Email customers" on).' With the filter on: 'No failed emails on record. 🎉'</li>
+</ul>
+<h3 id="g02-s23-gateway-jobs-tab">G02-S23 GATEWAY JOBS tab</h3>
+<ul>
+<li><strong>Where:</strong> admin_logs.dart:230-275. Collection <code>gatewayJobs</code>, newest 120.</li>
+<li><strong>Row:</strong> '<action id> · <who>' / '<status> · <time>' / error text or 'failed'; for running jobs 'Still running — the result lands here when the Gateway answers.'</li>
+<li><strong>Empty:</strong> 'No Gateway actions run yet. Every admin button that talks to Google Sheets (create sheet, sync tabs, rotate token, test, email quotation) is recorded here with who ran it and what happened.' With the filter: 'No failed Gateway jobs on record.'</li>
+</ul>
+<h3 id="g02-s24-notifications-tab">G02-S24 NOTIFICATIONS tab</h3>
+<ul>
+<li><strong>Where:</strong> admin_logs.dart:277-379. Collection <code>notificationOutbox</code>, newest 120.</li>
+<li><strong>Row:</strong> '<title or type> · <dept id>' / delivered-or-created time / a multi-line detail built from: '<event> · <priority>', 'To: <n> person|people — <first four>…', 'skipped: <reason>', 'WhatsApp: <n> ok · <n> failed', one line per failed recipient '<who> <masked phone>: <error or HTTP status>', 'Push: <n> sent · <n> failed', 'attempt <n>', 'HELD (<reason>) until <time>', 'retrying after <time>', 'GAVE UP after <n> attempts', 'not processed yet'.</li>
+<li><strong>Empty:</strong> 'No staff notifications delivered yet. Each event's WhatsApp and push delivery results land here — including the exact Twilio error when a number did not receive its message.' With the filter: 'No failed staff notification deliveries on record.'</li>
+<li><strong>Filter mismatch:</strong> G02-P33.</li>
+</ul>
+<h3 id="g02-s25-internal-queue-tab">G02-S25 INTERNAL QUEUE tab</h3>
+<ul>
+<li><strong>Where:</strong> admin_logs.dart:386-430. Collection <code>internalMessages</code>, newest 120.</li>
+<li><strong>Row:</strong> the whole message body as title / '<sent|queued> · <time>' / error text.</li>
+<li><strong>Empty:</strong> 'The internal WhatsApp queue is empty. Quote-arrival pings to the office number queue here (quiet hours hold them) and drain hourly.' With the filter: 'No failed internal messages on record.'</li>
+</ul>
+<h3 id="g02-s26-delivery-procurement-desk-tab">G02-S26 DELIVERY (Procurement Desk tab)</h3>
+<ul>
+<li><strong>Where:</strong> lib/features/admin/admin_delivery.dart:171 (<code>AdminDeliveryTab</code>), hosted at admin_hotel_desk.dart:2499 under the tab 'DELIVERY' (tab bar :2385-2388: REQUESTS, VENDORS, DELIVERY, HOTELS). <strong>Who:</strong> <code>procurement.view</code>.</li>
+<li><strong>Purpose:</strong> show whether requests reach suppliers and whether replies come back.</li>
+<li><strong>Primary action:</strong> none. Nothing on the tab can be clicked.</li>
+<li><strong>Layout:</strong> one <code>ListView</code> with three headed blocks (S27–S29), each with a 12px explanatory sentence.</li>
+<li><strong>Loading / Error:</strong> none — all three reads use <code>.value ?? const []</code> (:176-180), so loading and failure look like empty (G02-P39).</li>
+<li><strong>Narrow:</strong> risky (G02-P43). <strong>Design system:</strong> old; 18 <code>fontSize:</code> literals, one raw tint colour used twice.</li>
+</ul>
+<h3 id="g02-s27-supplier-health">G02-S27 Supplier health</h3>
+<ul>
+<li><strong>Where:</strong> admin_delivery.dart:184-197, rows by <code>_vendorHealth</code> (:245-326).</li>
+<li><strong>Intro:</strong> 'Every supplier, whether their sheet is reachable, and the exact reason if it is not. A supplier with no endpoint looks the same as one who has not replied — until you look here.'</li>
+<li><strong>Row:</strong> state icon, supplier name (or id), service keys joined by ' · ' on the right, and one state line: 'Disabled — receives nothing' / 'No sheet endpoint set — requests reach them by WhatsApp only, and no quote can come back' / 'Unknown — the last read was cut off mid-flight (connection blip, not the supplier). Retries automatically on the next pull.' / the raw last error text (red) / 'Configured, not yet contacted' / 'Reachable — last read <d MMM, HH:mm>'.</li>
+<li><strong>Empty:</strong> 'No suppliers yet. Add them under Vendors.'</li>
+</ul>
+<h3 id="g02-s28-recent-distributions">G02-S28 Recent distributions</h3>
+<ul>
+<li><strong>Where:</strong> admin_delivery.dart:199-213, rows by <code>_fanoutTile</code> (:366-428). First 50 of the 200 loaded.</li>
+<li><strong>Intro:</strong> 'One row per request that went out. "Delivered" means that supplier's sheet accepted the row.'</li>
+<li><strong>Row:</strong> '<reference> · <service>' and time; then one of: 'HELD — nothing sent: <server reason>' (amber card), 'FAILED: <explained error>' (red), or '<n> delivered · <n> failed · <n> unconfigured · master sheet <result>'; then one red line per failing supplier '<name>: failed <status>: <body>'.</li>
+<li><strong>Empty:</strong> 'Nothing distributed yet. This fills in once the Cloud Functions are deployed and a request comes in.'</li>
+</ul>
+<h3 id="g02-s29-recent-pulls">G02-S29 Recent pulls</h3>
+<ul>
+<li><strong>Where:</strong> admin_delivery.dart:215-228, rows by <code>_pullTile</code> (:328-364). 40 loaded.</li>
+<li><strong>Intro:</strong> 'Every scheduled read of the supplier sheets. A quiet supplier and a broken sheet look identical on the desk — this is where they differ.'</li>
+<li><strong>Row:</strong> '<n> supplier(s) checked · <n> new quote(s)' and time; red lines for failing suppliers '<name>: failed: <reason>'.</li>
+<li><strong>Empty:</strong> 'No pulls recorded yet. The server pulls on the schedule set in Vendor pipeline › Pull every.'</li>
+</ul>
+<h3 id="g02-s30-kpi-row-_kpiwrap-added-on-verification">G02-S30 KPI row (_KpiWrap) [added on verification]</h3>
+<ul>
+<li><strong>Where:</strong> admin_dashboard_home.dart:661-700. A shared layout widget, not a screen: wraps a list of KPI tiles into 5, 4, 3 or 2 equal columns by the width of the content pane (:679). Used by S5 and S6.</li>
+<li>The same rule is written a second time, inline, for S3 and S4 (:312-326) — two copies to keep in step.</li>
+<li><strong>No states, no actions.</strong> <strong>Narrow:</strong> two tiles per row under 640px; the risk is the tile's own content (G02-P6).</li>
+<li><strong>Design system:</strong> mixed (old <code>AppSpace</code> spacing around the "Mavens Live" card).</li>
+</ul>
+<h2 id="ux-problems">UX problems</h2>
+<p>Severity: blocker 0, major 21, minor 29. Full <code>experience</code> and <code>fix</code> text for each is in the JSON; the table gives the essentials. Rows marked "[added on verification]" were not in the auditor's draft.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Sev</th>
+<th>Category</th>
+<th>Screen</th>
+<th>Where</th>
+<th>Quoted code / label</th>
+<th>What staff experience</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G02-P1</td>
+<td>major</td>
+<td>error-state</td>
+<td>S6</td>
+<td>admin_dashboard_home.dart:795</td>
+<td><code>final parties = ref.watch(partiesProvider).value ?? const [];</code></td>
+<td>'Outstanding' and 'Bank &amp; cash' print 'Rs 0' while their lists load or after a failed read. (severity corrected: was blocker — the three lists share one access rule and the tile already waits for the largest, so in normal use it is a flash during loading)</td>
+<td>Per-tile skeleton and 'Could not load' with retry</td>
+</tr>
+<tr>
+<td>G02-P2</td>
+<td>major</td>
+<td>destructive-confirm</td>
+<td>S2</td>
+<td>admin_dashboard_home.dart:274</td>
+<td><code>final n = await seedFrontendData();</code></td>
+<td>One click writes sample content into empty live lists; no confirm, no busy state (a second click duplicates services, rates and group tickets), failure is silent. (severity corrected: was blocker — owner logins only, writes only into a completely empty list, overwrites and deletes nothing; the group-ticket list is public, firestore.rules:209)</td>
+<td>Move off the home screen; confirm, disable while running, explain errors</td>
+</tr>
+<tr>
+<td>G02-P3</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S2</td>
+<td>admin_dashboard_home.dart:287</td>
+<td><code>label: const Text('Sync website content'),</code></td>
+<td>"Sync" misdescribes an import of sample content; reply says 'already in the backend'. (severity corrected: was major — owner-only wording; the risk itself is G02-P2)</td>
+<td>Rename 'Load starter content'; plain reply</td>
+</tr>
+<tr>
+<td>G02-P4</td>
+<td>major</td>
+<td>accessibility-contrast</td>
+<td>S11</td>
+<td>dashboard/dashboard_kpi_card.dart:33</td>
+<td><code>color: AppColors.surface,</code></td>
+<td>In dark mode cards stay white, text turns near-white</td>
+<td>Theme-aware tokens, dark golden</td>
+</tr>
+<tr>
+<td>G02-P5</td>
+<td>minor</td>
+<td>accessibility-contrast</td>
+<td>S11</td>
+<td>dashboard/dashboard_kpi_card.dart:69</td>
+<td><code>color: AppColors.ink300</code></td>
+<td>10px pale label at about 3:1</td>
+<td>12px+, 4.5:1</td>
+</tr>
+<tr>
+<td>G02-P6</td>
+<td>major</td>
+<td>responsive</td>
+<td>S11</td>
+<td>dashboard/dashboard_kpi_card.dart:78</td>
+<td><code>style: AppType.price().copyWith(fontSize: 32),</code></td>
+<td>'Rs 250,000' cut to 'Rs 250,…' (text column ≈146px on a 1280 laptop, ≈79px on a phone)</td>
+<td>Value scales to fit, never ellipsised</td>
+</tr>
+<tr>
+<td>G02-P7</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S4</td>
+<td>admin_dashboard_home.dart:367</td>
+<td><code>kpi('Converted (all)',</code></td>
+<td>"All" is the newest 250 + 250 loaded; a department user gets only their slice of it, and the numbers jump after Leads &amp; CRM (which reaches further back, admin_leads.dart:297-303, :416) has been opened</td>
+<td>Label the window or add a period selector</td>
+</tr>
+<tr>
+<td>G02-P8</td>
+<td>major</td>
+<td>navigation-dead-end</td>
+<td>S9</td>
+<td>admin_dashboard_home.dart:537</td>
+<td><code>'${l.phone} · due ${_fmt.format(l.followUpAt!)}',</code></td>
+<td>Follow-up rows do nothing; only 8, unsorted, overdue not marked</td>
+<td>Rows open the lead; sort; 'View all N'</td>
+</tr>
+<tr>
+<td>G02-P9</td>
+<td>major</td>
+<td>navigation-dead-end</td>
+<td>S3</td>
+<td>admin_dashboard_home.dart:331</td>
+<td><code>child: DashboardKpiCard(</code></td>
+<td>No tile is clickable</td>
+<td>Tiles open the filtered list</td>
+</tr>
+<tr>
+<td>G02-P10</td>
+<td>major</td>
+<td>error-state</td>
+<td>S1</td>
+<td>admin_dashboard_home.dart:45</td>
+<td><code>what: 'your dashboard',</code></td>
+<td>A login without lead access lands on an error page</td>
+<td>Independent blocks</td>
+</tr>
+<tr>
+<td>G02-P11</td>
+<td>minor</td>
+<td>error-state</td>
+<td>S1</td>
+<td>admin_dashboard_home.dart:46</td>
+<td><code>onRetry: () =&gt; ref.invalidate(leadsProvider),</code></td>
+<td>'Try again' only recalculates the combined value; it never re-opens the two streams under it (admin_providers.dart:213, :226), so the same message returns</td>
+<td>Re-subscribe the streams; busy state</td>
+</tr>
+<tr>
+<td>G02-P12</td>
+<td>minor</td>
+<td>feedback</td>
+<td>S2</td>
+<td>admin_dashboard_home.dart:303</td>
+<td><code>label: const Text('Refresh'),</code></td>
+<td>Nothing visibly happens</td>
+<td>'Updated just now' or a real busy state</td>
+</tr>
+<tr>
+<td>G02-P13</td>
+<td>major</td>
+<td>error-state</td>
+<td>S5</td>
+<td>admin_dashboard_home.dart:710</td>
+<td><code>final m = ref.watch(deskMetricsProvider);</code></td>
+<td>Procurement tiles read 0 while loading or failed</td>
+<td>Skeleton and inline error</td>
+</tr>
+<tr>
+<td>G02-P14</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S8</td>
+<td>admin_dashboard_home.dart:103</td>
+<td><code>: 'organic';</code></td>
+<td>Dashboard and Insights name and rank the same leads differently</td>
+<td>Dashboard shows a top-5 of the Insights tables</td>
+</tr>
+<tr>
+<td>G02-P15</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S3</td>
+<td>admin_dashboard_home.dart:353</td>
+<td><code>kpi('Won this month', '$wonThisMonth',</code></td>
+<td>'Won' and 'Converted' used for one thing</td>
+<td>One word</td>
+</tr>
+<tr>
+<td>G02-P16</td>
+<td>minor</td>
+<td>status-clarity</td>
+<td>S10</td>
+<td>admin_dashboard_home.dart:581</td>
+<td><code>today.isNotEmpty ? today : allItems;</code></td>
+<td>Older entries appear under 'Daily work report' with no heading</td>
+<td>Real empty state + 'Earlier' group</td>
+</tr>
+<tr>
+<td>G02-P17</td>
+<td>minor</td>
+<td>empty-state</td>
+<td>S9</td>
+<td>admin_dashboard_home.dart:524</td>
+<td><code>Text('Nothing due — clear desk!',</code></td>
+<td>Two styles of empty state side by side</td>
+<td>One component</td>
+</tr>
+<tr>
+<td>G02-P18</td>
+<td>minor</td>
+<td>navigation-dead-end</td>
+<td>S6</td>
+<td>admin_dashboard_home.dart:787</td>
+<td><code>'Could not load the books — open the Finance '</code></td>
+<td>Told to go elsewhere, no link, no retry</td>
+<td>Retry + link</td>
+</tr>
+<tr>
+<td>G02-P19</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S2</td>
+<td>admin_dashboard_home.dart:200</td>
+<td><code>? 'CEO · SUPER ADMIN'</code></td>
+<td>Every super admin is "CEO"; greetings 'Good morning, CEO' / 'Good morning, Super' (admin_providers.dart:58-60); slogan fills the top</td>
+<td>Compact header, real name and role</td>
+</tr>
+<tr>
+<td>G02-P20</td>
+<td>minor</td>
+<td>status-clarity</td>
+<td>S4</td>
+<td>admin_dashboard_home.dart:370</td>
+<td><code>kpi('Lost', '${count(LeadStatus.lost)}',</code></td>
+<td>Red icons at zero</td>
+<td>Neutral at zero</td>
+</tr>
+<tr>
+<td>G02-P21</td>
+<td>minor</td>
+<td>accessibility-contrast</td>
+<td>S2</td>
+<td>admin_dashboard_home.dart:207</td>
+<td><code>fontSize: 9,</code></td>
+<td>9–11px text across the group</td>
+<td>12px minimum</td>
+</tr>
+<tr>
+<td>G02-P22</td>
+<td>minor</td>
+<td>error-state</td>
+<td>S19</td>
+<td>admin_crm_insights.dart:29</td>
+<td><code>final activity = ref.watch(activityProvider).value ?? const [];</code></td>
+<td>'Actions today 0' and 'No CRM activity yet today.' when the feed has not loaded. (severity corrected: was major — the Dashboard, where every login lands, has already opened this feed, admin_dashboard_home.dart:32)</td>
+<td>Loading and error states</td>
+</tr>
+<tr>
+<td>G02-P23</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S17</td>
+<td>admin_crm_insights.dart:88</td>
+<td><code>label: 'Total leads',</code></td>
+<td>Totals are caps (500 leads, 80 activity entries, 30 shown)</td>
+<td>State the window; period filter</td>
+</tr>
+<tr>
+<td>G02-P24</td>
+<td>major</td>
+<td>responsive</td>
+<td>S18</td>
+<td>admin_crm_insights.dart:242</td>
+<td><code>child: DataTable(</code></td>
+<td>13 columns scroll sideways, row label scrolls away</td>
+<td>Shared table, sticky first column, tabs</td>
+</tr>
+<tr>
+<td>G02-P25</td>
+<td>minor</td>
+<td>feedback</td>
+<td>S18</td>
+<td>admin_crm_insights.dart:221</td>
+<td><code>onPressed: () =&gt; exportSheet(</code></td>
+<td>Export gives no feedback; failures unseen</td>
+<td>One Export menu with busy/done</td>
+</tr>
+<tr>
+<td>G02-P26</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S18</td>
+<td>admin_crm_insights.dart:132</td>
+<td><code>byDept, (k) =&gt; Department.byId(k).label),</code></td>
+<td>Blank or unknown department shown as 'Umrah Packages' — mostly on activity lines (:159), which are stored with a blank department by default (cms_models.dart:1136); leads without one are sent to Sales when read (admin_providers.dart:287-290)</td>
+<td>'No department'</td>
+</tr>
+<tr>
+<td>G02-P27</td>
+<td>minor</td>
+<td>responsive</td>
+<td>S17</td>
+<td>admin_crm_insights.dart:87</td>
+<td><code>StatCard(</code></td>
+<td>One 190px card per row on a phone</td>
+<td>Responsive strip</td>
+</tr>
+<tr>
+<td>G02-P28</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S16</td>
+<td>admin_crm_insights.dart:77</td>
+<td><code>title: 'CRM Insights',</code></td>
+<td>Title twice (top bar, admin_dashboard.dart:543, and page; System Logs too, admin_logs.dart:89); second KPI design; 'Pending' vs 'Payment pending'; PKR vs Rs</td>
+<td>One of each</td>
+</tr>
+<tr>
+<td>G02-P29</td>
+<td>minor</td>
+<td>hierarchy</td>
+<td>S16</td>
+<td>admin_crm_insights.dart:76</td>
+<td><code>const SectionToolbar(</code></td>
+<td>No period filter; four stacked tables</td>
+<td>Filter + tabs</td>
+</tr>
+<tr>
+<td>G02-P30</td>
+<td>major</td>
+<td>destructive-confirm</td>
+<td>S20</td>
+<td>firestore_health.dart:140</td>
+<td><code>child: const Text('Reload now'),</code></td>
+<td>"Retry" has no button; reload discards typed work without warning</td>
+<td>'Check again'; confirm before reload</td>
+</tr>
+<tr>
+<td>G02-P31</td>
+<td>minor</td>
+<td>responsive</td>
+<td>S20</td>
+<td>firestore_health.dart:122</td>
+<td><code>child: Row(children: [</code></td>
+<td>A 152-character bold sentence beside the button: six or seven lines on a phone</td>
+<td>Short headline; stacked</td>
+</tr>
+<tr>
+<td>G02-P32</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S21</td>
+<td>admin_logs.dart:163</td>
+<td><code>Icon(bad ? Icons.error_outline : Icons.check_circle_outline,</code></td>
+<td>Green tick on running / queued / held / not processed</td>
+<td>Status pill with tones</td>
+</tr>
+<tr>
+<td>G02-P33</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S24</td>
+<td>admin_logs.dart:301</td>
+<td><code>return wa.any((x) =&gt; x is Map &amp;&amp; x['ok'] != true);</code></td>
+<td>'Failures only' drops red 'GAVE UP' rows; push failures never red</td>
+<td>Filter = row rule</td>
+</tr>
+<tr>
+<td>G02-P34</td>
+<td>major</td>
+<td>status-clarity</td>
+<td>S21</td>
+<td>admin_logs.dart:47</td>
+<td><code>.limit(120)</code></td>
+<td>Only the newest 120, unsaid; 'No failed emails on record' may be untrue</td>
+<td>Say it; load older; search; dates</td>
+</tr>
+<tr>
+<td>G02-P35</td>
+<td>major</td>
+<td>label-jargon</td>
+<td>S23</td>
+<td>admin_logs.dart:110</td>
+<td><code>Tab(text: 'GATEWAY JOBS'),</code></td>
+<td>System vocabulary in tabs and rows</td>
+<td>Plain names; raw text behind 'Technical detail'</td>
+</tr>
+<tr>
+<td>G02-P36</td>
+<td>minor</td>
+<td>navigation-dead-end</td>
+<td>S22</td>
+<td>admin_logs.dart:212</td>
+<td><code>'No emails attempted yet. Quotation emails land here the '</code></td>
+<td>Names a setting, gives no link</td>
+<td>Empty state with a button</td>
+</tr>
+<tr>
+<td>G02-P37</td>
+<td>minor</td>
+<td>responsive</td>
+<td>S21</td>
+<td>admin_logs.dart:171</td>
+<td><code>Text(meta,</code></td>
+<td>Title squeezed; ten-line detail blocks</td>
+<td>Stacked row; collapsed detail</td>
+</tr>
+<tr>
+<td>G02-P38</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S21</td>
+<td>admin_logs.dart:31</td>
+<td><code>DateFormat('d MMM, HH:mm:ss')</code></td>
+<td>Three time formats in one group</td>
+<td>One helper</td>
+</tr>
+<tr>
+<td>G02-P39</td>
+<td>major</td>
+<td>error-state</td>
+<td>S26</td>
+<td>admin_delivery.dart:176</td>
+<td><code>final vendors = ref.watch(vendorsProvider).value ?? const &lt;Vendor&gt;[];</code></td>
+<td>Loading and failure read as 'No suppliers yet…' / 'Nothing distributed yet…'. (severity corrected: was blocker — whoever can open the tab is allowed all three reads, firestore.rules:365, :485, :517, so this is the first moments of a visit or a dropped read, not the normal state)</td>
+<td>Skeleton, error, retry per block</td>
+</tr>
+<tr>
+<td>G02-P40</td>
+<td>major</td>
+<td>label-jargon</td>
+<td>S28</td>
+<td>admin_delivery.dart:210</td>
+<td><code>'Nothing distributed yet. This fills in once the Cloud '</code></td>
+<td>'Cloud Functions', 'endpoint', 'master sheet', 'unconfigured', raw failure bodies</td>
+<td>Plain wording + what to do</td>
+</tr>
+<tr>
+<td>G02-P41</td>
+<td>major</td>
+<td>navigation-dead-end</td>
+<td>S28</td>
+<td>admin_delivery.dart:77</td>
+<td><code>'phone, email or name, and a supplier must never receive it. '</code></td>
+<td>"press resend" — no resend here, rows not clickable; the real button is 'Re-send to vendors' on the REQUESTS tab (admin_hotel_desk.dart:2666)</td>
+<td>Rows open the request / the vendor</td>
+</tr>
+<tr>
+<td>G02-P42</td>
+<td>minor</td>
+<td>consistency</td>
+<td>S27</td>
+<td>admin_delivery.dart:195</td>
+<td><code>_empty('No suppliers yet. Add them under Vendors.')</code></td>
+<td>'suppliers' vs 'Vendors'; 'Pull every' vs the real label 'Pull frequency'</td>
+<td>One word; real control names</td>
+</tr>
+<tr>
+<td>G02-P43</td>
+<td>minor</td>
+<td>responsive</td>
+<td>S27</td>
+<td>admin_delivery.dart:310</td>
+<td><code>Text(v.serviceKeys.join(' · '),</code></td>
+<td>Name squeezed or row overflows on a phone</td>
+<td>Chips under the name</td>
+</tr>
+<tr>
+<td>G02-P44</td>
+<td>minor</td>
+<td>hierarchy</td>
+<td>S26</td>
+<td>admin_delivery.dart:213</td>
+<td><code>for (final f in fanouts.take(50)) _fanoutTile(f),</code></td>
+<td>Three long lists, no summary, no filter, 50 of 200 unsaid</td>
+<td>Summary strip; 'Problems only'; load more</td>
+</tr>
+<tr>
+<td>G02-P45 [added on verification]</td>
+<td>major</td>
+<td>error-state</td>
+<td>S6</td>
+<td>admin_dashboard_home.dart:393</td>
+<td><code>me.role == StaffRole.systemAdmin.id \|\|</code></td>
+<td>A System Admin outside Accounts is shown 'Accounts Pulse', the database refuses the read (firestore.rules:641-653), and the home screen says 'Could not load the books — open the Finance Dashboard for details.' for good; that section is not in their sidebar (admin_dashboard.dart:112-114, :167)</td>
+<td>Show the block on the sidebar's finance rule only</td>
+</tr>
+<tr>
+<td>G02-P46 [added on verification]</td>
+<td>minor</td>
+<td>label-jargon</td>
+<td>S2</td>
+<td>admin_dashboard_home.dart:124</td>
+<td><code>? 'Good night'</code></td>
+<td>'Good night, <name>' as the greeting from 9 pm to 5 am — a goodbye on arrival</td>
+<td>'Good evening', or no time-of-day greeting</td>
+</tr>
+<tr>
+<td>G02-P47 [added on verification]</td>
+<td>minor</td>
+<td>status-clarity</td>
+<td>S7</td>
+<td>admin_dashboard_home.dart:462</td>
+<td><code>DashboardProgressBar(</code></td>
+<td>A bar with no number or heading under each staff row; nothing says it is the win rate</td>
+<td>Print the figure with a heading</td>
+</tr>
+<tr>
+<td>G02-P48 [added on verification]</td>
+<td>minor</td>
+<td>error-state</td>
+<td>S1</td>
+<td>widgets/admin_ui.dart:374</td>
+<td><code>'A connection problem, not lost data. $e'</code></td>
+<td>The plain sentence is followed by raw exception text on the Dashboard, CRM Insights and all four log tabs (shared component)</td>
+<td>Raw text behind 'Technical detail'</td>
+</tr>
+<tr>
+<td>G02-P49 [added on verification]</td>
+<td>minor</td>
+<td>hierarchy</td>
+<td>S25</td>
+<td>admin_logs.dart:423</td>
+<td><code>title: '${r['body'] ?? '—'}',</code></td>
+<td>The whole WhatsApp message is the bold row title; 'sent' / 'queued' is small grey text</td>
+<td>First line as title, status pill, expand for the rest</td>
+</tr>
+<tr>
+<td>G02-P50 [added on verification]</td>
+<td>minor</td>
+<td>hierarchy</td>
+<td>S21</td>
+<td>admin_logs.dart:109</td>
+<td><code>Tab(text: 'EMAIL'),</code></td>
+<td>No failure count anywhere; four tabs must be opened one by one</td>
+<td>Count on each tab; summary line</td>
+</tr>
+</tbody>
+</table></div>
+<p>Notes on confidence:
+- G02-P4 and G02-P6 are read from the code and arithmetic (card width from the column rule at :322, paddings in dashboard_kpi_card.dart:54-55, 44px icon, 32px Montserrat ExtraBold). I did not run the app. The only image available (docs/admin-redesign/screenshots/before/redesign-dashboard.png) shows the card with a '—' value in light mode, so neither is confirmed visually.
+- G02-P11: checked on verification. <code>leadsProvider</code> is a plain derived <code>Provider</code> (admin_providers.dart:333); <code>ref.invalidate</code> on it recomputes from <code>_rawInquiriesProvider</code> / <code>_rawBookingsProvider</code> and does not restart them. Riverpod 3 (pubspec: flutter_riverpod ^3.0.3, no <code>retry:</code> override at lib/main.dart:96) retries a failed provider by itself a limited number of times; the button adds nothing to that.
+- G02-P6 re-done on verification: 1280 window − 248 rail − 32 page padding = 1000 → 4 columns → tile 238 − 40 padding − 44 icon − 8 gap = 146px for the value. Still not run in a browser.
+- Severity rule used on verification, since the three blockers had no peer in the other groups: "blocker" is kept for something that stops staff doing the job or loses their work in normal use. A false zero that shows while a list loads, and an unconfirmed owner-only import into empty lists, are major.</p>
+<h2 id="business-logic-flags-not-ux-fixes">Business-logic flags (not UX fixes)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>What the code does</th>
+<th>Why it looks odd / may be intended</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>admin_dashboard_home.dart:49</td>
+<td>Lead figures narrowed to own department unless Super Admin or Accounts</td>
+<td>Accounts sees the whole company's pipeline; probably intended</td>
+</tr>
+<tr>
+<td>admin_dashboard_home.dart:571</td>
+<td>Department users also see activity entries with a blank department</td>
+<td>Comment above says other departments' day must not be read; blank ones pass</td>
+</tr>
+<tr>
+<td>admin_dashboard_home.dart:117</td>
+<td>'Follow-ups due' = overdue + due within the next 24 hours</td>
+<td>Reads as "today"; may be a deliberate look-ahead</td>
+</tr>
+<tr>
+<td>admin_dashboard_home.dart:66</td>
+<td>'Won this month' uses wonAt, else createdAt</td>
+<td>Documented legacy fallback</td>
+</tr>
+<tr>
+<td>admin_dashboard_home.dart:74</td>
+<td>'Payment pending' = won and not received</td>
+<td>Quoted-awaiting-payment not counted; documented as deliberate</td>
+</tr>
+<tr>
+<td>admin_dashboard_home.dart:711</td>
+<td>'Need booking' = rateSelected + awaitingCustomer</td>
+<td>Awaiting-customer counted as needing a booking</td>
+</tr>
+<tr>
+<td>admin_dashboard_home.dart:755</td>
+<td>'Availability rate' shows <code>responseRate</code></td>
+<td>Label differs from the field; same label on the Procurement Desk</td>
+</tr>
+<tr>
+<td>admin_dashboard_home.dart:822</td>
+<td>'Outstanding' / 'Bank &amp; cash' skip disabled parties and accounts</td>
+<td>A disabled customer who owes money drops out. Money rule — confirm, do not change</td>
+</tr>
+<tr>
+<td>admin_dashboard_home.dart:814</td>
+<td>'Sales today' counts only live vouchers dated today</td>
+<td>Test-pinned; unapproved entries invisible by design</td>
+</tr>
+<tr>
+<td>admin_providers.dart:205</td>
+<td>Leads stream = newest 250 + 250; Leads &amp; CRM widens it — by 'Load older leads' (admin_leads.dart:416) and by itself up to 1,000 for a department user with a thin share (admin_leads.dart:297-303)</td>
+<td>Makes Dashboard / Insights totals partial, and dependent on another screen</td>
+</tr>
+<tr>
+<td>admin_crm_insights.dart:60</td>
+<td>'Actions today' counts only status, note, assign, update, followup</td>
+<td>Other logged actions excluded</td>
+</tr>
+<tr>
+<td>admin_crm_insights.dart:48</td>
+<td>Staff table omits unassigned leads; the dashboard shows '(unassigned)'</td>
+<td>Two screens disagree</td>
+</tr>
+<tr>
+<td>admin_crm_insights.dart:184</td>
+<td>Tables ranked by money won, then pipeline, then count</td>
+<td>Deliberate and test-pinned; dashboard ranks by count</td>
+</tr>
+<tr>
+<td>lib/data/models/cms_models.dart:28</td>
+<td><code>Department.byId</code> falls back to Umrah Packages</td>
+<td>May be a routing rule relied on elsewhere</td>
+</tr>
+<tr>
+<td>firestore_health.dart:62</td>
+<td>Banner only after three failed checks, two minutes apart</td>
+<td>About four minutes unable to save before being told; deliberate</td>
+</tr>
+<tr>
+<td>firestore_health.dart:88</td>
+<td>Probe is a write the rules always refuse</td>
+<td>Deliberate; rules and probe are a pair</td>
+</tr>
+<tr>
+<td>admin_logs.dart:208</td>
+<td>Email row is "failed" whenever <code>ok</code> is not exactly true</td>
+<td>A record with no <code>ok</code> shows red</td>
+</tr>
+<tr>
+<td>admin_delivery.dart:367</td>
+<td>A send-out with suppliers and zero deliveries is red even if all are only 'not configured'</td>
+<td>May be the intended alarm</td>
+</tr>
+<tr>
+<td>lib/data/seed_frontend_data.dart:120</td>
+<td>Seeds sample group tickets (40 seats, 'available') whenever that list is empty</td>
+<td>After a season is cleared, one click recreates sample inventory in a list anyone can read (firestore.rules:209)</td>
+</tr>
+<tr>
+<td>admin_dashboard_home.dart:393 [added on verification]</td>
+<td>'Accounts Pulse' is offered to the System Admin role as well as Super Admins and Accounts staff</td>
+<td>Sidebar (admin_dashboard.dart:112-114) and database rule (firestore.rules:641-647) both require the Accounts department, so the role only gets an error. Meant to see company money, or a leftover? (G02-P45)</td>
+</tr>
+<tr>
+<td>admin_dashboard_home.dart:53 [added on verification]</td>
+<td>A department user's figures are their slice of the newest 250 + 250 company-wide leads, with no reach-back</td>
+<td>Leads &amp; CRM treats the same thing as a fault and loads further back (admin_leads.dart:280-303). A proper fix is a query by department — a backend / index decision</td>
+</tr>
+<tr>
+<td>admin_dashboard_home.dart:410 [added on verification]</td>
+<td>'Staff performance' (colleagues' lead counts, wins, win-rate bar) is shown to every staff login in the department</td>
+<td>The comment calls it "the Main Admin's view" (:400-401). Should ordinary staff see colleagues' win rates?</td>
+</tr>
+<tr>
+<td>admin_crm_insights.dart:46 [added on verification]</td>
+<td>CRM Insights is never narrowed by department; any holder of crm.insights sees every department's counts and money columns</td>
+<td>The Dashboard narrows the same leads for everyone but Super Admin and Accounts. Probably intended — confirm who is given crm.insights</td>
+</tr>
+<tr>
+<td>admin_delivery.dart:344 [added on verification]</td>
+<td>'<n> suppliers checked' counts every supplier in the pull record, including 'not configured' ones</td>
+<td>The number reads higher than the sheets actually read</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="must-keep-behaviours-found-here">Must-keep behaviours found here</h2>
+<p>None of the named quotation behaviours live in these files: no autosave drafts, no popup-guided quotation creation, no validity indicator, no per-row Open/Edit/Download/Print/WhatsApp/Duplicate actions, no voucher picker, no Urdu/English print-language gate, no PDF theme selection. What is here and must survive a restyle:</p>
+<ul>
+<li><strong>KPI strip</strong> on the Dashboard with the 5/4/3/2 column rule (admin_dashboard_home.dart:322, :679) and on CRM Insights (admin_crm_insights.dart:83).</li>
+<li><strong>Money rule for 'Sales today' / 'Received today'</strong> (admin_dashboard_home.dart:814-820) — test/dashboard_and_aging_test.dart, group 'Sales today counts what the rest of the screen counts' (7 tests). The test keeps its own copy of the sum (test line 51) built on <code>isLiveTxn</code>, so it pins the rule, not the widget.</li>
+<li><strong><code>rs()</code> money format</strong> 'Rs 45,000' / '(Rs 45,000)' (widgets/admin_ui.dart:994).</li>
+<li><strong>Golden</strong> test/admin_redesign_golden_test.dart:165-203 'redesign: dashboard components' renders <code>DashboardSectionHeader</code>, <code>DashboardKpiCard</code>, <code>DashboardPanel</code> → goldens/redesign-dashboard.png. A restyle must regenerate it on purpose.</li>
+<li><strong>AsyncSection states</strong> (widgets/admin_ui.dart:339) — test/console_states_test.dart pins the skeleton key 'console-skeleton', the denied wording, the connection wording and 'Try again'.</li>
+<li><strong>Pulses gated outside the widget</strong> so no stream is opened that the login cannot read (admin_dashboard_home.dart:381-398). The systemAdmin branch at :393 currently breaks that promise (G02-P45).</li>
+<li><strong>CRM arithmetic and ranking</strong> (<code>LeadPerf</code>, <code>groupLeads</code>, <code>campaignOf</code>, <code>sourceOf</code>, <code>rankedByValue</code>) — test/marketing_perf_test.dart (16 tests). Campaign and Source stay separate tables.</li>
+<li><strong>One rows() list feeds the table, the Excel export and the PDF export</strong> (admin_crm_insights.dart:193-210).</li>
+<li><strong>Export Excel (.xlsx) and Export PDF</strong> (admin_crm_insights.dart:221, :229). The PDF is the shared branded report layout — do not change the document.</li>
+<li><strong>Connection banner logic</strong>: probe every 120 s, three strikes, clears on first success, 'Reload now' (firestore_health.dart:62-113).</li>
+<li><strong>System Logs</strong>: read-only; newest-first ordering at the query; loading / denied / empty rendered differently; 'Failures only' filter; <strong>masked phone numbers</strong> (<code>_maskPhone</code>, admin_logs.dart:383).</li>
+<li><strong>Delivery</strong>: <code>FanoutRecord</code> parsing and counts — test/delivery_test.dart (7 tests); supplier URL never rendered (admin_delivery.dart:315-317); six supplier states including the neutral transient one (:249-288); held = amber, failed = red; only failures expanded (:416-424); server error codes <code>pii_in_payload</code>, <code>empty_requirement_payload</code> unchanged.</li>
+</ul>
+<p>Added on verification:
+- <strong>Department narrowing</strong> of the Dashboard lead figures (admin_dashboard_home.dart:49-55) and of the activity feed (:565-574) — a privacy rule, not a layout choice.
+- <strong>Breakpoints measured on the content pane, not the window</strong> (<code>_paneWidth</code>, admin_dashboard_home.dart:651; 760 for the banner, 1000 for the two-panel rows), so the tile grid and the panels agree.
+- <strong>'Awaiting payment' is not 'Payment pending'</strong> (admin_dashboard_home.dart:739-749): the procurement tile and the lead tile count different things and must not share a label on one page.
+- <strong>A log tab keeps its rows while the stream refreshes</strong>; the loading / error view is used only when there is no value yet (admin_logs.dart:199, :241, :291, :398).
+- <strong>check_density.mjs</strong> (tool/build/check_density.mjs:62) — see "Hard constraints touched".</p>
+<p>Test grep used: <code>grep -rln "Leads Pulse\|Failures only\|Reload now\|Sync website content\|Supplier health\|...\|DashboardKpiCard\|FanoutRecord\|groupLeads\|console-skeleton" test tool</code> → test/console_states_test.dart, test/delivery_test.dart, test/marketing_perf_test.dart, test/dashboard_and_aging_test.dart, test/admin_redesign_golden_test.dart. <strong>No test pins any visible label of these five screens</strong> ('Leads Pulse', 'Failures only', 'Reload now', 'Supplier health' etc. appear in no test).</p>
+<h2 id="backend-contract-touched">Backend contract touched</h2>
+<p><strong>Gateway (POST /admin/gateway): none.</strong> No file in this group imports <code>admin_api.dart</code> or calls a gateway action. System Logs only reads the <code>gatewayJobs</code> records the server writes.</p>
+<p><strong>HTTP endpoints: none.</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Name</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>firestore-read</td>
+<td><code>inquiries</code> (newest 250, shared window) via leadsProvider</td>
+<td>admin_providers.dart:218</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>bookings</code> (newest 250) via leadsProvider</td>
+<td>admin_providers.dart:231</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>activity</code> (orderBy at desc, limit 80)</td>
+<td>admin_providers.dart:432</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>staff</code> (all) for names on CRM Insights</td>
+<td>admin_providers.dart:129</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>staff/&lt;own email&gt;</code> (staffSelfProvider; the two owner emails are answered in code without a read)</td>
+<td>admin_providers.dart:44</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>hotelRequests</code> (limit 400) via deskMetricsProvider</td>
+<td>admin_hotel_desk.dart:65</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>hotelQuotes</code> (limit 2000) via deskMetricsProvider</td>
+<td>admin_hotel_desk.dart:192</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td>exchange rates (procurementFxProvider)</td>
+<td>admin_hotel_desk.dart:131</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>finTxns</code> (unbounded)</td>
+<td>lib/data/finance_providers.dart:42</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>parties</code></td>
+<td>lib/data/finance_providers.dart:31</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>finAccounts</code></td>
+<td>lib/data/finance_providers.dart:25</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td><code>seedFrontendData()</code> from 'Sync website content'</td>
+<td>admin_dashboard_home.dart:274</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td><code>packages</code>, <code>categories</code>, <code>services</code>, <code>rates</code>, <code>groupTickets</code>, <code>docRequirements</code> (seed, only when empty)</td>
+<td>lib/data/seed_frontend_data.dart:28, :45, :58, :73, :125, :164</td>
+</tr>
+<tr>
+<td>firestore-write</td>
+<td><code>_canary/probe</code> (always-denied probe write)</td>
+<td>firestore_health.dart:89</td>
+</tr>
+<tr>
+<td>other</td>
+<td><code>reloadPage()</code> browser reload</td>
+<td>firestore_health.dart:139</td>
+</tr>
+<tr>
+<td>other</td>
+<td><code>exportSheet</code> (.xlsx download)</td>
+<td>admin_crm_insights.dart:221</td>
+</tr>
+<tr>
+<td>other</td>
+<td><code>exportPdf</code> (branded report PDF)</td>
+<td>admin_crm_insights.dart:229</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>emailLog</code> (orderBy at desc, limit 120)</td>
+<td>admin_logs.dart:55</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>gatewayJobs</code> (same)</td>
+<td>admin_logs.dart:57</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>notificationOutbox</code> (same)</td>
+<td>admin_logs.dart:59</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>internalMessages</code> (same)</td>
+<td>admin_logs.dart:61</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>requestFanout</code> (orderBy at desc, limit 200)</td>
+<td>admin_delivery.dart:118</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>vendorPulls</code> (orderBy at desc, limit 40)</td>
+<td>admin_delivery.dart:158</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>vendors</code></td>
+<td>admin_hotel_desk.dart:78</td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td><code>settings/docs</code> — document settings read by <code>exportPdf</code> [added on verification]</td>
+<td>lib/core/utils/export/pdf_branding.dart:291</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="design-system-usage-numbers-from-grep-over-these-nine-files-only">Design-system usage (numbers from grep over these nine files only)</h2>
+<p>Commands, with <code>F</code> = the nine files listed under "Files covered":</p>
+<pre><code>grep -ohE '&lt;pattern&gt;' $F | wc -l      # total occurrences
+grep -cE  '&lt;pattern&gt;' $F              # per-file line counts
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Pattern</th>
+<th>Total</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Raw <code>Color(0x…)</code> literals</td>
+<td><code>Color\(0x[0-9A-Fa-f]+\)</code></td>
+<td>6</td>
+<td>dashboard_home 3 (:238, :247, :254), logs 1 (:155), delivery 2 (:334, :377)</td>
+</tr>
+<tr>
+<td><code>Colors.&lt;name&gt;</code></td>
+<td><code>\bColors\.[a-zA-Z]+</code></td>
+<td>7</td>
+<td>dashboard_home 6, section_header 1</td>
+</tr>
+<tr>
+<td><code>cc.&lt;name&gt;</code> (older console palette)</td>
+<td><code>\bcc\.[a-zA-Z0-9]+</code></td>
+<td>87</td>
+<td>dashboard_home 26, delivery 27, logs 12, crm_insights 11, firestore_health 5, dashboard/* 0</td>
+</tr>
+<tr>
+<td><code>AppColors.*</code> (fixed, not dark-aware)</td>
+<td><code>\bAppColors\.[a-zA-Z0-9]+</code></td>
+<td>17 on one line + 3 split over two lines = <strong>20</strong> (corrected on verification)</td>
+<td>kpi_card 5, panel 4, dashboard_home 6 (:158-160, and <code>AppColors</code> / <code>.textPrimary</code> split at :445, :495, :612), progress_bar 2, section_header 1</td>
+</tr>
+<tr>
+<td><code>AdminColors.*</code></td>
+<td><code>\bAdminColors\.</code></td>
+<td><strong>0</strong></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>AdminSpacing/Radius/Shadow.*</code></td>
+<td><code>\bAdmin(Spacing\|Radius\|Shadow)\.</code></td>
+<td><strong>0</strong></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>AppSpace.*</code></td>
+<td><code>\bAppSpace\.</code></td>
+<td>75</td>
+<td>dashboard_home 30, crm_insights 14, delivery 10, logs 6, kpi_card 3, panel 3, section_header 1</td>
+</tr>
+<tr>
+<td><code>fontSize:</code> literals</td>
+<td><code>fontSize: *[0-9.]+</code></td>
+<td>37</td>
+<td>delivery 18, dashboard_home 10, logs 3, crm_insights 2, kpi_card 2, panel 1, section_header 1</td>
+</tr>
+<tr>
+<td><code>TextStyle(</code></td>
+<td><code>\bTextStyle\(</code></td>
+<td>1</td>
+<td>dashboard_home :220</td>
+</tr>
+<tr>
+<td><code>AppType.*</code></td>
+<td><code>\bAppType\.[a-zA-Z0-9]+</code></td>
+<td>55</td>
+<td>delivery 19, dashboard_home 18, crm_insights 9, logs 4, kpi_card 2, others 1 each</td>
+</tr>
+<tr>
+<td><code>GoogleFonts.*</code></td>
+<td><code>\bGoogleFonts\.</code></td>
+<td>0</td>
+<td>—</td>
+</tr>
+<tr>
+<td>ElevatedButton</td>
+<td></td>
+<td>0</td>
+<td>—</td>
+</tr>
+<tr>
+<td>FilledButton</td>
+<td></td>
+<td>0</td>
+<td>(one inside the shared AsyncSection, 'Try again')</td>
+</tr>
+<tr>
+<td>OutlinedButton</td>
+<td><code>\bOutlinedButton(\.icon)?\(</code></td>
+<td>3</td>
+<td>'Sync website content', 'Refresh', 'Reload now'</td>
+</tr>
+<tr>
+<td>TextButton</td>
+<td></td>
+<td>0</td>
+<td>—</td>
+</tr>
+<tr>
+<td>IconButton</td>
+<td><code>\bIconButton\(</code></td>
+<td>2</td>
+<td>crm_insights :218, :226 — both have tooltips ('Export Excel', 'Export PDF'); <strong>0 without tooltip</strong></td>
+</tr>
+<tr>
+<td>SnackBar</td>
+<td><code>\bSnackBar\(</code></td>
+<td>1</td>
+<td>dashboard_home :277</td>
+</tr>
+<tr>
+<td>AlertDialog / showDialog / bottom sheet / popup menu</td>
+<td></td>
+<td>0</td>
+<td>—</td>
+</tr>
+<tr>
+<td>CircularProgressIndicator</td>
+<td></td>
+<td>0</td>
+<td>—</td>
+</tr>
+<tr>
+<td>LinearProgressIndicator</td>
+<td></td>
+<td>1</td>
+<td>dashboard_home :551</td>
+</tr>
+<tr>
+<td>Skeleton widgets used directly</td>
+<td><code>Skeleton</code></td>
+<td>0</td>
+<td>(skeleton arrives through AsyncSection)</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>fontSize:</code> values used: 11 (×8), 11.5 (×7), 12 (×3), 12.5 (×3), 13 (×3), 15 (×3), 10.5 (×2), 13.5 (×2), 9, 9.5, 10, 17, 32, 34 — fourteen sizes.</p>
+<p>Shared components used: <code>AsyncSection</code> 6 (dashboard 1, crm 1, logs 4), <code>SectionToolbar</code> 2, <code>StatCard</code> 7 (crm), <code>AdminPanel</code> 2 (crm), <code>DataTable</code> 1 (crm), <code>AppTable</code> 0, <code>EmptyState</code> 0, <code>ListTile</code> 3, <code>FilterChip</code> 1, <code>TabBar</code> 1, <code>DashboardKpiCard</code> 2 call sites, <code>DashboardPanel</code> 4, <code>DashboardSectionHeader</code> 4, <code>DashboardProgressBar</code> 1. Local one-off helpers that duplicate shared ones: <code>_DashboardEmpty</code> (dashboard), <code>_emptyNote</code> and <code>_logTile</code> (logs), <code>_empty</code>, <code>_vendorHealth</code>, <code>_pullTile</code>, <code>_fanoutTile</code> (delivery) — three private copies of "bordered note" and "log row".</p>
+<p>Failure tint <code>Color(0x0BB3442E)</code> is a hard-coded red at 4% used three times instead of a token derived from <code>cc.error</code>.</p>
+<h2 id="redesign-recommendations">Redesign recommendations</h2>
+<p>Behaviour and backend calls stay identical in every item below.</p>
+<p><strong>Pattern A — "Overview page" (Dashboard, CRM Insights).</strong>
+- Layout: page header (title once, short context line, period/window note, at most one primary button), then KPI strip, then cards in a two-column grid that becomes one column under ~760px.
+- One <strong>KPI tile</strong> component for the whole console (replaces <code>DashboardKpiCard</code> and <code>StatCard</code>): theme-aware, label ≥12px, value that scales to fit, optional tap target, built-in skeleton and error state. Two per row at 390px.
+- One <strong>content card</strong> (replaces <code>DashboardPanel</code> and <code>AdminPanel</code>): title, optional 'View all' link, body, built-in empty / loading / error slots.
+- <strong>Dashboard:</strong> greeting becomes a compact header (name, role, date). First block is "Needs you today": follow-ups (sorted, overdue badge, rows open the lead) and payments to chase. Then role-based KPI strips (leads; procurement if <code>procurement.view</code>; accounts if allowed), each loading and failing independently so a login without lead access still gets a home page; the accounts strip is shown on the sidebar's finance rule and no wider (G02-P45). Staff / campaign cards become top-5 summaries of the Insights tables with the same names and ranking. Primary action: none on the page itself; if the shell offers a global "New" button, that is the primary. 'Sync website content' leaves the page (Website Content or Settings, with a confirmation and busy state).
+- <strong>CRM Insights:</strong> header with the window note ("latest 500 leads") and a single 'Export' menu (Excel / PDF for the current tab) as the primary action. The four tables become tabs: Campaign | Source | Department | Staff, on the shared table with a sticky first column and sortable headers; on a phone each row is a card (name, Won, Won Rs, Pipeline Rs, "more"). Team activity as a side card with "Showing 30 of N".</p>
+<p><strong>Pattern B — "Log / health page" (System Logs four tabs, DELIVERY three blocks).</strong>
+- One <strong>log row</strong> component: title, status pill (Sent / Delivered / Waiting / Held / Failed — never a green tick for "not failed"), time in the console's single format, one plain sentence, and a collapsed 'Technical detail' for raw server text.
+- Header: title, 'Problems only' filter chip (same rule as the row colour), search, date range, a line "Showing latest 120 · Load older", and a failure count on each tab (G02-P50).
+- States: skeleton rows; designed empty state that says what will appear here and links to the relevant setting; explained error with retry — per tab / per block.
+- <strong>System Logs:</strong> tabs renamed 'Emails', 'Google Sheets actions', 'Staff alerts', 'Office WhatsApp queue'. No primary action (read-only). Keep phone masking.
+- <strong>DELIVERY:</strong> summary strip on top (suppliers reachable / failing / not set up; last send-out; last check). 'Supplier health' rows open the vendor's setup; 'Recent distributions' rows open the request (where resend already exists); 'Recent pulls' renamed in plain words. Still no write actions on this tab.
+- Phone: rows stack (title, pill, time on separate lines); filter chips scroll horizontally; tabs stay scrollable.</p>
+<p><strong>Pattern C — "System banner" (connection warning).</strong>
+- One slim banner component for the shell: icon, short headline ("Not saving — connection lost"), one line of detail, 'Check again' (runs the existing probe) and 'Reload' (confirm first: "Anything not yet saved on this page will be lost"). On a phone the buttons go under the text. Show "Back online" briefly when the probe recovers. Timing and probe unchanged.</p>
+<p><strong>Cross-cutting.</strong>
+- One empty-state component; retire <code>_DashboardEmpty</code>, <code>_emptyNote</code>, <code>_empty</code>.
+- One date-time helper (the group currently uses 'd MMM, h:mm a', 'd MMM, HH:mm' and 'd MMM, HH:mm:ss').
+- One vocabulary: "Won" (not also "Converted"), "Open leads" (not "Pending"), "Vendors" or "Suppliers" (pick one), "Rs" (not also "PKR").
+- Dashboard tiles and rows need a way to open another section with a preset filter; today the shell has no per-section URL, so this depends on the navigation work.</p>
+<h2 id="refuted-on-verification">Refuted on verification</h2>
+<p>None. All 44 of the auditor's problems were opened at the cited line and found in the code, and none is already handled by a shared wrapper, a parent or a confirm step. What changed instead:</p>
+<ul>
+<li><strong>Severity corrected (5):</strong> G02-P1, G02-P2, G02-P39 (blocker → major); G02-P3, G02-P22 (major → minor).</li>
+<li><strong>Facts or lines corrected (7):</strong> G02-P7 (Leads &amp; CRM also widens the window by itself; department users get a slice), G02-P11 (what the button does, stated without the hedge), G02-P19 ('Super Admin' is admin_providers.dart:60, and the other owner is greeted 'CEO'), G02-P26 (which records are affected), G02-P28 (System Logs repeats its title too), G02-P31 (152 characters, not 190), G02-P41 (the real button label and where it is).</li>
+<li><strong>Also corrected outside the problem list:</strong> <code>AppColors.*</code> count 17 → 20; the 'Load older' business flag; the "pulses gated outside the widget" must-keep; S6's access line.</li>
+<li><strong>Added:</strong> widget G02-S30; problems G02-P45 to G02-P50; five business flags; five must-keep items; one backend read (<code>settings/docs</code>).</li>
+</ul></div></body></html>

@@ -1,0 +1,1314 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quotations list, quotation bookings, masters, PDF actions and vouchers — audit</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="quotations-list-quotation-bookings-masters-pdf-actions-and-vouchers--audit">Quotations list, quotation bookings, masters, PDF actions and vouchers — audit</h1>
+<p>Verified 2026-12-03 by an independent re-read: 2 refuted, 5 corrected, 1 screens added, 7 problems added.</p>
+<p>Group G04. Phase 0 (describe today). Read-only on the product; evidence is the code at the cited <code>path:line</code> and the project's own golden renders in <code>test/goldens/</code>. Nothing here was run in a browser.</p>
+<h2 id="summary-for-synthesis">Summary for synthesis</h2>
+<p><strong>What these screens are for.</strong> The sidebar section <strong>Quotations</strong> opens a module with three tabs: <code>QUOTATIONS</code> (the list of saved quotations and the way into the builder), <code>BOOKINGS &amp; VOUCHERS</code> (confirmed bookings created from quotations, and the form that issues price-free travel vouchers), and <code>MASTERS</code> (read-only rate lists, admin only). Three shared pieces also live here: the six-button stored-PDF action set, the helper that issues and opens a voucher for the Procurement Desk and the Booking CRM, and the finance register's per-row voucher PDF download.</p>
+<p><strong>Count.</strong> 22 audited surfaces: 8 tabs, 3 panels, 3 banners, 2 menus, 1 dialog, 5 shared or embedded widgets. 62 problems: 4 blocker, 32 major, 26 minor. 20 business-logic flags. 2 of the first report's problems were refuted on verification (listed at the end).</p>
+<p><strong>The five worst problems.</strong>
+1. <strong>G04-P1 / G04-P2 (blocker)</strong> — the quotations table and the bookings table do not scroll up and down. They sit in an <code>Expanded</code> box and <code>AppTable</code> only scrolls sideways; every other section wraps the same table in a scroll view. Past roughly 8–11 rows the rest of the list and the pager are below the screen and unreachable.
+2. <strong>G04-P29 (blocker)</strong> — "Issued this session" is wiped when staff leave the VOUCHERS tab (for example to pick the next booking). The voucher number and its download buttons are gone, the console has no voucher history, and issuing again allocates a new number.
+3. <strong>G04-P5 (blocker)</strong> — Duplicate silently replaces the autosaved draft shown on the "Continue where you left off" card (one autosave slot, written every 4 seconds and again when the builder closes). "New quotation" at least shows a restore banner in the builder; Duplicate does not. <strong>G04-P6</strong> — "Discard draft" deletes it in one click with no confirm.
+4. <strong>G04-P3 / G04-P4 / G04-P28 (major)</strong> — the list needs 1,640px and the bookings table 1,380px, so on every laptop the row actions start off-screen and the quotation number prints as <code>MFLY-UMR-20…</code> (visible in the project's own 1440px golden). On a phone the page above the table is taller than the screen (G04-P21).
+5. <strong>G04-P30 / G04-P31 / G04-P59 (major)</strong> — one click issues a numbered voucher with no confirmation and no summary of who it is for; when the server returns no PDF link (always, in the native engine) staff get six grey buttons and an instruction that does not apply to vouchers; and a slow or refused request is reported as "Could not reach the quotation system … try again" although the gateway's own message says the job has not failed and must not be re-clicked — each extra press allocates another voucher number.</p>
+<p>Also high: KPI numbers that do not match what their tap shows (P7, P8); three buttons — Preview, Print, Download — that all do the same thing (P14, P49); failures that say nothing (P10, P11, P12, P55) or print raw exception text (P52); the Procurement / Booking CRM voucher opens in a new tab only after a network wait, which the project's own notes say browsers block, and leaves no link on screen (P53, raised to major); developer wording on screen throughout (P15, P24, P34, P38, P43, P44, P47).</p>
+<p><strong>Found on verification.</strong> Seven problems were added (P58–P64): row WhatsApp and Email open with no recipient; the gateway's "still running" and refusal messages are replaced by a connection error; the green "Voucher issued" line names no quotation and outlives the form; filters reset on every tab switch while search is remembered; the voucher picker re-downloads everything each time; "New quotation" wraps into the middle of the page at 1440px; the "Sample rows" note shows before the rate lists have loaded. One business-logic flag matters for the list above all: <strong>every save from the builder writes the saver's name as preparer and status Draft</strong>, so a quotation an admin corrects leaves its owner's "Your quotations" list (flag 18).</p>
+<p><strong>What is already good.</strong> Honest states are the house style: the list has a delayed table skeleton, an explained error with "Try again", and a background refresh that keeps rows on screen. PDF buttons are disabled with the reason rather than faking a file. The voucher "not ready" case is a dialog listing what to fix, not an error. The voucher picker, the booking-row prefill, the resume card, the PDF status chip and the status-colour mapping are all sound ideas that only need restyling. Every <code>IconButton</code> in these files has a tooltip.</p>
+<p><strong>Design system.</strong> All seven files are 100% the OLDER console system (<code>cc.*</code> 71 uses, <code>AppType.*</code> 39, <code>AppSpace/AppRadius/AppShadows</code> 12); zero <code>AdminColors</code> / <code>AdminSpacing</code> / <code>AdminRadius</code> / <code>AdminShadow</code>. The task brief lists <code>quotation/*.dart</code> under the newer "Mavens Live" tokens — for these files that is not the case.</p>
+<p><strong>Hard constraints touched.</strong> Numbering patterns (<code>admin_quotation_models.dart:166</code>); pricing math (<code>:517</code>); voucher money rule (<code>admin_quotation_bookings.dart:525</code>, <code>quotation_adapter.dart:1601</code>); gateway actions <code>quotationBookings</code>, <code>quotationVoucher</code>, <code>quotationMasters</code>, <code>quotationSave</code>, <code>quotationPdfStore</code>, <code>quotationStatus</code>; enum <strong>labels are wire values</strong> (status, client type, discount type, rate basis, voucher scope) so display text can only change through a separate display map; PDF theme (Premium/Simple, an admin-only default) and language entry points, including the voucher renderer's own theme dispatch; the gateway's "still running, do not re-click" rule; and one surprise for the language gate — <code>showPrintLanguageDialog</code> has <strong>no caller in <code>lib/</code></strong> today (see Business-logic flags).</p>
+<h2 id="files-covered">Files covered</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Lines</th>
+<th>Range read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lib/features/admin/quotation/admin_quotation_list.dart</code></td>
+<td>939</td>
+<td>1–939</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/quotation/admin_quotation_bookings.dart</code></td>
+<td>822</td>
+<td>1–822</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/quotation/admin_quotation_masters.dart</code></td>
+<td>350</td>
+<td>1–350</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/quotation/quotation_pdf_actions.dart</code></td>
+<td>324</td>
+<td>1–324</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/voucher_action.dart</code></td>
+<td>73</td>
+<td>1–73</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/widgets/voucher_pdf_button.dart</code></td>
+<td>46</td>
+<td>1–46</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/quotation/admin_quotation_models.dart</code></td>
+<td>686</td>
+<td>1–686</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/quotation/quotation_adapter.dart</code></td>
+<td>1,720</td>
+<td>1–1720 (what each action does; must-keep record; not audited as a screen)</td>
+</tr>
+<tr>
+<td><code>lib/core/utils/export/print_language.dart</code></td>
+<td>174</td>
+<td>1–174 (must-keep record only)</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/quotation/document/document_pdf.dart</code></td>
+<td>41</td>
+<td>1–41 (entry points)</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/quotation/document/document_models.dart</code></td>
+<td>543</td>
+<td>1–66, 405–470, class list (theme, language, voucher guard)</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/quotation/document/document_wiring.dart</code></td>
+<td>490</td>
+<td>1–40, 100–180, 420–490, function list</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/quotation/document/voucher_pdf.dart</code></td>
+<td>301</td>
+<td>1–35, function list</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/quotation/document/document_pdf_fonts.dart</code></td>
+<td>137</td>
+<td>55–80, class list</td>
+</tr>
+<tr>
+<td><code>lib/features/admin/quotation/document/render_sample_pdfs.dart</code></td>
+<td>54</td>
+<td>1–30</td>
+</tr>
+<tr>
+<td><code>quotation_pdf_premium.dart</code> (819), <code>quotation_pdf_simple.dart</code> (516), <code>document_pdf_theme.dart</code> (648), <code>document_strings.dart</code> (641), <code>document_samples.dart</code> (489)</td>
+<td>—</td>
+<td>function list only: PDF design is out of scope</td>
+</tr>
+</tbody>
+</table></div>
+<p>Also opened to follow calls and to see what staff really get: <code>widgets/admin_quotation_button.dart</code> (the module's three tabs), <code>widgets/admin_ui.dart</code> and <code>widgets/app_table.dart</code> (shared components these screens use), <code>quotation_draft_store.dart</code>, parts of <code>admin_quotation_builder.dart</code> (autosave and reopen), <code>lib/data/admin_api.dart:115–215</code>, the three call sites of the shared voucher pieces, and the golden renders <code>test/goldens/phase1-list-rows.png</code> and <code>phase1-vouchers-tab.png</code>.</p>
+<h2 id="screen-inventory">Screen inventory</h2>
+<p>How the module is put together (<code>lib/features/admin/widgets/admin_quotation_button.dart:42–68</code>): the sidebar entry <strong>Quotations</strong> (<code>admin_dashboard.dart:479–481</code>, gate <code>_any</code>) builds <code>AdminQuotationModule</code>, a <code>TabBar</code> with <code>'QUOTATIONS'</code>, <code>'BOOKINGS &amp; VOUCHERS'</code>, <code>'MASTERS'</code> over a <code>TabBarView</code>. There is no URL per tab.</p>
+<h3 id="g04-s1-quotations">G04-S1 Quotations</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_list.dart:78</code> (<code>AdminQuotationList</code>). <strong>Reached from:</strong> sidebar "Quotations" › tab <code>QUOTATIONS</code>. <strong>Who:</strong> every signed-in user; a super admin sees all rows, everyone else only rows where <code>preparedBy == viewer.name</code> (<code>:175–177</code>). <strong>Purpose:</strong> find a saved quotation, open it, get its PDF, start a new one.</li>
+<li><strong>Primary action:</strong> <code>New quotation</code> (filled button with a plus, <code>:439–443</code>) — opens the popup flow <code>showNewQuotationFlow</code>, then the builder (<code>:274–287</code>).</li>
+<li><strong>Data shown:</strong> title "Quotations", subtitle <code>'All quotations — ADMIN view'</code> or <code>'Your quotations — STAFF view'</code> (<code>:400–403</code>). Table columns (<code>:523–612</code>): "Quotation No", "Date" (21 Oct 2026 form), "Customer", "Type", "Client" (B2C/B2B), "Pax", "Net Total (PKR)" (as <code>Rs 45,000</code>, bold), "Status" (coloured pill), "PDF" (dot + <code>'PDF stored'</code> / <code>'No PDF yet'</code>). Above the table: the table's own search box (hint <code>'Search number, customer…'</code>), a row count ("2 rows") and a "Columns" chip (from <code>AppTable</code>). No "Prepared by" column, no valid-until.</li>
+<li><strong>Actions:</strong> filter dropdowns <code>Status</code> ("Status: All statuses" + the nine statuses), <code>Type</code> ("Type: All types" + eight types), <code>Client</code> ("Client: All", B2C, B2B) (<code>:405–425</code>); refresh icon, tooltip <code>'Refresh'</code>, turns into a small spinner while reloading (<code>:428–438</code>); <code>New quotation</code>; column header click sorts; clicking anywhere on a row opens it in the builder (<code>onOpen: _openExisting</code>, <code>:516</code>); the row action cluster G04-S5.</li>
+<li><strong>Loading:</strong> <code>ConsoleTableSkeleton</code> in place of the table (<code>:487–488</code>); the toolbar, resume card and notice stay. <strong>Empty:</strong> <code>'No quotations'</code> with <code>'Quotations issued in the system will appear here.'</code> (admin) or <code>'Quotations you prepare will appear here.'</code> (<code>:512–515</code>) — the same text when a filter hides everything. Search with no match: the table's own "Nothing matches …" with "Clear the search". <strong>Error (first load):</strong> cloud-off icon, <code>'Could not load quotations'</code>, the adapter's message or <code>'Could not load the quotations. Check the connection and try again.'</code>, button <code>Try again</code> (<code>:489–500</code>). <strong>Error (refresh):</strong> nothing shown — rows stay (<code>:155–156</code>, <code>:163</code>).</li>
+<li><strong>Feedback:</strong> a save in the builder puts the row in the list at once and a background reload follows (<code>:227–258</code>, <code>:260–269</code>). No message on refresh success or failure.</li>
+<li><strong>Destructive:</strong> none on the list itself (see S3 and S5).</li>
+<li><strong>Forms:</strong> none. Filters apply at once.</li>
+<li><strong>Narrow (~390px):</strong> breaks. The table is in <code>Expanded</code> with no vertical scroll (<code>:502–503</code>); its minimum width is 9 × 120 + 560 = 1,640px (<code>:511</code>, <code>app_table.dart:329–338</code>), so it scrolls sideways on anything narrower; the fixed blocks above it (wrapped toolbar, four 190px cards, notice, resume card) are taller than a phone screen.</li>
+<li><strong>Design system:</strong> old (<code>cc</code>, <code>AppType</code>, <code>AppSpace</code>, <code>SectionToolbar</code>, <code>FilterDropdown</code>, <code>AppTable</code>, <code>StatCard</code>, <code>StatusPill</code>, <code>EmptyState</code>).</li>
+</ul>
+<h3 id="g04-s2-kpi-strip-drafts--sent-to-customer--confirmed--follow-up-needed">G04-S2 KPI strip (Drafts / Sent to customer / Confirmed / Follow-up needed)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_list.dart:627</code> (<code>_kpiStrip</code>). <strong>Reached from:</strong> top of the list once it has loaded without error (<code>:446</code>). <strong>Who:</strong> as the list; counts the viewer's rows before the dropdown filters. <strong>Purpose:</strong> four counts that double as shortcuts to the Status filter.</li>
+<li><strong>Primary action:</strong> none.</li>
+<li><strong>Data:</strong> four <code>StatCard</code>s, label in capitals: "DRAFTS" (caption <code>'incl. 1 autosaved draft'</code> when a draft is autosaved), "SENT TO CUSTOMER" (<code>'waiting for reply'</code>), "CONFIRMED" (<code>'bookings created'</code>), "FOLLOW-UP NEEDED" (<code>'follow up soon'</code>, warning colour).</li>
+<li><strong>Actions:</strong> tapping a card sets the Status filter to Draft, Sent, Confirmed, or Follow-up (<code>:649</code>, <code>:656</code>, <code>:663–664</code>, <code>:672–673</code>). No selected state; a second tap does nothing new.</li>
+<li><strong>Counting rules</strong> (<code>:630–637</code>): Drafts = status Draft; Sent to customer = Sent <strong>or</strong> Follow-up; Confirmed = Confirmed, Partially Paid, Fully Paid, Paid Closed; Follow-up needed = Follow-up.</li>
+<li><strong>Loading / Empty / Error:</strong> hidden while loading or on error; shows zeros when there are no rows.</li>
+<li><strong>Narrow:</strong> risky — fixed 190px cards (<code>admin_ui.dart:47</code>) in a <code>Wrap</code>; one per row on a phone (about 400px of height); "FOLLOW-UP NEED…" is already cut at desktop width (golden).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g04-s3-continue-where-you-left-off">G04-S3 Continue where you left off</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_list.dart:683</code> (<code>_continueCard</code>). <strong>Reached from:</strong> shown when the browser holds an autosaved draft for the signed-in name (<code>:447</code>, store key <code>mf.quotation.autosave.&lt;name&gt;</code>). <strong>Who:</strong> the viewer's own draft on this computer. <strong>Purpose:</strong> resume or drop the one unfinished new quotation.</li>
+<li><strong>Primary action:</strong> <code>Continue building</code> (filled) — opens the builder with the draft at the saved step (<code>:308–323</code>).</li>
+<li><strong>Data:</strong> heading <code>'Continue where you left off'</code>; <code>'&lt;Type&gt; · &lt;customer or Unnamed customer&gt; · &lt;n&gt; travellers'</code>; a progress bar; <code>'Step 2 of 7 — Hotels · 29% complete'</code>; green <code>'Autosaved 2 minutes ago'</code>.</li>
+<li><strong>Actions:</strong> <code>Continue building</code>; <code>Discard draft</code> (small red text button, <code>:768–774</code>) — clears the slot at once (<code>:325–328</code>).</li>
+<li><strong>Feedback:</strong> the card disappears. No message, no Undo. <strong>Destructive:</strong> <code>Discard draft</code> does not confirm.</li>
+<li><strong>Narrow:</strong> risky — a three-part <code>Row</code> (icon, text, button column) that cannot wrap (<code>:702</code>).</li>
+<li><strong>Design system:</strong> old (one <code>Colors.white</code> literal at <code>:711</code>).</li>
+</ul>
+<h3 id="g04-s4-numbering-notice-numbers-are-issued-by-the-web-app-on-save">G04-S4 Numbering notice ('Numbers are issued by the web app on save…')</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_list.dart:452</code>. <strong>Reached from:</strong> above the table until dismissed. <strong>Who:</strong> everyone. <strong>Purpose:</strong> explain where numbers come from and that old quotations are elsewhere.</li>
+<li><strong>Text:</strong> <code>'Numbers are issued by the web app on save (MFLY-&lt;TYPE&gt;-&lt;YEAR&gt;-&lt;NNNN&gt;) — this screen never invents one. Older quotations live in the Sheets system until the full-history list lands.'</code> with a lock icon.</li>
+<li><strong>Actions:</strong> close icon, tooltip <code>'Dismiss'</code>; remembered in localStorage <code>mf.quotation.numberingBanner.dismissed</code> (errors reading or writing it are swallowed, <code>:122–124</code>, <code>:479–481</code> — harmless).</li>
+<li><strong>Narrow:</strong> ok (text wraps). <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g04-s5-quotation-row-actions-open--edit-download-pdf-print-pdf-share-on-whatsapp-duplicate-more-actions-open">G04-S5 Quotation row actions (Open / Edit, Download PDF, Print PDF, Share on WhatsApp, Duplicate, More actions, Open)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_list.dart:797</code> (<code>_rowActions</code>), plus the table's own trailing icon (<code>app_table.dart:890–902</code>). <strong>Reached from:</strong> right end of each row, in a 560px slot. <strong>Purpose:</strong> act on one quotation.</li>
+<li><strong>Primary action:</strong> <code>Open / Edit</code> (filled, pencil icon) — opens the builder for that number (<code>:847–857</code>, <code>_openExisting</code> <code>:289–305</code>; the builder then loads the record with <code>getQuotation</code>).</li>
+<li><strong>Actions, left to right:</strong></li>
+<li><code>Open / Edit</code> — as above.</li>
+<li><code>Download PDF</code> (outlined) — <code>openExternal(link)</code>: opens the stored PDF link in a new tab (<code>:824–834</code>). Disabled with tooltip <code>'PDF not stored yet — save the PDF to Drive first'</code> when no link.</li>
+<li>printer icon, tooltip <code>'Print PDF'</code> — the same <code>openExternal(link)</code> (<code>:862–866</code>).</li>
+<li>chat icon, tooltip <code>'Share on WhatsApp'</code> — opens <code>https://wa.me/?text=…</code> with the share text (no phone number is passed, so WhatsApp asks who to send to) (<code>:867–873</code>).</li>
+<li>copy icon, tooltip <code>'Duplicate'</code> — reads the quotation, opens the builder with a copy: no number, status Draft, payments cleared, prepared by the viewer (<code>:333–391</code>).</li>
+<li>three-dot icon, tooltip <code>'More actions'</code> — menu G04-S6.</li>
+<li>the table's small "open in new" icon, tooltip <code>'Open'</code> — the same as <code>Open / Edit</code>.</li>
+<li><strong>Link rule:</strong> stored <code>pdfUrl</code>, else <code>https://drive.google.com/file/d/&lt;id&gt;/view</code> (<code>quotation_pdf_actions.dart:39–45</code>).</li>
+<li><strong>Loading:</strong> none while Duplicate reads the record. <strong>Error:</strong> Duplicate shows a snackbar — the adapter's message, or <code>'Could not load that quotation to duplicate it.'</code>, or for a Sheets-only record <code>'&lt;number&gt; was saved in the Sheets system — its lines cannot be duplicated here yet. Open it to work on the original.'</code> (<code>:340–349</code>, <code>:382–390</code>). The link actions never report a failure.</li>
+<li><strong>Destructive:</strong> Duplicate replaces any existing autosaved draft without warning (see G04-P5).</li>
+<li><strong>Narrow:</strong> breaks — the cluster is a fixed 520px box (<code>:839–840</code>) inside the 560px slot.</li>
+<li><strong>Design system:</strong> old; two hard-coded <code>fontSize: 12.5</code> button styles (<code>:832</code>, <code>:855</code>).</li>
+</ul>
+<h3 id="g04-s6-more-actions-preview-pdf--copy-link--email">G04-S6 More actions (Preview PDF / Copy link / Email)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_list.dart:879</code>. <strong>Reached from:</strong> the three-dot icon in S5.</li>
+<li><strong>Items:</strong> <code>Preview PDF</code> (opens the link in a new tab — the same as Download and Print), <code>Copy link</code> (clipboard, snackbar <code>'PDF link copied'</code>), <code>Email</code> (opens <code>mailto:</code> with subject <code>'Quotation &lt;number&gt; — MavensFLY Travel &amp; Tours'</code> and the share text; no address filled in).</li>
+<li><strong>Empty / Error:</strong> all three items are greyed out when there is no PDF, with no reason shown. <strong>Design system:</strong> old (Material <code>PopupMenuButton</code> + <code>ListTile</code>).</li>
+</ul>
+<h3 id="g04-s7-bookings--vouchers">G04-S7 Bookings &amp; vouchers</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_bookings.dart:104</code>. <strong>Reached from:</strong> sidebar "Quotations" › tab <code>BOOKINGS &amp; VOUCHERS</code>. <strong>Who:</strong> every signed-in user; no staff scope. <strong>Purpose:</strong> container for two inner tabs.</li>
+<li><strong>Primary action:</strong> none.</li>
+<li><strong>Shown:</strong> title <code>'Bookings &amp; vouchers'</code>, subtitle <code>'Confirmed work — money-free by design'</code>, a second tab bar <code>'CONFIRMED BOOKINGS'</code> / <code>'VOUCHERS'</code> directly under the module's tab bar.</li>
+<li><strong>Narrow:</strong> risky (two stacked tab bars plus a title take about 170px before any content). <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g04-s8-confirmed-bookings">G04-S8 CONFIRMED BOOKINGS</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_bookings.dart:179</code> (<code>_BookingsTab</code>). <strong>Who:</strong> everyone, all bookings. <strong>Purpose:</strong> see the bookings created when quotations were confirmed and act on one.</li>
+<li><strong>Primary action:</strong> <code>Issue voucher</code> (filled, on every row) — does not issue; it fills the quotation number into the VOUCHERS tab and switches to it (<code>:165–168</code>, <code>:351–354</code>).</li>
+<li><strong>Data:</strong> an explanatory paragraph <code>'Setting a quotation to a confirmed status creates MFLY-BKG-YYYY-NNNN in the confirmed bookings register. Bookings carry no money columns — operations work from the itinerary, never the price.'</code> (<code>:299–302</code>); table columns "Booking No", "Quotation", "Customer", "Type", "Pax", "Take-off", "Return", "Status" (plain text) (<code>:368–416</code>); search hint <code>'Search bookings'</code>. No money columns by design (<code>:29–54</code>).</li>
+<li><strong>Actions:</strong> refresh icon, tooltip <code>'Refresh'</code> (<code>:306–310</code>); row click and <code>Open quotation</code> (outlined) open the quotation in the builder (<code>:251–268</code>); <code>Issue voucher</code>; the table's own <code>'Open'</code> icon; column sort.</li>
+<li><strong>Loading:</strong> <code>ConsoleTableSkeleton</code> replaces the whole tab, including on Refresh and on return from the builder (<code>:272–274</code>, <code>:267</code>). A result less than 60 seconds old is reused without loading (<code>:199–216</code>). <strong>Empty:</strong> <code>'No bookings yet'</code> / <code>'Confirmed quotations appear here as MFLY-BKG-YYYY-NNNN bookings.'</code> <strong>Error:</strong> <code>'Could not load bookings'</code>, message, <code>Try again</code> (<code>:275–288</code>).</li>
+<li><strong>Feedback:</strong> none. <strong>Destructive:</strong> none.</li>
+<li><strong>Narrow:</strong> breaks — same non-scrolling <code>Expanded</code> table (<code>:314–315</code>); minimum width 8 × 120 + 420 = 1,380px (<code>:320</code>).</li>
+<li><strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g04-s9-vouchers">G04-S9 VOUCHERS</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_bookings.dart:425</code> (<code>_VouchersTab</code>). <strong>Reached from:</strong> the inner tab, or a booking row's <code>Issue voucher</code>. <strong>Who:</strong> no gate in the UI. <strong>Purpose:</strong> issue a travel voucher for a confirmed quotation.</li>
+<li><strong>Primary action:</strong> <code>Issue voucher</code> (filled, receipt icon; reads <code>'Issuing…'</code> and is disabled while busy, <code>:627–631</code>) — calls <code>adapter.issueVoucher(quotationNo, scope, carriesAmounts: false)</code> → gateway <code>quotationVoucher</code> (<code>:525–529</code>, <code>quotation_adapter.dart:1608</code>).</li>
+<li><strong>Layout, top to bottom:</strong> heading <code>'Pick a confirmed quotation'</code> and the picker (G04-S10); heading <code>'Quotation number'</code> and a text box (hint <code>'MFLY-UMR-2026-0001'</code>); heading <code>'Voucher scope'</code> and seven pill choices <code>FULL</code> <code>HOTEL</code> <code>TRANSPORT</code> <code>ZIYARAT</code> <code>VISA</code> <code>FLIGHT</code> <code>TOUR</code> (FULL preselected); an info box <code>'Vouchers are price-free with an APPROVED stamp. Any amount in the voucher view-model is refused before a MFLY-VCH-YYYY-NNNN number is issued.'</code>; the button; then the result and "Issued this session" (G04-S11).</li>
+<li><strong>Validation:</strong> only on submit — empty number gives <code>'Pick a quotation above, or enter its number — a voucher needs its MFLY number.'</code> in red under the button (<code>:512–517</code>). No format check, no required mark. Typing clears the error.</li>
+<li><strong>Error:</strong> the adapter or server message as received, in red under the button (for example a refusal, or <code>'The quotation system did not return a voucher number.'</code>), or <code>'Could not issue the voucher. Nothing was issued. Try again.'</code> (<code>:536–549</code>).</li>
+<li><strong>Feedback:</strong> green <code>'Voucher issued: MFLY-VCH-…'</code> under the button, then the six stored-PDF buttons (G04-S17) for it (<code>:638–662</code>). No toast.</li>
+<li><strong>Destructive / irreversible:</strong> issuing allocates a real number; there is no confirmation.</li>
+<li><strong>Narrow:</strong> risky — the form scrolls and the scope pills wrap, but the issued rows (S11) do not.</li>
+<li><strong>Design system:</strong> old (<code>ConsoleSelectCard</code>, raw <code>TextField</code> with a hand-built border).</li>
+</ul>
+<h3 id="g04-s10-pick-a-confirmed-quotation-voucher-picker">G04-S10 Pick a confirmed quotation (voucher picker)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_bookings.dart:723</code> (<code>_picker</code>). <strong>Purpose:</strong> choose the quotation instead of typing its number (must-keep).</li>
+<li><strong>Data:</strong> a search box (hint <code>'Search number or customer…'</code>) over a list, at most 220px tall, of every quotation with a confirmed-family status (<code>'&lt;number&gt;'</code> / <code>'&lt;customer&gt; · &lt;type&gt; · &lt;status&gt;'</code>) followed by every booking (<code>'&lt;booking no&gt; › &lt;quotation no&gt;'</code> / <code>'&lt;customer&gt; · &lt;type&gt; · booking'</code>) (<code>:735–750</code>). It is loaded with <code>listQuotations()</code> + <code>listBookings()</code> when the tab opens (<code>:483–505</code>); not scoped to the viewer.</li>
+<li><strong>Actions:</strong> tap a line → the number goes into the text box and the line gets a green tick.</li>
+<li><strong>Loading:</strong> a thin <code>LinearProgressIndicator</code>. <strong>Empty:</strong> <code>'No confirmed quotations match — type the number below.'</code> <strong>Error:</strong> amber <code>'Could not load the confirmed list — type the number below.'</code>, no retry (<code>catch (_)</code> at <code>:497</code>).</li>
+<li><strong>Narrow:</strong> ok. <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g04-s11-issued-this-session">G04-S11 Issued this session</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_bookings.dart:663</code>. <strong>Reached from:</strong> appears after the first voucher is issued. <strong>Purpose:</strong> keep the vouchers just issued at hand.</li>
+<li><strong>Data:</strong> heading <code>'Issued this session'</code>; <code>'Vouchers issued here stay listed for re-download and sharing. The full voucher log stays in the system record — a console history view needs a read action that does not exist yet.'</code>; one card per voucher: number, scope pill, <code>'for &lt;quotation no&gt;'</code>, and the six stored-PDF buttons.</li>
+<li><strong>State:</strong> the list is a field of the tab's own state (<code>:457</code>); it is lost when the tab is left.</li>
+<li><strong>Narrow:</strong> risky — the title row cannot wrap (<code>:687–701</code>). <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g04-s12-rate-masters">G04-S12 Rate masters</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_masters.dart:21</code>. <strong>Reached from:</strong> sidebar "Quotations" › tab <code>MASTERS</code>. <strong>Who:</strong> <code>Department.superAdmin</code> only (<code>:40</code>, <code>:90</code>). <strong>Purpose:</strong> look at the rate lists the builder picks from.</li>
+<li><strong>Primary action:</strong> none (read-only by design).</li>
+<li><strong>Shown:</strong> title <code>'Rate masters'</code>, subtitle <code>'Single source of truth — edited in the ADMIN workbook'</code>; a note <code>'Rates edited here would bypass the workbook's locks, the rate-change log, and the sync fingerprints — so this screen is intentionally read-only. Edit in the Admin workbook; staff copies refresh on sync (~2 min, or SYNC ALL).'</code>; when sample data is in use a second note <code>'Sample rows for now — the live masters need the approved script update. Rates shown are 0 (no rate stored).'</code> (<code>:127–142</code>); then a scrollable tab bar <code>HOTEL</code>, <code>VISA</code>, <code>TRANSPORT + ZIYARAT</code>, <code>SERVICE CATALOG</code>, <code>QUOTATION TYPES</code>, <code>RATE CHANGE LOG</code>.</li>
+<li><strong>Data calls:</strong> <code>getMasters</code> for hotel, visa, transport, service in parallel (<code>:57–59</code>) → gateway <code>quotationMasters</code> (transport also asks for <code>ziyarat</code>).</li>
+<li><strong>Narrow:</strong> ok. <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g04-s13-hotel--visa--transport--ziyarat--service-catalog-rate-master-tabs">G04-S13 HOTEL / VISA / TRANSPORT + ZIYARAT / SERVICE CATALOG (rate master tabs)</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_masters.dart:196</code> (<code>_masterTab</code>). <strong>Purpose:</strong> show one list.</li>
+<li><strong>Data:</strong> heading such as <code>'HOTEL — rate master'</code>; <code>'&lt;n&gt; rows from the ADMIN workbook — read-only here.'</code> or <code>'No rows in this master yet. Rows are edited in the ADMIN workbook.'</code>; a wrap of chips naming the workbook's columns (16 for hotel, 11 for the others; <code>admin_quotation_models.dart:623–685</code>); one card per row: name, then city · stars · room type (hotel) / duration (visa) / route · vehicle (transport) / route (service), then <code>'B2C adult: SAR 450 · B2B adult: SAR 420'</code> and <code>' · Extra bed: SAR 60'</code> when set; a rate of 0 prints <code>—</code>; a closing paragraph about the six rate columns and the child/infant rule.</li>
+<li><strong>Actions:</strong> none (the chips are not tappable).</li>
+<li><strong>Loading:</strong> centred <code>CircularProgressIndicator</code> (<code>:197–199</code>). <strong>Empty:</strong> the sentence above. <strong>Error:</strong> <code>'Could not load masters'</code> + message + <code>Try again</code> — shown on all four tabs if any one list failed (<code>:200–213</code>).</li>
+<li><strong>Narrow:</strong> ok. <strong>Design system:</strong> old (Material <code>Chip</code>, <code>Card</code>, <code>ListTile</code>).</li>
+</ul>
+<h3 id="g04-s14-quotation-types">G04-S14 QUOTATION TYPES</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_masters.dart:293</code>. <strong>Data:</strong> heading <code>'Quotation types'</code>; <code>'Quotation types are DATA (QUOTATION TYPES tab): a new business line is a new row, not new code.'</code>; eight cards such as <code>'Umrah Full Package (UMR)'</code> / <code>'Sections: Hotel · Visa · Transport &amp; Ziyarat · Flights / Tours / Other'</code>. Built from the code's own list (<code>QuotationType.values</code>), not loaded. <strong>Actions:</strong> none. <strong>Design system:</strong> old (default elevated <code>Card</code>, unlike the flat cards in S13).</li>
+</ul>
+<h3 id="g04-s15-rate-change-log">G04-S15 RATE CHANGE LOG</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_masters.dart:338</code>. <strong>Data:</strong> a history icon, <code>'Rate change log'</code>, <code>'Every master edit in the Admin workbook is logged here with who, what, and when. Staff cannot edit or clear this log.'</code> Nothing is loaded; the tab never shows an entry. <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g04-s16-masters-are-admin-only">G04-S16 Masters are admin-only</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_masters.dart:91</code>. <strong>Reached from:</strong> the <code>MASTERS</code> tab for anyone who is not a super admin. <strong>Data:</strong> lock icon, <code>'Masters are admin-only'</code>, <code>'Rate masters live in the ADMIN workbook. Your workspace carries a read-only copy, refreshed automatically on sync.'</code> <strong>Actions:</strong> none. The four rate requests are still sent (<code>initState</code> <code>:43–46</code>). <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g04-s17-stored-pdf-actions-preview-pdf--print-pdf--download-pdf--whatsapp--copy-link--email">G04-S17 Stored-PDF actions (Preview PDF / Print PDF / Download PDF / WhatsApp / Copy link / Email)</h3>
+<ul>
+<li><strong>Where:</strong> <code>quotation_pdf_actions.dart:172</code> (<code>QuotationPdfActions</code>, panel form). <strong>Reached from:</strong> VOUCHERS tab under "Voucher issued" and in each issued row (<code>admin_quotation_bookings.dart:654</code>, <code>:704</code>); the builder's review step once a number exists (<code>admin_quotation_builder.dart:2795</code>). <strong>Purpose:</strong> open or share one stored PDF.</li>
+<li><strong>Primary action:</strong> none (six equal outlined buttons in a <code>Wrap</code>).</li>
+<li><strong>Actions:</strong> <code>Preview PDF</code>, <code>Print PDF</code>, <code>Download PDF</code> — all three <code>openExternal(link)</code> (<code>:134–143</code>); <code>WhatsApp</code> — <code>wa.me</code> with the customer's number when the caller passes one, else the share picker (<code>:145–147</code>); <code>Copy link</code> — clipboard + snackbar <code>'PDF link copied'</code> (<code>:149–155</code>); <code>Email</code> — <code>mailto:</code> with subject <code>'&lt;Quotation|Voucher&gt; &lt;number&gt; — MavensFLY Travel &amp; Tours'</code> (<code>:157–163</code>).</li>
+<li><strong>Share text:</strong> <code>'Assalam-o-Alaikum &lt;customer&gt;, your &lt;Quotation|Voucher&gt; &lt;number&gt; from MavensFLY Travel &amp; Tours is ready: &lt;link&gt;'</code> — never an amount (<code>:49–58</code>).</li>
+<li><strong>Empty (no PDF):</strong> all six disabled, each with a tooltip, and a grey line <code>'PDF not stored yet — save the PDF to Drive first'</code> under them (<code>:226–233</code>). <strong>Error:</strong> none reported for the link actions.</li>
+<li><strong>Narrow:</strong> ok (wraps). <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g04-s18-pdf-actions-compact-menu">G04-S18 PDF actions (compact menu)</h3>
+<ul>
+<li><strong>Where:</strong> <code>quotation_pdf_actions.dart:238</code>. <strong>Reached from:</strong> nowhere in <code>lib/</code> today — only tests build <code>compact: true</code>. A 32px share icon, tooltip <code>'PDF actions'</code> (or the not-stored reason, disabled), with the items <code>Preview PDF</code>, <code>Print PDF</code>, <code>Download PDF</code>, <code>Share on WhatsApp</code>, <code>Copy link</code>, <code>Email</code>. <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g04-s19-issue-and-open-voucher-snackbar-voucher-for-">G04-S19 Issue-and-open voucher (snackbar 'Voucher <number> for <subject>')</h3>
+<ul>
+<li><strong>Where:</strong> <code>voucher_action.dart:30</code> (<code>issueAndOpenVoucher</code>). <strong>Reached from:</strong> Procurement Desk request card <code>Issue voucher</code> / <code>Open voucher</code> (<code>admin_hotel_desk.dart:4344–4350</code>, call at <code>:4375</code>, → <code>POST /admin/voucher/&lt;requestId&gt;</code>); Booking CRM booking detail, the <code>Voucher</code> button (or the voucher number once issued) on each booked service (<code>booking_detail.dart:377–383</code>, <code>:611–619</code>, → <code>POST /admin/booking-voucher/&lt;booking&gt;/&lt;component&gt;</code>). <strong>Who:</strong> decided by the callers. <strong>Purpose:</strong> get the voucher link, open it, report.</li>
+<li><strong>Flow:</strong> await the call → <code>openExternal(link.url)</code> (new tab) → snackbar <code>'Voucher &lt;number&gt; for &lt;subject&gt;'</code> (<code>:37–40</code>). On HTTP 409 → dialog G04-S20. Any other failure → snackbar with the raw exception text (<code>:70–72</code>).</li>
+<li><strong>Loading:</strong> none in the helper (the Procurement Desk shows its own 15px spinner; the Booking CRM shows none). <strong>Design system:</strong> old.</li>
+</ul>
+<h3 id="g04-s20-is-not-ready-for-a-voucher">G04-S20 <subject> is not ready for a voucher</h3>
+<ul>
+<li><strong>Where:</strong> <code>voucher_action.dart:43</code>. <strong>Data:</strong> title <code>'&lt;subject&gt; is not ready for a voucher'</code>; <code>'A voucher states what a traveller has been promised, so it is only issued once the booking behind it exists:'</code>; one line per blocker from the server, each starting <code>-</code>. <strong>Actions:</strong> <code>Close</code>. <strong>Narrow:</strong> ok (standard <code>AlertDialog</code>). <strong>Design system:</strong> old (plain Material dialog, <code>AppType.bodySmall</code>).</li>
+</ul>
+<h3 id="g04-s21-download-voucher-pdf-finance-row-button">G04-S21 Download voucher PDF (finance row button)</h3>
+<ul>
+<li><strong>Where:</strong> <code>voucher_pdf_button.dart:19</code>. <strong>Reached from:</strong> each row of the finance vouchers register, shown when the user has the <code>export</code> finance permission (<code>admin_finance.dart:792–797</code>). <strong>Purpose:</strong> save one accounting voucher as a PDF.</li>
+<li><strong>Action:</strong> a 16px download icon, tooltip <code>'Download voucher PDF'</code> → <code>printVoucherPdf(...)</code>, a PDF built in the browser and handed to <code>deliverPdf</code> (<code>lib/core/utils/export/voucher_pdf.dart:391–403</code>). Shown for voided vouchers too (stamped VOID in the PDF).</li>
+<li><strong>Loading / feedback / error:</strong> none; the call is not awaited and errors are not caught.</li>
+<li><strong>Design system:</strong> old (<code>cc.ink500</code>).</li>
+</ul>
+<h3 id="g04-s22-sample-rows-notice-sample-rows-for-now--the-live-masters-need-the-approved-script-update-added-on-verification">G04-S22 Sample rows notice ('Sample rows for now — the live masters need the approved script update…') [added on verification]</h3>
+<ul>
+<li><strong>Where:</strong> <code>admin_quotation_masters.dart:127</code>. <strong>Reached from:</strong> above the six inner tabs of Rate masters whenever <code>widget.adapter.mastersIsMock</code> is true. <strong>Who:</strong> super admin only. <strong>Purpose:</strong> warn that the rows below are built-in samples with no rates.</li>
+<li><strong>Text:</strong> <code>'Sample rows for now — the live masters need the approved script update. Rates shown are 0 (no rate stored).'</code> in the same pale box as the read-only note above it (<code>:108–123</code>); no icon, no action.</li>
+<li><strong>State rule:</strong> the flag is a static that starts as "sample" and turns off only after a live list has loaded (<code>quotation_adapter.dart:889–899</code>); the notice does not wait for the load to finish (see G04-P64).</li>
+<li><strong>Narrow:</strong> ok (text wraps). <strong>Design system:</strong> old.</li>
+</ul>
+<h2 id="ux-problems">UX problems</h2>
+<p>Severity: blocker = staff cannot finish a task, or data can be lost or wrong, or a failure is silent; major = likely confusion or a mistake; minor = polish. Ordered by ID; the screen each belongs to is in brackets.</p>
+<ul>
+<li>blocker: 4</li>
+<li>major: 32</li>
+<li>minor: 26</li>
+</ul>
+<h3 id="g04-p1--blocker--responsive-g04-s1">G04-P1 — blocker — responsive [G04-S1]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:503</code></li>
+<li><strong>Code / label:</strong> <code>child: AppTable&lt;QuotationRow&gt;(</code></li>
+<li><strong>What staff experience:</strong> The table sits in an Expanded box with nothing that scrolls up and down (AppTable only scrolls sideways, lib/features/admin/widgets/app_table.dart:466; Invoices, Leads and Booking CRM wrap the same table in a SingleChildScrollView, e.g. lib/features/admin/admin_invoices.dart:269). Each row is about 46px, so on a 900px-high window roughly 8 to 11 quotations fit — fewer when the resume card and the notice are showing. Every quotation below that, and the page arrows (50 rows per page), are cut off under the bottom edge and cannot be reached except by searching or re-sorting.</li>
+<li><strong>Fix:</strong> Give the list one scrolling region (table body scrolls, header and toolbar stay), so every row and the pager are reachable at any window height.</li>
+</ul>
+<h3 id="g04-p2--blocker--responsive-g04-s8">G04-P2 — blocker — responsive [G04-S8]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:315</code></li>
+<li><strong>Code / label:</strong> <code>child: AppTable&lt;AdminBooking&gt;(</code></li>
+<li><strong>What staff experience:</strong> Same defect as the quotations list: the bookings table is placed in an Expanded box with no vertical scrolling, so bookings past the first screenful and the pager cannot be reached.</li>
+<li><strong>Fix:</strong> Same scrolling list pattern as the quotations table.</li>
+</ul>
+<h3 id="g04-p3--major--responsive-g04-s5">G04-P3 — major — responsive [G04-S5]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:511</code></li>
+<li><strong>Code / label:</strong> <code>actionsWidth: 560,</code></li>
+<li><strong>What staff experience:</strong> The table needs 9 columns x 120px + 560px of actions = 1,640px (minimum-width rule at lib/features/admin/widgets/app_table.dart:329-338). On every laptop the content area is narrower, so the table scrolls sideways and Print, WhatsApp, Duplicate and 'More actions' start off the right edge; the project's own 1440px-wide golden (test/goldens/phase1-list-rows.png) shows 'Download PDF' already clipped. At 390px the actions are four screen-widths away.</li>
+<li><strong>Fix:</strong> Keep the number, customer and one actions menu inside the visible width at every size; move secondary actions into a row menu and switch to cards on a phone.</li>
+</ul>
+<h3 id="g04-p4--major--status-clarity-g04-s1">G04-P4 — major — status-clarity [G04-S1]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:526</code></li>
+<li><strong>Code / label:</strong> <code>label: 'Quotation No',</code></li>
+<li><strong>What staff experience:</strong> At the scrolled layout each flexible column gets about 108px, so 'MFLY-UMR-2026-0315' prints as 'MFLY-UMR-20…' and 'Umrah Full Package' as 'Umrah Full Pac…' (both visible in test/goldens/phase1-list-rows.png). Every Umrah quotation of the year shows the same truncated number; staff cannot tell rows apart without opening them.</li>
+<li><strong>Fix:</strong> Give the number column a fixed width that fits the full MFLY number in tabular figures and never truncate it.</li>
+</ul>
+<h3 id="g04-p5--blocker--destructive-confirm-g04-s5-text-corrected-on-verification">G04-P5 — blocker — destructive-confirm [G04-S5] (text corrected on verification)</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:377</code></li>
+<li><strong>Code / label:</strong> <code>initialDraft: copy,</code></li>
+<li><strong>What staff experience:</strong> Duplicate opens the builder with the copy as an unsaved new quotation (no number). The builder autosaves any unsaved new quotation into the single per-user draft slot every 4 seconds, and once more when it closes (lib/features/admin/quotation/admin_quotation_builder.dart:159-176 and 347-354). So if the 'Continue where you left off' card was showing another unfinished quotation, pressing Duplicate replaces that draft with the copy - even if staff back out at once - with no warning and no way back. 'New quotation' behaves differently: there the builder shows a banner 'You have an autosaved draft for ... Restore it, or discard it and start fresh.' (builder lines 1090-1137); the Duplicate path passes initialDraft and skips that offer (builder lines 331-343). Leaving a new quotation without pressing 'Restore draft' still overwrites the old draft on the way out.</li>
+<li><strong>Fix:</strong> Before opening a copy while an autosaved draft exists, ask 'You have an unfinished quotation for <customer>. Continue it, or replace it with this copy?', and never overwrite the stored draft until staff have answered.</li>
+</ul>
+<h3 id="g04-p6--major--destructive-confirm-g04-s3">G04-P6 — major — destructive-confirm [G04-S3]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:771</code></li>
+<li><strong>Code / label:</strong> <code>'Discard draft',</code></li>
+<li><strong>What staff experience:</strong> One click on the small red text under 'Continue building' deletes the autosaved quotation at once: no question, no Undo, no message. A slip of the mouse loses the work the card exists to protect.</li>
+<li><strong>Fix:</strong> Confirm ('Discard the unfinished quotation for <customer>?') or delete with a 10-second Undo toast.</li>
+</ul>
+<h3 id="g04-p7--major--status-clarity-g04-s2">G04-P7 — major — status-clarity [G04-S2]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:652</code></li>
+<li><strong>Code / label:</strong> <code>label: 'Sent to customer',</code></li>
+<li><strong>What staff experience:</strong> The card counts Sent plus Follow-up (lines 631-635) but tapping it filters to Sent only (line 656), so whenever there are follow-up quotations the card's number is larger than the rows it opens (corrected after the consolidated audit's check: the earlier '5 and 3' was an illustration, not a measurement). 'Confirmed' counts four statuses — Confirmed, Partially Paid, Fully Paid, Paid Closed (line 636) — and its tap shows only Confirmed (line 664). The same follow-up quotations are counted again under 'Follow-up needed', so the four cards do not add up to anything.</li>
+<li><strong>Fix:</strong> Make every card's number equal the rows its tap shows (filter by the same set it counts) and count each quotation once.</li>
+</ul>
+<h3 id="g04-p8--major--status-clarity-g04-s2">G04-P8 — major — status-clarity [G04-S2]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:648</code></li>
+<li><strong>Code / label:</strong> <code>caption: _autosave != null ? 'incl. 1 autosaved draft' : null,</code></li>
+<li><strong>What staff experience:</strong> The Drafts card says 'incl. 1 autosaved draft', but the number counts only saved quotations with status Draft (line 630); the autosaved draft lives in this browser and is not in the list. A staff member with one autosaved draft and nothing saved reads '0 — incl. 1 autosaved draft'.</li>
+<li><strong>Fix:</strong> Either add the autosaved draft to the count or word it '+ 1 unsaved draft on this computer'.</li>
+</ul>
+<h3 id="g04-p9--minor--status-clarity-g04-s2">G04-P9 — minor — status-clarity [G04-S2]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:667</code></li>
+<li><strong>Code / label:</strong> <code>label: 'Follow-up needed',</code></li>
+<li><strong>What staff experience:</strong> A tapped card shows no selected state and a second tap does not clear it; the only sign is the Status dropdown changing, and the only way back is to pick 'Status: All statuses'. The label is cut to 'FOLLOW-UP NEED…' on the fixed 190px card (lib/features/admin/widgets/admin_ui.dart:47; visible in test/goldens/phase1-list-rows.png).</li>
+<li><strong>Fix:</strong> Selected state on the active card, tap again to clear, and a card wide enough for its own label.</li>
+</ul>
+<h3 id="g04-p10--major--error-state-g04-s1">G04-P10 — major — error-state [G04-S1]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:156</code></li>
+<li><strong>Code / label:</strong> <code>if (!keepRows) _error = e.message;</code></li>
+<li><strong>What staff experience:</strong> Pressing Refresh, or coming back from the builder, reloads in the background. If that reload fails the spinner simply stops: the old rows stay and nothing says the list is out of date. Staff believe they are looking at the current list.</li>
+<li><strong>Fix:</strong> On a failed refresh keep the rows and show a toast or inline note 'Could not refresh — showing the list from <time>' with Retry.</li>
+</ul>
+<h3 id="g04-p11--major--error-state-g04-s1">G04-P11 — major — error-state [G04-S1]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/quotation_adapter.dart:1227</code></li>
+<li><strong>Code / label:</strong> <code>_lastListSkipped = skipped;</code></li>
+<li><strong>What staff experience:</strong> A saved quotation whose record has an unknown type, client type or status, or no date, is dropped from the list (lines 1269-1300). The count of dropped rows is kept in lastListSkipped but no screen reads it (no use outside the adapter), so the quotation is simply missing and nobody is told.</li>
+<li><strong>Fix:</strong> Show 'N quotations could not be shown' with the numbers when the adapter reports skipped rows.</li>
+</ul>
+<h3 id="g04-p12--major--error-state-g04-s8">G04-P12 — major — error-state [G04-S8]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/quotation_adapter.dart:1356</code></li>
+<li><strong>Code / label:</strong> <code>_lastBookingsSkipped = skipped;</code></li>
+<li><strong>What staff experience:</strong> A booking with no take-off or return date, or an unknown type, client type or status, is dropped from the bookings list (lines 1360-1386); the skipped count is never shown. The booking exists on the server but is invisible here, and so cannot be picked for a voucher from the row.</li>
+<li><strong>Fix:</strong> Show the skipped count with the booking numbers; list incomplete bookings with a 'missing dates' mark instead of hiding them.</li>
+</ul>
+<h3 id="g04-p13--major--empty-state-g04-s1">G04-P13 — major — empty-state [G04-S1]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:512</code></li>
+<li><strong>Code / label:</strong> <code>emptyTitle: 'No quotations',</code></li>
+<li><strong>What staff experience:</strong> When a filter (or a tapped KPI card) hides every row, the table says 'No quotations — Quotations you prepare will appear here.', the same words as a brand-new account. Nothing says a filter is on and there is no 'Clear filters'.</li>
+<li><strong>Fix:</strong> Two empty states: first use ('No quotations yet' with a 'New quotation' button) and filtered ('Nothing matches these filters' with 'Clear filters').</li>
+</ul>
+<h3 id="g04-p14--major--consistency-g04-s5">G04-P14 — major — consistency [G04-S5]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:864</code></li>
+<li><strong>Code / label:</strong> <code>tooltip: enabled ? 'Print PDF' : notStoredTip,</code></li>
+<li><strong>What staff experience:</strong> 'Download PDF', 'Print PDF' and 'Preview PDF' all run the same line, openExternal(link): each opens the stored file in a new browser tab. Nothing is downloaded and no print dialog opens. Staff try all three looking for the one that prints.</li>
+<li><strong>Fix:</strong> One action 'Open PDF' (print and download happen in the viewer), or make Print and Download do what they say.</li>
+</ul>
+<h3 id="g04-p15--major--label-jargon-g04-s4">G04-P15 — major — label-jargon [G04-S4]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:466</code></li>
+<li><strong>Code / label:</strong> <code>'Numbers are issued by the web app on save (MFLY-&lt;TYPE&gt;-&lt;YEAR&gt;-&lt;NNNN&gt;) — this screen never invents one. Older quotations live in the Sheets system until the full-history list lands.'</code></li>
+<li><strong>What staff experience:</strong> A travel agent reads a note about 'the web app', angle-bracket placeholders, a screen that 'never invents' numbers and a 'full-history list' that has not 'landed'. The one useful fact — older quotations are not in this list — is buried at the end.</li>
+<li><strong>Fix:</strong> Plain words: 'A quotation gets its number when you save it. Quotations made before <date> are still in Google Sheets.'</li>
+</ul>
+<h3 id="g04-p16--minor--label-jargon-g04-s1">G04-P16 — minor — label-jargon [G04-S1]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:402</code></li>
+<li><strong>Code / label:</strong> <code>? 'All quotations — ADMIN view'</code></li>
+<li><strong>What staff experience:</strong> The subtitle reads 'All quotations — ADMIN view' or 'Your quotations — STAFF view': role names in capitals from the old spreadsheet system, not something staff call themselves.</li>
+<li><strong>Fix:</strong> 'All quotations' for admins, 'Your quotations' for everyone else.</li>
+</ul>
+<h3 id="g04-p17--major--hierarchy-g04-s5">G04-P17 — major — hierarchy [G04-S5]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:850</code></li>
+<li><strong>Code / label:</strong> <code>label: const Text('Open / Edit'),</code></li>
+<li><strong>What staff experience:</strong> Every row carries its own filled navy 'Open / Edit' button, the same weight as 'New quotation' in the header and 'Continue building' on the resume card. A full page shows a dozen primary buttons, and each row has three ways to do the same thing: click the row, 'Open / Edit', and the table's own small 'Open' icon (lib/features/admin/widgets/app_table.dart:890-902), which uses the 'opens in a new tab' glyph although it opens in the same window.</li>
+<li><strong>Fix:</strong> One primary button per screen ('New quotation'); the row opens by its number link, with quiet icon actions and one menu.</li>
+</ul>
+<h3 id="g04-p18--minor--feedback-g04-s5">G04-P18 — minor — feedback [G04-S5]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:336</code></li>
+<li><strong>Code / label:</strong> <code>final saved = await widget.adapter.getQuotation(r.number);</code></li>
+<li><strong>What staff experience:</strong> Duplicate reads the quotation from the server before anything happens. On a slow connection the icon gives no sign it was pressed, so staff press again and can open two copies.</li>
+<li><strong>Fix:</strong> Show a busy state on the row (or a 'Copying…' toast) until the builder opens.</li>
+</ul>
+<h3 id="g04-p19--minor--label-jargon-g04-s5">G04-P19 — minor — label-jargon [G04-S5]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:343</code></li>
+<li><strong>Code / label:</strong> <code>'${r.number} was saved in the Sheets system — its lines cannot be duplicated here yet. Open it to work on the original.'</code></li>
+<li><strong>What staff experience:</strong> The refusal is honest but speaks of 'the Sheets system' and 'its lines'; and the advice to open it leads to a builder that warns saving would replace the stored quotation.</li>
+<li><strong>Fix:</strong> 'This quotation was made in Google Sheets, so it cannot be copied here.' and disable Duplicate on such rows with that reason.</li>
+</ul>
+<h3 id="g04-p20--minor--navigation-dead-end-g04-s5-text-corrected-on-verification">G04-P20 — minor — navigation-dead-end [G04-S5] (text corrected on verification)</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:801</code></li>
+<li><strong>Code / label:</strong> <code>const notStoredTip = 'PDF not stored yet — save the PDF to Drive first';</code></li>
+<li><strong>What staff experience:</strong> The row already says 'No PDF yet' in its PDF column (lines 587-611), but the reason the PDF buttons are greyed out appears only as a tooltip (hover on a computer, long press on a touch screen), and it tells staff to 'save the PDF to Drive first' - an action that is not on this screen (the 'Save PDF to Drive' button is on the builder's last step, lib/features/admin/quotation/admin_quotation_builder.dart:2759). In the 'More actions' menu all three items are simply grey with no reason.</li>
+<li><strong>Fix:</strong> Beside 'No PDF yet' offer a direct 'Create PDF' action that opens the quotation at the step where the PDF is saved; give the greyed menu items the same plain reason.</li>
+</ul>
+<h3 id="g04-p21--major--responsive-g04-s1">G04-P21 — major — responsive [G04-S1]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:446</code></li>
+<li><strong>Code / label:</strong> <code>if (!_loading &amp;&amp; _error == null) _kpiStrip(),</code></li>
+<li><strong>What staff experience:</strong> On a phone the fixed blocks above the table stack up: the toolbar wraps to several rows, the four 190px KPI cards stack one per row, the notice wraps to five lines and the resume card keeps a three-part Row (line 702). Together they are taller than the screen, and because the page itself does not scroll the table gets no room at all.</li>
+<li><strong>Fix:</strong> Let the whole page scroll on narrow screens: collapsed filters, a horizontally scrolling KPI strip, the resume card stacked, quotations as cards.</li>
+</ul>
+<h3 id="g04-p22--major--status-clarity-g04-s1">G04-P22 — major — status-clarity [G04-S1]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:176</code></li>
+<li><strong>Code / label:</strong> <code>.where((r) =&gt; _isAdmin || r.preparedBy == widget.viewer.name)</code></li>
+<li><strong>What staff experience:</strong> An admin sees every staff member's quotations in one list, but no column shows who prepared each one and there is no filter by staff member, so the admin cannot see whose quotation it is without opening it.</li>
+<li><strong>Fix:</strong> Add a 'Prepared by' column and filter to the admin view.</li>
+</ul>
+<h3 id="g04-p23--major--hierarchy-g04-s7">G04-P23 — major — hierarchy [G04-S7]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:154</code></li>
+<li><strong>Code / label:</strong> <code>Tab(text: 'CONFIRMED BOOKINGS'),</code></li>
+<li><strong>What staff experience:</strong> Inside the sidebar section there is a tab bar (QUOTATIONS / BOOKINGS &amp; VOUCHERS / MASTERS), then the heading 'Bookings &amp; vouchers', then a second tab bar (CONFIRMED BOOKINGS / VOUCHERS). Rate masters stacks a six-tab bar the same way. Two rows of capital-letter tabs with no URL: staff lose track of where they are and cannot link a colleague to it.</li>
+<li><strong>Fix:</strong> One navigation model: Quotations, Bookings, Vouchers and Rates as sibling views with one level of tabs at most.</li>
+</ul>
+<h3 id="g04-p24--major--label-jargon-g04-s8">G04-P24 — major — label-jargon [G04-S8]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:299</code></li>
+<li><strong>Code / label:</strong> <code>'Setting a quotation to a confirmed status creates MFLY-BKG-YYYY-NNNN in the confirmed bookings register. Bookings carry no money columns — operations work from the itinerary, never the price.'</code></li>
+<li><strong>What staff experience:</strong> The paragraph above the table, and the subtitle 'Confirmed work — money-free by design' (line 146), describe the system's design rules ('register', 'money columns', 'by design') rather than telling staff what the list is for.</li>
+<li><strong>Fix:</strong> 'Bookings are created when a quotation is confirmed. Prices are not shown here.'</li>
+</ul>
+<h3 id="g04-p25--minor--consistency-g04-s8">G04-P25 — minor — consistency [G04-S8]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:354</code></li>
+<li><strong>Code / label:</strong> <code>label: const Text('Issue voucher'),</code></li>
+<li><strong>What staff experience:</strong> The filled 'Issue voucher' button on a booking row does not issue anything: it switches to the VOUCHERS tab with the number filled in, where a second 'Issue voucher' button does the work. A filled button on every row again competes for attention.</li>
+<li><strong>Fix:</strong> Label the row action 'Create voucher…' (it opens the form) and keep 'Issue voucher' for the one button that issues.</li>
+</ul>
+<h3 id="g04-p26--minor--consistency-g04-s8">G04-P26 — minor — consistency [G04-S8]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:413</code></li>
+<li><strong>Code / label:</strong> <code>label: 'Status',</code></li>
+<li><strong>What staff experience:</strong> Booking status is plain text here while the same statuses are coloured pills in the Quotations list (admin_quotation_list.dart:582).</li>
+<li><strong>Fix:</strong> Use the same status pill everywhere a quotation status is shown.</li>
+</ul>
+<h3 id="g04-p27--minor--status-clarity-g04-s8">G04-P27 — minor — status-clarity [G04-S8]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:211</code></li>
+<li><strong>Code / label:</strong> <code>DateTime.now().difference(at) &lt; const Duration(seconds: 60)) {</code></li>
+<li><strong>What staff experience:</strong> Reopening the tab within 60 seconds reuses the last list. A booking created a moment ago by confirming a quotation is not there, and nothing says the list is a minute old; staff think the confirmation failed. Pressing Refresh, or coming back from 'Open quotation', blanks the whole table to a skeleton instead of keeping the rows.</li>
+<li><strong>Fix:</strong> Show 'Updated <time>' beside Refresh, refresh in the background keeping rows, and reload after a status change.</li>
+</ul>
+<h3 id="g04-p28--major--responsive-g04-s8">G04-P28 — major — responsive [G04-S8]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:320</code></li>
+<li><strong>Code / label:</strong> <code>actionsWidth: 420,</code></li>
+<li><strong>What staff experience:</strong> The bookings table needs 8 x 120px + 420px = 1,380px, so it scrolls sideways on a 1366px laptop and the two row buttons start off-screen; on a phone they are three screen-widths away.</li>
+<li><strong>Fix:</strong> Fit the row into the available width (number, customer, dates, one action); cards on a phone.</li>
+</ul>
+<h3 id="g04-p29--blocker--navigation-dead-end-g04-s11">G04-P29 — blocker — navigation-dead-end [G04-S11]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:457</code></li>
+<li><strong>Code / label:</strong> <code>final List&lt;QuotationVoucherResult&gt; _sessionIssued = [];</code></li>
+<li><strong>What staff experience:</strong> The text promises 'Vouchers issued here stay listed for re-download and sharing', but the list is held inside the VOUCHERS tab's own state, which Flutter throws away when the tab is left (no keep-alive; the bookings tab next door needs a static cache for the same reason, lines 199-203). Going back to CONFIRMED BOOKINGS to pick the next booking — the flow the row button sets up — wipes the list. The voucher number and its buttons are gone, there is no voucher history anywhere in the console, and issuing again allocates another number.</li>
+<li><strong>Fix:</strong> Hold the issued-vouchers list at module level for the whole session, and show the last voucher on its booking row.</li>
+</ul>
+<h3 id="g04-p30--major--destructive-confirm-g04-s9">G04-P30 — major — destructive-confirm [G04-S9]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:630</code></li>
+<li><strong>Code / label:</strong> <code>label: Text(_busy ? 'Issuing…' : 'Issue voucher'),</code></li>
+<li><strong>What staff experience:</strong> One click issues a numbered voucher that cannot be taken back, with no step that says who it is for: the form shows only a quotation number in a text box and a scope chip. Each press allocates a new MFLY-VCH number (the server counts re-issues, functions/quotation-native.js:1453-1460), so a wrong pick or a second click leaves stray vouchers in the log.</li>
+<li><strong>Fix:</strong> Show the chosen booking as a summary (number, customer, dates) and confirm 'Issue a <scope> voucher for <customer>?'; warn when one was already issued.</li>
+</ul>
+<h3 id="g04-p31--major--navigation-dead-end-g04-s9">G04-P31 — major — navigation-dead-end [G04-S9]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:657</code></li>
+<li><strong>Code / label:</strong> <code>kindLabel: 'Voucher',</code></li>
+<li><strong>What staff experience:</strong> When the server returns a voucher number without a PDF link, all six buttons under 'Voucher issued' are grey with the line 'PDF not stored yet — save the PDF to Drive first'. There is no such action for a voucher anywhere on this tab. The native server engine always returns an empty link (functions/quotation-native.js:1440-1443, 'No native voucher PDF renderer yet'), so in that mode a number is used and staff can never get the document here.</li>
+<li><strong>Fix:</strong> When there is no PDF say 'Voucher issued. The PDF is not available yet' with what to do next; hide share buttons that can never work.</li>
+</ul>
+<h3 id="g04-p32--minor--consistency-g04-s10">G04-P32 — minor — consistency [G04-S10]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:748</code></li>
+<li><strong>Code / label:</strong> <code>sub: '${b.customer} · ${b.type.label} · booking',</code></li>
+<li><strong>What staff experience:</strong> Each confirmed quotation appears twice in the picker: once as the quotation and once as its booking ('MFLY-BKG-… › MFLY-UMR-…'). Both fill the same number and both light up as selected, so the list looks twice as long as it is.</li>
+<li><strong>Fix:</strong> One line per booking showing booking number, quotation number and customer.</li>
+</ul>
+<h3 id="g04-p33--minor--error-state-g04-s10">G04-P33 — minor — error-state [G04-S10]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:502</code></li>
+<li><strong>Code / label:</strong> <code>'Could not load the confirmed list — type the number below.'</code></li>
+<li><strong>What staff experience:</strong> Any failure loading the picker is caught without detail (catch (_) at line 497) and shown as one amber line with no Retry; staff must leave the tab and come back to try again.</li>
+<li><strong>Fix:</strong> Add a Retry link and keep the typed-number fallback.</li>
+</ul>
+<h3 id="g04-p34--major--label-jargon-g04-s9">G04-P34 — major — label-jargon [G04-S9]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:617</code></li>
+<li><strong>Code / label:</strong> <code>'Vouchers are price-free with an APPROVED stamp. Any amount in the voucher view-model is refused before a MFLY-VCH-YYYY-NNNN number is issued.'</code></li>
+<li><strong>What staff experience:</strong> Staff are told about a 'voucher view-model' and a number pattern in the middle of a form. The useful part — vouchers never show prices — is lost.</li>
+<li><strong>Fix:</strong> 'Vouchers never show prices. They are stamped APPROVED.'</li>
+</ul>
+<h3 id="g04-p35--minor--label-jargon-g04-s9">G04-P35 — minor — label-jargon [G04-S9]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:587</code></li>
+<li><strong>Code / label:</strong> <code>Text('Voucher scope', style: AppType.h3()),</code></li>
+<li><strong>What staff experience:</strong> The choices read FULL, HOTEL, TRANSPORT, ZIYARAT, VISA, FLIGHT, TOUR in capitals under the heading 'Voucher scope'. 'Scope' and 'FULL' are system words; a new agent does not know FULL means every service on the booking. (The capital words are also the values sent to the server, lib/features/admin/quotation/quotation_adapter.dart:1610, so only the display text may change.)</li>
+<li><strong>Fix:</strong> Heading 'What should the voucher cover?' with 'Everything', 'Hotel only', … as display text mapped to the same server values.</li>
+</ul>
+<h3 id="g04-p36--minor--form-validation-g04-s9">G04-P36 — minor — form-validation [G04-S9]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:577</code></li>
+<li><strong>Code / label:</strong> <code>hintText: 'MFLY-UMR-2026-0001',</code></li>
+<li><strong>What staff experience:</strong> The number box has no label inside, no required mark and no format check; its grey hint looks like a filled-in value (see test/goldens/phase1-vouchers-tab.png). Errors, including the server's own ('No booking found for …'), appear under the button, not at the field.</li>
+<li><strong>Fix:</strong> Label and validate the field inline, look the number up before enabling 'Issue voucher', and show errors at the field.</li>
+</ul>
+<h3 id="g04-p37--minor--feedback-g04-s9">G04-P37 — minor — feedback [G04-S9]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:656</code></li>
+<li><strong>Code / label:</strong> <code>customer: '',</code></li>
+<li><strong>What staff experience:</strong> The share buttons for a voucher are built with an empty customer name and no phone, so WhatsApp opens the contact picker and the message reads 'Assalam-o-Alaikum, your Voucher MFLY-VCH-… is ready' with no name — although the booking's customer is known on this screen.</li>
+<li><strong>Fix:</strong> Pass the picked booking's customer (and WhatsApp number when known) into the share actions.</li>
+</ul>
+<h3 id="g04-p38--minor--label-jargon-g04-s11">G04-P38 — minor — label-jargon [G04-S11]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:668</code></li>
+<li><strong>Code / label:</strong> <code>'Vouchers issued here stay listed for re-download and sharing. The full voucher log stays in the system record — a console history view needs a read action that does not exist yet.'</code></li>
+<li><strong>What staff experience:</strong> Staff are told the console 'needs a read action that does not exist yet' — a note to developers printed on the screen.</li>
+<li><strong>Fix:</strong> 'Vouchers you issue today are listed here. Older vouchers are not shown in the console yet.'</li>
+</ul>
+<h3 id="g04-p39--minor--responsive-g04-s11">G04-P39 — minor — responsive [G04-S11]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:698</code></li>
+<li><strong>Code / label:</strong> <code>'for ${v.quotationNo}',</code></li>
+<li><strong>What staff experience:</strong> Each issued-voucher row puts the voucher number, the scope pill and 'for MFLY-…' in one Row with no wrapping (lines 687-701); at about 390px the three do not fit and the text is clipped.</li>
+<li><strong>Fix:</strong> Stack the row on narrow screens.</li>
+</ul>
+<h3 id="g04-p40--major--consistency-g04-s7">G04-P40 — major — consistency [G04-S7]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:145</code></li>
+<li><strong>Code / label:</strong> <code>title: 'Bookings &amp; vouchers',</code></li>
+<li><strong>What staff experience:</strong> The console has two different things called confirmed bookings (this tab reads the quotation system's MFLY-BKG list through the gateway; the sidebar 'Booking CRM' reads the Firestore collection confirmedBookings, lib/features/admin/booking_repo.dart:58) and four things called vouchers: this tab's MFLY-VCH travel voucher, the Procurement Desk 'Issue voucher', the Booking CRM per-service 'Voucher', and the finance 'Vouchers' section, which are accounting entries. A new staff member cannot tell which screen is the real booking or where to make the document a traveller needs.</li>
+<li><strong>Fix:</strong> Name them apart everywhere ('Travel voucher' against 'Accounting voucher'; 'Quotation bookings' against 'Booking CRM') and cross-link the two booking views.</li>
+</ul>
+<h3 id="g04-p41--major--error-state-g04-s13">G04-P41 — major — error-state [G04-S13]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_masters.dart:200</code></li>
+<li><strong>Code / label:</strong> <code>if (_error != null) {</code></li>
+<li><strong>What staff experience:</strong> The four lists load separately so that 'one failing tab never hides the others' (comment at lines 53-56), but every tab checks the single shared _error, so one failed list replaces all four tabs with 'Could not load masters'.</li>
+<li><strong>Fix:</strong> Keep an error per list: show the lists that loaded and a Retry on the one that failed.</li>
+</ul>
+<h3 id="g04-p42--major--empty-state-g04-s15">G04-P42 — major — empty-state [G04-S15]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_masters.dart:343</code></li>
+<li><strong>Code / label:</strong> <code>title: 'Rate change log',</code></li>
+<li><strong>What staff experience:</strong> The tab says 'Every master edit in the Admin workbook is logged here with who, what, and when' — and shows nothing, ever. No log is loaded; the tab is a description of a feature dressed as an empty state. An admin waits for entries that will never appear.</li>
+<li><strong>Fix:</strong> Remove the tab, or say 'The change log is kept in the rates workbook; it is not shown here.'</li>
+</ul>
+<h3 id="g04-p43--major--label-jargon-g04-s12">G04-P43 — major — label-jargon [G04-S12]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_masters.dart:117</code></li>
+<li><strong>Code / label:</strong> <code>'Rates edited here would bypass the workbook\'s locks, the rate-change log, and the sync fingerprints — so this screen is intentionally read-only. Edit in the Admin workbook; staff copies refresh on sync (~2 min, or SYNC ALL).'</code></li>
+<li><strong>What staff experience:</strong> The admin reads about 'locks', 'sync fingerprints' and 'SYNC ALL' and is told to 'Edit in the Admin workbook' with no link to it. The subtitle is 'Single source of truth — edited in the ADMIN workbook' (line 106).</li>
+<li><strong>Fix:</strong> 'Rates are view-only here. Change them in the rates workbook.' with an 'Open rates workbook' link if the address is known.</li>
+</ul>
+<h3 id="g04-p44--major--status-clarity-g04-s13">G04-P44 — major — status-clarity [G04-S13]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_masters.dart:138</code></li>
+<li><strong>Code / label:</strong> <code>'Sample rows for now — the live masters need the approved script update. Rates shown are 0 (no rate stored).'</code></li>
+<li><strong>What staff experience:</strong> When the live lists are not available the tab shows invented rows named 'SAMPLE — Mock Hotel (not a real rate)' (lib/features/admin/quotation/quotation_adapter.dart:736). The note says rates are shown as 0, but they print as a dash (line 191), and the line under each heading still says 'N rows from the ADMIN workbook — read-only here.' (line 226) about rows that are not from the workbook.</li>
+<li><strong>Fix:</strong> A clear 'Sample data — real rates are not connected yet' badge on the table itself, and no claim that the rows come from the workbook.</li>
+</ul>
+<h3 id="g04-p45--minor--consistency-g04-s13">G04-P45 — minor — consistency [G04-S13]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_masters.dart:198</code></li>
+<li><strong>Code / label:</strong> <code>return const Center(child: CircularProgressIndicator());</code></li>
+<li><strong>What staff experience:</strong> The rate lists load behind a bare spinner while the quotations and bookings tables in the same module show a table skeleton.</li>
+<li><strong>Fix:</strong> Same table skeleton for all three.</li>
+</ul>
+<h3 id="g04-p46--major--hierarchy-g04-s13">G04-P46 — major — hierarchy [G04-S13]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_masters.dart:237</code></li>
+<li><strong>Code / label:</strong> <code>label: Text(c, style: AppType.bodySmall()),</code></li>
+<li><strong>What staff experience:</strong> Each list starts with up to 16 chips naming columns ('B2B Child', 'Season', 'Validity', …). They look like filters and do nothing. The cards below show only two of the six rates (B2C adult and B2B adult, lines 282-284), so child and infant rates, the child/infant rule, meal, season and validity are named but never shown. With no search or sorting, a few hundred hotels is one long scroll.</li>
+<li><strong>Fix:</strong> A real read-only table with those columns, a search box and sorting; drop the chips.</li>
+</ul>
+<h3 id="g04-p47--minor--label-jargon-g04-s14">G04-P47 — minor — label-jargon [G04-S14]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_masters.dart:302</code></li>
+<li><strong>Code / label:</strong> <code>'Quotation types are DATA (QUOTATION TYPES tab): a new business line is a new row, not new code.'</code></li>
+<li><strong>What staff experience:</strong> A sentence for programmers ('DATA', 'not new code') heads the list, and each type is followed by 'Sections: Hotel · Visa · …' with a three-letter code in brackets and no explanation that the code is the number prefix.</li>
+<li><strong>Fix:</strong> 'The kinds of quotation you can make, the prefix each number starts with, and the sections each one includes.'</li>
+</ul>
+<h3 id="g04-p48--major--navigation-dead-end-g04-s16">G04-P48 — major — navigation-dead-end [G04-S16]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_masters.dart:93</code></li>
+<li><strong>Code / label:</strong> <code>title: 'Masters are admin-only',</code></li>
+<li><strong>What staff experience:</strong> Every staff member sees the 'MASTERS' tab, opens it and gets a lock: 'Rate masters live in the ADMIN workbook. Your workspace carries a read-only copy, refreshed automatically on sync.' — words about a spreadsheet workspace they may not use. The four rate requests are still sent for them in the background (initState at line 45 runs before the admin check).</li>
+<li><strong>Fix:</strong> Hide the tab from staff who cannot use it and do not load its data for them.</li>
+</ul>
+<h3 id="g04-p49--major--consistency-g04-s17">G04-P49 — major — consistency [G04-S17]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/quotation_pdf_actions.dart:143</code></li>
+<li><strong>Code / label:</strong> <code>void _print(String link) =&gt; openExternal(link);</code></li>
+<li><strong>What staff experience:</strong> In the shared six-button panel 'Preview PDF', 'Print PDF' and 'Download PDF' are three buttons with one behaviour: each opens the stored link in a new tab (lines 134-143). Staff press 'Print PDF' and get a browser tab.</li>
+<li><strong>Fix:</strong> One 'Open PDF' button, plus real Print and Download only if they do those things.</li>
+</ul>
+<h3 id="g04-p50--minor--consistency-g04-s17">G04-P50 — minor — consistency [G04-S17]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/quotation_pdf_actions.dart:211</code></li>
+<li><strong>Code / label:</strong> <code>label: 'WhatsApp',</code></li>
+<li><strong>What staff experience:</strong> The same six actions exist in three forms with different words: the panel says 'WhatsApp', the compact menu says 'Share on WhatsApp' (line 301), and the list row has its own hand-built copy (admin_quotation_list.dart:797-938) with icon-only buttons. The compact menu itself is used nowhere in lib/.</li>
+<li><strong>Fix:</strong> One shared document-actions component with one set of labels.</li>
+</ul>
+<h3 id="g04-p51--minor--error-state-g04-s17">G04-P51 — minor — error-state [G04-S17]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/quotation_pdf_actions.dart:134</code></li>
+<li><strong>Code / label:</strong> <code>void _download(String link) =&gt; openExternal(link);</code></li>
+<li><strong>What staff experience:</strong> Preview, Print, Download, WhatsApp and Email all hand a link to the browser and never check the result; if the browser blocks the new tab or no mail program is set up, nothing happens and nothing is said. Only 'Copy link' confirms ('PDF link copied').</li>
+<li><strong>Fix:</strong> If the link could not be opened, say so and offer 'Copy link' instead.</li>
+</ul>
+<h3 id="g04-p52--major--error-state-g04-s19">G04-P52 — major — error-state [G04-S19]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/voucher_action.dart:71</code></li>
+<li><strong>Code / label:</strong> <code>messenger.showSnackBar(SnackBar(content: Text('$e')));</code></li>
+<li><strong>What staff experience:</strong> Any failure other than 'not ready' prints the raw exception text in a snackbar — for example 'Exception: API answered 502 with no JSON.' or 'Exception: Sign in as staff first.' (lib/data/admin_api.dart:149 and 163), or a timeout's technical name after 30 seconds.</li>
+<li><strong>Fix:</strong> Map failures to plain sentences ('Could not reach the server. The voucher was not issued. Try again.') with a Retry.</li>
+</ul>
+<h3 id="g04-p53--major--feedback-g04-s19-severity-corrected-was-minor">G04-P53 — major — feedback [G04-S19] (severity corrected: was minor)</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/voucher_action.dart:40</code></li>
+<li><strong>Code / label:</strong> <code>SnackBar(content: Text('Voucher ${link.number} for $subject')));</code></li>
+<li><strong>What staff experience:</strong> The helper waits for the server and only then opens the voucher in a new browser tab (lines 37-38). The project's own note says browsers block a tab that is opened after a wait ('awaiting ... first pushes the launch into a later microtask and Chrome and Safari block it', lib/core/widgets/external_links.dart:30-36). When that happens the only result is a snackbar that reads like a label ('Voucher V-123 for REQ-45') with no 'Open' link, and pressing the button again repeats the same wait-then-open. The helper shows no progress itself; the Booking CRM caller adds none (lib/features/admin/booking_detail.dart:378-383), so the button can sit idle for up to 30 seconds.</li>
+<li><strong>Fix:</strong> Busy state on the pressed button; when the voucher is ready show 'Voucher <number> is ready' with an 'Open' button the user presses (a direct click is never blocked).</li>
+</ul>
+<h3 id="g04-p55--major--error-state-g04-s21">G04-P55 — major — error-state [G04-S21]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/widgets/voucher_pdf_button.dart:38</code></li>
+<li><strong>Code / label:</strong> <code>onPressed: () =&gt; printVoucherPdf(</code></li>
+<li><strong>What staff experience:</strong> The icon starts building a PDF and returns at once: no busy state while it builds, no message when the file is saved, and if the build fails the error is never caught, so nothing at all happens. Staff click again and again.</li>
+<li><strong>Fix:</strong> Await the build: spinner on the icon, 'Voucher PDF downloaded' toast, plain error with Retry.</li>
+</ul>
+<h3 id="g04-p57--minor--consistency-g04-s1">G04-P57 — minor — consistency [G04-S1]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_models.dart:31</code></li>
+<li><strong>Code / label:</strong> <code>transportZiyarat('TRN', 'Transport+Ziyarat', 'T'),</code></li>
+<li><strong>What staff experience:</strong> The same thing is written three ways: the type is 'Transport+Ziyarat' (Type filter and Type column), the builder step is 'Transport &amp; Ziyarat' (admin_quotation_list.dart:787) and the rates tab is 'TRANSPORT + ZIYARAT' (admin_quotation_masters.dart:151). 'Custom/Other' and the status 'Paid Closed' are spreadsheet labels shown as they are.</li>
+<li><strong>Fix:</strong> One display name per thing ('Transport &amp; Ziyarat'), kept apart from the codes and status words the server expects.</li>
+</ul>
+<h3 id="g04-p58--minor--feedback-g04-s5-added-on-verification">G04-P58 — minor — feedback [G04-S5] [added on verification]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:871</code></li>
+<li><strong>Code / label:</strong> <code>? () =&gt; openExternal(quotationWhatsAppUrl(text: shareText()))</code></li>
+<li><strong>What staff experience:</strong> 'Share on WhatsApp' on a row is built without a phone number, and 'Email' in the More actions menu without an address (lines 896-901), because the list row carries only the customer's name (QuotationRow, lines 35-70). WhatsApp opens its 'choose a contact' screen and the mail window opens with an empty To line; staff have to find the customer again by hand although the number and email were typed into the quotation.</li>
+<li><strong>Fix:</strong> Carry the customer's WhatsApp number and email on the row (they are in the stored quotation the list already reads) and pass them, so the chat or email opens addressed to the customer; keep the contact picker only as the fallback.</li>
+</ul>
+<h3 id="g04-p59--major--error-state-g04-s9-added-on-verification">G04-P59 — major — error-state [G04-S9] [added on verification]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/quotation_adapter.dart:676</code></li>
+<li><strong>Code / label:</strong> <code>'Could not reach the quotation system. Check the connection '</code></li>
+<li><strong>What staff experience:</strong> Voucher issue, the bookings list and the rate lists all go through one gateway call. If that call ends in anything other than a finished job - the server refuses the request (lib/data/admin_api.dart:51-53), or the job is still running after 90 seconds ('Still running — the Gateway is taking longer than usual. It has NOT failed: check again shortly, do not re-click.', lib/data/admin_api.dart:107-108) - the adapter throws that message away and shows 'Could not reach the quotation system. Check the connection and try again.' (lines 674-679). On the VOUCHERS tab that tells staff to press 'Issue voucher' again while the first request may still be issuing a number, and every press allocates a new voucher number. A refusal for lack of permission reads as a network fault.</li>
+<li><strong>Fix:</strong> Keep the gateway's own meaning: 'The voucher is still being issued. Do not press again; check in a minute.' for a slow job, the server's reason for a refusal, and 'check the connection' only for a real network failure.</li>
+</ul>
+<h3 id="g04-p60--minor--status-clarity-g04-s9-added-on-verification">G04-P60 — minor — status-clarity [G04-S9] [added on verification]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:645</code></li>
+<li><strong>Code / label:</strong> <code>'Voucher issued: ${_issued!.voucherNo}',</code></li>
+<li><strong>What staff experience:</strong> After a voucher is issued the green line reads only 'Voucher issued: MFLY-VCH-…'; it does not say for which quotation or what it covers. It stays on screen when staff pick the next quotation or type another number (picking and typing clear the error but not this line, lines 583 and 811-814), so a new number in the box sits above the previous voucher's success message and buttons until 'Issue voucher' is pressed again.</li>
+<li><strong>Fix:</strong> 'Voucher MFLY-VCH-… issued for <customer> (<quotation no>, Hotel only)'; move it into the issued list as soon as the form changes.</li>
+</ul>
+<h3 id="g04-p61--minor--consistency-g04-s1-added-on-verification">G04-P61 — minor — consistency [G04-S1] [added on verification]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:98</code></li>
+<li><strong>Code / label:</strong> <code>QuotationStatus? _statusFilter;</code></li>
+<li><strong>What staff experience:</strong> The Status, Type and Client filters (and a tapped KPI card) live only in this tab's own state (lines 98-100). Switching to BOOKINGS &amp; VOUCHERS or MASTERS and back, or leaving the Quotations section, rebuilds the list: the filters silently return to 'All' and the table reloads behind a skeleton, while the search text, sort and page of the same table are remembered for the session (lib/features/admin/widgets/app_table.dart:173-185). Staff come back to a list that is half as they left it.</li>
+<li><strong>Fix:</strong> Remember the filters with the rest of the table state for the session and show active filters as removable chips.</li>
+</ul>
+<h3 id="g04-p62--minor--perceived-performance-g04-s10-added-on-verification">G04-P62 — minor — perceived-performance [G04-S10] [added on verification]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:486</code></li>
+<li><strong>Code / label:</strong> <code>widget.adapter.listQuotations(),</code></li>
+<li><strong>What staff experience:</strong> Every time the VOUCHERS tab opens, the picker downloads the whole 'quotations' collection again (every quotation with its full contents, lib/features/admin/quotation/quotation_adapter.dart:924-931) and starts a second bookings job through the gateway, which is checked every 1.5 seconds (lib/data/admin_api.dart:106); the 60-second reuse kept by the CONFIRMED BOOKINGS tab (lines 199-216) is not shared with it. Staff who press 'Issue voucher' on a booking row wait behind a thin progress bar for a list the previous tab had just loaded. The Quotations list makes the same full download on every open, Refresh and return from the builder (lib/features/admin/quotation/admin_quotation_list.dart:143).</li>
+<li><strong>Fix:</strong> One session cache of quotations and bookings shared by the module's tabs: show the picker at once from it and refresh in the background.</li>
+</ul>
+<h3 id="g04-p63--minor--hierarchy-g04-s1-added-on-verification">G04-P63 — minor — hierarchy [G04-S1] [added on verification]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:442</code></li>
+<li><strong>Code / label:</strong> <code>label: const Text('New quotation'),</code></li>
+<li><strong>What staff experience:</strong> The header gives the title half the width and the controls the other half (SectionToolbar, lib/features/admin/widgets/admin_ui.dart:323-328). Three filters, Refresh and the button do not fit in that half at 1440px, so 'New quotation' drops to a second line and sits in the middle of the page under the filters, about twice the height of the controls above it (test/goldens/phase1-list-rows.png). The one primary action is neither at the top right nor lined up with anything.</li>
+<li><strong>Fix:</strong> Primary button fixed at the top right of the page header; filters in their own bar under the KPI strip.</li>
+</ul>
+<h3 id="g04-p64--minor--status-clarity-g04-s22-added-on-verification">G04-P64 — minor — status-clarity [G04-S22] [added on verification]</h3>
+<ul>
+<li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_masters.dart:127</code></li>
+<li><strong>Code / label:</strong> <code>if (widget.adapter.mastersIsMock)</code></li>
+<li><strong>What staff experience:</strong> The note 'Sample rows for now — the live masters need the approved script update. Rates shown are 0 (no rate stored).' is driven by a flag that starts as 'sample' and only turns off after a live list has loaded (lib/features/admin/quotation/quotation_adapter.dart:889-899). The note does not wait for the load: the first time the tab is opened in a session it shows above the spinner even where real rates are connected and disappears when the rows arrive, and if that first load fails for a network reason it stays, next to 'Could not load masters'. An admin is told the rates are samples when they are not.</li>
+<li><strong>Fix:</strong> Decide 'sample or live' from the finished load and show the sample badge only on a list that actually returned sample rows.</li>
+</ul>
+<h2 id="business-logic-flags-not-ux-fixes">Business-logic flags (not UX fixes)</h2>
+<p>Each of these looks like a bug on screen but may be an intended business rule. None should be changed by the redesign without the owner's decision.</p>
+<ol>
+<li><code>lib/features/admin/quotation/admin_quotation_list.dart:176</code> — Staff scope is applied in the browser by comparing the row's preparedBy text with the viewer's display name, after the whole 'quotations' collection has been read (quotation_adapter.dart:924-927). <strong>Why it looks odd:</strong> A renamed staff member, or two people with the same name, see the wrong list; and every staff browser downloads every quotation with its totals before hiding them. It may be the intended 'ADMIN sees all, STAFF sees their own' rule, enforced only on screen.</li>
+<li><code>lib/features/admin/quotation/admin_quotation_bookings.dart:225</code> — The bookings tab and the voucher picker (lines 486-494) list every booking and every confirmed quotation to every signed-in user; 'Open quotation' (lines 251-266) then opens anyone's quotation, with prices, in the builder. <strong>Why it looks odd:</strong> The Quotations tab hides other people's quotations from staff, but the tab next to it lets the same staff open them. Operations may need all bookings, so it may be intended.</li>
+<li><code>lib/features/admin/quotation/admin_quotation_list.dart:631</code> — KPI 'Sent to customer' counts Sent plus Follow-up; 'Follow-up needed' counts Follow-up again; 'Confirmed' counts Confirmed, Partially Paid, Fully Paid and Paid Closed. Taps filter by one status only. <strong>Why it looks odd:</strong> Looks like a counting bug, but test/quotation_phase2_test.dart:479-480 records 'Sent 2 (sent+followUp)' as the intended numbers.</li>
+<li><code>lib/features/admin/quotation/admin_quotation_list.dart:351</code> — Duplicate keeps the original's frozen rates, exchange rate and discount, clears payments, sets status Draft and number empty, sets the draft's preparedBy to the viewer but leaves header.preparedBy as the original preparer (header copyWith at lines 354-357). <strong>Why it looks odd:</strong> A copy of an old quotation carries old rates and an old exchange rate instead of today's, and two 'prepared by' values that differ. Snapshot pricing is a stated rule of the system, so the frozen rates may be intended.</li>
+<li><code>lib/features/admin/quotation/admin_quotation_list.dart:570</code> — The Net Total cell prints rs(r.netTotalPkr.toInt()) (decimals cut off) while the same column's search and sort text uses toStringAsFixed(0) (rounded), line 564. <strong>Why it looks odd:</strong> Rs 373,450.60 shows as 'Rs 373,450' but is searched as '373451'. Stored totals are already rounded to whole rupees on save (quotation_adapter.dart:349), so this may never differ in practice.</li>
+<li><code>lib/features/admin/quotation/admin_quotation_bookings.dart:525</code> — Each press of 'Issue voucher' calls quotationVoucher, which allocates a new MFLY-VCH number every time (native engine: voucherCount + 1 and 'Re-issued', functions/quotation-native.js:1453-1460). <strong>Why it looks odd:</strong> The other two voucher paths are idempotent on purpose (lib/data/admin_api.dart:119-122: 'every press after the first returns the same number'). Re-issue with a new number may be the Sheets system's intended rule.</li>
+<li><code>lib/features/admin/quotation/admin_quotation_bookings.dart:658</code> — The voucher's PDF buttons work only when the server returns pdfUrl with the voucher number; the native engine stores pdfUrl '' (functions/quotation-native.js:1440-1443). <strong>Why it looks odd:</strong> Looks like a broken download, but it is a server feature that is not built yet; the UI rule 'never a dead button that pretends a PDF exists' is deliberate.</li>
+<li><code>lib/features/admin/quotation/admin_quotation_bookings.dart:78</code> — AdminVoucher.issue always throws (StateError when amounts are present, otherwise UnimplementedError) and is not called by any screen; the real issue path is adapter.issueVoucher with carriesAmounts: false. <strong>Why it looks odd:</strong> Dead-looking code, kept as a written statement of the price-free rule.</li>
+<li><code>lib/features/admin/quotation/quotation_adapter.dart:1367</code> — Bookings without both a take-off and a return date are skipped by the list parser; quotations with an unknown type, client type or status, or no date, are skipped too (lines 1269-1300). <strong>Why it looks odd:</strong> Looks like data loss on screen; the stated rule is 'skipped, never invented'. The counts are kept but never displayed.</li>
+<li><code>lib/features/admin/quotation/quotation_adapter.dart:896</code> — When the server answers 'unsupported action' for quotationMasters, the rate lists fall back to built-in sample rows with rate 0. <strong>Why it looks odd:</strong> Sample hotels on a rates screen look like a bug; it is a deliberate labelled fallback until the live read is switched on.</li>
+<li><code>lib/features/admin/quotation/quotation_pdf_actions.dart:66</code> — WhatsApp numbers: non-digits are stripped and a leading 0 becomes 92; a number typed without the leading 0 (3001234567) is used as it is. <strong>Why it looks odd:</strong> A number saved without 0 or +92 opens a chat with the wrong country code. The 0-to-92 rule is shared with the hotel desk and pinned by test/quotation_pdf_actions_test.dart:77-93.</li>
+<li><code>lib/features/admin/quotation/quotation_pdf_actions.dart:56</code> — The share message carries only the document number, the customer name and the link — never an amount. <strong>Why it looks odd:</strong> A quotation message with no price can look incomplete; the file header states it is deliberate (prices belong in the PDF, vouchers are price-free).</li>
+<li><code>lib/core/utils/export/print_language.dart:44</code> — showPrintLanguageDialog has no caller anywhere in lib/ (grep finds only its own file); the builder only calls PrintLanguagePreference.remember from its 'Document language' picker (admin_quotation_builder.dart:819, 866, 2649). <strong>Why it looks odd:</strong> The owner's order says every PDF action asks Urdu or English first. Today the choice is made once in the builder's last step, and the screens in this group open PDFs that were already rendered. It may be an agreed simplification ('one language truth'), or the dialog was never wired.</li>
+<li><code>lib/features/admin/widgets/voucher_pdf_button.dart:38</code> — The finance 'Download voucher PDF' button builds the accounting voucher PDF straight away, with no language question, and stays available on voided vouchers. <strong>Why it looks odd:</strong> No Urdu/English gate before a PDF is generated; accounting vouchers may be English-only by intent. Showing the button on voided rows is deliberate (file comment lines 15-18).</li>
+<li><code>lib/features/admin/quotation/admin_quotation_masters.dart:40</code> — Rate masters are shown only to Department.superAdmin and are read-only for everyone; rates are edited in the Google Sheets 'Admin workbook'. <strong>Why it looks odd:</strong> A console with no way to change rates looks unfinished; the file header says editing here would bypass the workbook's locks and audit log.</li>
+<li><code>lib/features/admin/quotation/admin_quotation_list.dart:203</code> — Status colours: Draft = waiting, Sent and Partially Paid = working, Follow-up = needs review, Confirmed / Fully Paid / Paid Closed = good, Cancelled = idle grey, Expired = bad red. <strong>Why it looks odd:</strong> Partially Paid sharing a colour with Sent, and Cancelled being quieter than Expired, may surprise; the mapping is written out as a decision in the comment at lines 191-202.</li>
+<li><code>lib/features/admin/quotation/admin_quotation_list.dart:239</code> — After a save in the builder the list shows the row at once with today's date and the locally computed total, then replaces it when the background reload returns. <strong>Why it looks odd:</strong> An edited old quotation briefly shows today's date; described as display-only ('never optimistic money').</li>
+<li><code>lib/features/admin/quotation/admin_quotation_list.dart:245</code> — [added on verification] Every save from the builder sends preparedBy = the signed-in person and status 'Draft' (lib/features/admin/quotation/admin_quotation_builder.dart:606-620; the draft's default status, quotation_adapter.dart:199 and 361), and the native server writer takes the payload's values first (functions/quotation-native.js:322-323). The list's instant row shows exactly that (lines 245-246). So when an admin, or a colleague who opened it from the bookings tab, saves someone else's quotation, it moves into the editor's name and out of the original preparer's 'Your quotations' list (scope rule at line 176), and its status pill reads Draft. <strong>Why it looks odd:</strong> A staff member's quotation vanishing from their list after a correction, and a Confirmed quotation showing Draft, look like bugs. 'The last person to save owns it' may be the intended rule; the status reset is also recorded as a builder flag in group G03. It needs the owner's decision, not a UI workaround.</li>
+<li><code>lib/features/admin/quotation/admin_quotation_bookings.dart:617</code> — [added on verification] The voucher form states 'Vouchers are price-free with an APPROVED stamp'. The native server stamps the voucher CANCELLED when the booking is cancelled, and refuses a booking that is neither confirmed nor cancelled (functions/quotation-native.js:1396-1404). <strong>Why it looks odd:</strong> A cancelled booking still gets a numbered voucher, stamped CANCELLED. It looks like a mistake but is written as a rule ('a cancelled booking prints a CANCELLED voucher'); the sentence on screen is then not always true.</li>
+<li><code>lib/features/admin/quotation/admin_quotation_bookings.dart:262</code> — [added on verification] 'Open quotation' on a booking row hands the builder a header with preparedBy = the viewer's own name; the bookings list carries no preparer at all (AdminBooking, lines 31-54). <strong>Why it looks odd:</strong> For a record whose lines cannot be loaded (made in Google Sheets, or a failed load) the builder keeps the header it was given (lib/features/admin/quotation/admin_quotation_builder.dart:439-446), so 'Prepared by' shows the person looking at it. Harmless when the full record loads and replaces the header; possibly intended as a placeholder.</li>
+</ol>
+<h2 id="must-keep-behaviours-found-here">Must-keep behaviours found here</h2>
+<p>Restyle, never remove. Test files are listed where a test pins the exact text or key.</p>
+<ul>
+<li>List KPI strip: four tappable cards Drafts / Sent to customer / Confirmed / Follow-up needed that set the Status filter — <code>lib/features/admin/quotation/admin_quotation_list.dart:627</code></li>
+<li>Test pins the four KPI labels as rendered ('DRAFTS', 'SENT TO CUSTOMER', 'CONFIRMED', 'FOLLOW-UP NEEDED'), the PDF chip texts, 'Open / Edit', 'Download PDF' and the 'Refresh' tooltip — <code>test/quotation_phase2_test.dart:482</code></li>
+<li>Autosave draft restore: 'Continue where you left off' card with type, customer, travellers, step progress, 'Autosaved <age>', 'Continue building' and 'Discard draft' — <code>lib/features/admin/quotation/admin_quotation_list.dart:683</code></li>
+<li>Test pins the continue card: 'Continue where you left off', 'Continue building', tapping 'Discard draft' removes the card — <code>test/quotation_phase2_test.dart:522</code></li>
+<li>Autosave store: one localStorage slot per staff name ('mf.quotation.autosave.<name>'), new quotations only, cleared on successful save — <code>lib/features/admin/quotation/quotation_draft_store.dart:68</code></li>
+<li>Popup-guided creation: 'New quotation' calls showNewQuotationFlow and opens the builder prefilled; cancelling opens nothing — <code>lib/features/admin/quotation/admin_quotation_list.dart:274</code></li>
+<li>Per-row actions: Open / Edit, Download PDF, Print PDF, Share on WhatsApp, Duplicate, plus More actions (Preview PDF, Copy link, Email) and the row's Open — <code>lib/features/admin/quotation/admin_quotation_list.dart:797</code></li>
+<li>Duplicate rule: same content, no number, status Draft, payments cleared, preparedBy = viewer; a Sheets-only record refuses with a message — <code>lib/features/admin/quotation/admin_quotation_list.dart:333</code></li>
+<li>PDF status chip per row: 'PDF stored' / 'No PDF yet'; PDF actions disabled with the reason until a PDF link exists — <code>lib/features/admin/quotation/admin_quotation_list.dart:587</code></li>
+<li>Refresh keeps rows on screen (background reload) and the list reloads after returning from the builder; saved row appears at once (optimistic row) — <code>lib/features/admin/quotation/admin_quotation_list.dart:133</code></li>
+<li>Role scope: super admin sees all quotations, staff see their own (preparedBy) — <code>lib/features/admin/quotation/admin_quotation_list.dart:175</code></li>
+<li>Quotation status colour mapping onto the shared StatusTone grammar — <code>lib/features/admin/quotation/admin_quotation_list.dart:203</code></li>
+<li>List loading skeleton keyed 'console-table-skeleton' (delayed), error state 'Could not load quotations' with 'Try again' — <code>lib/features/admin/quotation/admin_quotation_list.dart:487</code></li>
+<li>Tests pin the list error state text and the skeleton key for list and bookings — <code>test/quotation_console_phase1_test.dart:523</code></li>
+<li>Remembered table state keys 'admin.quotations' and 'admin.quotation.bookings' (search, sort, columns, page survive leaving the section) — <code>lib/features/admin/quotation/admin_quotation_list.dart:504</code></li>
+<li>Numbering formats are display patterns only; the UI never allocates MFLY-<TYPE>-<YEAR>-<NNNN>, MFLY-BKG-YYYY-NNNN or MFLY-VCH-YYYY-NNNN — <code>lib/features/admin/quotation/admin_quotation_models.dart:166</code></li>
+<li>Enum labels are wire values: status.label, clientType.label, discountType.label, basis.label and scope.label are sent to and parsed from the server; type.code is the number prefix. Display text may change only through a separate display map — <code>lib/features/admin/quotation/quotation_adapter.dart:254</code></li>
+<li>Pricing math: QuotationPricing (gross, discount types incl. Round To Total, blank discount = no discount, net) and default ROE 77 — <code>lib/features/admin/quotation/admin_quotation_models.dart:517</code></li>
+<li>liveQuotationPricing — the one line-total grammar shared by screen and PDF; used by the list's optimistic row — <code>lib/features/admin/quotation/document/document_wiring.dart:107</code></li>
+<li>Voucher picker: searchable list of confirmed quotations and bookings that fills the number; typed number stays as the fallback — <code>lib/features/admin/quotation/admin_quotation_bookings.dart:723</code></li>
+<li>Booking row 'Issue voucher' pre-fills the voucher form's quotation number and switches to the VOUCHERS tab; 'Open quotation' opens the builder — <code>lib/features/admin/quotation/admin_quotation_bookings.dart:165</code></li>
+<li>Test pins booking row actions, the prefill and 'Issued this session' after issuing — <code>test/quotation_phase2_test.dart:668</code></li>
+<li>Voucher money rule: vouchers are price-free; issueVoucher is always called with carriesAmounts: false, a true value refuses before any call, and a server refusal is shown verbatim — <code>lib/features/admin/quotation/admin_quotation_bookings.dart:525</code></li>
+<li>Voucher error codes and messages from the adapter (voucher_amount_local, voucher_failed) and server (voucher_refused, voucher_state_unknown) are shown as received — <code>lib/features/admin/quotation/quotation_adapter.dart:1601</code></li>
+<li>Seven voucher scopes FULL / HOTEL / TRANSPORT / ZIYARAT / VISA / FLIGHT / TOUR (sent as scope.label) — <code>lib/features/admin/quotation/admin_quotation_models.dart:131</code></li>
+<li>Bookings carry no money fields by construction (AdminBooking has no amount) — <code>lib/features/admin/quotation/admin_quotation_bookings.dart:31</code></li>
+<li>Bookings list session reuse for 60 seconds; Refresh always re-reads — <code>lib/features/admin/quotation/admin_quotation_bookings.dart:199</code></li>
+<li>Rate masters are read-only in the console; sample rows are labelled as samples (mastersIsMock) and a rate of 0 prints as a dash; four lists load in parallel — <code>lib/features/admin/quotation/admin_quotation_masters.dart:127</code></li>
+<li>Stored-PDF link rule: stored URL first, else Drive view link from the file id, else disabled with 'PDF not stored yet — save the PDF to Drive first' — <code>lib/features/admin/quotation/quotation_pdf_actions.dart:39</code></li>
+<li>Share text is amount-free: greeting, customer name, document kind and number, link — <code>lib/features/admin/quotation/quotation_pdf_actions.dart:49</code></li>
+<li>WhatsApp link rule (digits only, leading 0 becomes 92, no phone opens the share picker) and mailto with subject '<kind> <number> — MavensFLY Travel &amp; Tours' — <code>lib/features/admin/quotation/quotation_pdf_actions.dart:64</code></li>
+<li>Tests pin the six action labels, the disabled reason text, 'PDF link copied' and the compact menu labels — <code>test/quotation_pdf_actions_test.dart:118</code></li>
+<li>Voucher 409 'not ready' is a dialog listing blockers, not an error; issue is idempotent on the server for Procurement and Booking CRM — <code>lib/features/admin/voucher_action.dart:41</code></li>
+<li>Finance voucher download stays available on voided vouchers; tooltip 'Download voucher PDF' pinned by test/voucher_pdf_button_test.dart:36 — <code>lib/features/admin/widgets/voucher_pdf_button.dart:37</code></li>
+<li>PDF entry points (do not change designs): renderQuotationPdf dispatches on doc.theme to buildQuotationPdfPremium / buildQuotationPdfSimple; renderVoucherPdf to buildVoucherPdf — <code>lib/features/admin/quotation/document/document_pdf.dart:20</code></li>
+<li>PDF theme choice: DocumentTheme premium ('premium') and simple ('simple'); stored per quotation and sent as theme.code; unknown codes fall back to premium — <code>lib/features/admin/quotation/document/document_models.dart:20</code></li>
+<li>Document language: DocumentLanguage english ('en') and urdu ('ur'), per quotation, default English — <code>lib/features/admin/quotation/document/document_models.dart:42</code></li>
+<li>Urdu/English pre-print language gate: showPrintLanguageDialog - title 'Print language · پرنٹ کی زبان', the line 'Choose the language for this document.', two choices 'English' and 'اردو (Urdu)' (Urdu can be shown disabled with a reason), buttons 'Cancel · منسوخ کریں' and 'Print · پرنٹ کریں'; cancelling returns nothing and the caller must not build the PDF; PrintLanguagePreference.last remembers the choice for the session (default English) (labels corrected on verification) — <code>lib/core/utils/export/print_language.dart:44</code></li>
+<li>Stored PDF is rendered locally from the draft with the saved number (no SAMPLE banner) via buildQuotationDocumentFromDraft and stored with quotationPdfStore — <code>lib/features/admin/quotation/quotation_adapter.dart:1101</code></li>
+<li>Voucher documents are price-free by construction: VoucherDocument.issue throws if any amount is present — <code>lib/features/admin/quotation/document/document_models.dart:414</code></li>
+<li>Terms, included and excluded lists come from settings/docs (quotationTerms, quotationTermsUrdu, quotationIncluded, quotationExcluded) — <code>lib/features/admin/quotation/document/document_wiring.dart:426</code></li>
+<li>PDF fonts and logos load through DocPdfFonts.init from assets/pdf/ with a built-in fallback — <code>lib/features/admin/quotation/document/document_pdf_fonts.dart:63</code></li>
+<li>Golden renders that will need re-approval after a restyle: list rows, list skeleton, vouchers tab, stored-PDF actions panel — <code>test/phase1_goldens_test.dart:226</code></li>
+<li>[added on verification] Voucher PDF entry points: buildVoucherDocument dispatches on doc.theme to the premium or simple voucher shell; buildVoucherPdf saves it; the renderer never prints an amount column (tables built price-free) — <code>lib/features/admin/quotation/document/voucher_pdf.dart:23</code></li>
+<li>[added on verification] Default PDF theme is an admin-only setting: DocumentSettings.documentTheme, default premium, stored as {'documentTheme': code} — <code>lib/features/admin/quotation/document/document_models.dart:68</code></li>
+<li>[added on verification] SAMPLE / PREVIEW rule on the PDF: a quotation document with no number is a sample (isSample: header.quotationNo.isEmpty) and a voucher with no number is a preview (isPreview) - the banner is decided by the data, never by the screen — <code>lib/features/admin/quotation/document/document_models.dart:372</code></li>
+<li>[added on verification] Sample-PDF script (developer tool, not part of the app): main() writes eight sample PDFs - premium and simple, quotation and voucher, English and Urdu — <code>lib/features/admin/quotation/document/render_sample_pdfs.dart:19</code></li>
+<li>[added on verification] Eight quotation types with their number prefix and section letters (H hotel, V visa, T transport and ziyarat, O flights / tours / other); the letters decide which builder steps exist and the list's resume card mirrors them (admin_quotation_list.dart:783-791) — <code>lib/features/admin/quotation/admin_quotation_models.dart:27</code></li>
+<li>[added on verification] 'Confirmed family' = Confirmed, Partially Paid, Fully Paid, Paid Closed (isConfirmedFamily); it feeds the Confirmed KPI and the voucher picker — <code>lib/features/admin/quotation/admin_quotation_models.dart:80</code></li>
+<li>[added on verification] One date shape and one money shape in the list: dayOf ('21 Oct 2026') and rs ('Rs 45,000') — <code>lib/features/admin/widgets/admin_ui.dart:994</code></li>
+<li>[added on verification] Gateway honesty rule: a job that has not finished in time is reported as 'Still running … do not re-click', never as failed; a failed job keeps its recorded message and job id so code / issuedNumber can be re-read — <code>lib/data/admin_api.dart:107</code></li>
+</ul>
+<p><strong>Not found in these files:</strong> the quotation <em>validity indicator</em> (the list row carries no valid-until date — see the comment at <code>lib/features/admin/quotation/admin_quotation_list.dart:623-626</code>; it lives in the builder, group G03).</p>
+<h2 id="backend-contract-touched">Backend contract touched</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Name</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>firestore-read</td>
+<td>quotations (whole collection, orderBy date desc) — the list</td>
+<td><code>lib/features/admin/quotation/quotation_adapter.dart:925</code></td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td>quotations/{number} — reopen and Duplicate</td>
+<td><code>lib/features/admin/quotation/quotation_adapter.dart:984</code></td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td>gatewayJobs/{jobId} — re-read of a failed job for code / issuedNumber</td>
+<td><code>lib/features/admin/quotation/quotation_adapter.dart:659</code></td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td>settings/docs — terms and included/excluded for the local PDF render</td>
+<td><code>lib/features/admin/quotation/quotation_adapter.dart:697</code></td>
+</tr>
+<tr>
+<td>http</td>
+<td>POST /admin/gateway (adminGateway) — transport for every quotation action</td>
+<td><code>lib/features/admin/quotation/quotation_adapter.dart:654</code></td>
+</tr>
+<tr>
+<td>gateway</td>
+<td>quotationBookings</td>
+<td><code>lib/features/admin/quotation/quotation_adapter.dart:1340</code></td>
+</tr>
+<tr>
+<td>gateway</td>
+<td>quotationVoucher {quotationNo, scope}</td>
+<td><code>lib/features/admin/quotation/quotation_adapter.dart:1608</code></td>
+</tr>
+<tr>
+<td>gateway</td>
+<td>quotationMasters {kind: hotel</td>
+<td>visa</td>
+</tr>
+<tr>
+<td>gateway</td>
+<td>quotationSave {quotation, theme, quotationNo?} (reached through the builder opened from the list)</td>
+<td><code>lib/features/admin/quotation/quotation_adapter.dart:1454</code></td>
+</tr>
+<tr>
+<td>gateway</td>
+<td>quotationPdfStore {quotationNo, theme, pdfBase64, fileName}</td>
+<td><code>lib/features/admin/quotation/quotation_adapter.dart:1530</code></td>
+</tr>
+<tr>
+<td>gateway</td>
+<td>quotationStatus {quotationNo, status}</td>
+<td><code>lib/features/admin/quotation/quotation_adapter.dart:1630</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>adapter.listQuotations() call from the list</td>
+<td><code>lib/features/admin/quotation/admin_quotation_list.dart:143</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>adapter.getQuotation(number) call from Duplicate</td>
+<td><code>lib/features/admin/quotation/admin_quotation_list.dart:336</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>adapter.listBookings() call from the bookings tab</td>
+<td><code>lib/features/admin/quotation/admin_quotation_bookings.dart:225</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>adapter.listQuotations() + listBookings() for the voucher picker</td>
+<td><code>lib/features/admin/quotation/admin_quotation_bookings.dart:486</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>adapter.issueVoucher(quotationNo, scope, carriesAmounts: false)</td>
+<td><code>lib/features/admin/quotation/admin_quotation_bookings.dart:525</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>adapter.getMasters(kind) x4 in parallel</td>
+<td><code>lib/features/admin/quotation/admin_quotation_masters.dart:75</code></td>
+</tr>
+<tr>
+<td>http</td>
+<td>POST /admin/voucher/{requestId} (Procurement Desk voucher; 409 = not ready with blockers)</td>
+<td><code>lib/data/admin_api.dart:128</code></td>
+</tr>
+<tr>
+<td>http</td>
+<td>POST /admin/booking-voucher/{bookingNumber}/{componentId} (Booking CRM voucher)</td>
+<td><code>lib/data/admin_api.dart:142</code></td>
+</tr>
+<tr>
+<td>auth</td>
+<td>Firebase ID token as Bearer on the voucher endpoints</td>
+<td><code>lib/data/admin_api.dart:151</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>External link https://drive.google.com/file/d/{id}/view (stored PDF)</td>
+<td><code>lib/features/admin/quotation/quotation_pdf_actions.dart:43</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>External link https://wa.me/{phone}?text=… (share)</td>
+<td><code>lib/features/admin/quotation/quotation_pdf_actions.dart:68</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>mailto:{email}?subject=…&amp;body=… (share)</td>
+<td><code>lib/features/admin/quotation/quotation_pdf_actions.dart:80</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>Clipboard.setData (Copy link)</td>
+<td><code>lib/features/admin/quotation/quotation_pdf_actions.dart:150</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>localStorage 'mf.quotation.numberingBanner.dismissed'</td>
+<td><code>lib/features/admin/quotation/admin_quotation_list.dart:114</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>localStorage 'mf.quotation.autosave.<name>' (read, cleared by Discard draft)</td>
+<td><code>lib/features/admin/quotation/admin_quotation_list.dart:326</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>Local PDF build printVoucherPdf (accounting voucher, no network)</td>
+<td><code>lib/features/admin/widgets/voucher_pdf_button.dart:38</code></td>
+</tr>
+<tr>
+<td>firestore-read</td>
+<td>gatewayJobs/{jobId} — polled every 1.5 s until the job leaves 'running' (90 s default wait) [added on verification]</td>
+<td><code>lib/data/admin_api.dart:81</code></td>
+</tr>
+<tr>
+<td>http</td>
+<td>Voucher link: kApiBase + the url returned by the voucher endpoint, opened in a new browser tab [added on verification]</td>
+<td><code>lib/data/admin_api.dart:177</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>Bundled assets assets/pdf/<name> (PDF fonts and logos) loaded for the local render [added on verification]</td>
+<td><code>lib/features/admin/quotation/quotation_adapter.dart:1571</code></td>
+</tr>
+<tr>
+<td>other</td>
+<td>In-memory table state '_tableMemory' keyed 'admin.quotations' / 'admin.quotation.bookings' (session only, not stored) [added on verification]</td>
+<td><code>lib/features/admin/widgets/app_table.dart:185</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>No Firestore <strong>write</strong> is made from any of these seven files; every write goes through a gateway action or one of the two voucher endpoints.</p>
+<h2 id="design-system-usage-numbers-from-grep-over-these-seven-files-only">Design-system usage (numbers from grep over these seven files only)</h2>
+<p>Commands (run from the repo root):</p>
+<pre><code>F=&quot;lib/features/admin/quotation/admin_quotation_list.dart \
+   lib/features/admin/quotation/admin_quotation_bookings.dart \
+   lib/features/admin/quotation/admin_quotation_masters.dart \
+   lib/features/admin/quotation/quotation_pdf_actions.dart \
+   lib/features/admin/voucher_action.dart \
+   lib/features/admin/widgets/voucher_pdf_button.dart \
+   lib/features/admin/quotation/admin_quotation_models.dart&quot;
+grep -Eo '&lt;pattern&gt;' $F | wc -l            # occurrences
+grep -Eoh '&lt;pattern&gt;' $F | sort | uniq -c  # by name
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Pattern</th>
+<th>Count</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Raw colour literals</td>
+<td><code>Color\(0x</code></td>
+<td>0</td>
+<td></td>
+</tr>
+<tr>
+<td>Material named colours</td>
+<td><code>Colors\.[a-zA-Z]+</code></td>
+<td>1</td>
+<td><code>Colors.white</code>, list <code>:711</code></td>
+</tr>
+<tr>
+<td>Older console palette</td>
+<td><code>\bcc\.[a-zA-Z0-9]+</code></td>
+<td>71</td>
+<td>textSecondary 13, line 11, ink700 7, textTertiary 6, textPrimary 6, success 6, ink500 6, ink50 5, surface 3, ink800 3, warning 2, error 2, mist 1</td>
+</tr>
+<tr>
+<td>Newer tokens</td>
+<td><code>AdminColors\.</code></td>
+<td>0</td>
+<td></td>
+</tr>
+<tr>
+<td>Newer tokens</td>
+<td><code>AdminSpacing\.\|AdminRadius\.\|AdminShadow\.</code></td>
+<td>0</td>
+<td></td>
+</tr>
+<tr>
+<td>Font-size literals</td>
+<td><code>fontSize:</code></td>
+<td>4</td>
+<td>all <code>12.5</code>, the four compact row buttons (list <code>:832</code>, <code>:855</code>; bookings <code>:347</code>, <code>:360</code>)</td>
+</tr>
+<tr>
+<td>Inline text styles</td>
+<td><code>TextStyle\(</code></td>
+<td>4</td>
+<td>the same four lines</td>
+</tr>
+<tr>
+<td>Older type scale</td>
+<td><code>AppType\.[a-zA-Z0-9]+</code></td>
+<td>39</td>
+<td>bodySmall 28, h3 7, body 4</td>
+</tr>
+<tr>
+<td>Google Fonts direct</td>
+<td><code>GoogleFonts\.</code></td>
+<td>0</td>
+<td>(fonts come through <code>AppType</code>)</td>
+</tr>
+<tr>
+<td>Older spacing / radius / shadow tokens</td>
+<td><code>AppSpace\.</code> / <code>AppRadius\.</code> / <code>AppShadows\.</code></td>
+<td>7 / 4 / 1</td>
+<td></td>
+</tr>
+<tr>
+<td>Hand-typed radii</td>
+<td><code>BorderRadius\.circular\([0-9]+\)</code></td>
+<td>8</td>
+<td>seven <code>8</code>, one <code>3</code></td>
+</tr>
+<tr>
+<td>Hand-typed paddings</td>
+<td><code>EdgeInsets\.[a-zA-Z]+\([^A)]*[0-9]</code></td>
+<td>28</td>
+<td>16, 12, 10, 8 mixed</td>
+</tr>
+<tr>
+<td>Hand-typed gaps</td>
+<td><code>SizedBox\((width\|height): [0-9]+</code></td>
+<td>33</td>
+<td>2, 4, 5, 6, 8, 12 …</td>
+</tr>
+<tr>
+<td><code>ElevatedButton</code></td>
+<td><code>ElevatedButton</code></td>
+<td>0</td>
+<td></td>
+</tr>
+<tr>
+<td><code>FilledButton</code></td>
+<td><code>FilledButton(\.icon)?\(</code></td>
+<td>8</td>
+<td>list 4, bookings 3, masters 1</td>
+</tr>
+<tr>
+<td><code>OutlinedButton</code></td>
+<td><code>OutlinedButton(\.icon)?\(</code></td>
+<td>3</td>
+<td></td>
+</tr>
+<tr>
+<td><code>TextButton</code></td>
+<td><code>TextButton(\.icon)?\(</code></td>
+<td>2</td>
+<td>"Discard draft", dialog "Close"</td>
+</tr>
+<tr>
+<td><code>IconButton</code></td>
+<td><code>IconButton\(</code></td>
+<td>5</td>
+<td>all five have a tooltip; 0 without</td>
+</tr>
+<tr>
+<td><code>PopupMenuButton</code></td>
+<td><code>PopupMenuButton</code></td>
+<td>2</td>
+<td>both have a tooltip</td>
+</tr>
+<tr>
+<td><code>SnackBar</code></td>
+<td><code>\bSnackBar\(</code></td>
+<td>7</td>
+<td>list 4, voucher_action 2, pdf_actions 1; none has an action button</td>
+</tr>
+<tr>
+<td><code>AlertDialog</code></td>
+<td><code>AlertDialog\(</code></td>
+<td>1</td>
+<td>voucher "not ready"</td>
+</tr>
+<tr>
+<td>Spinners</td>
+<td><code>CircularProgressIndicator</code></td>
+<td>2</td>
+<td>list refresh icon, masters loading</td>
+</tr>
+<tr>
+<td>Progress bars</td>
+<td><code>LinearProgressIndicator</code></td>
+<td>2</td>
+<td>resume-card progress (not a loader), picker loading</td>
+</tr>
+<tr>
+<td>Skeletons</td>
+<td><code>ConsoleTableSkeleton</code></td>
+<td>2</td>
+<td>list, bookings</td>
+</tr>
+<tr>
+<td>All-capitals tab labels</td>
+<td><code>text: '[A-Z +&amp;]{4,}'</code></td>
+<td>8</td>
+<td>plus three more in <code>admin_quotation_button.dart</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Shared components used (older set, <code>widgets/admin_ui.dart</code> and <code>widgets/app_table.dart</code>): <code>SectionToolbar</code> 3, <code>FilterDropdown</code> 3, <code>AppTable</code> 2, <code>StatCard</code> 4, <code>StatusPill</code> 2, <code>ConsoleSelectCard</code> 1, <code>EmptyState</code> 5, <code>ConsoleTableSkeleton</code> 2; helpers <code>rs</code>, <code>dayOf</code>. Plain Material used directly: <code>TabBar</code> 2, <code>Chip</code> 1, <code>Card</code> 2, <code>ListTile</code> 12, <code>Tooltip</code> 2, <code>TextField</code> 2 (each with a hand-built border), <code>showDialog</code> 1.</p>
+<p>Reading of the numbers: these screens are consistent with each other and with the older system, and not at all with the newer tokens. The gaps the redesign has to fill are components, not colours — there is no shared row-actions menu, no confirm dialog, no toast with an action, no inline form field with label and error, and the three loading styles (skeleton, spinner, thin bar) are chosen screen by screen.</p>
+<h2 id="redesign-recommendations">Redesign recommendations</h2>
+<p>Behaviour and backend calls stay identical in every item below. Numbers, pricing, voucher rules, error codes and PDF output are not touched.</p>
+<h3 id="pattern-a--list-page-quotations-g04-s1-to-s6-bookings-g04-s8">Pattern A — list page (Quotations G04-S1 to S6, Bookings G04-S8)</h3>
+<ul>
+<li><strong>Layout:</strong> page header (title, one-line plain subtitle, the single primary button on the right) › KPI strip › filter bar › table. The page has one vertical scroll; the table header and filter bar stay visible. The numbering notice (S4) becomes a help tooltip and one line in the first-use empty state.</li>
+<li><strong>Primary action:</strong> <code>New quotation</code> in the page header and nowhere else. On Bookings there is no page-level primary; the row action is <code>Create voucher…</code>.</li>
+<li><strong>Rows:</strong> the quotation number is the link that opens the record and is never truncated; customer second; status as the shared pill; PDF state as a small chip. Row actions: Open (the link), one or two icon actions that stay on screen (PDF, WhatsApp), then one menu holding every other action exactly once — Open / Edit, Open PDF (Download and Print are the viewer's job, or made real), Share on WhatsApp, Copy link, Email, Duplicate. All eight of today's actions remain reachable.</li>
+<li><strong>KPI strip (must-keep):</strong> the four counts as compact selectable cards; the active one is highlighted and a second tap clears it; each number equals the rows its tap shows. An admin gets a "Prepared by" column and filter.</li>
+<li><strong>Resume card (must-keep):</strong> a slim banner above the table; <code>Continue</code> is its one button; <code>Discard</code> asks first or offers Undo; starting a copy or a new quotation while a draft exists asks which to keep.</li>
+<li><strong>States:</strong> table skeleton on first load; background refresh keeps rows and reports failure with the time of the last good load; first-use empty state with the <code>New quotation</code> button; filtered empty state with <code>Clear filters</code>; "N quotations could not be shown" when the adapter reports skipped rows. Filters are remembered for the session with the rest of the table state and shown as removable chips (G04-P61).</li>
+<li><strong>Narrow (~390px):</strong> filters collapse into one <code>Filters</code> button, the KPI strip scrolls sideways, each row becomes a card (number, customer, total, status, PDF chip, a menu button), and the resume banner stacks.</li>
+<li><strong>Shared components needed:</strong> page header, KPI/filter card, data table with fixed identity column and row menu, row card for phones, status pill, toast with action, confirm dialog, empty-state and error-state blocks.</li>
+</ul>
+<h3 id="pattern-b--issue-a-document-form-vouchers-g04-s9-to-s11">Pattern B — issue-a-document form (Vouchers G04-S9 to S11)</h3>
+<ul>
+<li><strong>Layout:</strong> a single column no wider than about 640px: 1) "Which booking?" — the picker (must-keep) as a search-select, one line per booking, with "Enter a number instead" as the fallback; the choice is then shown as a summary card (booking no, quotation no, customer, dates). 2) "What should the voucher cover?" — seven plain-language choices mapped to the same seven server values. 3) one line: "Vouchers never show prices." 4) the button.</li>
+<li><strong>Primary action:</strong> <code>Issue voucher</code>, disabled until a booking is chosen; a confirm names the customer and the cover, and warns when a voucher was already issued for that booking.</li>
+<li><strong>After issuing:</strong> a success card with the voucher number and the shared document actions; if the server sent no PDF, say so in plain words instead of six grey buttons. The issued list is kept for the whole session at module level and survives tab changes.</li>
+<li><strong>States:</strong> picker skeleton and Retry; inline field errors; server refusals shown verbatim in an error block at the form; a job that is still running says so and tells staff not to press again (G04-P59); the success line names the customer and quotation and does not outlive the form (G04-P60).</li>
+<li><strong>Narrow:</strong> already a single column; issued rows stack.</li>
+<li><strong>Navigation:</strong> Bookings and Vouchers become two sibling views (or the voucher form opens as a side panel from a booking row) — no second tab bar under the first (G04-S7).</li>
+</ul>
+<h3 id="pattern-c--read-only-reference-tables-rate-masters-g04-s12-to-s16">Pattern C — read-only reference tables (Rate masters G04-S12 to S16)</h3>
+<ul>
+<li><strong>Layout:</strong> one page "Rates used in quotations", admin only (the entry is hidden from everyone else), with a simple switch between Hotel, Visa, Transport &amp; Ziyarat, Services and Quotation types. Each list is a real table: name, details, the six rates, child/infant rule; search and sort; a "Sample data" badge on the table when the live list is not connected, decided only after the load has finished (G04-P64).</li>
+<li><strong>Primary action:</strong> none — optionally a secondary "Open rates workbook" link if the address is available.</li>
+<li><strong>States:</strong> table skeleton per list; error and Retry per list; the change-log tab is removed until there is something to show.</li>
+<li><strong>Narrow:</strong> table scrolls sideways with the name column fixed, or rows become cards.</li>
+</ul>
+<h3 id="pattern-d--document-actions-g04-s17-s18-and-the-row-copy-in-s5s6">Pattern D — document actions (G04-S17, S18, and the row copy in S5/S6)</h3>
+<ul>
+<li>One shared component in two sizes (button group and row menu) with one set of labels and one behaviour per label: <code>Open PDF</code>, <code>Share on WhatsApp</code>, <code>Email</code>, <code>Copy link</code> (and real <code>Print</code> / <code>Download</code> only if they are made to do that). When there is no PDF it shows the reason inline and, where possible, the action that fixes it. The link rule, the amount-free share text, the WhatsApp number rule and the mailto subject stay exactly as they are (tests pin them). Callers pass the customer's name, WhatsApp number and email when they know them — the list rows included (G04-P58).</li>
+</ul>
+<h3 id="pattern-e--issue-open-and-report-g04-s19-s20-s21">Pattern E — issue, open and report (G04-S19, S20, S21)</h3>
+<ul>
+<li>One helper for "press, wait, get a document": the pressed control shows progress; success is a toast "Voucher <number> is ready" with an <code>Open</code> action that the user presses (a tab opened after a network wait can be blocked; a direct click is not — G04-P53); "not ready" stays a dialog with the list of what to fix plus a way to the record; every other failure is a plain sentence with Retry. The finance download icon (S21) uses the same helper: busy state, "Downloaded" toast, plain error; it stays available on voided vouchers.</li>
+</ul>
+<h3 id="naming-to-settle-before-design-starts">Naming to settle before design starts</h3>
+<ul>
+<li>"Voucher" means four things in the console (G04-P40). Suggested: <strong>Travel voucher</strong> (customer document — this module, Procurement Desk, Booking CRM) and <strong>Accounting voucher</strong> (finance).</li>
+<li>"Confirmed bookings" exists twice (this tab and Booking CRM). Decide whether the quotation module's list is renamed ("Quotation bookings") or folded into Booking CRM's navigation; either way the two should link to each other.</li>
+<li>All-capitals tab labels (<code>QUOTATIONS</code>, <code>CONFIRMED BOOKINGS</code>, <code>RATE CHANGE LOG</code>, …) become sentence case in the one navigation model.</li>
+</ul>
+<h2 id="refuted-on-verification">Refuted on verification</h2>
+<p>Removed from the problem list after opening the cited code. IDs are not reused.</p>
+<ul>
+<li><strong>G04-P54</strong> — the dialog opens on top of the record it talks about (the Procurement Desk request card, lib/features/admin/admin_hotel_desk.dart:4344-4376, or the Booking CRM booking detail, lib/features/admin/booking_detail.dart:378-383), so 'Close' returns staff to the place where the missing items are fixed; hyphens as bullets (voucher_action.dart:59) are a styling note, not something staff trip over. The restyle of the dialog is already covered by redesign Pattern E.</li>
+<li><strong>G04-P56</strong> — the button has a tooltip that shows on hover and on a long press ('Download voucher PDF', voucher_pdf_button.dart:37), only the glyph is 16px (iconSize) - the IconButton keeps its default hit area - and the Void button beside it does not act on a slip: it opens a 'Void this voucher?' confirm dialog (lib/features/admin/admin_finance.dart:813-817). The row's layout and the one-click 'Approve entry' icon next to it (admin_finance.dart:798-808) belong to the finance register's group, not to this widget.</li>
+</ul></div></body></html>

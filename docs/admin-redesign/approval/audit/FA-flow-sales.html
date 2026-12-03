@@ -1,0 +1,669 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sales flow, end to end: lead &gt; quotation &gt; PDF &gt; send &gt; booking &gt; voucher &gt; payment</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="sales-flow-end-to-end-lead--quotation--pdf--send--booking--voucher--payment">Sales flow, end to end: lead &gt; quotation &gt; PDF &gt; send &gt; booking &gt; voucher &gt; payment</h1>
+<p>Job FA. Phase 0 (describe today). Read-only on the product. Every statement comes from the code at the cited <code>path:line</code>; nothing was run in a browser. Paths are under <code>lib/features/admin/</code> unless they start with <code>lib/</code>, <code>functions/</code> or <code>server/</code>. Click counts are worked out from the code and exclude typing.</p>
+<p>[added on verification] <strong>Which quotation server answers is not in the repository.</strong> The console calls the same gateway actions either way, but the server picks one of two engines from a setting on the live server: <code>QUOTATION_ENGINE=native</code> sends them to the Firestore engine in <code>functions/quotation-native.js</code>; unset or anything else sends them to the old Google Sheets engine through <code>functions/quotation-channel.js</code> ("Unset or anything else = "sheet" — the Apps Script web app stays the engine until the Phase C cutover", <code>functions/quotation-native.js:13-18</code>; <code>server/app.js:2229-2255</code>). The setting lives in the server's environment (Coolify), not in this repository, so this study cannot say which engine is live today. Where a step below describes what the server does, it now says which engine the evidence comes from. Every break this study calls a blocker holds on both engines except the missing voucher PDF (F3), which is certain only on the native engine.</p>
+<h2 id="summary-for-synthesis">Summary for synthesis</h2>
+<p><strong>The flow is not one flow. It is five separate islands, joined by the agent's memory.</strong>
+Leads (<code>admin_leads.dart</code>), Quotations (<code>quotation/</code>), Booking CRM (<code>admin_booking_crm.dart</code>), Invoices &amp; Receipts (<code>admin_invoices.dart</code>) and the accounting ledger each keep their own copy of the customer, the price and the payment state. The shell cannot move staff from one section to another: the selected section is built with <code>visible[index].builder()</code> and is handed nothing (<code>admin_dashboard.dart:569</code>); <code>_go</code> is called only by the sidebar and the breadcrumb (<code>:517</code>, <code>:557</code>). So every hand-off is either a pop-up laid over the current section, or "go to the sidebar and find the customer again".</p>
+<p><strong>Key numbers (Umrah Full Package, one customer, lead to paid).</strong>
+- At least 43 clicks before any service line or text is entered; 4 sidebar sections; 16 separate surfaces (3 lists, 6 pop-up pages, a 7-step full-screen builder, 2 tabs, 2 date pickers, 1 new browser tab for WhatsApp and 1 downloaded receipt file) (corrected on verification: was "2 new browser tabs"; the receipt PDF is downloaded, not opened in a tab: <code>printInvoicePdf</code> ends in <code>deliverPdf</code> (<code>lib/core/utils/export/invoice_pdf.dart:314</code>), which downloads and says "Saved <file> to your downloads." (<code>lib/core/utils/export/pdf_deliver.dart:42-54</code>)).
+- Customer name and phone are typed up to 3 times (quotation popup, invoice, and Booking CRM if a booking is added by hand). The price is typed up to 3 times (quotation lines, invoice "Price PKR", Booking CRM "Selling price (PKR) *"). Travel dates twice.
+- Payment state lives in 5 unconnected places: lead button "Payment pending", quotation status "Partially Paid / Fully Paid", the builder's "Payments" list, the invoice status, the Booking CRM "Payment" filter.
+- "Booking" means 2 different registers and "Voucher" means 3 different things (see F2, F12).</p>
+<p><strong>Hand-offs that DO NOT exist today.</strong>
+1. Lead &gt; new quotation. None. <code>admin_leads.dart</code> never references the quotation module.
+2. Quotation &gt; the lead it came from (no back-link; lead status "Quoted" is set by hand).
+3. Quotation &gt; Booking CRM booking. None. A confirmed quotation makes <code>MFLY-BKG-…</code> in the quotation system's own bookings list (corrected on verification: was "in <code>quotationBookings</code>"; that Firestore collection is the native engine's, <code>functions/quotation-native.js:1310</code>; the Sheets engine keeps the booking in its workbook and the console reads it through the <code>bookings</code> call, <code>functions/quotation-channel.js:666-676</code>, <code>:699-700</code>); the Booking CRM reads <code>confirmedBookings</code> (<code>MF-BKG-…</code>). Nothing copies one to the other.
+4. Quotation or quotation booking &gt; invoice. None. Payments typed in the builder never reach Invoices or the ledger.
+5. Sending &gt; status "Sent". None; the agent changes a dropdown afterwards.
+6. Booking CRM booking &gt; invoice link. "Raise invoice" opens a prefilled editor but the invoice is never tied to the booking, so MONEY keeps saying "No invoice raised yet".
+7. Issued quotation voucher &gt; its PDF. The number is issued; no numbered voucher PDF can be opened from the console (native engine).
+8. Invoice or receipt &gt; customer (WhatsApp / email). The invoice has print and Excel only.
+9. Any existing customer picker when starting a quotation, invoice or booking.</p>
+<p><strong>Hand-offs that exist (keep, restyle).</strong> Lead &gt; Booking CRM booking ("Convert to booking", prefilled, marks the lead Won). Lead &gt; invoice ("Create invoice", prefilled). Quotation booking row &gt; "Open quotation" and &gt; "Issue voucher" (lands on the VOUCHERS tab with the number filled). Invoice &gt; receipt ("Mark paid › receipt", posts to the ledger and downloads the receipt PDF (corrected on verification: was "opens the receipt PDF"; see the key numbers above); [added on verification] it works only for the Accounts department: for a sales agent it fails, see step 11). Voucher picker. Autosave + "Continue where you left off".</p>
+<p><strong>Blockers in the flow (detail in "Friction, ranked").</strong>
+- F1 Editing a saved quotation and pressing "Save quotation" creates a second quotation number. This is also the only way to store a payment added later.
+- F2 Two booking registers; a confirmed quotation never appears in the Booking CRM, where operations actually work.
+- F3 An issued quotation voucher has no document: six grey buttons and a hint about Drive that does not apply (corrected on verification: was stated for every case; it is certain on the native engine only. The Sheets engine passes on a PDF link whenever the Sheets system returns one, <code>functions/quotation-channel.js:639-641</code>, and the repository cannot show whether it does).
+- F4 Payments recorded in the builder go nowhere near Invoices, receipts or the ledger; the agent cannot tell.
+- F5 No lead &gt; quotation hand-off: everything the lead knows is retyped.
+- F6 The save result and the whole "after save" stage (send, status, booking) live at the bottom of the last builder step, below six other titled blocks (corrected on verification: was "ten other blocks"; the blocks above the result are "Payments", "Add a payment", "Review before save", "Proforma theme", "Document language" and the "Readiness check" card, <code>quotation/admin_quotation_builder.dart:2472</code>, <code>:2527</code>, <code>:2568</code>, <code>:2598</code>, <code>:2624</code>, <code>:2658</code>, <code>:3340</code>).
+- [added on verification] F31 For a sales agent outside the Accounts department, "Mark paid › receipt" on an invoice always fails, so the last step of this flow cannot be finished by the person who ran the rest of it (step 11; already owner question BF-22).</p>
+<p><strong>What the redesign should make one click (in order of value).</strong>
+"Create quotation" on a lead (prefilled) &gt; after save, one "Send on WhatsApp" that also marks it Sent &gt; "Mark accepted" on the quotation (confirm dialog, creates the booking, shows it) &gt; "Issue voucher" on that booking &gt; "Raise invoice" prefilled from the quotation's lines &gt; "Record payment" on the invoice. Each record should show links to the others (lead, quotation, booking, voucher, invoice). All of this is UI-level: prefill, navigation, and showing numbers the system already returns. Where a link needs a stored field that the save payload does not carry today, that is a backend-contract question for the owner, not a UI change (see "Hard constraints touched").</p>
+<p><strong>Must keep (found working).</strong> Popup-guided start; autosave with restore; step validity rail; staged save progress with seconds; same-number retry; list KPI strip; per-row Open / Edit, Download, Print, WhatsApp, Duplicate; voucher picker; price-free voucher rule; plain-words error messages on save, PDF and status. [added on verification] Keep-list ids: KP-002 popup-guided creation, KP-001 autosave with restore, KP-003 validity indicator, KP-004 server numbering and same-number retry, KP-005 staged save progress, KP-017 list KPI strip, KP-018 per-row actions, KP-057 voucher picker, KP-058 voucher money rule, KP-125 Convert to booking refuses a second booking.</p>
+<h2 id="the-flow-as-a-diagram">The flow as a diagram</h2>
+<pre><code> LEADS &amp; CRM                QUOTATIONS (3 tabs + full-screen builder)             BOOKING CRM          INVOICES &amp; RECEIPTS     ACCOUNTING
+ -----------                ------------------------------------------             -----------          -------------------     ----------
+ lead row
+   | open
+ lead pop-up
+   |  (no link)  . . . . &gt;  [New quotation] &gt; popup 1 &gt; popup 2 &gt; builder
+   |                                                      | 7 steps, autosave
+   |                                                [Save quotation]
+   |                                                      | number + PDF stored
+   |                                                [WhatsApp] [Email] [Copy link]
+   |                                                      | (status not changed)
+   |                                                &quot;Change status&quot; &gt; Sent
+   |                                                &quot;Change status&quot; &gt; Confirmed
+   |                                                      | MFLY-BKG created (text only)
+   |                                           tab BOOKINGS &amp; VOUCHERS
+   |                                                [Issue voucher] &gt; VOUCHERS tab
+   |                                                [Issue voucher] &gt; MFLY-VCH (no PDF)
+   |                                                      |
+   |                                                 (no link) . . . . . . . . . . . . . . . &gt;  [New Invoice] (retype)
+   |                                                 (no link) . . . . &gt; [Add booking] (retype)       |
+   |                                                                                            [Save invoice] &gt; &gt; &gt; &gt; sale + advance posted
+   | [Convert to booking] &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt;  booking pop-up                 |
+   |                                                                     [Voucher] per service   [Mark paid › receipt] &gt; receipt posted
+   |                                                                     [Raise invoice] &gt; &gt; &gt;  editor (not linked back)
+   | [Create invoice] &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt; &gt;  editor (prefilled)
+
+ &gt; &gt; &gt;  = a real hand-off in the code          . . . &gt;  = no hand-off: sidebar, search, retype
+</code></pre>
+<h2 id="the-flow-step-by-step">The flow, step by step</h2>
+<h3 id="1-an-enquiry-or-lead-arrives">1. An enquiry or lead arrives</h3>
+<p>Screen: sidebar "Leads &amp; CRM" (<code>admin_dashboard.dart:119</code>), needs <code>crm.view</code>.</p>
+<ol>
+<li>Leads arrive on their own. The empty state says so: "New website inquiries, bookings, Google Sheet campaign leads and manual entries all land here automatically." (<code>admin_leads.dart:402-404</code>). KPI tiles: "Today's leads", "New / untouched", "Follow-ups due", "Converted", "Lost", "Payment pending" (<code>:648-675</code>). The tiles are not tappable (no <code>onTap</code>, unlike the quotation tiles).</li>
+<li>A walk-in or phone call is typed by hand: <code>New Lead</code> (<code>:349</code>) &gt; dialog "New Lead" (<code>:848</code>) with "Customer name <em>", "Phone / WhatsApp </em>", "Email", "City", "Required service (Umrah 15-day, Turkey visa…)", "Department", "Source", "Campaign name (if from ads)", "Notes / requirement details" (<code>:860-949</code>) &gt; <code>Add Lead</code> (<code>:995</code>). Write: <code>createManualLead</code> (Firestore). Feedback: snackbar "<name> added to the CRM." (<code>:992</code>). A missing name or short phone is reported in a snackbar behind the dialog, not beside the field (<code>:962-975</code>). [added on verification] The <code>New Lead</code> button is shown only to staff holding <code>crm.create</code> (<code>if (staffCan(me, 'crm.create'))</code>, <code>:343</code>).</li>
+<li>The agent clicks a row &gt; <code>LeadDetailDialog</code> (<code>:391-394</code>), a pop-up at most 600px wide (<code>:1090</code>): "Phone", "Email", "City", "Service required", "Campaign", "Source", "Google Sheet", "Submitted", "Assigned staff", "Message" (<code>:1096-1105</code>), then "WHERE THIS LEAD CAME FROM" and "FORM QUESTIONS &amp; ANSWERS".</li>
+<li>All actions sit in one unranked wrap of 8 to 10 controls (<code>:1131-1326</code>): "Status: <x>" (New, Contacted, Quoted, Won, Lost; <code>lib/data/models/cms_models.dart:905-910</code>), "Dept: <x>", <code>Set follow-up</code>, <code>Convert to booking</code>, <code>Create invoice</code>, <code>Receipt</code>, <code>Documents</code>, "Assign: <email>", <code>Payment pending</code> / <code>Payment received</code>, <code>Docs pending</code> / <code>Docs received</code>. Below: "CUSTOMER REQUIREMENTS", "DEAL VALUE (PKR)", "FINAL RESULT", "HISTORY &amp; NOTES" with <code>Add</code>.</li>
+<li>What is missing here: no "Create quotation"; no call or WhatsApp button (the file has no <code>launchUrl</code> or <code>wa.me</code>); no list of quotations already made for this person.</li>
+<li>Where the agent gets stuck: choosing a status, department, assignee, or pressing the payment or docs button closes the whole pop-up (<code>Navigator.pop</code> at <code>:1160</code>, <code>:1175</code>, <code>:1280</code>, <code>:1302</code>, <code>:1323</code>). "Mark Contacted and add a note" is open &gt; change &gt; pop-up gone &gt; find the row &gt; open again &gt; type. The department and assignee changes also show no confirmation (<code>:1174</code>, <code>:1279</code> call the repo without <code>runGuarded</code>). [added on verification] The payment and documents buttons are unguarded in the same way (<code>repo.setLeadFields(...)</code> at <code>:1300</code> and <code>:1321</code>, then <code>Navigator.pop</code>), so a refused write is silent (screen problem G12-P2, blocker); the status change starts its write and closes before it lands (G12-P3). A successful <code>Set follow-up</code> also closes the pop-up (<code>if (set &amp;&amp; context.mounted) Navigator.pop(context);</code>, <code>:1198</code>).</li>
+<li>"Quoted" is a status the agent must remember to set. Nothing in the quotation module touches a lead.</li>
+<li>[added on verification] <code>Convert to booking</code> needs <code>bookings.update</code>; without it the agent gets a red snackbar 'Creating a booking needs the "bookings.update" permission.' after pressing it (<code>admin_leads.dart:1617-1622</code>). A lead already converted answers "This lead is already booking <number> — open the Booking CRM to work it." (<code>:1631-1632</code>) and offers no way to open it.</li>
+</ol>
+<p>Clicks: 2 (sidebar, row).</p>
+<h3 id="2-the-agent-starts-a-quotation-popup-guided-flow">2. The agent starts a quotation (popup-guided flow)</h3>
+<p>No hand-off from the lead. The agent closes the lead, clicks "Quotations" in the sidebar (<code>admin_dashboard.dart:479-481</code>, shown to every user), tab "QUOTATIONS" (<code>widgets/admin_quotation_button.dart:52</code>).</p>
+<ol>
+<li><code>New quotation</code> (filled button, <code>quotation/admin_quotation_list.dart:439-443</code>) &gt; <code>showNewQuotationFlow</code> (<code>:275</code>).</li>
+<li>Popup page 1, title "New quotation — what are you quoting?" (<code>quotation/quotation_new_flow.dart:153</code>), sub-line "Pick the service. The builder will open with only the steps that service needs." Progress strip "1 Choose service", "2 Customer", "3 Build quotation" (<code>:612-616</code>). Eight cards (<code>:202</code>): "Umrah Full Package", "Hotel", "Umrah Visa", "Transport+Ziyarat", "Tour Package", "Visit Visa", "Air Ticket", "Custom/Other" (<code>quotation/admin_quotation_models.dart:28-35</code>), each with a blurb and "<n> steps". Clicking a card moves to page 2 at once (<code>:206-209</code>). Footer: <code>Cancel</code>, "Tip: click a card to continue", <code>Continue</code> (<code>:218-236</code>).</li>
+<li>Popup page 2, title "Who is this quotation for?" (<code>:154</code>). Summary bar with <code>Change</code> (<code>:288</code>). "Client type": "B2C — Direct customer" / "B2B — Travel agent" (<code>:303-308</code>). Fields: "Customer name", "WhatsApp number" (hint "03XX-XXXXXXX", helper "Quotation PDF is sent on this number."), "Email (optional)", read-only "Prepared by", "Travellers" (Adults "12+ years", Children "2–11 years", Infants "under 2 years"), "Travel from", "Travel to" (each opens a date picker), "Notes (optional)" (<code>:316-379</code>). Green note: "Your draft autosaves as you type. Close anytime — continue from the list, exactly where you left off." (<code>:396-397</code>).</li>
+<li><code>Create draft &amp; open builder</code> (<code>:420</code>). It is disabled until a name is typed and at least one traveller is set (<code>:102-104</code>); nothing says why it is grey. [added on verification] Travellers start at 2 adults (<code>int _adults = 2;</code>, <code>:87</code>), so in practice the only thing that keeps it grey is an empty name. Travel dates are optional here but required to save later ("Take-off and return dates", <code>quotation/document/document_wiring.dart:153-156</code>).</li>
+<li>What happens: nothing is written. The dialog returns the choice and the list pushes the builder as a full-screen page (<code>quotation/admin_quotation_list.dart:260-287</code>). Despite the button's wording, the "draft" exists only once the builder's first 4-second autosave runs.</li>
+<li>Re-typing: name, WhatsApp, email, travellers, dates and notes are all on the lead already. There is no search of existing customers or leads.</li>
+<li>Getting lost: the X, <code>Cancel</code>, or a click outside the popup throws away page 2 with no question (plain <code>showDialog</code>, <code>:32-35</code>). [added on verification] This contradicts the green note on the same page, "Close anytime — continue from the list, exactly where you left off." (<code>:396-397</code>): nothing typed in the popup is stored until the builder's first autosave (related screen problem G03-P25).</li>
+</ol>
+<p>Clicks: 10 (sidebar, <code>New quotation</code>, card, 3 per date picker x 2, <code>Create draft &amp; open builder</code>).</p>
+<h3 id="3-the-builder">3. The builder</h3>
+<p>Full-screen page, title "New quotation — <type>" (<code>quotation/admin_quotation_builder.dart:1150-1152</code>). Back is the browser-style arrow of the page's own bar; the console sidebar is hidden.</p>
+<ol>
+<li>Step rail across the top, one marker per step with a validity state (<code>:1190-1195</code>, <code>quotation/quotation_step_validity.dart</code>). Steps (<code>:1308-1341</code>): "Type &amp; customer", then only the blocks the type needs: "Hotels", "Visas", "Transport &amp; Ziyarat", "Flights / Tours / Other", then "Price summary", "Payments &amp; review". Umrah Full Package and Custom/Other get all 7; Hotel, Umrah Visa, Transport+Ziyarat, Tour Package, Visit Visa and Air Ticket get 4.</li>
+<li>Step 1 repeats what the popup just asked, plus more: "Quotation type" chips again, "Document title", client type chips again, "Customer name", "Phone", "WhatsApp", "Email", "Nationality", "City", Adults / Children / Infants, "Take-off date", "Return date", "Remarks" (<code>:1353-1486</code>). Read-only rows: "Quotation No: Issued on save by the web app", "Status", "Trip days", "Prepared by", "Valid until: 3 days from the save date" (<code>:1368-1374</code>, <code>:1477-1479</code>).</li>
+<li>Line steps: <code>Add hotel line</code> (<code>:1524</code>), <code>Add transport / ziyarat line</code> (<code>:1969</code>), <code>Add service from catalog</code> (<code>:2159</code>) and the visa block; each line has a rate picker fed by the rate lists, with hand-typing if the lists fail ("Could not load the rate masters. You can still type each line by hand.", <code>:403</code>). [added on verification] On the Sheets engine the rate lists are not served at all and the pickers show sample rows labelled SAMPLE ("sheet mode answers unsupported" and falls back to "mock rows, labelled SAMPLE", <code>quotation/quotation_adapter.dart:868-872</code>); only the native engine answers real rates.</li>
+<li>Bottom bar on every step: <code>Back</code>, <code>Next</code> (<code>:3677</code>, <code>:3803-3812</code>). Under it, in amber, "To save, still needed: <list>." (<code>:596-603</code>, <code>:3821-3828</code>). The list comes from five checks: "Customer name", "Adults/Children/Infants pax", "Take-off and return dates", "At least one priced line", and an agent check for B2B (<code>quotation/document/document_wiring.dart:151-166</code>).</li>
+<li>Shortcuts: Ctrl+S save, Ctrl+Enter next or save, Ctrl+P print, Esc back one step or leave the builder from step 1 (<code>:1163-1181</code>).</li>
+<li>Three-dot menu "Quotation actions" in the bar: "Save quotation", "Preview PDF", "Print PDF", "Download PDF", "Preview voucher", "Print voucher" (<code>:1260-1303</code>).</li>
+</ol>
+<p>Clicks: 6 x <code>Next</code> for a 7-step type, plus the lines.</p>
+<h3 id="4-autosave-and-draft-restore">4. Autosave and draft restore</h3>
+<ol>
+<li>Only quotations with no number autosave (<code>:159</code>). Every 4 seconds the draft is written to the browser's storage if it changed (<code>:161-183</code>), under one key per staff name (<code>quotation/quotation_draft_store.dart:68-69</code>). One slot, one browser.</li>
+<li>Feedback: green chip in the bar, "Autosave on" then "Autosaved HH:MM" (<code>:1054-1060</code>).</li>
+<li>Restore, path A: back on the list a card appears, "Continue where you left off", "<type> · <customer> · <n> travellers", a progress bar, "Step x of y — <step> · nn% complete", "Autosaved 2 minutes ago", <code>Continue building</code>, <code>Discard draft</code> (<code>quotation/admin_quotation_list.dart:683-779</code>). <code>Discard draft</code> deletes at once, no question (<code>:325-328</code>).</li>
+<li>Restore, path B: starting a new quotation while a draft is stored shows a banner in the builder: "You have an autosaved draft for <customer> (<type>, saved <age>). Restore it, or discard it and start fresh." with <code>Discard</code> and <code>Restore draft</code> (<code>quotation/admin_quotation_builder.dart:1090-1136</code>).</li>
+<li>Where it goes wrong: the new quotation's own autosave overwrites the single slot within 4 seconds, so <code>Restore draft</code> only works while the banner is still there (same slot, <code>:174</code>) (corrected on verification: was "and the agent has not been typing for long". <code>Restore draft</code> applies the copy read when the builder opened, kept in memory (<code>_restoreOffer = _draftStore.load(...)</code>, <code>:342</code>; <code>_applyDraft(offer.draft)</code>, <code>:1126-1131</code>), so it works for as long as the banner shows, however long the agent has typed, and replaces what was typed. What is lost is the stored copy: once the new quotation has autosaved, leaving the builder without pressing <code>Restore draft</code> loses the old draft for good). <code>Duplicate</code> opens the builder with <code>initialDraft</code>, so no banner is offered at all and the stored draft is overwritten (<code>:331-335</code>, <code>quotation/admin_quotation_list.dart:371-381</code>).</li>
+<li>A saved quotation that is reopened is never autosaved, and leaving the builder asks nothing (<code>:159</code>, Esc at <code>:1175-1180</code>).</li>
+</ol>
+<h3 id="5-save">5. Save</h3>
+<ol>
+<li>The primary button <code>Save quotation</code> exists only on the last step's bottom bar (<code>:3797-3801</code>); also Ctrl+S and the three-dot menu from any step.</li>
+<li>What happens (<code>quotation/quotation_adapter.dart:1401-1441</code>): gateway action <code>quotationSave</code> with <code>{quotation, theme}</code> (<code>:1448-1454</code>), the server issues the number; then the PDF is built in the browser and sent with gateway action <code>quotationPdfStore</code> (<code>:1530-1535</code>). Then the autosave slot is cleared and the list row is updated in place (<code>quotation/admin_quotation_builder.dart:657-658</code>, <code>quotation/admin_quotation_list.dart:227-258</code>).</li>
+<li>Feedback while busy: the button reads "Saving quotation…", "Rendering PDF…", "Storing in Drive…", with seconds after 2s (<code>:202-213</code>).</li>
+<li>Feedback after: a green box "Saved. Quotation number: MFLY-…" and "PDF: <link>" (<code>:2713-2746</code>); on failure a red box "Not saved. <reason>" and, when a number was already issued, <code>Retry save with the SAME number</code> (<code>:2684-2712</code>). If only the PDF failed: "Saved, but the PDF could not be rendered: … Tap Save PDF to Drive to try again." (<code>:2733-2738</code>).</li>
+<li>Where the agent gets lost: that box is drawn inside the last step's scroll area, after "Payments", "Add a payment", "Review before save", "Proforma theme", "Document language" and "Readiness check" (<code>:2466-2746</code>). A save started from another step shows the result nowhere except the page title changing to the number. Nothing says what to do next; the builder stays open. [added on verification] <code>Save quotation</code> stays enabled after a successful save (<code>onPressed: (ready &amp;&amp; !saving) ? onSave : null</code>, <code>:3798</code>), and the payload never carries the number (<code>toJson</code> has no <code>quotationNo</code>, <code>quotation/quotation_adapter.dart:254-362</code>), so pressing it a second time in the same sitting issues a second number too (F1).</li>
+<li>Every save writes status "Draft" and the saver as preparer (<code>_draft()</code> passes no status, <code>:606-621</code>; default <code>quotation/quotation_adapter.dart:199</code>).</li>
+</ol>
+<p>Clicks: 1.</p>
+<h3 id="6-preview-print-download-language-and-theme">6. Preview, print, download (language and theme)</h3>
+<ol>
+<li>Language: on the last step, "Document language" with two cards "English" and "Urdu — اردو" and the note "The one language every document renders in — preview, print, download and the stored PDF all use this choice." (<code>:2624-2656</code>). This picker is today's Urdu/English gate for quotations. The separate "Print language" dialog (<code>lib/core/utils/export/print_language.dart:44</code>) has no caller anywhere in <code>lib/</code>; the builder only writes the remembered choice (<code>:819</code>, <code>:866</code>, <code>:2649</code>).</li>
+<li>Theme: "Proforma theme" with "Premium — 4-page magazine" and "Simple — 1-page dense" (<code>:2598-2622</code>). The note talks about "the admin-only backend setting".</li>
+<li>Both pickers sit below the payments form, on the last step only. An agent who previews from an earlier step (three-dot menu) gets English + Premium without having seen the choice.</li>
+<li>From the working draft (built in the browser, works before save): last-step bar <code>Preview PDF</code> (<code>:3792-3796</code>) opens a new tab; "Document" menu (<code>:3692-3791</code>) with "Preview PDF", "Print PDF", "Download PDF", "Save PDF to Drive", "Preview voucher", "Print voucher". Download feedback: snackbar "Saved <file> to your downloads." (<code>lib/core/utils/export/pdf_deliver.dart:54</code>). Failure: "Could not build the PDF on this device. Try again." (<code>:908-913</code>).</li>
+<li>From the stored PDF (after save): six outlined buttons <code>Preview PDF</code>, <code>Print PDF</code>, <code>Download PDF</code>, <code>WhatsApp</code>, <code>Copy link</code>, <code>Email</code> (<code>quotation/quotation_pdf_actions.dart:194-223</code>). The first three all do the same thing: open the stored link in a new tab (<code>:134-143</code>).</li>
+<li>So the last step offers the same document through up to four doors: the bar's <code>Preview PDF</code>, the "Document" menu, the three-dot menu and the six buttons, plus a separate <code>Save PDF to Drive</code> button (<code>:2755-2760</code>).</li>
+</ol>
+<h3 id="7-send-to-the-customer">7. Send to the customer</h3>
+<ol>
+<li>In the builder, after save: <code>WhatsApp</code> opens <code>https://wa.me/&lt;number&gt;?text=…</code> using the WhatsApp number from step 1 (leading 0 becomes 92) (<code>quotation/quotation_pdf_actions.dart:64-70</code>, <code>:145-147</code>). The message is fixed: "Assalam-o-Alaikum <name>, your Quotation <number> from MavensFLY Travel &amp; Tours is ready: <link>" (<code>:49-58</code>). It is a link to the stored PDF, not the file. If no PDF is stored the six buttons are grey with "PDF not stored yet — save the PDF to Drive first" (<code>:121-122</code>, <code>:226-233</code>).</li>
+<li><code>Email</code> opens the staff member's own mail program with subject "Quotation <number> — MavensFLY Travel &amp; Tours" (<code>:157-163</code>). <code>Copy link</code> &gt; snackbar "PDF link copied" (<code>:149-155</code>).</li>
+<li>From the list row: chat icon "Share on WhatsApp" (<code>quotation/admin_quotation_list.dart:867-873</code>) and overflow "Email" (<code>:895-901</code>). The row has no phone or email, so WhatsApp opens its contact chooser and the mail has no recipient.</li>
+<li>Nothing records that the quotation was sent. The agent goes to "Change status" (same step, further down), picks "Sent", presses <code>Update status</code> (<code>:2809-2837</code>). The list tile "Sent to customer — waiting for reply" (<code>quotation/admin_quotation_list.dart:651-657</code>) counts only quotations where someone did that. [added on verification] It counts Sent plus Follow-up (<code>:631-635</code>) but a click filters to Sent only (<code>:656</code>), so the number can be larger than the rows it opens (screen problem G04-P7).</li>
+<li>The message cannot be edited before WhatsApp opens, and the console's own "WhatsApp Templates" section plays no part.</li>
+</ol>
+<p>Clicks: 1 to send + 3 to mark Sent.</p>
+<h3 id="8-follow-up-validity-and-expiry">8. Follow-up, validity and expiry</h3>
+<ol>
+<li>The builder shows a fixed sentence, "Valid until: 3 days from the save date" (<code>:1479</code>). No date is shown on the list: there is no valid-until column (<code>quotation/admin_quotation_list.dart:523-612</code>), and the code says the fourth tile could not be "Expiring in 7 days" because the row does not carry the date (<code>:623-626</code>); it is "Follow-up needed" instead. [added on verification] On the native engine the validity period is a setting (<code>validityDays: Number(d.validityDays) &gt; 0 ? Number(d.validityDays) : 3</code>, read from <code>settings/quotation</code>, <code>functions/quotation-native.js:442-449</code>), so the builder's fixed "3 days" sentence would be wrong if that setting is changed (owner question BF-07).</li>
+<li>The server moves Sent and Follow-up quotations past their date to "Expired" by itself (<code>functions/quotation-native.js:1562-1607</code>; model note <code>quotation/admin_quotation_models.dart:63-64</code>). (corrected on verification: the cited job is the native engine's and does nothing unless the native engine is on, "Ships dark: returns <code>{ skipped: true }</code> unless QUOTATION_ENGINE=native", <code>functions/quotation-native.js:1575-1582</code>, <code>server/crons.js:374-383</code>; on the Sheets engine the same rule is the workbook's own daily job, per the model note and <code>functions/quotation-native.js:1566-1569</code>, which this study could not read.) The agent gets no warning before and no notice after; the row's pill simply turns to "Expired".</li>
+<li>To revive an expired quotation the agent can change status by hand (step 9 below) or use <code>Duplicate</code>.</li>
+<li>There is no follow-up date or reminder on a quotation. Follow-up reminders exist only on leads (<code>admin_leads.dart:1178-1199</code>).</li>
+</ol>
+<h3 id="9-the-customer-accepts-quotation-becomes-a-booking">9. The customer accepts: quotation becomes a booking</h3>
+<p>There is no customer-facing accept. The agent does it.</p>
+<ol>
+<li>If the builder was closed: list &gt; <code>Open / Edit</code> on the row (<code>quotation/admin_quotation_list.dart:847-857</code>). The list passes only number, status, customer and preparer (<code>:289-305</code>); the builder loads the rest (<code>quotation/admin_quotation_builder.dart:415-466</code>) under a thin progress bar, and warns if it cannot.</li>
+<li>Click the last step on the rail, scroll to the bottom: "Change status", note "A confirmed status creates the booking (MFLY-BKG-…). Save the quotation first — a status needs its MFLY number." (<code>:2809-2813</code>). "New status" dropdown lists all nine: Draft, Sent, Follow-up, Confirmed, Partially Paid, Fully Paid, Paid Closed, Cancelled, Expired (<code>quotation/admin_quotation_models.dart:65-74</code>). <code>Update status</code> (<code>:2831-2837</code>).</li>
+<li>What happens: gateway action <code>quotationStatus</code> with <code>{quotationNo, status}</code> (<code>quotation/quotation_adapter.dart:1628-1640</code>). For Confirmed, Partially Paid or Fully Paid the server creates the booking (corrected on verification: was "Confirmed, Partially Paid, Fully Paid or Paid Closed ... in <code>quotationBookings</code>". "Paid Closed" creates no booking: the server's list is <code>["Confirmed", "Partially Paid", "Fully Paid", "Closed"]</code> and "the Dart enum word "Paid Closed" is NOT in this list ... in the live sheet, "Paid Closed" creates no booking" (<code>functions/quotation-native.js:478-487</code>, used at <code>:1264-1269</code>); yet the builder note says any "confirmed status creates the booking" and the list's "Confirmed — bookings created" tile counts Paid Closed (<code>isConfirmedFamily</code>, <code>quotation/admin_quotation_models.dart:80-84</code>). The <code>quotationBookings</code> collection is the native engine's (<code>functions/quotation-native.js:1310</code>); the Sheets engine creates the booking in the workbook, <code>functions/quotation-channel.js:661-665</code>).</li>
+<li>Feedback: "Status updated to Confirmed." and "Booking created: MFLY-BKG-…" as plain text (<code>:2850-2859</code>), or "Status saved, but the booking could not be created: …" (<code>:2860-2865</code>). [added on verification] On the Sheets engine the booking is made by the workbook and the server only looks its number up; when the look-up comes back empty it returns "Status updated. The booking number was not found in the bookings list yet — check Bookings &amp; Vouchers before issuing anything." (<code>functions/quotation-channel.js:684-691</code>), which the builder shows after "Status saved, but the booking could not be created:", so the agent is told the booking failed when it was probably made.</li>
+<li>No confirmation before a booking is created. The booking number is not a link and nothing offers the next step (voucher, invoice).</li>
+<li>The booking appears under Quotations &gt; tab "BOOKINGS &amp; VOUCHERS" &gt; "CONFIRMED BOOKINGS" (<code>quotation/admin_quotation_bookings.dart:154</code>), fetched with gateway action <code>quotationBookings</code> (<code>quotation/quotation_adapter.dart:1340</code>). Columns "Booking No", "Quotation", "Customer", "Type", "Pax", "Take-off", "Return", "Status" (<code>:369-415</code>). Row actions <code>Open quotation</code>, <code>Issue voucher</code> (<code>:338-362</code>).</li>
+<li>It does NOT appear in the sidebar's "Booking CRM". That board reads a different collection, <code>confirmedBookings</code> (<code>booking_repo.dart:58</code>, <code>booking_providers.dart:49</code>), with numbers <code>MF-BKG-…</code> minted in the browser (<code>booking_quick_add.dart:620</code>). Bookings get there only by <code>Add booking</code> (<code>admin_booking_crm.dart:324-328</code>) or a lead's <code>Convert to booking</code> (<code>admin_leads.dart:1645-1661</code>). The "Add booking" form has no quotation field: "Customer name <em>", "WhatsApp number", "Email", "Department that works it", "What was booked </em>", dates, "Supplier", reference, "Selling price (PKR) *", "Notes" (<code>booking_quick_add.dart:246-362</code>). The model has a <code>quotationNumber</code> and the booking pop-up would show a "Quotation" row (<code>booking_detail.dart:455-456</code>), but the only writer copies it from a prefill no caller fills (<code>booking_quick_add.dart:58</code>, <code>:631</code>).</li>
+<li>Result: for operations to chase the trip (tasks, deadlines, documents, per-service vouchers, refund on cancel) the agent retypes the customer, the service, the dates and the price into the Booking CRM. Nothing prevents the two records disagreeing.</li>
+</ol>
+<p>Clicks: 5 (<code>Open / Edit</code>, last step, dropdown, "Confirmed", <code>Update status</code>).</p>
+<h3 id="10-vouchers">10. Vouchers</h3>
+<p>Route A, from the quotation booking (price-free travel voucher, number <code>MFLY-VCH-…</code>):</p>
+<ol>
+<li>Tab "BOOKINGS &amp; VOUCHERS" &gt; row <code>Issue voucher</code> (<code>quotation/admin_quotation_bookings.dart:351-354</code>) switches to tab "VOUCHERS" with the quotation number filled (<code>:165-168</code>).</li>
+<li>The VOUCHERS tab: "Pick a confirmed quotation" with a search box "Search number or customer…" and a list of confirmed quotations and bookings (the voucher picker, <code>:723-821</code>); "Quotation number" box (hint "MFLY-UMR-2026-0001"); "Voucher scope" cards FULL, HOTEL, TRANSPORT, ZIYARAT, VISA, FLIGHT, TOUR (<code>:587-600</code>, <code>quotation/admin_quotation_models.dart:131-138</code>); a note "Vouchers are price-free with an APPROVED stamp. Any amount in the voucher view-model is refused before a MFLY-VCH-YYYY-NNNN number is issued." (<code>:617-619</code>).</li>
+<li><code>Issue voucher</code> (<code>:627-631</code>) &gt; gateway action <code>quotationVoucher</code> with <code>{quotationNo, scope}</code> (<code>quotation/quotation_adapter.dart:1608-1611</code>). No confirmation; each press issues a new number.</li>
+<li>Feedback: "Voucher issued: MFLY-VCH-…" and the six PDF buttons (<code>:638-661</code>); the voucher is also listed under "Issued this session" (<code>:663-713</code>).</li>
+<li>Where the agent is stuck: the native server answers <code>{quotationNo, voucherNo, scope}</code> with no PDF link (<code>functions/quotation-native.js:1474</code>). So all six buttons are grey with "PDF not stored yet — save the PDF to Drive first". (corrected on verification: this is certain only on the native engine; on the Sheets engine the server adds <code>pdfUrl</code> whenever the Sheets system returns one, <code>if (pdfUrl) result.pdfUrl = pdfUrl;</code>, <code>functions/quotation-channel.js:639-641</code>, and whether it does cannot be read from this repository.) [added on verification] Even with a link, the voucher's six buttons are given no customer name and no phone or email (<code>customer: ''</code>, no <code>whatsappPhone</code>, <code>quotation/admin_quotation_bookings.dart:654-659</code>), so <code>WhatsApp</code> opens the contact chooser and <code>Email</code> has no recipient; the message reads "Assalam-o-Alaikum, your Voucher …" with no name. The only screen that renders a voucher PDF is the builder's "Preview voucher" / "Print voucher", which passes an empty number (<code>quotation/admin_quotation_builder.dart:883</code>) and therefore prints the "PREVIEW — NOT ISSUED" band (<code>quotation/document/document_strings.dart:114</code>). The agent holds a real voucher number and no document to give the traveller.</li>
+<li>"Issued this session" is emptied when the agent leaves the tab; the page itself says a history view "needs a read action that does not exist yet" (<code>:668-672</code>).</li>
+<li>The builder cannot issue a voucher at all; it can only preview one.</li>
+</ol>
+<p>Route B, from the Booking CRM (one voucher per service):</p>
+<ol>
+<li>Booking CRM &gt; row &gt; booking pop-up &gt; "SERVICES" &gt; button <code>Voucher</code> on a service, or the voucher number if one exists (<code>booking_detail.dart:378-384</code>, <code>:611-617</code>).</li>
+<li><code>POST /admin/booking-voucher/{booking}/{service}</code> (<code>lib/data/admin_api.dart:140-144</code>). The link is opened in a new tab and a snackbar says "Voucher <number> for <booking> · <service>" (<code>voucher_action.dart:37-40</code>). If the booking is not ready, a dialog "<subject> is not ready for a voucher" lists what is missing (<code>:41-69</code>). Other failures print the raw exception text (<code>:70-71</code>). (corrected on verification: was <code>:38-41</code>, <code>:42-67</code>, <code>:69-70</code>; each range was one line off.) [added on verification] Unlike route A, this server call is idempotent: "every press after the first returns the same number and the same link" (<code>lib/data/admin_api.dart:119-122</code>).</li>
+<li>This route does give a document, but only for bookings that live in the Booking CRM (see step 9.7).</li>
+</ol>
+<p>Clicks, route A: 5 (back, tab, <code>Issue voucher</code>, <code>Issue voucher</code>, a PDF button if one were live).</p>
+<h3 id="11-payment-is-taken-and-recorded">11. Payment is taken and recorded</h3>
+<p>There are three places, and they do not talk to each other.</p>
+<p>Place 1, inside the quotation (builder, last step):
+1. "Payments" list, then "Add a payment": "Payment date", "Method" (Bank transfer, Cash at office, Other), "Reference", "Amount (PKR)" &gt; <code>Add payment</code> (<code>quotation/admin_quotation_builder.dart:2472-2566</code>). Error text: "Enter an amount more than 0, in PKR." (<code>:2446</code>). Totals "Total Received (PKR)", "Remaining Balance (PKR)" (<code>:2515-2521</code>).
+2. The row is only in the browser until <code>Save quotation</code> is pressed; it travels inside the quotation (<code>quotation/quotation_adapter.dart:351-360</code>). Nothing says "not saved yet".
+3. For a quotation that already has a number, <code>Save quotation</code> sends no number (<code>_save()</code> is called without one, <code>:1233</code>, <code>:3798</code>; the adapter sends <code>quotationNo</code> only on the retry path, <code>quotation/quotation_adapter.dart:1448-1453</code>; the server issues a new number when none is sent, <code>functions/quotation-native.js:1084-1086</code>). So recording a later payment this way creates a second quotation. [added on verification] The Sheets engine does the same: "<code>next</code> runs ONLY when the caller does not already hold one" (<code>let number = String(params.quotationNo || ""); if (!number) { ... call("next", ...)</code>, <code>functions/quotation-channel.js:472-483</code>), so this holds whichever engine is live.
+4. These payments create no invoice, no receipt and no ledger entry: <code>functions/quotation-native.js</code> never mentions <code>invoices</code> or <code>finTxns</code> ([added on verification] nor does <code>functions/quotation-channel.js</code>; a search of both files for either word finds nothing). The status "Partially Paid" / "Fully Paid" is a separate hand-set dropdown.</p>
+<p>Place 2, Invoices &amp; Receipts (the only route that reaches the books):
+1. Sidebar "Invoices &amp; Receipts" (needs <code>invoices.view</code>, <code>admin_dashboard.dart:148-150</code>) &gt; <code>New Invoice</code> (<code>admin_invoices.dart:181-184</code>), or from a lead <code>Create invoice</code> (<code>admin_leads.dart:1217-1233</code>, prefilled name, phone, department, one item), or from a Booking CRM booking <code>Raise invoice</code> (<code>booking_detail.dart:291-303</code>, prefilled name, phone, department, the service names).
+2. Editor (<code>admin_invoices.dart:851-1246</code>): customer name, "Phone / WhatsApp", "Department", "Service / category", "LINE ITEMS" ("Item n description", "Qty", "Price PKR", <code>Add line</code>), "Discount %", "Discount PKR", "Margin / charges", "Tax / fees", "Paid amount (advance)", "Notes (shown on the PDF)", "Terms &amp; conditions (blank = company default)". Nothing comes from a quotation: every line and price is typed again. [added on verification] A price typed the usual way, "85,000", fails <code>int.tryParse(row.$3.text) ?? 0</code> and is saved as 0 with no warning (<code>admin_invoices.dart:1167</code>; the same for "Paid amount (advance)", <code>:1174</code>; screen problem G11-P61, blocker).
+3. <code>Save invoice</code> (<code>:1240</code>) &gt; Firestore <code>invoices</code>, then ledger entries (sale, tax, advance) (<code>admin_providers.dart:1284-1314</code>, <code>:1467</code>, <code>:1506</code>, <code>:1562</code>). Feedback: green snackbar "Invoice <no> saved and posted to the ledger." or a red 10-second "Invoice <no> SAVED, but NOT posted to the ledger. <reason>" (<code>:1216-1227</code>). For a sales agent outside Accounts the second one is the normal case: "Your account can raise invoices but cannot post to the ledger — only the Accounts department can. The invoice is saved; ask Accounts to post it." (<code>admin_providers.dart:1318-1323</code>). Pressing <code>Save invoice</code> with no name or no line does nothing and says nothing (<code>admin_invoices.dart:1170-1172</code>).
+4. Taking the payment: open the invoice row &gt; pop-up "Invoice" &gt; <code>Mark paid › receipt</code> (<code>:697-730</code>) &gt; dialog "Payment received via" with "Bank Transfer", "Cash", "Card" (<code>:828-846</code>) &gt; a receipt entry is posted, a receipt document <code>RCP…</code> is created, the invoice becomes paid (<code>admin_providers.dart:1748-1858</code>), the pop-up closes and the receipt PDF is downloaded (<code>:726-728</code>) (corrected on verification: was "the receipt PDF opens"; <code>printInvoicePdf</code> ends in <code>deliverPdf</code>, which downloads the file and shows "Saved <file> to your downloads.", <code>lib/core/utils/export/invoice_pdf.dart:314</code>, <code>lib/core/utils/export/pdf_deliver.dart:42-54</code>; no success message of its own). It always takes the whole balance; a part-payment means <code>Edit</code> and changing "Paid amount (advance)" (owner question BF-24; screen problem G11-P16).
+   [added on verification] <strong>For a sales agent this step fails.</strong> <code>markInvoicePaid</code> posts the receipt voucher to the ledger first (<code>await autoPost(...)</code>, <code>admin_providers.dart:1822-1833</code>), and the repository's rules let only the Accounts department read or write ledger entries (<code>match /finTxns/{id}</code> ... <code>allow read: if isAccounts(); allow create: if isAccounts() ...</code>, <code>firestore.rules:736-748</code>; <code>isAccounts()</code> is department <code>accounts</code> or Super Admin, <code>:641-646</code>). The button is shown to anyone who can open the invoice (<code>admin_invoices.dart:697-700</code>, no permission check), and the failure appears as the red "<no> not marked paid — <raw error>" (<code>:720-723</code>). Nothing is posted and the invoice stays unpaid, so the agent who ran the whole sale cannot record the payment (owner question BF-22 already says "'Mark paid › receipt', which always fails for them"). The deployed rules may differ from the repository's (BL-baseline.md; not checked here).
+5. Sending the invoice or receipt: only "Print / download PDF" and "Export this document to Excel" icon buttons (<code>:657-681</code>). No WhatsApp, no email, no language choice. [added on verification] The "Excel" button writes a <code>.csv</code> file (<code>exportSheet('${doc.number}.csv', ...)</code>, <code>:666-667</code>).
+6. Raised from a Booking CRM booking, the invoice is not tied to it: the editor receives no booking number (<code>booking_detail.dart:292-301</code>) and no code in <code>lib/</code> writes <code>invoiceNumber</code> on a booking (only the model's own read/write, <code>lib/data/models/booking_crm.dart:946</code>, <code>:980</code>). The booking's "MONEY" panel therefore keeps showing "No invoice raised yet. The figures below are the operator's estimate from the services." and keeps offering <code>Raise invoice</code> (<code>booking_detail.dart:270-303</code>).</p>
+<p>Place 3, the lead: a button that flips between <code>Payment pending</code> and <code>Payment received</code> (<code>admin_leads.dart:1284-1304</code>). It is a label only.</p>
+<p>Accounting side (Accounts department only, <code>admin_dashboard.dart:111-113</code>): sidebar "Vouchers" is the ledger register, <code>New Voucher</code> with types "Sale Invoice", "Customer Receipt", "Vendor Bill", "Vendor Payment", "Expense", "Transfer", "Journal" (<code>admin_finance.dart:484-522</code>, <code>lib/data/models/finance_models.dart:218-225</code>), and a per-row "Download voucher PDF" (<code>widgets/voucher_pdf_button.dart:37</code>) (corrected on verification: was <code>:36</code>, the line above the tooltip). A sales agent never sees it.</p>
+<p>Clicks, invoice route: 6 (sidebar, <code>New Invoice</code>, <code>Save invoice</code>, open row, <code>Mark paid › receipt</code>, method).</p>
+<h3 id="12-close-the-loop-on-the-lead">12. Close the loop on the lead</h3>
+<p>Sidebar "Leads &amp; CRM" &gt; find the row &gt; open &gt; "Status: Won" (the pop-up closes). <code>Convert to booking</code> does this by itself (<code>admin_leads.dart:1656-1658</code>); the quotation route does not. Clicks: 4.</p>
+<h3 id="also-edit-duplicate-cancel">Also: edit, duplicate, cancel</h3>
+<ul>
+<li><strong>Edit.</strong> <code>Open / Edit</code> (<code>quotation/admin_quotation_list.dart:850</code>) or a click on the row. Loads the saved record. Changing anything and pressing <code>Save quotation</code> creates a new number (step 11, place 1, point 3) although the warnings on the page say "replace" and "save over" (<code>quotation/admin_quotation_builder.dart:533-537</code>, <code>:453-455</code>). No autosave and no "leave without saving?" for a saved quotation. "Document title", "Remarks", the agent fields and the Urdu choice are kept only in the browser draft, not in the saved record (<code>quotation/quotation_draft_store.dart:21-25</code>).</li>
+<li><strong>Duplicate.</strong> Copy icon "Duplicate" on the row (<code>quotation/admin_quotation_list.dart:874-878</code>): loads the quotation, clears number, status and payments, opens the builder (<code>:333-381</code>). No message that this is a copy except the title "New quotation — <type>". It silently replaces any stored autosave draft. Older records answer "<no> was saved in the Sheets system — its lines cannot be duplicated here yet." (<code>:343-345</code>).</li>
+<li><strong>Cancel a quotation.</strong> Same "Change status" dropdown &gt; "Cancelled" &gt; <code>Update status</code>. No confirmation, no reason asked. The server updates the linked quotation booking (<code>functions/quotation-native.js:491</code>, <code>:1248</code>).</li>
+<li><strong>Cancel a Booking CRM booking.</strong> Booking pop-up footer <code>Cancel booking</code> (red text, <code>booking_detail.dart:120-126</code>) &gt; "Cancel this booking?" with "Reason", "Supplier penalty (PKR)", "Refund owed to the customer (PKR)" &gt; <code>Keep it</code> / <code>Cancel booking</code> (<code>:485-541</code>). No success or failure message (<code>repo.cancel</code> is awaited bare, <code>:536-541</code>).</li>
+<li><strong>Cancel an invoice.</strong> Invoice pop-up <code>Cancel invoice</code> (needs the finance "void" right, <code>admin_invoices.dart:737-777</code>) &gt; confirm "Cancel <no>?" explaining the refund posting &gt; "<no> cancelled — refund posted.".</li>
+<li>The three cancels are independent. Cancelling the quotation does not touch the Booking CRM booking or the invoice.</li>
+</ul>
+<h2 id="click-and-screen-count-happy-path-umrah-full-package">Click and screen count (happy path, Umrah Full Package)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Clicks</th>
+<th>Surfaces</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 Open the lead</td>
+<td>2</td>
+<td>Leads list, lead pop-up</td>
+</tr>
+<tr>
+<td>2 Start quotation</td>
+<td>10</td>
+<td>Quotations list, popup page 1, popup page 2, 2 date pickers</td>
+</tr>
+<tr>
+<td>3 Build</td>
+<td>6 + lines</td>
+<td>builder, 7 steps</td>
+</tr>
+<tr>
+<td>5 Save</td>
+<td>1</td>
+<td>builder last step</td>
+</tr>
+<tr>
+<td>7 Send + mark Sent</td>
+<td>4</td>
+<td>WhatsApp tab, "Change status"</td>
+</tr>
+<tr>
+<td>9 Accept (reopen)</td>
+<td>5</td>
+<td>list, builder last step</td>
+</tr>
+<tr>
+<td>10 Voucher (route A)</td>
+<td>5</td>
+<td>BOOKINGS tab, VOUCHERS tab</td>
+</tr>
+<tr>
+<td>11 Invoice + paid</td>
+<td>6</td>
+<td>Invoices list, editor, invoice pop-up, method dialog, downloaded receipt PDF (corrected on verification: was "receipt PDF tab"; for a sales agent the last two clicks end in an error, step 11)</td>
+</tr>
+<tr>
+<td>12 Lead to Won</td>
+<td>4</td>
+<td>Leads list, lead pop-up</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>43 + lines</strong></td>
+<td><strong>4 sidebar sections, 16 surfaces</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>Adding the booking to the Booking CRM by hand (so operations can work it) adds 3 more clicks and one more full form.</p>
+<h2 id="what-is-typed-more-than-once">What is typed more than once</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Fact</th>
+<th>Lead</th>
+<th>Quotation popup</th>
+<th>Builder step 1</th>
+<th>Booking CRM "Add booking"</th>
+<th>Invoice editor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Customer name</td>
+<td>has it</td>
+<td>typed</td>
+<td>shown again, editable</td>
+<td>typed (prefilled only from a lead)</td>
+<td>typed (prefilled from lead or booking)</td>
+</tr>
+<tr>
+<td>Phone / WhatsApp</td>
+<td>has it</td>
+<td>typed</td>
+<td>"Phone" and "WhatsApp"</td>
+<td>typed</td>
+<td>typed</td>
+</tr>
+<tr>
+<td>Email, city</td>
+<td>has it</td>
+<td>email typed</td>
+<td>email, city typed</td>
+<td>email typed</td>
+<td>email typed</td>
+</tr>
+<tr>
+<td>Service wanted</td>
+<td>free text</td>
+<td>card picked</td>
+<td>chip again</td>
+<td>"What was booked *"</td>
+<td>"Service / category" + line text</td>
+</tr>
+<tr>
+<td>Travel dates</td>
+<td>in message</td>
+<td>picked</td>
+<td>shown again</td>
+<td>picked again</td>
+<td>-</td>
+</tr>
+<tr>
+<td>Price</td>
+<td>"DEAL VALUE (PKR)" by hand</td>
+<td>-</td>
+<td>built from lines</td>
+<td>"Selling price (PKR) *" typed</td>
+<td>"Price PKR" per line typed</td>
+</tr>
+<tr>
+<td>Payment received</td>
+<td>toggle</td>
+<td>-</td>
+<td>"Add a payment"</td>
+<td>read from invoice (never linked)</td>
+<td>"Paid amount (advance)" / Mark paid</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="friction-ranked">Friction, ranked</h2>
+<h3 id="blocker">Blocker</h3>
+<ul>
+<li><strong>F1 Re-saving a saved quotation creates a new number.</strong> <code>Open / Edit</code> &gt; any change &gt; <code>Save quotation</code> sends no number (<code>quotation/admin_quotation_builder.dart:629-641</code>, <code>:1233</code>; <code>quotation/quotation_adapter.dart:1448-1453</code>; <code>functions/quotation-native.js:1084-1086</code>). It is also the only way to store a payment added after the first save. [added on verification] It also happens on a second press of <code>Save quotation</code> in the same sitting (step 5), and on both server engines (<code>functions/quotation-channel.js:472-483</code>). Owner question BF-01. Touches the numbering constraint: the format is untouched, but whether a re-save should update or issue is an owner decision, not a restyle.</li>
+<li><strong>F2 Two booking registers.</strong> Quotation booking <code>MFLY-BKG-…</code> in the quotation system (<code>quotationBookings</code> on the native engine, the workbook on the Sheets engine; corrected on verification: was "in <code>quotationBookings</code>" without the engine); Booking CRM <code>MF-BKG-…</code> in <code>confirmedBookings</code>. [added on verification] Screen problem G04-P40. No hand-off in either direction (<code>functions/quotation-native.js:1310</code>, <code>booking_repo.dart:58</code>, <code>booking_quick_add.dart:631</code>). An agent who confirms a quotation has to know to add the same booking again in another section, and retype it.</li>
+<li><strong>F3 An issued quotation voucher has no PDF.</strong> Number issued, six grey buttons, a hint that does not apply, and the only renderer prints "PREVIEW — NOT ISSUED" (<code>functions/quotation-native.js:1474</code>, <code>quotation/admin_quotation_bookings.dart:654-659</code>, <code>quotation/admin_quotation_builder.dart:883</code>). Each further press of <code>Issue voucher</code> allocates another number. (corrected on verification: was stated as certain; it is certain on the native engine only, the Sheets engine passes on a link when the Sheets system returns one, <code>functions/quotation-channel.js:639-641</code>.) [added on verification] Screen problems G04-P30, G04-P31; owner question BF-08 (a new number on each press).</li>
+<li><strong>F4 Builder payments are a dead end.</strong> They look like the place to record money ("Add each payment as it arrives", <code>quotation/admin_quotation_builder.dart:2473-2475</code>) but reach no invoice, receipt or ledger, and are lost unless the quotation is saved again (F1). [added on verification] Screen problem G03-P37; owner question BF-02.</li>
+<li><strong>F5 No lead &gt; quotation hand-off.</strong> The most common first step of the whole flow has no button; 6 facts are retyped (<code>admin_leads.dart:1131-1326</code>, <code>quotation/quotation_new_flow.dart:316-379</code>).</li>
+<li><strong>F6 The "after save" stage is buried.</strong> Save result, PDF buttons, send buttons, status change and booking creation all sit at the bottom of the last step, under six titled blocks (corrected on verification: was "under ten blocks"; see the summary), and only there (<code>quotation/admin_quotation_builder.dart:2466-2869</code>). From any other step a save shows no result.</li>
+</ul>
+<h3 id="major">Major</h3>
+<ul>
+<li><strong>F7 Sending does not mark the quotation Sent</strong>, and nothing reminds the agent (<code>quotation/quotation_pdf_actions.dart:145-147</code>, <code>quotation/admin_quotation_builder.dart:2809-2837</code>). The "Sent to customer" tile under-counts.</li>
+<li><strong>F8 A confirmed status creates a booking with no confirmation and no next step</strong> (<code>:2831-2859</code>). The booking number is plain text. [added on verification] Screen problem G03-P8.</li>
+<li><strong>F9 "Raise invoice" from a booking is not linked back</strong>; MONEY stays on "No invoice raised yet" and a second invoice is one click away (<code>booking_detail.dart:270-303</code>). [added on verification] Screen problem G08-P2.</li>
+<li><strong>F10 Invoice is retyped from scratch</strong> after a full quotation exists; no route from a quotation or quotation booking to an invoice at all.</li>
+<li><strong>F11 Sales staff saving an invoice get a red 10-second message as the normal outcome</strong> ("SAVED, but NOT posted to the ledger…", <code>admin_invoices.dart:1216-1227</code>, <code>admin_providers.dart:1318-1323</code>). It reads as a failure. [added on verification] Nothing lists those unposted invoices afterwards, and the same agent's <code>Mark paid › receipt</code> fails (F31); owner question BF-22.</li>
+<li><strong>F12 Same word, different things.</strong> "Booking": the quotation tab "CONFIRMED BOOKINGS", the sidebar "Booking CRM", the lead type pill "booking" (<code>admin_leads.dart:1086</code>). "Voucher": the price-free travel voucher (<code>MFLY-VCH</code>), the Booking CRM per-service voucher, and the accounting "Vouchers" register with <code>New Voucher</code> (<code>admin_finance.dart:514-517</code>).</li>
+<li><strong>F13 Expiry is invisible.</strong> No valid-until date on the list or the builder (a fixed sentence only, <code>quotation/admin_quotation_builder.dart:1479</code>), no warning before the server expires a quotation. [added on verification] Owner question BF-07.</li>
+<li><strong>F14 The lead pop-up closes after every small change</strong> (<code>admin_leads.dart:1160</code>, <code>:1175</code>, <code>:1280</code>, <code>:1302</code>, <code>:1323</code>) and has ten equal-weight actions with no primary one. [added on verification] Screen problems G12-P2 and G12-P3.</li>
+<li><strong>F15 Row WhatsApp and Email on the list have no recipient</strong> (<code>quotation/admin_quotation_list.dart:867-873</code>, <code>:895-901</code>). [added on verification] Screen problem G04-P58; the voucher's buttons have the same gap (step 10.5).</li>
+<li><strong>F16 Language and theme are chosen after the payments form on the last step</strong>, yet preview, print and download are reachable from every step (<code>:2598-2656</code>, <code>:1260-1303</code>).</li>
+<li><strong>F17 One autosave slot</strong>: a new quotation or a Duplicate silently overwrites the unfinished one (<code>quotation/quotation_draft_store.dart:68-69</code>, <code>quotation/admin_quotation_builder.dart:174</code>, <code>:331-335</code>); <code>Discard draft</code> and <code>Discard</code> ask nothing.</li>
+<li><strong>F18 Step 1 asks again what the popup just asked</strong> (type, client type, name, WhatsApp, email, travellers, dates, notes shown as "Remarks") (<code>quotation/admin_quotation_builder.dart:1353-1486</code>).</li>
+<li><strong>F19 No message to the customer can be edited or templated</strong>; the fixed text carries no amount and no validity (<code>quotation/quotation_pdf_actions.dart:49-58</code>).</li>
+<li><strong>F20 Cancel has three unrelated forms</strong> (quotation dropdown without confirm, booking dialog without feedback, invoice dialog with both).</li>
+<li><strong>F21 Invoice and receipt cannot be sent from the console</strong> (print and Excel only, <code>admin_invoices.dart:657-681</code>).</li>
+</ul>
+<h3 id="minor">Minor</h3>
+<ul>
+<li><strong>F22</strong> <code>Create draft &amp; open builder</code> is grey with no reason shown, and says "Create draft" though nothing is created yet (<code>quotation/quotation_new_flow.dart:102-104</code>, <code>:417-421</code>).</li>
+<li><strong>F23</strong> Closing the popup on page 2 loses what was typed, no question (<code>:32-35</code>, <code>:169-173</code>).</li>
+<li><strong>F24</strong> <code>Preview PDF</code>, <code>Print PDF</code>, <code>Download PDF</code> for a stored PDF are three names for one action (<code>quotation/quotation_pdf_actions.dart:134-143</code>). [added on verification] Screen problem G04-P14.</li>
+<li><strong>F25</strong> <code>Save invoice</code> with no name or no line does nothing silently (<code>admin_invoices.dart:1170-1172</code>).</li>
+<li><strong>F26</strong> <code>Mark paid › receipt</code> cannot take a part-payment (<code>admin_providers.dart:1766</code>, <code>:1826</code>). [added on verification] Screen problem G11-P16; owner question BF-24.</li>
+<li><strong>F27</strong> Lead KPI tiles are not tappable while quotation tiles are (<code>admin_leads.dart:647-679</code> against <code>quotation/admin_quotation_list.dart:644-675</code>).</li>
+<li><strong>F28</strong> System wording in the path: "Issued on save by the web app", "ADMIN view / STAFF view", "masters", "ROE", "Pax", "view-model", "Proforma", "Sheets system" (<code>quotation/admin_quotation_builder.dart:1371</code>, <code>:2178-2179</code>, <code>quotation/admin_quotation_list.dart:402-403</code>, <code>:466-469</code>, <code>quotation/admin_quotation_bookings.dart:617-619</code>).</li>
+<li><strong>F29</strong> Voucher failure outside the "not ready" case prints the raw exception (<code>voucher_action.dart:69-70</code>).</li>
+<li><strong>F30</strong> Phone width: the quotation row's action group is a fixed 520px box inside a 560px slot (<code>quotation/admin_quotation_list.dart:511</code>, <code>:839-840</code>); lead, booking and invoice are pop-ups of 600, 760 and 560px (<code>admin_leads.dart:1090</code>, <code>booking_detail.dart:89</code>, <code>admin_invoices.dart:588</code>). The whole flow at 390px depends on sideways scrolling and stacked pop-ups.</li>
+</ul>
+<h2 id="hand-offs-exists-or-not">Hand-offs: exists or not</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>From &gt; to</th>
+<th>Today</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lead &gt; new quotation</td>
+<td>NO</td>
+<td>no reference to the quotation module in <code>admin_leads.dart</code></td>
+</tr>
+<tr>
+<td>Lead &gt; Booking CRM booking</td>
+<td>YES, prefilled, opens the booking, lead set to Won</td>
+<td><code>admin_leads.dart:1614-1662</code></td>
+</tr>
+<tr>
+<td>Lead &gt; invoice</td>
+<td>YES, prefilled; invoice not tied back to the lead</td>
+<td><code>admin_leads.dart:1217-1233</code></td>
+</tr>
+<tr>
+<td>Lead &gt; call / WhatsApp the customer</td>
+<td>NO</td>
+<td>no link code in the file</td>
+</tr>
+<tr>
+<td>Quotation &gt; its lead / lead status "Quoted"</td>
+<td>NO</td>
+<td>no lead field on the quotation header or payload</td>
+</tr>
+<tr>
+<td>Quotation start &gt; pick an existing customer</td>
+<td>NO</td>
+<td>free text only, <code>quotation/quotation_new_flow.dart:316</code></td>
+</tr>
+<tr>
+<td>Popup &gt; builder</td>
+<td>YES</td>
+<td><code>quotation/admin_quotation_list.dart:274-287</code></td>
+</tr>
+<tr>
+<td>Unfinished draft &gt; resume</td>
+<td>YES ("Continue building", "Restore draft")</td>
+<td><code>:764-767</code>, builder <code>:1125-1133</code></td>
+</tr>
+<tr>
+<td>Saved quotation &gt; send on WhatsApp / email / copy link</td>
+<td>YES in the builder (with number); row version has no recipient</td>
+<td><code>quotation/quotation_pdf_actions.dart:194-223</code></td>
+</tr>
+<tr>
+<td>Send &gt; status Sent</td>
+<td>NO</td>
+<td>status only via <code>Update status</code></td>
+</tr>
+<tr>
+<td>Quotation &gt; quotation booking</td>
+<td>YES by status change (Confirmed, Partially Paid, Fully Paid; not Paid Closed, corrected on verification, step 9.3); number shown as text</td>
+<td>builder <code>:2850-2859</code>; <code>functions/quotation-native.js:478-487</code></td>
+</tr>
+<tr>
+<td>Quotation &gt; Booking CRM booking</td>
+<td>NO</td>
+<td>two collections, step 9.7</td>
+</tr>
+<tr>
+<td>Quotation booking &gt; its quotation</td>
+<td>YES <code>Open quotation</code></td>
+<td><code>quotation/admin_quotation_bookings.dart:338-341</code></td>
+</tr>
+<tr>
+<td>Quotation booking &gt; issue voucher</td>
+<td>YES <code>Issue voucher</code>, number carried to the VOUCHERS tab</td>
+<td><code>:165-168</code>, <code>:351-354</code></td>
+</tr>
+<tr>
+<td>Builder &gt; issue voucher</td>
+<td>NO (preview and print only)</td>
+<td>builder <code>:1274-1277</code>, <code>:3749-3765</code></td>
+</tr>
+<tr>
+<td>Issued voucher &gt; PDF / send</td>
+<td>NO document in the native engine (Sheets engine: only if the Sheets system returns a link)</td>
+<td>step 10.5</td>
+</tr>
+<tr>
+<td>Voucher history</td>
+<td>NO (this session only)</td>
+<td><code>quotation/admin_quotation_bookings.dart:668-672</code></td>
+</tr>
+<tr>
+<td>Quotation &gt; invoice</td>
+<td>NO</td>
+<td>no call into <code>admin_invoices.dart</code> from <code>quotation/</code></td>
+</tr>
+<tr>
+<td>Quotation payments &gt; receipt / ledger</td>
+<td>NO</td>
+<td>step 11, place 1</td>
+</tr>
+<tr>
+<td>Booking CRM booking &gt; invoice</td>
+<td>HALF: editor opens prefilled; never linked back</td>
+<td><code>booking_detail.dart:291-303</code></td>
+</tr>
+<tr>
+<td>Booking CRM booking &gt; its quotation</td>
+<td>NO (field exists, nothing fills it)</td>
+<td><code>booking_quick_add.dart:631</code></td>
+</tr>
+<tr>
+<td>Booking CRM service &gt; voucher</td>
+<td>YES, opens in a new tab</td>
+<td><code>booking_detail.dart:378-384</code></td>
+</tr>
+<tr>
+<td>Invoice &gt; receipt + ledger</td>
+<td>YES <code>Mark paid › receipt</code> for the Accounts department; [added on verification] fails for a sales agent</td>
+<td><code>admin_invoices.dart:697-730</code>; <code>admin_providers.dart:1822-1833</code>; <code>firestore.rules:743-748</code></td>
+</tr>
+<tr>
+<td>Invoice / receipt &gt; send to customer</td>
+<td>NO</td>
+<td><code>:657-681</code></td>
+</tr>
+<tr>
+<td>Invoice &gt; its booking or quotation</td>
+<td>NO</td>
+<td>no such field on the invoice (<code>lib/data/models/cms_models.dart:715-741</code>)</td>
+</tr>
+<tr>
+<td>Any section &gt; any other section</td>
+<td>NO mechanism</td>
+<td><code>admin_dashboard.dart:517</code>, <code>:557</code>, <code>:569</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="hand-offs-the-redesign-should-make-one-click">Hand-offs the redesign should make one click</h2>
+<ol>
+<li>Lead &gt; "Create quotation": opens the popup with name, WhatsApp, email and notes already filled. UI only (prefill of <code>QuotationHeader</code>, which the popup already builds, <code>quotation/quotation_new_flow.dart:106-123</code>).</li>
+<li>After save: one result panel at the top of the builder (number, PDF state) with the next action as the primary button: "Send on WhatsApp".</li>
+<li>Send &gt; offer "Mark as Sent" in the same breath (one extra <code>quotationStatus</code> call the screen already makes).</li>
+<li>Quotation &gt; "Customer accepted": a confirm dialog that says a booking will be created, then shows the booking number as a link to the booking row.</li>
+<li>Booking created &gt; "Issue voucher" right there (the VOUCHERS form with the number filled, as the row action does today).</li>
+<li>Quotation or booking &gt; "Raise invoice" prefilled with customer and one line per quotation block and its total (the editor already accepts prefills, <code>admin_invoices.dart:851-857</code>; today only one free-text item).</li>
+<li>Invoice &gt; "Record payment" as the primary action, and "Send invoice / receipt on WhatsApp".</li>
+<li>Every record shows its relatives: lead, quotation, booking, voucher, invoice numbers as links. Needs the shell to be able to open a given section and record (today it cannot).</li>
+<li>One vocabulary: decide one meaning each for "booking" and "voucher" and rename the others in the display text only.</li>
+</ol>
+<h2 id="hard-constraints-touched-by-this-flow">Hard constraints touched by this flow</h2>
+<ul>
+<li><strong>Numbering.</strong> Quotation <code>MFLY-&lt;TYPE&gt;-&lt;YEAR&gt;-&lt;NNNN&gt;</code>, quotation booking <code>MFLY-BKG-&lt;YEAR&gt;-&lt;NNNN&gt;</code>, voucher <code>MFLY-VCH-&lt;YEAR&gt;-&lt;NNNN&gt;</code> are issued by the server (<code>functions/quotation-native.js:148-155</code>; [added on verification] on the Sheets engine by the workbook's <code>next</code> and <code>voucher</code> calls, <code>functions/quotation-channel.js:480</code>, <code>:616</code>); Booking CRM <code>MF-BKG-…</code> and invoice / receipt numbers are minted in the browser (<code>booking_quick_add.dart:620</code>, <code>admin_invoices.dart:866</code>, <code>admin_providers.dart:1780</code>). F1 is about when a number is issued, not its format. Do not change either without the owner.</li>
+<li><strong>Gateway actions used by the flow</strong> (payloads must stay as they are): <code>quotationSave</code> <code>{quotation, theme, quotationNo?}</code>, <code>quotationPdfStore</code> <code>{quotationNo, theme, pdfBase64, fileName}</code>, <code>quotationStatus</code> <code>{quotationNo, status}</code>, <code>quotationBookings</code> <code>{}</code>, <code>quotationVoucher</code> <code>{quotationNo, scope}</code>, <code>quotationMasters</code> <code>{kind}</code> (<code>quotation/quotation_adapter.dart:819</code>, <code>:1340</code>, <code>:1454</code>, <code>:1530</code>, <code>:1608</code>, <code>:1630</code>). Plus <code>POST /admin/booking-voucher/{number}/{componentId}</code> (<code>lib/data/admin_api.dart:140-144</code>). Status, scope, client type and theme are sent as their display labels or codes, so display wording can change only through a separate display map.</li>
+<li><strong>Linking records.</strong> Hand-offs 1 to 7 above can be done with prefill and navigation alone. A stored link (lead id on a quotation, quotation number on an invoice, invoice number on a booking) needs a field written somewhere: for Firestore-written records (<code>confirmedBookings</code>, <code>invoices</code>) the fields partly exist already (<code>quotationNumber</code>, <code>invoiceNumber</code> on the booking); for the quotation payload it would be a contract change and is out of scope.</li>
+<li><strong>Voucher money rule.</strong> Vouchers are refused if they carry amounts, in the browser and on the server (<code>quotation/quotation_adapter.dart:1601-1607</code>, <code>quotation/admin_quotation_bookings.dart:525-529</code>). Keep. [added on verification] The server side was not cited: the native engine refuses with "Voucher refused — financial wording found in …" before numbering (<code>functions/quotation-native.js:1400-1419</code>); the Sheets path passes the workbook's "Voucher refused" through unchanged (<code>functions/quotation-channel.js:619-623</code>). The VOUCHERS tab always sends <code>carriesAmounts: false</code> (<code>quotation/admin_quotation_bookings.dart:528</code>), so the browser check is a guard for other callers.</li>
+<li><strong>Ledger money rule.</strong> Only Invoices &amp; Receipts posts to the books; the Booking CRM reads and never posts (<code>booking_detail.dart:264-267</code>). A redesign that adds "Record payment" on a quotation or booking must route through the invoice path, not add a second posting path.</li>
+<li><strong>PDF themes and language gate.</strong> Premium / Simple and English / Urdu are chosen on the builder's last step and feed preview, print, download and the stored PDF (<code>quotation/admin_quotation_builder.dart:2598-2656</code>, <code>:818-858</code>). <code>lib/core/utils/export/print_language.dart</code> must stay untouched; note it has no caller today. Invoice and receipt PDFs have no language choice.</li>
+<li><strong>Must-keep items seen working in this flow:</strong> popup-guided creation, autosave + restore, validity rail, list KPI strip, row actions Open / Edit, Download PDF, Print PDF, Share on WhatsApp, Duplicate, and the voucher picker.</li>
+<li><strong>Build guards.</strong> The row actions and the builder's bottom bar already use <code>Wrap</code> / <code>FittedBox</code> rather than <code>Row</code> + <code>Spacer</code> for the toolbar check (<code>quotation/admin_quotation_builder.dart:3678-3681</code>). The label <code>Mark paid › receipt</code> uses the single chevron, as do the picker rows (<code>quotation/admin_quotation_bookings.dart:747</code>). The Urdu label "Urdu — اردو" is the one place the flow shows non-Latin text.</li>
+</ul>
+<h2 id="files-read-for-this-flow">Files read for this flow</h2>
+<p><code>admin_dashboard.dart</code> 100-577; <code>admin_leads.dart</code> 280-530, 636-700, 830-1001, 1060-1459, 1600-1690; <code>quotation/quotation_new_flow.dart</code> all; <code>quotation/admin_quotation_list.dart</code> 60-939; <code>quotation/quotation_pdf_actions.dart</code> all; <code>quotation/quotation_draft_store.dart</code> all; <code>quotation/admin_quotation_builder.dart</code> 60-1517, 2171-2200, 2440-2920, 3323-3345, 3600-3833; <code>quotation/quotation_adapter.dart</code> 183-222, 290-363, 1205-1641; <code>quotation/admin_quotation_bookings.dart</code> 60-822; <code>quotation/admin_quotation_models.dart</code> 20-85, 131-141; <code>widgets/admin_quotation_button.dart</code> 30-70; <code>booking_quick_add.dart</code> 40-135, 560-678 and its labels; <code>booking_detail.dart</code> 80-549, 596-626; <code>voucher_action.dart</code> all; <code>admin_booking_crm.dart</code> labels and 324-328; <code>admin_invoices.dart</code> 150-215, 280-330, 568-880, 1120-1246; <code>admin_providers.dart</code> 684-710, 1255-1330, 1445-1475, 1730-1859; <code>admin_finance.dart</code> 429-622, 2372-2395; <code>widgets/voucher_pdf_button.dart</code> all; <code>lib/data/admin_api.dart</code> 130-185; <code>lib/core/utils/export/pdf_deliver.dart</code> 42-65; <code>lib/data/models/cms_models.dart</code> 715-741, 905-918; <code>lib/data/models/finance_models.dart</code> 218-233; server side, to see what an action really does: <code>functions/quotation-native.js</code> 148-155, 1070-1095, 1310, 1474, 1562-1607. The earlier screen audits G03, G04 and G08 in this folder were used for orientation; every claim above was re-read in the code.</p>
+<p>[added on verification] Also read during verification: <code>functions/quotation-channel.js</code> 40-90, 465-500, 605-700 (the Sheets engine); <code>functions/quotation-native.js</code> 5-30, 120-135, 440-455, 476-502, 1240-1316, 1400-1480, 1540-1612; <code>server/app.js</code> 2215-2262; <code>server/crons.js</code> 85-100, 370-385; <code>quotation/quotation_adapter.dart</code> 226-285, 862-876, 1395-1460, 1596-1612; <code>quotation/admin_quotation_builder.dart</code> 150-215, 300-470, 520-545, 590-735, 810-920, 1040-1200, 3323-3345; <code>quotation/document/document_wiring.dart</code> 139-170; <code>quotation/admin_quotation_bookings.dart</code> 251-268, 515-535; <code>admin_invoices.dart</code> 420-446, 930-1010, 1160-1240; <code>admin_providers.dart</code> 1080-1100, 1125-1200, 1255-1335, 1444-1480; <code>lib/core/utils/export/invoice_pdf.dart</code> 1-60, 314; <code>lib/core/utils/export/print_language.dart</code> 30-50; <code>booking_repo.dart</code> 55-60, 260-300; <code>firestore.rules</code> 641-647, 736-759 (read only).</p>
+<p>Not read line by line (outside this flow or covered by the screen audits): the builder's line blocks 1510-2170 and 2200-2440 beyond their button labels, <code>admin_finance.dart</code> outside the ranges above, <code>booking_documents_panel.dart</code>, <code>booking_costing.dart</code>, the PDF renderers.</p>
+<h2 id="how-this-study-was-verified">How this study was verified</h2>
+<p>Re-read on 2026-12-03 by a second auditor working as a skeptic, read-only: every cited file was opened at the cited lines in the working tree; nothing was changed except this study, and nothing was built, run or tested. The code under <code>lib/</code>, <code>functions/</code> and <code>server/</code> differs from the commit the study was written on (<code>2670a56</code>) by one comment on <code>quotation/quotation_new_flow.dart:139</code> (<code>git diff --stat 2670a56 HEAD</code>), so every line number still points at the same text.</p>
+<ul>
+<li><strong>Claims checked.</strong> About 265 path:line references outside the "Files read" list, and every quoted label, in the summary, the diagram, steps 1 to 12, the click table, the retyping table, the ranked friction list F1 to F30, the hand-off tables and the hard constraints. <strong>Confirmed:</strong> all but the references inside the 9 corrections below. The main conclusions stand: five islands with no hand-off between them, the 43-click count, F1 (a re-save issues a new number, now shown on both server engines), F2, F4, F5 and F6.</li>
+<li><strong>Corrected: 9 errors, marked in 17 places.</strong> (1) The receipt PDF after "Mark paid › receipt" is downloaded, not opened in a tab (4 places). (2) The quotation booking lives in <code>quotationBookings</code> only on the native engine; the Sheets engine keeps it in the workbook (3 places, one shared with 7). (3) The missing voucher PDF (F3) is certain only on the native engine (3 places). (4) The "after save" stage sits under six titled blocks, not ten (2 places). (5) <code>Restore draft</code> works from memory for as long as the banner shows; typing time does not matter, the stored copy is what is lost (1). (6) The cited expiry job is the native engine's and does nothing unless that engine is on (1). (7) "Paid Closed" creates no booking (2 places, one shared with 2). (8) <code>voucher_action.dart</code> line ranges were one line off (1). (9) <code>widgets/voucher_pdf_button.dart:36</code> is <code>:37</code> (1).</li>
+<li><strong>Added: 22 points, marked in 37 places (one is the extra files-read note).</strong> The two server engines and that the live one is set outside the repository; F31, "Mark paid › receipt" always fails for a sales agent (repository rules; BF-22); <code>New Lead</code> needs <code>crm.create</code>; the lead pop-up's payment and documents writes are unguarded and <code>Set follow-up</code> also closes it; travellers default to 2 adults; the popup's "Close anytime" promise is untrue for the popup itself; the Sheets engine shows SAMPLE rates; a second <code>Save quotation</code> in the same sitting issues another number; the "Sent to customer" tile counts Sent plus Follow-up but opens Sent only; the validity period is a server setting; on the Sheets engine a made booking can be reported as "could not be created"; the voucher's share buttons have no customer, phone or email; the Booking CRM voucher is idempotent; the Sheets engine also issues a new number when none is sent; neither engine touches invoices or the ledger; an invoice price typed "85,000" saves as 0; the "Excel" export is a <code>.csv</code>; <code>Convert to booking</code> needs <code>bookings.update</code> and an already-converted lead has no link; the server side of the voucher money rule; numbering on the Sheets engine; the keep-list ids; the screen-problem and owner-question ids beside the friction items.</li>
+<li><strong>Removed: 0.</strong></li>
+<li><strong>Ids.</strong> The original study named no screen, problem, BF or KP id. The 30 ids added on verification (14 problems: G03-P8, G03-P25, G03-P37, G04-P7, G04-P14, G04-P30, G04-P31, G04-P40, G04-P58, G08-P2, G11-P16, G11-P61, G12-P2, G12-P3; 6 owner questions: BF-01, BF-02, BF-07, BF-08, BF-22, BF-24; 10 keep items: KP-001, KP-002, KP-003, KP-004, KP-005, KP-017, KP-018, KP-057, KP-058, KP-125) were each looked up in <code>INDEX.json</code>, <code>BF-business-flags.md</code> and <code>KP-keep-list.md</code> and mean what the text says. No U+2192 arrow anywhere in the file.</li>
+<li><strong>Not done.</strong> Which quotation engine is live, and what the Sheets workbook returns for a voucher, could not be checked from the repository. The deployed database rules were not compared with <code>firestore.rules</code>. Nothing was run in a browser.</li>
+</ul></div></body></html>

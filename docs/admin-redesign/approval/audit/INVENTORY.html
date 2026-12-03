@@ -1,0 +1,5225 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Console inventory: every screen, dialog and panel</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="console-inventory-every-screen-dialog-and-panel">Console inventory: every screen, dialog and panel</h1>
+<p>Generated from the 15 group files (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G14, GX). 369 entries. Columns copied from the audit; 'design system' says whether the screen uses the older console kit, the newer one, or a mix.</p>
+<h2 id="g01--console-shell-sign-in-navigation-sidebar-top-bar-notifications">G01 · Console shell: sign-in, navigation, sidebar, top bar, notifications</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G01-S1</td>
+<td>Opening the MavensFly console…</td>
+<td>page</td>
+<td>Shell</td>
+<td>lib/core/routing/app_router.dart:99</td>
+<td>none</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S2</td>
+<td>The console failed to load</td>
+<td>page</td>
+<td>Shell</td>
+<td>lib/core/routing/app_router.dart:634</td>
+<td>Try again</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S3</td>
+<td>The console failed to render</td>
+<td>page</td>
+<td>Shell</td>
+<td>lib/core/routing/app_router.dart:695</td>
+<td>Try again</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S4</td>
+<td>Connecting to the backend… / Could not reach the backend</td>
+<td>page</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_screen.dart:63</td>
+<td>Try again</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S5</td>
+<td>Session check (bare spinner) / Auth error</td>
+<td>page</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_screen.dart:50</td>
+<td>none</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S6</td>
+<td>Sign in</td>
+<td>page</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_screen.dart:158</td>
+<td>Sign in</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S7</td>
+<td>STAFF PORTAL (left panel of Sign in)</td>
+<td>panel</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_screen.dart:512</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S8</td>
+<td>Set your own password</td>
+<td>page</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_screen.dart:623</td>
+<td>Save &amp; Continue</td>
+<td>none</td>
+<td>n/a</td>
+<td>generic</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S9</td>
+<td>Checking your access…</td>
+<td>page</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_dashboard.dart:374</td>
+<td>none</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S10</td>
+<td>Could not check your access</td>
+<td>page</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_dashboard.dart:394</td>
+<td>Try again</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G01-S11</td>
+<td>Awaiting access</td>
+<td>page</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_dashboard.dart:432</td>
+<td>Sign out</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G01-S12</td>
+<td>Console frame (rail + top bar + the selected section)</td>
+<td>page</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_dashboard.dart:253</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G01-S13</td>
+<td>CONSOLE (navigation rail, expanded)</td>
+<td>panel</td>
+<td>Shell</td>
+<td>lib/features/admin/widgets/admin_sidebar.dart:34</td>
+<td>none</td>
+<td>n/a</td>
+<td>none</td>
+<td>n/a</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G01-S14</td>
+<td>Collapsed icon rail and 'Collapse' toggle</td>
+<td>widget</td>
+<td>Shell</td>
+<td>lib/features/admin/widgets/admin_sidebar.dart:385</td>
+<td>Collapse</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G01-S15</td>
+<td>Navigation drawer (phone and tablet)</td>
+<td>panel</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_dashboard.dart:530</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G01-S16</td>
+<td>Signed-in person card (foot of the rail)</td>
+<td>widget</td>
+<td>Shell</td>
+<td>lib/features/admin/widgets/admin_sidebar.dart:315</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G01-S17</td>
+<td>Top bar (back / forward, group › section title, date, bell, dark mode…</td>
+<td>widget</td>
+<td>Shell</td>
+<td>lib/features/admin/widgets/admin_topbar.dart:32</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>breaks</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G01-S18</td>
+<td>Account menu</td>
+<td>menu</td>
+<td>Shell</td>
+<td>lib/features/admin/widgets/admin_topbar.dart:261</td>
+<td>Sign out</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S19</td>
+<td>Notifications</td>
+<td>dialog</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_dashboard.dart:589</td>
+<td>Mark all read</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S20</td>
+<td>My notifications</td>
+<td>dialog</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_notify_matrix.dart:299</td>
+<td>Save</td>
+<td>none</td>
+<td>n/a</td>
+<td>generic</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S21</td>
+<td>Cannot reach the database (red banner)</td>
+<td>banner</td>
+<td>Shell</td>
+<td>lib/features/admin/firestore_health.dart:44</td>
+<td>Reload now</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S22</td>
+<td>Layout helpers (AdaptiveRow, DualPane, ResponsivePage, MoneyText)</td>
+<td>widget</td>
+<td>Shared</td>
+<td>lib/features/admin/widgets/admin_responsive.dart:47</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G01-S23</td>
+<td>Notification events</td>
+<td>dialog</td>
+<td>Settings</td>
+<td>lib/features/admin/admin_notify_matrix.dart:41</td>
+<td>Save</td>
+<td>none</td>
+<td>n/a</td>
+<td>generic</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g02--dashboard-home-crm-insights-system-health-logs-and-delivery">G02 · Dashboard home, CRM insights, system health, logs and delivery</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G02-S1</td>
+<td>Dashboard</td>
+<td>section</td>
+<td>Dashboard</td>
+<td>lib/features/admin/admin_dashboard_home.dart:25</td>
+<td>none</td>
+<td>skeleton</td>
+<td>n/a</td>
+<td>explained</td>
+<td>risky</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S2</td>
+<td>Greeting banner ('Good morning, <first name>')</td>
+<td>banner</td>
+<td>Dashboard</td>
+<td>lib/features/admin/admin_dashboard_home.dart:143</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S3</td>
+<td>Leads Pulse</td>
+<td>panel</td>
+<td>Dashboard</td>
+<td>lib/features/admin/admin_dashboard_home.dart:309</td>
+<td>none</td>
+<td>skeleton</td>
+<td>none</td>
+<td>explained</td>
+<td>risky</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S4</td>
+<td>Pipeline &amp; Payments</td>
+<td>panel</td>
+<td>Dashboard</td>
+<td>lib/features/admin/admin_dashboard_home.dart:359</td>
+<td>none</td>
+<td>skeleton</td>
+<td>none</td>
+<td>explained</td>
+<td>risky</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S5</td>
+<td>Procurement Pulse</td>
+<td>panel</td>
+<td>Dashboard</td>
+<td>lib/features/admin/admin_dashboard_home.dart:705</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+<td>silent</td>
+<td>risky</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S6</td>
+<td>Accounts Pulse</td>
+<td>panel</td>
+<td>Dashboard</td>
+<td>lib/features/admin/admin_dashboard_home.dart:771</td>
+<td>none</td>
+<td>blank</td>
+<td>none</td>
+<td>generic</td>
+<td>risky</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S7</td>
+<td>Staff performance</td>
+<td>panel</td>
+<td>Dashboard</td>
+<td>lib/features/admin/admin_dashboard_home.dart:411</td>
+<td>none</td>
+<td>skeleton</td>
+<td>designed</td>
+<td>explained</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S8</td>
+<td>Campaign &amp; source performance</td>
+<td>panel</td>
+<td>Dashboard</td>
+<td>lib/features/admin/admin_dashboard_home.dart:476</td>
+<td>none</td>
+<td>skeleton</td>
+<td>designed</td>
+<td>explained</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S9</td>
+<td>Follow-ups due</td>
+<td>panel</td>
+<td>Dashboard</td>
+<td>lib/features/admin/admin_dashboard_home.dart:522</td>
+<td>none</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S10</td>
+<td>Daily work report</td>
+<td>panel</td>
+<td>Dashboard</td>
+<td>lib/features/admin/admin_dashboard_home.dart:549</td>
+<td>none</td>
+<td>spinner</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S11</td>
+<td>KPI card (DashboardKpiCard)</td>
+<td>widget</td>
+<td>Shared</td>
+<td>lib/features/admin/dashboard/dashboard_kpi_card.dart:13</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S12</td>
+<td>Dashboard panel (DashboardPanel)</td>
+<td>widget</td>
+<td>Shared</td>
+<td>lib/features/admin/dashboard/dashboard_panel.dart:12</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S13</td>
+<td>Section header (DashboardSectionHeader)</td>
+<td>widget</td>
+<td>Shared</td>
+<td>lib/features/admin/dashboard/dashboard_section_header.dart:11</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S14</td>
+<td>Progress bar (DashboardProgressBar)</td>
+<td>widget</td>
+<td>Shared</td>
+<td>lib/features/admin/dashboard/dashboard_progress_bar.dart:11</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>mixed</td>
+</tr>
+<tr>
+<td>G02-S15</td>
+<td>Dashboard empty state (_DashboardEmpty)</td>
+<td>widget</td>
+<td>Dashboard</td>
+<td>lib/features/admin/admin_dashboard_home.dart:872</td>
+<td>none</td>
+<td>n/a</td>
+<td>designed</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S16</td>
+<td>CRM Insights</td>
+<td>section</td>
+<td>CRM Insights</td>
+<td>lib/features/admin/admin_crm_insights.dart:23</td>
+<td>none</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S17</td>
+<td>CRM Insights KPI cards</td>
+<td>panel</td>
+<td>CRM Insights</td>
+<td>lib/features/admin/admin_crm_insights.dart:83</td>
+<td>none</td>
+<td>skeleton</td>
+<td>none</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S18</td>
+<td>Campaign performance / Source performance / Department performance / …</td>
+<td>panel</td>
+<td>CRM Insights</td>
+<td>lib/features/admin/admin_crm_insights.dart:174</td>
+<td>none</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S19</td>
+<td>TEAM ACTIVITY — TODAY</td>
+<td>panel</td>
+<td>CRM Insights</td>
+<td>lib/features/admin/admin_crm_insights.dart:137</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S20</td>
+<td>Connection warning banner ('Cannot reach the database…')</td>
+<td>banner</td>
+<td>Shell</td>
+<td>lib/features/admin/firestore_health.dart:44</td>
+<td>Reload now</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S21</td>
+<td>System Logs</td>
+<td>section</td>
+<td>System Logs</td>
+<td>lib/features/admin/admin_logs.dart:63</td>
+<td>none</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S22</td>
+<td>EMAIL (System Logs tab)</td>
+<td>tab</td>
+<td>System Logs</td>
+<td>lib/features/admin/admin_logs.dart:188</td>
+<td>none</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S23</td>
+<td>GATEWAY JOBS (System Logs tab)</td>
+<td>tab</td>
+<td>System Logs</td>
+<td>lib/features/admin/admin_logs.dart:230</td>
+<td>none</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S24</td>
+<td>NOTIFICATIONS (System Logs tab)</td>
+<td>tab</td>
+<td>System Logs</td>
+<td>lib/features/admin/admin_logs.dart:277</td>
+<td>none</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S25</td>
+<td>INTERNAL QUEUE (System Logs tab)</td>
+<td>tab</td>
+<td>System Logs</td>
+<td>lib/features/admin/admin_logs.dart:386</td>
+<td>none</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S26</td>
+<td>DELIVERY (Procurement Desk tab)</td>
+<td>tab</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_delivery.dart:171</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S27</td>
+<td>Supplier health</td>
+<td>panel</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_delivery.dart:184</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S28</td>
+<td>Recent distributions</td>
+<td>panel</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_delivery.dart:199</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S29</td>
+<td>Recent pulls</td>
+<td>panel</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_delivery.dart:215</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G02-S30</td>
+<td>KPI row (_KpiWrap)</td>
+<td>widget</td>
+<td>Dashboard</td>
+<td>lib/features/admin/admin_dashboard_home.dart:661</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>mixed</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g03--quotations--creation-flow-and-builder">G03 · Quotations — creation flow and builder</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G03-S1</td>
+<td>Quotations (tabs: QUOTATIONS / BOOKINGS &amp; VOUCHERS / MASTERS)</td>
+<td>section</td>
+<td>Quotations</td>
+<td>lib/features/admin/widgets/admin_quotation_button.dart:30</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S2</td>
+<td>Quotation (navy shortcut button)</td>
+<td>widget</td>
+<td>Shell</td>
+<td>lib/features/admin/widgets/admin_quotation_button.dart:79</td>
+<td>Quotation</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S3</td>
+<td>New quotation — what are you quoting?</td>
+<td>dialog</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/quotation_new_flow.dart:32</td>
+<td>Continue</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S4</td>
+<td>Who is this quotation for?</td>
+<td>dialog</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/quotation_new_flow.dart:243</td>
+<td>Create draft &amp; open builder</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>none</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S5</td>
+<td>New quotation — <service> / <MFLY number> — <service> (the builder pa…</td>
+<td>page</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:1144</td>
+<td>Next (every step but the last); Save quotation (last step)</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S6</td>
+<td>Quotation actions (three-dot menu in the builder's top bar)</td>
+<td>menu</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:1261</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>generic</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S7</td>
+<td>Step rail (numbered steps with the validity indicator)</td>
+<td>widget</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:3445</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S8</td>
+<td>You have an autosaved draft for <customer> … (restore banner)</td>
+<td>banner</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:1090</td>
+<td>Restore draft</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S9</td>
+<td>Saved-quotation load banner (loading bar / could not load / saved in …</td>
+<td>banner</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:524</td>
+<td>none</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S10</td>
+<td>Type &amp; customer (step 1)</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:1349</td>
+<td>Next</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>none</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S11</td>
+<td>Hotels (step: Hotel lines)</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:1510</td>
+<td>Next</td>
+<td>spinner</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S12</td>
+<td>Visas (step: Visa lines)</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:1687</td>
+<td>Next</td>
+<td>spinner</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S13</td>
+<td>Transport &amp; Ziyarat (step)</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:1804</td>
+<td>Next</td>
+<td>spinner</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S14</td>
+<td>Flights / Tours / Other (step)</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:1979</td>
+<td>Next</td>
+<td>spinner</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S15</td>
+<td>Price summary (step)</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:2171</td>
+<td>Next</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>none</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S16</td>
+<td>Payments &amp; review (last step)</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:2466</td>
+<td>Save quotation</td>
+<td>spinner</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S17</td>
+<td>Proforma theme and Document language (pickers on the last step)</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:2598</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S18</td>
+<td>Readiness check (checklist card on the last step)</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:3323</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S19</td>
+<td>Change status (on the last step)</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:2809</td>
+<td>Update status</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S20</td>
+<td>Save PDF to Drive and stored-PDF actions (on the last step)</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:2755</td>
+<td>Save PDF to Drive</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S21</td>
+<td>Sticky action bar (bottom of the builder)</td>
+<td>widget</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:3608</td>
+<td>Next / Save quotation</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S22</td>
+<td>Document (drop-down in the action bar, tooltip 'Document actions')</td>
+<td>menu</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:3692</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>generic</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S23</td>
+<td>Date picker (Material calendar)</td>
+<td>dialog</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:3093</td>
+<td>OK</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>none</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S24</td>
+<td>Pick from masters (rate picker on every line card)</td>
+<td>widget</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:3192</td>
+<td>none</td>
+<td>spinner</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S25</td>
+<td>Autosave chip ('Autosave on' / 'Autosaved 14:32')</td>
+<td>widget</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:1054</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S26</td>
+<td>Masters could not load (…). You can still type each line by hand. (no…</td>
+<td>banner</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:3265</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G03-S27</td>
+<td>Save result box ('Not saved. …' with 'Retry save with the SAME number…</td>
+<td>banner</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_builder.dart:2684</td>
+<td>Retry save with the SAME number (only after a failed save t…</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g04--quotations-list-quotation-bookings-masters-pdf-actions-and-vouchers">G04 · Quotations list, quotation bookings, masters, PDF actions and vouchers</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G04-S1</td>
+<td>Quotations</td>
+<td>tab</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_list.dart:78</td>
+<td>New quotation</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S2</td>
+<td>KPI strip (Drafts / Sent to customer / Confirmed / Follow-up needed)</td>
+<td>widget</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_list.dart:627</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S3</td>
+<td>Continue where you left off</td>
+<td>banner</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_list.dart:683</td>
+<td>Continue building</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S4</td>
+<td>Numbering notice ('Numbers are issued by the web app on save…')</td>
+<td>banner</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_list.dart:452</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S5</td>
+<td>Quotation row actions (Open / Edit, Download PDF, Print PDF, Share on…</td>
+<td>widget</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_list.dart:797</td>
+<td>Open / Edit</td>
+<td>none</td>
+<td>n/a</td>
+<td>generic</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S6</td>
+<td>More actions (Preview PDF / Copy link / Email)</td>
+<td>menu</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_list.dart:879</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S7</td>
+<td>Bookings &amp; vouchers</td>
+<td>tab</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_bookings.dart:104</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S8</td>
+<td>CONFIRMED BOOKINGS</td>
+<td>tab</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_bookings.dart:179</td>
+<td>Issue voucher</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S9</td>
+<td>VOUCHERS</td>
+<td>tab</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_bookings.dart:425</td>
+<td>Issue voucher</td>
+<td>spinner</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S10</td>
+<td>Pick a confirmed quotation (voucher picker)</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_bookings.dart:723</td>
+<td>none</td>
+<td>spinner</td>
+<td>plain</td>
+<td>generic</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S11</td>
+<td>Issued this session</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_bookings.dart:663</td>
+<td>none</td>
+<td>n/a</td>
+<td>none</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S12</td>
+<td>Rate masters</td>
+<td>tab</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_masters.dart:21</td>
+<td>none</td>
+<td>spinner</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S13</td>
+<td>HOTEL / VISA / TRANSPORT + ZIYARAT / SERVICE CATALOG (rate master tab…</td>
+<td>tab</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_masters.dart:196</td>
+<td>none</td>
+<td>spinner</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S14</td>
+<td>QUOTATION TYPES</td>
+<td>tab</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_masters.dart:293</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S15</td>
+<td>RATE CHANGE LOG</td>
+<td>tab</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_masters.dart:338</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S16</td>
+<td>Masters are admin-only</td>
+<td>panel</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_masters.dart:91</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S17</td>
+<td>Stored-PDF actions (Preview PDF / Print PDF / Download PDF / WhatsApp…</td>
+<td>widget</td>
+<td>Shared</td>
+<td>lib/features/admin/quotation/quotation_pdf_actions.dart:172</td>
+<td>none</td>
+<td>n/a</td>
+<td>plain</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S18</td>
+<td>PDF actions (compact menu)</td>
+<td>menu</td>
+<td>Shared</td>
+<td>lib/features/admin/quotation/quotation_pdf_actions.dart:238</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S19</td>
+<td>Issue-and-open voucher (snackbar 'Voucher <number> for <subject>')</td>
+<td>widget</td>
+<td>Shared</td>
+<td>lib/features/admin/voucher_action.dart:30</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S20</td>
+<td><subject> is not ready for a voucher</td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/features/admin/voucher_action.dart:43</td>
+<td>Close</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S21</td>
+<td>Download voucher PDF (finance row button)</td>
+<td>widget</td>
+<td>Vouchers</td>
+<td>lib/features/admin/widgets/voucher_pdf_button.dart:19</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G04-S22</td>
+<td>Sample rows notice ('Sample rows for now — the live masters need the …</td>
+<td>banner</td>
+<td>Quotations</td>
+<td>lib/features/admin/quotation/admin_quotation_masters.dart:127</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g05--procurement-desk-part-1-of-2-desk-shell-request-queue-registers-diagnostics-margins-and-the-request-dialog">G05 · Procurement Desk (part 1 of 2): desk shell, request queue, registers, diagnostics, margins and the request dialog</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G05-S1</td>
+<td>Procurement Desk</td>
+<td>section</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:2114</td>
+<td>New request</td>
+<td>skeleton</td>
+<td>n/a</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S2</td>
+<td>Guides (menu: Staff guide (PDF) / Supplier guide (PDF))</td>
+<td>menu</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:2261</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S3</td>
+<td>KPI strip (TODAY, AWAITING VENDORS, QUOTES IN, AVAILABLE, NOT AVAILAB…</td>
+<td>widget</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:2333</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S4</td>
+<td>REQUESTS (tab)</td>
+<td>tab</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:2395</td>
+<td>none</td>
+<td>n/a</td>
+<td>plain</td>
+<td>n/a</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S5</td>
+<td>Quick view (request peek)</td>
+<td>panel</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:2702</td>
+<td>Open</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S6</td>
+<td>More actions (request row menu)</td>
+<td>menu</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:2583</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S7</td>
+<td>Central Leads register</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:599</td>
+<td>Create the sheet</td>
+<td>none</td>
+<td>plain</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S8</td>
+<td>Confirmed Booking Data</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:781</td>
+<td>Create the booking sheet</td>
+<td>none</td>
+<td>plain</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S9</td>
+<td>Connect existing sheet</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:1040</td>
+<td>Connect</td>
+<td>none</td>
+<td>n/a</td>
+<td>generic</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S10</td>
+<td>Diagnostics</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:1080</td>
+<td>none</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S11</td>
+<td>Sheet codes</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:1593</td>
+<td>none</td>
+<td>blank</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S12</td>
+<td>Margins &amp; currency</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:1724</td>
+<td>Save</td>
+<td>none</td>
+<td>n/a</td>
+<td>generic</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S13</td>
+<td>Send <request number> to vendors / Re-send <request number> to vendor…</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:3012</td>
+<td>Send</td>
+<td>spinner</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S14</td>
+<td>Communications — <request number></td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:3296</td>
+<td>none</td>
+<td>spinner</td>
+<td>plain</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S15</td>
+<td>Delete <request number>?</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:3757</td>
+<td>Delete</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S16</td>
+<td><request number> — <customer name> (request dialog)</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:3849</td>
+<td>Set final rate</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S17</td>
+<td><request number> — complete submission</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:3566</td>
+<td>none</td>
+<td>blank</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S18</td>
+<td>Document image viewer (no title)</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:3737</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>none</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S19</td>
+<td>Final confirmed rate (PKR)</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4060</td>
+<td>Confirm rate</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S20</td>
+<td>Cancel <request number>?</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4173</td>
+<td>Cancel request</td>
+<td>none</td>
+<td>n/a</td>
+<td>generic</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S21</td>
+<td>Supplier booking card ('Booking filed by <vendor>' / 'ISSUED by &lt;vend…</td>
+<td>widget</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4214</td>
+<td>Issue voucher</td>
+<td>spinner</td>
+<td>blank</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S22</td>
+<td>Ask the vendor to book / Tell the vendor to issue</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4394</td>
+<td>Send booking request / Confirm payment &amp; issue</td>
+<td>none</td>
+<td>n/a</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S23</td>
+<td>Approve this quotation?</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4485</td>
+<td>Approve</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S24</td>
+<td>Ask <vendor> to re-quote / Reject this quote / Reopen this quote</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4568</td>
+<td>Send request / Reject / Reopen</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S25</td>
+<td>Quotation tile (vendor, BEST VALUE / CHEAPEST, price, PDF / email / W…</td>
+<td>widget</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4670</td>
+<td>Approve</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S26</td>
+<td>Remove media?</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4855</td>
+<td>Remove</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G05-S27</td>
+<td>Quotation emailed / Email not sent</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:5010</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g06--procurement-desk-part-2-of-2-request-decision-area-quotation-tiles-vendors-tab-vendor-form-hotels-tab">G06 · Procurement Desk (part 2 of 2): request decision area, quotation tiles, VENDORS tab, vendor form, HOTELS tab</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G06-S1</td>
+<td>Request dialog footer: 'Set final rate', 'Need booking', 'Payment rec…</td>
+<td>panel</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4108</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>generic</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S2</td>
+<td>Cancel {request number}?</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4173</td>
+<td>Cancel request</td>
+<td>none</td>
+<td>n/a</td>
+<td>generic</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S3</td>
+<td>Booking filed by {vendor} / ISSUED by {vendor}</td>
+<td>widget</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4214</td>
+<td>none</td>
+<td>n/a</td>
+<td>none</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S4</td>
+<td>No customer voucher issued yet / Voucher {number}</td>
+<td>widget</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4315</td>
+<td>Issue voucher</td>
+<td>spinner</td>
+<td>plain</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S5</td>
+<td>Ask the vendor to book / Tell the vendor to issue</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4402</td>
+<td>Send booking request / Confirm payment &amp; issue</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S6</td>
+<td>Approve this quotation?</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4489</td>
+<td>Approve</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S7</td>
+<td>Ask {vendor} to re-quote / Reject this quote / Reopen this quote</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4572</td>
+<td>Send request / Reject / Reopen</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S8</td>
+<td>Quotation tile (one supplier's quote in the request dialog)</td>
+<td>widget</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4670</td>
+<td>Approve</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S9</td>
+<td>Remove media?</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:4855</td>
+<td>Remove</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S10</td>
+<td>Quotation emailed / Email not sent</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:5010</td>
+<td>Close</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S11</td>
+<td>Ticket details — {request number}</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:5396</td>
+<td>Save (mark reviewed)</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S12</td>
+<td>{n} supplier(s) still in the old list</td>
+<td>banner</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:5505</td>
+<td>Move them across</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S13</td>
+<td>VENDORS</td>
+<td>tab</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:5596</td>
+<td>Add vendor</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S14</td>
+<td>Connection test — {vendor}</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:5893</td>
+<td>Close</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S15</td>
+<td>Delete {vendor}?</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:5919</td>
+<td>Delete permanently</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S16</td>
+<td>{vendor name} (vendor details)</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:6063</td>
+<td>Edit</td>
+<td>none</td>
+<td>n/a</td>
+<td>none</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S17</td>
+<td>{vendor} — connection test</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:6182</td>
+<td>Close</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S18</td>
+<td>Add vendor / Edit vendor — {name}</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:6275</td>
+<td>Save</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S19</td>
+<td>Sheet Gateway (sheet tools and status strip inside the vendor form)</td>
+<td>panel</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:7596</td>
+<td>Create sheet</td>
+<td>spinner</td>
+<td>plain</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S20</td>
+<td>Vendor's code</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:6576</td>
+<td>Verify</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S21</td>
+<td>Revoke this vendor's access?</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:7164</td>
+<td>Revoke</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S22</td>
+<td>Turn off "{setting}" for {vendor}?</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:7190</td>
+<td>Turn it off</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S23</td>
+<td>HOTELS</td>
+<td>tab</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:7875</td>
+<td>Add hotel</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S24</td>
+<td>Add hotel / Edit {hotel name}</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:7941</td>
+<td>Save</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S25</td>
+<td>RECENT SYNC FAILURES / No sync failures recorded.</td>
+<td>panel</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:8088</td>
+<td>none</td>
+<td>none</td>
+<td>designed</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G06-S26</td>
+<td>Vendor row status line: '{n} quotes · {n}% accepted · pull … · tabs ……</td>
+<td>widget</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/admin_hotel_desk.dart:7784</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g07--vendor-pipeline-new-request-dialog-procurement-settings-and-messaging-setup">G07 · Vendor pipeline, new-request dialog, procurement settings and messaging setup</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G07-S1</td>
+<td>Procurement settings (tab 'Where things live')</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/procurement_settings.dart:179</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S2</td>
+<td>Procurement settings (tab 'What the words mean')</td>
+<td>tab</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/procurement_settings.dart:244</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S3</td>
+<td>Vendor pipeline</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/vendor_pipeline_dialogs.dart:282</td>
+<td>Save</td>
+<td>blank</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S4</td>
+<td>Rotate the sheet token?</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/vendor_pipeline_dialogs.dart:529</td>
+<td>Generate new token</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S5</td>
+<td>Services registry</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/vendor_pipeline_dialogs.dart:33</td>
+<td>Save</td>
+<td>blank</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S6</td>
+<td>Vendor notification pipelines</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/vendor_pipeline_dialogs.dart:869</td>
+<td>Save</td>
+<td>blank</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S7</td>
+<td><Service> — sample message</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/vendor_pipeline_dialogs.dart:1098</td>
+<td>Close</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S8</td>
+<td>New procurement request</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/procurement/new_request_dialog.dart:26</td>
+<td>Raise request</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S9</td>
+<td>'To suppliers' and 'To customer' status labels</td>
+<td>widget</td>
+<td>Procurement Desk</td>
+<td>lib/features/admin/request_state.dart:55</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>unknown</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S10</td>
+<td>Vendor WhatsApp Templates</td>
+<td>section</td>
+<td>Vendor WA Templates</td>
+<td>lib/features/admin/admin_wa_vendor_templates.dart:68</td>
+<td>Register template</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S11</td>
+<td>Register template / Edit template</td>
+<td>dialog</td>
+<td>Vendor WA Templates</td>
+<td>lib/features/admin/admin_wa_vendor_templates.dart:338</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S12</td>
+<td>Template preview</td>
+<td>dialog</td>
+<td>Vendor WA Templates</td>
+<td>lib/features/admin/admin_wa_vendor_templates.dart:163</td>
+<td>Close</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S13</td>
+<td>Delete this template?</td>
+<td>dialog</td>
+<td>Vendor WA Templates</td>
+<td>lib/features/admin/admin_wa_vendor_templates.dart:864</td>
+<td>Delete</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S14</td>
+<td>WhatsApp Templates</td>
+<td>section</td>
+<td>WhatsApp Templates</td>
+<td>lib/features/admin/admin_whatsapp_templates.dart:20</td>
+<td>Save all templates</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S15</td>
+<td>Reset all templates?</td>
+<td>dialog</td>
+<td>WhatsApp Templates</td>
+<td>lib/features/admin/admin_whatsapp_templates.dart:114</td>
+<td>Reset all</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S16</td>
+<td>Twilio / WhatsApp Setup</td>
+<td>section</td>
+<td>Twilio / WhatsApp Setup</td>
+<td>lib/features/admin/admin_twilio.dart:23</td>
+<td>Save to secure vault</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S17</td>
+<td>Change the WhatsApp sender?</td>
+<td>dialog</td>
+<td>Twilio / WhatsApp Setup</td>
+<td>lib/features/admin/admin_twilio.dart:83</td>
+<td>Change sender</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S18</td>
+<td>Notification events</td>
+<td>dialog</td>
+<td>Settings</td>
+<td>lib/features/admin/admin_notify_matrix.dart:36</td>
+<td>Save</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S19</td>
+<td>My notifications</td>
+<td>dialog</td>
+<td>Shell</td>
+<td>lib/features/admin/admin_notify_matrix.dart:294</td>
+<td>Save</td>
+<td>none</td>
+<td>n/a</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G07-S20</td>
+<td>Date picker (opened by 'Pick a date')</td>
+<td>dialog</td>
+<td>Procurement Desk</td>
+<td>lib/features/procurement/new_request_dialog.dart:91</td>
+<td>OK</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g08--booking-crm--list-detail-quick-add-services">G08 · Booking CRM — list, detail, quick add, services</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G08-S1</td>
+<td>Booking CRM</td>
+<td>section</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/admin_booking_crm.dart:216</td>
+<td>Add booking</td>
+<td>skeleton</td>
+<td>designed</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S2</td>
+<td>Morning board tiles (DEPARTING TODAY, TOMORROW, OVERDUE TASKS, AWAITI…</td>
+<td>widget</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/admin_booking_crm.dart:384</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S3</td>
+<td>Filter row (View, Service, Status, Payment, Travel)</td>
+<td>widget</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/admin_booking_crm.dart:455</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S4</td>
+<td>Bookings table (search 'Booking, customer, PNR, invoice…', Columns, E…</td>
+<td>widget</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/admin_booking_crm.dart:353</td>
+<td>none</td>
+<td>n/a</td>
+<td>designed</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S5</td>
+<td>Quick view</td>
+<td>panel</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/admin_booking_crm.dart:702</td>
+<td>Open</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S6</td>
+<td>Booking detail (title is the customer name, with booking number and s…</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:43</td>
+<td>none</td>
+<td>spinner</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S7</td>
+<td>Booking detail — loading / 'That booking could not be loaded.' / 'is …</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:58</td>
+<td>Close</td>
+<td>spinner</td>
+<td>plain</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S8</td>
+<td>Alert lines at the top of a booking, with 'Mark refund paid'</td>
+<td>banner</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:174</td>
+<td>Mark refund paid</td>
+<td>n/a</td>
+<td>none</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S9</td>
+<td>MONEY</td>
+<td>panel</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:254</td>
+<td>Raise invoice</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S10</td>
+<td>SERVICES</td>
+<td>panel</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:343</td>
+<td>Add service</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S11</td>
+<td>WORK</td>
+<td>panel</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:391</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S12</td>
+<td>Task menu 'Change state' (Pending, Blocked, Completed, Not required)</td>
+<td>menu</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:684</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S13</td>
+<td>Why is this not required?</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:711</td>
+<td>Mark not required</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S14</td>
+<td>CUSTOMER &amp; LINKS</td>
+<td>panel</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:431</td>
+<td>none</td>
+<td>n/a</td>
+<td>none</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S15</td>
+<td>HISTORY</td>
+<td>panel</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:740</td>
+<td>none</td>
+<td>blank</td>
+<td>plain</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S16</td>
+<td>Refund handed back?</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:233</td>
+<td>Mark paid</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S17</td>
+<td>Cancel this booking?</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:490</td>
+<td>Cancel booking</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S18</td>
+<td>Add a service / Edit <service, in lower case> (e.g. 'Edit air ticket')</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:868</td>
+<td>Save</td>
+<td>n/a</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S19</td>
+<td>Add a deadline</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_detail.dart:1075</td>
+<td>Pick the moment</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>none</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S20</td>
+<td>Add booking</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_quick_add.dart:211</td>
+<td>Save &amp; Open</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S21</td>
+<td>ADDED IN THIS SITTING</td>
+<td>panel</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_quick_add.dart:477</td>
+<td>none</td>
+<td>n/a</td>
+<td>plain</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S22</td>
+<td>Service detail fields and date field (shared inputs: one per field th…</td>
+<td>widget</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_service_form.dart:24</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>none</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G08-S23</td>
+<td>Date picker, then time picker (Material pop-ups behind every calendar…</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_service_form.dart:204</td>
+<td>OK</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>none</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g09--booking-crm--documents-calendar-costing-and-reports">G09 · Booking CRM — documents, calendar, costing and reports</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G09-S1</td>
+<td>DOCUMENTS</td>
+<td>panel</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_documents_panel.dart:34</td>
+<td>Upload another document</td>
+<td>none</td>
+<td>plain</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S2</td>
+<td>Required document row (e.g. 'Passport copy' / 'Passport copy (optiona…</td>
+<td>widget</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_documents_panel.dart:103</td>
+<td>Upload</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S3</td>
+<td>ALSO ON FILE</td>
+<td>widget</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_documents_panel.dart:175</td>
+<td>Open</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S4</td>
+<td>Upload a document (system file chooser 'Images &amp; PDF')</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_documents_panel.dart:207</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S5</td>
+<td>Document viewer (dialog titled with the file name)</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_documents_panel.dart:296</td>
+<td>Close</td>
+<td>none</td>
+<td>none</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S6</td>
+<td>Booking CRM &gt; Calendar</td>
+<td>tab</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_calendar_view.dart:20</td>
+<td>none</td>
+<td>none</td>
+<td>blank</td>
+<td>n/a</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S7</td>
+<td>Calendar toolbar ('Day' / 'Week' / 'Month', Previous, Next, 'Today')</td>
+<td>widget</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_calendar_view.dart:56</td>
+<td>Today</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S8</td>
+<td>Event-type chips ('Service starts', 'Service ends', 'Deadline', 'Task…</td>
+<td>widget</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_calendar_view.dart:99</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S9</td>
+<td>Month / week grid with event chips</td>
+<td>widget</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_calendar_view.dart:123</td>
+<td>none</td>
+<td>none</td>
+<td>blank</td>
+<td>n/a</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S10</td>
+<td>Day list (e.g. 'Wed 3 December 2026')</td>
+<td>widget</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_calendar_view.dart:244</td>
+<td>none</td>
+<td>none</td>
+<td>designed</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S11</td>
+<td>COSTING &amp; PROFIT</td>
+<td>panel</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_costing.dart:49</td>
+<td>Add a cost</td>
+<td>none</td>
+<td>plain</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S12</td>
+<td>Add a cost</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_costing.dart:225</td>
+<td>Add</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S13</td>
+<td>Booking reports</td>
+<td>dialog</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_reports_panel.dart:34</td>
+<td>PDF</td>
+<td>none</td>
+<td>designed</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S14</td>
+<td>Report picker ('OPERATIONS' / 'MONEY' / 'BY SERVICE')</td>
+<td>widget</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_reports_panel.dart:128</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G09-S15</td>
+<td>Report preview and export (report title, 'Booked: …' filter, 'N rows'…</td>
+<td>widget</td>
+<td>Booking CRM</td>
+<td>lib/features/admin/booking_reports_panel.dart:185</td>
+<td>PDF</td>
+<td>none</td>
+<td>designed</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g10--accounting--core-finance-screens">G10 · Accounting — core finance screens</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G10-S1</td>
+<td>Finance Dashboard</td>
+<td>section</td>
+<td>Finance Dashboard</td>
+<td>lib/features/admin/admin_finance.dart:41</td>
+<td>none</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S2</td>
+<td>Bank &amp; Cash Accounts</td>
+<td>section</td>
+<td>Bank &amp; Cash</td>
+<td>lib/features/admin/admin_finance.dart:108</td>
+<td>Transfer</td>
+<td>skeleton</td>
+<td>none</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S3</td>
+<td>Vouchers</td>
+<td>section</td>
+<td>Vouchers</td>
+<td>lib/features/admin/admin_finance.dart:418</td>
+<td>New Voucher</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S4</td>
+<td>New Voucher (type menu)</td>
+<td>menu</td>
+<td>Vouchers</td>
+<td>lib/features/admin/admin_finance.dart:484</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S5</td>
+<td>Voucher row</td>
+<td>widget</td>
+<td>Vouchers</td>
+<td>lib/features/admin/admin_finance.dart:702</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S6</td>
+<td>Void this voucher?</td>
+<td>dialog</td>
+<td>Vouchers</td>
+<td>lib/features/admin/admin_finance.dart:815</td>
+<td>Void</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S7</td>
+<td>Attached document viewer</td>
+<td>dialog</td>
+<td>Vouchers</td>
+<td>lib/features/admin/admin_finance.dart:671</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S8</td>
+<td>New <voucher type> (e.g. 'New Sale Invoice')</td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/features/admin/admin_finance.dart:938</td>
+<td>Save Voucher</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S9</td>
+<td>Customers</td>
+<td>section</td>
+<td>Customers</td>
+<td>lib/features/admin/admin_finance.dart:1492</td>
+<td>New Customer</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S10</td>
+<td>Vendors</td>
+<td>section</td>
+<td>Vendors</td>
+<td>lib/features/admin/admin_finance.dart:1492</td>
+<td>New Vendor</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S11</td>
+<td>Import customers? / Import vendors?</td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/features/admin/admin_finance.dart:1752</td>
+<td>Import <n></td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S12</td>
+<td>New Customer / New Vendor / Edit <name></td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/features/admin/admin_finance.dart:1844</td>
+<td>Save</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S13</td>
+<td><party name> — Ledger</td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/features/admin/admin_finance.dart:2004</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S14</td>
+<td>File Costing</td>
+<td>section</td>
+<td>File Costing</td>
+<td>lib/features/admin/admin_finance.dart:2345</td>
+<td>New File</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S15</td>
+<td>Create file from booking</td>
+<td>dialog</td>
+<td>File Costing</td>
+<td>lib/features/admin/admin_finance.dart:2129</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S16</td>
+<td>New Booking File / File <file no></td>
+<td>dialog</td>
+<td>File Costing</td>
+<td>lib/features/admin/admin_finance.dart:2533</td>
+<td>Save File</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S17</td>
+<td>Delete file <file no>?</td>
+<td>dialog</td>
+<td>File Costing</td>
+<td>lib/features/admin/admin_finance.dart:2703</td>
+<td>Delete</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S18</td>
+<td>Chart of Accounts</td>
+<td>section</td>
+<td>Chart of Accounts</td>
+<td>lib/features/admin/admin_finance.dart:2780</td>
+<td>New Account</td>
+<td>skeleton</td>
+<td>blank</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S19</td>
+<td>New Account / Edit Account</td>
+<td>dialog</td>
+<td>Chart of Accounts</td>
+<td>lib/features/admin/admin_finance.dart:2878</td>
+<td>Save</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S20</td>
+<td><account name> — Ledger</td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/features/admin/admin_finance.dart:3023</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S21</td>
+<td>Reports &amp; Statements</td>
+<td>section</td>
+<td>Reports &amp; Statements</td>
+<td>lib/features/admin/admin_finance.dart:3067</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S22</td>
+<td>Report date range picker</td>
+<td>dialog</td>
+<td>Reports &amp; Statements</td>
+<td>lib/features/admin/admin_finance.dart:3211</td>
+<td>Save (Material date range picker)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S23</td>
+<td>Report dialog (title per report, e.g. 'Trial Balance', 'Profit &amp; Loss…</td>
+<td>dialog</td>
+<td>Reports &amp; Statements</td>
+<td>lib/features/admin/admin_finance.dart:3560</td>
+<td>none</td>
+<td>none</td>
+<td>blank</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S24</td>
+<td>Report table</td>
+<td>widget</td>
+<td>Shared</td>
+<td>lib/features/admin/admin_finance.dart:3605</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S25</td>
+<td>KPI card</td>
+<td>widget</td>
+<td>Finance Dashboard</td>
+<td>lib/features/admin/admin_finance.dart:330</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S26</td>
+<td>Voucher date picker</td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/features/admin/admin_finance.dart:952</td>
+<td>OK (Material date picker)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S27</td>
+<td>Filter by date range (voucher register)</td>
+<td>dialog</td>
+<td>Vouchers</td>
+<td>lib/features/admin/admin_finance.dart:559</td>
+<td>Save (Material date range picker)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S28</td>
+<td>Party search suggestions</td>
+<td>menu</td>
+<td>Shared</td>
+<td>lib/features/admin/admin_finance.dart:1036</td>
+<td>Tap a party to select it</td>
+<td>n/a</td>
+<td>blank</td>
+<td>n/a</td>
+<td>unknown</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S29</td>
+<td>Dashboard panel ('CASH &amp; BANK BALANCES' / 'SALES BY DEPARTMENT · THIS…</td>
+<td>widget</td>
+<td>Finance Dashboard</td>
+<td>lib/features/admin/admin_finance.dart:387</td>
+<td>none</td>
+<td>n/a</td>
+<td>plain</td>
+<td>n/a</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S30</td>
+<td>Attach document (system file picker)</td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/features/admin/admin_finance.dart:1270</td>
+<td>Open (browser file dialog)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G10-S31</td>
+<td>Import file picker (system)</td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/features/admin/admin_finance.dart:1720</td>
+<td>Open (browser file dialog)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>generic</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g11--accounting--invoices-statements-journal-reconciliation-finance-admin">G11 · Accounting — invoices, statements, journal, reconciliation, finance admin</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G11-S1</td>
+<td>Invoices &amp; Receipts</td>
+<td>section</td>
+<td>Invoices &amp; Receipts</td>
+<td>lib/features/admin/admin_invoices.dart:51</td>
+<td>New Invoice</td>
+<td>skeleton</td>
+<td>designed</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S2</td>
+<td>Delete invoice <number>? / Delete receipt <number>?</td>
+<td>dialog</td>
+<td>Invoices &amp; Receipts</td>
+<td>lib/features/admin/admin_invoices.dart:337</td>
+<td>Delete</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S3</td>
+<td>Invoice quick view (peek)</td>
+<td>panel</td>
+<td>Invoices &amp; Receipts</td>
+<td>lib/features/admin/admin_invoices.dart:402</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S4</td>
+<td>Invoice / Official Receipt</td>
+<td>dialog</td>
+<td>Invoices &amp; Receipts</td>
+<td>lib/features/admin/admin_invoices.dart:579</td>
+<td>Mark paid › receipt</td>
+<td>blank</td>
+<td>n/a</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S5</td>
+<td>Payment received via</td>
+<td>dialog</td>
+<td>Invoices &amp; Receipts</td>
+<td>lib/features/admin/admin_invoices.dart:831</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S6</td>
+<td>Cancel <number>?</td>
+<td>dialog</td>
+<td>Invoices &amp; Receipts</td>
+<td>lib/features/admin/admin_invoices.dart:747</td>
+<td>Cancel invoice</td>
+<td>none</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S7</td>
+<td>Delete <number>?</td>
+<td>dialog</td>
+<td>Invoices &amp; Receipts</td>
+<td>lib/features/admin/admin_invoices.dart:781</td>
+<td>Delete</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S8</td>
+<td>New B2C Invoice / Edit <number></td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/features/admin/admin_invoices.dart:916</td>
+<td>Save invoice</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S9</td>
+<td>Posting Center</td>
+<td>section</td>
+<td>Posting Center</td>
+<td>lib/features/admin/admin_finance_saas.dart:59</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S10</td>
+<td>Accounts Admin only</td>
+<td>widget</td>
+<td>Shared</td>
+<td>lib/features/admin/admin_finance_saas.dart:25</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S11</td>
+<td>Service Costing</td>
+<td>section</td>
+<td>Service Costing</td>
+<td>lib/features/admin/admin_finance_saas.dart:264</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S12</td>
+<td>Costing — <item></td>
+<td>dialog</td>
+<td>Service Costing</td>
+<td>lib/features/admin/admin_finance_saas.dart:482</td>
+<td>Save Costing</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S13</td>
+<td>Tax &amp; Charges</td>
+<td>section</td>
+<td>Tax &amp; Charges</td>
+<td>lib/features/admin/admin_finance_saas.dart:631</td>
+<td>Save</td>
+<td>none</td>
+<td>plain</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S14</td>
+<td>New Charge / Edit Charge</td>
+<td>dialog</td>
+<td>Tax &amp; Charges</td>
+<td>lib/features/admin/admin_finance_saas.dart:820</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S15</td>
+<td>Remove charge?</td>
+<td>dialog</td>
+<td>Tax &amp; Charges</td>
+<td>lib/features/admin/admin_finance_saas.dart:747</td>
+<td>Remove</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S16</td>
+<td>Tax posting repair</td>
+<td>panel</td>
+<td>Tax &amp; Charges</td>
+<td>lib/features/admin/admin_finance_saas.dart:1102</td>
+<td>Check what would change</td>
+<td>spinner</td>
+<td>plain</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S17</td>
+<td>Move Rs <amount> out of Sales?</td>
+<td>dialog</td>
+<td>Tax &amp; Charges</td>
+<td>lib/features/admin/admin_finance_saas.dart:1135</td>
+<td>Re-post <n></td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S18</td>
+<td>Document Branding</td>
+<td>section</td>
+<td>Document Branding</td>
+<td>lib/features/admin/admin_finance_saas.dart:878</td>
+<td>Save</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S19</td>
+<td>Finance Users &amp; Permissions</td>
+<td>section</td>
+<td>Finance Users</td>
+<td>lib/features/admin/admin_finance_saas.dart:1275</td>
+<td>Add Finance User</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S20</td>
+<td>Add Finance User / <email></td>
+<td>dialog</td>
+<td>Finance Users</td>
+<td>lib/features/admin/admin_finance_saas.dart:1382</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S21</td>
+<td>Account Statements</td>
+<td>section</td>
+<td>Statements</td>
+<td>lib/features/admin/finance_statement.dart:23</td>
+<td>Download statement</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S22</td>
+<td>Statement — <party name></td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/features/admin/finance_statement.dart:37</td>
+<td>Download statement</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S23</td>
+<td>Import Visa Entries (bulk)</td>
+<td>dialog</td>
+<td>Statements</td>
+<td>lib/features/admin/finance_statement.dart:481</td>
+<td>Choose CSV</td>
+<td>none</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S24</td>
+<td>Import finished — <summary></td>
+<td>dialog</td>
+<td>Statements</td>
+<td>lib/features/admin/finance_statement.dart:639</td>
+<td>Done</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S25</td>
+<td>Compound Journal Entry</td>
+<td>section</td>
+<td>Journal Entry</td>
+<td>lib/features/admin/admin_journal.dart:33</td>
+<td>Post journal</td>
+<td>none</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S26</td>
+<td>Journal <ref> posted</td>
+<td>panel</td>
+<td>Journal Entry</td>
+<td>lib/features/admin/admin_journal.dart:174</td>
+<td>New journal entry</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S27</td>
+<td>Journal posting is restricted</td>
+<td>widget</td>
+<td>Journal Entry</td>
+<td>lib/features/admin/admin_journal.dart:155</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S28</td>
+<td>Bank Reconciliation</td>
+<td>section</td>
+<td>Bank Reconciliation</td>
+<td>lib/features/admin/admin_reconcile.dart:20</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S29</td>
+<td>Statement period (date range picker)</td>
+<td>dialog</td>
+<td>Statements</td>
+<td>lib/features/admin/finance_statement.dart:323</td>
+<td>Save (Material picker default)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G11-S30</td>
+<td>Journal date (date picker)</td>
+<td>dialog</td>
+<td>Journal Entry</td>
+<td>lib/features/admin/admin_journal.dart:222</td>
+<td>OK (Material picker default)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g12--leads-crm-and-marketing-pages">G12 · Leads, CRM and marketing pages</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G12-S1</td>
+<td>Leads &amp; CRM</td>
+<td>section</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:258</td>
+<td>New Lead</td>
+<td>skeleton</td>
+<td>designed</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S2</td>
+<td>Leads KPI strip (Today's leads, New / untouched, Follow-ups due, Conv…</td>
+<td>widget</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:634</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S3</td>
+<td>Leads filter bar and 'Select all in view' row</td>
+<td>widget</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:683</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S4</td>
+<td>Leads table (with quick-view peek)</td>
+<td>panel</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:376</td>
+<td>none</td>
+<td>n/a</td>
+<td>designed</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S5</td>
+<td>Bulk action bar (Assign department, Assign staff, Set status, Delete)</td>
+<td>menu</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:528</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S6</td>
+<td>Assign selection to department</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:1687</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S7</td>
+<td>Assign selection to staff member</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:1705</td>
+<td>none</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S8</td>
+<td>Set status for selection</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:561</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S9</td>
+<td>Delete N leads?</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:437</td>
+<td>Delete N</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S10</td>
+<td>New Lead</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:833</td>
+<td>Add Lead</td>
+<td>none</td>
+<td>n/a</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S11</td>
+<td>Import Leads</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:797</td>
+<td>Choose file</td>
+<td>none</td>
+<td>plain</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S12</td>
+<td>Lead detail (customer name as title, 'booking'/'inquiry' pill)</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:1054</td>
+<td>none</td>
+<td>spinner</td>
+<td>none</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S13</td>
+<td>Receipt image viewer</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:1239</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>none</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S14</td>
+<td>Customer documents</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:1526</td>
+<td>none</td>
+<td>spinner</td>
+<td>plain</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S15</td>
+<td>Convert to booking (opens the New Booking form prefilled)</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:1614</td>
+<td>Convert to booking</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>unknown</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S16</td>
+<td>CUSTOMER REQUIREMENTS / DEAL VALUE (PKR) / FINAL RESULT inline fields</td>
+<td>widget</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:1463</td>
+<td>Save</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S17</td>
+<td>Delete lead?</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:1438</td>
+<td>Delete</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S18</td>
+<td>Marketing Pages</td>
+<td>section</td>
+<td>Marketing Pages</td>
+<td>lib/features/admin/admin_marketing.dart:93</td>
+<td>New campaign</td>
+<td>skeleton</td>
+<td>designed</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S19</td>
+<td>Campaign card (name, status pill, routing pill, form pill, stats line…</td>
+<td>widget</td>
+<td>Marketing Pages</td>
+<td>lib/features/admin/admin_marketing.dart:296</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S20</td>
+<td>No campaigns yet</td>
+<td>banner</td>
+<td>Marketing Pages</td>
+<td>lib/features/admin/admin_marketing.dart:154</td>
+<td>Create Saudi Promo campaign</td>
+<td>none</td>
+<td>designed</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S21</td>
+<td>Publish /promo/<slug>?</td>
+<td>dialog</td>
+<td>Marketing Pages</td>
+<td>lib/features/admin/admin_marketing.dart:349</td>
+<td>Publish</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S22</td>
+<td>Duplicate campaign</td>
+<td>dialog</td>
+<td>Marketing Pages</td>
+<td>lib/features/admin/admin_marketing.dart:436</td>
+<td>Duplicate</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S23</td>
+<td>New campaign / Edit — <slug></td>
+<td>dialog</td>
+<td>Marketing Pages</td>
+<td>lib/features/admin/admin_marketing.dart:1093</td>
+<td>Save draft</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S24</td>
+<td>Campaign routing</td>
+<td>panel</td>
+<td>Marketing Pages</td>
+<td>lib/features/admin/campaign_routing_panel.dart:33</td>
+<td>none</td>
+<td>none</td>
+<td>plain</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S25</td>
+<td>Campaign Google Sheet</td>
+<td>panel</td>
+<td>Marketing Pages</td>
+<td>lib/features/admin/campaign_routing_panel.dart:416</td>
+<td>Create campaign sheet</td>
+<td>spinner</td>
+<td>plain</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S26</td>
+<td>The questions this page asks</td>
+<td>panel</td>
+<td>Marketing Pages</td>
+<td>lib/features/admin/campaign_form_panel.dart:54</td>
+<td>none</td>
+<td>n/a</td>
+<td>plain</td>
+<td>n/a</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S27</td>
+<td>Question row (Question, Example answer, field key, Required, move up/…</td>
+<td>widget</td>
+<td>Marketing Pages</td>
+<td>lib/features/admin/campaign_form_panel.dart:213</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S28</td>
+<td>Add back: (question chips)</td>
+<td>widget</td>
+<td>Marketing Pages</td>
+<td>lib/features/admin/campaign_form_panel.dart:364</td>
+<td>none</td>
+<td>n/a</td>
+<td>plain</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S29</td>
+<td>Set follow-up date picker</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:1184</td>
+<td>OK (stock Material date picker)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G12-S30</td>
+<td>Document image zoom view</td>
+<td>dialog</td>
+<td>Leads &amp; CRM</td>
+<td>lib/features/admin/admin_leads.dart:1576</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>none</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g13--packages-services-visas-group-tickets-site-content-and-csv-import">G13 · Packages, services, visas, group tickets, site content and CSV import</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G13-S1</td>
+<td>Packages &amp; Services</td>
+<td>section</td>
+<td>Packages &amp; Services</td>
+<td>lib/features/admin/admin_packages.dart:40</td>
+<td>New Package / Service</td>
+<td>skeleton</td>
+<td>designed</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S2</td>
+<td>Package row (title, type pill, price, Move up / Move down / Download …</td>
+<td>widget</td>
+<td>Packages &amp; Services</td>
+<td>lib/features/admin/admin_packages.dart:189</td>
+<td>Tap the row (opens the editor)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S3</td>
+<td>New Package / Service (edit: Edit "<title>")</td>
+<td>dialog</td>
+<td>Packages &amp; Services</td>
+<td>lib/features/admin/admin_packages.dart:417</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S4</td>
+<td>Delete "<title>"?</td>
+<td>dialog</td>
+<td>Packages &amp; Services</td>
+<td>lib/features/admin/admin_packages.dart:287</td>
+<td>Delete</td>
+<td>none</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S5</td>
+<td>Save with no price?</td>
+<td>dialog</td>
+<td>Packages &amp; Services</td>
+<td>lib/features/admin/admin_packages.dart:699</td>
+<td>Save at PKR 0</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S6</td>
+<td>Group Tickets</td>
+<td>section</td>
+<td>Group Tickets</td>
+<td>lib/features/admin/admin_group_tickets.dart:36</td>
+<td>New Group Ticket</td>
+<td>skeleton</td>
+<td>designed</td>
+<td>explained</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S7</td>
+<td>Group ticket row (airline · route, status pill, trip-type pill, seats…</td>
+<td>widget</td>
+<td>Group Tickets</td>
+<td>lib/features/admin/admin_group_tickets.dart:208</td>
+<td>Tap the row (opens the editor)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S8</td>
+<td>New Group Ticket (edit: Edit Group Ticket)</td>
+<td>dialog</td>
+<td>Group Tickets</td>
+<td>lib/features/admin/admin_group_tickets.dart:489</td>
+<td>Save group ticket</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S9</td>
+<td>Delete group ticket?</td>
+<td>dialog</td>
+<td>Group Tickets</td>
+<td>lib/features/admin/admin_group_tickets.dart:303</td>
+<td>Delete</td>
+<td>none</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S10</td>
+<td>Services &amp; Rates</td>
+<td>section</td>
+<td>Services &amp; Rates</td>
+<td>lib/features/admin/admin_services_cms.dart:18</td>
+<td>none — unclear</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S11</td>
+<td>Categories / Services / Rate options panel</td>
+<td>panel</td>
+<td>Services &amp; Rates</td>
+<td>lib/features/admin/admin_services_cms.dart:481</td>
+<td>Add (icon only, tooltip 'Add')</td>
+<td>none</td>
+<td>plain</td>
+<td>silent</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S12</td>
+<td>New Category (edit: Edit Category)</td>
+<td>dialog</td>
+<td>Services &amp; Rates</td>
+<td>lib/features/admin/admin_services_cms.dart:290</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S13</td>
+<td>New Service (edit: Edit Service)</td>
+<td>dialog</td>
+<td>Services &amp; Rates</td>
+<td>lib/features/admin/admin_services_cms.dart:357</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S14</td>
+<td>New Rate (edit: Edit Rate)</td>
+<td>dialog</td>
+<td>Services &amp; Rates</td>
+<td>lib/features/admin/admin_services_cms.dart:418</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S15</td>
+<td>Delete "<label>"? (Services &amp; Rates)</td>
+<td>dialog</td>
+<td>Services &amp; Rates</td>
+<td>lib/features/admin/admin_services_cms.dart:588</td>
+<td>Delete</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S16</td>
+<td>Visas</td>
+<td>section</td>
+<td>Visas</td>
+<td>lib/features/admin/admin_visas.dart:17</td>
+<td>New Visa</td>
+<td>skeleton</td>
+<td>designed</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S17</td>
+<td>New Visa (edit: Edit <country>)</td>
+<td>dialog</td>
+<td>Visas</td>
+<td>lib/features/admin/admin_visas.dart:129</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S18</td>
+<td>Reset <country> to defaults?</td>
+<td>dialog</td>
+<td>Visas</td>
+<td>lib/features/admin/admin_visas.dart:231</td>
+<td>Reset</td>
+<td>none</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S19</td>
+<td>Website Content</td>
+<td>section</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:17</td>
+<td>none — unclear</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S20</td>
+<td>Reviews (tab)</td>
+<td>tab</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:438</td>
+<td>Add</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S21</td>
+<td>New Review (edit: Edit Review)</td>
+<td>dialog</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:455</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S22</td>
+<td>FAQs (tab) and New FAQ / Edit FAQ dialog</td>
+<td>tab</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:903</td>
+<td>Add</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S23</td>
+<td>Offers (tab) and New Offer / Edit Offer dialog</td>
+<td>tab</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:943</td>
+<td>Add</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S24</td>
+<td>News/Blog (tab) and New Post / Announcement dialog</td>
+<td>tab</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:987</td>
+<td>Add</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S25</td>
+<td>Airlines (tab)</td>
+<td>tab</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:577</td>
+<td>Add</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S26</td>
+<td>New Airline (edit: Edit Airline)</td>
+<td>dialog</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:593</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S27</td>
+<td>Booking Docs (tab) and New Required Document / Edit Required Document…</td>
+<td>tab</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:704</td>
+<td>Add</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S28</td>
+<td>Pricing (tab) — Booking price calculator</td>
+<td>tab</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:792</td>
+<td>Save</td>
+<td>blank</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S29</td>
+<td>AI Bot (tab) — Assistant on the website / Automation rules</td>
+<td>tab</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:88</td>
+<td>Save texts</td>
+<td>blank</td>
+<td>plain</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S30</td>
+<td>New Rule (edit: Edit Rule)</td>
+<td>dialog</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:223</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S31</td>
+<td>Hero (tab) — Homepage hero text</td>
+<td>tab</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:54</td>
+<td>Save</td>
+<td>blank</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S32</td>
+<td>Contact &amp; Footer (tab) — Contact, footer &amp; socials</td>
+<td>tab</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:64</td>
+<td>Save</td>
+<td>blank</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S33</td>
+<td>Content list (generic: Add button, rows with Hide from site / edit / …</td>
+<td>widget</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:257</td>
+<td>Add</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S34</td>
+<td>Delete this item?</td>
+<td>dialog</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:355</td>
+<td>Delete</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S35</td>
+<td>Generic form dialog (New FAQ, New Offer, New Post / Announcement, New…</td>
+<td>dialog</td>
+<td>Website Content</td>
+<td>lib/features/admin/admin_content_cms.dart:386</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S36</td>
+<td>Import <module> (step 1: Sample template / Choose file)</td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/core/utils/export/import_preview.dart:70</td>
+<td>Choose file</td>
+<td>none</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S37</td>
+<td>Preview — <module title></td>
+<td>dialog</td>
+<td>Shared</td>
+<td>lib/core/utils/export/import_preview.dart:135</td>
+<td>Import N row(s)</td>
+<td>spinner</td>
+<td>plain</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G13-S38</td>
+<td>Service type suggestions (autocomplete list under 'Service type (any …</td>
+<td>menu</td>
+<td>Packages &amp; Services</td>
+<td>lib/features/admin/admin_packages.dart:771</td>
+<td>Pick a suggestion</td>
+<td>n/a</td>
+<td>blank</td>
+<td>n/a</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="g14--staff-settings-emailai-setup-and-google-sheets">G14 · Staff, settings, email/AI setup and Google Sheets</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G14-S1</td>
+<td>User Management</td>
+<td>section</td>
+<td>User Management</td>
+<td>lib/features/admin/admin_staff.dart:64</td>
+<td>Create User</td>
+<td>skeleton</td>
+<td>plain</td>
+<td>raw</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S2</td>
+<td>User row (name, department, role, status pills, row icons)</td>
+<td>widget</td>
+<td>User Management</td>
+<td>lib/features/admin/admin_staff.dart:200</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>silent</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S3</td>
+<td>Apply department defaults</td>
+<td>dialog</td>
+<td>User Management</td>
+<td>lib/features/admin/admin_staff.dart:361</td>
+<td>Apply to N</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>none</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S4</td>
+<td>Delete <email>?</td>
+<td>dialog</td>
+<td>User Management</td>
+<td>lib/features/admin/admin_staff.dart:309</td>
+<td>Delete</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S5</td>
+<td>Create development test users?</td>
+<td>dialog</td>
+<td>User Management</td>
+<td>lib/features/admin/admin_staff.dart:441</td>
+<td>Create test users</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S6</td>
+<td>Create User / Edit <email></td>
+<td>dialog</td>
+<td>User Management</td>
+<td>lib/features/admin/admin_staff.dart:494</td>
+<td>Create user / Save changes</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S7</td>
+<td>User created</td>
+<td>dialog</td>
+<td>User Management</td>
+<td>lib/features/admin/admin_staff.dart:915</td>
+<td>Done</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S8</td>
+<td>Settings</td>
+<td>section</td>
+<td>Settings</td>
+<td>lib/features/admin/admin_settings.dart:243</td>
+<td>none</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S9</td>
+<td>Brand Logo</td>
+<td>panel</td>
+<td>Settings</td>
+<td>lib/features/admin/admin_settings.dart:324</td>
+<td>Upload new logo</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S10</td>
+<td>Bank Transfer Details</td>
+<td>panel</td>
+<td>Settings</td>
+<td>lib/features/admin/admin_settings.dart:123</td>
+<td>Save payment details</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S11</td>
+<td>Currency Rates</td>
+<td>panel</td>
+<td>Settings</td>
+<td>lib/features/admin/admin_settings.dart:24</td>
+<td>Save rates</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S12</td>
+<td>WhatsApp &amp; Push Notifications</td>
+<td>panel</td>
+<td>Settings</td>
+<td>lib/features/admin/admin_settings.dart:416</td>
+<td>Save notification settings</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S13</td>
+<td>Muted-events warning banner</td>
+<td>banner</td>
+<td>Settings</td>
+<td>lib/features/admin/admin_settings.dart:448</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S14</td>
+<td>Marketing &amp; Tracking</td>
+<td>panel</td>
+<td>Settings</td>
+<td>lib/features/admin/admin_settings.dart:725</td>
+<td>Save tracking settings</td>
+<td>none</td>
+<td>n/a</td>
+<td>silent</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S15</td>
+<td>Coming next</td>
+<td>panel</td>
+<td>Settings</td>
+<td>lib/features/admin/admin_settings.dart:390</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S16</td>
+<td>Email &amp; AI Setup</td>
+<td>section</td>
+<td>Email &amp; AI Setup</td>
+<td>lib/features/admin/admin_email_ai.dart:28</td>
+<td>Save to secure vault (twice, one per panel)</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S17</td>
+<td>Live server status</td>
+<td>panel</td>
+<td>Email &amp; AI Setup</td>
+<td>lib/features/admin/admin_email_ai.dart:231</td>
+<td>Refresh</td>
+<td>none</td>
+<td>n/a</td>
+<td>explained</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S18</td>
+<td>COMPANY MAILBOX (SMTP)</td>
+<td>panel</td>
+<td>Email &amp; AI Setup</td>
+<td>lib/features/admin/admin_email_ai.dart:264</td>
+<td>Save to secure vault</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S19</td>
+<td>AI TICKET EXTRACTION</td>
+<td>panel</td>
+<td>Email &amp; AI Setup</td>
+<td>lib/features/admin/admin_email_ai.dart:353</td>
+<td>Save to secure vault</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S20</td>
+<td>HOW DELIVERY CHOOSES A CHANNEL</td>
+<td>panel</td>
+<td>Email &amp; AI Setup</td>
+<td>lib/features/admin/admin_email_ai.dart:407</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S21</td>
+<td>Google Sheets Integration</td>
+<td>section</td>
+<td>Google Sheets</td>
+<td>lib/features/admin/admin_sheets.dart:26</td>
+<td>Connect Sheet</td>
+<td>skeleton</td>
+<td>designed</td>
+<td>raw</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S22</td>
+<td>Sheet connection row</td>
+<td>widget</td>
+<td>Google Sheets</td>
+<td>lib/features/admin/admin_sheets.dart:279</td>
+<td>none</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>breaks</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S23</td>
+<td>Connection OK / Connection test failed — <name></td>
+<td>dialog</td>
+<td>Google Sheets</td>
+<td>lib/features/admin/admin_sheets.dart:133</td>
+<td>Close</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S24</td>
+<td>Google Sheets API key</td>
+<td>dialog</td>
+<td>Google Sheets</td>
+<td>lib/features/admin/admin_sheets.dart:422</td>
+<td>Save</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S25</td>
+<td>Connect Google Sheet / Edit "<name>"</td>
+<td>dialog</td>
+<td>Google Sheets</td>
+<td>lib/features/admin/admin_sheets.dart:485</td>
+<td>Save connection</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S26</td>
+<td>Column mapping — <name></td>
+<td>dialog</td>
+<td>Google Sheets</td>
+<td>lib/features/admin/admin_sheets.dart:623</td>
+<td>Save mapping</td>
+<td>none</td>
+<td>n/a</td>
+<td>raw</td>
+<td>risky</td>
+<td>old</td>
+</tr>
+<tr>
+<td>G14-S27</td>
+<td>Remove sheet connection?</td>
+<td>dialog</td>
+<td>Google Sheets</td>
+<td>lib/features/admin/admin_sheets.dart:401</td>
+<td>Delete</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>raw</td>
+<td>ok</td>
+<td>old</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="gx--completeness-check-screens-the-group-audits-missed">GX · Completeness check: screens the group audits missed</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Name</th>
+<th>Kind</th>
+<th>Section</th>
+<th>Where</th>
+<th>Primary action</th>
+<th>Loading</th>
+<th>Empty</th>
+<th>Error</th>
+<th>Narrow</th>
+<th>Design system</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div></div></body></html>

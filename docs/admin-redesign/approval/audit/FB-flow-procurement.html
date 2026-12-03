@@ -1,0 +1,761 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Procurement flow, end to end (FB) — audit</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="procurement-flow-end-to-end-fb--audit">Procurement flow, end to end (FB) — audit</h1>
+<p>Flow audit of the Procurement Desk as operations staff live it: request in, suppliers asked, quotes back, one approved, customer quoted, hold, payment, issue, voucher, register. All line numbers are in <code>lib/features/admin/admin_hotel_desk.dart</code> unless another path is given. Server files were read only to learn what a button really sets off; nothing was changed.</p>
+<h2 id="summary-for-synthesis">Summary for synthesis</h2>
+<ul>
+<li>One request passes through 14 hand-offs and 4 different screens (REQUESTS table, request dialog, Communications log, DELIVERY tab), plus 5 settings dialogs and the campaign page in Marketing Pages. The request dialog is the whole working surface after step 2: 3 footer buttons, 7 "Move to:" chips, and per quote up to 3 icons and 3 buttons.</li>
+<li>Biggest gap: the server sends messages the screen does not announce. "Approve" (5094-5308) also emails and WhatsApps the customer and writes won/lost into every asked supplier's sheet (server/triggers.js:500-605); "Move to: Confirmed" also changes the winning supplier's sheet row to "QUOTATION WON — CONFIRMED" (server/triggers.js:535-549; functions/vendor-status.js:146-157 calls <code>pushVendorStatus</code>, a Gateway <code>setRequestStatus</code> sheet write, 80-99) (corrected on verification: was "also messages the winning supplier"; this code path writes the supplier's sheet row and sends no WhatsApp). Neither confirmation says so.</li>
+<li>Twelve facts the server writes onto a request are never shown anywhere in the console: what each supplier was told on approval (<code>vendorOutcome</code>), the "won" message (<code>vendorWon</code>), the Need booking and Payment received asks (<code>needBooking</code>, <code>paymentReceived</code>), row-repair results, auto-send sent/held stamps, fast reminder, backup escalation, the campaign hold reason, the "register only" reason, and the Central Leads row result. "Was the supplier told, and when?" is answered by data the console already has but does not read. [added on verification] A thirteenth: the server's verdict on the customer email, <code>customerEmail: {at, verdict}</code> (server/triggers.js:561, 568), is read by no console code (a search of lib/ for <code>customerEmail</code> finds only the New request form's own text box).</li>
+<li>[added on verification] Approve by a member of staff who holds procurement.manage but is not in the Accounts department breaks halfway and then says nothing happened: the ledger (<code>finTxns</code>) accepts reads and writes only from the owner or Accounts (firestore.rules:641-647, 736-744), so <code>autoPost</code> is refused after the quotes, the status, the tracker price and the selling price have already been written; the catch then shows "Approving needs the procurement.manage permission — nothing was changed." (5291-5297), while the server goes on to email and WhatsApp the customer. Read from code and rules, not run live.</li>
+<li>After approval the board goes blind: no status, column, pill or KPI for "asked to hold", "held", "told to issue", "issued", "voucher issued". The 12 request statuses (lib/data/models/procurement.dart:89-102) skip all of them; suppliers see 10 statuses and customers 7 (procurement_settings.dart:65-124). Three vocabularies for one request.</li>
+<li>Double-send risk on every message button: "Approve" (no busy state; each run repeats the whole chain and raises the supplier's acceptance count again; the bill is matched on voucher type and request number, so a second run normally re-syncs the one bill rather than posting a second, lib/features/admin/admin_providers.dart:1117-1118, 1153-1199) (corrected on verification: was "each run posts a vendor bill, 5270-5281"), "Need booking" and "Payment received" (20-second snackbar for a wait of up to 2 minutes, button stays live, 4448-4452 and lib/data/admin_api.dart:44, 75-76), "Email the quotation" (no busy state, 4981-5045), "Send" in the send dialog (live during a 10-second read, 3049-3056). A sheet failure with a successful WhatsApp is reported as "failed" (server/app.js:1958-1964), which invites a second "issue now" message to a supplier.</li>
+<li>The send preview "This will deliver to N vendors" is computed in the browser from Active, "Include in auto fan-out" and service only (2969-2977) (corrected on verification: was "by service only"). The server caps at 5 (request-fanout.js:1722-1725), holds Backup-tier suppliers back, and uses campaign routing (1733-1744). The preview can name the wrong suppliers.</li>
+<li>Working Gateway suppliers are reported as broken in 4 places (row "Test connection" 5853-5856, "View details" 6138-6144, its connection test 5989-5994, DELIVERY "Supplier health" admin_delivery.dart:255-259). "Sync all vendor sheets", a filled primary button, does nothing for them and says "Synced 0 quotations" (565-590); the empty quote list tells staff to press it (4045-4047).</li>
+<li>Customer contact has 4 paths, 2 unrecorded: automatic on approval, "Email the quotation", "WhatsApp this quote to the customer" (wa.me, no record, 5046-5067), "Quotation PDF" (offered on unapproved quotes too, 4960-4980).</li>
+<li>Customer confirmation, payment and cancellation are hand-set chips with no link to Finance or to suppliers: "Set final rate" publishes a price with no validation or feedback (4056-4100); "Payment received" records no receipt; "Cancelled" tells no supplier and reverses no bill (4172-4181).</li>
+<li>[added on verification, summary of the step 1b correction] Leads from the live website (mavensflytravel.com) never reach this board: its forms write <code>inquiries</code> and <code>bookings</code>, which the server sends to suppliers directly (functions/request-fanout.js:82), while the desk lists only <code>hotelRequests</code>.</li>
+<li>There is no hand-off from procurement to the Booking CRM: nothing on this desk creates a booking, so "Booking Data" (the register) never hears about a procurement sale through this flow (777-780).</li>
+<li>Waits operators sit through with no clock: send result up to 45 s then "do not click again" (3088-3100); Need booking / Payment received / Email up to 2 min; Create sheet up to 3 min; Sync tabs up to 6.5 min, after which a still-running job is reported as "Sync failed" and the supplier is stamped "SYNC FAILING" (6743 vs admin_api.dart:222, 6785-6797). The vendor form's pinned seconds counter (7219-7300) is the one good pattern.</li>
+<li>Three supplier timers (24/72 h chase, per-service fast reminder, reply-by SLA escalating to Backup suppliers) are set in three dialogs and none is visible on a request.</li>
+<li>What is good and must survive: the send dialog's per-vendor result and honest 45-second stop; "Approve this quotation?" stating price, cost, margin and difference from cheapest; caution lines from <code>compareQuotes</code>; the booking/issued card with AI-read status; the idempotent voucher button with its "not ready" list; the vendor form's pinned status strip with elapsed seconds; Diagnostics with "Copy report".</li>
+<li>Eight hand-offs should become one click (detail at the end): Approve-and-send with a preview of every message; Customer-confirmed-ask-to-hold; Payment-received-with-receipt; Issued-to-voucher-and-booking; No-vendor-matched with the real reason and a fix link; Cancel-and-release; New-request ending on the delivery result; Create-sheet-saves-the-vendor.</li>
+<li>Mobile: none of the request dialog footer (4056-4197), the quote tile Row (4691-5309), the ticket editor (5420-5443) or the New request form (460px, new_request_dialog.dart:272-273) fits 390px.</li>
+<li>Constraints touched: 24 gateway actions plus POST /admin/voucher; flags <code>fanoutRetry</code>, <code>rowRepair</code>, <code>notifyCustomerRetry</code>, <code>selectedQuoteId</code>, <code>status: CONFIRMED</code> drive server messages and must keep their shapes; margin/FX and the approve chain and bill must not be recomputed in UI; tool/build/check_glossary.mjs and tool/rules/*.test.mjs pin text in these files.</li>
+</ul>
+<h2 id="step-1-a-request-arrives">Step 1. A request arrives</h2>
+<h3 id="1a-desk-intake-new-request">1a. Desk intake: "New request"</h3>
+<ul>
+<li>Button: FilledButton "New request" (2287-2311) on the Procurement Desk toolbar. Opens <code>NewRequestDialog</code> (lib/features/procurement/new_request_dialog.dart). Starts on the service chip that is selected, or "Air Tickets" when the chip is "All desks" or "Campaigns" (2303-2306; label lib/data/models/procurement.dart:27) (corrected on verification: was "Air tickets").</li>
+<li>Dialog title "New procurement request" (new_request_dialog.dart:271). Fields: "Service" (276-284), "Campaign (optional)" with helper "A campaign lead rides the campaign's own vendor routing, not the plain service panel" (287-301, only when a published campaign exists), "Customer name", "Phone / WhatsApp", "Email" (304-325), "Lead source" Desk / WhatsApp / Phone / Walk-in (327-343), "Lead destination" "Register + vendors" / "Register only" (345-361), then the per-service fields from <code>intakeFields</code> (364-394). Footer text: "Customer details stay INTERNAL ..." (397-402). Buttons "Cancel" / "Raise request" ("Saving…" while busy) (407-414).</li>
+<li>What "Raise request" does (127-265): allocates a number with a Firestore transaction <code>nextRequestNumber</code> (144-146); adds a <code>hotelRequests</code> document with <code>routing: {'vendors': 'auto'|'none'}</code>, <code>status: newRequest</code>, timeline (159-202); sets <code>hotelRequestStatus/{number}</code> (the public tracker mirror) (203-208); then, not awaited, writes the CRM twin through <code>CustomerActions().submitInquiry</code> (224-246). The vendor fan-out is not called from the client: the server reacts to the new document (server/triggers.js:365-386).</li>
+<li>Feedback: dialog closes and a snackbar says "<number> raised — it lands on the Central register and fans out to the <service> suppliers now." or, for Register only, "<number> recorded on the Central Leads register — no vendor was contacted." (248-256). A later CRM failure shows "<number> was raised, but did NOT reach Leads &amp; CRM: <error>" (242-244).</li>
+<li>[added on verification] Failure: any error while numbering or saving shows "Could not save: <error>" and re-enables the button (259-264; G07-P8).</li>
+<li>Validation: only "Fill in at least one field first." when every service field is blank (129-132), as a snackbar. Customer name, phone and email are not required and not checked. A date typed in the wrong form gets the inline error "Use the calendar, or type 2026-09-01 — this will not be saved as a date" (78-86) but Save is still allowed.</li>
+<li>Where staff trip:</li>
+<li>The success line promises "fans out to the ... suppliers now" before anything has been sent. The server may then hold it (pipeline off, service closed, auto fan-out off, missing required fields; functions/request-fanout.js:1622-1637) or match no vendor; the operator learns that only from the "To suppliers" column later. The snackbar never says how many suppliers.</li>
+<li>"Register + vendors" / "Register only" is the decision that controls whether suppliers are contacted, and it is the sixth control in the form, worded as "Lead destination".</li>
+<li>The send-preview dialog that exists for re-sends ("This will deliver to N vendors", 3137-3153) is not offered at creation.</li>
+<li>460px fixed width (272-273) and two side-by-side Rows (309-325, 327-362) at 390px.</li>
+</ul>
+<h3 id="1b-website-form">1b. Website form</h3>
+<ul>
+<li>The comment in the desk's own form says public forms write the same <code>hotelRequests</code> shape (new_request_dialog.dart:149-152, 211-217). That describes the old Flutter storefront in this repository. The live website, mavensflytravel.com, is the separate static site (BF-123), and none of its forms writes <code>hotelRequests</code>: enquiries, trip plans and attribution leads go to <code>inquiries</code> (mavensflyhtml assets/js/mf-enquiry.js:76, mf-plan.js:102, mf-attribution.js:156) and package and visa bookings to <code>bookings</code> (mf-booking.js:154, mf-visa.js:128). The server sends all three collections to suppliers (functions/request-fanout.js:82; server/triggers.js:274), but this board lists only <code>hotelRequests</code> (hotelRequestsProvider, 62-67). So a lead from the live website reaches suppliers without ever appearing on the Procurement Desk; only desk-typed requests and old-storefront or campaign forms do. (corrected on verification: was "the request simply appears on the board (step 2)". Where suppliers' replies to such a lead end up was not followed here.) The live site's tracker does read this desk's public mirror, <code>hotelRequestStatus</code>, through the API (mavensflyhtml assets/js/mf-track.js:7-21), so the tracker claims in steps 5 to 7 hold for desk requests. Public routes are otherwise out of scope.</li>
+</ul>
+<h2 id="step-2-it-appears-on-the-procurement-desk">Step 2. It appears on the Procurement Desk</h2>
+<ul>
+<li>Section "Procurement Desk" (title 2170-2173). Toolbar Wrap (2175-2325): service chips "All desks", each service, "Campaigns" (522-539); "Settings" (super admin only, 2200-2210); "Diagnostics" (procurement.manage, 2218-2223); "Central Leads" (crm.edit, 2238-2243); "Booking Data" (crm.edit, 2251-2256); "Guides" menu "Staff guide (PDF)" / "Supplier guide (PDF)" (2261-2286); FilledButton "New request" (2287-2311); FilledButton "Sync all vendor sheets" (2312-2324). Two filled primary buttons side by side.</li>
+<li>KPI strip (2333-2378): "Today", "Awaiting vendors", "Quotes in", "Available", "Not available", "Under review", "Awaiting customer", "Confirmed", "Cancelled", "Vendors", then "Availability rate", "Typical reply", "Quote range". Thirteen tiles, labels upper-cased at 9px (2759-2761). No tile for anything after approval except "Confirmed".</li>
+<li>Tabs "REQUESTS", "VENDORS", "DELIVERY", "HOTELS" (2380-2390).</li>
+<li>REQUESTS filter chips "Open", "Quoted", "Approved", "Completed", "All" (541-547), a 220px search "Search number, name, hotel…" (2408-2418), and CSV/PDF export icons (2424-2450), all in one Row with a Spacer (2396-2451). The table below has its own search "Request no, customer, phone, city…" (2476-2477): two search boxes.</li>
+<li>Loading: skeleton then "Could not load the desk queue" with retry via <code>AsyncSection</code> (2121-2127). Empty: "No requests here yet." (2469, 2490-2492). Cap: "Showing the latest 400 requests — older ones are not on this board or in its search." (2456-2464; stream limit 67).</li>
+<li>Columns (2777-2879): "Request", "Customer", "What was asked for", "To suppliers", "To customer", "Quotes", "Status"; hidden: "Service", "Phone", "City / route", "Check-in".</li>
+<li>"To suppliers" values (lib/features/admin/request_state.dart:55-113): "NO VENDOR MATCHED", "PIPELINE OFF", "HELD", "DELIVERY FAILED", "DELIVERED <n>", "DELIVERED 0", "NOT SENT". Tooltips use "fan-out" ("The fan-out ran and not one configured vendor matched this service." 61-62; "The fan-out has not run for this request yet." 112).</li>
+<li>"To customer" values (request_state.dart:121-158): "—", "EMAIL FAILED" / "WHATSAPP FAILED" / "EMAIL + WHATSAPP FAILED", "EMAILED", "WHATSAPP", "EMAILED + WHATSAPP".</li>
+<li>Row actions (2583-2699): one visible icon "Send to vendors now" only when NO VENDOR MATCHED or HELD (2586-2588, 3514-3556), then a "More actions" menu built from the IconButtons in <code>_legacyRequestRowActions</code> (2618-2626): "Retry customer email + WhatsApp" (only when "To customer" is bad, 2639-2663), "Send to vendors" / "Re-send to vendors" (2664-2675), "Internal costing sheet (PDF) — supplier costs &amp; margins. Never send to a customer" (2676-2682), "Communications log — every sheet, WhatsApp and email touch for this request" (2683-2689), "Delete request" (super admin, 2690-2697).</li>
+<li>The menu keeps only <code>w is IconButton</code> (2622). <code>_repairRowButton</code> (3481-3509) is a <code>Builder</code>, so "Refresh this row in the vendor sheets (no messages sent)" never appears: the only way to correct a wrong cell without re-messaging suppliers is unreachable.</li>
+<li>A click on a row opens the Quick view (2702-2745), which shows "To suppliers" and "To customer" with their explanations; the request dialog opens only from the row's "Open" icon or the Quick view's "Open" button (onOpen 2483-2486; lib/features/admin/widgets/app_table.dart:822-824, 890-901, 1031-1040) (corrected on verification: was "Clicking a row opens the request dialog"). Reaching the working surface therefore takes two clicks.</li>
+</ul>
+<h2 id="step-3-sent-to-vendors-sheets-and-whatsapp">Step 3. Sent to vendors (sheets and WhatsApp)</h2>
+<p>The server sends automatically on creation. After that there are three manual ways to "send", and they behave differently.</p>
+<h3 id="3a-send-to-vendors--re-send-to-vendors-row-menu-and-request-dialog--dialog">3a. "Send to vendors" / "Re-send to vendors" (row menu and request dialog) — dialog</h3>
+<ul>
+<li><code>showResendDialog</code> (2959-2983) works out who will receive it in the browser (2969-2977). Also reached from the request dialog's "Send to vendors" (4019-4023).</li>
+<li>Title "Send <number> to vendors" or "Re-send <number> to vendors?" (3121-3123). Body "This will deliver to N vendors:" and the list (3137-3153); if none: "No enabled vendor covers "<service>". Add one under Vendor pipeline, or tick the service on an existing vendor, then send." (3131-3135). Re-send explains the in-place refresh (3156-3161).</li>
+<li>"Send" / "Re-send" (3280-3284) runs <code>_send</code> (3043-3065): reads the ledger <code>requestFanout/hotelRequests_&lt;id&gt;</code> once (up to 10 s), then writes <code>hotelRequests/&lt;id&gt;.fanoutRetry = true</code>. The server re-runs the fan-out with the manual flag (server/triggers.js:338-366).</li>
+<li>Feedback inline, streamed from the ledger: "Delivering…" spinner (3102-3115), per-vendor "<name>: delivered" or the sheet error (3239-3260), "HELD — not sent: <reason> (<missing>). Nothing reached any vendor." (3206-3221), "FAILED: the request has no requirement details to send — fill the request fields first." (3232-3236). After 45 s: "No result after 45s. The send WAS queued — do not click again, a second click is a second fan-out. Check Recent distributions, or Diagnostics ..." (3088-3100).</li>
+<li>Where staff trip:</li>
+<li>The result lists the SHEET result per vendor only (<code>v['sheet']</code>, 3244-3255). Whether each supplier got the WhatsApp is not shown here; it is only in the Communications log (3399-3421).</li>
+<li>The "Send" button is not disabled during the up-to-10-second ledger read before the write (3049-3056): a second press in that window writes a second <code>fanoutRetry</code>. The write itself has no try/catch (3055-3056): a refused write leaves the dialog unchanged with no message.</li>
+<li>After 45 s the text points to "Recent distributions": a heading inside the DELIVERY tab (lib/features/admin/admin_delivery.dart:199), behind this modal dialog, with no link. Its rows are not clickable and not filtered to this request (admin_delivery.dart:208-213, latest 50 of 200).</li>
+<li>The preview checks only Active, "Include in auto fan-out" and service (2969-2977) (corrected on verification: was "by service only"). The server's real choice (functions/request-fanout.js:1051-1075, 1733-1744) also caps at "Max vendors per request" (default 5, or the campaign's own cap, 1722-1725), holds Backup-tier suppliers in reserve, orders by tier and priority, and for a campaign request uses the campaign's own vendors, the service panel when the campaign is set to "existing service vendors", or nobody (corrected on verification: was "the campaign's own vendors or nobody"; 1736-1741). "This will deliver to N vendors" can name suppliers who get nothing, and for a campaign the wrong panel.</li>
+<li>[added on verification] When the browser preview finds nobody, "Send" is disabled with the tooltip "No eligible vendor for <service> — configure one in Vendor pipeline first" (3271-3284). That includes a campaign request whose campaign names its own suppliers (the server would use them, request-fanout.js:1736-1737) but whose suppliers do not carry the request's service. The only other way to send is the row icon, which appears only for NO VENDOR MATCHED or HELD (2586-2588).</li>
+<li>The re-send text (3156-3161) speaks only of sheet rows. A re-send also WhatsApps every chosen supplier again (the code's own comment, 3476-3480).</li>
+<li>On a "Register only" request the server records the outcome without touching the ledger (<code>writeOutcome(..., { ledger: false })</code>, request-fanout.js:1614-1620). The dialog, which waits for the ledger to change, can only reach the 45-second "No result" message.</li>
+</ul>
+<h3 id="3b-send-to-vendors-now-visible-row-icon-only-when-no-vendor-matched-or-held">3b. "Send to vendors now" (visible row icon, only when NO VENDOR MATCHED or HELD)</h3>
+<ul>
+<li>Same write <code>fanoutRetry: true</code> (3526-3530) but no preview and no result. Snackbar "Sending — the server fans this out now. Sheets already holding the row are updated in place, never duplicated." (3532-3535) or "NOT sent — the database did not respond within 10 seconds. Nothing was queued. Check Diagnostics, then try again." (3539-3544).</li>
+<li>The operator then has to watch the "To suppliers" column. No busy state on the icon; it can be pressed repeatedly.</li>
+</ul>
+<h3 id="3c-copy-for-vendor-sheets-request-dialog">3c. "Copy for vendor sheets" (request dialog)</h3>
+<ul>
+<li>Copies a tab-separated row (<code>vendorCopyText</code>, lib/features/procurement/vendor_copy.dart) and says "Request row copied — paste into vendor sheets." (4024-4038). A manual "send" recorded nowhere: no ledger, no column change.</li>
+</ul>
+<h3 id="3d-sync-all-vendor-sheets-toolbar">3d. "Sync all vendor sheets" (toolbar)</h3>
+<ul>
+<li><code>_syncAll</code> (565-590) reads only suppliers that still use the old public-CSV link (enabled, sheetId and a legacy endpoint, 570-573). Gateway sheets are skipped; the server pull brings their quotes (294-307). Writes <code>hotelQuotes/&lt;vendor&gt;_&lt;number&gt;</code> and moves the request to "Quotations received" (385-395).</li>
+<li>Feedback: "Synced N quotations from all vendor sheets." or "Synced N. Issues: ..." (585-589). With suppliers on the Gateway it says "Synced 0 quotations" while quotes arrive anyway: a filled primary button that does nothing for them.</li>
+</ul>
+<h3 id="3e-communications-log-row-menu">3e. Communications log (row menu)</h3>
+<ul>
+<li>"Communications — <number>" (3296-3469). Sections "GOOGLE SHEET DELIVERY", "VENDOR WHATSAPP", "QUOTATIONS RECEIVED", "CUSTOMER DELIVERY". Loaded once (FutureBuilder 3305-3316): it does not update while open; no error branch (only <code>!snap.hasData</code>, 3318-3320), so a failed read spins forever.</li>
+<li>Vendor WhatsApp lines: "Queued (quiet hours) until <time>", "Sent (approved template)", "Skipped: <reason>", "Failed" (3403-3414), and per message "<kind> › vendor <vendorId> — delivered / queued / failed" (3415-3421): the supplier is named by database id, not name. Revisions and reminders appear only here.</li>
+<li>[added on verification] A message counts as "queued" only when it carries <code>sendAfter</code>; anything else not yet sent reads "— failed" (3419). A re-quote written by "Revise" has <code>sent: false</code> and no <code>sendAfter</code> (4645-4652), so until the server sends it the log says "revision › vendor <id> — failed".</li>
+<li>Empty WhatsApp: "No vendor WhatsApp recorded" / "Quiet hours queueing or notifications off." (3400-3402): two different causes, one line.</li>
+</ul>
+<h2 id="step-4-vendor-quotes-come-back">Step 4. Vendor quotes come back</h2>
+<ul>
+<li>Suppliers type into their own Google Sheet; the server pull imports every <code>pullMinutes</code> ("pull every 5 min" in Diagnostics, 1190-1191) into <code>hotelQuotes</code> and moves the request to "Quotations received" (functions/vendor-pull.js <code>advanceRequest</code>, 1385-1389).</li>
+<li>What the operator sees: the "Quotes" count column (2832-2839), KPI tiles "Quotes in", "Available", "Not available" (2342-2344), and the status changing. No "new quote" marker, no unread state, no sort by "last quote arrived".</li>
+<li>Inside the request: header "<number> — <customer>" plus status pill (3931-3940), summary line (3969-3977), "Complete submission &amp; documents" (3983-3988), "Quotations (N)" with sort "Lowest price" / "Vendor" / "Response time" (4002-4018), "Send to vendors" (4019-4023), "Copy for vendor sheets" (4024-4038).</li>
+<li>Empty: "No quotations yet. Sync vendor sheets or copy the request into them." (4045-4047). Both suggestions are wrong for a Gateway supplier (3c, 3d). When it was sent, to whom, and whether WhatsApp went are in another dialog.</li>
+<li>Quote tile (4670-5311): supplier name, "BEST VALUE" (4714) or "CHEAPEST" (4736) badge, a tick when approved; "Available / NOT available · room · meal · valid <date> · notes · synced <time>" (4751-4757); the reason and red cautions from <code>compareQuotes</code> (4762-4780; wording lib/features/procurement/quote_comparison.dart:219-262); attachment "Attachment (filed in Drive)" / "Supplier attachment" + "not filed yet" (4806-4845) with "Remove this media from the quote" › "Remove media?" "Keep" / "Remove" (4850-4890); "Supplier pasted the screenshot FLOATING over the sheet — unreadable. ... then sync again." (4797-4801; "sync again" does nothing for Gateway suppliers); extraction badge "AI EXTRACTED" / "REVIEWED" / "NEEDS REVIEW" / "EXTRACT FAILED" / "AI OFF" / "MEDIA REMOVED" / "PROCESSING" (5340-5348) with "Ticket details" (4911-4918).</li>
+<li>Right side: customer price in large type, "cost Rs X · margin Rs Y" small, "+Rs N for the customer" when dearer than the cheapest (4934-4951).</li>
+<li>"Ticket details — <number>" (5367-5495): 19 fields in two-column Rows (5420-5443), "Re-run extraction", "Cancel", "Save (mark reviewed)". Save writes <code>ticket</code> and <code>extractStatus: reviewed</code> (5484-5487) with no try/catch, no message, and no check of the formats its labels ask for ("Depart date (YYYY-MM-DD)", "Depart time (HH:MM)").</li>
+</ul>
+<h2 id="step-5-the-desk-compares-and-approves-one-margin-fx">Step 5. The desk compares and approves one (margin, FX)</h2>
+<h3 id="5a-compare">5a. Compare</h3>
+<ul>
+<li>Sort defaults to "Lowest price" with available first (3893-3906). <code>compareQuotes</code> prices each quote with the margin policy (<code>marginPolicyProvider</code>, 141-183, folding <code>settings/margins</code> and <code>settings/serviceRegistry</code>) and FX (<code>procurementFxProvider</code>, 131-139, <code>settings/currencyRates</code>).</li>
+<li>Per pending quote: "Revise", "Reject" (red), "Approve" (filled, disabled when "NOT available") (5074-5308); otherwise "Reopen".</li>
+</ul>
+<h3 id="5b-revise-re-quote-and-reject">5b. "Revise" (re-quote) and "Reject"</h3>
+<ul>
+<li>Titles "Ask <vendor> to re-quote" / "Reject this quote" / "Reopen this quote" (4575-4579). Note "What should they change?" with helper "The supplier will read this, word for word, on WhatsApp." or "Why (internal)" / "Kept on the record. Not sent anywhere." (4587-4599). The field is pre-filled with the quote's previous note <code>q.reviewNote</code> (4571): after a Reject with an internal reason, a later "Revise" opens with that reason typed in, and it goes to the supplier word for word.</li>
+<li>Buttons "Send request" / "Reject" / "Reopen" (4622-4626). Writes the quote status and note (4634-4639); Revise also adds a <code>vendorMessages</code> document <code>kind: revision, sent: false</code> (4645-4652) that the server sends on WhatsApp.</li>
+<li>Feedback: "Revision requested — <vendor> will be messaged." or "<vendor>: rejected." (4663-4666). "Will be messaged" is a promise; delivery shows only in the Communications log by vendor id. No try/catch around the writes (4634-4661).</li>
+<li>After Revise the tile shows the red caution "Waiting on a revised quote — <note> (asked by <staff>)" (quote_comparison.dart:223-226) and only "Reopen" (5086-5093). There is no time on it, and no reminder chases a revision.</li>
+<li>A rejected quote shows "Rejected — <note> (by <staff>)" (quote_comparison.dart:220-222). "This rate has expired" (252) is a caution only: an expired quote can still be approved.</li>
+</ul>
+<h3 id="5c-approve">5c. "Approve"</h3>
+<ul>
+<li>Guard: a quote whose rupee cost is unknown is refused: "Cannot approve — <reason>" (5121-5129).</li>
+<li>Confirmation "Approve this quotation?" (4485-4560): "<vendor> — Rs X to the customer", "Supplier cost Rs C · your margin Rs M (<rule source>)", "This is Rs N more than the cheapest quote on this request." in red or "This is the cheapest quote on this request.", cautions, "Every other supplier on this request will be marked rejected, and a bill will be posted to the ledger." and "Rs X will show on the customer's tracker. The supplier's cost and your margin stay internal." Buttons "Cancel" / "Approve".</li>
+<li>What Approve does (5138-5300): snackbar "Approving…" (30 s); one batch sets this quote <code>approved</code> and the others <code>rejected</code> (5157-5172); <code>vendors/&lt;id&gt;.acceptedCount</code> +1 (5180-5185); <code>advanceHotelRequest</code> to "Rate selected" with <code>selectedQuoteId</code> and <code>tentativeRatePkr</code> on the tracker (5189-5198; function 241-284); cost and margin to <code>hotelRequests/&lt;id&gt;/private/costing</code> (5212-5222); <code>sellingPkr</code> (5223-5228); a vendor bill via <code>autoPost</code> (bill, debit cost-of-sales for the department, credit Accounts Payable, party = vendor) (5240-5281).</li>
+<li>What the server then does on its own because <code>selectedQuoteId</code> changed (server/triggers.js:500-605): writes selected/lost into every asked supplier's sheet row (<code>announceQuoteSelection</code>, functions/quote-outcome.js:107-192; the guard comment at server/triggers.js:508-516 describes it re-WhatsApping suppliers on restarts), emails the customer, and WhatsApps the customer (server/triggers.js:575-596). With "WhatsApp the customer if the quotation email goes unread" on (default on), the WhatsApp waits "Wait before the WhatsApp (minutes)" (default 15) and is cancelled if the customer opens the email or its PDF link (vendor_pipeline_dialogs.dart:676-698; functions/quote-view.js:45); a customer with no email gets it at once (corrected on verification: was "possibly 15 minutes later if email tracking is armed", which left out that the WhatsApp may never go).</li>
+<li>Feedback: "<vendor> approved — selling Rs X published to the customer tracker, vendor bill posted." (5283-5288). Errors: "Approving needs the procurement.manage permission — nothing was changed." or "Approve failed midway: <error> — check the quote status before retrying." (5291-5299).</li>
+<li>Where staff trip:</li>
+<li>The confirmation and the success line do not say the customer is emailed and WhatsApped or that every other supplier is told they lost. This is the biggest "I did not know that went out" moment in the flow.</li>
+<li>No busy state. Until the batch lands the quote reads pending and "Approve" is live (5094-5095): a second press runs the chain again, adds a second timeline entry and raises the supplier's acceptance count a second time (5180-5185). The bill is looked up by voucher type and request number and normally re-synced, not doubled (lib/features/admin/admin_providers.dart:1117-1118, 1153-1199); because that lookup is a read followed by a separate add, two presses close together could still both add one. (corrected on verification: was "posts a second vendor bill (5270)")</li>
+<li>[added on verification] The success line always ends "vendor bill posted." The result <code>autoPost</code> returns (posted, re-synced, unchanged, nothing to post, blocked by a voided voucher; admin_providers.dart:469-488) is not read, and three writes after the batch end in <code>.catchError((_) {})</code> (acceptance count 5180-5185, private costing 5212-5222, selling price 5223-5228), so they can fail behind a success message (BF-10, BF-12).</li>
+<li>[added on verification] See the summary: for staff outside Accounts the ledger refuses the bill and the message says "nothing was changed" after most of the chain has landed (firestore.rules:641-647, 736-744; 5291-5297).</li>
+<li>[added on verification] With no comparison result for the quote, the selling price is the supplier's cost with no margin (<code>applyMargin(costPkr, const MarginRule())</code>, 5148; BF-13).</li>
+<li>"Approve failed midway ... check the quote status before retrying" leaves a half-done chain (approved but no bill, or the reverse) to the operator with no tool to see which part landed.</li>
+<li>What each supplier was told (<code>vendorOutcome</code>, quote-outcome.js:153-161) is written to the request; no console screen reads it.</li>
+<li>"Reopen" a rejected quote, then "Approve" it: the one existing bill for the request number is rewritten to the new supplier's amount, party and description, and re-dated to now (admin_providers.dart:1153-1199), even if Accounts has already paid it; a bill Accounts voided is left alone and the new approval posts nothing, still under "vendor bill posted". The first supplier's acceptance count stays raised (BF-11) (corrected on verification: was "a second bill is posted and the first is not reversed in this code").</li>
+</ul>
+<h3 id="5d-automatic-approval-auto-send">5d. Automatic approval ("auto-send")</h3>
+<ul>
+<li>Per service: "AUTO-SEND first quotation to client" in Vendor notification pipelines (lib/features/admin/vendor_pipeline_dialogs.dart:996-1003). The server approves the first usable quote, writes cost/margin, <code>selectedQuoteId</code>, <code>RATE_SELECTED</code>, <code>sellingPkr</code>, <code>autoQuoteSentAt</code> and the tracker's tentative rate (functions/vendor-pull.js:1338-1380); the same listener emails and WhatsApps the customer.</li>
+<li>With no margin it stamps <code>autoQuoteSkipped: "auto-send held — no margin configured for this service. ..."</code> "where the desk can see and fix it" (vendor-pull.js:1344-1349); the toggle's help says "Held visibly if no margin is configured." No console code reads <code>autoQuoteSkipped</code> or <code>autoQuoteSentAt</code>: an auto-sent quote looks like a manual approval and a held one shows nothing.</li>
+<li>The auto-send block posts no ledger entry; only the desk's Approve does (5270-5281). (Business flag BF-15.)</li>
+<li>[added on verification] Auto-send marks only the chosen quote approved (<code>quoteRef.set({ status: "approved" })</code>, vendor-pull.js:1354-1355); unlike the desk's Approve (5157-5172) it rejects no other quote and writes no timeline entry, so every other quote stays pending with "Approve" live, and approving one of them moves the selection and re-announces won/lost to the suppliers.</li>
+</ul>
+<h3 id="5e-margins-and-currency-owner-only">5e. Margins and currency (owner only)</h3>
+<ul>
+<li>"Settings" (super admin, 2200-2210) › "Procurement settings" › "Margins" › "Margins &amp; currency" (1724-2111): "HOUSE DEFAULT", "Percent added to the supplier cost" / "Rupees added to the supplier cost", "Round up to the nearest (optional)", "PER SERVICE (overrides the default)", "PER SUPPLIER (negotiated deals — beat everything)", "Add a supplier deal…", "CURRENCY › PKR (foreign supplier quotes)" with "1 SAR", "1 USD", "1 AED", "Add currency" / "Add". "Save" writes <code>settings/margins</code> and <code>settings/currencyRates</code> (2068-2101): "Margins and rates saved."</li>
+<li>Confirmed on this read (already G05-P60, P4, P5): the form seeds from <code>ref.read(marginPolicyProvider).value ?? const MarginPolicy()</code> (1725-1726), which can be empty, and Save then writes zeros; unreadable numbers save as 0 (1846, 2069); a blank currency box is deleted (2091-2100). Each silently changes every later customer price.</li>
+<li>A second margin lives in Services registry "Margin %" (vendor_pipeline_dialogs.dart:136-146). It is used only for a service that has no rule of its own in Margins &amp; currency; an explicit rule there wins (lib/data/models/margin.dart:205-216; BF-21). Two dialogs, one price. (corrected on verification: was "the two combine (comment 148-152)"; lines 148-152 are the "Reply-by SLA (h)" field, and the two margins do not add up.)</li>
+</ul>
+<h2 id="step-6-the-customer-is-quoted-email--whatsapp--tracker">Step 6. The customer is quoted (email / WhatsApp / tracker)</h2>
+<ul>
+<li>Automatic on approval (5c/5d): email + WhatsApp; result in "To customer".</li>
+<li>"Email the quotation to <customer address>" icon on the approved quote (4981-5045): disabled with tooltip "No customer email on this request" or "Sending mail from the company account needs the Procurement · Manage permission" (4983-4988). Action <code>emailQuote</code> (5005-5008). Result dialog "Quotation emailed" / "Sent to <customer address> from the company Google account." or "Email not sent" (5010-5042). No busy state during a wait of up to 2 minutes (admin_api.dart:35-44, 75-76): a second press emails the customer again. Nothing says approval already emailed them.</li>
+<li>"WhatsApp this quote to the customer" icon (5046-5067): opens wa.me with <code>quotationWhatsAppMessage</code>; offered on every priced quote, approved or not. Leaves no record: "To customer" and the Communications log never show it.</li>
+<li>"Quotation PDF (customer price only)" icon (4960-4980): offered on every priced quote, so a customer document can be made for a supplier not chosen.</li>
+<li>Tracker: approval writes <code>tentativeRatePkr</code> (5195-5197); "Set final rate" writes <code>confirmedRatePkr</code> (step 7).</li>
+<li>Retry: "Retry customer email + WhatsApp" in the row menu when "To customer" is bad (2639-2663): writes <code>notifyCustomerRetry: true</code>, "Queued — the server retries both channels now." Result only as the column changing.</li>
+<li>The customer-email switch itself ("Email the customer when a rate is approved", vendor_pipeline_dialogs.dart:663-675) is in Vendor pipeline; when it is off, Approve still says nothing, and "To customer" shows "—".</li>
+</ul>
+<h2 id="step-7-the-customer-confirms">Step 7. The customer confirms</h2>
+<ul>
+<li>There is no event for "the customer said yes". The operator records it by hand in the request dialog footer.</li>
+<li>"Set final rate" (4056-4100): "Final confirmed rate (PKR)", hint "e.g. 185000", "Cancel" / "Confirm rate" (4060-4083). Strips every non-digit (4078-4079), so "185000.50" becomes 18,500,050. <code>advanceHotelRequest(..., rateSelected, confirmedRatePkr: rate)</code> (4084-4092) also writes <code>sellingPkr</code> (256-261) and the tracker's <code>confirmedRatePkr</code>; the comment says this "unlocks Book Now on the customer's tracker" (4085-4086). No success or error message (already G05-P6).</li>
+<li>[added on verification] "Set final rate" always moves the request to "Rate selected", whatever its status, so pressing it on a "Confirmed" or "Payment pending" request moves it back (4087-4088; BF-83).</li>
+<li>"Move to:" chips (4142-4196): "Under review", "Rate selected", "Awaiting your confirmation", "Payment pending", "Confirmed", "Completed", "Cancelled" (lib/data/models/procurement.dart:89-102). "Awaiting your confirmation" is customer wording shown to staff. Each writes the status with feedback "<number> › <label>" (4184-4192).</li>
+<li>"Confirmed": the server then tells the winning supplier the customer confirmed, by setting their sheet row to "QUOTATION WON — CONFIRMED" (server/triggers.js:535-549; functions/quote-outcome.js:195-230; functions/vendor-status.js:146-157). It does so only when the server recorded a winner at approval (<code>vendorOutcome.selectedVendor</code>, server/triggers.js:543-545). The chip does not say it changes a supplier's sheet; <code>vendorWon</code> is shown nowhere. (corrected on verification: was "The chip does not say it messages a supplier"; no WhatsApp is sent on this path.)</li>
+<li>"Cancelled" confirms: "Cancel <number>?" / "The customer's tracker will immediately show CANCELLED. This does not notify vendors — release any held space separately." / "Cancel request" (4172-4181). No "tell the vendor to release" action exists.</li>
+<li>Every chip is always offered, so a request can be moved backwards (e.g. "Completed" to "Under review").</li>
+</ul>
+<h2 id="step-8-need-booking-ask-the-selected-vendor-to-hold">Step 8. "Need booking" (ask the selected vendor to hold)</h2>
+<ul>
+<li>OutlinedButton "Need booking" (4108-4118), disabled until a quote is approved and for staff without procurement.manage; no tooltip says why.</li>
+<li>Dialog "Ask the vendor to book" (4402-4446): "The selected supplier for <number> will be asked to create the reservation and send back the booking reference. Their sheet row moves to NEED BOOKING and they get a WhatsApp. Nothing is issued or charged." "Extra instruction (optional)", hint "e.g. hold until Friday 6pm, twin sharing". "Cancel" / "Send booking request". The supplier is not named.</li>
+<li>Action <code>needBooking</code> (4454-4458). Server (server/app.js:1924-1975 › functions/quote-outcome.js:237-358) updates the supplier's sheet row, sends the WhatsApp, and stamps <code>needBooking</code> on the request (quote-outcome.js:355-356).</li>
+<li>Feedback: "Asking the vendor to book…" for 20 s (4448-4452); then "<vendor> asked to book — sheet updated and WhatsApp sent." or "<vendor>: sheet updated, but WhatsApp did NOT go out (<why>) — call them." (4463-4471) or "Booking request failed: <error>" (4474-4477).</li>
+<li>Where staff trip:</li>
+<li>Up to 2 minutes of waiting (admin_api.dart:44, 75-76); the snackbar vanishes at 20 s and the button stays live. A second press sends a second WhatsApp.</li>
+<li>Sheet failed but WhatsApp sent is reported as a failed job ("sheet not updated: ...", server/app.js:1958-1964), shown as "Booking request failed". The supplier was messaged; pressing again messages them twice.</li>
+<li>Afterwards nothing on the request changes: no status move (neither side sets one), and the <code>needBooking</code> stamp is read by no console code. A colleague cannot tell the supplier was asked, when, or with what note.</li>
+<li>[added on verification] The button is enabled by the desk's <code>selectedQuoteId</code> (4109-4112), but the server picks the supplier from <code>vendorOutcome.selectedVendor</code>, which only the server's won/lost announcement writes (functions/quote-outcome.js:244-252, 158-172). That announcement records nothing when no supplier was asked through the fan-out ("no vendors were asked", 112-113), for example a request quoted through "Copy for vendor sheets". There the job fails with "Booking request failed: no selected vendor recorded — approve a quotation first" (server/app.js:1954-1957) on a request whose approved quote is on screen. The same applies to "Payment received".</li>
+<li>[added on verification] A guard worth keeping: an extra instruction that contains the customer's contact details is refused, "the extra instruction carries … — suppliers must never receive those. Reword it and send again." (quote-outcome.js:261-266), shown as "Booking request failed: …".</li>
+</ul>
+<h2 id="step-9-the-vendor-holds">Step 9. The vendor holds</h2>
+<ul>
+<li>The supplier fills a booking reference and document in their sheet; the pull files <code>vendorBooking</code> on the request (lib/data/models/hotel_procurement.dart:208-212).</li>
+<li>The request dialog shows a card above the quotes (<code>_bookingCard</code>, 4214-4308): "Booking filed by <vendor> · Ref <ref>", "Copy booking reference" (no confirmation, 4251-4256), "Open document" (4257-4263), the AI summary, and when not fully read "Read partially — check the document before issuing (missing: ...)", "Not read — no AI key configured (Admin › Email &amp; AI Setup)", "Could not be read automatically — open it above" (4287-4305).</li>
+<li>The board shows nothing: no column, pill or KPI says "held". Each request must be opened.</li>
+</ul>
+<h2 id="step-10-payment-received-tell-the-vendor-to-issue">Step 10. "Payment received" (tell the vendor to issue)</h2>
+<ul>
+<li>OutlinedButton "Payment received" (4124-4140), same enablement as Need booking.</li>
+<li>Dialog "Tell the vendor to issue" (4405-4423): "The selected supplier for <number> will be told payment has been received and asked to ISSUE now. ... Only do this once the money is in." Hint "e.g. issue on the 15th sector only". "Cancel" / "Confirm payment &amp; issue". The supplier is not named, although the code comment says it is "confirmed with the vendor named" (4121-4123).</li>
+<li>Action <code>paymentReceived</code> (4455). The server does not check that a booking was filed (quote-outcome.js:378-382).</li>
+<li>Same feedback and traps as step 8 ("Telling the vendor to issue…", "<vendor> told to issue — sheet updated and WhatsApp sent.", "Issue request failed: ..."): two-minute window, double send, "failed" when only the sheet failed. Here the duplicate message is the one that tells a supplier to spend money.</li>
+<li>Nothing is recorded in Finance: no receipt, no customer payment, no status move to "Payment pending" or "Confirmed". "Only do this once the money is in" is the only link between the money and the instruction.</li>
+</ul>
+<h2 id="step-11-the-vendor-issues">Step 11. The vendor issues</h2>
+<ul>
+<li>The pull files <code>issuedDocument</code> (hotel_procurement.dart:214-219). The card switches to "ISSUED by <vendor> · Ref <ref>" with a verified icon (4239-4248) and shows the voucher row (4279-4283).</li>
+<li>The board shows nothing.</li>
+</ul>
+<h2 id="step-12-the-issued-document-is-read">Step 12. The issued document is read</h2>
+<ul>
+<li>Server AI extraction writes <code>extracted</code>, <code>extractStatus</code>, <code>extractMissing</code> (read at 4225-4227); summary via <code>summariseBookingDocument</code> (lib/data/booking_document.dart). Status lines as in step 9. There is no re-run and no edit for a booking document (the ticket editor is for quotes), so "Read partially" can only be checked by eye.</li>
+</ul>
+<h2 id="step-13-voucher">Step 13. Voucher</h2>
+<ul>
+<li>Voucher row (4315-4353): "No customer voucher issued yet" / "Voucher <number>", "Issue voucher" / "Open voucher", spinner while busy (4331-4334). Only on an ISSUED document (4279), and only for vouchers.issue or procurement.manage unless already issued (4341-4343).</li>
+<li><code>issueVoucher(r.id)</code> › POST /admin/voucher/<requestId> (lib/data/admin_api.dart:127-128), idempotent. <code>issueAndOpenVoucher</code> (lib/features/admin/voucher_action.dart:30-73) opens the link and shows "Voucher <number> for <request>"; a 409 opens "<request> is not ready for a voucher" with the blockers (43-69); anything else is a raw snackbar <code>'$e'</code> (70-72).</li>
+</ul>
+<h2 id="step-14-booking-register">Step 14. Booking register</h2>
+<ul>
+<li>"Booking Data" (crm.edit, 2251-2256) opens "Confirmed Booking Data" (781-931): "Create the booking sheet", "Connect existing sheet" / "Connect a different sheet", "Open sheet", "Repair &amp; repaint", "Pause" / "Resume" (855-904), and the failures list (910; widget 8088-8129).</li>
+<li>The register is fed from the Booking CRM's <code>confirmedBookings</code> records: "Bookings reach the sheet from the server the moment they change" (777-780; the server listens on <code>confirmedBookings</code>, server/triggers.js:145). (corrected on verification: was "fed from <code>bookings</code>"; lib/data/models/booking_crm.dart:8-17 describes <code>bookings</code> as a public intake form, a lead, and <code>confirmedBookings</code> as the booking record.) No code on this desk turns a confirmed request into a booking (outside the desk and the campaign panel, no console file reads <code>hotelRequests</code>). The procurement-to-booking hand-off does not exist here.</li>
+<li>[added on verification] The Booking CRM is ready for that hand-off: a confirmed booking carries <code>requestRef</code> and the booking store refuses a second booking for the same request (lib/features/admin/booking_repo.dart:72-79, 91), but no desk button fills it.</li>
+<li>Feedback for create/connect/repair is a snackbar from <code>_centralAction</code> (1000-1027), shown behind the dialog's barrier (the same defect described at 709-723); "Pause"/"Resume" write settings with no message (897-901).</li>
+<li>The failures list reads once (8136-8145); if that read fails it shows "No sync failures recorded." (8098-8107): a failed check looks like a clean one.</li>
+</ul>
+<h2 id="side-paths">Side paths</h2>
+<h3 id="reminders-suppliers-who-do-not-reply">Reminders (suppliers who do not reply)</h3>
+<ul>
+<li>Three timers in three places, none visible on a request:</li>
+<li>"Chase suppliers who do not reply" and "Remind after (hours)" "e.g. 24, 72" in Vendor pipeline (vendor_pipeline_dialogs.dart:700-718), saved to <code>settings/procurement</code> (818-825); the server queues them in <code>vendorMessages</code> (functions/reminders.js:8, 165-168).</li>
+<li>Per-service "Fast reminder" with "Reminder delay" 5/10/15/30/60 minutes or "Custom (minutes)" in Vendor notification pipelines (vendor_pipeline_dialogs.dart:993-995, 1022-1064); the server stamps <code>fastRemindedAt</code> (functions/fast-reminder.js:130, 190).</li>
+<li>Per-service "Reply-by SLA (h)" in Services registry (vendor_pipeline_dialogs.dart:148-157); when it passes with no quote the server sends to Backup-tier suppliers once and stamps <code>fanout.escalated</code> (functions/request-fanout.js:2106-2178). The vendor form explains Tier as "Backup is only reached when the reply-by time passes with no quote" (7529-7533).</li>
+<li>The desk reads neither <code>fastRemindedAt</code> nor <code>fanout.escalated</code>. A sent reminder appears only as "<kind> › vendor <vendorId> — delivered" in the Communications log (3415-3421). On a quiet request nobody can tell whether a reminder went, when the next goes, or whether backups were asked.</li>
+<li>The Vendor pipeline intro says quotes "are read back every 15 minutes" (vendor_pipeline_dialogs.dart:359-363) while "Pull frequency" defaults to "Every 5 min" (331-334, 456).</li>
+</ul>
+<h3 id="re-quote">Re-quote</h3>
+<ul>
+<li>"Revise" on one quote (5b), or "Re-send to vendors" for all (3a), which re-messages every chosen supplier without saying so.</li>
+</ul>
+<h3 id="cancel">Cancel</h3>
+<ul>
+<li>"Move to:" › "Cancelled" (4172-4181). Tells the customer's tracker, no supplier. The supplier-sheet status "REQUEST CANCELLED" exists (procurement_settings.dart:105), but nothing in the console sends it. Cancel does not reverse the bill Approve posted (no ledger call on this path). (Business flag BF-16.)</li>
+<li>[added on verification] A ready-made supplier WhatsApp template "Request cancelled" exists (lib/features/admin/admin_wa_vendor_templates.dart:43; functions/wa-content-api.js:146), but a search of functions/ and server/ finds nothing that sends it.</li>
+</ul>
+<h3 id="no-vendor-matched">No vendor matched</h3>
+<ul>
+<li>"NO VENDOR MATCHED", tooltip "The fan-out ran and not one configured vendor matched this service. Add or tick a vendor, then send." (request_state.dart:56-63), plus the visible "Send to vendors now" icon (2586-2588).</li>
+<li>For a campaign request the server records the real reason ("campaign <id>: vendor routing not configured", "... no active vendor selected") in <code>fanout.campaignRouting</code> (functions/request-fanout.js:1750-1767). The desk does not read it, so it points the operator at vendors when the fix is on the campaign page in Marketing Pages. Pressing "Send to vendors now" re-runs the same choice and lands in the same state, after "Sending — the server fans this out now." (3532-3535).</li>
+</ul>
+<h3 id="register-only-requests-and-imports">"Register only" requests and imports</h3>
+<ul>
+<li>"Register only" requests are recorded as done with 0 delivered (request-fanout.js:1614-1620). (corrected on verification: was "'Register only' requests and Excel imports"; the Excel import's <code>skipped: 'excel import'</code> stamp is written on CRM leads in <code>inquiries</code>, lib/features/admin/admin_providers.dart:840-849, which this board does not list.) The column reads "DELIVERED 0" with "The fan-out ran and delivered to nobody." (request_state.dart:105-110): a warning for something chosen on purpose. The <code>skipped</code> reason is not read.</li>
+</ul>
+<h3 id="campaign-routing">Campaign routing</h3>
+<ul>
+<li>Set on the campaign editor in Marketing Pages (<code>CampaignRoutingPanel</code>, used at lib/features/admin/admin_marketing.dart:1149), not on the desk. Banner "Vendor routing is not configured. Requests will be stored in the system but will NOT be sent to vendors." or "Routing configured — <mode>, N vendor(s)." (lib/features/admin/campaign_routing_panel.dart:379-408). Fields: "Campaign type" ("It does NOT choose vendors."), "Department that works these leads", "Assign to", "Notify the team when a lead arrives", "Vendor routing" with four modes (365-377), vendor checklist, "Max vendors per request", "Reply deadline (hours)", "Deliver rows to the Google Sheet", "Notify vendors on WhatsApp" (113-316). "Create campaign sheet" uses <code>createVendorSheet</code> (79-83) and ends "Remember to press Save draft." (90-91): the sheet exists in Drive before the campaign records it.</li>
+<li>On the desk: the "Campaigns" chip (2142-2143) and the optional campaign in "New request". The send preview ignores campaign routing (3a). <code>campaignRequestsStream</code> (campaign_routing_panel.dart:507-516) has no caller.</li>
+</ul>
+<h2 id="vendor-management">Vendor management</h2>
+<h3 id="where-it-lives">Where it lives</h3>
+<ul>
+<li>VENDORS tab (5596-5812): "Each vendor works in their own Google Sheet — one shared layout for every service; suppliers fill the tinted answer columns for the services they quote." (5636-5638), "Excel" / "PDF", "Add vendor" (procurement.vendors, 5672-5681). Empty: "No vendors yet — add your first supplier." (5687). Banner "<n> supplier(s) still in the old list" / "Move them across" when old records exist (5505-5593).</li>
+<li>Row: initial, name, "SYNC FAILING" pill (5712-5721), "<n> quotes · <p>% accepted · pull <time> · tabs <time>" with " · started <action> HH:mm, no result recorded" and " · token not updated in sheet" (5723-5738), expandable "error: ..." (7784-7840). Icons "Test connection", "Sync this sheet now", "View details", "Edit", "Delete vendor" (5748-5805).</li>
+</ul>
+<h3 id="gateway-suppliers-are-reported-as-broken-in-four-places">Gateway suppliers are reported as broken in four places</h3>
+<p>A Gateway supplier has a <code>sheetId</code> and no legacy <code>/exec</code> endpoint (that is how <code>syncVendorSheet</code> recognises one, 305). Four screens still judge by the legacy endpoint:
+1. Row "Test connection" (5850-5906): "No endpoint URL saved for this vendor." (5853-5856).
+2. Row "Sync this sheet now" (5760-5777): "Synced 0 quotations from <name>." (Gateway sheets skipped, 305-307).
+3. "View details" (6063-6273): "Sheet endpoint" "NOT CONFIGURED — new requests will not reach them" in red (6138-6144); its "Test connection" (<code>_diagnoseVendor</code>): "Outbound: no sheet endpoint. New requests will NOT reach this vendor. Deploy tool/sheets/mavensfly-sheet-endpoint.gs on their sheet and paste the /exec URL into Edit." (5989-5994).
+4. DELIVERY "Supplier health": "No sheet endpoint set — requests reach them by WhatsApp only, and no quote can come back" (admin_delivery.dart:255-259).
+Diagnostics "Vendor mapping" counts the same suppliers correctly (sheetId or endpoint, 1257-1274), so two screens disagree about one supplier. The truthful checks ("Test now", "Verify layout") are inside the Edit form.</p>
+<h3 id="add--edit-vendor-form-6275-7768">Add / Edit vendor form (6275-7768)</h3>
+<ul>
+<li>Title "Add vendor" / "Edit vendor — <name>" (7307-7309). Pinned status strip (7219-7300). In order: "Supplies which services?" chips with "Leave all unticked and this vendor hears about every request. ..." (7327-7364), "Vendor name", "Contact person / email", "WhatsApp / phone", "Email (contracts, rate cards)", "Owned by", "Priority", "Their Drive folder (optional)", "Google Sheet URL (their quote sheet)", "Sheet endpoint URL (…/exec)" with a helper naming a code file "Setup: tool/sheets/mavensfly-sheet-endpoint.gs" (7440-7443), "WhatsApp on every new request", verification "Send code" / "Enter code" / "Mark verified" / "Clear" (7456-7506), "Tell us when this vendor quotes", "Tier", boxed "Include in auto fan-out" and "Active vendor" (confirmed when turned off, 7552-7592), then "Sheet Gateway": "Vendor Sheet ID" and the action buttons (7599-7717), then "Last verified by the server: ..." (7722-7754). "Cancel" / "Save".</li>
+<li>[added on verification] Two helper lines on this form say the opposite of what the server does. "Leave all unticked and this vendor hears about every request" (7356-7359): Save writes an empty <code>services</code> list (6479), and both the server and the send preview treat an empty list as "matches nothing" (request-fanout.js:1060; 2971 here), so that supplier receives no request at all (BF-133; G06-P79). "Priority", helper "Higher first. Blank = unranked" (7404-7405): the server sorts the lowest number first and saves blank as 0 (request-fanout.js:1070-1071; 6486) (BF-134; G06-P80).</li>
+<li>About 20 inputs and up to 10 action buttons in one 460px dialog (7311). The Gateway section, which a new supplier actually needs, is last, below the legacy endpoint field.</li>
+<li>Save hard-stops bad URLs or a token pasted as Sheet ID with a snackbar (6461-6468) and ignores a double press (6512-6513); the button itself never shows busy (7764).</li>
+</ul>
+<h3 id="create-sheet">Create sheet</h3>
+<ul>
+<li>"Create sheet" (7646-7651), shown only while there is no Sheet ID. Needs name, a vendor email and a ticked service: "Name, a vendor email, and at least one ticked service are needed first — the invite goes to that email." (7025-7032).</li>
+<li><code>createVendorSheet</code> (7036-7041, up to 3 min, admin_api.dart:224), then saves <code>sheetId</code> on the vendor (existing vendors only, 7069-7088), then <code>reshareVendorSheet</code> sends the Editor invite (7093-7102).</li>
+<li>Strip while running: "Creating the sheet on this vendor — running, <n>s elapsed. Apps Script can take up to two minutes. Do not press again ..." (7261-7266). Result: "Sheet created." / "Adopted the existing sheet ...", "ID <id> — saved on the vendor record.", "Shared with <supplier address> as Editor." or "NOT shared: ... press "Re-share" ...", and an orphan warning (7104-7125).</li>
+<li>Trap: on a new vendor the id only goes into the form (7061-7062) until "Save", yet the strip says "saved on the vendor record" (7114) and the invite has gone. "Cancel" then leaves a shared sheet no record points at, which Diagnostics later lists as an orphan (1444-1455).</li>
+</ul>
+<h3 id="sync-tabs--repair-formatting--plan-migration-dry-run">Sync tabs / Repair formatting / Plan migration (dry run)</h3>
+<ul>
+<li>"Sync tabs" (7653-7657) and "Repair formatting" (7673-7677) call <code>syncVendorTabs</code> (6732-6800); "Plan migration (dry run)" calls <code>planMigration</code> (6625-6683) and prints "DRY RUN — nothing was changed." with each tab's operations. Results "Synced <n> tabs." / "Synced <n>, FAILED <m>: ..." / "Layout matches the registry on every tab." / "Layout problems remain: ..." (6752-6765), stamped on the vendor (<code>lastLayoutCheck</code>, <code>syncHealthy</code>, <code>lastTabSyncAt</code>, 6824-6842).</li>
+<li>Trap: the screen waits 7 minutes (6743) but <code>adminGateway</code> gives up first, after 30 s + 6 min (admin_api.dart:44, 222), with "Still running — the Gateway is taking longer than usual. It has NOT failed ..." as an ordinary error. That falls into the generic catch (6785-6797): the strip reads "Sync failed: Still running ... It has NOT failed" and the vendor is stamped <code>syncHealthy: false</code>, so the list shows "SYNC FAILING". The written-for-this message "STILL RUNNING after seven minutes ... Do NOT press Sync tabs again yet." (6774-6779) cannot be reached that way.</li>
+<li>[added on verification] While "Sync tabs" runs, the strip says "Apps Script can take up to two minutes. Do not press again" (7261-7266), the same words for every action, although this job is allowed six minutes (admin_api.dart:222).</li>
+<li>"Plan migration (dry run)" sits beside "Sync tabs" in the same style; the code records a mis-click that migrated a live sheet (7222-7227). The reserved strip height (7232-7234) is the only protection.</li>
+</ul>
+<h3 id="verify-layout">Verify layout</h3>
+<ul>
+<li>"Verify layout" (7662-7666) calls <code>verifyLayout</code> (6850-6892): "Layout matches the registry on all <n> tabs — every column present, in order, and reachable." or "Layout problems: ... Press "Sync tabs" to repair." It does not record its verdict on the vendor, so a problem it finds never reaches the list row.</li>
+</ul>
+<h3 id="other-gateway-buttons">Other Gateway buttons</h3>
+<ul>
+<li>"Re-share" › "Invite re-sent to <supplier address>." (7146-7158); "Make private" (6695-6721); "Revoke access" › "Revoke this vendor's access?" / "<supplier address> loses the sheet immediately. ..." / "Revoke" (7160-7183); "Migrate to Gateway" (only with a legacy endpoint, 7705-7710), whose result alone is a snackbar behind the dialog (6978-6994); "Test now" (6925-6955). Generic failures read "<action> failed: ..." with the raw action name, e.g. "reshareVendorSheet failed: ..." (6911-6912).</li>
+</ul>
+<h3 id="diagnostics">Diagnostics</h3>
+<ul>
+<li>"Diagnostics" (2218-2223) with "Copy report" (1480-1495). Rows "API server", "Email channel", "AI extraction", "Sheet Gateway", "Gateway config", "WhatsApp (Twilio)", "Vendor templates", "Vendor mapping", "Firestore reads" (1082-1096), then as they arrive "Suppliers needing attention", "Gateway can reach the vendor sheets", "Vendors can open their sheet", "Vendor sheet privacy", "Vendor sheets in Drive" (1300-1455). Each spins until its probe lands; the body scrolls (1502-1505).</li>
+<li>Engineering wording throughout: "Firestore reads", "~<n>/day projected", "Gateway config", "CONFIGURED — URL + token stored", "allow-listed by ID", "ORPHAN".</li>
+</ul>
+<h3 id="settings-hub-owner-only">Settings hub (owner only)</h3>
+<ul>
+<li>"Settings" › "Procurement settings", tabs "Where things live" / "What the words mean" (procurement_settings.dart:179-277). Groups "Vendor pipeline", "Services registry", "Notification pipelines", plus "Margins" and "Sheet codes", each with "Open" (126-172, 220-242). The glossary lists 10 supplier-sheet statuses and 7 customer statuses (65-124); the desk uses 12 request statuses of its own. The desk never shows which supplier-sheet status each supplier's row holds now.</li>
+<li>The "Preview" sample message starts with an emoji character (vendor_pipeline_dialogs.dart:1105). Check it against tool/build/check_glyphs.mjs before restyling (not verified here).</li>
+</ul>
+<h2 id="flow-diagram">Flow diagram</h2>
+<p>Characters used: letters, digits, <code>-</code>, <code>|</code>, <code>+</code>, <code>&gt;</code>, <code>v</code>, <code>[</code>, <code>]</code>, <code>(</code>, <code>)</code>, <code>.</code>, <code>:</code>, <code>,</code>, <code>/</code>. No arrow glyphs.</p>
+<pre><code> CUSTOMER / DESK                PROCUREMENT DESK                                SERVER (automatic)
+ ---------------                ----------------                                ------------------
+ web form ----------------+
+                          +--&gt; hotelRequests doc -----------------------------&gt; fan-out on create
+ [New request]            |    (Register + vendors | Register only)             | Central Leads row
+  &quot;Raise request&quot; --------+                                                     | choose vendors
+                                                                                |  (cap 5, tier, campaign)
+                               &quot;To suppliers&quot;: NOT SENT | HELD | PIPELINE OFF   | sheet row + WhatsApp
+                               NO VENDOR MATCHED | DELIVERED n | DELIVERY FAILED| ledger
+                                      |                                         |
+                                      | (fix, then)                             | reminders 24h/72h,
+                                      v                                         | fast reminder,
+                [Send to vendors now] or [Send to vendors] (45 s)               | SLA &gt; backup panel
+                                      |  fanoutRetry --------------------------&gt;|   (none shown on desk)
+                                      v
+                supplier types quote in own sheet ------ pull every 5 min ----&gt; hotelQuotes
+                                      |                                         | &quot;Quotations received&quot;
+                                      v                                         | AUTO-SEND if armed
+                request dialog: Quotations (n)                                  |   (not shown on desk)
+                  [Revise] [Reject] [Approve]
+                                      |
+                       &quot;Approve this quotation?&quot;
+                                      |  quotes approved/rejected, Rate selected,
+                                      |  costing, sellingPkr, vendor BILL posted
+                                      v
+                selectedQuoteId set ------------------------------------------&gt; sheets: SELECTED / LOST
+                                                                                | customer EMAIL
+                                                                                | customer WhatsApp
+                &quot;To customer&quot;: EMAILED | WHATSAPP | ... FAILED &lt;----------------+
+                + by hand: [mail icon] emailQuote, [chat icon] wa.me, [PDF icon]
+                                      |
+                customer says yes (no event: operator acts by hand)
+                                      |
+                [Set final rate] - tracker &quot;Book Now&quot;     [Move to: Confirmed] -&gt; winning supplier told
+                                      |
+                [Need booking] --- needBooking, up to 2 min -------------------&gt; sheet NEED BOOKING + WhatsApp
+                                      |   (no status change, nothing shown)
+                supplier files reference --------------- pull ----------------&gt; vendorBooking + AI read
+                card &quot;Booking filed by &lt;vendor&gt; . Ref &lt;ref&gt;&quot;
+                                      |
+                [Payment received] --- paymentReceived, up to 2 min -----------&gt; sheet PAYMENT RECEIVED
+                                      |   (no Finance entry, no status change)    - PLEASE ISSUE + WhatsApp
+                supplier files issued document --------- pull ----------------&gt; issuedDocument + AI read
+                card &quot;ISSUED by &lt;vendor&gt;&quot;
+                                      |
+                [Issue voucher] --- POST /admin/voucher/&lt;id&gt; ------------------&gt; voucher number (same each press)
+                                      |
+                Booking register (&quot;Booking Data&quot;) is fed from CONFIRMED BOOKINGS (Booking CRM).
+                Nothing on this desk creates a booking.   [ GAP ]
+</code></pre>
+<p>(corrected on verification: the diagram's last box was "fed from BOOKINGS"; the register follows <code>confirmedBookings</code>, server/triggers.js:145.) (corrected on verification: the first box, "web form ... hotelRequests doc", holds only for the old storefront and campaign forms; the live website writes <code>inquiries</code> and <code>bookings</code>, which the server sends to suppliers but this board does not list; see step 1b.)</p>
+<h2 id="friction-points-ranked">Friction points, ranked</h2>
+<p>Ranked by likelihood of tripping times cost (money, a wrong message to a customer or supplier, a lost request).</p>
+<ol>
+<li>Approve sends messages nobody is told about: customer email and WhatsApp, won/lost to every supplier (4485-4560, 5283-5288 vs server/triggers.js:500-605).</li>
+<li>Approve can run twice (5094-5095): the chain repeats and the acceptance count rises twice, though the bill is normally re-synced rather than doubled (admin_providers.dart:1153-1199); "failed midway" leaves a half-done chain to the operator (5298-5299), and for staff outside Accounts the refused bill is reported as "nothing was changed" after the quote, tracker and price were written (5291-5297; firestore.rules:736-744). (corrected on verification: was "Approve can run twice and post two vendor bills (5094-5095, 5270-5281)")</li>
+<li>"Need booking" / "Payment received" leave no trace and can be sent twice; sheet-failed-but-WhatsApp-sent reads as "failed" (4448-4477; server/app.js:1958-1964). The duplicate of "Payment received" tells a supplier to issue.</li>
+<li>Working Gateway suppliers shown as unconfigured in four places (5853-5856, 6138-6144, 5989-5994, admin_delivery.dart:255-259).</li>
+<li>No board visibility after approval: no column, pill, KPI or status for held / told to issue / issued / voucher (procurement.dart:89-102; 2333-2378).</li>
+<li>Twelve server facts never shown (<code>vendorOutcome</code>, <code>vendorWon</code>, <code>needBooking</code>, <code>paymentReceived</code>, <code>rowRepairResult</code>, <code>autoQuoteSentAt</code>, <code>autoQuoteSkipped</code>, <code>fastRemindedAt</code>, <code>fanout.escalated</code>, <code>fanout.campaignRouting</code>, <code>fanout.skipped</code>; <code>centralLead</code> hidden on purpose at 3580). [added on verification] A thirteenth: <code>customerEmail</code> (server/triggers.js:561, 568).</li>
+<li>Send preview names the wrong suppliers: no cap, Backup tier included, campaign routing ignored (2969-2977 vs request-fanout.js:1051-1075, 1722-1744).</li>
+<li>"Set final rate" publishes a customer price with no validation and no feedback; decimals become digits (4078-4079, 4084-4092).</li>
+<li>Four customer-contact paths, two unrecorded; the email icon has no busy state and no "already emailed" hint (4960-5067).</li>
+<li>"Sync all vendor sheets" is a primary button that does nothing for Gateway suppliers; the empty quote list sends staff to it (565-590, 2312-2324, 4045-4047).</li>
+<li>Sync tabs reports a still-running job as "Sync failed" and marks the supplier "SYNC FAILING" (6743, 6785-6797; admin_api.dart:222).</li>
+<li>Create sheet on a new vendor claims "saved on the vendor record" after the invite has gone (7069-7088, 7114).</li>
+<li>Confirm, pay and cancel are bare chips: "Cancelled" tells no supplier and reverses no bill; "Payment received" records no money; "Confirmed" silently changes the winning supplier's sheet row (4142-4196) (corrected on verification: was "silently messages the supplier").</li>
+<li>Wrong advice on NO VENDOR MATCHED for campaigns; "DELIVERED 0" warning on Register-only requests (request_state.dart:56-63, 105-110; request-fanout.js:1614-1620, 1754-1767).</li>
+<li>Three supplier timers set in three dialogs, none visible on a request.</li>
+<li>"Refresh this row in the vendor sheets (no messages sent)" is unreachable (2622); "Re-send" is the only fix and it re-messages everyone.</li>
+<li>Communications log: suppliers by id, loads once, spins forever on error (3305-3320, 3418-3420); it is the only place revisions and reminders show.</li>
+<li>Phone width: request dialog footer (4056-4197), quote tile Row (4691-5309), ticket editor (5420-5443), New request form (new_request_dialog.dart:272-273, 309-362), vendor form (7311) do not fit 390px.</li>
+</ol>
+<h2 id="hand-offs-that-should-become-one-click">Hand-offs that should become one click</h2>
+<ol>
+<li>Approve and send. One "Approve and send to customer" that previews every message (customer email, customer WhatsApp, tracker price, won/lost to N suppliers), runs once with a busy state, and ends on one result panel per message. Replaces Approve + mail icon + wa.me icon + checking "To customer".</li>
+<li>Customer confirmed, ask to hold. One action that takes a validated final rate, moves the status, and runs <code>needBooking</code> for the named supplier, recording who asked and when on the request.</li>
+<li>Payment received with receipt. "Payment received" opens the receipt entry; saving it runs <code>paymentReceived</code>. Money and the "issue now" instruction cannot drift apart.</li>
+<li>Issued to voucher and booking. When <code>issuedDocument</code> lands, one action issues the voucher and creates the Booking CRM record that feeds the register.</li>
+<li>No vendor matched, fixed. Show the server's real reason (campaign routing, no supplier ticked, service closed), link to the screen that fixes it, then "Send now" with the server's real recipient list.</li>
+<li>Cancel and release. "Cancel request" offers "and tell <vendor> to release" and states what happens to the posted bill.</li>
+<li>New request ends on delivery. "Raise request" ends on the same delivery result panel as Send to vendors (who got the row, who got the WhatsApp, or why it was held), not a promise in a snackbar.</li>
+<li>Create sheet saves the vendor. Creating a sheet saves the vendor record first (or is refused until it is saved), so the invite and the record cannot separate.</li>
+</ol>
+<h2 id="hard-constraints-this-flow-touches">Hard constraints this flow touches</h2>
+<ul>
+<li>Gateway actions (contract unchanged): <code>needBooking</code>, <code>paymentReceived</code>, <code>emailQuote</code>, <code>testGateway</code>, <code>listVendorSheets</code>, <code>auditVendorSheets</code>, <code>createVendorSheet</code>, <code>reshareVendorSheet</code>, <code>revokeVendorAccess</code>, <code>makeSheetPrivate</code>, <code>syncVendorTabs</code>, <code>planMigration</code>, <code>verifyLayout</code>, <code>allowSheet</code>, <code>vendorOtpSend</code>, <code>vendorOtpCheck</code>, <code>rotateToken</code>, <code>testWaTemplate</code>, <code>appendCentralLead</code>, <code>createCentralLeadsSheet</code>, <code>setCentralLeadsSheet</code>, <code>createBookingSheet</code>, <code>setBookingSheet</code>, <code>refreshBookingSheet</code>; plus POST /admin/voucher/<requestId> (admin_api.dart:127-128).</li>
+<li>Firestore writes that set off server work and must keep their shape: the <code>hotelRequests</code> create (new_request_dialog.dart:159-202); flags <code>fanoutRetry</code> (3055-3056, 3526-3530), <code>rowRepair</code> (3488-3491), <code>notifyCustomerRetry</code> (2650-2654); <code>selectedQuoteId</code> (253-255), which triggers customer email/WhatsApp and supplier won/lost; <code>status: CONFIRMED</code>, which triggers the supplier "won" message; <code>vendorMessages</code> revision documents (4645-4652); <code>extractRequestedAt</code> (5456-5463).</li>
+<li>Pricing and money: <code>compareQuotes</code>, <code>applyMargin</code>, <code>costOf</code>, the approve chain and its bill (<code>autoPost</code>, 5270-5281), and the confirmed-rate write that also sets <code>sellingPkr</code> (256-261). The UI must not recompute any of them; a redesigned Approve must call the same chain once.</li>
+<li>Numbering: request numbers from <code>nextRequestNumber</code> (new_request_dialog.dart:144-146); voucher numbers from the server. Display only.</li>
+<li>Documents: <code>printQuotationPdf</code>, <code>printInternalCostingPdf</code>, <code>printAdminGuidebook</code>, <code>printVendorGuidebook</code> keep their designs. None of these desk PDF actions calls the print-language gate today (already flagged in G05).</li>
+<li>KEEP list items here: per-row actions (Send, Costing PDF, Communications log, Retry customer delivery), the KPI strip, the voucher row and shared <code>issueAndOpenVoucher</code>. [added on verification] These are KP-065, KP-064 and KP-062; the other keep items this flow touches are listed in "Register cross-references" below.</li>
+<li>Guards: tool/build/check_glossary.mjs ties <code>kVendorStatusGlossary</code> to the backend statuses (procurement_settings.dart:61-64); tool/build/check_sharing.mjs pins the sheet-sharing helper wording (comment 7422-7428); tool/rules/*.test.mjs pin exact text in admin_hotel_desk.dart (G05). check_toolbars: the REQUESTS filter Row with a Spacer (2396-2451) and the verification Row with a Spacer (7456-7506) should become Wrap/Expanded when touched.</li>
+</ul>
+<h2 id="register-cross-references-added-on-verification">Register cross-references [added on verification]</h2>
+<p>The study as written cited only G05-P4, G05-P5, G05-P6 and G05-P60; all four exist and say what the study says (P4 1846 unreadable margin saved as 0, P5 2099 blank currency deleted, P6 4063 "Set final rate" with no feedback and digits stripped, P60 1726 form seeded from a one-time read). The ids below were checked against audit/INDEX.json, BF-business-flags.md and KP-keep-list.md and are the ones that match steps in this flow.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Step in this study</th>
+<th>Screens</th>
+<th>Problems</th>
+<th>Owner questions (BF)</th>
+<th>Keep (KP)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1a New request</td>
+<td>G07-S8</td>
+<td>G07-P1, G07-P4, G07-P5, G07-P6, G07-P8</td>
+<td>BF-09, BF-136</td>
+<td>KP-077</td>
+</tr>
+<tr>
+<td>1b Website forms</td>
+<td></td>
+<td></td>
+<td>BF-123</td>
+<td></td>
+</tr>
+<tr>
+<td>2 Board, KPI strip, row menu, Quick view</td>
+<td>G05-S1, G05-S3, G05-S4, G05-S5, G05-S6, G07-S9</td>
+<td>G05-P7, G05-P8, G05-P11, G05-P13, G05-P14, G05-P15, G05-P20, G05-P22</td>
+<td>BF-79</td>
+<td>KP-064, KP-065, KP-066, KP-078, KP-081</td>
+</tr>
+<tr>
+<td>3a Send dialog, 3b send now</td>
+<td>G05-S13</td>
+<td>G05-P36, G05-P37</td>
+<td>BF-129</td>
+<td>KP-070</td>
+</tr>
+<tr>
+<td>3e Communications log</td>
+<td>G05-S14</td>
+<td>G05-P38, G05-P39</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>4 Quote tile, ticket editor</td>
+<td>G05-S25, G06-S8, G06-S11</td>
+<td>G05-P51, G06-P26, G06-P37, G06-P39</td>
+<td>BF-131</td>
+<td>KP-075, KP-084</td>
+</tr>
+<tr>
+<td>5b Revise / Reject</td>
+<td>G05-S24, G06-S7</td>
+<td>G05-P54, G05-P65, G06-P3, G06-P23, G06-P24</td>
+<td>BF-132</td>
+<td></td>
+</tr>
+<tr>
+<td>5c Approve</td>
+<td>G05-S23, G06-S6</td>
+<td>G06-P1, G06-P2</td>
+<td>BF-10, BF-11, BF-12, BF-13, BF-14, BF-130</td>
+<td>KP-073, KP-074</td>
+</tr>
+<tr>
+<td>5d Auto-send</td>
+<td>G07-S6</td>
+<td>G07-P33</td>
+<td>BF-15</td>
+<td></td>
+</tr>
+<tr>
+<td>5e Margins and currency</td>
+<td>G05-S12, G07-S5</td>
+<td>G05-P4, G05-P5, G05-P60, G07-P12, G07-P16</td>
+<td>BF-19, BF-20, BF-21</td>
+<td></td>
+</tr>
+<tr>
+<td>6 Customer contact</td>
+<td>G05-S27, G06-S10</td>
+<td>G05-P55, G06-P31, G06-P32, G06-P36</td>
+<td>BF-95, BF-97, BF-101, BF-131</td>
+<td>KP-076</td>
+</tr>
+<tr>
+<td>7 Final rate, Move to, Cancel</td>
+<td>G05-S19, G05-S20, G06-S1, G06-S2</td>
+<td>G05-P6, G05-P46, G05-P47, G05-P48, G05-P49, G05-P62, G06-P6, G06-P8, G06-P11</td>
+<td>BF-16, BF-18, BF-83</td>
+<td>KP-072, KP-079, KP-082</td>
+</tr>
+<tr>
+<td>8 and 10 Need booking / Payment received</td>
+<td>G05-S22, G06-S5</td>
+<td>G05-P50, G05-P53, G06-P5, G06-P9, G06-P10, G06-P20, G06-P21, G06-P22, G06-P82</td>
+<td>BF-17</td>
+<td>KP-083</td>
+</tr>
+<tr>
+<td>9, 11, 12 Booking card</td>
+<td>G05-S21, G06-S3</td>
+<td>G05-P52, G06-P15, G06-P16</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>13 Voucher</td>
+<td>G06-S4</td>
+<td>G06-P17, G06-P18, G06-P19, G06-P81</td>
+<td>BF-54 (BF-08 is the contrast: the quotation module's voucher is not idempotent)</td>
+<td>KP-062</td>
+</tr>
+<tr>
+<td>14 Booking Data</td>
+<td>G05-S8, G06-S25</td>
+<td>G05-P2, G06-P77</td>
+<td>BF-54, BF-128</td>
+<td>KP-080, KP-092</td>
+</tr>
+<tr>
+<td>Vendors tab, details, form, Gateway tools</td>
+<td>G06-S13, G06-S16, G06-S17, G06-S18, G06-S19, G06-S26</td>
+<td>G06-P44, G06-P46, G06-P47, G06-P52, G06-P57, G06-P66, G06-P67, G06-P79, G06-P80, G06-P84</td>
+<td>BF-65, BF-66, BF-133, BF-134, BF-142</td>
+<td>KP-085, KP-086, KP-088, KP-089, KP-090, KP-091</td>
+</tr>
+<tr>
+<td>Diagnostics</td>
+<td>G05-S10</td>
+<td>G05-P29, G05-P30, G05-P31, G05-P32</td>
+<td></td>
+<td>KP-069</td>
+</tr>
+<tr>
+<td>Settings hub, pipeline, reminders</td>
+<td>G07-S1, G07-S2, G07-S3, G07-S5, G07-S6</td>
+<td>G07-P24, G07-P34, G07-P36, G07-P43, G07-P44</td>
+<td>BF-139</td>
+<td></td>
+</tr>
+<tr>
+<td>Campaign routing, held requests</td>
+<td></td>
+<td></td>
+<td>BF-119, BF-156, BF-158</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>Three keep items sit uneasily with what this study found, and the redesign should settle them rather than copy them: KP-090 keeps the "STILL RUNNING after seven minutes" message, which this study shows cannot be reached (see "Sync tabs" above); KP-091 says "Create sheet" writes the id into the vendor record before sharing, which holds only for a vendor that is already saved (7069-7088); KP-092 keeps "No sync failures recorded.", which is also what a failed read shows (8094-8107). Supplier WhatsApp wording itself lives on a screen this study does not walk, "Vendor WA Templates" (G07-S10, lib/features/admin/admin_wa_vendor_templates.dart:37-50); a template switched to "DISABLED — sends blocked" (737) stops the matching supplier message (BF-92).</p>
+<h2 id="files-read-for-this-flow">Files read for this flow</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Lines read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>lib/features/admin/admin_hotel_desk.dart</td>
+<td>1-7880 in full except the HOTELS tab body (7863-8087, hotel directory content, not procurement); 8088-8145</td>
+</tr>
+<tr>
+<td>lib/features/admin/request_state.dart</td>
+<td>1-166</td>
+</tr>
+<tr>
+<td>lib/features/admin/procurement_settings.dart</td>
+<td>1-365</td>
+</tr>
+<tr>
+<td>lib/features/admin/vendor_pipeline_dialogs.dart</td>
+<td>1-1172</td>
+</tr>
+<tr>
+<td>lib/features/admin/campaign_routing_panel.dart</td>
+<td>1-516</td>
+</tr>
+<tr>
+<td>lib/features/admin/admin_delivery.dart</td>
+<td>1-429</td>
+</tr>
+<tr>
+<td>lib/features/admin/voucher_action.dart</td>
+<td>1-73</td>
+</tr>
+<tr>
+<td>lib/features/procurement/new_request_dialog.dart</td>
+<td>1-418</td>
+</tr>
+<tr>
+<td>lib/features/procurement/quote_comparison.dart</td>
+<td>200-262 (caution wording)</td>
+</tr>
+<tr>
+<td>lib/data/admin_api.dart</td>
+<td>1-140, 221-233</td>
+</tr>
+<tr>
+<td>lib/data/models/procurement.dart</td>
+<td>85-140</td>
+</tr>
+<tr>
+<td>lib/data/models/hotel_procurement.dart</td>
+<td>180-219, 259-318 (field names)</td>
+</tr>
+<tr>
+<td>server/triggers.js (read only)</td>
+<td>1-80, 240-605</td>
+</tr>
+<tr>
+<td>server/app.js (read only)</td>
+<td>1920-1976</td>
+</tr>
+<tr>
+<td>functions/quote-outcome.js (read only)</td>
+<td>1-60, 100-240, 355-405</td>
+</tr>
+<tr>
+<td>functions/request-fanout.js (read only)</td>
+<td>1028-1075, 1525-1560, 1600-1640, 1720-1775; grep 2106-2210</td>
+</tr>
+<tr>
+<td>functions/vendor-pull.js (read only)</td>
+<td>1300-1400</td>
+</tr>
+<tr>
+<td>functions/reminders.js, fast-reminder.js, customer-email.js (grep only)</td>
+<td>where results are recorded</td>
+</tr>
+</tbody>
+</table></div>
+<p>Not covered here: lib/features/procurement/request_intake.dart, service_request.dart and desk_metrics.dart were not read line by line (the intake field list and KPI arithmetic are cited only by name); the server side of reminders was read by grep only.</p>
+<h2 id="how-this-study-was-verified">How this study was verified</h2>
+<p>Re-read against the code on 3 December by a second reviewer, read-only: every path:line above was opened in the current tree (all cited files still have the line counts the study used, so no line drift was found), and the server side was followed wherever a button hands work to it.</p>
+<ul>
+<li>Cited claims checked: 163 bullet-level statements that carry a line citation. 147 were confirmed as written. 16 bullets carried an error and were corrected in place, which comes to 12 distinct corrections (some facts appeared in two or three places): marked "(corrected on verification: was ...)".</li>
+<li>Added: 16 items marked "[added on verification]": 1 failure path on New request, 1 blocked Send in the send dialog, 1 misleading line in the Communications log, 4 on Approve and auto-send (the Accounts-only ledger refusal reported as "nothing was changed", the unread <code>autoPost</code> result and swallowed writes, no-margin pricing without a comparison, auto-send leaving other quotes pending), 1 on "Set final rate" moving a confirmed request back, 2 on Need booking / Payment received (the server's own record of the winner, and the contact-details guard), 1 unsent "Request cancelled" template, 1 Booking CRM field ready for the missing hand-off, 1 thirteenth unread server stamp (<code>customerEmail</code>), 2 on the vendor form (two wrong helper lines, the "two minutes" wording during a six-minute sync), and the "Register cross-references" section.</li>
+<li>Ids: the four problem ids the study cited (G05-P4, G05-P5, G05-P6, G05-P60) exist and mean what the study says. Every screen, problem, BF and KP id now in this file was checked by script against audit/INDEX.json, BF-business-flags.md (BF-01 to BF-159) and KP-keep-list.md: none is missing. BF-08, BF-102 and BF-159 were considered and left out of the table because they concern the quotation module or campaign duplication, not this flow. BF-123 (widened on 3 December: console edits never reach mavensflytravel.com) was read. Its catalogue and content point does not touch this flow, but its premise does: the live website is a separate static site, and checking that site showed its forms never write <code>hotelRequests</code>, which led to the step 1b correction.</li>
+<li>Not opened line by line: the Diagnostics probe bodies (1300-1455, checked by label search), the old-list banner (5505-5593, label search), the bodies of "Make private" and "Test now" (first lines only), lib/features/procurement/request_intake.dart, and the pull code that files <code>vendorBooking</code> and <code>issuedDocument</code> (trusted from the field comments in lib/data/models/hotel_procurement.dart:207-218). The Gateway's Apps Script was not read, so whether a sheet status change (won, lost, confirmed) itself sends anything to a supplier is not established here; the server code paths cited send no WhatsApp for those three.</li>
+<li>Read in addition to the table above: lib/features/admin/admin_providers.dart 455-492, 840-855, 1100-1220; lib/features/admin/widgets/app_table.dart 805-905, 1028-1045; lib/data/models/margin.dart 195-220; lib/data/models/booking_crm.dart 1-40; lib/features/admin/booking_repo.dart 60-95; lib/features/admin/admin_wa_vendor_templates.dart 36-52, 735-738; lib/features/admin/admin_dashboard_home.dart 700-740; firestore.rules 636-650, 736-746; functions/vendor-status.js 75-175; functions/quote-outcome.js 237-275; functions/quote-fallback.js 1-56; functions/quote-view.js:45; functions/wa-content-api.js 140-150; functions/request-fanout.js 82, 1025-1075, 1595-1660, 1700-1780, 2100-2215; server/triggers.js 320-400, 490-610; server/app.js 175-200, 1915-1980; the static site mavensflyhtml assets/js/mf-track.js 1-60, mf-config.js 60-80 and a search of its assets/js for Firestore writes.</li>
+<li>Nothing was run: no build, no test, no live check. The finding that depends on security rules (Approve by staff outside Accounts) is read from firestore.rules and should be confirmed once with a real account.</li>
+</ul></div></body></html>

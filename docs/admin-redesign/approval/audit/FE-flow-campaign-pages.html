@@ -1,0 +1,763 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FE: Campaign pages, end to end (as marketing staff experience them)</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="fe-campaign-pages-end-to-end-as-marketing-staff-experience-them">FE: Campaign pages, end to end (as marketing staff experience them)</h1>
+<p>Job FE. Phase 0 (describe today). Read-only on the product; 2026-12-03. Every statement comes from the code at the cited <code>path:line</code>; nothing was run in a browser and no campaign, figure or customer was looked up. Paths are under <code>lib/features/admin/</code> unless they start with <code>lib/</code>, <code>functions/</code>, <code>server/</code> or <code>tool/</code>. Screen ids (G12-S23 and so on), problem ids (G12-P1), owner questions (BF-91) and keep items (KP-130) are the ones in <code>INDEX.json</code>, <code>BF-business-flags.md</code> and <code>KP-keep-list.md</code>. Where this study found a break that has no problem id yet, it is numbered <strong>FE-1, FE-2 ...</strong> and listed in "New findings" so it can be added to the register.</p>
+<p>Scope: every line of <code>admin_marketing.dart</code> (1544), <code>campaign_form_panel.dart</code> (431), <code>campaign_routing_panel.dart</code> (516), <code>marketing_perf.dart</code> (154); the campaign parts of <code>admin_leads.dart</code> and <code>admin_crm_insights.dart</code>; the public side read-only: <code>lib/features/marketing/campaign_screen.dart</code>, <code>campaign_submission.dart</code>, <code>marketing_lead_form.dart</code>, <code>campaign_form_spec.dart</code>, <code>lib/features/flights/flight_inquiry_section.dart</code> (submit only), <code>lib/data/submit_request.dart</code>, <code>lib/data/models/marketing_page.dart</code>; and on the server, the parts of <code>functions/request-fanout.js</code>, <code>functions/central-leads.js</code>, <code>server/app.js</code> (<code>/campaign/track</code>) and <code>tool/seo/promo.mjs</code> that a campaign lead or a campaign page passes through. The supplier side of a campaign request (quotes, approval, booking) is FB's flow and is only pointed to here; the sales side of a lead (quotation, booking, invoice) is FA's flow and is only pointed to here.</p>
+<h2 id="summary-for-synthesis">Summary for synthesis</h2>
+<p><strong>What the job is.</strong> A marketing staff member builds a landing page for an advert (a "campaign page" at <code>mavensflytravel.com/promo/&lt;address&gt;</code>), decides who quotes it and who works its leads, publishes it, watches it collect enquiries, hands the enquiries to sales, and later pauses, copies or retires it. Today this is one sidebar entry, "Marketing Pages" (G12-S18), whose whole working surface is one card per campaign (G12-S19) and one large pop-up editor (G12-S23) holding about sixty fields, the supplier routing (G12-S24, G12-S25) and the form questions (G12-S26 to G12-S28). The enquiries then live in a different section, "Leads &amp; CRM" (G12-S1), and the results in a third, "CRM Insights" (G02-S16). Nothing links the three.</p>
+<p><strong>The one sentence the redesign has to fix.</strong> The editor's main button says "Save draft" and its message says "Saved as draft — verified on the server. Publish from the card when ready" (<code>admin_marketing.dart:1068-1069</code>), but on a live campaign most of what it saves is on the public page the moment the server confirms it: the fares, the booking window, the hero headline, the terms, the FAQ, the group tiers, the form switches, the form questions, the visibility dates and the search settings (FE-1). Only ten "Page content" lines plus the trust strip and the old FAQ box wait for Publish. And when a staff member does want to push an edited draft live, Publish is hidden on a live campaign (G12-P4, BF-91): the only route is Pause (the page goes off for paid-ad visitors) then Publish.</p>
+<p><strong>Key numbers (from the code, not from usage).</strong>
+- 1 sidebar entry for the work, 3 more sections for the results (Leads &amp; CRM, CRM Insights, Dashboard), 0 links between them.
+- Editor: 2 identity fields, 2 date fields, the routing panel (about 12 controls plus a supplier checklist), the questions panel, 10 "Page content" fields, 2 free-text boxes, 34 "Campaign content" fields (counted at <code>:1206-1347</code>; G12-S23 says 30), 3 switches, tier rows, FAQ rows, 4 SEO controls (<code>admin_marketing.dart:1103-1531</code>). One "Save draft" for all of it, one "Cancel" that throws it all away without asking (G12-P6).
+- Up to 5 icon buttons on a card at once (open page, edit, publish or pause, duplicate, archive or restore), each named only by a hover tooltip (<code>admin_marketing.dart:325-385</code>).
+- 2 different "leads" counts for the same campaign (card counter vs CRM records) and 2 different "conversion" figures (leads per view on the card, won per lead in CRM Insights) (FE-10, BF-112).
+- 3 records the visitor's browser writes for every submission: the procurement request (awaited), the public tracking record and the CRM lead (both after the visitor is told "received", errors ignored) (<code>lib/data/submit_request.dart:95-116</code>); the server then adds the department and owner, a notification, a Central Leads sheet row and any supplier rows (E9).</p>
+<p><strong>Blockers in the flow (detail in "Friction, ranked").</strong>
+- G12-P1: on a filtered list with no matches, "Create Saudi Promo campaign" overwrites the live Saudi page with no confirmation (status published, counters to 0, routing reset, dates cleared; BF-75).
+- FE-1: "Save draft" puts most edits live at once on a published campaign; the message says the opposite.
+- FE-2: "Pause" does not take the page off when the campaign's "Booking OPENS at" moment is still in the future; the page and its form stay up. A never-published draft with a future booking-open moment is visible to anyone with the link, with its draft text. [added on verification] The same holds for a published campaign whose 'Page visible until' date has passed; and the repository's database rules let anyone read any campaign document by its address (<code>firestore.rules:395</code>, <code>allow get: if true;</code>), so nothing behind the page stops it.
+- G12-P4 / BF-91: no way to publish changes to a live campaign without taking it offline first.
+- FE-7: a visitor can be told "Your request has been received" while no lead reaches Leads &amp; CRM; the CRM write is fire-and-forget and nothing reports a failure.</p>
+<p><strong>Other new findings (majors).</strong> FE-3 'Back to the default' on the questions does not reset a saved campaign; FE-4 on air-ticket campaigns (the default type, and the live Saudi page) the question editor changes nothing on the page; FE-5 a new campaign opens on the Saudi page's headline and fares; FE-6 leads and results are filed under the page headline, not the campaign, so a renamed headline splits a campaign and a shared one merges two; FE-8 (possible) an editor opened before routing has loaded saves blank routing over the real one; FE-9 with 'Notify the team' off and no supplier routing nobody hears of a lead; FE-10 two meanings of "leads" and "conversion"; FE-11 no link between a campaign, its leads and its results.</p>
+<p>[added on verification] <strong>FE-12</strong> a campaign enquiry that the server holds on the Procurement Desk (pipeline switched off, service switched off, "awaiting manual send", or a required question missing) raises no "New lead" notice at all, even with 'Notify the team' on; <strong>FE-13</strong> 'Save draft' also writes back the campaign's status and live content as they were when the editor was opened, so a Save after someone else's Pause or Publish quietly undoes it; <strong>FE-14</strong> 'Duplicate' does not copy the campaign's edited questions, and if reading the original's supplier routing fails the copy silently gets no routing.</p>
+<p><strong>Hand-offs that DO NOT exist today.</strong>
+1. Campaign card &gt; "see this campaign's leads". None. The leads screen filters by the hero headline text, not by the campaign (FE-6, FE-11).
+2. Lead &gt; "open the campaign page it came from". None; the lead shows the campaign as plain text (<code>admin_leads.dart:1100</code>).
+3. Lead &gt; new quotation. None (FA F5, <code>admin_leads.dart</code> never references the quotation module).
+4. Editor &gt; preview of the draft. None; "Preview / open live page" opens the public address, which for an unpublished campaign shows "This promotion has ended" (G12-P44).
+5. Campaign card &gt; its supplier requests on the Procurement Desk. None from the card; the desk has a "Campaigns" chip of its own (FB "Campaign routing").
+6. Campaign card &gt; its results in CRM Insights. None.</p>
+<p><strong>Hand-offs that exist (keep, restyle).</strong> "Duplicate as a new campaign" with the new address asked up front and routing copied (G12-S22, KP-130); "Create campaign sheet" inside the editor (G12-S25, single gateway call); lead &gt; "Convert to booking" (G12-S15, KP-126, KP-049); lead &gt; "Create invoice" prefilled (<code>admin_leads.dart:1217-1230</code>); server-side lead routing that sets the department and owner from the campaign (<code>functions/request-fanout.js:1284-1297</code>) and raises a named "New lead — <campaign>" notification (<code>:1311-1343</code>).</p>
+<p><strong>Must keep (found working).</strong> KP-130 (draft and live kept apart for the page-content lines, Publish confirm naming campaign and dates, server-acknowledged Save with read-back, page and routing in one batch, editor not closed by a stray click, new campaigns hidden from search, fare-mismatch hint, Duplicate asks for the address, question keys locked, routing banner); KP-131 (<code>_index</code> and seed guards); KP-132 (lead performance arithmetic and exports); KP-124, KP-125, KP-127, KP-129 on the leads side.</p>
+<h2 id="the-flow-as-a-diagram">The flow as a diagram</h2>
+<pre><code> MARKETING PAGES (G12-S18)            PUBLIC PAGE /promo/&lt;address&gt;          SERVER                         LEADS &amp; CRM (G12-S1)        CRM INSIGHTS (G02-S16)
+ ------------------------            ----------------------------          ------                         --------------------        ----------------------
+ [New campaign]
+   |  editor opens ON THE SAUDI
+   |  PROMO TEXT AND FARES (FE-5)
+ editor G12-S23
+   |  routing G12-S24 / sheet G12-S25
+   |  questions G12-S26..S28
+ [Save draft] ...................&gt;  campaign block, dates, questions,
+   |  &quot;Saved as draft&quot;               SEO: LIVE AT ONCE if published (FE-1)
+   |                                 10 page-content lines: wait for Publish
+ card G12-S19
+ [Publish] &gt; confirm G12-S21 ......&gt;  page-content lines copied live
+   |  (icon hidden while published:
+   |   G12-P4, BF-91)
+   |                                 visitor fills the form
+   |                                   | procurement request (awaited) &gt; &gt; &gt;  fan-out: dept + owner from
+   |                                   | &quot;Your request has been received&quot;      routing, &quot;New lead&quot; notice,
+   |                                   | CRM lead (after, errors ignored) &gt;   Central Leads sheet row,
+   |                                   | counter +1 lead (browser)            supplier sheets / WhatsApp
+   |                                                                            |
+   |                                                                            +- - - - - - - - - - - - - &gt;  lead row, Campaign =
+   |                                                                                                          HERO HEADLINE TEXT (FE-6)
+   |                                                                                                            | [Status] [Dept] [Assign]
+   |                                                                                                            | [Set follow-up]
+   |                                                                                                            | (no Create quotation)
+   |                                                                                                            | [Convert to booking] &gt; Booking CRM
+   |                                                                                                            | [Create invoice] &gt; invoice editor
+   |                                                                                                            |
+ card stats: views, WhatsApp,                                                                                   +- - - - - - - - - - - - - &gt;  &quot;Campaign performance&quot;
+ leads, % conv (browser counters)                                                                                                            grouped by headline text,
+   (no link to the leads, FE-11)                                                                                                             newest 250 only (G02-P23)
+ [Pause] (no confirm, G12-P5; page may stay up, FE-2)
+ [Duplicate] &gt; G12-S22   [Archive] / [Restore] (Restore = draft, BF-91)
+ empty filter &gt; [Create Saudi Promo campaign] overwrites the live page (G12-P1, BF-75)
+
+ &gt; &gt; &gt;  = a real hand-off in the code       . . . &gt;  = what Save / Publish write to the public page       - - - &gt;  = the record appears, no link back
+</code></pre>
+<h2 id="who-can-do-what">Who can do what</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Needs</th>
+<th>What the screen does without it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>See Marketing Pages</td>
+<td><code>marketing.view</code> (sidebar entry, <code>admin_dashboard.dart:131-135</code>)</td>
+<td>Entry not shown.</td>
+</tr>
+<tr>
+<td>Create, edit, publish, pause, duplicate, archive</td>
+<td><code>marketing.manage</code> (<code>admin_marketing.dart:106-107</code>)</td>
+<td>Every write button is hidden; the header shows 'View only — campaign changes need the "marketing.manage" permission.' (<code>:135-136</code>, G12-P10). Only "Preview / open live page" stays.</td>
+</tr>
+<tr>
+<td>See and tick suppliers in routing</td>
+<td><code>procurement.view</code> (<code>campaign_routing_panel.dart:110-111</code>)</td>
+<td>Warning 'The supplier list needs the procurement.view permission — …' (<code>:117-122</code>, G12-P11).</td>
+</tr>
+<tr>
+<td>Create the campaign's supplier sheet</td>
+<td><code>procurement.manage</code> (<code>campaign_routing_panel.dart:414</code>)</td>
+<td>Button disabled, note 'Creating the campaign sheet needs the procurement.manage permission. …' (<code>:125-131</code>).</td>
+</tr>
+<tr>
+<td>See the leads</td>
+<td><code>crm.view</code> (<code>admin_dashboard.dart:119-121</code>)</td>
+<td>Entry not shown. Without <code>bookings.view</code>, booking leads silently drop out (G12-P52).</td>
+</tr>
+<tr>
+<td>See campaign results</td>
+<td><code>crm.insights</code> (<code>admin_dashboard.dart:122-124</code>)</td>
+<td>Entry not shown.</td>
+</tr>
+</tbody>
+</table></div>
+<p>So a marketing hire can be given the campaign screen and still not see the enquiries their campaign produces, or the results, unless three more permissions are granted. Nothing on the campaign screen says so.</p>
+<h2 id="the-flow-step-by-step">The flow, step by step</h2>
+<h3 id="e1-open-marketing-pages">E1. Open Marketing Pages</h3>
+<p>Screen <strong>G12-S18</strong> (<code>admin_marketing.dart:93</code>), sidebar "Marketing Pages".</p>
+<ol>
+<li>While the list loads: the shared skeleton; on error 'Could not load the campaign list' with 'Try again' (<code>:98-103</code>). Good: the comment at <code>:94-96</code> records that loading used to show the empty state with the seed button.</li>
+<li>Header 'Marketing Pages' with a count, subtitle 'Campaign landing pages, managed without a deploy. Ads land on /promo/<slug>; leads carry the campaign and UTM into CRM.' (<code>:122-125</code>). Developer words: "deploy", "slug", "UTM" (G12-P31).</li>
+<li>Filter chips in raw lower case: 'all', 'live', 'draft', 'published', 'paused', 'archived' (<code>:143-149</code>, G12-P25). "live" means published AND inside its dates (<code>marketing_page.dart:135-141</code>); "published" means the status only. A staff member cannot tell from the chips why a "published" campaign is not "live".</li>
+<li>Cards, newest change first (<code>:61-62</code>). Each card (<strong>G12-S19</strong>, <code>_pageCard</code> <code>:296</code>):
+   - Name (or address), status pill 'LIVE', 'DRAFT', 'SCHEDULED / WINDOW', 'PAUSED', 'ARCHIVED' (<code>:275-283</code>). 'SCHEDULED / WINDOW' is used both for "not started yet" and "already ended" (G12-P30).
+   - Routing pill 'ROUTED' / 'NO ROUTING' (<code>:204</code>), red 'NO ROUTING' on every card while routing is still loading (G12-P29). [added on verification] An account that cannot read routing sees grey 'routing hidden' instead (<code>:183-191</code>).
+   - Form pill, e.g. 'AIR TICKET FORM', 'NO FORM — WHATSAPP ONLY', or red 'SHOWS <name> FORM — RE-SAVE' (<code>:237-241</code>). [added on verification] While routing is still loading, or for a campaign with no routing record, there is no form pill at all (<code>:223-224</code>, <code>if (r == null) return null;</code>).
+   - Stats line '/promo/<slug> · N views · N WhatsApp · N leads · X% conv · from … · until … · <routing>' (<code>:317-322</code>).
+   - Icon buttons, see E6, E7, E8 and E13.</li>
+</ol>
+<p><strong>Where it breaks.</strong> At 390px the five icons and three pills crush the card (G12-P13). Nothing on a card says "visitors can see this page right now" in words: the only signal is the 'LIVE' pill, which does not cover FE-2 (a paused or draft page that is in fact visible).</p>
+<h3 id="e2-create-a-campaign-new-campaign">E2. Create a campaign: "New campaign"</h3>
+<p>Button 'New campaign' (<code>admin_marketing.dart:131</code>) opens the editor <strong>G12-S23</strong> (<code>_CampaignEditor</code>, build <code>:1093</code>), title 'New campaign' (<code>:1096-1098</code>). Pop-up 640 wide, fixed 560 high (<code>:1100-1101</code>, G12-P43), not closed by a click outside (<code>:623</code>, KP-130).</p>
+<p>What the staff member meets, top to bottom:</p>
+<ol>
+<li><strong>'Internal campaign name'</strong> and <strong>'Slug (/promo/...)'</strong> with helper 'Fixed after creation — ads link to it' (<code>:1103-1118</code>). "Slug" is developer language (G12-P15). The address is cleaned only at Save: lower case, every other character turned into '-' ('Umrah Offer!' becomes 'umrah-offer-'), with no length check and no preview of the final link (<code>:914-915</code>, G12-P54). For a new campaign the routing panel is given the address exactly as typed (<code>:1150</code>), so "Create campaign sheet" names the sheet after the uncleaned text (BF-119).</li>
+<li><strong>'Page visible from (YYYY-MM-DD HH:MM, blank = now)'</strong> and <strong>'Page visible until (blank = no end)'</strong>, typed as text, with the helper 'NOT the booking-open moment — that is "Booking OPENS" under Campaign content. Before this the page shows "opens soon", never "ended".' (<code>:1120-1143</code>). Two date formats on one form (these and the ISO ones below, G12-P16).</li>
+<li><strong>Campaign routing</strong> panel (E3), placed first on purpose (<code>:1146-1148</code>).</li>
+<li><strong>The questions this page asks</strong> (E4).</li>
+<li><strong>'Page content'</strong>: ten fields from <code>contentKeys</code> (<code>lib/data/models/marketing_page.dart:987-998</code>): 'Main heading (H1)', 'Subheading', 'Header badge chip', 'Airline artwork/logo URL (hero right side, desktop)', 'Airline wordmark in the hero (default SAUDIA)', 'Fare small print', 'WhatsApp number (digits, intl format)', 'WhatsApp pre-filled message', 'Form headline', 'Terms &amp; conditions (short)'. Then 'Trust strip lines (one per line)' and 'FAQs (one per line: Question || Answer)' (<code>:1179-1191</code>).</li>
+<li><strong>'Campaign content'</strong> with the note 'Drives the premium sections of /promo/<slug>: hero, booking window, passport-in-advance, B2B tiers, indicative fares, payment policy and campaign FAQ. Empty fields hide their section.' (<code>:1198-1203</code>), then 34 fields (<code>:1206-1347</code>), including 'Hero title (huge headline)', 'Booking OPENS at (ISO date-time)', 'Booking CLOSES at (ISO date-time)', 'Promotional fare FROM (number as text, e.g. 115,000)', 'Advance payment terms (shown VERBATIM; empty hides the section)', 'Campaign terms &amp; conditions (one per line)'. The fare text fields show an amber hint when they contradict the fare pair (<code>:743-754</code>, KP-130).</li>
+<li>Three switches: 'Show the ticket requirement form', 'Show the passport-in-advance section', 'Show the sticky WhatsApp bar (mobile)' (<code>:1376-1398</code>).</li>
+<li>'Group booking reward tiers' with 'Add tier' (<code>:1400-1446</code>); 'Campaign FAQ' with 'Add FAQ' (<code>:1448-1493</code>). A second FAQ input and a second terms input already exist in "Page content" (G12-P17).</li>
+<li>'SEO': 'SEO title', 'Meta description', 'Social share image URL', switch 'No-index (hide from search engines)', on by default for a new campaign (<code>:673-675</code>, KP-130), with a red WARNING when turned off (<code>:1512-1531</code>).</li>
+<li>Buttons 'Cancel' and 'Save draft' (<code>:1534-1541</code>).</li>
+</ol>
+<p><strong>FE-5: a new campaign opens on another campaign's words and prices.</strong> For a new campaign the editor fills the page-content fields from the Saudi promo seed (<code>_draft</code>, <code>:684-691</code>) and the campaign block from <code>saudiCampaignSeed</code> (<code>_campaignInitial</code>, <code>:695-700</code>): hero title 'Saudi Airlines Promo 2026' (<code>lib/data/models/marketing_page.dart:935</code>), fares '115,000' and '140,000' (<code>:945-946</code>), heading 'Saudia Se Jeddah &amp; Madinah — Direct From Lahore' (<code>:1006</code>). [added on verification] The seed also brings two group reward tiers, '1 Umrah visa free' for 20 tickets and '2 Umrah visas free' for 30 (<code>lib/data/models/marketing_page.dart:955-958</code>), which a hotel or tour campaign would then promise on its page. A staff member making a hotel or Umrah campaign must find and overwrite or clear every one of these among about sixty fields. Any field missed goes out on the new page with the Saudi wording or fare. The hero title is also the campaign name stamped on every lead (FE-6), so a missed hero title files the new campaign's leads under the Saudi campaign in Leads &amp; CRM and CRM Insights.</p>
+<p><strong>Lose edits.</strong> 'Cancel' closes at once (<code>:1535-1537</code>); there is no unsaved-changes check, although the comment at <code>:619-620</code> says the editor asks (G12-P6). The editor's fixed 560px height with a phone keyboard open hides the field being typed (G12-P43). A page refresh or a session timeout loses everything typed: there is no autosave here, unlike the quotation builder (KP-001 keeps autosave for quotations only).</p>
+<h3 id="e3-decide-who-quotes-and-who-works-the-leads-the-routing-panel">E3. Decide who quotes and who works the leads: the routing panel</h3>
+<p>Panel <strong>G12-S24</strong> (<code>campaign_routing_panel.dart:33</code>), inside the editor. Nothing here saves by itself; it all saves with 'Save draft' (<code>admin_marketing.dart:1035-1038</code>).</p>
+<ol>
+<li>Banner: green 'Routing configured — <mode>, N vendor(s).' or red 'Vendor routing is not configured. Requests will be stored in the system but will NOT be sent to vendors.' (<code>campaign_routing_panel.dart:397-401</code>, KP-130).</li>
+<li><strong>'Campaign type'</strong>, helper 'Sets the sheet columns and the wording vendors see. It does NOT choose vendors.' (<code>:141-151</code>). This also decides which form the public page shows (<code>lib/data/models/marketing_page.dart:269-283</code> copies it onto the page) and resets any edited questions (G12-P36). The helper does not say either.</li>
+<li><strong>'Lead handling (our team)'</strong>: 'Department that works these leads' ('From the campaign type' or a department) (<code>:166-187</code>); 'Assign to' chips listing staff by email, the first one ticked "owns it" (<code>:340-360</code>, G12-P39); switch 'Notify the team when a lead arrives' with 'A campaign nobody is watching is how a paid click goes unanswered until the next morning.' (<code>:191-199</code>).</li>
+<li><strong>'Vendor routing'</strong>: 'No vendor routing', 'Existing service vendors', 'Campaign-specific vendors', 'Manual vendor selection', each with a sentence (<code>:204-218</code>, <code>:365-377</code>). Supplier checklist 'Vendors for this campaign (N selected)' (<code>:229-267</code>), raw service keys in the rows (G12-P60). 'Max vendors per request' and 'Reply deadline (hours)', where '48h' silently means "use the default" (<code>:278-298</code>, G12-P38). Switches 'Deliver rows to the Google Sheet' and 'Notify vendors on WhatsApp' (<code>:302-314</code>). [added on verification] For an account without <code>procurement.view</code> the checklist area also says, in red, 'No vendors found. Add them in Procurement Desk › Vendors.' (<code>:236-238</code>), because the supplier list it reads is empty for that account, not because there are no suppliers. The department list offers every department except Super Admin, HR and Accounts included (<code>:183-185</code>; compare BF-118).</li>
+<li><strong>'Campaign Google Sheet'</strong> (<strong>G12-S25</strong>, <code>:416</code>), only for "Campaign-specific vendors": 'Create campaign sheet' calls the gateway (<code>:76-83</code>); success 'Campaign sheet created. Rows land in the "<tab>" tab. Remember to press Save draft.' (<code>:88-91</code>); failure is the raw error (G12-P23); typing a sheet id by hand loses focus after every character (G12-P56). This is the <strong>supplier quoting sheet</strong>, not a sheet of the campaign's leads; nothing on the panel says so, and the word "Google Sheet" also names the lead-import screen (G14-S21) and the Central Leads register (G05-S7).</li>
+</ol>
+<p><strong>Lose edits / overwrite by accident.</strong>
+- The sheet is created in the owner's Drive the moment the button is pressed, but the campaign only records it on 'Save draft'; 'Cancel' (no confirm, G12-P6) leaves an unrecorded sheet behind (FB "Campaign routing").
+- <strong>FE-8 (possible, not reproduced): the editor can open with empty routing and Save writes it over the real one.</strong> The editor takes its starting routing from the list's routing stream (<code>admin_marketing.dart:643-645</code>, filled at <code>:110</code> with <code>routingAsync.value ?? const {}</code>). While that stream is still loading (the same moment G12-P29 shows red 'NO ROUTING' on every card), an opened editor starts from a blank routing: no suppliers, mode none, type 'flight', nobody assigned (<code>lib/data/models/marketing_page.dart:330-345</code>). 'Save draft' merge-writes every routing field (<code>:426-443</code>; <code>admin_marketing.dart:1037-1038</code>), so the saved suppliers, owner, department and sheet are replaced, and the page's form switches to the air-ticket form (<code>marketing_page.dart:274</code>). The window is short (the first seconds after opening the screen), but nothing in the editor shows that routing has not loaded.</p>
+<h3 id="e4-decide-the-questions-the-form-asks">E4. Decide the questions the form asks</h3>
+<p>Panel <strong>G12-S26</strong> (<code>campaign_form_panel.dart:54</code>) with question rows <strong>G12-S27</strong> (<code>:213</code>) and 'Add back:' chips <strong>G12-S28</strong> (<code>:364</code>).</p>
+<ol>
+<li>Header 'The questions this page asks' with 'EDITED FOR THIS CAMPAIGN' or 'DEFAULT FOR THIS SERVICE' and, when edited, 'Back to the default' (<code>:140-153</code>).</li>
+<li>Each row: 'Question', 'Example answer', the field key as raw text (G12-P37), 'Required', 'Move up', 'Move down', 'Remove this question', and 'Only ask when … is …' (<code>_FieldRow</code>, <code>:213-345</code>). Removing or moving a question another one depends on gives no warning (G12-P59). Keys cannot be renamed and only built-in keys can be added back (KP-130).</li>
+<li>Footer 'Name, WhatsApp number and email are always asked, always last, and are not listed here. …' (<code>:195-201</code>).</li>
+<li>A service with no form shows a note that ends 'Adding one is an entry in kMarketingForms — in code, …' (<code>:127-133</code>, G12-P58).</li>
+</ol>
+<p><strong>FE-4: on an air-ticket campaign the question editor changes nothing on the page.</strong> 'Air ticket' (<code>flight</code>) has a built-in question list (<code>lib/features/marketing/campaign_form_spec.dart:668-670</code>), so the panel shows editable questions and the card says 'AIR TICKET FORM' (<code>admin_marketing.dart:229-241</code>). But the public page always mounts the fixed flight enquiry form for <code>flight</code> and never reads the campaign's questions (<code>lib/features/marketing/campaign_screen.dart:411-414</code>; the edited questions are read only on the other branch at <code>:460</code>). Air ticket is the default campaign type (<code>lib/data/models/marketing_page.dart:331</code>) and the type of the live Saudi page (<code>admin_marketing.dart:577</code>). A staff member who rewords or removes a question there sees 'EDITED FOR THIS CAMPAIGN' and believes the page changed.</p>
+<p><strong>FE-3: 'Back to the default' does not reset a saved campaign.</strong> The button only clears the panel (<code>campaign_form_panel.dart:119-122</code>). On Save, an empty question set is left out of the write (<code>lib/data/models/marketing_page.dart:207-210</code>, "Omitted when null") and the write is a merge (<code>admin_marketing.dart:1036</code>), so the questions saved earlier stay on the page; nothing in the editor deletes them. Reopening the campaign shows 'EDITED FOR THIS CAMPAIGN' again. Changing the campaign type has a related effect: the public page ignores saved questions of another type (<code>campaign_form_spec.dart:702-711</code>), but switching the type back later brings the old edited questions back without a word.</p>
+<h3 id="e5-save-draft">E5. "Save draft"</h3>
+<p>Button 'Save draft' (<code>admin_marketing.dart:1538-1540</code>), 'Saving…' while busy.</p>
+<ol>
+<li>Checks, all by message after pressing Save: 'A slug is required — it is the ad URL: /promo/<slug>' (<code>:918-919</code>); 'The start date "…" is not a date — use YYYY-MM-DD HH:MM.' and the end-date twin (<code>:954-958</code>); 'The end date is not after the start date — the page would never be live.' (<code>:962-964</code>). The ISO booking open and close moments are not checked at all; a typo silently drops the countdown on the public page (G12-P16, <code>campaign_screen.dart:502</code>).</li>
+<li>A new campaign whose address already exists is refused: 'Save failed: Bad state: a campaign with the url "…" already exists — open it from the list to edit it, or choose a different slug' (<code>:1011-1015</code>, raw prefix G12-P22). Good: this protects a live page from a "new" campaign with the same address (KP-130).</li>
+<li>One batch writes the page, its routing and the public address list (<code>:1035-1047</code>), bounded to 10 seconds, then the page is read back from the server and five fields are compared (<code>:1048-1064</code>, BF-120).</li>
+<li>Success: the editor closes and says 'Saved as draft — verified on the server. Publish from the card when ready — /promo/<slug>' (<code>:1066-1069</code>). Not confirmed in time [added on verification: or the read-back found one of the five fields different, <code>:1062-1063</code>, which raises the same message]: red, 10 seconds, 'Save NOT confirmed by the server — nothing was lost from this form. Check your connection, close every other tab of this site, and press Save draft again.' (<code>:1076-1079</code>); the editor stays open with everything typed (KP-130). Other failure: 'Save failed: $e' (<code>:1086</code>, G12-P22).</li>
+</ol>
+<p><strong>FE-1: "Save draft" is only partly a draft.</strong> What the save writes, and when visitors see it:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>What staff typed</th>
+<th>Where Save writes it</th>
+<th>When visitors see it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The 10 "Page content" lines, trust strip, old FAQ box</td>
+<td><code>draft</code> (<code>admin_marketing.dart:922-944</code>, <code>:983</code>)</td>
+<td>After Publish, which copies <code>draft</code> to <code>published</code> (<code>:404-407</code>); the page reads <code>published</code> (<code>campaign_screen.dart:139-141</code>)</td>
+</tr>
+<tr>
+<td>The 34 "Campaign content" fields, the 3 switches, tiers, campaign FAQ</td>
+<td><code>campaign</code> on the page (<code>admin_marketing.dart:985</code>; <code>marketing_page.dart:206</code>)</td>
+<td><strong>At once</strong>: the page reads <code>page.campaign</code> directly (<code>campaign_screen.dart:156-159</code>, <code>:516</code>)</td>
+</tr>
+<tr>
+<td>The questions</td>
+<td><code>form</code> on the page (<code>admin_marketing.dart:979</code>)</td>
+<td><strong>At once</strong> (<code>campaign_screen.dart:162</code>, <code>:460</code>), except air ticket (FE-4)</td>
+</tr>
+<tr>
+<td>Campaign type</td>
+<td><code>serviceKey</code> on the page, from routing (<code>marketing_page.dart:274</code>)</td>
+<td><strong>At once</strong>: picks the form (<code>campaign_screen.dart:155</code>, <code>:412</code>)</td>
+</tr>
+<tr>
+<td>'Page visible from / until'</td>
+<td><code>startAt</code> / <code>endAt</code> (<code>admin_marketing.dart:981-982</code>)</td>
+<td><strong>At once</strong>: decides live or ended (<code>marketing_page.dart:135-141</code>)</td>
+</tr>
+<tr>
+<td>SEO title, description, image, No-index</td>
+<td><code>seo</code> (<code>admin_marketing.dart:986-991</code>)</td>
+<td><strong>At once</strong> in the page head (<code>campaign_screen.dart:325-338</code>)</td>
+</tr>
+<tr>
+<td>Routing (suppliers, owner, department, notify)</td>
+<td><code>campaignRouting/&lt;address&gt;</code> (<code>admin_marketing.dart:1037-1038</code>)</td>
+<td><strong>At once</strong> for the next enquiry (<code>functions/request-fanout.js:1411</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>So on a live campaign, typing a new fare into 'Promotional fare FROM' and pressing 'Save draft' changes the fare paid-ad visitors see, the moment the server confirms, under a message that says "Saved as draft … Publish from the card when ready". The editor's own header comment promises the opposite: 'edits land on <code>draft</code>; Publish is the single act that copies draft over <code>published</code>' (<code>admin_marketing.dart:10-12</code>), and so does the model (<code>lib/data/models/marketing_page.dart:6-8</code>). The Publish confirmation 'The draft goes live for everyone the moment you confirm' (<code>admin_marketing.dart:352-353</code>) is therefore also only half true: by then most of the page is already live. This is the main way staff "overwrite a live campaign by accident" today, more often than G12-P1, because it happens on the normal edit path.</p>
+<h3 id="e6-check-the-page-before-it-goes-out">E6. Check the page before it goes out</h3>
+<p>There is no draft preview. The only "look" action is the card icon 'Preview / open live page' (<code>admin_marketing.dart:326-329</code>), which opens <code>https://mavensflytravel.com/promo/&lt;slug&gt;</code> in a new tab. That is the public page, which shows <code>published</code> content (<code>campaign_screen.dart:139-141</code>), so:
+- on an unpublished campaign it shows the campaign's own 'Campaign-ended title', by default 'This promotion has ended.' (<code>campaign_screen.dart:505-512</code>), not the draft (corrected on verification: was "it shows 'This promotion has ended.'"; the title comes from the editor's 'Campaign-ended title' field when filled, and when FE-2 applies the page shows the draft in full instead);
+- on a live campaign it shows the live page, with the "Page content" lines still in their old wording while the "Campaign content" fields already show the new wording (FE-1): a mix that exists nowhere in the editor.</p>
+<p>The word "Preview" promises the draft (G12-P44). The redesign needs a real draft preview inside the editor, and the card icon should be named "Open the public page".</p>
+<h3 id="e7-publish-and-what-live-means">E7. Publish: and what "live" means</h3>
+<p>Card icon 'Publish (copies draft to the live page)' (<code>admin_marketing.dart:339-362</code>), shown only when the status is not 'published'. It asks first (<strong>G12-S21</strong>, KP-130): title 'Publish /promo/<slug>?', message 'The draft goes live for everyone the moment you confirm. Campaign: <name> · from … · until ….', buttons 'Cancel' and 'Publish' (<code>:349-358</code>).</p>
+<p>What it does (<code>_setStatus</code>, <code>:391-434</code>): sets status 'published' and copies <code>draft</code> into <code>published</code> (<code>:402-409</code>; for the Saudi page an empty draft publishes the built-in seed, <code>:405-406</code>); then reads the page back from the server and checks the status (<code>:410-416</code>). Success: '<slug> published — the live page now shows the draft content.' (<code>:430-431</code>). Failure, red: '<slug> › published FAILED — the live page is unchanged. <raw error>' (<code>:422-423</code>, G12-P22). No busy state during the up to 20 seconds of write and read-back (G12-S21 gap), so a second click is possible.</p>
+<p><strong>What "live" means, in the code.</strong> A visitor sees the full page when the status is 'published' AND now is inside 'Page visible from' and 'Page visible until' (<code>lib/data/models/marketing_page.dart:135-141</code>). There are four further rules a staff member cannot see from the console:
+1. Before 'Page visible from', a published page shows an "opens soon" version, never "ended" (<code>campaign_screen.dart:148-151</code>, <code>:161</code>).
+2. After 'Page visible until', the status still says 'published' for ever; nothing changes it (<code>marketing_page.dart:128-131</code>). The card then shows 'SCHEDULED / WINDOW' (<code>admin_marketing.dart:279</code>), the same words as "not started yet" (G12-P30), and the 'published' filter chip still lists it.
+3. <strong>FE-2: a page that is not published is still shown in full, form included, if its 'Booking OPENS at' moment is in the future.</strong> The ended screen is drawn only when the page is not live AND has no future visibility start AND no future booking-open moment (<code>campaign_screen.dart:501-505</code>); the form is shown whenever the page is drawn and 'Show the ticket requirement form' is on (<code>:751-767</code>). For a never-published draft, the content drawn is the draft itself (<code>:139-141</code>). So:
+   - a draft saved with a future 'Booking OPENS at' is visible to anyone who has or guesses the link, with draft wording, and takes enquiries;
+   - 'Pause (page shows "promotion ended")' (<code>admin_marketing.dart:365</code>) does not take such a page off: visitors keep seeing the offer and the form until the booking-open moment passes;
+   - the same is true of 'Archive'.
+   - [added on verification] the same is true of a published campaign whose 'Page visible until' date has passed: it is not live, it has no future start, but a future booking-open moment lets it through the same test (<code>campaign_screen.dart:149-151</code> gives the "opens soon" start only before 'Page visible from', <code>:505</code> then lets it through). The editor's helper under 'Page visible until' says 'After this the page shows the campaign-ended message.' (<code>admin_marketing.dart:1140-1141</code>), which is not true in this case.
+   - [added on verification] nothing in the database stops it either: in the repository's rules file anyone may read a campaign document by its address, whatever its status (<code>firestore.rules:395</code>, <code>allow get: if true;</code>), and the comment beside it relies on the renderer: '(the renderer still refuses to draw anything not published-and-in-window)' (<code>firestore.rules:391-392</code>). Whether the live rules match the file was not checked.
+   The card shows 'PAUSED' or 'DRAFT' meanwhile, so staff believe the page is off. The renderer's own comment says the opposite: 'paused/archived/out-of-window pages never leak their content' (<code>campaign_screen.dart:248-250</code>). (Inferred from the code paths above; not reproduced in a browser.)
+4. The quick first view an advert click gets before the app has loaded is prepared when the website is built, from campaigns whose status is 'published' at that moment (<code>tool/seo/promo.mjs:139-143</code>, <code>:224-231</code>), including the fare from the campaign block (<code>:164-166</code>). Publish and Pause in the console do not rebuild it. Whether that first view lags behind a Publish or a Pause until the next website build depends on the build schedule, which this study did not check (see "Open technical questions").</p>
+<p><strong>Not know whether the page is live.</strong> The 'LIVE' pill (<code>admin_marketing.dart:275-276</code>) is the only statement, and it is wrong in the FE-2 cases and silent about rule 4. The card never says in words "Visitors see this page now", "Starts 12 Dec", "Ended 30 Nov", "Hidden: paused".</p>
+<h3 id="e8-change-a-live-campaign">E8. Change a live campaign</h3>
+<p>Card icon 'Edit content &amp; settings' (<code>admin_marketing.dart:334-338</code>) opens the same editor titled 'Edit — <slug>' (<code>:1096-1098</code>); the address is locked (<code>:1114</code>).</p>
+<ol>
+<li>Staff change things and press 'Save draft'. Per FE-1, everything except the ten page-content lines, the trust strip and the old FAQ box is live at once. The message says 'Saved as draft … Publish from the card when ready' (<code>:1068-1069</code>).</li>
+<li>To push the remaining draft lines live, the staff member looks for Publish. It is not there: the icon is hidden while the status is 'published' (<code>:339</code>, G12-P4, BF-91). The only path is 'Pause' (one click, no confirm, G12-P5), which shows paid-ad visitors 'This promotion has ended.' (unless FE-2 applies), then 'Publish' with its confirm. Between the two clicks the advert is landing on an ended page.</li>
+<li>Counters are protected: an edit never writes back the view, WhatsApp and lead numbers it opened with (<code>:1030-1034</code>). Good.</li>
+<li>The read-back after Save compares only the booking window text, the two booking moments and the two fares (<code>:1056-1061</code>, BF-120); a lost write of any other field reports success.</li>
+<li>Two staff editing the same campaign: each Save merge-writes the whole set of fields it holds (<code>:1036</code>); the later Save wins field by field with no warning. Nothing shows who else has the campaign open or when it last changed (the card sorts by change time, <code>:61-62</code>, but does not show it).</li>
+<li>[added on verification] <strong>FE-13: a Save writes back the status and the live content the editor opened with.</strong> The editor builds the page with <code>status: widget.existing?.status ?? 'draft'</code> and <code>published: widget.existing?.published ?? const {}</code> (<code>:980</code>, <code>:984</code>), and the model writes both on every Save (<code>lib/data/models/marketing_page.dart:199</code>, <code>:203</code>). So if a colleague pauses the campaign (or publishes a new draft, or archives it) while this editor is open, pressing 'Save draft' afterwards puts the status back to what it was when the editor opened, and the live page-content lines back to their old wording, under the message 'Saved as draft'. A campaign paused because its fare was wrong comes back live. The same happens to one person with the console open in two browser tabs. The read-back after Save checks only five campaign fields (BF-120), not the status.</li>
+<li>[added on verification] The campaign does not record who made or last changed it: the model has a <code>createdBy</code> field, but the editor never fills it, so every Save writes it blank (<code>lib/data/models/marketing_page.dart:220</code>; <code>admin_marketing.dart:971-995</code> sets no <code>createdBy</code>).</li>
+</ol>
+<p><strong>Overwrite a live campaign by accident: the four ways in the code</strong> (five with FE-13, added on verification).
+| How | What is lost or changed | Asked first? | Id |
+|---|---|---|---|
+| Edit a live campaign and press 'Save draft' | Fares, dates, headline, terms, FAQ, questions, SEO change on the live page at once | No; the message says "draft" | FE-1 |
+| Filter chip with no match, then 'Create Saudi Promo campaign' | The live Saudi page: published seed content, counters to 0, routing reset, dates cleared; [added on verification] the campaign block too (fares, booking moments, terms back to the seed, <code>admin_marketing.dart:573</code>) | No | G12-P1, G12-P19, BF-75 |
+| [added on verification] Save from an editor opened before a colleague's Pause, Publish or Archive | Status and live page-content lines go back to what they were when the editor opened | No | FE-13 |
+| Open the editor while routing is still loading, then 'Save draft' | The campaign's suppliers, owner, department, sheet; form switches to air ticket | No | FE-8 (possible) |
+| 'Back to the default' on edited questions | Nothing changes (the opposite problem: staff think they reset it) | No | FE-3 |</p>
+<h3 id="e9-visitors-submit-the-form-where-the-enquiry-goes">E9. Visitors submit the form: where the enquiry goes</h3>
+<p>The public page (<code>lib/features/marketing/campaign_screen.dart</code>) mounts one of three things in the form slot (<code>_serviceForm</code>, <code>:411-484</code>):
+- <strong>Air ticket</strong> (and any page saved before the type existed): the fixed flight enquiry form, given the campaign address and the campaign name (<code>:412-455</code>).
+- <strong>Any other type with a question list</strong>: the campaign's questions (<code>MarketingLeadForm</code>, <code>:460-483</code>).
+- <strong>A type with no list</strong> ('Other'): a WhatsApp hand-off headed 'Tell us what you need' (<code>:461</code>; <code>_NoFormYet</code>, <code>:2835-2851</code>).</p>
+<p>When a visitor presses the submit button (the generic form path, <code>lib/features/marketing/marketing_lead_form.dart:113-221</code>; the flight form follows the same pattern, <code>lib/features/flights/flight_inquiry_section.dart:581-718</code>):</p>
+<ol>
+<li><strong>The procurement request</strong> is written to the requests collection and the page waits for the server to confirm it, at most 12 seconds (<code>lib/data/submit_request.dart:95-99</code>). It carries the service, department, source, the campaign name, the campaign address, the customer's contact details and answers (<code>lib/features/marketing/campaign_submission.dart</code>, <code>requestFields</code>). Success shows 'Your request has been received.' with a 'REQUEST NUMBER', 'Copy number', 'Track request' and 'WhatsApp us' (<code>marketing_lead_form.dart:395-456</code>). Failure shows 'We could not send that just now. Please try again, or message us on WhatsApp — nothing was lost.' (<code>:217-218</code>).</li>
+<li><strong>After</strong> that confirmation, without waiting (<code>submit_request.dart:101-116</code>):
+   - the public tracking record (errors ignored, <code>:102-108</code>);
+   - <strong>the CRM lead</strong> for Leads &amp; CRM, with the campaign name, campaign address, source, department, answers and ad attribution (<code>marketing_lead_form.dart:173-201</code>), errors ignored (<code>submit_request.dart:114-115</code>, <code>onError: (_) {}</code>).
+   - the campaign's 'leads' counter +1, sent from the browser (<code>campaign_screen.dart:442</code>, <code>:482</code>, <code>_track('lead')</code>; endpoint <code>server/app.js:2366-2411</code>).</li>
+<li><strong>On the server</strong> (the fan-out, <code>functions/request-fanout.js</code>):
+   - the campaign's routing is read by the campaign address (<code>:1411</code>, <code>loadCampaignRouting</code> <code>:927</code>);
+   - <strong>department and owner</strong>: if the campaign names a department or an 'Assign to' person, the lead and the request are set to them, and an owner someone already set is never replaced (<code>campaignLeadFields</code>, <code>:1284-1297</code>);
+   - <strong>notification</strong>: unless 'Notify the team when a lead arrives' is off, an in-app notification and a push and WhatsApp message titled 'New lead — <campaign name>' go to every 'Assign to' person, or to the department when nobody is named (<code>campaignLeadNotifications</code>, <code>:1311-1343</code>). The CRM twin of the request does not raise a second one (<code>:1513-1516</code>);
+   - <strong>Central Leads sheet</strong>: one row in the internal master sheet "Mavens Fly — Central Leads", whatever the routing (<code>:1545-1600</code>; <code>functions/central-leads.js:1-10</code>). This is the only Google Sheet that holds the campaign's customers [added on verification: supplier rows 'deliberately carry no customer identity', <code>functions/central-leads.js:11-12</code>; and the row is skipped when the Central Leads sheet has not been set up, <code>functions/central-leads.js:162</code>, <code>skipped: "not configured"</code>];
+   - [added on verification] <strong>held requests</strong>: before any supplier is chosen, the server holds the request on the desk when the pipeline is switched off, the service is switched off, automatic sending is off ('awaiting manual send'), or a question the service requires is empty (<code>request-fanout.js:1622-1636</code>). A held request is recorded with <code>done: false</code> (<code>:1540-1543</code>), and the campaign's "New lead" notice is raised only for a record with <code>done</code> set (<code>:1515-1517</code>, <code>record.done &amp;&amp; notify</code>); the general staff notice is further down and never reached. <strong>FE-12:</strong> so a held campaign enquiry raises no notification to anyone, even with 'Notify the team' on, until somebody releases it from the desk. The department and owner are still set on the lead (the routing fields ride every outcome, <code>:1508-1511</code>). A campaign whose edited questions drop one that the service's required list names would be held every time (inferred: the required list is set on the Procurement Desk and was not read here);
+   - <strong>suppliers</strong>: with 'No vendor routing' nobody is asked, the request is marked 'NO_VENDOR_MATCHED' with the reason 'campaign <address>: vendor routing not configured' (<code>:1752-1785</code>), which the customer's tracker also shows (<code>:1780-1783</code>); otherwise the chosen suppliers get a row in their sheet or the campaign's own sheet and, if switched on, a WhatsApp (see FB, steps 3 to 5).</li>
+<li>The enquiry is now in three places: the Procurement Desk (FB step 2), Leads &amp; CRM (E10) and the Central Leads sheet.</li>
+</ol>
+<p><strong>Lose a lead.</strong>
+- <strong>FE-7: "received" without a CRM lead.</strong> The visitor is told the request was received as soon as the procurement request lands; the CRM lead is written afterwards from the visitor's browser and any failure is swallowed (<code>submit_request.dart:110-116</code>; the code calls this half "best-effort", <code>:73-74</code>). If that write fails (the visitor closes the tab at once, a flaky phone connection), the enquiry exists only on the Procurement Desk and in the Central Leads sheet; Leads &amp; CRM never shows it and nothing reports the gap. No server job recreates a missing CRM lead from the request (the server only repairs the tracking record, <code>request-fanout.js:1346-1394</code>). (Inferred from code; how often it happens is unknown.)
+- <strong>'Notify the team' off.</strong> With the switch off, staff hear of the lead only through the general 'New <service> request — <number>' notice, and only on the path where suppliers were contacted (<code>request-fanout.js:2017-2041</code>); a campaign with the switch off and no supplier routing raises no notification at all (the no-supplier path returns at <code>:1786</code> before that notice). The switch's sub-text does not say this.
+- <strong>The 'leads' counter on the card is not the leads.</strong> It is a browser call after submit (<code>campaign_screen.dart:302-310</code>), limited to 60 events a minute from one visitor's internet connection (corrected on verification: was "per address", which reads as per campaign address; the limit is per IP, <code>server/app.js:2380-2389</code>) and not counted for a page with no campaign record (<code>server/app.js:2375-2407</code>). It can disagree with the CRM in both directions; neither screen says which is right (FE-10).
+- <strong>Leads from a paused page (FE-2)</strong> arrive normally and are counted, but staff believe the page is off.
+- [added on verification] <strong>Held on the desk (FE-12).</strong> With the pipeline off, the service off, manual sending, or a required question empty, nobody is notified of the campaign lead even with 'Notify the team' on.</p>
+<h3 id="e10-the-leads-appear-in-leads--crm">E10. The leads appear in Leads &amp; CRM</h3>
+<p>Section <strong>G12-S1</strong> (<code>admin_leads.dart:258</code>), sidebar 'Leads &amp; CRM'. FA step 1 describes the screen in full; here only what matters for a campaign.</p>
+<ol>
+<li>A campaign lead arrives as a row in the table (<strong>G12-S4</strong>) with a grey pill carrying the campaign name (<code>admin_leads.dart:500-501</code>). The empty-state text promises it: 'New website inquiries, bookings, Google Sheet campaign leads and manual entries all land here automatically.' (<code>:401-404</code>).</li>
+<li>To see one campaign's leads, the staff member picks it in the 'Campaign' filter (<strong>G12-S3</strong>, <code>:736-742</code>), a list built from the campaign names of the leads already loaded (<code>:685-689</code>), or types in 'Search name / phone / campaign…' (<code>:696</code>; a second box with the same hint searches something else, G12-P7). The filter is an exact match on that name (<code>:235-236</code>, added on verification). Only the newest 250 leads are loaded unless widened (<code>admin_providers.dart:205</code>, <code>int build() =&gt; 250;</code>; BF-79) (corrected on verification: was cited as <code>admin_leads.dart:297</code>, which is the automatic-widen check, not the 250).</li>
+<li><strong>FE-6: the campaign name on a lead is the page's hero headline, not the campaign.</strong> Both public forms stamp the lead with <code>_heroTitle()</code> (<code>campaign_screen.dart:373-377</code>, <code>:385</code>, <code>:470</code>): the 'Hero title (huge headline)' field, or the 'Main heading (H1)' line when the hero title is empty. The internal name on the card is never on the lead. The lead also carries the campaign address (<code>marketing_lead_form.dart:193</code>, and <code>flight_inquiry_section.dart:687</code> on air-ticket campaigns; corrected after verification: was <code>:187</code>, a comment line), but no screen in Leads &amp; CRM reads or filters by it (no <code>campaignId</code> in <code>admin_leads.dart</code>). Consequences:
+   - change the hero headline of a running campaign, and its leads split into two names in the filter and in CRM Insights;
+   - two campaigns with the same headline (a Duplicate whose headline was not changed, or a new campaign left on the Saudi seed headline, FE-5) are counted as one;
+   - a marketing person cannot go from a card to "its leads" with certainty.</li>
+<li>Leads from the separate "Google Sheets" lead import (<strong>G14-S21</strong>, sidebar 'Google Sheets') carry whatever 'Campaign name' was typed on that sheet connection (<code>admin_sheets.dart:530-532</code>) and show 'Google Sheet' in the lead (<code>admin_leads.dart:1102</code>). They are "campaign leads" too, but have no link to any Marketing Pages campaign. Staff see one 'Campaign' filter mixing both kinds.</li>
+</ol>
+<h3 id="e11-staff-assign-and-follow-up">E11. Staff assign and follow up</h3>
+<p>Lead detail <strong>G12-S12</strong> (<code>LeadDetailDialog</code>, <code>admin_leads.dart:1055</code>), opened by a row (<code>:391-394</code>). FA step 1 and G12 cover it; the campaign-relevant points:</p>
+<ol>
+<li>The campaign already chose the department and the owner, on the server (E9 step 3). The detail shows 'Assigned staff' and a 'Dept:' dropdown (<code>:1163-1177</code>) and an 'Assign:' dropdown (<code>:1264-1281</code>), so staff can move it. 'Assign: nobody' shows while the staff list loads, even when the campaign assigned someone (G12-P50).</li>
+<li>'Status: New / Contacted / Quoted / Won / Lost' (<code>:1136-1161</code>; labels <code>lib/data/models/cms_models.dart:905-910</code>): the pop-up closes before the change lands (G12-P3). Department, assignee, payment and documents changes are not checked and fail silently (G12-P2, blocker). Requirements, deal value and final result fail silently (G12-P20, blocker; these inline fields are their own screen, <strong>G12-S16</strong>, added on verification). Deal value '1.5 lakh' is saved as 15 and feeds the campaign money figures (BF-18).</li>
+<li>'Set follow-up' (<code>:1178-1200</code>, <strong>G12-S29</strong>): date only, then 'Follow-up set for <day>.' and the pop-up closes. Reminders are sent once per console session (KP-134).</li>
+<li>'WHERE THIS LEAD CAME FROM' shows the ad source in words and 'FORM QUESTIONS &amp; ANSWERS' shows the campaign answers (<code>:1106-1128</code>, KP-127). Good: this is the one place the campaign's questions come back to staff.</li>
+</ol>
+<h3 id="e12-convert-the-lead-quotation-booking-invoice">E12. Convert the lead: quotation, booking, invoice</h3>
+<ol>
+<li><strong>Quotation: no hand-off.</strong> There is no 'Create quotation' on a lead; the agent opens Quotations from the sidebar and retypes the customer, service and dates (FA F5, FA "Hand-offs that DO NOT exist" item 1). 'Quoted' is set by hand on the lead.</li>
+<li><strong>Booking: 'Convert to booking'</strong> (<code>admin_leads.dart:1211-1215</code>, <strong>G12-S15</strong>). Refuses a second booking with 'This lead is already booking <number> — open the Booking CRM to work it.' (<code>:1627-1633</code>, KP-126); opens the full booking form prefilled from the lead (<code>:1645-1650</code>, KP-049); marks the lead Won only after 'Save &amp; Open' (<code>:1651-1657</code>, BF-86, G12-P42); then opens the booking (<code>:1660-1661</code>).</li>
+<li><strong>Invoice: 'Create invoice'</strong> (<code>:1217-1230</code>): opens the invoice editor prefilled with name, phone, department and item; the invoice is not linked back to the lead (FA).</li>
+<li>None of these tells the campaign anything. The card's numbers do not include won leads or money; those exist only in CRM Insights (E14), keyed by headline text (FE-6).</li>
+</ol>
+<h3 id="e13-pause-edit-duplicate-archive-restore-seed">E13. Pause, edit, duplicate, archive, restore, seed</h3>
+<p>All on the card (<strong>G12-S19</strong>), all managers only.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Action (exact tooltip)</th>
+<th>What it does</th>
+<th>Feedback</th>
+<th>Problems</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>'Pause (page shows "promotion ended")' (<code>admin_marketing.dart:363-368</code>), only when published</td>
+<td>Status 'paused' (<code>:367</code>); content kept</td>
+<td>'<slug> › paused.' (<code>:432</code>); red '… FAILED — the live page is unchanged. <error>' (<code>:422-423</code>)</td>
+<td>No confirm on a paid-ads page (G12-P5). Does not take the page off when 'Booking OPENS at' is in the future (FE-2).</td>
+</tr>
+<tr>
+<td>'Publish (copies draft to the live page)' (<code>:339-362</code>) after a pause</td>
+<td>Back to published, copies the current draft</td>
+<td>See E7</td>
+<td>Hidden on a published campaign (G12-P4, BF-91).</td>
+</tr>
+<tr>
+<td>'Edit content &amp; settings' (<code>:334-338</code>)</td>
+<td>Editor</td>
+<td>See E5, E8</td>
+<td>FE-1, G12-P6, FE-8.</td>
+</tr>
+<tr>
+<td>'Duplicate as a new campaign' (<code>:369-374</code>)</td>
+<td>Asks 'New page URL (slug)' prefilled '<slug>-2' (<strong>G12-S22</strong>, <code>:442-469</code>); refuses a bad or existing address (<code>:471-488</code>); copies the draft (or the published content if the draft is empty), the campaign block and the routing; status draft; name '<name> (copy)'; SEO title and description not copied, No-index kept (<code>:513-545</code>)</td>
+<td>'Duplicated as <slug> (draft) — edit and publish when ready.' (<code>:550-551</code>)</td>
+<td>Address checked only after the dialog closes (by message). Failure silent (G12-P18). The headline is copied, so the copy's leads carry the same campaign name as the original (FE-6). The campaign block is live data: a copy with a future 'Booking OPENS at' is publicly visible as soon as it exists (FE-2). [added on verification] <strong>FE-14:</strong> the edited questions are not copied (the new page is built without <code>form</code>, <code>:517-538</code>), so the copy asks the standard questions for its service; and if reading the original's routing fails, the error is swallowed (<code>:506</code>, <code>.catchError((_) =&gt; null)</code>) and the copy is saved with unconfigured routing (<code>:513-514</code>), without a word. The visibility dates are not copied either.</td>
+</tr>
+<tr>
+<td>'Archive' (<code>:375-385</code>)</td>
+<td>Status 'archived'</td>
+<td>'<slug> › archived.'</td>
+<td>No confirm (G12-P5); FE-2 applies.</td>
+</tr>
+<tr>
+<td>'Restore' (<code>:377</code>, <code>:384</code>)</td>
+<td>Status 'draft', not the status it had (BF-91)</td>
+<td>'<slug> › draft.'</td>
+<td>A live campaign archived by mistake comes back as a draft; the staff member must find Publish. [added on verification] Publish is in fact already on the archived card, beside Restore (it shows for every status but 'published', <code>:339</code>), so an archived campaign can go straight back live with one confirmed click; nothing on the card says which of the two to use.</td>
+</tr>
+<tr>
+<td>'Create Saudi Promo campaign' on the empty state (<strong>G12-S20</strong>, <code>:154-166</code>)</td>
+<td>Writes the Saudi seed over <code>saudi-promo-tickets</code> as published, counters 0, routing unconfigured, dates cleared (<code>:555-613</code>); [added on verification] also the draft, the live content and the campaign block (<code>:571-573</code>); edited questions survive (no <code>form</code> in the seed)</td>
+<td>None (G12-P19); [added on verification] a failed write is not caught either, so it fails silently too (<code>:564-612</code>, no try)</td>
+<td>Shown whenever the selected filter chip has no match, so it appears beside a live Saudi campaign (G12-P1, blocker; BF-75).</td>
+</tr>
+</tbody>
+</table></div>
+<p>There is no "Delete" anywhere (by design: <code>lib/data/models/marketing_page.dart:11-12</code>, "Nothing here deletes"). There is no "End now" that sets 'Page visible until' to now and says so, and no "Extend" for an ended campaign other than editing the date, which is live at once (FE-1).</p>
+<h3 id="e14-the-performance-view">E14. The performance view</h3>
+<p>There are three, and they do not agree on words or numbers.</p>
+<ol>
+<li><strong>The card's stats line</strong> (G12-S19, <code>admin_marketing.dart:317-319</code>): 'N views · N WhatsApp · N leads · X% conv'. Views are counted only while the page is live (<code>campaign_screen.dart:316-318</code>); WhatsApp and leads are counted from the visitor's browser (<code>:302-310</code>, <code>:342-343</code>, <code>:442</code>, <code>:482</code>); '% conv' is leads divided by views (<code>lib/data/models/marketing_page.dart:143</code>). A duplicate starts at zero; the Saudi seed resets them to zero (G12-P1). No time period, no trend, no money. [added on verification] On a page shown through FE-2 (paused, draft or past its end date but with a future booking-open moment), WhatsApp clicks and leads are counted but views are not (the view call needs <code>widget.live</code>, <code>campaign_screen.dart:316</code>; the lead and WhatsApp calls do not), so '% conv' rises for a page staff think is off.</li>
+<li><strong>CRM Insights</strong> (<strong>G02-S16</strong> to <strong>G02-S18</strong>, sidebar 'CRM Insights', needs <code>crm.insights</code>): 'Campaign performance' table (<code>admin_crm_insights.dart:125-126</code>) grouped by the lead's campaign name (<code>:44</code>; <code>marketing_perf.dart</code> <code>campaignOf</code>), with total, today, new, working, won, lost, payment, pipeline PKR, won PKR, lost PKR, and conversion = won divided by all leads, open ones included (BF-112). Counts only the newest 250 enquiries and 250 bookings (G02-P23, BF-79). Four wide tables with tiny headings and no sorting (G02-P24). KP-132 keeps the arithmetic and the exports.</li>
+<li><strong>Dashboard 'Campaign &amp; source performance'</strong> (<strong>G02-S8</strong>, <code>admin_dashboard_home.dart:476</code>): campaign and source merged into one list, untagged leads called 'organic' where CRM Insights says '(no campaign)' (G02-P14).</li>
+</ol>
+<p><strong>FE-10: the same campaign has two "leads" figures and two "conversion" figures.</strong> The card's 'leads' is a browser counter; CRM Insights' total is a count of CRM records grouped by headline. The card's '% conv' is leads per view; CRM Insights' 'conversion' is won per lead. A marketing person comparing the two sees different numbers under the same words, with no note saying which one the business should use (BF-112 asks part of this).</p>
+<p><strong>FE-11: no screen joins them.</strong> The card does not link to CRM Insights or to Leads &amp; CRM, and CRM Insights does not link back to the campaign. There is no per-campaign page showing, for one campaign: visitors, WhatsApp clicks, enquiries, who is working them, quotations, bookings, money won.</p>
+<h2 id="the-four-risks-the-task-asked-about-in-one-place">The four risks the task asked about, in one place</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>Where it happens today</th>
+<th>Ids</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Overwrite a live campaign by accident</strong></td>
+<td>'Save draft' on a live campaign (most fields live at once); 'Create Saudi Promo campaign' on an empty filter; editor opened before routing loaded; two staff saving the same campaign (last save wins, no warning); [added on verification] a Save after a colleague's Pause or Publish restores the old status and live wording</td>
+<td>FE-1, G12-P1, BF-75, FE-8, E8 step 5, FE-13</td>
+</tr>
+<tr>
+<td><strong>Lose edits</strong></td>
+<td>'Cancel' with no unsaved-changes check; no autosave; fixed-height editor with a phone keyboard; 'Back to the default' and type change drop question edits silently; a created supplier sheet is not recorded until Save; removing a question that another depends on; [added on verification] Duplicate drops the edited questions</td>
+<td>G12-P6, G12-P43, G12-P36, FE-3, G12-S25, G12-P59, FE-14</td>
+</tr>
+<tr>
+<td><strong>Not know whether the page is live</strong></td>
+<td>'LIVE' pill is the only statement; 'SCHEDULED / WINDOW' for both before and after; 'live' vs 'published' chips; Pause, draft [added on verification: and ended] pages still shown when booking opens later; "Preview" shows the public page, not the draft; the quick first view is built separately</td>
+<td>G12-P30, G12-P25, FE-2, G12-P44, E7 rule 4</td>
+</tr>
+<tr>
+<td><strong>Lose a lead</strong></td>
+<td>CRM lead written after "received", errors ignored; notify switch off and no supplier routing raises nothing; [added on verification] a held request raises nothing even with notify on; leads filed under the hero headline (renamed or shared headlines); leads from a page staff think is off; Leads screen loads the newest 250; booking leads hidden without <code>bookings.view</code></td>
+<td>FE-7, E9, FE-12, FE-6, FE-2, BF-79, G12-P52</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="friction-ranked">Friction, ranked</h2>
+<p>Blockers stop the job or put wrong information in front of customers; major ones cost real time or money; minor ones are friction. Each line names the step.</p>
+<h3 id="blockers-5">Blockers (5)</h3>
+<ol>
+<li><strong>FE-1 (E5, E8). "Save draft" publishes most of a live campaign at once</strong>, under a message that says it was saved as a draft. Fares, booking window, terms and dates on a paid-ads page can change by accident on the normal edit path. Breaks the editor's own promise (<code>admin_marketing.dart:10-12</code>).</li>
+<li><strong>G12-P1 (E13). 'Create Saudi Promo campaign' overwrites the live Saudi page</strong> from an empty filter, with no confirmation (BF-75; also G12-P19 no feedback).</li>
+<li><strong>FE-2 (E7, E13). 'Pause' and 'Archive' do not take the page off when 'Booking OPENS at' is in the future, and an unpublished draft with such a date is public</strong>, form included. The pill says 'PAUSED' or 'DRAFT'.</li>
+<li><strong>G12-P4 / BF-91 (E8). No 'Publish changes' on a live campaign</strong>: Pause (advert lands on "ended") then Publish is the only path.</li>
+<li><strong>FE-7 (E9). A visitor can be told "received" while no lead reaches Leads &amp; CRM</strong>; no screen reports the gap.</li>
+</ol>
+<h3 id="major-selected-16-19-with-the-three-added-on-verification">Major (selected, 16; 19 with the three added on verification)</h3>
+<ol start="6">
+<li><strong>FE-6 (E10, E14).</strong> Leads and results are filed under the hero headline text, not the campaign; renames split, shared headlines merge.</li>
+<li><strong>FE-5 (E2).</strong> A new campaign starts on the Saudi promo's headline and fares.</li>
+<li><strong>G12-P6 (E2, E8).</strong> 'Cancel' throws away the sixty-field editor without asking; no autosave.</li>
+<li><strong>G12-P5 (E13).</strong> Pause and Archive on a paid-ads page take one click, no confirm.</li>
+<li><strong>FE-4 (E4).</strong> On air-ticket campaigns the question editor has no effect on the page.</li>
+<li><strong>FE-3 (E4).</strong> 'Back to the default' does not reset saved questions.</li>
+<li><strong>FE-8 (E3, possible).</strong> An editor opened before routing loads saves blank routing over the real one.</li>
+<li><strong>G12-P44 (E6).</strong> No draft preview; "Preview" opens the public page.</li>
+<li><strong>FE-10, FE-11 (E14).</strong> Two "leads" and two "conversion" figures; no screen joins a campaign to its leads and money.</li>
+<li><strong>G12-P16 / G12-P15 (E2, E5).</strong> Dates typed as text in two formats; booking moments never checked; developer labels ('Slug', 'H1', 'ISO date-time', 'Primary CTA', 'No-index').</li>
+<li><strong>G12-P17 (E2).</strong> Two FAQ inputs, two terms inputs, three fare small-print fields; which one the page uses is not said (the campaign block wins, <code>campaign_screen.dart:560-568</code> for FAQ and terms, <code>:551-554</code> for the fare note; corrected on verification: the fare note was not covered by the cited lines).</li>
+<li><strong>G12-P36 / G12-P59 (E3, E4).</strong> Changing the type, or removing a question another depends on, silently changes the live form.</li>
+<li><strong>G12-P2, G12-P20, G12-P3 (E11).</strong> Lead changes fail silently; the status pop-up closes before the save lands.</li>
+<li><strong>G12-P13, G12-P14, G12-P43 (E1, E4, E2).</strong> Cards, question rows and the editor break at phone width.</li>
+<li><strong>G02-P23 / BF-79 (E10, E14).</strong> Leads and CRM Insights count only the newest 250.</li>
+<li><strong>E9 'Notify the team' switch.</strong> Off plus no supplier routing means nobody is told; the sub-text does not say so (no problem id yet; see FE-9 below).</li>
+<li>[added on verification] <strong>FE-13 (E8).</strong> A Save from an editor opened before a colleague's Pause, Publish or Archive puts the old status and old live wording back.</li>
+<li>[added on verification] <strong>FE-12 (E9, possible).</strong> A campaign enquiry held on the desk raises no notification at all, even with 'Notify the team' on.</li>
+<li>[added on verification] <strong>FE-14 (E13).</strong> Duplicate drops the edited questions, and drops the routing silently when it cannot read it.</li>
+</ol>
+<h3 id="minor-selected">Minor (selected)</h3>
+<p>G12-P25 raw filter chips; G12-P29 red 'NO ROUTING' while loading; G12-P30 'SCHEDULED / WINDOW'; G12-P31 'ROUTED', '% conv', '/promo/<slug>', 'UTM'; G12-P38 '48h' becomes "default"; G12-P39 assignees by email; G12-P54 address rewritten silently on Save; G12-P55 tier '10+' saved as 0; G12-P56 sheet id field loses focus; G12-P58 'kMarketingForms' shown to staff; G12-P60 raw service keys on supplier rows; G12-P23 raw error under the sheet buttons; G12-P22 'Save failed: Bad state: …'; BF-119 sheet named from the uncleaned address; BF-120 read-back checks five fields; G02-P14 'organic' vs '(no campaign)'. (Corrected on verification: G12-P31 and G12-P22 are rated <strong>major</strong> in the register, not minor; they are listed here only as friction this flow meets in passing.)</p>
+<h3 id="silent-outcomes-no-message-on-success-failure-or-both">Silent outcomes (no message on success, failure, or both)</h3>
+<p>'Create Saudi Promo campaign' (both, G12-P19); 'Duplicate' (failure, G12-P18; [added on verification] and a failed routing read, FE-14); [added on verification] a campaign enquiry held on the desk (no notification, FE-12); a Save that restores an old status (reports 'Saved as draft', FE-13); Lead 'Dept:', 'Assign:', payment and documents (both, G12-P2); Requirements, deal value, final result (both, G12-P20); 'Back to the default' (no write at all, FE-3); the CRM lead write on the public form (failure, FE-7); 'Disconnect' on the campaign sheet (until Save, G12-S25).</p>
+<h2 id="hand-offs-that-should-become-one-click">Hand-offs that should become one click</h2>
+<p>In order of value to a marketing person and the sales desk that works their leads. All are UI-level (navigation, prefill, showing numbers the system already has) unless marked "backend question".</p>
+<ol>
+<li><strong>Card &gt; "Leads (N)"</strong>: opens Leads &amp; CRM filtered to this campaign. Needs the filter to use the campaign address the lead already carries (<code>marketing_lead_form.dart:193</code>, and <code>flight_inquiry_section.dart:687</code> on air-ticket campaigns; corrected after verification: was <code>:187</code>, a comment line), not the headline (FE-6). UI change in Leads &amp; CRM; the field exists.</li>
+<li><strong>Lead &gt; "Create quotation"</strong>, prefilled with customer, service, dates and the campaign answers; the lead becomes 'Quoted' when the quotation is saved (FA hand-off 1; FA "What the redesign should make one click"). The same one click FA asks for, and the one that matters most for campaign leads, because the campaign answers ('FORM QUESTIONS &amp; ANSWERS') are the quotation's brief.</li>
+<li><strong>Editor &gt; "Publish changes"</strong> on a live campaign, with a before/after summary of what visitors will see, and <strong>"Save draft" that is really a draft</strong> for every field (FE-1, G12-P4, BF-91). Making the campaign block wait for Publish is a data-shape change (backend question: <code>campaign</code>, <code>form</code>, <code>startAt</code>, <code>endAt</code>, <code>seo</code> would need draft and published copies; <code>tool/seo/promo.mjs:139</code> reads <code>campaign</code> too).</li>
+<li><strong>Editor &gt; "Preview draft"</strong>: the public page drawn from the editor's unsaved values, in a frame (G12-P44). The renderer is already built to take content directly (<code>CampaignPageView</code>, <code>campaign_screen.dart:247-248</code>: 'decoupled from Firestore so it can be built directly (tests, previews)').</li>
+<li><strong>Card &gt; "Results"</strong>: one panel per campaign with views, WhatsApp clicks, enquiries, won, money won, from the counters and CRM Insights' arithmetic (KP-132), with one meaning for "leads" and one for "conversion" (FE-10, BF-112).</li>
+<li><strong>Lead &gt; "Open campaign page"</strong> and <strong>lead &gt; "Open campaign in Marketing Pages"</strong> from the 'Campaign' row (<code>admin_leads.dart:1100</code>).</li>
+<li><strong>Card &gt; "Supplier requests"</strong>: opens the Procurement Desk with its 'Campaigns' chip on this campaign (FB "Campaign routing").</li>
+<li><strong>Card &gt; "End now" / "Extend to …"</strong>: sets 'Page visible until' with a confirmation that says what visitors will see, instead of editing a text date that is live at once.</li>
+<li><strong>"New campaign" &gt; "Start from …"</strong>: choose an existing campaign or a blank page, instead of always starting on the Saudi seed (FE-5). Duplicate already does the first half.</li>
+<li><strong>Lead detail &gt; "Convert to booking"</strong> and <strong>"Create invoice"</strong> stay (KP-126, KP-049), and should report back to the campaign's results.</li>
+</ol>
+<h2 id="must-keep-kp-ids">Must keep (KP ids)</h2>
+<ul>
+<li><strong>KP-130</strong> (whole item): page-content draft and published kept apart; Publish confirmation naming the campaign and dates; server-acknowledged Save with bounded write and read-back, editor stays open on failure with nothing lost; page and routing in one batch at Save and Duplicate; Save merges over the existing draft and carries the countdown title; editor not closed by a click outside; new campaigns hidden from search; fare-mismatch hint that warns and never blocks; Duplicate asks for the address and refuses an existing one; question keys locked, 'Add back' offers only built-in questions; the routing banner. Pinned by <code>test/campaign_service_key_test.dart</code> and <code>test/campaign_content_keys_test.dart</code>.</li>
+<li><strong>KP-131</strong>: Save and seed add the address to <code>_index</code>; the list ignores <code>_index</code>; the seed writes its routing record with merge (pinned by source guards; any fix for G12-P1 must keep that record in the seed).</li>
+<li><strong>KP-132</strong>: lead performance arithmetic (pipeline, won and lost PKR, ranking by money, campaign and source as separate tables) and its exports.</li>
+<li><strong>KP-124, KP-125, KP-127, KP-129</strong>: leads KPI strip, per-row Open and peek with the 19-column export, the attribution panel in words, notes and New Lead keeping typed text on failure.</li>
+<li><strong>KP-126, KP-049</strong>: 'Convert to booking' refuses a second booking and prefills the full form from the lead.</li>
+<li><strong>KP-134</strong>: follow-up reminders once per session.</li>
+<li>Not yet in KP, recommended: the server-side campaign lead routing that never replaces an owner someone already set (<code>functions/request-fanout.js:1291-1296</code>) and the named 'New lead — <campaign>' notification with derived ids so a retry never notifies twice (<code>:1305-1343</code>); the "New campaign refuses an existing address" check (<code>admin_marketing.dart:1011-1015</code>); edits never writing back stale counters (<code>:1030-1034</code>); the honest public-form failure message 'We could not send that just now. … nothing was lost.' (<code>marketing_lead_form.dart:217-218</code>).</li>
+</ul>
+<h2 id="questions-for-the-owner">Questions for the owner</h2>
+<p>Already in the BF register: <strong>BF-75</strong> (should the seed refuse to run when the campaign exists?), <strong>BF-91</strong> (Publish changes without pausing; Restore to the old status?), <strong>BF-112</strong> (CRM Insights counting rules, conversion including open leads), <strong>BF-119</strong> (campaign sheet tab fallback and name), <strong>BF-120</strong> (Save read-back checks five fields), <strong>BF-79</strong> (totals limited to the newest 250), <strong>BF-86</strong> (lead Won only on 'Save &amp; Open'), <strong>BF-18</strong> (deal value digits), <strong>BF-118</strong> (lead department choices differ between screens).</p>
+<p>New, from this study (proposed for the register; not yet BF ids):
+- <strong>Q-FE-1 (FE-1).</strong> Should every campaign field wait for Publish, or only some (for example, should a corrected typo in the terms go live at once while a fare change waits)? Today the split is accidental: ten lines wait, everything else is live.
+- <strong>Q-FE-2 (FE-2).</strong> Should 'Pause' always take the page off, even when booking opens later? Should an unpublished draft ever be visible by link?
+- <strong>Q-FE-3 (FE-6).</strong> What is a campaign's name in reports: the internal name on the card, the page headline, or the address? Today leads use the headline.
+- <strong>Q-FE-4 (FE-10).</strong> Which "leads" and which "conversion" should the business use for advert spending decisions: the page counters (visitors per enquiry) or the CRM (enquiries that became sales), and should both be shown, labelled?
+- <strong>Q-FE-5 (FE-4).</strong> Should air-ticket campaigns be able to change their form questions like the others, or should the editor say that the air-ticket form is fixed?
+- <strong>Q-FE-6 (E9).</strong> With 'Notify the team' off, should anyone be told of a campaign lead?
+- <strong>Q-FE-7 (FE-5).</strong> Should a new campaign start blank, or from a chosen template?
+- [added on verification] <strong>Q-FE-8 (FE-12).</strong> When a campaign enquiry is held on the Procurement Desk (pipeline off, manual sending, missing answer), should the campaign's people still be told at once that a customer is waiting?
+- [added on verification] <strong>Q-FE-9 (FE-14).</strong> Should 'Duplicate' copy the original's own questions, or should every copy start from the standard questions for its service?</p>
+<h2 id="new-findings-no-problem-id-yet">New findings (no problem id yet)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Ref</th>
+<th>Proposed severity</th>
+<th>Screen</th>
+<th>Where</th>
+<th>Quote</th>
+<th>What staff experience</th>
+<th>Direction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FE-1</td>
+<td>blocker</td>
+<td>G12-S23</td>
+<td>admin_marketing.dart:985, 1068; campaign_screen.dart:156-159</td>
+<td>'Saved as draft — verified on the server. Publish from the card when ready'</td>
+<td>Fares, dates, headline, terms, FAQ, questions and SEO change on the live page at Save</td>
+<td>Draft every field, or label which fields are live at once</td>
+</tr>
+<tr>
+<td>FE-2</td>
+<td>blocker</td>
+<td>G12-S19</td>
+<td>campaign_screen.dart:501-505, 751; admin_marketing.dart:365; [added on verification] firestore.rules:395</td>
+<td>'Pause (page shows "promotion ended")'</td>
+<td>Paused, archived or draft page stays visible with its form when booking opens later</td>
+<td>Pause and draft always hidden; or say so on the card</td>
+</tr>
+<tr>
+<td>FE-3</td>
+<td>major</td>
+<td>G12-S26</td>
+<td>campaign_form_panel.dart:119-122; marketing_page.dart:207-210</td>
+<td>'Back to the default'</td>
+<td>Reset appears to work; saved questions stay live and return on reopen</td>
+<td>Write the reset, or remove the button</td>
+</tr>
+<tr>
+<td>FE-4</td>
+<td>major</td>
+<td>G12-S26</td>
+<td>campaign_screen.dart:411-414; campaign_form_spec.dart:669</td>
+<td>'EDITED FOR THIS CAMPAIGN'</td>
+<td>Air-ticket question edits have no effect on the page</td>
+<td>Say the air-ticket form is fixed, or honour edits</td>
+</tr>
+<tr>
+<td>FE-5</td>
+<td>major</td>
+<td>G12-S23</td>
+<td>admin_marketing.dart:684-700; marketing_page.dart:935, 945-946</td>
+<td>'Saudi Airlines Promo 2026', '115,000', '140,000'</td>
+<td>New campaign starts on the Saudi page's headline and fares</td>
+<td>Start blank or from a chosen campaign</td>
+</tr>
+<tr>
+<td>FE-6</td>
+<td>major</td>
+<td>G12-S3, G02-S18</td>
+<td>campaign_screen.dart:373-385, 470; admin_leads.dart:685-742; admin_crm_insights.dart:44</td>
+<td><code>campaignName: _heroTitle()</code></td>
+<td>Leads filed under the headline; renames split, shared headlines merge</td>
+<td>Group and filter by campaign address; show the internal name</td>
+</tr>
+<tr>
+<td>FE-7</td>
+<td>blocker</td>
+<td>(public form) &gt; G12-S1</td>
+<td>lib/data/submit_request.dart:110-116; marketing_lead_form.dart:173</td>
+<td><code>unawaited(deferred(number).then((_) {}, onError: (_) {}));</code></td>
+<td>Customer told "received"; no lead in Leads &amp; CRM, no warning anywhere</td>
+<td>Server creates or checks the CRM lead from the request</td>
+</tr>
+<tr>
+<td>FE-8</td>
+<td>major (possible)</td>
+<td>G12-S23, G12-S24</td>
+<td>admin_marketing.dart:110, 643-645, 1037-1038</td>
+<td><code>_routingBySlug = routingAsync.value ?? const {};</code></td>
+<td>Editor opened during routing load saves blank routing over the real one</td>
+<td>Do not open the editor, or do not write routing, until it has loaded</td>
+</tr>
+<tr>
+<td>FE-9</td>
+<td>major</td>
+<td>G12-S24</td>
+<td>functions/request-fanout.js:1312, 1786, 2021</td>
+<td>'Notify the team when a lead arrives'</td>
+<td>Off plus no supplier routing: nobody hears of the lead</td>
+<td>Say what "off" means; always tell the department</td>
+</tr>
+<tr>
+<td>FE-10</td>
+<td>major</td>
+<td>G12-S19, G02-S18</td>
+<td>admin_marketing.dart:318-319; marketing_page.dart:143; marketing_perf.dart (BF-112)</td>
+<td>'· N leads · X% conv'</td>
+<td>Two "leads" and two "conversion" figures for one campaign</td>
+<td>One meaning each, labelled</td>
+</tr>
+<tr>
+<td>FE-11</td>
+<td>major</td>
+<td>G12-S19, G12-S12</td>
+<td>admin_marketing.dart:324-386; admin_leads.dart:1100</td>
+<td><code>DetailRow('Campaign', lead.campaign)</code></td>
+<td>No link from a campaign to its leads or results, or back</td>
+<td>Links both ways (hand-offs 1, 5, 6)</td>
+</tr>
+<tr>
+<td>FE-12 [added on verification]</td>
+<td>major (possible: depends on desk settings)</td>
+<td>G12-S24 &gt; (server)</td>
+<td>functions/request-fanout.js:1515-1517, 1540-1543, 1622-1636</td>
+<td><code>...(record.done &amp;&amp; notify</code></td>
+<td>A campaign enquiry held on the desk (pipeline off, service off, manual sending, required question empty) notifies nobody, even with 'Notify the team' on</td>
+<td>Notify on arrival, whatever the supplier outcome</td>
+</tr>
+<tr>
+<td>FE-13 [added on verification]</td>
+<td>major</td>
+<td>G12-S23</td>
+<td>admin_marketing.dart:980, 984, 1036; marketing_page.dart:199, 203</td>
+<td><code>status: widget.existing?.status ?? 'draft',</code></td>
+<td>A Save after a colleague's Pause, Publish or Archive restores the old status and old live wording, under 'Saved as draft'</td>
+<td>Save never writes status or live content; warn when the campaign changed since the editor opened</td>
+</tr>
+<tr>
+<td>FE-14 [added on verification]</td>
+<td>major</td>
+<td>G12-S22</td>
+<td>admin_marketing.dart:506, 513-538</td>
+<td><code>.catchError((_) =&gt; null);</code></td>
+<td>The copy asks the standard questions, not the original's; a failed routing read leaves the copy with no routing and no message</td>
+<td>Copy <code>form</code>; refuse or warn when the routing cannot be read</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="technical-detail-for-the-build-team">Technical detail (for the build team)</h2>
+<p><strong>Documents.</strong> A campaign is two documents written in one batch: the public <code>marketingPages/{slug}</code> (readable by anyone who knows the address) and the staff-only <code>campaignRouting/{slug}</code>, built by one function, <code>campaignDocuments</code> (<code>lib/data/models/marketing_page.dart:249-283</code>), which copies the routing's service key onto the page and the page's internal name onto the routing. Save also adds the address to <code>marketingPages/_index</code> for the build-time prerenderer (<code>admin_marketing.dart:1044-1047</code>). The routing is joined into the list by a second stream (<code>admin_marketing.dart:37-48</code>) held in a file-level variable <code>_routingBySlug</code> (<code>:73</code>), which the editor reads for its initial state (<code>:643-645</code>).</p>
+<p><strong>Draft vs live, field by field.</strong> <code>MarketingPage.toMap</code> (<code>marketing_page.dart:196-222</code>) writes <code>draft</code>, <code>published</code>, <code>campaign</code> (when not null), <code>form</code> (when not null), <code>serviceKey</code> (when not empty), <code>startAt</code>, <code>endAt</code> (always, even when null), <code>seo</code>, counters (removed on edit, <code>admin_marketing.dart:1030-1034</code>). (Corrected on verification: the list left out <code>status</code>, <code>internalName</code>, <code>createdBy</code> and <code>updatedAt</code>, which are also written on every Save; the editor passes the <code>status</code> and <code>published</code> it opened with, <code>admin_marketing.dart:980</code>, <code>:984</code>, and no <code>createdBy</code>, so Save writes it blank. This is FE-13.) Publish (<code>_setStatus</code>, <code>:402-409</code>) copies only <code>draft</code> to <code>published</code>. The renderer reads <code>published</code> for the ten <code>contentKeys</code> (<code>campaign_screen.dart:298-299</code>) and the document's top-level <code>campaign</code>, <code>form</code>, <code>serviceKey</code>, <code>startAt</code>, <code>seo</code> directly (<code>:139-163</code>). Where both exist, the campaign block wins over the page-content line (badge <code>:522</code>, subtitle <code>:712-714</code>, fare note <code>:551-554</code>, FAQ <code>:560-565</code>, terms <code>:566-568</code>). The prerenderer reads <code>campaign</code> and <code>status</code> (<code>tool/seo/promo.mjs:139-143</code>).</p>
+<p><strong>Visibility.</strong> <code>liveNow</code> (<code>marketing_page.dart:135-141</code>); the renderer's ended test (<code>campaign_screen.dart:501-505</code>) also lets through any document whose <code>campaign.countdownAtIso</code> is in the future, whatever its status [added on verification: and whatever its <code>endAt</code>]. [added on verification] <code>firestore.rules:388-395</code>: <code>match /marketingPages/{slug}</code> with <code>allow get: if true;</code>, so the document of a draft, paused or archived campaign is readable by anyone who has the address; the rules comment leans on the renderer to hide it.</p>
+<p><strong>Submission.</strong> <code>submitProcurementRequest</code> (<code>lib/data/submit_request.dart:76-145</code>): awaited <code>hotelRequests.add</code> with a 12 s bound; <code>hotelRequestStatus/{number}</code> and the CRM <code>inquiries</code> write (<code>deferred</code>) fire after, unawaited, errors swallowed. The generic form composes both halves with <code>composeMarketingSubmission</code> (<code>campaign_submission.dart</code>), which keeps ad-platform ids out of the vendor-facing map (<code>vendorSafe</code>). The CRM lead carries <code>campaign</code> (headline), <code>campaignId</code> (address), <code>source</code>, <code>dept</code>, <code>formAnswers</code>, <code>attribution</code>. Counters through <code>POST /campaign/track</code> (<code>server/app.js:2366-2411</code>): per-IP 60 a minute, slug-to-document cached 60 s, atomic increment.</p>
+<p><strong>Server.</strong> <code>fanOut</code> (<code>functions/request-fanout.js:1396</code>) for both the request and its CRM twin: <code>loadCampaignRouting</code> (<code>:927-1017</code>, returns an unconfigured record when the routing document is missing and <code>unreadable</code> on error); <code>campaignLeadFields</code> (<code>:1284-1297</code>) sets <code>dept</code> and <code>assignedTo</code> in the same commit as <code>fanout</code> (<code>:1504-1516</code>); <code>campaignLeadNotifications</code> (<code>:1311-1343</code>) writes <code>notifications</code> and <code>notificationOutbox</code> (push and WhatsApp) with derived ids; the CRM twin is skipped for vendors and Central Leads when the request exists (<code>:1638-1657</code>, <code>:1564-1572</code>); Central Leads append (<code>:1573-1600</code>, <code>functions/central-leads.js</code>); no-vendor outcome with <code>campaignRouting</code> reason (<code>:1752-1786</code>); generic staff notice only when the campaign's notify flag is off (<code>:2017-2041</code>). <code>campaignRequestsStream</code> (<code>campaign_routing_panel.dart:507-516</code>) has no caller.</p>
+<p><strong>Tests and guards a redesign must respect.</strong> <code>test/campaign_service_key_test.dart</code> (two <code>campaignDocuments(</code> calls, two routing writes, the batch anchors), <code>test/campaign_content_keys_test.dart</code> (draft merge, countdown title carried), <code>test/marketing_perf_test.dart</code> (performance arithmetic), <code>tool/rules/b2cspeed.test.mjs</code> (<code>_index</code> and <code>d.id != '_index'</code>), <code>tool/rules/campaignlead.test.mjs</code> (seed writes <code>campaignRouting/saudi-promo-tickets</code> with merge), <code>tool/rules/rules.test.mjs:381</code> (KP-131). The gateway action <code>createVendorSheet</code> payload stays unchanged (<code>campaign_routing_panel.dart:79-83</code>).</p>
+<h2 id="open-technical-questions-not-checked-in-this-study">Open technical questions (not checked in this study)</h2>
+<ol>
+<li><strong>When the website is built.</strong> The quick first view of a campaign page is prepared at build time (<code>tool/seo/promo.mjs:224-231</code>). If builds are not run after every Publish or Pause, that first view can show a fare or an offer for a moment after Pause, or nothing special for a newly published campaign. This depends on the build and hosting schedule, which this study did not read.</li>
+<li><strong>Whether the public may write the CRM lead in every case.</strong> FE-7 assumes the deferred CRM write can fail; how often it does (rules, network, the visitor closing the tab) needs a look at <code>firestore.rules</code> for <code>inquiries</code> creates and at real data, neither done here. [added on verification] The rules file in the repository allows any create on <code>inquiries</code> (<code>firestore.rules:848-849</code>, <code>allow create: if true;</code>), so in the file the rules are not the cause; whether the deployed rules match the file was not checked, and the remaining causes (network, closed tab) still need real data.</li>
+<li><strong>FE-8 timing.</strong> How long the routing stream takes to arrive after the list on a normal connection, and whether staff can open the editor in that time, needs a browser test.</li>
+<li><strong>FE-2 in practice.</strong> How many campaigns have a future 'Booking OPENS at' while paused or in draft needs a read of the live campaign records, not done (read-only on the product, no data looked up).</li>
+</ol>
+<h2 id="how-this-study-was-checked">How this study was checked</h2>
+<p>Every quote above was read at the cited line in the files named in the scope line, on the working tree at commit <code>d49e19f</code>. Problem, screen, BF and KP ids were taken from <code>INDEX.json</code>, <code>G12-leads-marketing.md</code>, <code>BF-business-flags.md</code> and <code>KP-keep-list.md</code>. FE-1, FE-2, FE-3, FE-4, FE-6, FE-7 and FE-9 follow two or more code paths end to end (console write, document field, public renderer or server); FE-8 is marked "possible" because it depends on timing. Nothing was run, built or tested; no live data was read.</p>
+<h2 id="how-this-study-was-verified">How this study was verified</h2>
+<p>A second, skeptical read on 2026-12-03, against the working tree at <code>939d38f</code>. The code under <code>lib/</code>, <code>functions/</code>, <code>server/</code>, <code>tool/</code> and <code>test/</code> is identical between <code>d49e19f</code> (the commit the study was written on) and <code>939d38f</code> (<code>git diff --stat d49e19f HEAD</code> on those folders is empty), so every line number still points at the same text. Every cited file was opened at the cited lines: <code>admin_marketing.dart</code> read in full (1-1544), <code>campaign_routing_panel.dart</code> in full (1-516), <code>campaign_form_panel.dart</code> 1-215 plus the row labels, <code>marketing_page.dart</code> 1-460 and 930-1010, <code>campaign_screen.dart</code> 100-570, 700-775 and 2830-2855, <code>marketing_lead_form.dart</code> 105-225 and the success labels, <code>submit_request.dart</code> 60-145, <code>flight_inquiry_section.dart</code> 575-720, <code>request-fanout.js</code> 920-935, 1275-1440, 1495-1660, 1740-1792 and 2005-2045, <code>central-leads.js</code> 1-40 and 162, <code>server/app.js</code> 2360-2412, <code>tool/seo/promo.mjs</code> 125-240, the <code>admin_leads.dart</code>, <code>admin_crm_insights.dart</code>, <code>marketing_perf.dart</code>, <code>admin_dashboard.dart</code>, <code>admin_dashboard_home.dart</code>, <code>admin_sheets.dart</code> and <code>admin_providers.dart</code> lines cited, the test and guard files named in the technical part, and (read only) <code>firestore.rules</code> 388-421 and 840-852.</p>
+<p>Counts:
+- <strong>Claims checked:</strong> about 286 path:line citations in the original text, plus every quoted label. <strong>Confirmed:</strong> all but the 6 below; the core findings FE-1 to FE-11 all stand as written.
+- <strong>Corrected: 6.</strong> E6 (the closed page shows the campaign's own 'Campaign-ended title' when filled, and the draft itself when FE-2 applies); E9 (the 60-a-minute counter limit is per visitor IP, not per campaign address); E10 (the newest-250 limit is set at <code>admin_providers.dart:205</code>, not <code>admin_leads.dart:297</code>); friction item 16 (the fare-note precedence is at <code>campaign_screen.dart:551-554</code>); the minor list (G12-P31 and G12-P22 are major in the register); the technical list of fields Save writes (it also writes <code>status</code>, <code>internalName</code>, <code>createdBy</code>, <code>updatedAt</code>).
+- <strong>Added: 20 distinct points, marked in 43 places.</strong> Three new findings: <strong>FE-12</strong> (a held campaign enquiry notifies nobody, <code>request-fanout.js:1515-1517</code>), <strong>FE-13</strong> (Save writes back the status and live content the editor opened with, <code>admin_marketing.dart:980</code>, <code>:984</code>), <strong>FE-14</strong> (Duplicate drops the edited questions and swallows a failed routing read, <code>admin_marketing.dart:506</code>, <code>:517-538</code>). Seventeen smaller facts: FE-2 also covers a published page past its end date, and the repository rules leave every campaign document readable (<code>firestore.rules:395</code>); the 'routing hidden' pill and the missing form pill while routing loads; the Saudi seed's Umrah-visa reward tiers in every new campaign; the misleading 'No vendors found' for accounts without <code>procurement.view</code>; the department list includes HR and Accounts; a read-back mismatch shows the "not confirmed" message; <code>createdBy</code> is never filled; the Saudi seed also resets the draft, live content and campaign block and fails silently; Central Leads skips the row when the sheet is not set up; the Leads campaign filter is an exact match; G12-P20 belongs to screen G12-S16; Publish already sits on an archived card beside Restore; on FE-2 pages leads count but views do not; the repository rules allow any <code>inquiries</code> create (open question 2 partly answered); two new owner questions (Q-FE-8, Q-FE-9).
+- <strong>Removed: 0.</strong>
+- <strong>Ids:</strong> all 84 screen, problem, BF and KP ids used exist in <code>INDEX.json</code>, <code>BF-business-flags.md</code> and <code>KP-keep-list.md</code> and mean what the study says (checked one by one; G12-P20's screen is G12-S16, now named). No U+2192 arrow anywhere in the file.
+- <strong>Not done:</strong> nothing was run, built or tested; no live data and no deployed rules were read; FE-8 and FE-12 remain "possible" (timing and desk settings respectively).</p></div></body></html>

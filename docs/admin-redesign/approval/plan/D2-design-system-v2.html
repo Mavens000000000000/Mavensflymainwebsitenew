@@ -1,0 +1,2587 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D2. Design system v2 for the staff console (draft)</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){min-width:84px}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="d2-design-system-v2-for-the-staff-console-draft">D2. Design system v2 for the staff console (draft)</h1>
+<p>Phase 0d plan document, written 3 December 2026. <strong>Nothing in the console has been changed.</strong> This draft says what the console's single design system should be: its colours, type, spacing, motion, and the 22 shared parts every screen is built from. It is the "design system first" step the request asks for, before any screen is touched. The screen-by-screen batches live in the screen plan; navigation and page anatomy live in <a href="D1-navigation-and-flows.html">D1</a>, which this draft follows.</p>
+<p>Evidence: <a href="../audit.html">AUDIT.md</a>, <a href="../audit/DS1-design-system-tokens-components.html">DS1</a>, <a href="../audit/DS2-design-system-usage-drift.html">DS2</a>, <a href="../audit/RS-best-in-class-patterns.html">RS</a>, <a href="../audit/GR-guardrails-tests-screenshots.html">GR</a>, <a href="../audit/BL-baseline.html">BL</a>, <a href="../audit/KP-keep-list.html">KP</a>, <a href="../audit/BF-business-flags.html">BF</a>, INDEX.json. Screen ids (G04-S2) and problem ids (G04-P7) are from INDEX.json. Every contrast figure below was computed with the same WCAG formula as <code>tool/build/check_contrast.mjs</code> (lines 25-32). Font facts in section 2.2 were measured from the ten bundled TTF files, not assumed.</p>
+<p><strong>Contents.</strong> 0 The plan on one page · 1 Direction · 2 Tokens · 3 Components · 4 One kit instead of two · 5 Guards and size budget · 6 Where it lives in the code · 7 Decisions this draft needs · 8 What each design skill changed</p>
+<hr />
+<h2 id="0-the-plan-on-one-page">0. The plan on one page</h2>
+<p><strong>In plain words.</strong></p>
+<ul>
+<li><strong>One kit, not two.</strong> The console already paints from one set of colours and type sizes; the newer "Mavens Live" token file is used by nothing (DS1 §0.1). v2 keeps what works (the brand colours, the two fonts, the spacing steps, the shared table), gives every colour and size a <em>job name</em> ("text you read", "a button you press", "a problem"), and replaces the 1,241 hand-typed values and the many home-made copies of cards, pills, tiles and dialogs with 22 shared parts (DS2 §11).</li>
+<li><strong>Calm and exact, like an airline operations desk.</strong> Navy for the things you act on, white working surfaces, ice blue only where the eye must land (the focused field, the selected row), colour for meaning only. Dense where data lives, roomy where decisions are made.</li>
+<li><strong>Words before colour.</strong> Every status is a word in sentence case at 12 px, on one of six fixed meanings. Nothing on screen is smaller than 11 px; today 62 sizes are (DS2 item 9).</li>
+<li><strong>Every action answers.</strong> A pressed button shows it is working, then a short message says what happened, with "Undo" only where undo is real. Errors say what failed, whether anything changed, and what to do; technical text goes behind "Details".</li>
+<li><strong>Numbers are never silently changed.</strong> One money box for the whole console that understands "85,000" and never saves an unreadable amount as 0. What it does with commas and paisa is your decision (BF-18); until then it refuses, with a message, anything today's code would misread.</li>
+<li><strong>Phones are a working desk.</strong> Below 600 px, lists become cards, forms open full screen, the main button sits within thumb reach, and nothing scrolls sideways except inside a table.</li>
+<li><strong>Kept, restyled, never removed:</strong> autosave with restore, the guided new-quotation popup, the validity indicator, the list KPI strip, the per-row Open / Edit, Download, Print, WhatsApp and Duplicate, the voucher picker, the dark-mode switch, and every label the tests pin (KP-001, 002, 003, 017, 018, 057, 161; GR §3.4).</li>
+<li><strong>Size.</strong> The file every visitor downloads first is 1,007,011 of 1,050,000 bytes (BL). All v2 code goes into the console's own part, which loads only at <code>/admin</code>, so the first file does not grow. A budget for the console's part is proposed (section 5.8).</li>
+</ul>
+<p><strong>Decisions you need to make</strong> (full list in section 7): BF-18, BF-19 and BF-20 (how money and percentage boxes read what is typed); BF-88, BF-84, BF-89, BF-111, BF-94 and BF-144 (status colours, tile counts, brackets on balances); and four new ones raised here: D2-Q1 finish dark mode (recommended) or drop the switch, D2-Q2 where the new colours are declared so the contrast check measures them, D2-Q3 a size budget for the console's own part, D2-Q4 two small extensions to the build checks so they can see the new parts.</p>
+<hr />
+<h2 id="1-direction">1. Direction</h2>
+<p><strong>In plain words.</strong> Before choosing a colour, this section says who the console is for and what it should feel like, so that every later choice can be checked against it.</p>
+<p><strong>Who, and what they must do.</strong> A sales agent at a desk in Lahore with a customer on WhatsApp, or on a phone at the airport, who must find a quotation, booking or PNR in seconds, act on it, and know it worked. An operations officer chasing suppliers. An accountant posting and matching money at the end of the day. All of them use the console for hours; none of them is technical.</p>
+<p><strong>What it should feel like.</strong> An airline operations desk: calm chrome, exact figures, nothing shouting. Dense where people scan (tables, ledgers), roomy where people decide (confirmations, approvals, empty states). The density guard already states this intent: "Dense where data lives, generous where decisions are made — and say which is which on the line" (<code>check_density.mjs:108-110</code>, GR §1.8).</p>
+<p><strong>The world it comes from.</strong> Navy night over the Haram; the ice blue of a boarding pass; the white paper of a voucher; the ink stamp of "Confirmed" or "Cancelled"; the strip of a ticket stub with its reference number. These give the palette (navy, ice blue, paper white, three stamp colours) and the one signature element below.</p>
+<p><strong>Signature: the reference chip.</strong> Every quotation, booking, voucher, invoice and request number appears in the same small "ticket stub": Montserrat 600 at 13 px with tabular figures, navy on a pale blue ground, a 3 px ice-blue edge on the left, and a one-click Copy with a "Copied" confirmation. Staff copy these numbers all day (the voucher picker, WhatsApp, the supplier sheets, KP-057). The chip only displays the number exactly as issued; numbering formats are untouched (hard constraint). Specified in section 3.22.</p>
+<p><strong>Defaults rejected, and what replaces them.</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>The usual admin-template choice</th>
+<th>What v2 does instead</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A bright accent colour on every button, grey everywhere else</td>
+<td>Navy fills the one main button; ice blue marks only focus and selection; colour otherwise means a status</td>
+<td>Ice blue fails as text (4.32:1, DS1 §2.2); one accent used with intent reads premium; colour for meaning only (RS §8)</td>
+</tr>
+<tr>
+<td>Uppercase, letter-spaced labels everywhere</td>
+<td>Sentence case; hierarchy carried by weight and colour</td>
+<td>138 labels are typed in capitals and 42 more upper-cased in code (DS2 item 15); capitals at 8.5 px are the hardest type in the console to read (G05-P11, G01-P34)</td>
+</tr>
+<tr>
+<td>A row of identical floating KPI boxes, icon left, big number right</td>
+<td>One joined strip of segments on a single surface, each segment a saved view that filters the list</td>
+<td>"The number on a tile is the number of rows it opens" (RS principle 3); three KPI card designs today (DS1 §5.4)</td>
+</tr>
+<tr>
+<td>Shadows on every card</td>
+<td>Hairline borders for things on the page; shadows only for things above it (menus, sheets, dialogs, toasts)</td>
+<td>One depth strategy, not two; today a KPI card floats higher than the table under it (DS1 §4.3)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="2-tokens">2. Tokens</h2>
+<h3 id="21-colour-roles">2.1 Colour roles</h3>
+<p><strong>In plain words.</strong> Each colour gets a job. Staff will see four kinds of text (main, supporting, quiet, unavailable), white working surfaces on a pale blue page, navy for the one main button, ice blue as the ring around whatever you are typing in or have selected, and six status colours, each always meaning the same thing. Every colour that carries text was measured against every ground it sits on; all pass the build's contrast rule (4.5:1 for text, 3:1 for borders and icons).</p>
+<p><strong>Rules that matter most.</strong></p>
+<ol>
+<li><strong>Ice blue #0E7BDA is never text below 24 px and never the background of white text</strong> (4.32:1 on white, 3.98:1 on the page, white on it 4.32:1; GR §1.4). Its jobs: the focus ring, the selected-row edge, the selected KPI segment, progress bars, chart series, and icons (icons need 3:1). The tab underline stays <code>link</code> #0063BE, which <code>console_theme_test</code> pins (tab indicator = <code>gold600</code>).</li>
+<li><strong>Navy #102748 is the colour of action and of the main text.</strong> The one main button per page is a navy fill with white text (14.94:1).</li>
+<li><strong>Blue #004577 is the "figure that matters" and the "in progress" status</strong>, and the light end of the navy rail (unchanged).</li>
+<li><strong>Links and small interactive text are #0063BE</strong> (today's <code>gold600</code>, 5.95:1 on white), the only brand-family blue that passes as small text and is visibly different from navy (DS1 §9.1).</li>
+<li><strong>Colour never stands alone.</strong> A status always has a word; an error always has an icon and a sentence (RS principle 4; ui-refactor colour rule).</li>
+<li><strong>No new hex in screens.</strong> Screens use role names only; the role layer is the only place a hex value appears (section 6).</li>
+</ol>
+<p><strong>The roles, light and dark.</strong> "Today's token" is the existing value the role aliases, so most roles change no pixel and are already declared in <code>tokens.dart</code>; the pairs they form that the check does not yet measure are added to it (5.4). "New" marks the ten values that do not exist today.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>What it is for</th>
+<th>Light</th>
+<th>Today's token</th>
+<th>Dark</th>
+<th>Today's dark token</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>page</code></td>
+<td>the ground behind everything</td>
+<td>#F2F6FC</td>
+<td><code>paper</code></td>
+<td>#0A1420</td>
+<td><code>ConsoleDark.paper</code></td>
+</tr>
+<tr>
+<td><code>surface</code></td>
+<td>cards, tables, sheets, dialogs</td>
+<td>#FFFFFF</td>
+<td><code>surface</code></td>
+<td>#121F30</td>
+<td><code>ConsoleDark.surface</code></td>
+</tr>
+<tr>
+<td><code>surfaceSunken</code></td>
+<td>table header band, skeleton bars, inset groups</td>
+<td>#F2F6FC</td>
+<td><code>paper</code></td>
+<td>#1A2A3D</td>
+<td><code>ConsoleDark.mist</code></td>
+</tr>
+<tr>
+<td><code>rowHover</code></td>
+<td>a table row or card under the pointer</td>
+<td>#F6F9FD <strong>new</strong></td>
+<td>—</td>
+<td>#1A2A3D</td>
+<td><code>ConsoleDark.mist</code></td>
+</tr>
+<tr>
+<td><code>selected</code></td>
+<td>a selected row, segment or option</td>
+<td>#E8F2FC</td>
+<td><code>gold100</code></td>
+<td>#16314D</td>
+<td><code>ConsoleDark.gold100</code></td>
+</tr>
+<tr>
+<td><code>textPrimary</code></td>
+<td>main text, headings, values</td>
+<td>#102748</td>
+<td><code>textPrimary</code> / <code>ink800</code></td>
+<td>#E8EFF7</td>
+<td><code>ConsoleDark.textPrimary</code></td>
+</tr>
+<tr>
+<td><code>textSecondary</code></td>
+<td>supporting text, field labels</td>
+<td>#2E425C</td>
+<td><code>textSecondary</code></td>
+<td>#B4C6DA</td>
+<td><code>ConsoleDark.textSecondary</code></td>
+</tr>
+<tr>
+<td><code>textMuted</code></td>
+<td>captions, table headers, meta</td>
+<td>#3F5875</td>
+<td><code>textTertiary</code></td>
+<td>#8FA6BF</td>
+<td><code>ConsoleDark.textTertiary</code></td>
+</tr>
+<tr>
+<td><code>textDisabled</code></td>
+<td>unavailable controls only (WCAG exempts them)</td>
+<td>#6D94BA</td>
+<td><code>ink300</code> (guard-exempt)</td>
+<td>#4E8FC9</td>
+<td><code>ConsoleDark.ink300</code></td>
+</tr>
+<tr>
+<td><code>onFill</code></td>
+<td>text and icons on a navy, danger or strong-status fill</td>
+<td>#FFFFFF</td>
+<td><code>white</code></td>
+<td>#0A1420</td>
+<td><code>onAccent</code> (dark)</td>
+</tr>
+<tr>
+<td><code>link</code></td>
+<td>links, small interactive text, checked boxes, tab text</td>
+<td>#0063BE</td>
+<td><code>gold600</code></td>
+<td>#6FB4F2</td>
+<td><code>ConsoleDark.accent</code></td>
+</tr>
+<tr>
+<td><code>linkPressed</code></td>
+<td>link hover and press</td>
+<td>#0052A6</td>
+<td><code>gold700</code></td>
+<td>#93CBF8</td>
+<td><code>ConsoleDark.accentStrong</code></td>
+</tr>
+<tr>
+<td><code>actionPrimary</code></td>
+<td>the main button's fill</td>
+<td>#102748</td>
+<td><code>ink800</code></td>
+<td>#6FB4F2</td>
+<td><code>ConsoleDark.accent</code></td>
+</tr>
+<tr>
+<td><code>actionPrimaryHover</code></td>
+<td>its hover</td>
+<td>#063C69</td>
+<td><code>ink600</code></td>
+<td>#93CBF8</td>
+<td><code>ConsoleDark.accentStrong</code></td>
+</tr>
+<tr>
+<td><code>actionPrimaryPressed</code></td>
+<td>its press</td>
+<td>#0A1B33</td>
+<td><code>ink900</code></td>
+<td>#93CBF8</td>
+<td><code>ConsoleDark.accentStrong</code></td>
+</tr>
+<tr>
+<td><code>actionDisabled</code></td>
+<td>the fill of a disabled filled button</td>
+<td>#D6E1EE</td>
+<td><code>ink100</code></td>
+<td>#1E3550</td>
+<td><code>ConsoleDark.ink100</code></td>
+</tr>
+<tr>
+<td><code>actionDanger</code></td>
+<td>the confirm button of a destructive dialog</td>
+<td>#B3442E</td>
+<td><code>error</code></td>
+<td>#FF9483</td>
+<td><code>ConsoleDark.error</code></td>
+</tr>
+<tr>
+<td><code>actionDangerHover</code></td>
+<td>its hover</td>
+<td>#9C3B28 <strong>new</strong></td>
+<td>—</td>
+<td>#FF9483 under an 8% <code>onFill</code> overlay</td>
+<td><code>ConsoleDark.error</code></td>
+</tr>
+<tr>
+<td><code>actionDangerPressed</code></td>
+<td>its press</td>
+<td>#85321F <strong>new</strong></td>
+<td>—</td>
+<td>#FF9483 under a 12% <code>onFill</code> overlay</td>
+<td><code>ConsoleDark.error</code></td>
+</tr>
+<tr>
+<td><code>borderSubtle</code></td>
+<td>card edges, row dividers (decorative)</td>
+<td>#C9D7E9</td>
+<td><code>line</code></td>
+<td>#24374D</td>
+<td><code>ConsoleDark.line</code></td>
+</tr>
+<tr>
+<td><code>borderControl</code></td>
+<td>the edge of every field, outlined button, checkbox</td>
+<td>#6991B8</td>
+<td><code>lineStrong</code></td>
+<td>#6D8FBB</td>
+<td><code>ConsoleDark.lineStrong</code></td>
+</tr>
+<tr>
+<td><code>focusRing</code></td>
+<td>the 2 px ring around whatever has keyboard focus</td>
+<td>#0E7BDA (ice blue)</td>
+<td><code>gold500</code></td>
+<td>#5FA6E8</td>
+<td><code>ConsoleDark.gold500</code></td>
+</tr>
+<tr>
+<td><code>selectionEdge</code></td>
+<td>3 px edge on a selected row or the reference chip</td>
+<td>#0E7BDA (ice blue)</td>
+<td><code>gold500</code></td>
+<td>#5FA6E8</td>
+<td><code>ConsoleDark.gold500</code></td>
+</tr>
+<tr>
+<td><code>scrim</code></td>
+<td>behind a dialog or sheet</td>
+<td>#102748 at 40%</td>
+<td><code>ink800</code></td>
+<td>#000000 at 60%</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>inverseSurface</code></td>
+<td>toast ground</td>
+<td>#102748</td>
+<td><code>ink800</code></td>
+<td>#E8EFF7</td>
+<td><code>ConsoleDark.textPrimary</code></td>
+</tr>
+<tr>
+<td><code>rail</code></td>
+<td>the navigation rail, navy in both modes (KP-161, KP-166)</td>
+<td><code>inkGradient</code></td>
+<td>unchanged</td>
+<td><code>inkGradient</code></td>
+<td>unchanged</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Status tones.</strong> Six meanings, kept from today's <code>StatusTone</code> (<code>admin_ui.dart:108-135</code>), which already names them well; v2 gives each a fixed text colour and a fixed <em>opaque</em> ground, so a pill reads the same on a white card, the page or a selected row (today the "good" pill drops to 3.94:1 on a selected row, DS1 §2.2). The light grounds are exactly the opaque equivalents of the tints <code>check_contrast</code> already computes (success 9%, error 9%, warning 10% over white), so three of the six pairs are measured by the guard today.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Tone (plain name)</th>
+<th>Meaning (today's <code>StatusTone</code> doc)</th>
+<th>Light text on ground</th>
+<th>Ratio</th>
+<th>Dark text on ground</th>
+<th>Ratio</th>
+<th>Strong variant (white on fill)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>waiting</code> "Waiting"</td>
+<td>raised, nobody has touched it</td>
+<td>#0052A6 on #E8F2FC (<code>gold100</code>)</td>
+<td>6.72</td>
+<td>#93CBF8 on #24374C <strong>new</strong></td>
+<td>7.03</td>
+<td>white on #0052A6: 7.62</td>
+</tr>
+<tr>
+<td><code>working</code> "In progress"</td>
+<td>somebody is working on it</td>
+<td>#004577 on #E2EAF6 (<code>mist</code>)</td>
+<td>8.19</td>
+<td>#B1D0EE on #28384B <strong>new</strong></td>
+<td>7.47</td>
+<td>white on #102748: 14.94</td>
+</tr>
+<tr>
+<td><code>needsReview</code> "Needs you"</td>
+<td>stopped, waiting on a person</td>
+<td>#8A5A00 on #F3EEE6 (guard's warning tint)</td>
+<td>5.13</td>
+<td>#E9B44C on #303434 <strong>new</strong></td>
+<td>6.66</td>
+<td>white on #8A5A00: 5.93</td>
+</tr>
+<tr>
+<td><code>good</code> "Done"</td>
+<td>finished as intended</td>
+<td>#1A7A4C on #EAF3EF (guard's success tint)</td>
+<td>4.72</td>
+<td>#5FD39B on #1D383F <strong>new</strong></td>
+<td>6.67</td>
+<td>white on #1A7A4C: 5.34</td>
+</tr>
+<tr>
+<td><code>bad</code> "Problem"</td>
+<td>finished the way it should not</td>
+<td>#B3442E on #F8EEEC (guard's error tint)</td>
+<td>4.87</td>
+<td>#FF9483 on #332F3C <strong>new</strong></td>
+<td>6.09</td>
+<td>white on #B3442E: 5.55</td>
+</tr>
+<tr>
+<td><code>idle</code> "Closed"</td>
+<td>cancelled, switched off, just over</td>
+<td>#3F5875 on #EEF0F3 <strong>new</strong></td>
+<td>6.42</td>
+<td>#8FA6BF on #243244 <strong>new</strong></td>
+<td>5.19</td>
+<td>not used</td>
+</tr>
+</tbody>
+</table></div>
+<p>The dark grounds are the tone's dark text at 14% over the dark surface #121F30. The strong variant is for the one case RS §8 adds: urgent ("departs today, not ready"), never for routine states. Which tone each screen's status word gets is listed in section 3.10; the procurement and booking mappings wait for BF-88 and BF-84.</p>
+<p><strong>Every pair, computed.</strong> Light console (needs 4.5 for text, 3.0 for borders, icons and the focus ring):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Foreground</th>
+<th>on surface #FFFFFF</th>
+<th>on page #F2F6FC</th>
+<th>on selected #E8F2FC</th>
+<th>Other ground</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>textPrimary #102748</td>
+<td>14.94</td>
+<td>13.77</td>
+<td>13.19</td>
+<td>rowHover #F6F9FD 14.15</td>
+</tr>
+<tr>
+<td>textSecondary #2E425C</td>
+<td>10.24</td>
+<td>9.45</td>
+<td>9.04</td>
+<td></td>
+</tr>
+<tr>
+<td>textMuted #3F5875</td>
+<td>7.33</td>
+<td>6.76</td>
+<td>6.47</td>
+<td>surfaceSunken = page 6.76</td>
+</tr>
+<tr>
+<td>textDisabled #6D94BA</td>
+<td>3.18</td>
+<td>2.94</td>
+<td></td>
+<td>exempt (WCAG 1.4.3 inactive); already exempt in the guard (<code>DECORATIVE_ONLY</code>)</td>
+</tr>
+<tr>
+<td>link #0063BE</td>
+<td>5.95</td>
+<td>5.49</td>
+<td>5.25</td>
+<td></td>
+</tr>
+<tr>
+<td>linkPressed #0052A6</td>
+<td>7.62</td>
+<td>7.02</td>
+<td>6.72</td>
+<td></td>
+</tr>
+<tr>
+<td>actionDanger text #B3442E</td>
+<td>5.55</td>
+<td>5.12</td>
+<td></td>
+<td>used for "Delete" as a quiet text button</td>
+</tr>
+<tr>
+<td>success #1A7A4C / warning #8A5A00</td>
+<td>5.34 / 5.93</td>
+<td>4.92 / 5.47</td>
+<td></td>
+<td>as text outside a pill</td>
+</tr>
+<tr>
+<td>borderControl #6991B8 (3:1)</td>
+<td>3.31</td>
+<td>3.05</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>focusRing / selectionEdge #0E7BDA (3:1)</td>
+<td>4.32</td>
+<td>3.98</td>
+<td>3.81</td>
+<td>on the navy rail 3.46; the rail uses a white ring instead (14.94)</td>
+</tr>
+<tr>
+<td>borderSubtle #C9D7E9</td>
+<td>1.46</td>
+<td></td>
+<td></td>
+<td>decorative only, like today</td>
+</tr>
+</tbody>
+</table></div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>White (<code>onFill</code>) on</th>
+<th>Ratio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>actionPrimary #102748 · hover #063C69 · pressed #0A1B33</td>
+<td>14.94 · 11.30 · 17.25</td>
+</tr>
+<tr>
+<td>actionDanger #B3442E · hover #9C3B28 · pressed #85321F</td>
+<td>5.55 · 6.84 · 8.49</td>
+</tr>
+<tr>
+<td>ice blue #0E7BDA</td>
+<td><strong>4.32: fails; never used</strong></td>
+</tr>
+</tbody>
+</table></div>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Toast (inverse) on #102748</th>
+<th>Ratio</th>
+<th></th>
+<th>Dark-mode toast on #E8EFF7</th>
+<th>Ratio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>text white</td>
+<td>14.94</td>
+<td></td>
+<td>text #102748</td>
+<td>12.89</td>
+</tr>
+<tr>
+<td>action "Undo" #7FBFF6 (<code>gold300</code>)</td>
+<td>7.60</td>
+<td></td>
+<td>action #0052A6</td>
+<td>6.57</td>
+</tr>
+<tr>
+<td>success icon #5FD39B · error #FF9483 · warning #E9B44C · info #6FB4F2</td>
+<td>8.02 · 6.98 · 7.89 · 6.75</td>
+<td></td>
+<td>success #1A7A4C · error #B3442E · warning #8A5A00 · info #0063BE</td>
+<td>4.61 · 4.79 · 5.11 · 5.14</td>
+</tr>
+</tbody>
+</table></div>
+<p>Inline banners put <code>textPrimary</code> on the tone's ground: 12.33 to 13.21 in light, 10.31 to 11.24 in dark.</p>
+<p>Dark console (computed against the four dark grounds; the existing ones are already in the guard's dark block):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Foreground</th>
+<th>paper #0A1420</th>
+<th>surface #121F30</th>
+<th>mist #1A2A3D</th>
+<th>selected #16314D</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>textPrimary #E8EFF7</td>
+<td>15.98</td>
+<td>14.33</td>
+<td>12.56</td>
+<td>11.46</td>
+</tr>
+<tr>
+<td>textSecondary #B4C6DA</td>
+<td>10.61</td>
+<td>9.51</td>
+<td>8.34</td>
+<td>7.61</td>
+</tr>
+<tr>
+<td>textMuted #8FA6BF</td>
+<td>7.39</td>
+<td>6.62</td>
+<td>5.81</td>
+<td>5.30</td>
+</tr>
+<tr>
+<td>link #6FB4F2</td>
+<td>8.37</td>
+<td>7.50</td>
+<td>6.58</td>
+<td>6.00</td>
+</tr>
+<tr>
+<td>danger #FF9483 · success #5FD39B · warning #E9B44C (text)</td>
+<td>8.66 · 9.95 · 9.79</td>
+<td>7.76 · 8.92 · 8.78</td>
+<td>6.80 · 7.82 · 7.69</td>
+<td>6.21 · 7.13 · 7.02</td>
+</tr>
+<tr>
+<td>borderControl #6D8FBB (3:1)</td>
+<td>5.55</td>
+<td>4.98</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>focusRing #5FA6E8 (3:1)</td>
+<td>7.15</td>
+<td>6.41</td>
+<td></td>
+<td>selected 5.13</td>
+</tr>
+<tr>
+<td><code>onFill</code> #0A1420 on primary #6FB4F2 · on hover #93CBF8 · on danger #FF9483</td>
+<td>8.37 · 10.71 · 8.66</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Material colour scheme, pinned in full.</strong> Switches, checkboxes, chips, segmented buttons, date pickers and popup menus currently take colours generated from a seed that no token names, and in dark they take Material's purple-grey defaults (DS1 §1.3, item 22). v2 sets every <code>ColorScheme</code> role in both brightnesses from the table above (primary = <code>actionPrimary</code>, secondary = <code>link</code>, outline = <code>borderControl</code>, outlineVariant = <code>borderSubtle</code>, surface containers = <code>surface</code> / <code>surfaceSunken</code>, error = <code>actionDanger</code>, and so on), so no Material widget can show an unnamed colour.</p>
+<p><strong>How the guard will measure the new values.</strong> The ten new values (<code>rowHover</code>, two danger states, <code>idle</code> light ground, six dark tone grounds; the <code>scrim</code> is an alpha of navy) must be measured by <code>check_contrast</code>, which today reads only <code>lib/core/design/tokens.dart</code> (GR §1.4). Two ways; both need your approval (D2-Q2, section 7): (a) declare them in <code>tokens.dart</code> inside a new <code>abstract final class ConsoleRoles {</code> block in the exact syntax the guard parses, touching no existing line of that owner-locked file; or (b) keep them in the console's own token file and add that file as a second input to the guard. Either way, every pair in the tables above is added to the guard's lists in the same commit (GR §1.4: "otherwise the new palette ships unmeasured").</p>
+<p><strong>Resolves:</strong> G02-P4 and G02-P5 (white KPI cards and a 2.77:1 label in dark and light, G02-S11), G01-P40 (dark mode loses the console's styling, G01-S17), G05-P11, G06-P29, G10-P60, G01-P34 (status and label colours at tiny sizes), and the "two blues one step apart mean waiting and working" confusion (DS1 §1.6 item 4).</p>
+<h3 id="22-type">2.2 Type</h3>
+<p><strong>In plain words.</strong> Two fonts, as today: Montserrat for things you act on or look up (titles, buttons, column headings, big figures, record numbers), Nunito for things you read (body text, table cells, field labels, messages). Nine sizes from 11 to 24 px replace the 28 sizes typed by hand today. Body text is 14 px; nothing is smaller than 11 px; statuses and table headings rise from 8.5 and 9 px to 12 px. Money lines up in columns.</p>
+<p><strong>Two measured facts that decide the money face.</strong> Read from the bundled files in <code>assets/google_fonts/</code>:
+- <strong>Nunito's digits are already fixed-width.</strong> All ten digits are 600 units wide in all five weights, so every Nunito number lines up in a column with no setting. Nunito has no <code>tnum</code> feature to switch on (its feature list is <code>aalt calt case ccmp dnom frac liga locl numr onum ordn salt sinf ss01 ss02 subs sups</code>); <code>onum</code> (old-style figures) must never be switched on.
+- <strong>Montserrat's digits are proportional</strong> ("1" is 361 units, "0" is 662 at Regular), but every weight carries <code>tnum</code>. Any Montserrat figure that can change or sits in a column must set <code>FontFeature.tabularFigures()</code>.
+- So: <strong>money in tables, forms and detail lists is Nunito</strong> (tabular for free); <strong>KPI figures, record totals and the reference chip are Montserrat with tabular figures</strong>. This settles DS1 §9.1 decision 3 with no new font weight.</p>
+<p><strong>The scale.</strong> A ratio of about 1.2 from a 14 px body (interface-design: "~1.2 for dense, calm UI"), rounded to whole pixels; line heights stated in pixels so every style has one (today <code>eyebrow</code>, <code>button</code> and <code>price</code> have none, DS1 §3.6).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Used for</th>
+<th>Face</th>
+<th>Size / line</th>
+<th>Weight</th>
+<th>Tracking</th>
+<th>Figures</th>
+<th>Replaces today</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pageTitle</code></td>
+<td>the page header title (D1 §2.5)</td>
+<td>Montserrat</td>
+<td>24 / 30</td>
+<td>700</td>
+<td>−0.3</td>
+<td></td>
+<td><code>h2Page</code> (24, pinned by <code>console_theme_test</code>); the 19, 22 and 24 px titles typed by hand (DS1 §5.9)</td>
+</tr>
+<tr>
+<td><code>sectionTitle</code></td>
+<td>a section inside a page; dialog and sheet titles</td>
+<td>Montserrat</td>
+<td>18 / 24</td>
+<td>700</td>
+<td>−0.1</td>
+<td></td>
+<td><code>h3</code> 18 (pinned); dialog title 18 (pinned)</td>
+</tr>
+<tr>
+<td><code>cardTitle</code></td>
+<td>card and panel titles; the record name in a peek</td>
+<td>Montserrat</td>
+<td>16 / 22</td>
+<td>600</td>
+<td>0</td>
+<td></td>
+<td><code>h3().copyWith(fontSize: 15)</code> ×36; DashboardPanel's 11 px capitals</td>
+</tr>
+<tr>
+<td><code>kpiFigure</code></td>
+<td>the figure in a KPI segment</td>
+<td>Montserrat</td>
+<td>22 / 28</td>
+<td>700</td>
+<td>−0.2</td>
+<td>tabular</td>
+<td>StatCard 24, DashboardKpiCard 32, finance <code>_Kpi</code> 21, <code>price</code> 26/800</td>
+</tr>
+<tr>
+<td><code>moneyTotal</code></td>
+<td>a record's grand total (for example the quotation's net total band)</td>
+<td>Montserrat</td>
+<td>20 / 26</td>
+<td>700</td>
+<td>0</td>
+<td>tabular</td>
+<td><code>price</code> copies</td>
+</tr>
+<tr>
+<td><code>body</code></td>
+<td>everything you read; typed text on desktop</td>
+<td>Nunito</td>
+<td>14 / 20</td>
+<td>500</td>
+<td>0</td>
+<td>fixed by the font</td>
+<td><code>bodySmall</code> 14.5/1.65 (503 calls); field text 16.5/1.75 (DS1 §3.2)</td>
+</tr>
+<tr>
+<td><code>bodyRead</code></td>
+<td>messages of two lines or more: dialog bodies, empty-state text, banners</td>
+<td>Nunito</td>
+<td>14 / 21</td>
+<td>500</td>
+<td>0</td>
+<td></td>
+<td><code>confirmDialog</code>'s 16.5 px body</td>
+</tr>
+<tr>
+<td><code>bodyStrong</code></td>
+<td>a value in a detail list; a name in a row</td>
+<td>Nunito</td>
+<td>14 / 20</td>
+<td>700</td>
+<td>0</td>
+<td></td>
+<td>DetailRow value 14.5</td>
+</tr>
+<tr>
+<td><code>cell</code></td>
+<td>table cells, card lines</td>
+<td>Nunito</td>
+<td>13 / 18</td>
+<td>500</td>
+<td>0</td>
+<td></td>
+<td><code>bodyDense</code> 11.5 and the 63 hand-typed 11.5s</td>
+</tr>
+<tr>
+<td><code>cellStrong</code></td>
+<td>the first column; money in a table</td>
+<td>Nunito</td>
+<td>13 / 18</td>
+<td>700</td>
+<td>0</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><code>columnHeader</code></td>
+<td>table column headings, sentence case</td>
+<td>Montserrat</td>
+<td>12 / 16</td>
+<td>600</td>
+<td>+0.1</td>
+<td></td>
+<td>AppTable's 9 px capitals</td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>field labels, filter chip text, segment labels</td>
+<td>Nunito</td>
+<td>13 / 18</td>
+<td>600</td>
+<td>0</td>
+<td></td>
+<td>field labels at 14.5 inside the box</td>
+</tr>
+<tr>
+<td><code>caption</code></td>
+<td>helper text, timestamps, meta lines, KPI labels</td>
+<td>Nunito</td>
+<td>12 / 16</td>
+<td>500</td>
+<td>0</td>
+<td></td>
+<td><code>labelSmall</code> 9, StatCard label 9, KPI captions 10-10.5</td>
+</tr>
+<tr>
+<td><code>errorText</code></td>
+<td>the message under a field that is wrong</td>
+<td>Nunito</td>
+<td>12 / 16</td>
+<td>600</td>
+<td>0</td>
+<td></td>
+<td>(5 <code>errorText:</code> in the console, DS1 §5.2)</td>
+</tr>
+<tr>
+<td><code>badge</code></td>
+<td>status pills, counts on tabs</td>
+<td>Nunito</td>
+<td>12 / 16</td>
+<td>600</td>
+<td>0</td>
+<td></td>
+<td>StatusPill 8.5 px capitals</td>
+</tr>
+<tr>
+<td><code>badgeTight</code></td>
+<td>the bell count only, where space forces it</td>
+<td>Nunito</td>
+<td>11 / 14</td>
+<td>700</td>
+<td>0</td>
+<td></td>
+<td>bell count 8.5</td>
+</tr>
+<tr>
+<td><code>button</code></td>
+<td>labels of normal buttons</td>
+<td>Montserrat</td>
+<td>14 / 20</td>
+<td>600</td>
+<td>+0.1</td>
+<td></td>
+<td><code>button</code> 14.5/700; 12 px Nunito labels in the desk (DS1 §5.1)</td>
+</tr>
+<tr>
+<td><code>buttonSmall</code></td>
+<td>labels of small buttons in toolbars and rows</td>
+<td>Montserrat</td>
+<td>13 / 18</td>
+<td>600</td>
+<td>+0.1</td>
+<td></td>
+<td>row buttons at 12.5 (DS2 §12)</td>
+</tr>
+<tr>
+<td><code>reference</code></td>
+<td>record numbers in the reference chip</td>
+<td>Montserrat</td>
+<td>13 / 18</td>
+<td>600</td>
+<td>+0.2</td>
+<td>tabular</td>
+<td>numbers in mixed faces and sizes</td>
+</tr>
+<tr>
+<td><code>inputCompact</code></td>
+<td>typed text below 600 px wide</td>
+<td>Nunito</td>
+<td>16 / 22</td>
+<td>500</td>
+<td>0</td>
+<td></td>
+<td>mobile browsers zoom into fields under 16 px; to be confirmed on a real phone in the first form batch</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Rules.</strong>
+1. <strong>Floor 11 px</strong>, used once (<code>badgeTight</code>); 12 px is the smallest everyday size.
+2. <strong>Sentence case everywhere.</strong> No <code>toUpperCase()</code>, no letter-spaced capitals as labels. A label that must stand out gets weight, not capitals (interface-design: "weight and color do more hierarchy work than size"). Exact labels pinned by tests in capitals ("DRAFTS", "SENT TO CUSTOMER", "FOLLOW-UP NEEDED", "VOUCHERS") change case only with the same-commit test update GR §3.4 requires; the words stay.
+3. <strong>Hierarchy uses at most two levers between neighbours</strong> (web-typography: size, weight, colour; never all three): a KPI label is <code>caption</code> in <code>textMuted</code>, its figure <code>kpiFigure</code> in <code>textPrimary</code>; a row's name is <code>cellStrong</code>, its meta <code>cell</code> in <code>textMuted</code>.
+4. <strong>Weights in the console:</strong> Nunito 500, 600, 700; Montserrat 600, 700. The 400 and 800 files stay bundled for the public site and are not used here. <strong>No italics</strong> (none bundled; the dashboard greeting's synthesized italic goes, DS1 §3.7).
+5. <strong>Reading width.</strong> Multi-line text (dialog bodies, empty states, banners) stops at 520 px, about 65 characters at 14 px (web-typography measure rule). Titles get two lines, then an ellipsis with the full text in a tooltip.
+6. <strong>Typed text and its label differ by weight, not size:</strong> label <code>label</code> 13/600 above the field, typed text <code>body</code> 14/500 (web-typography: "Label: 600 weight, input: 400 weight").
+7. <strong>The typed-in style is set once in the theme</strong> (<code>bodyLarge</code>, <code>bodyMedium</code>, <code>titleMedium</code>, <code>labelLarge</code>), so an unstyled <code>Text</code> or a bare <code>TextField</code> can never fall back to the public site's 16.5 px at 1.75 (DS1 §3.2).</p>
+<p><strong>Resolves:</strong> G01-P34 (8 and 8.5 px in the shell, G01-S17), G05-P11 (8.5 px status pills, G05-S3), G06-P29 (G06-S8), G10-P60 (G10-S25), G07-P81 (9.5 px channel names, G07-S18), G14-P14 (9 px permission headings, G14-S6), G02-P21 (G02-S2), G02-P6 (32 px KPI figure truncating, G02-S11), and DS2 gap 5 (375 hand-typed sizes).</p>
+<h3 id="23-spacing-and-density">2.3 Spacing and density</h3>
+<p><strong>In plain words.</strong> One ruler: 2, 4, 6, 8, 10, 12, 16, 24, 32, 48 pixels, the steps the console already has (<code>AppSpace</code>). Tables and lists are tight; dialogs, confirmations and empty states breathe. Every page has the same 24 px margin (16 px on a phone).</p>
+<p>The scale is today's <code>AppSpace</code> unchanged (DS1 §4.1: "the 4pt scale is fine"). It is <strong>not renamed</strong>, because <code>check_density</code> reads the names <code>AppSpace.lg|xl|xxl</code> (GR §1.8) and because the unused <code>AdminSpacing</code> gives <code>md</code>, <code>lg</code> and <code>xl</code> different numbers (DS1 item 21). 2, 6 and 10 are for small inner gaps only (icon to text, pill padding).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Layout value</th>
+<th>Size</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>page gutter</td>
+<td>24 (16 below 600)</td>
+<td>page edges, as D1's page anatomy</td>
+</tr>
+<tr>
+<td>between page layers</td>
+<td>24 (16 below 600)</td>
+<td>header, tabs, KPI strip, filter bar, list</td>
+</tr>
+<tr>
+<td>card padding</td>
+<td>16 (12 below 600)</td>
+<td>every card and panel</td>
+</tr>
+<tr>
+<td>form row gap</td>
+<td>16</td>
+<td>between fields</td>
+</tr>
+<tr>
+<td>stack gap</td>
+<td>12</td>
+<td>between items inside a card</td>
+</tr>
+<tr>
+<td>inline gap</td>
+<td>8</td>
+<td>between buttons, chips, icon and text in a button</td>
+</tr>
+<tr>
+<td>control padding</td>
+<td>12 sides (fields, small buttons), 16 sides (normal buttons)</td>
+<td></td>
+</tr>
+<tr>
+<td>table cell padding</td>
+<td>12 sides</td>
+<td></td>
+</tr>
+<tr>
+<td>dialog and sheet padding</td>
+<td>24 (16 below 600)</td>
+<td>marked <code>// density: generous</code> where written</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Control heights.</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Size</th>
+<th>Height</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sm</code></td>
+<td>32</td>
+<td>buttons and icon buttons inside table rows and dense toolbars</td>
+</tr>
+<tr>
+<td><code>md</code></td>
+<td>36</td>
+<td>every button, field, select, date field and filter chip on desktop, so a filter bar lines up</td>
+</tr>
+<tr>
+<td><code>lg</code></td>
+<td>44</td>
+<td>every control below 600 px; the sticky footer buttons of sheets at every width</td>
+</tr>
+<tr>
+<td>table row</td>
+<td>40 (desktop)</td>
+<td>today 38 with 32 px icon buttons (DS1 §4.7); RS §9 "desktop rows 40 px"</td>
+</tr>
+<tr>
+<td>table header</td>
+<td>36</td>
+<td>sticky</td>
+</tr>
+<tr>
+<td>phone card</td>
+<td>72 minimum</td>
+<td>list-as-cards, three lines (section 3.8)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Touch and click targets.</strong> Below 600 px every interactive thing has a 44 × 44 target (WCAG 2.5.5; make-interfaces-feel-better rule 16). On desktop the visible control may be 32 px but its target is at least 40 px tall; two targets never overlap. Today the only controls meeting 44 px at 390 wide are rail rows and ConsoleSelectCard (DS1 §4.7).</p>
+<p><strong>The density guard.</strong> The generous paddings (24 and up) are written once, inside the shared parts that need them (dialog, sheet, empty state, confirm dialog), as <code>EdgeInsets.all(AppSpace.lg)</code> with <code>// density: generous</code> on the line, so <code>check_density</code> still sees each one and screens never need to write one (section 5.6).</p>
+<h3 id="24-corners">2.4 Corners</h3>
+<p><strong>In plain words.</strong> Three roundnesses: small for things you press or type in, medium for things that float (menus, toasts), large for containers (cards, tables, dialogs). Today 8, 12 and 16 are all used for controls side by side (DS1 §4.2).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Corner</th>
+<th>Size</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>control</td>
+<td>8 (<code>AppRadius.xs</code>)</td>
+<td>buttons, fields, selects, checkboxes' frame, filter chips, the reference chip</td>
+</tr>
+<tr>
+<td>float</td>
+<td>12 (<code>AppRadius.sm</code>)</td>
+<td>menus, popovers, tooltips, toasts, the selected KPI segment's inner highlight</td>
+</tr>
+<tr>
+<td>container</td>
+<td>16 (<code>AppRadius.md</code>)</td>
+<td>cards, tables, dialogs, side sheets, the top corners of bottom sheets (today's card and dialog radius, pinned by <code>console_theme_test</code>)</td>
+</tr>
+<tr>
+<td>pill</td>
+<td>999 (<code>AppRadius.pill</code>)</td>
+<td>status pills, count badges, avatars</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Concentric rule</strong> (make-interfaces-feel-better rule 1): an inner corner is the outer corner minus the gap. A selected KPI segment inset 4 px inside a 16 px strip is 12; a field 8 px inside a card's 16 px edge is 8. Full-screen sheets on a phone have square corners.</p>
+<h3 id="25-depth-borders-on-the-page-shadows-above-it">2.5 Depth: borders on the page, shadows above it</h3>
+<p><strong>In plain words.</strong> Anything that sits on the page (cards, tables, the KPI strip) has a fine border and no shadow. Anything that floats above the page (a menu, a dialog, a sheet, a message) has a soft shadow. That one rule replaces today's mix, where a KPI card floats higher than the table under it (DS1 §4.3).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Level</th>
+<th>What</th>
+<th>Light</th>
+<th>Dark</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 page plane</td>
+<td>cards, tables, KPI strip, filter bar</td>
+<td>1 px <code>borderSubtle</code>, no shadow</td>
+<td>1 px <code>borderSubtle</code></td>
+</tr>
+<tr>
+<td>1 attached</td>
+<td>a table header once the rows scroll under it; a sticky sheet footer</td>
+<td><code>AppShadows.e1</code> (#004577 6%, blur 10, y 2)</td>
+<td>1 px <code>borderControl</code> rule</td>
+</tr>
+<tr>
+<td>2 floating</td>
+<td>menus, popovers, tooltips, toasts, the peek panel</td>
+<td><code>AppShadows.e2</code></td>
+<td>surface one step lighter (<code>mist</code> #1A2A3D) plus 1 px <code>borderSubtle</code></td>
+</tr>
+<tr>
+<td>3 over</td>
+<td>dialogs, side sheets, full-screen sheets</td>
+<td><code>AppShadows.e3</code> plus the scrim</td>
+<td><code>mist</code> surface, 1 px <code>borderSubtle</code>, scrim</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>AppShadows.rest</code> (the marketing card shadow the tokens file itself calls "far too heavy for a data table", tokens.dart:357) leaves the console: StatCard, AdminPanel, finance <code>_Kpi</code> and <code>_PanelCard</code> (DS1 §9.5). In dark, shadows do not read, so floating layers step up one surface shade instead (interface-design: "Dark mode: shadows are weak, lean on borders").</p>
+<p><strong>Borders.</strong> Three widths only: 1 px for every border; 2 px for the focus ring, a focused field and the selected tab underline; 3 px for the selection edge. Today 0.6, 0.8, 1, 1.2, 1.4, 1.5, 1.6 and 2 all occur (DS1 §9.2). Row dividers stay <code>borderSubtle</code> (decorative); the table frame and every field use <code>borderControl</code> at 3:1, which fixes "borders you can see on controls, nearly invisible on containers and table rows" (DS1 item 8) where it matters: a field's edge must be findable (WCAG 1.4.11).</p>
+<h3 id="26-motion">2.6 Motion</h3>
+<p><strong>In plain words.</strong> Motion only says "your click landed" or "this came from there". It is quick (a tenth to a fifth of a second), never plays on keyboard shortcuts or on numbers, and stops entirely for anyone whose computer or phone asks for less motion.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Token</th>
+<th>Duration</th>
+<th>Curve</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>instant</code></td>
+<td>0</td>
+<td>none</td>
+<td>keyboard-initiated actions, section and page changes (a cut), list re-sorts, row insertions, numbers changing (RS §15: "what never animates")</td>
+</tr>
+<tr>
+<td><code>fast</code></td>
+<td>110 ms (= <code>AppMotion.uiFast</code>)</td>
+<td><code>standard</code></td>
+<td>hover and press tints, checkbox and switch, press scale</td>
+</tr>
+<tr>
+<td><code>base</code></td>
+<td>160 ms (= <code>AppMotion.uiBase</code>)</td>
+<td><code>standard</code></td>
+<td>selection, expand and collapse, tooltip and menu in, toast in</td>
+</tr>
+<tr>
+<td><code>move</code></td>
+<td>160 ms</td>
+<td><code>move</code></td>
+<td>the tab underline and the selected KPI highlight sliding to their new place</td>
+</tr>
+<tr>
+<td><code>overlayIn</code> / <code>overlayOut</code></td>
+<td>200 / 150 ms</td>
+<td><code>sheet</code> in, <code>standard</code> out</td>
+<td>dialogs, side sheets, bottom and full-screen sheets, the peek panel; exits are faster than entrances (emil-design-eng)</td>
+</tr>
+<tr>
+<td><code>toastLife</code></td>
+<td>4 s, 6 s with an action; failure toasts stay until closed</td>
+<td></td>
+<td>RS §5.1</td>
+</tr>
+<tr>
+<td><code>tooltipWait</code></td>
+<td>400 ms for the first, 0 for the next one within 600 ms</td>
+<td></td>
+<td>emil-design-eng: skip the delay on neighbouring tooltips; today 250 and 300 ms (DS1 §4.5)</td>
+</tr>
+<tr>
+<td><code>skeletonPulse</code></td>
+<td>1,100 ms cycle, opacity 0.45 to 0.80, starts after 200 ms</td>
+<td>linear</td>
+<td>today's skeleton, unchanged (KP-170)</td>
+</tr>
+<tr>
+<td><code>debounce</code></td>
+<td>250 ms</td>
+<td></td>
+<td>table search, unchanged (pinned by <code>app_table_widget_test</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Curves.</strong> <code>standard</code> = <code>Cubic(0.23, 1, 0.32, 1)</code> (a strong ease-out; Flutter's built-in <code>easeOut</code> is too weak, emil-design-eng); <code>move</code> = <code>Cubic(0.77, 0, 0.175, 1)</code>; <code>sheet</code> = <code>Cubic(0.32, 0.72, 0, 1)</code>. Never an ease-in for anything the user is watching.</p>
+<p><strong>How things move.</strong> Menus and popovers grow from their trigger, from 97% size and transparent; dialogs stay centred and grow from 98%; sheets slide from their edge by their own size; toasts rise 8 px while fading in. Nothing starts from zero size. Buttons shrink to 97% while pressed (make-interfaces-feel-better and emil-design-eng agree on 0.96 to 0.97; table rows and chips do not do this, they are crossed too often). Only size and transparency animate, never width, height or padding.</p>
+<p><strong>Reduced motion.</strong> One helper, <code>ConsoleMotion.reduced(context)</code>, reads <code>MediaQuery.maybeDisableAnimationsOf(context) ?? false</code>. It deliberately does <strong>not</strong> call <code>AppMotion.reduced</code>, which returns true for everyone while the public site's <code>ambient</code> switch is off (<code>tokens.dart:497-498</code>, DS1 §4.5), so every console animation gated on it would never run. When reduced: no sliding, growing or press scale; dialogs, sheets and toasts appear with a 110 ms fade only; the tab underline jumps; the skeleton stands still at 60%; colour and transparency changes stay (emil-design-eng: "fewer and gentler, not zero"). How this passes <code>check_motion</code> is in section 5.5.</p>
+<p><strong>Resolves:</strong> DS1 item 20 (motion tokens unused; the <code>AppMotion.reduced</code> trap) and DS2 §12 (16 literal durations in the console, among them the step chips of the validity rail, KP-003).</p>
+<h3 id="27-widths-and-breakpoints">2.7 Widths and breakpoints</h3>
+<p><strong>In plain words.</strong> Four widths instead of the ten numbers in use today (400, 420, 560, 640, 760, 900, 940, 980, 1080, 1180, plus 720 and 1100 in the unused file; DS1 item 19). Every part of the console changes at the same four points.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Window width</th>
+<th>What changes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>compact</code> (phone)</td>
+<td>below 600</td>
+<td>lists become cards; forms, filters, the peek and record pages open full screen; the main button is a sticky bar at the bottom; controls are 44 px; typed text is 16 px; page gutter 16</td>
+</tr>
+<tr>
+<td><code>medium</code> (tablet, small laptop)</td>
+<td>600 to 979</td>
+<td>the navigation is a drawer opened from the menu icon; tables; the peek opens as a bottom sheet; forms open as side sheets</td>
+</tr>
+<tr>
+<td><code>expanded</code> (laptop)</td>
+<td>980 to 1199</td>
+<td>the navigation rail appears (KP-157: at 960 the drawer must still open, pinned by <code>admin_menu_drawer_test</code>); peek as a bottom sheet</td>
+</tr>
+<tr>
+<td><code>wide</code> (desktop)</td>
+<td>1200 and up</td>
+<td>the peek opens beside the list, 380 px wide (today at 1180; D1 §2.5 and RS §12 use 1200)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Pins that hold these numbers in place: the drawer below 980 (<code>admin_menu_drawer_test.dart:70</code>, KP-157), the narrow quick view being a Material <code>BottomSheet</code> at 700 wide (<code>app_table_widget_test</code>), and <code>dialogWidth</code>'s 48 px margin and 280 px floor (<code>console_states_test.dart:111-135</code>, KP-169). All three hold under this table. <code>SectionToolbar</code>'s 640 and the top bar's 760 become 600. The two classes named <code>AdminBreakpoints</code> (<code>admin_responsive.dart:24</code> and the unused <code>admin_tokens.dart:189</code>) become one, <code>ConsoleBreakpoints</code>.</p>
+<p><strong>Resolves</strong> (the width rules, with the components that carry them): G01-P39 (the top bar's own 761/980 steps, G01-S17), G04-P21 (G04-S1), G05-P9 (G05-S1), and RS §12 (eleven breakpoints that disagree).</p>
+<h3 id="28-icons-and-characters">2.8 Icons and characters</h3>
+<p><strong>In plain words.</strong> One icon family, three sizes, every icon-only button named. Only characters both fonts can draw.</p>
+<ul>
+<li><strong>Family:</strong> Material Icons, outlined by default, filled only for the active state of the same control (make-interfaces-feel-better rules 17-18). Both styles are in the one MaterialIcons font the build already tree-shakes, so no font is added.</li>
+<li><strong>Sizes:</strong> 16 (inside table rows, small buttons, pills, beside 12-13 px text), 20 (normal buttons, fields, icon buttons, navigation), 24 (empty states, dialog headers). Today 13 to 44 px in 13 steps (DS1 §9.2).</li>
+<li><strong>Colour:</strong> an icon takes the colour of the text beside it, or <code>textMuted</code> when alone and decorative (7.33:1); status icons take their tone's text colour.</li>
+<li><strong>Characters</strong> (<code>check_glyphs</code>, GR §1.2): allowed in copy: <code>›</code> U+203A (breadcrumbs, "Booking › Quotation" in the voucher picker), <code>‹</code>, <code>–</code> (ranges: "1–50 of 312"), <code>—</code>, <code>·</code> (meta separators), <code>•</code>, <code>…</code>, <code>×</code>, <code>≈</code>, <code>≤</code>, <code>≥</code>, <code>±</code>, curly quotes. Never: any arrow (U+2192 and friends), ticks and crosses, stars, the warning and info signs, the rupee sign (write "Rs" or "PKR"), emoji. Ticks, crosses, warnings and arrows are Material icons.</li>
+</ul>
+<h3 id="29-layers">2.9 Layers</h3>
+<p>Page 0 · sticky table header and sticky footers 10 · peek panel 20 · navigation drawer 30 · dialogs and sheets with their scrim 40 · menus and popovers 50 · <strong>toasts 60, above dialogs</strong> (today results raised inside a dialog appear under its scrim and nobody sees them: G05-P32, G06-P5, G10-P12) · tooltips 70. The connection banner (G01-S21) is not a layer; it sits in the page flow above the top bar (D1 §2.4, KP-163).</p>
+<hr />
+<h2 id="3-components">3. Components</h2>
+<p><strong>In plain words.</strong> These are the 22 parts every screen is built from. Each one is specified once, with every state it can be in, so that a button, a box or a message behaves the same on every screen. Where today's console has a part that works (the shared table, the skeleton, the confirmation), v2 upgrades it in place instead of starting again.</p>
+<h3 id="30-the-contract-every-part-keeps">3.0 The contract every part keeps</h3>
+<p><strong>Every interactive part has these states, drawn the same way everywhere</strong> (interface-design: "states are not optional"; microinteractions: feedback within 100 ms):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>How it looks</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>default</td>
+<td>as specified per part</td>
+<td></td>
+</tr>
+<tr>
+<td>hover (mouse only)</td>
+<td>the part's hover token, <code>fast</code> 110 ms</td>
+<td>never on touch (Flutter reports hover only for a mouse)</td>
+</tr>
+<tr>
+<td>focus (keyboard only)</td>
+<td>2 px <code>focusRing</code> drawn 2 px outside the part, following its corner (radius + 2)</td>
+<td>today the main button's focus border is navy on navy, 1.00:1, so it cannot be seen (DS1 §2.2, item 17)</td>
+</tr>
+<tr>
+<td>pressed</td>
+<td>the pressed token; buttons also shrink to 97%</td>
+<td></td>
+</tr>
+<tr>
+<td>disabled</td>
+<td><code>textDisabled</code> content, no hover; <strong>always with the reason</strong> in a tooltip or a caption ("No PDF yet — save the PDF to Drive first")</td>
+<td>no dead buttons; today's "PDF actions disabled with the reason" is the model (KP-018)</td>
+</tr>
+<tr>
+<td>loading</td>
+<td>keeps its size; a 16 px spinner replaces the icon; the label shows the stage and, after 2 s, the elapsed seconds ("Rendering PDF… (12s)", RS §5.4); cannot be pressed twice</td>
+<td>the only place a spinner is allowed (RS §7)</td>
+</tr>
+<tr>
+<td>error</td>
+<td>fields: <code>actionDanger</code> border at 2 px, an icon and a sentence under the field. Buttons have no error state: the result of an action is a banner or a toast (3.17, 3.18)</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Accessibility.</strong> Every icon-only part has a tooltip and the same words as its screen-reader label (today there is one semantic label in the whole console, DS2 item 11). Keyboard: Tab order follows reading order, Enter activates, Esc closes the top-most layer.</p>
+<p><strong>The test-pin rule</strong> (GR §3.4). Every v2 part <strong>renders the Material widget the tests look for inside itself</strong>: a v2 button is a <code>FilledButton</code>, <code>OutlinedButton</code> or <code>TextButton</code> inside; a field is a <code>TextField</code> or <code>TextFormField</code>; a row menu is a <code>PopupMenuButton&lt;String&gt;</code>; the narrow peek is a <code>BottomSheet</code>; a row tick is a <code>Checkbox</code>. Keys (<code>console-skeleton</code>, <code>console-table-skeleton</code>, <code>visa-&lt;id&gt;-type|-pax|-rate</code>) and the ~60 pinned labels stay. So <code>find.widgetWithText(FilledButton, 'Create draft &amp; open builder')</code> keeps working without a test edit, and tests change only where words deliberately change.</p>
+<h3 id="31-button">3.1 Button</h3>
+<p><strong>In plain words.</strong> One navy button per page for the main job; outlined buttons for other choices; plain text buttons for the quiet ones; red only inside the box that asks "are you sure?".</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Variant</th>
+<th>Look</th>
+<th>Renders</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>primary</code></td>
+<td><code>actionPrimary</code> fill, white <code>button</code> label</td>
+<td><code>FilledButton</code></td>
+<td>the one main action of a page, sheet or dialog (D1 §2.5)</td>
+</tr>
+<tr>
+<td><code>secondary</code></td>
+<td>white fill, 1 px <code>borderControl</code>, <code>textPrimary</code> label</td>
+<td><code>OutlinedButton</code></td>
+<td>other choices of equal weight; "Open / Edit" on a row</td>
+</tr>
+<tr>
+<td><code>quiet</code></td>
+<td>no container, <code>textPrimary</code> label; <code>link</code> colour when it navigates</td>
+<td><code>TextButton</code></td>
+<td>Cancel, Clear filters, Undo, secondary links</td>
+</tr>
+<tr>
+<td><code>danger</code></td>
+<td><code>actionDanger</code> fill, white label</td>
+<td><code>FilledButton</code></td>
+<td><strong>only</strong> the confirm button of a destructive dialog (3.16)</td>
+</tr>
+<tr>
+<td><code>dangerQuiet</code></td>
+<td>no container, <code>actionDanger</code> label</td>
+<td><code>TextButton</code></td>
+<td>the entry point to a destructive action ("Delete invoice…"), placed apart, never beside Close (RS principle 7)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Sizes: <code>sm</code> 32 px (<code>buttonSmall</code>, 12 px sides) for rows and dense toolbars; <code>md</code> 36 px (<code>button</code>, 16 px sides); <code>lg</code> 44 px for phones and sticky footers, full width below 600. Optional leading icon (16 for <code>sm</code>, 20 otherwise), 8 px gap.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>primary</th>
+<th>secondary</th>
+<th>quiet</th>
+<th>danger</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>hover</td>
+<td><code>actionPrimaryHover</code> #063C69</td>
+<td>fill <code>rowHover</code>, border <code>textMuted</code></td>
+<td>fill <code>selected</code></td>
+<td><code>actionDangerHover</code></td>
+</tr>
+<tr>
+<td>pressed</td>
+<td><code>actionPrimaryPressed</code> + 97%</td>
+<td>fill <code>surfaceSunken</code> + 97%</td>
+<td>fill <code>selected</code> + 97%</td>
+<td><code>actionDangerPressed</code> + 97%</td>
+</tr>
+<tr>
+<td>disabled</td>
+<td>fill <code>actionDisabled</code>, label <code>textDisabled</code>, reason in tooltip</td>
+<td>border <code>borderSubtle</code>, label <code>textDisabled</code></td>
+<td>label <code>textDisabled</code></td>
+<td>not shown disabled: the dialog explains what is missing</td>
+</tr>
+<tr>
+<td>loading</td>
+<td>spinner + stage label; width held</td>
+<td>same</td>
+<td>same</td>
+<td>same</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Rules.</strong>
+1. <strong>One <code>primary</code> per view.</strong> Rows never carry a filled button (G04-P17: a filled "Open / Edit" on each of 50 rows competes with "New quotation"). Sheets and dialogs have one main button in their footer.
+2. <strong>Labels are a verb and a thing, 1 to 3 words</strong> ("Save quotation", "Issue voucher", "Add supplier"), never "OK", "Yes" or "Submit" (RS §10). Pinned labels stay word for word (GR §3.4).
+3. <strong>Footers:</strong> quiet Cancel on the left of the main button; the main button rightmost; a destructive entry point at the far left, spaced by <code>actionsAlignment: spaceBetween</code>, never a <code>Spacer</code> (<code>check_dialog_actions</code>).
+4. <strong>Never two intrinsic-width buttons after a <code>Spacer</code> in a <code>Row</code></strong> (<code>check_toolbars</code>): button groups are laid out by the page header, sheet footer or <code>Wrap</code>.
+5. <strong>Wait for the server on money, numbers and statuses</strong> (RS §5.2: "never optimistic money"): the button stays in loading until the real result is back, so nobody double-clicks Save into two quotation numbers.</p>
+<p><strong>Resolves:</strong> G04-P17 (G04-S5), G05-P47 (G05-S16), G06-P11 (G06-S1), G07-P42 (G07-S1), G05-P1, G05-P2 and G05-P55 (no busy state on long calls, G05-S7, G05-S8, G05-S25), DS2 gap 10 (no button hierarchy, 38 local overrides, delete styled three ways), DS1 item 17 (invisible focus). <strong>Replaces:</strong> 139 <code>FilledButton</code>, 99 <code>OutlinedButton</code> and 155 <code>TextButton</code> call sites styled per screen (DS1 §5.1), <code>GoldButton</code> in the console, the nine hand-made spinner sizes.</p>
+<h3 id="32-icon-button-always-named">3.2 Icon button (always named)</h3>
+<p><strong>In plain words.</strong> A small button showing only a picture always tells you its name when you point at it, and a phone screen reader says the same name. Rows show at most four of them; the rest go under "More actions".</p>
+<ul>
+<li><strong>Anatomy:</strong> a 20 px outlined icon (16 in <code>sm</code>) centred in a 32 (<code>sm</code>), 36 (<code>md</code>) or 44 (<code>lg</code>, all of them below 600) square; tooltip and screen-reader label from one required <code>label</code>; the tooltip adds the keyboard shortcut where one exists (RS §13, D1).</li>
+<li><strong>Variants:</strong> <code>plain</code> (no container), <code>outlined</code> (toolbar, 1 px <code>borderControl</code>), <code>toggle</code> (filled icon and <code>selected</code> ground when on, <code>aria-pressed</code>), <code>dangerQuiet</code> (red icon; always opens a confirmation or offers Undo).</li>
+<li><strong>States:</strong> as 3.0; hover fill <code>selected</code>; pressed <code>surfaceSunken</code>; disabled <code>textDisabled</code> with the reason as the tooltip.</li>
+<li><strong>Rules:</strong> the <code>label</code> parameter is required, so an unnamed icon button cannot be written; more than four icon actions on a row become a "More actions" menu (<code>PopupMenuButton&lt;String&gt;</code>, pinned); two icons never sit closer than 4 px; icons that send something to a customer or supplier (WhatsApp, email) are never icon-only on a phone card, they carry their word.</li>
+</ul>
+<p><strong>Resolves:</strong> DS2 §5.2 (22 icon buttons with no tooltip), G06-P75 (G06-S23), G08-P39 (G08-S10), G08-P43 (G08-S18), G09-P28 (G09-S13), G10-P35 (G10-S9), G11-P25 (G11-S8), G11-P55 (G11-S13), G13-P39 (G13-S33), G07-P52 (six unnamed 16 px icons, one of which sends a real WhatsApp, G07-S10). <strong>Replaces:</strong> 147 <code>IconButton</code> call sites, <code>InfoHint</code>'s 23 px target (DS1 §5.10).</p>
+<h3 id="33-text-field">3.3 Text field</h3>
+<p><strong>In plain words.</strong> The label sits above the box and stays visible while you type. Mistakes are explained under the box in plain words, the moment you leave the box, and again all together when you press Save, so a form never "does nothing".</p>
+<ul>
+<li><strong>Anatomy:</strong> label (<code>label</code>, <code>textSecondary</code>; a required field ends in " <em>", the style tests pin: "Customer name </em>", "Selling price (PKR) *"); the box (<code>md</code> 36 px, <code>lg</code> 44 px below 600; white <code>surface</code>, 1 px <code>borderControl</code>, <code>control</code> corner, 12 px sides); optional prefix or suffix (icon or unit text in <code>textMuted</code>); typed text (<code>body</code>, <code>inputCompact</code> below 600); helper line (<code>caption</code>, <code>textMuted</code>); error line replacing the helper (<code>errorText</code>, <code>actionDanger</code>, with <code>Icons.error_outline</code> 16).</li>
+<li><strong>Technical:</strong> the label is passed as the field's own decoration label with <code>floatingLabelBehavior: always</code>, so it stays inside the <code>TextField</code> subtree and <code>find.widgetWithText(TextField, 'Customer name')</code> (pinned) keeps finding it.</li>
+<li><strong>Variants:</strong> single line; multi-line (grows to 6 lines, then scrolls); search (leading search icon, clear button "Clear search", pinned); password (show / hide toggle named "Show password"); read-only (no box, value in <code>bodyStrong</code>, a Copy icon button where people copy it).</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>Look</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>default</td>
+<td>1 px <code>borderControl</code> (3.31:1)</td>
+</tr>
+<tr>
+<td>hover</td>
+<td>border <code>textMuted</code></td>
+</tr>
+<tr>
+<td>focus</td>
+<td>2 px <code>focusRing</code> border (ice blue, 4.32:1 on white)</td>
+</tr>
+<tr>
+<td>filled</td>
+<td>as default, value in <code>textPrimary</code></td>
+</tr>
+<tr>
+<td>disabled</td>
+<td><code>surfaceSunken</code> fill, <code>textDisabled</code> value, reason in the helper</td>
+</tr>
+<tr>
+<td>read-only</td>
+<td>see variant</td>
+</tr>
+<tr>
+<td>error</td>
+<td>2 px <code>actionDanger</code> border, error line with icon; the screen reader announces the message</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Validation rules.</strong>
+1. <strong>When:</strong> a field is checked when you leave it, then re-checked on every keystroke until it is right (it does not nag on first typing); on Save every field is checked, every wrong field shows its message, a banner at the top of the form says how many things need fixing with a link to each, and focus moves to the first. The Save button is never greyed out for an incomplete form: pressing it is how you find out what is missing.
+2. <strong>What:</strong> a message says what to do, in the shop's words: "Enter the customer's name", "Type the amount in numbers, for example 85000". Never "Invalid input", never an exception.
+3. <strong>Which rules:</strong> only the rules the save code already enforces are shown earlier as inline messages. A rule the code does not have today (for example a required phone number on a desk request) is a business decision and is flagged, not added (BF-136).
+4. <strong>Never in a toast behind a dialog</strong> (G10-P12, G05-P28).</p>
+<p><strong>Resolves:</strong> DS1 item 1 and DS2 gap 4 (257 inputs, 10 validators, 6 inline errors), G10-P12 (G10-S8), G05-P28 (G05-S9), G06-P58 (G06-S18: only for rules that exist), G01-P16 (sign-in failures with no message, G01-S6). <strong>Replaces:</strong> 238 <code>TextField</code>, 15 <code>TextFormField</code>, 299 hand-built <code>InputDecoration</code>s; the theme's 16.5 px typed text.</p>
+<h3 id="34-select-searchable-select-and-choice-cards">3.4 Select, searchable select and choice cards</h3>
+<p><strong>In plain words.</strong> A box that opens a list. Long lists can be searched by typing. A select never picks an answer for you: an empty one says "Choose…" until you choose.</p>
+<ul>
+<li><strong>Anatomy:</strong> as the text field, with a trailing <code>Icons.expand_more</code> 20; an open list of options (<code>float</code> corner, level 2), each option in <code>body</code>, the chosen one with a check icon and <code>selected</code> ground.</li>
+<li><strong>Variants:</strong> <code>select</code> (up to 7 options; renders <code>DropdownButtonFormField</code>); <code>searchable</code> (more than 7, or people and records: customer, supplier, account, quotation; type to filter, arrow keys, Enter; built on Flutter's <code>Autocomplete</code>, already in the build for the party search, G10-S28); <code>free</code> (searchable, but a typed value is kept if nothing matches: the voucher picker, KP-057, "the typed number stays as the fallback"); <code>multi</code> (chosen values shown as removable chips); <code>choice cards</code> (2 to 6 options with an icon, for decisions like quotation type or voucher scope; today's <code>ConsoleSelectCard</code>, kept and fixed so its selected state is not white on near-white in dark, DS1 §6).</li>
+<li><strong>States:</strong> as the text field, plus: options loading (two skeleton rows and "Loading suppliers…"), options failed ("Couldn't load the list." with "Try again"), no match ("No supplier called 'xyz'"; in <code>free</code>, "Use 'xyz'").</li>
+<li><strong>Rules:</strong> <strong>no pre-selection</strong>: an empty value shows "Choose…" in <code>textMuted</code> and stays empty when saved, if the save accepts an empty value; where it does not, the field is required and says so (G08-P20 is a blocker because empty dropdowns are silently set to their first option and saved; the screen batch checks each save before removing that behaviour). Options show the value only ("Sent", not "Status: Sent" in every line; DS1 §5.2). Below 600 the list opens as a full-screen picker with a search box.</li>
+</ul>
+<p><strong>Resolves:</strong> G08-P20 (blocker, G08-S18), G10-P4 (blocker: the cash or bank box shows one account while the voucher posts to another, G10-S8; the select shows only the account that will be used), G06-P74 (free-text categories, G06-S24), G04-P30 (the voucher form showing only a bare number, G04-S9, with 3.22). <strong>Keeps:</strong> KP-057 (voucher picker), the quotation selectors on <code>ConsoleSelectCard</code> (DS1 §10). <strong>Replaces:</strong> 56 <code>DropdownButtonFormField</code>, 10 <code>DropdownButton</code>, <code>FilterDropdown</code>'s option text.</p>
+<h3 id="35-date-field">3.5 Date field</h3>
+<p><strong>In plain words.</strong> Dates look the same everywhere ("21 Aug 2026"). You can type a date or pick it from a calendar. A date that was never set says "Not set", never today's date.</p>
+<ul>
+<li><strong>Anatomy:</strong> a text field showing <code>dayOf</code> format (KP-172: "21 Aug 2026"); a trailing calendar icon button labelled "Pick a date" opening the Material date picker the console already uses (15 call sites), themed by v2; helper with the allowed range when the code has one.</li>
+<li><strong>Typing accepted:</strong> 21/08/2026, 21-8-2026, 21 Aug 2026, 21 August 2026; read on leaving the box and shown back in <code>dayOf</code> format, so the reading is visible before Save.</li>
+<li><strong>Variants:</strong> date; date and time (<code>momentOf</code>: "21 Aug, 14:30", with the Pakistan time label where the code shows one, BF-115); date range for reports and statements (G10-S22, G10-S27, G11-S29), shown as "1 Nov 2026 – 30 Nov 2026".</li>
+<li><strong>States:</strong> as the text field; error messages "Enter a date like 21/08/2026" and, only where a limit already exists, "The date can't be after today" (limits are not changed: BF-39).</li>
+<li><strong>Rules:</strong> an empty date stays empty and shows "Not set" (BF-104 asks this for rows that briefly show today's date); one format everywhere replaces the typed-text dates on the booking services and campaign forms.</li>
+</ul>
+<p><strong>Resolves:</strong> G08-P55 (dates typed as free text, G08-S22), G12-P16 (two formats on one form, G12-S23); restyles G03-S23, G08-S23, G10-S26, G11-S30.</p>
+<h3 id="36-money-percentage-and-count-fields">3.6 Money, percentage and count fields</h3>
+<p><strong>In plain words.</strong> One box for every amount, percentage and count in the console. Under the box it always shows the number that will be saved. If that is not what you typed, Save stops and tells you why. So "85,000" can never again be saved as 0, and "185000.50" can never be saved as 18,500,050 (BF-18). What the box should <em>accept</em> (commas, paisa) is your decision; until you decide, it only stops the misreads.</p>
+<p><strong>Why.</strong> 27 problems are numbers typed normally and saved as 0 or another number, 10 of them blockers (AUDIT §6 technical note lists all 27: G03-P10, G05-P4, G05-P5, G05-P6, G06-P58, G06-P80, G07-P12, G07-P25, G08-P3, G08-P4, G10-P6, G10-P34, G11-P1, G11-P4, G11-P49, G11-P54, G11-P61, G11-P65, G12-P38, G12-P55, G13-P2, G13-P3, G13-P22, G13-P28, G13-P37, G14-P16, G14-P37). Each screen parses on its own: some read "85,000" as 0 (<code>int.tryParse</code>), others strip every non-digit so "185000.50" becomes 18500050 (BF-18).</p>
+<p><strong>Anatomy.</strong> Label (" <em>" if required) · box with a fixed unit inside it that is never typed ("PKR", "SAR", "%", "nights") · the number right-aligned in Nunito (fixed-width digits, section 2.2) · the </em><em>read-back line</em>* under the box in <code>caption</code>: "Will be saved as Rs 85,000" (using <code>rs()</code>, KP-172) · helper or error line.</p>
+<p><strong>Variants.</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Variant</th>
+<th>For</th>
+<th>Typed</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>money</code></td>
+<td>prices, costs, payments, refunds, opening balances</td>
+<td>whole rupees</td>
+<td>the read-back uses <code>rs()</code>; brackets for negatives stay on accounts screens (BF-144)</td>
+</tr>
+<tr>
+<td><code>rate</code></td>
+<td>currency rates (SAR, USD, AED)</td>
+<td>a number with a decimal point</td>
+<td>blank has a meaning here ("Leave blank to remove the SAR rate"), and removing asks first (BF-19)</td>
+</tr>
+<tr>
+<td><code>percent</code></td>
+<td>margins, tax, discount</td>
+<td>a number, a "%" sign allowed</td>
+<td>0% versus "no deal" is BF-20; the helper says what 0 means on that box</td>
+</tr>
+<tr>
+<td><code>count</code></td>
+<td>travellers, seats, nights, stars, priority</td>
+<td>whole numbers</td>
+<td>− and + buttons named "Fewer adults" / "More adults" (today unnamed, DS2 §12); "0 = not applicable" written in the helper where the code means that (G13-P28)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>How a typed value is read</strong> (technical, the part that never changes what is stored for a correct entry):
+1. The box is given the <strong>screen's own existing parse</strong> (the function the save code uses today) and compares its result with a strict reading of what was typed (digits, optionally grouped by commas or spaces, optionally a decimal part).
+2. If they agree, the read-back line shows the value and Save proceeds exactly as today; the save code receives the same type and value it would have received.
+3. If they disagree, or the text holds letters, the box shows an error and Save is stopped with the form banner: "This box would save Rs 0 for '85,000'. Type it as 85000." (until BF-18 is answered) or, after BF-18 (a), it reads "85,000" as 85000 itself and shows "Will be saved as Rs 85,000".
+4. Blank is never 0. A blank required box says "Enter the selling price"; a blank optional box saves blank, or, where blank means something, says what in the helper.</p>
+<p><strong>Messages</strong> (examples, final copy in the screen batches): "Type the amount in numbers, for example 85000" · "Paisa can't be saved here: type whole rupees, for example 185000" (BF-18 b) or "Paisa will be rounded: saved as Rs 185,001" (BF-18 a; how a half rupee rounds is part of that answer) · "A booking can't be saved with a selling price of 0" (only where that rule exists today, BF-33) · "Margin is a number, for example 12 or 12%".</p>
+<p><strong>States:</strong> as the text field, plus the read-back line in <code>textMuted</code> (agrees) or <code>actionDanger</code> with an icon (disagrees). Formatting with commas happens only on leaving the box and only once the shared reading is approved (BF-18 a); before that the typed digits are left as typed, so the screen's own parse still sees what it expects.</p>
+<p><strong>Hard constraints:</strong> no pricing maths, money rule or stored field changes; the box can only stop a save that would have stored a different number from the one typed. Read-back and error copy never print an exception.</p>
+<p><strong>Resolves:</strong> the 27 problems above, among them the blockers G11-P61 (G11-S8), G08-P3 (G08-S17), G08-P4 (G08-S18), G13-P2 (G13-S14), G13-P3 (G13-S8), G10-P6 (G10-S16), G11-P1 (G11-S13), G05-P4 and G05-P5 (G05-S12). <strong>Needs:</strong> BF-18, BF-19, BF-20 (and BF-33, BF-144 kept as they are). <strong>Replaces:</strong> <code>MoneyText</code> (unused) and every per-screen <code>tryParse</code> at the point of entry.</p>
+<h3 id="37-table">3.7 Table</h3>
+<p><strong>In plain words.</strong> One table for every list, built on today's shared table (search, sort, columns, export, 50 per page, quick view, remembered state), which only 6 screens use. It now scrolls down with its column headings fixed at the top, never needs sideways scrolling on a laptop, and keeps each row's own buttons within one click.</p>
+<p><strong>Kept exactly</strong> (pinned by <code>app_table_widget_test</code>, <code>booking_crm_table_test</code>, <code>invoice_table_test</code>; KP-018, KP-025): the search with 250 ms debounce and "Clear search"; the counts "12 rows" / "3 of 12"; sort by header with a second click reversing; the "Columns" chooser; "Export" of exactly what is on screen, one per screen; bulk select with honest counts ("4 selected (2 not shown by this filter)") and the bulk confirm wording ("Delete 4 rows?"); 50 rows per page and the pager format; a row click peeks, never navigates (GR §5); the narrow peek is a <code>BottomSheet</code>; remembered search, sort, columns, page and selection per session (<code>stateKey</code>); the hidden deep-search column of Booking CRM.</p>
+<p><strong>Changed.</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th>Today</th>
+<th>v2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vertical scroll</td>
+<td>none: the table sits in a fixed box and rows past the first screen cannot be reached (G04-P1, G04-P2, blockers)</td>
+<td>the table owns a vertical scroller; header sticky at the top, with the <code>e1</code> shadow once rows pass under it</td>
+</tr>
+<tr>
+<td>Header</td>
+<td>9 px capitals on <code>mist</code></td>
+<td><code>columnHeader</code> 12 px sentence case on <code>surfaceSunken</code>, 36 px; sort shown by an arrow icon (never the → character)</td>
+</tr>
+<tr>
+<td>Rows</td>
+<td>38 px, 11.5 px text, 32 px buttons</td>
+<td>40 px; <code>cell</code> 13 px; first column <code>cellStrong</code>; money <code>cellStrong</code> right-aligned (Nunito digits line up); hover <code>rowHover</code>; selected and peeked <code>selected</code> with a 3 px <code>selectionEdge</code></td>
+</tr>
+<tr>
+<td>Row actions</td>
+<td>a fixed slot of 76 to 560 px (G04-P3, G04-P28, G05-P23)</td>
+<td>measured from its content: at most one <code>secondary sm</code> button ("Open / Edit"), up to four named icon buttons, then "More actions"</td>
+</tr>
+<tr>
+<td>Narrow widths</td>
+<td>keeps a minimum width (the quotation table needs 1,640 px) and scrolls sideways</td>
+<td>each column has a priority; low-priority columns hide (still in Columns and in Export) from 1199 down; sideways scroll only if still needed, with the first column frozen; below 600 the list becomes cards (3.8)</td>
+</tr>
+<tr>
+<td>Loading, error, empty</td>
+<td>the caller wraps it</td>
+<td>built in: table skeleton (3.20) inside the frame with the header visible; error state with "Try again" (3.19); first-use, filtered and all-clear empty states (3.19)</td>
+</tr>
+<tr>
+<td>Filters</td>
+<td>live outside the table, so a filtered list says "No quotations" (G04-P13)</td>
+<td>the filter bar (3.12) is passed in, so the table knows when filters hid every row</td>
+</tr>
+<tr>
+<td>Bulk destructive confirm</td>
+<td>navy button (DS1 item 11)</td>
+<td>the destructive confirm (3.16), red, naming the count</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Quotation row actions (KP-018), exactly:</strong> "Open / Edit" (<code>secondary sm</code>) · Download PDF · Print PDF · Share on WhatsApp · Duplicate (four named icon buttons) · "More actions" (Preview PDF, Copy link, Email). PDF actions stay disabled with the reason until a PDF is stored. That is about 250 px instead of 560.</p>
+<p><strong>Also moves onto it</strong> (DS1 §5.3): the finance <code>_ReportTable</code> (navy header band, 10 px capitals), the two Material <code>DataTable</code>s (CRM Insights, booking reports), and the list-of-cards screens that are really tables (finance vouchers, staff, packages, group tickets). Report tables gain right-aligned tabular money; no totals row is added unless the screen shows one today.</p>
+<p><strong>Resolves:</strong> G04-P1 and G04-P2 (blockers, G04-S1, G04-S8), G04-P3 and G04-P28 (G04-S5, G04-S8), G04-P17, G05-P23 (G05-S4), G02-P24 (four 13-column tables with 9.5 px headings, G02-S18), G11-P22 (raw money in the table, G11-S1), G10-P49 (search matches "12500" but not "12,500" as printed, G10-S3: search also matches the formatted amount), G05-P13 and G11-P9 (two search boxes; with 3.12), DS1 item 3 (four table grammars).</p>
+<h3 id="38-list-as-cards-phones">3.8 List as cards (phones)</h3>
+<p><strong>In plain words.</strong> Below 600 px every table becomes a stack of cards, one per row, three lines each: who and what state, which number and when, how much and what to do. Tap a card to open it full screen.</p>
+<ul>
+<li><strong>Anatomy:</strong> card (<code>surface</code>, 1 px <code>borderSubtle</code>, <code>container</code> corner, 12 px padding, 72 px minimum, 8 px apart): line 1 the row's name (<code>bodyStrong</code>) and its status pill on the right; line 2 the reference (<code>reference</code> style, no chip) and date in <code>caption</code>; line 3 the amount (<code>cellStrong</code>, right) and the row's main action or icons.</li>
+<li><strong>Row actions on a phone:</strong> "Open / Edit" plus Download, Print, Share on WhatsApp and Duplicate as 44 px icon buttons with the word under each when space allows (four fit in 358 px), then "More actions"; all one tap from the card, as KP-018 requires.</li>
+<li><strong>States:</strong> hover and focus as 3.0; pressed <code>rowHover</code>; selected (in select mode) <code>selected</code> ground, 3 px <code>selectionEdge</code>, a tick <code>Checkbox</code> at the left.</li>
+<li><strong>Rules:</strong> same data, same filters, same order and same memory as the desktop table (one component, two layouts, RS §12); bulk actions appear through a "Select" button in the filter bar; the pager stays at the end; the KPI strip above is a 2-column grid (3.11).</li>
+</ul>
+<p><strong>Resolves:</strong> G04-P1 and G04-P3 at phone width, G04-P21 (G04-S1), G12-P12 (the Leads header and table on a phone, G12-S1), G13-S2 and G13-S7 (package and group ticket rows that break), G14-S2 (user rows that break), DS2 gap 3 (every table scrolls sideways at 390 px).</p>
+<h3 id="39-card-and-detail-list">3.9 Card and detail list</h3>
+<p><strong>In plain words.</strong> One kind of card for everything that groups information, instead of three card recipes and 136 hand-drawn boxes (DS2 gap 9). Inside cards, "label: value" facts line up in two columns on a computer and stack on a phone.</p>
+<ul>
+<li><strong>Card anatomy:</strong> optional header (<code>cardTitle</code>, optional one-line description in <code>caption</code>, up to two <code>quiet</code> actions or a "More" menu on the right) · body · optional footer. 16 px padding (12 below 600), <code>surface</code>, 1 px <code>borderSubtle</code>, <code>container</code> corner, no shadow.</li>
+<li><strong>Variants:</strong> <code>plain</code>; <code>interactive</code> (the whole card is one button: hover <code>rowHover</code> and border <code>borderControl</code>, focus ring, pressed 99%; used for "Continue where you left off", KP-001); <code>selected</code> (<code>selected</code> ground, 3 px <code>selectionEdge</code>); <code>inset</code> (<code>surfaceSunken</code>, no border: a group inside a card, a sheet or a dialog).</li>
+<li><strong>Detail list:</strong> label column 140 px (<code>label</code>, <code>textMuted</code>), value <code>bodyStrong</code>, 12 px between rows; stacks label-over-value below 600 (today a fixed 150 px label leaves half a phone dialog for the value, DS1 §5.10); an empty value is hidden as today, or shows "Not set" where the absence matters (BF-104); references in the chip (3.22); money right-aligned only inside tables. The class stays <code>DetailRow</code> (<code>attribution_labels_test</code> reads <code>DetailRow('Source', …)</code> from source).</li>
+<li><strong>Dark mode:</strong> cards read their colours from the role layer only; the four dashboard widgets that hard-code white today (G02-P4) cannot recur because the card takes no colour arguments.</li>
+</ul>
+<p><strong>Resolves:</strong> G02-P4 (G02-S11, G02-S12), DS2 gap 9, DS1 item 5 (three panels). <strong>Replaces:</strong> <code>AdminPanel</code>, <code>DashboardPanel</code>, finance <code>_PanelCard</code>, 33 Material <code>Card</code>s, <code>DashboardSectionHeader</code>, <code>_DashboardEmpty</code>'s box. <code>DashboardPanel</code>, <code>DashboardKpiCard</code> and <code>DashboardSectionHeader</code> keep their constructors as thin wrappers until the golden test file that builds them is updated in the same commit (KP-168; a compile error there fails <code>flutter analyze</code>).</p>
+<h3 id="310-status-pill-and-its-fixed-vocabulary">3.10 Status pill and its fixed vocabulary</h3>
+<p><strong>In plain words.</strong> Every status is a short word in a soft coloured pill with a small dot. The colour has one of six meanings and no screen chooses its own colour. Pills only show; to filter by status you use the filter bar.</p>
+<ul>
+<li><strong>Anatomy:</strong> 6 px dot (drawn, not a character; <code>idle</code> is a hollow ring so it differs by shape as well as colour) · word in <code>badge</code> (12 px Nunito 600, sentence case) · 8 px sides, 20 px tall, <code>pill</code> corner, the tone's opaque ground and a 1 px border of the tone's text colour at 16%, so a pill still has an edge on a selected row.</li>
+<li><strong>Variants:</strong> <code>subtle</code> (default); <code>strong</code> (white on the tone's colour) only for urgent states ("Departs today, not ready", RS §8); <code>with count</code> ("Overdue · 2").</li>
+<li><strong>States:</strong> none: pills are not buttons (Stripe: "badges are read-only"). Two pills that can contradict each other on one row (G07-P54: green "Active" beside red "Rejected by Meta") become one pill with the word that matters.</li>
+<li><strong>Rules:</strong> a screen maps its status words to a tone in one table; the pill draws the tone. The <strong>stored or sent value never changes</strong>: statuses, client types and voucher scopes are sent to the server as their display labels (AUDIT §9), so sentence case is applied at the pill by a display map, never in the stored value, and never in derived labels that tests pin ("NO VENDOR MATCHED", "HELD", "DELIVERY FAILED" in <code>request_state_test</code>: change the display at the pill, GR §3.3).</li>
+</ul>
+<p><strong>The vocabulary.</strong> Today's mappings are kept where a written decision exists; the rest are proposals that wait for the flag named.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Domain (where the words live)</th>
+<th>Words as stored</th>
+<th>Tone</th>
+<th>Status of the mapping</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Quotation (<code>admin_quotation_models.dart:66-74</code>)</td>
+<td>Draft</td>
+<td>waiting</td>
+<td>kept (decision at <code>admin_quotation_list.dart:191-215</code>)</td>
+</tr>
+<tr>
+<td></td>
+<td>Sent · Partially Paid</td>
+<td>working</td>
+<td>kept</td>
+</tr>
+<tr>
+<td></td>
+<td>Follow-up</td>
+<td>needsReview</td>
+<td>kept</td>
+</tr>
+<tr>
+<td></td>
+<td>Confirmed · Fully Paid · Paid Closed</td>
+<td>good</td>
+<td>kept</td>
+</tr>
+<tr>
+<td></td>
+<td>Expired</td>
+<td>bad</td>
+<td>kept</td>
+</tr>
+<tr>
+<td></td>
+<td>Cancelled</td>
+<td>idle</td>
+<td>kept</td>
+</tr>
+<tr>
+<td>Booking stage (<code>booking_crm.dart:62-90</code>)</td>
+<td>Confirmed</td>
+<td>waiting</td>
+<td>proposal; stages never move today (BF-84)</td>
+</tr>
+<tr>
+<td></td>
+<td>Processing · Travelling</td>
+<td>working</td>
+<td>proposal (BF-84)</td>
+</tr>
+<tr>
+<td></td>
+<td>On hold</td>
+<td>needsReview</td>
+<td>proposal (BF-84)</td>
+</tr>
+<tr>
+<td></td>
+<td>Ready for travel · Travel completed · Completed</td>
+<td>good</td>
+<td>proposal (BF-84)</td>
+</tr>
+<tr>
+<td></td>
+<td>Cancelled</td>
+<td>idle</td>
+<td>proposal (BF-84)</td>
+</tr>
+<tr>
+<td>Supplier request (<code>procurement.dart:90-102</code>)</td>
+<td>New · Sent to vendors · Waiting for vendor response · Some vendors have replied</td>
+<td>waiting</td>
+<td>proposal, only if BF-88 (a); today ten of these share one gold</td>
+</tr>
+<tr>
+<td></td>
+<td>Quotations received · Under review · Rate selected</td>
+<td>working</td>
+<td>proposal (BF-88)</td>
+</tr>
+<tr>
+<td></td>
+<td>Awaiting customer confirmation · Payment pending</td>
+<td>needsReview</td>
+<td>proposal (BF-88)</td>
+</tr>
+<tr>
+<td></td>
+<td>Confirmed · Completed</td>
+<td>good</td>
+<td>proposal (BF-88); the "Completed" filter stops including cancelled requests only if BF-88 (a)</td>
+</tr>
+<tr>
+<td></td>
+<td>Cancelled</td>
+<td>idle</td>
+<td>proposal (BF-88)</td>
+</tr>
+<tr>
+<td>Request pipeline and delivery (<code>request_state.dart</code>, its own <code>RequestTone</code>: bad, warn, good, quiet)</td>
+<td>NO VENDOR MATCHED · DELIVERY FAILED …</td>
+<td>bad › bad, warn › needsReview, good › good, quiet › idle</td>
+<td>kept meanings; <code>RequestTone</code> folds into <code>StatusTone</code>; "not set up" versus "failed" waits for BF-94</td>
+</tr>
+<tr>
+<td>Supplier and customer sheet words (<code>functions/vendor-status.js</code>, <code>functions/track.js</code>, glossary in <code>procurement_settings.dart</code>)</td>
+<td>AWAITING VENDOR RESPONSE, NEED BOOKING …</td>
+<td>per the request mapping</td>
+<td>words untouchable: written to suppliers' sheets by the server and pinned as literals by <code>check_glossary</code></td>
+</tr>
+<tr>
+<td>Leads, invoices, campaigns, staff, templates</td>
+<td>as stored per screen</td>
+<td>mapped in each screen batch</td>
+<td>each mapping is a one-line meaning decision; anything that changes a filter's grouping is flagged</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Resolves:</strong> G05-P11 (8.5 px pills, G05-S3), G06-P29 (G06-S8), G02-P32 (a green tick on "queued", G02-S21), G07-P54 (G07-S10), G09-P6 (calendar chip colours that disagree with their legend, G09-S9), G05-P16 (with BF-88), DS1 item 9 and DS2 gap 9 (11 pill builders, colour chosen at the call site). <strong>Replaces:</strong> <code>StatusPill(text, color)</code> (the colour argument goes; <code>StatusPill.tone</code> stays, as <code>console_states_test</code> pins it), the 10 private pill builders, <code>AdminColors.statusColors</code>.</p>
+<h3 id="311-kpi-strip">3.11 KPI strip</h3>
+<p><strong>In plain words.</strong> The row of numbers above a list is one strip divided into segments. Each segment is a saved view: tap it and the list shows exactly the rows it counted, and the segment stays highlighted. A figure that is still loading shows a grey bar, never a confident "0".</p>
+<ul>
+<li><strong>Anatomy:</strong> one surface (<code>surface</code>, 1 px <code>borderSubtle</code>, <code>container</code> corner), segments divided by 1 px <code>borderSubtle</code>; each segment: label (<code>caption</code>, <code>textMuted</code>, sentence case), figure (<code>kpiFigure</code>, tabular), optional one-line explanation of what is counted (<code>caption</code>), optional tone dot for a count that needs action.</li>
+<li><strong>States:</strong> hover <code>rowHover</code>; focus ring around the segment; pressed <code>surfaceSunken</code>; <strong>selected</strong>: <code>selected</code> ground inset 4 px with a 12 px corner and a 2 px ice-blue underline, the figure unchanged; <strong>loading</strong>: a skeleton bar in place of the figure; <strong>error</strong>: "—" with "Couldn't load" and the segment offers "Try again"; <strong>partial</strong>: when the figure counts a window, the explanation says so ("of the newest 300", BF-79).</li>
+<li><strong>Layout:</strong> up to 5 segments in one row from 980 px; 600 to 979 px wraps to two rows; below 600 a 2-column grid (never one tile per row and never sideways scrolling, which today push the list below the fold, G04-P21). The Dashboard keeps its 5/4/3/2 columns by the content pane's width (KP-171).</li>
+<li><strong>Rules:</strong> a segment and the list share one filter function, so the number is the number of rows it opens (RS principle 3); where today's counts and filters differ, the owner decides first (BF-89 for the quotation tiles, BF-111 for the dashboard tiles' wording). A segment's figure never animates or counts up (2.6).</li>
+</ul>
+<p><strong>Resolves:</strong> G04-P7 (with BF-89, G04-S2), G04-P21 (G04-S1), G02-P1 ("Rs 0" while loading, G02-S6), G02-P5 and G02-P6 (G02-S11), G05-P11 (G05-S3), G10-P60 (G10-S25). <strong>Keeps:</strong> KP-017 (Drafts, Sent to customer, Confirmed, Follow-up needed; the test's capitals change with the test, GR §3.4), KP-171. <strong>Replaces:</strong> <code>StatCard</code>, <code>DashboardKpiCard</code>, finance <code>_Kpi</code>, <code>_kpi</code>, <code>_stat</code>, <code>_kpiStrip</code>, <code>_kpiRow</code>, <code>_KpiWrap</code>, <code>_tiles</code>, <code>_fig</code> (DS2 gap 9); restyles G02-S17, G02-S30, G08-S2, G12-S2.</p>
+<h3 id="312-filter-bar-with-the-one-search-box">3.12 Filter bar (with the one search box)</h3>
+<p><strong>In plain words.</strong> Above every list: one search box, the filters as small buttons that show what they are set to ("Status: Sent"), and "Clear filters". Filters stay as you left them when you switch tabs and come back.</p>
+<ul>
+<li><strong>Anatomy:</strong> search field (says what it searches: "Search number, customer, phone or PNR"; clear button "Clear search"; 250 ms debounce) · filter chips (<code>md</code> 36 px; reads "Status" when unset, "Status: Sent" when set, with an × named "Clear status filter") · "Clear filters" (<code>quiet</code>, shown when any filter is set) · result count ("12 of 312", <code>caption</code>) · on the right, the table's Columns and Export.</li>
+<li><strong>Below 600:</strong> search full width, then a "Filters (2)" button opening a full-screen sheet with the selects and a sticky "Show 12 results" button.</li>
+<li><strong>States:</strong> chip hover, focus, pressed as <code>secondary</code> buttons; set chips use <code>selected</code> ground; a chip whose options failed to load shows the select's failed state.</li>
+<li><strong>Rules:</strong> one search per page (today two on the desk, the invoices page and others); filters are kept in the table's per-session memory (KP-025, GR §5) and survive tab switches (G04-P61); laid out in a <code>Wrap</code>, never a <code>Row</code> with a <code>Spacer</code> (G05-P14 is today's case: five chips, a <code>Spacer</code>, a 220 px search and two icons in one <code>Row</code>).</li>
+</ul>
+<p><strong>Resolves:</strong> G05-P13 (G05-S4), G11-P9 (G11-S1), G04-P61 (G04-S1), G05-P14 (G05-S4), G04-P13 with 3.19, DS1 item 13 (two search styles; "Status: All" repeated in every option). <strong>Replaces:</strong> <code>ToolbarSearch</code>, <code>FilterDropdown</code>, the AppTable search as a separate box.</p>
+<h3 id="313-tabs">3.13 Tabs</h3>
+<p><strong>In plain words.</strong> Tabs switch between areas of one page. They are written in normal sentence case, can show a count, and never sit inside another set of tabs.</p>
+<ul>
+<li><strong>Anatomy:</strong> labels in <code>label</code> (13 px Nunito 600; selected <code>textPrimary</code>, others <code>textMuted</code>), 40 px tall (44 below 600); optional count in a neutral <code>badge</code>; 2 px <code>link</code> underline under the selected tab (the colour <code>console_theme_test</code> pins), sliding with <code>move</code> 160 ms; a hairline <code>borderSubtle</code> under the whole row.</li>
+<li><strong>States:</strong> hover <code>rowHover</code> behind the label; focus ring; disabled with the reason as tooltip.</li>
+<li><strong>Rules:</strong> sentence case ("Bookings and vouchers", not "BOOKINGS &amp; VOUCHERS"); scrolls sideways with a fade at the edge when the row overflows; more than six tabs is a sign the page should be split (Website Content has ten, screen plan); a tab's content area shows a skeleton while loading but the tab row never disappears (Stripe, RS §7); a segmented control is used only to switch views of the same data (List / Calendar, pinned <code>label: Text('Calendar')</code>), never for navigation; no tabs inside tabs (G04-P23); each tab has an address (D1 §2.7).</li>
+</ul>
+<p><strong>Resolves:</strong> G04-P23 (G04-S7), G02-P35 (system words in capitals as tab names, G02-S23), DS1 item 10 (three casings, tabs versus segmented buttons). <strong>Replaces:</strong> 7 bare <code>TabBar</code>s, the quotation module's own indicator override.</p>
+<h3 id="314-page-header">3.14 Page header</h3>
+<p><strong>In plain words.</strong> The top of every page: its name, one line that says what it is for or whose records you are seeing, and the one main button on the right (at the bottom of the screen on a phone). Everything else is under "More".</p>
+<ul>
+<li><strong>Anatomy</strong> (D1 §2.5): title (<code>pageTitle</code>) with an optional count badge · description (<code>body</code>, <code>textSecondary</code>, one line: "Showing your quotations" / "Showing all staff's quotations", RS §11) · on the right: up to two <code>secondary</code> or <code>quiet</code> buttons, a "More" menu (<code>PopupMenuButton&lt;String&gt;</code>: import, export, settings, guides), and the one <code>primary</code> button.</li>
+<li><strong>Below 600:</strong> title and description wrap; secondary actions move into More; the primary becomes a sticky <code>lg</code> bar at the bottom of the screen, and toasts appear just above it.</li>
+<li><strong>Rules:</strong> a read-only page has no primary button rather than an invented one (D1); the parameters are named <code>primary</code>, <code>secondary</code> and <code>more</code>, <strong>not <code>actions</code></strong>, because <code>check_dialog_actions</code> fails any <code>actions: [</code> list with an <code>Expanded</code> child (GR §1.9) and the title block needs one; <code>SectionToolbar(title:, subtitle:, count:)</code> keeps working as a wrapper for the golden test.</li>
+</ul>
+<p><strong>Resolves:</strong> G05-P7 (toolbar of 5 to 12 chips and five buttons, G05-S1), G12-P12 (header taller than a phone, G12-S1), G11-P9 (three export buttons), G04-P17, DS1 item 6 (page titles at 19, 22, 24 px or none). <strong>Replaces:</strong> <code>SectionToolbar</code>'s layout, the 11 hand-written page titles, <code>DashboardSectionHeader</code>.</p>
+<h3 id="315-dialog-side-sheet-and-full-screen-sheet">3.15 Dialog, side sheet and full-screen sheet</h3>
+<p><strong>In plain words.</strong> Three kinds of window, chosen by size of task (D1 §2.5): a small box for a question or up to three fields; a panel sliding in from the right for forms; the whole screen on a phone. All three keep your typing if you click outside by mistake, and show their result inside themselves, never behind.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>When</th>
+<th>Size</th>
+<th>Renders</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Small dialog</td>
+<td>a yes/no, a confirmation, up to 3 fields</td>
+<td>400 or 560 wide by <code>dialogWidth</code> (48 px margin, 280 floor, KP-169)</td>
+<td><code>Dialog</code> / <code>AlertDialog</code></td>
+</tr>
+<tr>
+<td>Side sheet</td>
+<td>create and edit forms on 600 px and wider</td>
+<td>560 (forms), 720 (wide forms); full height; from the right</td>
+<td>a route above the page</td>
+</tr>
+<tr>
+<td>Full-screen sheet</td>
+<td>every form, the peek, filters and pickers below 600</td>
+<td>full screen, square corners</td>
+<td>a full-height <code>BottomSheet</code> (keeps the pinned type)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The quotation builder stays its own full page (KP-001, KP-002, KP-003; D1).</p>
+<ul>
+<li><strong>Anatomy:</strong> header (<code>sectionTitle</code>, the reference chip when it concerns a record, close button named "Close"); scrolling body (24 px padding, 16 below 600, marked generous); sticky footer (quiet Cancel, one primary; a destructive entry point at the far left via <code>actionsAlignment</code>). Full-screen sheets put close on the left of the header and the primary as an <code>lg</code> bar at the bottom.</li>
+<li><strong>States:</strong> opening (<code>overlayIn</code>); loading content (skeleton in the body, primary disabled with "Loading…"); saving (primary in loading, fields read-only); failed (a danger banner at the top of the body, focus on the first wrong field, nothing closes); done (closes and shows a toast, or stays with a success banner when the result must be read, as the journal's "Journal <ref> posted" does today, G11-S26).</li>
+<li><strong>Rules:</strong> clicking outside or Esc closes only an untouched window; with changes, the leave check asks first (D1 §2.9: "Keep editing" / "Leave without saving"); 19 different widths become three (400, 560, 720); <code>Spacer</code> and <code>Expanded</code> never sit directly in <code>actions:</code>.</li>
+</ul>
+<p><strong>Resolves:</strong> G10-P58 (one click outside a finance form discards it, G10-S8), G12-P6 (G12-S23), G03-P4 (blocker, with D1, G03-S5), G05-P46 and G06-P6 (footers that overflow, G05-S16, G06-S1), G03-P27 (the new-quotation popup is 262 px wide inside on a phone, G03-S3: full-screen sheet below 600, same two questions, KP-002), G05-P32, G06-P5, G10-P12 (results behind the dialog), DS1 item 12 (19 widths, no shell, no phone behaviour).</p>
+<h3 id="316-confirm-before-damage">3.16 Confirm before damage</h3>
+<p><strong>In plain words.</strong> The console asks before it does something that cannot be undone, names the record and the consequence, and puts the action's own name on the red button ("Cancel booking", "Keep booking"). For things that can be undone it does not ask; it offers "Undo".</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Level (RS §10)</th>
+<th>When</th>
+<th>What appears</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 reversible</td>
+<td>removing a line before Save, discarding a browser-kept draft, clearing filters</td>
+<td>no question; a toast with "Undo" for 6 s</td>
+</tr>
+<tr>
+<td>2 one record, permanent</td>
+<td>deleting an invoice, cancelling a booking, suspending a colleague, deleting a cost line</td>
+<td>a small dialog: title "Cancel booking MFLY-BKG-…?"; body says what happens and what is not undone; buttons "Keep booking" (quiet, focused by default) and "Cancel booking" (<code>danger</code>)</td>
+</tr>
+<tr>
+<td>3 many records, or wide reach</td>
+<td>bulk delete, deleting a party with ledger history</td>
+<td>as level 2, plus "Type 4 to confirm" (the count, or the record number) before the red button wakes</td>
+</tr>
+<tr>
+<td>irreversible, not destructive</td>
+<td>issuing a number: a voucher, a status that creates a booking number</td>
+<td>a small dialog with a <code>primary</code> (navy) button naming what will be created; the voucher repeat case waits for BF-08</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Rules:</strong> Enter never confirms a level 2 or 3 dialog by default; the safe button has focus; destructive entry points never sit beside Close (G08-P31); the Urdu / English pre-print choice is <strong>not</strong> a confirmation and stays exactly as it is (KP-009); sends that skip a preview are an owner decision (BF-129).</li>
+<li><strong>Keeps the pins:</strong> <code>confirmDialog</code> keeps its API with <code>confirmLabel</code> now required; AppTable's "Delete 4 rows?" title stays, its button becomes red.</li>
+</ul>
+<p><strong>Resolves:</strong> the 11 actions that act at once (DS2 §6.2), among them G09-P2 (blocker, G09-S11), G04-P6 and G03-P7 (discard draft: Undo, not a dialog, KP-001), G14-P3 (G14-S2), G03-P6 (G03-S11), G14-P44 (G14-S22); G04-P30 (G04-S9) and G03-P8 (G03-S19) at the "irreversible" level; G05-P49 and G06-P8 (status chips that publish to the customer's tracker) are given level 2 in their screen batch. Two implementations and 11 button wordings become one (DS2 gap 6).</p>
+<h3 id="317-toast-and-the-guarded-action-behind-it">3.17 Toast, and the guarded action behind it</h3>
+<p><strong>In plain words.</strong> After every action, a short message at the bottom says what happened: "Quotation saved · MFLY-UMR-2026-0042". If something failed it says what failed, whether anything changed and what to do, with "Details" for the technical part. Messages appear above any open window, one at a time.</p>
+<ul>
+<li><strong>Anatomy:</strong> <code>inverseSurface</code> (navy; the theme pin "snackbar ground = ink800, floating" holds), <code>float</code> corner, level 2; tone icon 20 (success, error, warning, info colours in section 2.1); text 14 px Nunito 600, aim for 40 characters or fewer (record numbers excepted; RS §5.1); one action ("Undo", "View", "Try again") in <code>gold300</code>; a close button on failure toasts.</li>
+<li><strong>Placement:</strong> bottom centre on desktop, full width minus 16 px on a phone above the sticky main button; on the root overlay at layer 60, so a result raised inside a dialog is seen (G05-P32, G06-P5).</li>
+<li><strong>Timing:</strong> 4 s; 6 s with an action; failure toasts stay until closed; timers pause on hover and while the browser tab is hidden (emil-design-eng, Sonner); a new toast replaces the current one, except that a failure is never replaced by a success.</li>
+<li><strong>The guarded action</strong> (<code>runGuarded</code> upgraded in place, 40 call sites): pending → the pressed button shows loading; success → <strong>always</strong> a toast (17 of 40 call sites show nothing today, DS1 §5.7); failure inside a dialog or sheet → a banner in it (3.18); failure on a page → a failure toast. Failure words come from a code-to-words map: what failed in business words, whether anything changed, what to do next; the server's error codes are unchanged and shown behind "Details", copyable for the owner (RS §5.3). The pinned sentences stay: "Your account does not have permission for this action. Ask an admin to grant it under User Management." and "… not lost data" (<code>console_states_test</code>). <code>Failed: $e</code> disappears.</li>
+<li><strong>Undo only when real</strong> (RS §5.1): a browser-kept draft discard, a line removed before Save, a filter change. Never on a number issued, a status that creates a booking, or a voucher posted.</li>
+</ul>
+<p><strong>Resolves:</strong> DS2 gap 2 (157 snackbars, 126 with no colour, 48 printing the raw exception, 0 with Undo), G04-P52 (G04-S19), G10-P15, G08-P47, G02-P48 (G02-S1), G08-P5, G12-P2, G14-P2 (saves with no message), G13-P27 and G07-P50 (silent success), G05-P53 (progress only behind a dialog, G05-S22), G06-P38 (G06-S11). FC's 15 accounts and admin actions with no message are covered by the same rule.</p>
+<h3 id="318-inline-banner">3.18 Inline banner</h3>
+<p><strong>In plain words.</strong> A message that stays on the page, at the top of the thing it is about, until the situation changes: a draft you can restore, a list that could not load, a save that failed inside a form, sample data on screen.</p>
+<ul>
+<li><strong>Anatomy:</strong> tone icon 20 · title (<code>bodyStrong</code>) · message (<code>bodyRead</code>, two lines at most, 520 px reading width) · up to two actions (<code>quiet</code> or one <code>secondary</code>) · a close button only if the banner may be dismissed. Tone ground from section 2.1, <code>textPrimary</code> text (12.33 to 13.21:1), a 3 px left edge in the tone's text colour.</li>
+<li><strong>Variants:</strong> info, success, needs-you, problem, and <strong>pending</strong> (a thin progress bar and elapsed time for jobs that outlive their button: "Storing in Drive… (14s)"); the <strong>system</strong> variant is the connection banner above the top bar (G01-S21, G02-S20; its timing rules stay, KP-163, BF-108).</li>
+<li><strong>Rules:</strong> a banner's action does what its words promise (G02-P30: "retry" with no retry); a long explanation goes here, not in a toast; at most one banner per area.</li>
+</ul>
+<p><strong>Restyles, keeping their words:</strong> the autosave restore banner (G03-S8, KP-001: "Restore draft"), "Masters could not load …" (G03-S26), the save result box with "Retry save with the SAME number" (G03-S27, pinned), the sample-rows notice (G04-S22), the numbering notice (G04-S4). <strong>Resolves:</strong> G02-P30 (G02-S20), G04-P44 (sample rows that look real, G04-S13), G06-P15 (a small italic line that hides a failed document read, G06-S3), G05-P32, G06-P5, G10-P12.</p>
+<h3 id="319-empty-error-and-no-access-states">3.19 Empty, error and no-access states</h3>
+<p><strong>In plain words.</strong> An empty list says why it is empty and what to do next. "You have no quotations yet" and "Your filters hide every quotation" are different messages. A list that failed to load says so and offers "Try again"; it never pretends to be empty.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Variant</th>
+<th>Title</th>
+<th>Message</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>first use</td>
+<td>"No quotations yet"</td>
+<td>what the page is for, under 14 words</td>
+<td>the page's main action, named like the title ("New quotation")</td>
+</tr>
+<tr>
+<td>filtered empty</td>
+<td>"No quotations match these filters"</td>
+<td>which filters are set</td>
+<td>"Clear filters" (never the create button)</td>
+</tr>
+<tr>
+<td>all clear</td>
+<td>"Nothing needs attention"</td>
+<td>the Booking CRM model: "This is the state to aim for."</td>
+<td>none</td>
+</tr>
+<tr>
+<td>could not load</td>
+<td>"Couldn't load quotations"</td>
+<td>"This is a connection problem, not lost data."</td>
+<td>"Try again" (pinned) and "Details"</td>
+</tr>
+<tr>
+<td>no access</td>
+<td>"You don't have access to this list"</td>
+<td>the permission sentence in business words, never a permission key</td>
+<td>none</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Anatomy:</strong> 24 px icon in a 48 px circle of <code>selected</code> · title <code>cardTitle</code> · message <code>bodyRead</code> · one action. 24 px padding, marked generous. No illustrations (bytes, and they say nothing; RS §6).</li>
+<li><strong>Order of truth:</strong> loading first, then error, then empty, then content (Stripe, RS §6): a list never shows "No vendors yet" while it is still loading or after it failed.</li>
+</ul>
+<p><strong>Resolves:</strong> G12-P1 (blocker, G12-S20), G04-P13 (G04-S1), G05-P15 (G05-S4), G06-P85 (G06-S13), G08-P21 (G08-S4), G10-P16 (G10-S3), G13-P12 and G13-P13 (G13-S1, G13-S6), G14-P4 (G14-S1), G04-P42 (a tab that promises a log and shows nothing, G04-S15), G06-P42 and G06-P71 (loading shown as empty, G06-S13, G06-S23), G02-P39 (G02-S26), G09-P3 (G09-S1), G10-P27 (G10-S14), G13-P11 (G13-S10), G12-P9 (permission keys on screen, G12-S8). <strong>Replaces:</strong> <code>EmptyState</code> (upgraded in place), AppTable's empty, <code>_DashboardEmpty</code>, six empty-state builders and 143 ad-hoc "No … yet" strings (DS2 gap 13); <code>AsyncSection</code>'s error text drops the exception into Details.</p>
+<h3 id="320-skeleton">3.20 Skeleton</h3>
+<p><strong>In plain words.</strong> While data loads, a grey outline of the page appears in its place, so nothing jumps when the data arrives. The page title, tabs and filters appear at once; only the data area waits.</p>
+<ul>
+<li><strong>Shapes</strong> (four, not one): table rows (header plus 8 rows; key <code>console-table-skeleton</code>), phone cards (5 cards), detail (header plus two sections), KPI figures (a bar per segment). The generic <code>AsyncSection</code> skeleton (key <code>console-skeleton</code>) becomes the shape of what it wraps instead of three KPI blocks over every screen (DS1 §5.8).</li>
+<li><strong>Look:</strong> <code>surfaceSunken</code> bars, <code>control</code> corners, pulsing 0.45 to 0.80 over 1,100 ms, appearing only after 200 ms (RS §7); still at 0.60 under reduced motion.</li>
+<li><strong>Rules:</strong> no spinner for a page or a list (tests pin the absence of <code>CircularProgressIndicator</code> in loading states); a form opened from a saved record is skeleton and locked until its data is there, so Save cannot overwrite real data with a blank form (G03-P22; G05-P60 with BF-19).</li>
+</ul>
+<p><strong>Resolves:</strong> G03-P22 (G03-S9), G05-P60 (blocker, with BF-19, G05-S12), G02-P1 (G02-S6), G10-P8 (blocker, no sign on "From Booking", G10-S15: button loading), DS2 gap 1 (106 reads that fall back to "empty"). <strong>Keeps:</strong> KP-170 and both skeleton keys.</p>
+<h3 id="321-pager">3.21 Pager</h3>
+<p><strong>In plain words.</strong> Below a long list: where you are ("1–50 of 312") and buttons for the previous and next page.</p>
+<ul>
+<li><strong>Anatomy:</strong> "1–50 of 312" (<code>caption</code>, en dash, pinned) · previous and next icon buttons named "Previous page" and "Next page" (pinned) · "1 / 7" (pinned) · 50 rows per page (pinned default). Below 600 the buttons are 44 px and centred.</li>
+<li><strong>States:</strong> a button at the end of the list is disabled with the reason "This is the last page".</li>
+<li><strong>Rules:</strong> where the console loads only a window of records, the pager says so ("Showing the newest 300 · Load older", D1; BF-79); report previews keep "Load more" and "The export contains all of them." (pinned by <code>booking_reports_test</code>).</li>
+</ul>
+<p><strong>Resolves:</strong> the 9 px pager text (DS1 §3.4), G02-P7 (counts from the newest 250 shown as totals, with BF-79).</p>
+<h3 id="322-reference-chip-the-signature">3.22 Reference chip (the signature)</h3>
+<p><strong>In plain words.</strong> Every record number looks like a small ticket stub you can copy with one click.</p>
+<ul>
+<li><strong>Anatomy:</strong> <code>selected</code> ground #E8F2FC, 3 px ice-blue left edge, the number in <code>reference</code> (Montserrat 600, 13 px, tabular, <code>textPrimary</code>, 13.19:1), a copy icon button named "Copy number", <code>control</code> corner, 24 px tall inline or 28 px in headers.</li>
+<li><strong>States:</strong> hover shows a <code>borderControl</code> edge; focus ring; after copying, the icon becomes a tick for 1.5 s and the screen reader says "Copied" (no toast, to avoid two messages for one tap).</li>
+<li><strong>Rules:</strong> displays the number exactly as issued; never formats, shortens or re-cases it (numbering is a hard constraint); in dense table cells the number is plain <code>cellStrong</code> text and the chip appears in headers, peeks, cards, dialogs, toasts and the voucher picker; where a record has no number yet, the chip says "No number yet · issued on save" (the builder's wording, pinned "number issued on save").</li>
+</ul>
+<p><strong>Resolves:</strong> G04-P30 (the voucher form shows only a quotation number in a text box with no customer, G04-S9: the picker rows read "MFLY-BKG-… › MFLY-UMR-… · Customer"), and supports D1's Related strip (§2.8).</p>
+<h3 id="323-how-the-kept-quotation-features-sit-on-these-parts">3.23 How the kept quotation features sit on these parts</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Kept feature</th>
+<th>Restyled with</th>
+<th>What does not change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>KP-001 autosave and restore</td>
+<td>the builder's chip as a <code>caption</code> line with a cloud icon ("Autosave on" / "Autosaved 14:32"); restore as an info banner (3.18); "Continue where you left off" as an interactive card (3.9) with "Continue building" and "Discard draft" (Undo, 3.16 level 1)</td>
+<td>4 s autosave, one slot, never applied silently, all pinned labels; whether drafts cover edits of saved quotations is BF-68</td>
+</tr>
+<tr>
+<td>KP-002 guided new quotation</td>
+<td>small dialog on desktop, full-screen sheet on a phone (3.15); service choices as choice cards (3.4)</td>
+<td>the two questions, the step counts, "Create draft &amp; open builder", cancelling opens nothing</td>
+</tr>
+<tr>
+<td>KP-003 validity indicator</td>
+<td>a step rail: each step with a state icon (done: check icon in <code>good</code>; incomplete: <code>error_outline</code> in <code>needsReview</code> with the reason under its label in <code>caption</code>; to do: hollow circle), horizontal from 980 px, a vertical list below (no sideways scroll, G03-S7)</td>
+<td>the reasons' words; display only; never blocks moving between steps</td>
+</tr>
+<tr>
+<td>KP-017 list KPI strip</td>
+<td>3.11</td>
+<td>the four views and their filters (counts per BF-89)</td>
+</tr>
+<tr>
+<td>KP-018 per-row actions</td>
+<td>3.7 and 3.8</td>
+<td>all six one click from the row; PDF actions disabled with the reason</td>
+</tr>
+<tr>
+<td>KP-057 voucher picker</td>
+<td><code>free</code> searchable select (3.4) with reference chips (3.22)</td>
+<td>typed number as fallback; fills the number</td>
+</tr>
+<tr>
+<td>KP-008, KP-009 PDF themes and language gate</td>
+<td>the theme and language pickers (G03-S17) as choice cards</td>
+<td>the PDF designs, the themes and the gate dialog itself are not touched</td>
+</tr>
+<tr>
+<td>KP-161 dark mode</td>
+<td>the full dark column of section 2.1</td>
+<td>toggle, storage key <code>mf.console.dark</code>, navy rail, reset on leaving (D2-Q1)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="4-one-kit-instead-of-two">4. One kit instead of two</h2>
+<p><strong>In plain words.</strong> The "two kits" are really one: the older console kit carries every screen, and the newer "Mavens Live" token file is used by nothing (0 imports; DS1 §0.1, DS2 item 2). What makes the console look like two systems is the newest screens (sidebar, top bar, dashboard cards, quotations) typing their own numbers instead of using either (DS2 §11). So v2 deletes the unused file, keeps the older kit's working parts and upgrades them in place, then moves screens over family by family, deleting each home-made copy as its replacement lands.</p>
+<h3 id="41-what-each-old-piece-becomes">4.1 What each old piece becomes</h3>
+<p><strong>Tokens.</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Today</th>
+<th>Uses</th>
+<th>Becomes</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AdminColors</code>, <code>AdminSpacing</code>, <code>AdminRadius</code>, <code>AdminShadow</code>, <code>AdminType</code>, <code>AdminBreakpoints</code> in <code>design/admin_tokens.dart</code></td>
+<td>0</td>
+<td>deleted; the file becomes the v2 role layer (section 6)</td>
+<td>its colours fail contrast (textTertiary 2.57:1) and its <code>md</code>, <code>lg</code>, <code>xl</code> mean different numbers from <code>AppSpace</code> and <code>AppRadius</code> (DS1 item 21): adopting any of it would move every gap</td>
+</tr>
+<tr>
+<td><code>cc.ink800</code></td>
+<td>52</td>
+<td><code>textPrimary</code> (text) or <code>actionPrimary</code> (fill)</td>
+<td>by hand where it is a fill under white content (DS1 §6 point 4)</td>
+</tr>
+<tr>
+<td><code>cc.ink500</code></td>
+<td>57</td>
+<td><code>working</code> tone, "figure that matters", rail end</td>
+<td></td>
+</tr>
+<tr>
+<td><code>cc.gold600</code> / <code>gold700</code> ("gold" that has been blue since 2026-07-07)</td>
+<td>73 / 56</td>
+<td><code>link</code> / <code>linkPressed</code> (also the <code>waiting</code> tone text)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>cc.gold500</code> (ice blue)</td>
+<td>7</td>
+<td><code>focusRing</code>, <code>selectionEdge</code>, charts</td>
+<td></td>
+</tr>
+<tr>
+<td><code>cc.gold100</code>, <code>cc.mist</code>, <code>cc.paper</code>, <code>cc.surface</code></td>
+<td>17, 19, 10, 33</td>
+<td><code>selected</code>, <code>surfaceSunken</code> / <code>working</code> ground, <code>page</code>, <code>surface</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cc.line</code> / <code>cc.lineStrong</code></td>
+<td>71 / 1</td>
+<td><code>borderSubtle</code> / <code>borderControl</code> (fields, outlined buttons, table header rule)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>cc.textSecondary</code> / <code>textTertiary</code></td>
+<td>70 / 169</td>
+<td><code>textSecondary</code> / <code>textMuted</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cc.success</code>, <code>error</code>, <code>warning</code>, <code>info</code></td>
+<td>118, 203, 22, 1</td>
+<td>the six tones (3.10); <code>error</code> as a fill becomes <code>actionDanger</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>Colors.white</code> on a fill</td>
+<td>43</td>
+<td><code>onFill</code></td>
+<td>so dark mode cannot paint white on near-white again</td>
+</tr>
+<tr>
+<td>raw <code>Color(0x…)</code> in screens</td>
+<td>22 (DS1 §1.4)</td>
+<td>roles; the retired success green #1E8E5A in five literals becomes the <code>good</code> tone</td>
+<td>the WhatsApp bubble mock-up colours in <code>admin_whatsapp_templates.dart</code> stay: they imitate WhatsApp on purpose</td>
+</tr>
+<tr>
+<td><code>AppColors.*</code> read directly in console screens</td>
+<td>72</td>
+<td>roles, except the sign-in panel and the rail, which stay navy in both modes on purpose (DS1 §6 point 2, KP-166)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>AppType</code> 12 styles + 375 hand-typed sizes in 28 values</td>
+<td>830 + 375</td>
+<td>the 20 type roles (2.2)</td>
+<td><code>h2Page</code> › <code>pageTitle</code>; <code>h3</code> › <code>sectionTitle</code>; <code>h3().copyWith(fontSize: 15)</code> › <code>cardTitle</code>; <code>bodySmall</code> › <code>body</code>; <code>bodyDense</code> › <code>cell</code>; <code>labelSmall</code> › <code>caption</code>; <code>eyebrow</code> (91 calls at five sizes) › <code>caption</code>, <code>columnHeader</code> or <code>badge</code> by what it labels; <code>price</code> › <code>kpiFigure</code> or <code>moneyTotal</code>; <code>button</code> › <code>button</code>. The unambiguous ones can be moved by search (DS1 §9.5)</td>
+</tr>
+<tr>
+<td><code>AppSpace</code>, <code>AppRadius</code></td>
+<td>971, 128</td>
+<td>kept as they are</td>
+<td>253 raw <code>EdgeInsets</code> and 18 <code>circular(8)</code> move onto them</td>
+</tr>
+<tr>
+<td><code>AppShadows.rest</code> / <code>e1</code>-<code>e3</code></td>
+<td>5 / 8</td>
+<td><code>rest</code> leaves the console; <code>e1</code>-<code>e3</code> are the levels of 2.5</td>
+<td></td>
+</tr>
+<tr>
+<td><code>AppMotion.uiFast</code>, <code>uiBase</code>; 16 literal durations; <code>AppMotion.reduced</code></td>
+<td>2 (theme only)</td>
+<td><code>fast</code>, <code>base</code> and the other motion tokens; <code>ConsoleMotion.reduced</code></td>
+<td></td>
+</tr>
+<tr>
+<td>10 breakpoint numbers, two <code>AdminBreakpoints</code> classes</td>
+<td></td>
+<td><code>ConsoleBreakpoints</code> with four widths (2.7)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>AppTheme.console</code> (in the first-loaded file) and <code>consoleTheme()</code> for dark (built from Flutter's stock dark theme)</td>
+<td>1 + 1</td>
+<td>one <code>ConsoleTheme</code> with light and dark built from the same roles, inside the console's own part</td>
+<td>fixes G01-P40 in one file; <code>console_theme_test</code> moves with it</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Components.</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Today</th>
+<th>Call sites (DS1 §5)</th>
+<th>Becomes</th>
+<th>In place?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AppTable</code>, <code>AppColumn</code>, <code>AppBulkAction</code></td>
+<td>6 screens</td>
+<td>Table (3.7), cards on phones (3.8), pager (3.21)</td>
+<td>yes, same names and constructors</td>
+</tr>
+<tr>
+<td><code>StatusPill</code>, <code>StatusTone</code>; <code>RequestTone</code>; <code>AdminColors.statusColors</code>; 10 private pill builders</td>
+<td>45; 1; 0; 10</td>
+<td>Status pill (3.10)</td>
+<td><code>StatusPill.tone</code> stays (pinned); the raw-colour constructor goes</td>
+</tr>
+<tr>
+<td><code>StatCard</code>, <code>DashboardKpiCard</code>, finance <code>_Kpi</code> and seven more tile builders</td>
+<td>25; 4; …</td>
+<td>KPI strip (3.11)</td>
+<td><code>DashboardKpiCard</code> kept as a wrapper until its golden test is updated (KP-168)</td>
+</tr>
+<tr>
+<td><code>AdminPanel</code>, <code>DashboardPanel</code>, finance <code>_PanelCard</code>, Material <code>Card</code>, 136 hand-drawn boxes</td>
+<td>29; 4; …; 33; 136</td>
+<td>Card (3.9)</td>
+<td><code>AdminPanel</code> in place; <code>DashboardPanel</code> wrapper as above</td>
+</tr>
+<tr>
+<td><code>DetailRow</code></td>
+<td>59</td>
+<td>Detail list (3.9)</td>
+<td>yes (source-pinned name)</td>
+</tr>
+<tr>
+<td><code>SectionToolbar</code>, <code>DashboardSectionHeader</code>, 11 hand-written titles</td>
+<td>17; 1; 11</td>
+<td>Page header (3.14)</td>
+<td><code>SectionToolbar</code> becomes a wrapper</td>
+</tr>
+<tr>
+<td><code>EmptyState</code>, AppTable's empty, <code>_DashboardEmpty</code>, 6 builders, 143 strings</td>
+<td>14; …; …</td>
+<td>Empty, error and no-access states (3.19)</td>
+<td><code>EmptyState</code> in place</td>
+</tr>
+<tr>
+<td><code>AsyncSection</code>, <code>_ConsoleSkeleton</code>, <code>ConsoleTableSkeleton</code>, 24 bare spinners</td>
+<td>25; …; 2; 24</td>
+<td>Skeleton (3.20) and states (3.19)</td>
+<td>yes; keys kept (KP-170)</td>
+</tr>
+<tr>
+<td><code>confirmDialog</code>, AppTable's bulk confirm, 89 hand-built <code>AlertDialog</code>s</td>
+<td>20; 1; 89</td>
+<td>Confirm before damage (3.16), dialog shell (3.15)</td>
+<td><code>confirmDialog</code> in place</td>
+</tr>
+<tr>
+<td><code>dialogWidth</code>, 19 widths, <code>quotation_new_flow</code>'s own constraints</td>
+<td>70</td>
+<td>Dialog sizes 400 / 560 / 720 (3.15)</td>
+<td><code>dialogWidth</code> kept (KP-169)</td>
+</tr>
+<tr>
+<td><code>runGuarded</code>, ~150 inline <code>SnackBar</code>s</td>
+<td>40; ~150</td>
+<td>Guarded action and toast (3.17)</td>
+<td><code>runGuarded</code> in place</td>
+</tr>
+<tr>
+<td><code>FilterDropdown</code>, <code>ToolbarSearch</code>, AppTable's search</td>
+<td>21; 5</td>
+<td>Filter bar (3.12)</td>
+<td>replaced</td>
+</tr>
+<tr>
+<td><code>ConsoleSelectCard</code></td>
+<td>4</td>
+<td>Choice cards (3.4)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>InfoHint</code></td>
+<td>12</td>
+<td>a named <code>plain</code> icon button with a 40 px target, or the helper line under a field</td>
+<td>replaced</td>
+</tr>
+<tr>
+<td>139 / 99 / 155 Material buttons, 147 <code>IconButton</code>s</td>
+<td></td>
+<td>Button (3.1), Icon button (3.2)</td>
+<td>new; render the Material widget inside</td>
+</tr>
+<tr>
+<td>238 <code>TextField</code>, 15 <code>TextFormField</code>, 66 dropdowns, 15 date pickers</td>
+<td></td>
+<td>Field (3.3), Select (3.4), Date field (3.5), Money field (3.6)</td>
+<td>new</td>
+</tr>
+<tr>
+<td>7 <code>TabBar</code>, 6 <code>SegmentedButton</code></td>
+<td></td>
+<td>Tabs (3.13)</td>
+<td>new</td>
+</tr>
+<tr>
+<td><code>AppMeter</code>, <code>MoneyText</code>, <code>ResponsivePage</code>, <code>AdminQuotationButton</code>, <code>kAdminNavItems</code></td>
+<td>0 each</td>
+<td>deleted (the last two update the golden test file in the same commit, KP-168; <code>kAdminNavItems</code> is D1's)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>AdaptiveRow</code>, <code>DualPane</code></td>
+<td>1 each</td>
+<td>kept, reading <code>ConsoleBreakpoints</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>rs</code>, <code>rsBare</code>, <code>dayOf</code>, <code>momentOf</code></td>
+<td>4, 1, 4, 1 files</td>
+<td>kept as the only formatters (KP-172)</td>
+<td>the builder's price summary keeps its pinned "PKR 15400" format (<code>phase1_wizard_test</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="42-where-the-drift-is-concentrated">4.2 Where the drift is concentrated</h3>
+<p>From DS2 §11 (raw values = hand-typed colours, sizes, gaps and corners).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Lines</th>
+<th>Raw values</th>
+<th>Share raw</th>
+<th>Why it matters for the order</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>admin_hotel_desk.dart</code> (Procurement Desk)</td>
+<td>8,145</td>
+<td>218</td>
+<td>36%</td>
+<td>the largest: 85 hand-typed font sizes in 16 values, 33 dialogs, private pills; 13 rule rigs in <code>tool/rules/</code> read its source, so their strings are extracted before it is touched (GR item 13)</td>
+</tr>
+<tr>
+<td><code>quotation/admin_quotation_builder.dart</code></td>
+<td>3,833</td>
+<td>131</td>
+<td>38%</td>
+<td>no responsive logic at all; holds KP-001, KP-003 and the price summary pins</td>
+</tr>
+<tr>
+<td><code>admin_finance.dart</code></td>
+<td>3,652</td>
+<td>58</td>
+<td>21%</td>
+<td>its own KPI, panel, tile and report table; no page titles</td>
+</tr>
+<tr>
+<td><code>quotation/admin_quotation_bookings.dart</code></td>
+<td>822</td>
+<td>40</td>
+<td>47%</td>
+<td>KP-057, the vouchers tab</td>
+</tr>
+<tr>
+<td><code>widgets/admin_sidebar.dart</code></td>
+<td>433</td>
+<td>47</td>
+<td>80%</td>
+<td>source-pinned line by line by <code>console_states_test</code>; D1's shell batch</td>
+</tr>
+<tr>
+<td><code>admin_marketing.dart</code> · <code>campaign_routing_panel.dart</code> · <code>campaign_form_panel.dart</code></td>
+<td>1,544 · 516 · 431</td>
+<td>36 · 31 · 20</td>
+<td>45% · 42% · 56%</td>
+<td>outside both kits; <code>campaign_*</code> tests read the save code</td>
+</tr>
+<tr>
+<td><code>admin_screen.dart</code> (sign-in)</td>
+<td>745</td>
+<td>32</td>
+<td>37%</td>
+<td>light-locked on purpose</td>
+</tr>
+<tr>
+<td><code>admin_delivery.dart</code> · <code>admin_dashboard_home.dart</code> · <code>admin_finance_saas.dart</code> · <code>vendor_pipeline_dialogs.dart</code></td>
+<td>429 · 909 · 1,511 · 1,172</td>
+<td>30 · 27 · 27 · 27</td>
+<td>32% · 25% · 17% · 38%</td>
+<td></td>
+</tr>
+<tr>
+<td><code>(procurement)/new_request_dialog.dart</code> · <code>booking_service_form.dart</code></td>
+<td>418 · 225</td>
+<td>11 · 5</td>
+<td>100% · 83%</td>
+<td>no tokens at all today</td>
+</tr>
+</tbody>
+</table></div>
+<p>21 UI files use none of the shared kit today (DS2 §11 item 6): the quotation builder and new-quotation flow, settings, journal, reconciliation, delivery, sign-in, both campaign panels, the booking service form, the connection banner, the quotation PDF actions, the four dashboard widgets and the shell widgets.</p>
+<h3 id="43-the-order-of-migration">4.3 The order of migration</h3>
+<p>Every step is a batch that builds, passes the analyzer, the tests (goldens excluded, as the pipeline does), all 17 source checks and the size check, with screenshots at 1440 and 390 px (light and dark) before and after, and a plain-language changelog. The screen plan turns steps 5 and 6 into one-screen batches; this is the order and the reasons.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What</th>
+<th>Visible change</th>
+<th>Why this order</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 Housekeeping</td>
+<td>the one-line density repair (BL); delete the unused classes in <code>admin_tokens.dart</code>, <code>AppMeter</code>, <code>MoneyText</code>, <code>ResponsivePage</code>; one <code>ConsoleBreakpoints</code>; the screenshot harness (GR §4.6); extract the <code>tool/rules/</code> strings for every file to be touched</td>
+<td>none</td>
+<td>a green, measured baseline; nothing visible changes before the owner sees "before" pictures</td>
+</tr>
+<tr>
+<td>1 Role layer</td>
+<td>roles, type roles, motion, breakpoints and layout values as aliases of today's tokens; the new contrast pairs added to the guard (D2-Q2)</td>
+<td>none</td>
+<td>every later change is a choice of role, not a hex</td>
+</tr>
+<tr>
+<td>2 Theme</td>
+<td>the console theme, light and dark from the same roles, inside the console's part: buttons, fields, dialogs, tabs, chips, menus, snackbars, the full colour scheme</td>
+<td>every raw Material widget at once (DS1 §9.5: "the largest visual gain per line changed"); dark mode stops changing shapes</td>
+<td><code>console_theme_test</code> re-pointed in the same commit, its pinned values changed only where intended</td>
+</tr>
+<tr>
+<td>3 Upgrade in place</td>
+<td>Table v2 first (vertical scroll and sticky header end the G04-P1 and G04-P2 blockers), then status pill, states and skeleton, empty states, card, page header, KPI strip, confirm, guarded action and toast, filter bar, detail list, choice cards</td>
+<td>the six table screens and the 17 <code>SectionToolbar</code> screens restyle with no screen edits</td>
+<td>16 shared parts already sit behind 400-odd call sites (DS1 §9.5)</td>
+</tr>
+<tr>
+<td>4 New parts</td>
+<td>button, icon button, field, select, date field, money field (interim read-back mode), dialog and sheets, banner, tabs, reference chip, pager</td>
+<td>none until a screen adopts them</td>
+<td>built and tested in isolation, with the money field's reading table as unit tests</td>
+</tr>
+<tr>
+<td>5 Screens by family</td>
+<td>(a) Quotations list, bookings and vouchers (KEEP list, most pinned, most used); (b) the quotation builder and the new-quotation flow; (c) Leads, Invoices, Booking CRM; (d) the shell, with D1 and the "re-point the pins" commit (GR item 9); (e) finance (most bespoke after the desk); (f) the Procurement Desk, dialog by dialog; (g) catalogue and content; (h) settings, staff and integrations</td>
+<td>per screen</td>
+<td>highest use and reuse first; the two largest bespoke files once the parts are proven</td>
+</tr>
+<tr>
+<td>6 Trim</td>
+<td>delete each old piece as its last user moves; shrink <code>AppTheme.console</code> in the first-loaded file; lower the size budgets to the new measurements ("trim, never raise")</td>
+<td>none</td>
+<td>the bundle check's own rule</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="5-guards-and-the-size-budget">5. Guards and the size budget</h2>
+<p><strong>In plain words.</strong> Every build check that passes today keeps passing. Two of them cannot see the new parts by themselves, so this section says how each rule is kept by design, what is checked by eye at 390 px, and which small check changes need your yes (D2-Q4).</p>
+<h3 id="51-characters-check_glyphs">5.1 Characters (<code>check_glyphs</code>)</h3>
+<ul>
+<li>v2 copy uses ASCII plus <code>› ‹ – — · • … × ≈ ≤ ≥ ±</code> and curly quotes, all present in both fonts (GR §1.2). Breadcrumbs and the voucher picker use <code>›</code> U+203A, never U+2192. Ranges use the en dash ("1–50 of 312", pinned).</li>
+<li>Ticks, crosses, warnings, sort arrows and the status dot are Material icons or drawn shapes, never characters. Amounts say "Rs" or "PKR", never the rupee sign. No emoji in console copy, although the check lets them through (they need a font download).</li>
+<li>The Urdu option label "Urdu — اردو" stays exactly as it is (DS2 §12).</li>
+</ul>
+<h3 id="52-toolbars-check_toolbars">5.2 Toolbars (<code>check_toolbars</code>)</h3>
+<ul>
+<li>The check fails a <code>Row</code> holding a <code>Spacer</code> and two or more of <code>FilledButton</code>, <code>OutlinedButton</code>, <code>TextButton</code>, <code>ElevatedButton</code>, <code>SegmentedButton</code>, <code>DropdownButton</code> with nothing that can shrink (<code>check_toolbars.mjs:63-64</code>). The pattern is word-bounded, so a call to a v2 button class is invisible to it.</li>
+<li>By design: no v2 part lays out buttons in a <code>Row</code> with a <code>Spacer</code>; page headers, filter bars, sheet footers and card headers use <code>Wrap</code> or an <code>Expanded</code> title. Screens place actions only through those parts.</li>
+<li>Held by eye and by test: every batch renders its screens at 390 px in the screenshot harness and runs <code>test/responsive_overflow_test.dart</code>.</li>
+<li>D2-Q4 (a): add the v2 button class names to the check's list, a one-line change in <code>tool/build/</code>, so the rule is machine-checked again.</li>
+</ul>
+<h3 id="53-dialog-actions-check_dialog_actions">5.3 Dialog actions (<code>check_dialog_actions</code>)</h3>
+<ul>
+<li>No <code>Spacer</code> or <code>Expanded</code> directly inside any <code>actions: [</code>. A destructive entry point on the left of a footer uses <code>actionsAlignment: MainAxisAlignment.spaceBetween</code> (GR §1.9).</li>
+<li>The page header's parameters are <code>primary</code>, <code>secondary</code> and <code>more</code>, and the sheet footer's are <code>cancel</code>, <code>confirm</code> and <code>destructive</code>, never <code>actions</code>, because the check matches any parameter named <code>actions:</code>.</li>
+</ul>
+<h3 id="54-contrast-check_contrast">5.4 Contrast (<code>check_contrast</code>)</h3>
+<ul>
+<li>Passes by construction: every role except ten reuses a value already declared in <code>tokens.dart</code>, and every pair in section 2.1 meets 4.5:1 (text) or 3:1 (borders, icons, focus ring). Many of those pairs are not in the check's lists today (text on the <code>selected</code> ground, the <code>waiting</code>, <code>working</code> and <code>idle</code> pills, the toast, the focus ring, white on the danger states), so they are added to it with the new values. The thinnest margins are the <code>good</code> pill at 4.72 (already the guard's figure), <code>borderControl</code> on the page at 3.05, and the ice-blue focus ring on the selected-row ground at 3.81.</li>
+<li>No existing token name is renamed or removed (about 45 names are read by the check; renaming one fails the build, GR §1.4) and no existing value changes.</li>
+<li>The ten new values and every new pair are added to the check in the same commit, by one of the two routes in D2-Q2.</li>
+</ul>
+<h3 id="55-motion-check_motion">5.5 Motion (<code>check_motion</code>)</h3>
+<ul>
+<li>The check skips <code>lib/features/admin</code> (<code>check_motion.mjs:27</code>), so it passes today whatever the console does. v2 holds the console to the rule anyway.</li>
+<li>The only looping animation in v2 is the skeleton pulse. Its file reads <code>ConsoleMotion.reduced(context)</code> and carries a <code>reduced-motion-exempt:</code> comment stating why it does not call <code>AppMotion.reduced</code> (which is always true while the public site's ambient motion is off, <code>tokens.dart:497-498</code>). So the file would pass even if the skip were removed. No v2 code is placed under <code>lib/core</code>, where the check does apply.</li>
+<li>D2-Q4 (b): extend the check to the console and accept <code>ConsoleMotion.reduced(</code> as a valid gate.</li>
+</ul>
+<h3 id="56-density-check_density">5.6 Density (<code>check_density</code>)</h3>
+<ul>
+<li>The check reads <code>EdgeInsets.all(AppSpace.lg|xl|xxl)</code> without <code>// density: generous</code>, and a bare <code>AppType.h2()</code> (GR §1.8). v2 keeps <code>AppSpace</code> names (no renaming, so the check keeps working), writes the generous paddings once inside the dialog, sheet, empty state and confirm parts with the marker on the line, and never uses <code>h2()</code> (<code>pageTitle</code> is 24).</li>
+<li>The failing line (<code>quotation_new_flow.dart:139</code>) is repaired in step 0 with the one-line marker BL describes; when that reaches <code>main</code> is the owner's decision and is handled outside this design system.</li>
+</ul>
+<h3 id="57-other-checks-a-restyle-can-trip">5.7 Other checks a restyle can trip</h3>
+<ul>
+<li><strong>Package consistency:</strong> no change to <code>lib/data/sample_data.dart</code>, not even for screenshots (GR §1.6).</li>
+<li><strong>Glossary:</strong> the supplier and customer status words stay as single-quoted literals in <code>procurement_settings.dart</code> (GR §1.10); the pill only changes their display case.</li>
+<li><strong>Dead fields:</strong> a restyle that stops showing a Booking CRM field makes it "read by nothing" and fails the check (GR §1.11); dropping a field from view is flagged as a product decision, never done as styling.</li>
+<li><strong>Vouchers:</strong> <code>admin_providers.dart</code> is not touched (voucher money rules).</li>
+<li><strong>Owner documents, route parity, page fallback:</strong> D1's shell batch.</li>
+</ul>
+<h3 id="58-size">5.8 Size</h3>
+<p><strong>Today</strong> (BL): <code>main.dart.js.br</code>, the file every visitor downloads first, is <strong>1,007,011</strong> of <strong>1,050,000</strong> bytes (42,989 left). The console loads later as its own part, <strong>394,518</strong> bytes compressed, with <strong>no budget</strong> at all.</p>
+<p><strong>Where v2 lands.</strong> All v2 code lives under <code>lib/features/admin/</code>, which is reached only through the deferred import of the console (<code>app_router.dart:13</code>, KP-164), so it is compiled into the console's part. Nothing is added to <code>lib/core/</code> (the core design files are imported by the first-loaded file: <code>app_router.dart</code> uses <code>AppTheme.console</code>, and <code>typography.dart</code> imports <code>console_palette.dart</code>). <strong>Target: the first-loaded file does not grow by a byte</strong>, and shrinks a little in step 6 when <code>AppTheme.console</code>'s console block (<code>app_theme.dart:168-331</code>) leaves it.</p>
+<p><strong>Estimate for the console's part</strong> (rough; measured after every batch). Method: the part is 394,518 compressed bytes for 61,461 lines of console source (DS2 scope), about 6.4 bytes per line; an upper bound, since the part also carries framework code only the console uses.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Source lines (estimate)</th>
+<th>Compressed bytes (estimate)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>role layer and the light and dark theme</td>
+<td>about +700</td>
+<td>about +4.5 KB</td>
+</tr>
+<tr>
+<td>the 22 parts, including the upgraded table</td>
+<td>about +3,600</td>
+<td>about +23 KB</td>
+</tr>
+<tr>
+<td>the old shared kit they replace in place (<code>admin_ui.dart</code> 1,030, <code>app_table.dart</code> 1,047, <code>dashboard_*</code> 261, <code>admin_responsive.dart</code> 216)</td>
+<td>about −2,550</td>
+<td>about −16 KB</td>
+</tr>
+<tr>
+<td><strong>after the foundation steps (0 to 4)</strong></td>
+<td></td>
+<td><strong>about +11 KB</strong> (range +5 to +20)</td>
+</tr>
+<tr>
+<td>screens moved: 10 KPI builders, 11 pill builders, 6 empty builders, 3 dialog shells, ~150 inline snackbars, 136 hand-drawn boxes, 375 size overrides become calls to shared parts</td>
+<td>about −1,500 to −3,000</td>
+<td>about −10 to −19 KB</td>
+</tr>
+<tr>
+<td><strong>end state</strong></td>
+<td></td>
+<td><strong>about −8 KB to +10 KB</strong> against 394,518</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>How it stays small.</strong>
+1. No new packages, fonts or font weights; no illustrations (RS §6).
+2. Build on Flutter widgets the console already compiles (<code>DropdownButtonFormField</code>, <code>Autocomplete</code>, <code>showDatePicker</code>, <code>PopupMenuButton</code>, <code>showModalBottomSheet</code>, <code>Overlay</code>); a widget new to the build (<code>DropdownMenu</code>, <code>SearchAnchor</code>, <code>NavigationDrawer</code>) is used only after measuring what it adds.
+3. Delete in the same batch as you replace (GR §1.7).
+4. Icons: outlined Material icons from the one icon font, which the release build already trims to the icons used.</p>
+<p><strong>Proposed budget</strong> (D2-Q3; changing a build check is your decision, BL): add the console's part to <code>check_bundle_size</code> at today's 394,518 bytes, lowered after each trim and never raised. The foundation steps may need a temporary allowance of about 20 KB, written down with its reason and paid back by the end of step 5, or they are reordered so each upgrade deletes before it adds.</p>
+<p><strong>Measured, not assumed:</strong> every batch runs <code>flutter build web --release --no-web-resources-cdn</code>, <code>node tool/build/precompress.mjs</code>, <code>node tool/build/check_bundle_size.mjs</code>, and records the compressed size of the console part next to the main file in its changelog.</p>
+<hr />
+<h2 id="6-where-it-lives-in-the-code">6. Where it lives in the code</h2>
+<p><strong>In plain words.</strong> Everything new sits in the console's own folders, which load only when someone opens the console. The shared brand files are not edited, so the public website cannot change by accident.</p>
+<pre><code>lib/features/admin/design/
+  admin_tokens.dart     the role layer (GR item 8 names this file for new console tokens): colour roles
+                        for light and dark read through `cc`, status tones, layout values, ConsoleBreakpoints.
+                        Its unused AdminColors/AdminSpacing/AdminRadius/AdminShadow/AdminType classes go.
+  console_type.dart     the 20 type roles, calling GoogleFonts exactly as typography.dart does, colours via roles
+  console_motion.dart   durations, curves, ConsoleMotion.reduced
+  console_theme.dart    one ThemeData for light and one for dark, built from the same roles, full ColorScheme
+
+lib/features/admin/widgets/
+  admin_ui.dart         upgraded in place (StatusPill, EmptyState, AsyncSection, DetailRow, confirmDialog,
+                        runGuarded, dialogWidth, ConsoleSelectCard, rs/dayOf/momentOf), and re-exports the
+                        files below so no existing import breaks
+  app_table.dart        Table v2, the phone card layout, the pager
+  console_buttons.dart  Button, Icon button
+  console_fields.dart   Field, Select, Date field, Money / percentage / count field
+  console_overlays.dart Dialog, side sheet, full-screen sheet, toast host, banner, leave check
+  console_page.dart     Page header, tabs, filter bar, KPI strip, card, detail list
+  console_reference.dart Reference chip
+  admin_responsive.dart AdaptiveRow, DualPane, reading ConsoleBreakpoints
+</code></pre>
+<ul>
+<li><strong>Theme wiring.</strong> The console root (<code>AdminDashboard</code>, <code>admin_dashboard.dart:359-365</code>) wraps the signed-in console in the v2 theme for the current brightness, replacing <code>consoleTheme()</code>'s dark theme built from Flutter's stock one. The router's <code>Theme(data: AppTheme.console)</code> (<code>app_router.dart:96</code>) stays until step 6, so the first-loaded file is untouched until it can shrink.</li>
+<li><strong>Not touched:</strong> <code>lib/core/design/tokens.dart</code> and <code>typography.dart</code> (owner-locked; the only exception is D2-Q2 route (a), which adds a new block and changes no existing line), <code>console_palette.dart</code> (<code>cc</code> stays the light/dark switch the roles read), <code>lib/features/admin/quotation/document/</code> (the seven PDF files, excluded from every sweep, DS2 §12), the lines that make document numbers inside screen files (DS2 §12 lists them), <code>admin_providers.dart</code>, <code>server/</code>, <code>firestore.rules</code>, <code>tool/seo</code>, the public routes, the staff Android app.</li>
+<li><strong>Tests.</strong> New unit tests for the money field's reading table, the status vocabulary maps and the contrast pairs; widget tests per part at 1440 and 390 px; the screenshot harness at <code>tool/shots/admin_console_shot_test.dart</code>, outside <code>test/</code> (GR §4.6). Existing tests change only where words or values change on purpose, in the same commit (GR §3.4).</li>
+</ul>
+<hr />
+<h2 id="7-decisions-this-draft-needs">7. Decisions this draft needs</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Question</th>
+<th>Recommendation</th>
+<th>What waits for it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>D2-Q1</strong></td>
+<td>Dark mode: finish it, or remove the switch? The switch is on the keep list (KP-161), but today it drops the console's styling and paints white cards under pale text (G01-P40, G02-P4).</td>
+<td><strong>Finish it</strong>: every role in section 2.1 has a measured dark value, and the dark theme is built from the same roles as light. Removing it would change the keep list.</td>
+<td>the dark column of every part; step 2</td>
+</tr>
+<tr>
+<td><strong>D2-Q2</strong></td>
+<td>Where the ten new colour values are declared so <code>check_contrast</code> measures them: (a) a new <code>ConsoleRoles</code> block in <code>tokens.dart</code>, no existing line changed; or (b) the console's own token file, added as a second input to the check (a change in <code>tool/build/</code>)</td>
+<td><strong>(a)</strong>: one file stays the single source the check reads, with no change to any tool; it needs your yes because <code>tokens.dart</code> is locked by your 2026-07-03 directive</td>
+<td>step 1</td>
+</tr>
+<tr>
+<td><strong>D2-Q3</strong></td>
+<td>Add a size budget for the console's own part at today's 394,518 bytes, lowered after each trim (BL)</td>
+<td><strong>Yes</strong>, with a written temporary allowance of at most 20 KB during steps 3 and 4 if measurements need it</td>
+<td>step 0</td>
+</tr>
+<tr>
+<td><strong>D2-Q4</strong></td>
+<td>Two small check extensions: (a) <code>check_toolbars</code> also recognises the v2 button names; (b) <code>check_motion</code> also covers the console and accepts <code>ConsoleMotion.reduced</code></td>
+<td><strong>Yes to both</strong> (each one line or two in <code>tool/build/</code>)</td>
+<td>steps 3 and 4 hold the rules by hand until then</td>
+</tr>
+<tr>
+<td>BF-18</td>
+<td>What the money boxes accept (commas, paisa)</td>
+<td>as BF lists; the box runs in read-back mode until answered (3.6)</td>
+<td>the money field's final reading</td>
+</tr>
+<tr>
+<td>BF-19 · BF-20</td>
+<td>Wait for stored margins before Save, ask before deleting a currency rate · a 0% supplier deal</td>
+<td>as BF lists</td>
+<td>the <code>rate</code> and <code>percent</code> variants</td>
+</tr>
+<tr>
+<td>BF-88 · BF-84 · BF-94</td>
+<td>Procurement status colours and filters · booking stages · "not set up" versus "failed"</td>
+<td>as BF lists</td>
+<td>the vocabulary rows marked "proposal" (3.10)</td>
+</tr>
+<tr>
+<td>BF-89 · BF-111 · BF-79</td>
+<td>Quotation tile counts · dashboard tile wording · totals over a partial window</td>
+<td>as BF lists</td>
+<td>the KPI strip's counts and explanations (3.11)</td>
+</tr>
+<tr>
+<td>BF-144</td>
+<td>Brackets for negative balances, plus "credit" / "owed" for sales staff</td>
+<td>as BF lists</td>
+<td>the money read-back and money text</td>
+</tr>
+<tr>
+<td>BF-104</td>
+<td>Show "Not set" where a date is missing</td>
+<td>as BF lists</td>
+<td>the date field (3.5)</td>
+</tr>
+<tr>
+<td>BF-08 · BF-129</td>
+<td>Re-issuing a voucher · one-click "Send to vendors now"</td>
+<td>as BF lists</td>
+<td>the "irreversible" confirmation level (3.16)</td>
+</tr>
+<tr>
+<td>BF-136</td>
+<td>Any field that would become required</td>
+<td>as BF lists</td>
+<td>field validation (3.3)</td>
+</tr>
+<tr>
+<td>BF-68</td>
+<td>Drafts for edits of saved quotations</td>
+<td>as BF lists</td>
+<td>KP-001's restyle stays as is meanwhile</td>
+</tr>
+</tbody>
+</table></div>
+<p>Kept as they are, without a new question: BF-33 (no zero-price bookings), BF-39 (date limits), BF-115 (time zones), BF-108 (connection banner timing), KP-009 (the language gate).</p>
+<hr />
+<h2 id="8-what-each-design-skill-changed-in-this-draft">8. What each design skill changed in this draft</h2>
+<ul>
+<li><strong>interface-design.</strong> Started from the person and the task (an agent between WhatsApp calls, an accountant at month end) and the product's own world (navy night, boarding-pass ice blue, voucher paper, ink stamps), which produced the signature reference chip and the role names. It made me name and reject three template defaults (accent everywhere, shouting capitals, floating icon-number tiles), commit to <strong>one</strong> depth strategy (borders on the page, shadows above it), use four text levels, give controls their own border token, and write every state for every part.</li>
+<li><strong>web-typography.</strong> Split the two fonts by job: "type for a moment" (Montserrat: titles, buttons, headings, figures, numbers) and "type to live with" (Nunito: body, cells, labels). Gave every style an explicit line height, a 520 px reading width for messages, and the rule of changing at most two levers between neighbouring levels. Its 16 px body minimum is deliberately not followed on desktop (a dense console at 14 px, the size the code already votes for, DS1 §9.1), but is followed for typed text on phones.</li>
+<li><strong>make-interfaces-feel-better.</strong> Tabular numbers led me to measure the bundled fonts, which settled the money face (Nunito digits are already fixed-width; Montserrat needs <code>tnum</code>). Also: the concentric corner rule, 44 px targets on phones and 40 px on desktop, outline icons with a filled active state, the 97% press, and "every animated change also has a static cue".</li>
+<li><strong>microinteractions.</strong> Treated each action as trigger, rules, feedback: the money field's read-back line is feedback before the rule bites; the pressed button carries the loading state; feedback is scaled to the event (a tick on the copy icon, not a toast); modes are visible (select mode on phone cards); Undo is offered only where the rule allows it.</li>
+<li><strong>emil-design-eng.</strong> Decided motion by frequency: nothing animates on keyboard actions, section changes, re-sorts or numbers; custom strong ease-out curves; exits faster than entrances; menus grow from their trigger and never from zero; no delay on neighbouring tooltips; toast timers pause on hover and on a hidden tab; reduced motion means gentler, not none.</li>
+<li><strong>ui-refactor.</strong> Systems before screens: limited choices (four widths, three corner sizes, nine type sizes, one ruler); de-emphasise to emphasise (KPI labels quiet, figures strong; labels as supporting content); red only where the destructive action is the primary one (the confirm dialog), a quiet red link elsewhere; colour never alone; blue-tinted neutrals kept from today's palette.</li>
+</ul></div></body></html>
