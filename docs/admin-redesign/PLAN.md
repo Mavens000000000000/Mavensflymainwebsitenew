@@ -2,7 +2,7 @@
 
 Phase 0d, written 3 December 2026. This is the one plan the owner approves. **Nothing in the console has been changed**; nothing under `lib/`, `test/`, `tool/`, `server/` or any configuration was edited to write it. It merges three drafts and the audit: [D1 navigation and flows](plan/D1-navigation-and-flows.md), [D2 design system v2](plan/D2-design-system-v2.md) (which stays the full design reference), [D3 screens and batches](plan/D3-screens-and-batches.md) with its data file [D3-screens.json](plan/D3-screens.json), and [AUDIT.md](AUDIT.md) with its evidence in [audit/](audit/). The short version for a phone is [PLAN-owner-summary.md](PLAN-owner-summary.md).
 
-**How ids work.** Screen ids (G04-S1), problem ids (G04-P1, written out in [PROBLEMS.md](audit/PROBLEMS.md)), keep items (KP-001, in [KP](audit/KP-keep-list.md)) and owner questions (BF-01, in [BF](audit/BF-business-flags.md)) are the audit's own. Questions raised by the drafts keep their draft ids: N1 to N12 (D1), D2-Q1 to D2-Q4 (D2), D3-Q1 to D3-Q7 (D3). Four questions are new here: PQ-1 to PQ-4 (section 9); PQ-2 to PQ-4 came out of the skeptics' check (section 10). Problems found by the two late flow studies have their own ids: FD F1 to F15 ([FD](audit/FD-flow-catalogue-content.md)) and FE-1 to FE-14 ([FE](audit/FE-flow-campaign-pages.md)).
+**How ids work.** Screen ids (G04-S1), problem ids (G04-P1, written out in [PROBLEMS.md](audit/PROBLEMS.md)), keep items (KP-001, in [KP](audit/KP-keep-list.md)) and owner questions (BF-01, in [BF](audit/BF-business-flags.md)) are the audit's own. Questions raised by the drafts keep their draft ids: N1 to N12 (D1), D2-Q1 to D2-Q4 (D2), D3-Q1 to D3-Q7 (D3). Four questions are new here: PQ-1 to PQ-4 (section 9); PQ-2 to PQ-4 came out of the skeptics' check (section 10). Problems found by the two late flow studies have their own ids: FD F1 to F15 ([FD](audit/FD-flow-catalogue-content.md)) and FE-1 to FE-14 ([FE](audit/FE-flow-campaign-pages.md)). The first three flow studies, [FA](audit/FA-flow-sales.md), [FB](audit/FB-flow-procurement.md) and [FC](audit/FC-flow-accounts-admin.md), were verified later; their corrections that this plan rested on, and their added major or blocking breaks, are placed in section 4.10, by the study's own reference (for example "FA F31", "FB step 1b", "FC A11").
 
 **Contents.** 1 On one phone screen · 2 Navigation and page anatomy · 3 Design system v2 · 4 What each screen becomes · 5 The flows after the redesign · 6 Delivery: the 65 batches · 7 What stays exactly as it is · 8 Risks and how each is contained · 9 Decisions for the owner · 10 How this plan was checked
 
@@ -120,11 +120,11 @@ Each record shows a **Related strip**: a relative that exists is a link; a missi
 | Quotation › its enquiry | after save, "Mark enquiry as Quoted" when started from an enquiry in this session | storing a lead id would change the save payload: not done |
 | Quotation › quotation booking | link to its row in Bookings and vouchers (FA F8) | nothing |
 | Quotation booking › voucher | "Issue voucher" (KP-057); issued vouchers stay listed for the session and on the row (G04-P29) | BF-08 for a repeat issue |
-| Voucher › PDF | honest "PDF not available yet" (G04-P31) | BF-100 |
+| Voucher › PDF | the PDF actions work when the server sends a PDF link with the number, which only the Google Sheets quotation engine can do; otherwise the honest "PDF not available yet" (G04-P31; which engine is live is not known from the code, section 4.10) | BF-100 |
 | Quotation booking › Bookings record | "Add to Bookings" opens Add booking prefilled (FA F2, G04-P40) | N3 for writing the quotation number into the booking |
 | Bookings record › invoice | "Raise invoice" as the booking's main button; the invoice number shown when linked (G08-P2) | BF-31 for the link |
 | Quotation booking › invoice | "Raise invoice" opens the invoice form prefilled with the customer and the quotation number only, the way the Bookings record already prefills it (name, phone, department, and the number as the first item's description; no amounts); prefilling lines from the quotation waits for **PQ-2** (which figure goes on the invoice: the quotation's net total as one line, or one line per block, and how the quotation discount and the invoice's own discount and "Tax / fees" boxes apply) (FA F10) | PQ-2 for the lines (section 9.5) |
-| Invoice › payment | "Record payment" as the main button; until answered, "Receive the full balance" with today's posting (G11-P16) | BF-24 |
+| Invoice › payment | "Record payment" as the main button; until answered, "Receive the full balance" with today's posting (G11-P16); for staff outside Accounts the posting is refused today by the rules in the repository, so a refusal says in plain words that only Accounts can record the payment and that nothing was recorded (FA F31) | BF-24, BF-22 |
 | Invoice › the books | "Not yet in the books" status and list; "Post to ledger" for Accounts (FA F11) | BF-22 |
 | Enquiry › booking, Enquiry › invoice | kept ("Convert to booking", "Create invoice") | BF-86 (when a lead is marked Won) |
 | Supplier request › voucher | "Issue voucher" (same number each press), kept | nothing |
@@ -351,7 +351,7 @@ One Home page (P25) with role blocks. The dashboard widgets that other screens r
 
 #### Quotations · 43 screens
 
-Three sub-pages: Quotations, Bookings and vouchers, Rates (no second tab bar). The builder keeps its own page, step rail and autosave; its changes are split into three batches (frame, line steps, last steps) so each can be checked on its own. Every label the tests pin stays word for word.
+Three sub-pages: Quotations, Bookings and vouchers, Rates (no second tab bar). The builder keeps its own page, step rail and autosave; its changes are split into three batches (frame, line steps, last steps) so each can be checked on its own. Every label the tests pin stays word for word. Which quotation server answers, the new engine or the old Google Sheets one, is set on the live server and cannot be read from the code (AUDIT §5.1). No screen here depends on it: each shows what the server returns and claims nothing the server did not send (the voucher PDF in batch 2, the SAMPLE rate rows in batches 3 and 6, the booking number in batch 7; section 4.10).
 
 *43 screens; resolves 106 problems (8 blockers, in bold).*
 
@@ -431,7 +431,7 @@ A list page and, new, an enquiry record page in place of the large pop-up. Each 
 
 #### Invoices and receipts · 7 screens
 
-List page, invoice record page and the invoice form (the form is listed under Shared parts, G11-S8). "Mark paid › receipt" keeps today's full-balance rule and says so until BF-24.
+List page, invoice record page and the invoice form (the form is listed under Shared parts, G11-S8). "Mark paid › receipt" keeps today's full-balance rule and says so until BF-24. For staff outside Accounts it always fails today, by the rules in the repository (FA F31): until D3-Q4 and BF-54 decide whether they see it hidden or greyed, a refusal says in plain words that only Accounts can record a payment in the books and that nothing was recorded, instead of the raw error; Accounts then records it from the "Not yet in the books" list if BF-22 allows that list.
 
 *7 screens; resolves 14 problems (0 blockers, in bold).*
 
@@ -510,7 +510,7 @@ List page with its nine tiles and deep search kept, a calendar view, and a booki
 
 #### Supplier requests (today: Procurement Desk) · 67 screens
 
-List page, request record page, quote cards, the confirmation dialogs, the suppliers and hotels tabs, the delivery tab and one settings page. The approve chain, the fan-out and all 24 gateway actions are called exactly as today (D1 §4.2); only what staff see and how results are reported changes. Status words written to suppliers' sheets keep their exact text (check_glossary).
+List page, request record page, quote cards, the confirmation dialogs, the suppliers and hotels tabs, the delivery tab and one settings page. The approve chain, the fan-out and all 24 gateway actions are called exactly as today (D1 §4.2); only what staff see and how results are reported changes. Status words written to suppliers' sheets keep their exact text (check_glossary). Enquiries and bookings sent through the enquiry, trip-plan, package and visa booking forms of mavensflytravel.com never reach this desk (the server sends them to suppliers itself and they are listed in Enquiries); campaign-page requests still arrive here. The list says so in one line and claims nothing about them (FB step 1b, section 4.10).
 
 *67 screens; resolves 210 problems (10 blockers, in bold).*
 
@@ -703,7 +703,7 @@ List page; each customer opens its ledger and statement.
 
 #### Supplier accounts (today: Vendors) · 1 screen
 
-Same list page as Customers.
+Same list page as Customers. A supplier's "Account statement (PDF)" opens with "Visas only" on, like the customer statement, so the statement says which departments it shows (FC A8, BF-45).
 
 *1 screens; resolves 0 problems (0 blockers, in bold).*
 
@@ -726,7 +726,7 @@ Statement page with dates, Download and a Close or Back.
 
 #### Record a transaction (today: Posting Center) · 1 screen
 
-Task launcher: each tile opens the existing voucher form; the result is shown inside the form.
+Task launcher: each tile opens the existing voucher form; the result is shown inside the form. Its one line no longer says that every posting updates ledgers, statements and reports "instantly": for staff without "Approve postings" entries wait for approval (FC A3).
 
 *1 screens; resolves 2 problems (0 blockers, in bold).*
 
@@ -736,7 +736,7 @@ Task launcher: each tile opens the existing voucher form; the result is shown in
 
 #### Accounting entries (today: Vouchers) · 7 screens
 
-The accounting register, renamed on screen "Accounting entries" so "voucher" keeps its travel meaning (D1 §2.8). The MF-VCH number and stored labels do not change.
+The accounting register, renamed on screen "Accounting entries" so "voucher" keeps its travel meaning (D1 §2.8). The MF-VCH number and stored labels do not change. Once an entry is saved, the form names its reference, and a later step that fails (the attachment or the log) is reported as a warning under that reference, so Save is not pressed again for a second entry under a new number (G10-P3, FC A2).
 
 *7 screens; resolves 12 problems (0 blockers, in bold).*
 
@@ -752,7 +752,7 @@ The accounting register, renamed on screen "Accounting entries" so "voucher" kee
 
 #### Journal entry · 4 screens
 
-A form page whose result names the journal reference, as today.
+A form page whose result names the journal reference, as today, and its true state: "sent for approval" when it was saved as pending, never "posted" (G11-P64, FC A4).
 
 *4 screens; resolves 5 problems (0 blockers, in bold).*
 
@@ -809,7 +809,7 @@ Report index; each report opens as a report view with its own dates.
 
 #### Booking file profit (today: File Costing) · 4 screens
 
-List page with search, a form sheet, and "From booking" with progress.
+List page with search, a form sheet, and "From booking" with progress. "From booking" shows each booking's status, so a pending or cancelled booking is not picked by mistake (FC A11).
 
 *4 screens; resolves 11 problems (3 blockers, in bold).*
 
@@ -852,7 +852,7 @@ List page and, for adding a person, one guided sequence that writes the same two
 
 #### Finance permissions (today: Finance Users) · 2 screens
 
-List page and form sheet, under Setup.
+List page and form sheet, under Setup. The "Account enabled" switch changes nothing today (G11-P42, FC A16); until BF-55 it is shown as such, never as access control.
 
 *2 screens; resolves 7 problems (0 blockers, in bold).*
 
@@ -977,7 +977,7 @@ Read-only list page with sub-pages; the one place for "did it go out?".
 
 #### Settings · 10 screens
 
-Settings page with sub-pages; the owner's notification rules (G01-S23, G07-S18) live here as one row per event.
+Settings page with sub-pages; the owner's notification rules (G01-S23, G07-S18) live here as one row per event. Currency rates, "Card payments" and the Meta Pixel and GTM IDs reach only the old storefront, not mavensflytravel.com, so those three cards say so, as the catalogue screens do (FC B3, BF-123).
 
 *10 screens; resolves 31 problems (0 blockers, in bold).*
 
@@ -1066,6 +1066,39 @@ FD and FE found 29 problems after the screen audit (4 blockers: FD F1, FE-1, FE-
 | FE-13 | a Save after a colleague's Pause or Publish restores the old status | batch 49: the editor warns when the status changed since it was opened | **PQ-1** |
 | FE-14 | Duplicate drops edited questions, and routing on a failed read, silently | batch 48: Duplicate reports what it did not copy | BF-159 |
 
+### 4.10 What the second reviews of the sales, procurement and accounts studies changed
+
+FA (sales), FB (procurement) and FC (accounts and admin) were read again against the code on 3 December, after this plan was first written; each reviewer corrected the study in place and added what it had missed (AUDIT §11). Every added break that is major or blocking, every correction that a statement in this plan rested on, and two minor points the new wording touches (FA step 9 on the Sheets engine, the Posting Center's "instantly") are placed here. Many already have a screen problem number or an owner question, and a batch; for those the row says what the batch now does differently. "Outside" means the fault is in server, database-rule or public-site code, which this plan does not change: the console only describes it honestly. Findings that depend on the database rules were read from the rules in the repository; the live rules have not been published since 2 October and may differ (risk 17, section 8).
+
+**One unknown, not a fault.** A setting on the live server chooses which quotation server answers: the new quotation engine or the old Google Sheets one (the Sheets one when the setting is not made). The setting is not in the repository, so the code cannot tell which is live (AUDIT §5.1). Every FA blocker holds on both, except the missing voucher PDF, which is certain only on the new engine. No batch depends on knowing it: each quotation screen shows what the server returns and claims nothing the server did not send.
+
+| Problem | What goes wrong | In this plan | Waits for |
+|---|---|---|---|
+| FA F1, second press (G03-P1, blocker) | "Save quotation" stays on after a save, so pressing it again in the same sitting takes another number, on both quotation engines | batch S1: the line "Saving these changes gives this quotation a new number" shows from the moment a save succeeds, so it covers this press too; the button is not switched off, because whether a second number is ever wanted is BF-01's question | **BF-01** |
+| FA step 9 (corrected; G03-P8) | "Paid Closed" creates no booking, while the builder's note says any confirmed status does and the "Confirmed — bookings created" tile counts it | batch 7: the status confirmation says "This creates a booking number" only for Confirmed, Partially Paid and Fully Paid, and says plainly that "Paid Closed" creates none; batch 1: the tile's count follows BF-89 | BF-82, BF-89 |
+| FA step 9 (Sheets engine) | when the workbook made the booking but its number is not found yet, staff read "the booking could not be created" | batch 7: the result reads "Status saved. The server says:" followed by the server's own sentence, which is true both for a real failure and for a number not found yet | none |
+| FA F3 (corrected; G04-P31) | no voucher PDF on the new engine; on the Sheets engine only if the Sheets system sends a link back | batch 2: the PDF actions work when a link comes back; otherwise "Voucher issued. The PDF is not available yet" | BF-100 |
+| FA F31 (in FA's blocker list) | "Mark paid › receipt" always fails for a sales agent outside Accounts, by the rules in the repository, so the agent who ran the sale cannot record its payment | batch 16: the refusal says in plain words that only Accounts can record a payment in the books and that nothing was recorded; hidden or greyed for them follows D3-Q4 and BF-54; Accounts records it from the "Not yet in the books" list once BF-22 allows that list (batches 13, 16) | **BF-22**, BF-54, D3-Q4 |
+| FB step 1b | enquiries and bookings sent through the enquiry, trip-plan, package and visa booking forms of mavensflytravel.com never appear on the Procurement Desk (campaign-page requests do): the server sends them to suppliers itself, and they are listed only in Leads & CRM, so none of the desk's compare, approve and issue steps applies to them | outside (public website and server). Batch 24: one line on the list says that requests from the website's own forms are not listed here and are found in Enquiries, while campaign-page requests are | BF-123 (no question of its own yet: one was drafted in the audit step but is not in the register) |
+| FB step 3a | the send preview checks only "Active", "Include in auto fan-out" and the service, so it can name suppliers who get nothing; when it finds nobody, Send is switched off, even for a campaign whose own suppliers the server would use | batch 28: the preview is titled as the suppliers the console expects to reach and names what it does not check (the cap, 5 unless changed or the campaign's own limit; Backup suppliers held in reserve; campaign routing); the per-supplier result after sending (KP-070, kept) says who was really asked; for a campaign request an empty preview no longer switches Send off, and the server's answer is reported | none |
+| FB step 5c (G06-P1, G06-P2, blockers) | for staff outside Accounts the bill is refused after the price is already on the customer's tracker, and the server still emails the customer and sends a WhatsApp, while the screen says "nothing was changed" (read from the code and the rules in the repository) | batch S4: "Approved. The vendor bill could not be posted from your account." also says the customer is being sent the quotation as usual; batch 26: the confirmation says so before the press | **BF-10** |
+| FB step 5c (BF-10, BF-12) | the success line always ends "vendor bill posted", whatever the books did; three saves after it can fail unseen | batch S4: the bill line reads the result the posting step already returns (posted, re-synced, unchanged, nothing to post, stopped by a voided bill); whether the three hidden failures are shown with "Try again" is BF-12 (batch 26) | BF-10, BF-12 |
+| FB step 5c (BF-13) | with no price comparison, the customer is quoted the supplier's cost with no margin | batch 26: the confirmation says "No margin applied: the customer will be quoted the supplier's cost" (today's rule, said out loud) | BF-13 |
+| FB step 5c (corrected; BF-11) | approving a different supplier later rewrites the one bill already in the books to the new supplier, amount and today's date, even after payment; a voided bill silently stops the new one (a second press of Approve normally re-syncs the one bill rather than adding a second) | batch 26: the confirmation says what happens to the bill already in the books; the result line says when a voided bill stopped the posting | BF-11 |
+| FB step 5d (BF-15) | with auto-send on, the other quotes stay pending with "Approve" live, and nothing shows that a quote was sent or held automatically | batch 26: a quote the server sent or held automatically is marked so on its tile, from the stamps the server already writes; "Approve" on another quote then warns that the customer was already quoted | BF-15 |
+| FB step 7 (corrected; G06-P8) | "Confirmed" changes the winning supplier's sheet row to "QUOTATION WON — CONFIRMED"; the code sends the supplier no WhatsApp on this path (the Gateway's own script was not read) | batch 25: the status confirmation names the customer's tracker and, for "Confirmed", the supplier's sheet row | BF-83 |
+| FB step 7 (BF-83) | "Set final rate" always moves the request to "Rate selected", so on a confirmed or payment-pending request it moves it back | batch 27: the final-rate dialog says it will move the request to "Rate selected" when it will | BF-83 |
+| FB step 8 | "Need booking" and "Payment received" fail with "no selected vendor recorded — approve a quotation first" on a request whose suppliers were not asked through the automatic send, although the approved quote is on screen | batch 27: when the server has recorded no chosen supplier, the button says so before the press instead of failing after it; the fix itself is on the server (outside) | BF-17 (no question of its own) |
+| FC A2 (G10-P3) | a later step fails after a voucher is saved: "Voucher failed", and Save again posts it twice under a new MF-VCH number | batch 36: once the entry is saved, the form names its reference and reports a later failure as a warning | none |
+| FC A4 (G11-P64) | the journal success page says "posted" for an entry saved as pending | batch 37: the page says "sent for approval" when it was | BF-35 |
+| FC A11 | "From Booking" offers the newest 100 website bookings of any status and never shows it, so a pending or cancelled booking can be picked and its sale posted | batch 40: each booking shows its status; whether such bookings may be offered at all is a rule, not changed here | BF-23 |
+| FC A16 (G11-P42) | "Account enabled" switched off leaves a finance user every right | batch 41: the switch is shown as changing nothing today, never as access control | BF-55 |
+| FC A8 (corrected; G11-P31) | a supplier's "Account statement (PDF)" also opens with "Visas only" on, hiding its bills outside Visas | batches 35 and 37: every statement says which departments it shows | BF-45 |
+| FC A3 (corrected) | the six routes for a sale and three for a receipt recognise each other only by accident, when a visa import row's "Ref" is typed as the invoice number | wording only (section 5.3); no posting route is changed | BF-23 |
+| FC A3 (minor) | Posting Center says every posting updates ledgers, statements and reports "instantly", untrue for pending entries | batch 36: the claim is dropped | none |
+| FC A10 (corrected) | the Bank Book also picks accounts by their group, so with the default chart it lists Cash in Hand and repeats the Cash Book; BF-41's own wording has not been corrected yet | batch 39: the Bank Book says which accounts it includes; BF-41's question stands | BF-41 |
+| FC B3 | currency rates, "Card payments" and the Meta Pixel and GTM IDs reach only the old storefront, not mavensflytravel.com | batch 51: the three cards say so, as the catalogue screens do (FD F1) | BF-123 |
+
 ---
 
 ## 5. The flows after the redesign
@@ -1074,60 +1107,60 @@ From D1 §4 (sales, procurement, accounts, admin) and D3 §5 with AUDIT §5.5 an
 
 ### 5.1 Sales: enquiry › quotation › send › accepted › voucher › invoice › payment
 
-**Before:** five islands joined by memory: at least 43 clicks before a service line is typed, the customer's name and phone typed up to 3 times, payment state in 5 unconnected places (FA).
+**Before:** five islands joined by memory: at least 43 clicks before a service line is typed, the customer's name and phone typed up to 3 times, payment state in 5 unconnected places (FA). A sales agent outside Accounts cannot record the payment on the invoice at all, by the rules in the repository (FA F31).
 
 | # | Step | After | Waits for |
 |---|---|---|---|
 | 1 | An enquiry arrives | the enquiry record page; each field saves in place with "Saved" or the reason (G12-P2, G12-P3, G12-P20); tap-to-call and tap-to-chat; **main button: Create quotation** | BF-101, BF-118 |
 | 2 | Start the quotation | the popup (KP-002) opens with name, WhatsApp, email and notes filled (FA F5) | none |
 | 3 | Build | the builder at its own address; step rail, validity indicator and autosave untouched (KP-001, KP-003); Esc and Back ask first (G03-P4) | BF-03, BF-68, BF-69 |
-| 4 | Save | one result panel at the top on every step: number as issued, PDF state, next step (G03-P2, FA F6); on a saved quotation the line "Saving these changes gives this quotation a new number" (G03-P1) | **BF-01**, BF-99 |
+| 4 | Save | one result panel at the top on every step: number as issued, PDF state, next step (G03-P2, FA F6); on a saved quotation the line "Saving these changes gives this quotation a new number" (G03-P1), shown from the moment a save succeeds, because a second press of "Save quotation" in the same sitting also takes a new number, on both quotation engines (FA step 5) | **BF-01**, BF-99 |
 | 5 | PDF | the panel shows theme and language with "Change"; **the pickers and the pre-print language question are not moved or changed** (KP-008, KP-009) | BF-95, BF-96 |
 | 6 | Send | **main button: Send on WhatsApp** to the quotation's own number (G04-P58, FA F15); then "Mark as Sent" (the existing status call, FA F7) and "Mark enquiry as Quoted" | BF-102, BF-89 |
-| 7 | Follow up | the "Follow-up needed" segment opens exactly its rows (KP-017); validity shows the date the existing rule gives | BF-07, BF-89, BF-110 |
-| 8 | Customer accepts | **main button: Customer accepted**; a confirmation names the status and says "This creates a booking number", runs the existing status call once, then links the new MFLY-BKG number (G03-P8, FA F8) | **BF-82**, BF-81 |
+| 7 | Follow up | the "Follow-up needed" segment opens exactly its rows (KP-017); validity in the rule's own words, with no date drawn that the server has not sent: the period is a server setting on the new engine; on the Sheets engine it is decided in the workbook, which was not read (FA step 8) | BF-07, BF-89, BF-110 |
+| 8 | Customer accepts | **main button: Customer accepted**; a confirmation names the status and says what it does: "This creates a booking number" for Confirmed, Partially Paid or Fully Paid, and plainly that "Paid Closed" creates none (today's server rule); runs the existing status call once, then links the new MFLY-BKG number (G03-P8, FA F8); a booking number not found yet is reported in the server's own words, not as a failed booking (FA step 9) | **BF-82**, BF-81 |
 | 9 | Hand to operations | "Add to Bookings" opens Add booking prefilled (FA F2, G04-P40) | N3, BF-33, BF-116 |
-| 10 | Voucher | **main button: Issue voucher**, confirmed, progress in seconds, the result names the number; issued vouchers stay listed (G04-P29, G04-P30, G04-P59); voucher picker kept (KP-057); vouchers stay price-free | BF-08, BF-100, BF-87 |
+| 10 | Voucher | **main button: Issue voucher**, confirmed, progress in seconds, the result names the number; issued vouchers stay listed (G04-P29, G04-P30, G04-P59); voucher picker kept (KP-057); vouchers stay price-free; the PDF opens when the server sends a link with the number (only the Sheets engine can), otherwise "The PDF is not available yet" (G04-P31, FA F3) | BF-08, BF-100, BF-87 |
 | 11 | Invoice | "Raise invoice" from the Bookings record prefilled as today; from the quotation booking prefilled with the customer and the quotation number only, lines waiting for PQ-2 (FA F10); sales staff see "Saved. Accounts will post it to the books" and "Not yet in the books" (FA F11); amounts read back (G11-P61) | **BF-31**, **BF-22**, BF-18, BF-23, PQ-2 |
-| 12 | Payment | **main button on an unpaid invoice: Record payment**; until answered, "Receive the full balance" with today's posting (G11-P16); the builder's payments list labelled for what it is (G03-P37) | **BF-24**, BF-02, BF-25, BF-26, BF-54 |
+| 12 | Payment | **main button on an unpaid invoice: Record payment**; until answered, "Receive the full balance" with today's posting (G11-P16); the builder's payments list labelled for what it is (G03-P37); for staff outside Accounts the posting is refused today by the rules in the repository, so a refusal says in plain words that only Accounts can record the payment and that nothing was recorded, and Accounts records it from the "Not yet in the books" list once BF-22 allows that list (FA F31) | **BF-24**, **BF-22**, BF-02, BF-25, BF-26, BF-54 |
 | 13 | Close the enquiry | the enquiry's Related strip shows the booking (G08-P60) | BF-86 |
 
-**Order kept exactly** (FA): save returns the number › the PDF is rendered and stored › a confirmed status makes the booking on the server › the bookings list shows it › the voucher is issued, refused if it carries amounts. Status, scope, client type and theme go to the server as their display words, so renames on screen go through a display map. Only the invoice path posts to the books; Bookings never posts.
+**Order kept exactly** (FA): save returns the number › the PDF is rendered and stored › Confirmed, Partially Paid or Fully Paid makes the booking on the server ("Paid Closed" does not) › the bookings list shows it › the voucher is issued, refused if it carries amounts. Status, scope, client type and theme go to the server as their display words, so renames on screen go through a display map. Only the invoice path posts to the books; Bookings never posts. Which quotation server answers is set on the live server; the steps above hold on both engines and show only what the server returns (section 4.10).
 
 ### 5.2 Procurement: request › suppliers › quotes › approval › hold › issue › voucher
 
-**Before:** after approval the board goes blind: no status, column or tile for "asked to hold", "held", "told to issue", "issued" or "voucher issued", and twelve facts the server writes are never shown (FB). **After:** the request becomes a record page whose main button always names the next step, with a "Next step" column on the list and a stage strip on the record, built from facts the server already writes.
+**Before:** after approval the board goes blind: no status, column or tile for "asked to hold", "held", "told to issue", "issued" or "voucher issued", and twelve facts the server writes are never shown (FB; the verified study adds a thirteenth, the server's verdict on the customer email). Enquiries and bookings from the forms on mavensflytravel.com (enquiry, trip plan, package and visa booking) never reach the desk at all; campaign-page requests do (FB step 1b). **After:** the request becomes a record page whose main button always names the next step, with a "Next step" column on the list and a stage strip on the record, built from facts the server already writes.
 
 | # | Step | After | Waits for |
 |---|---|---|---|
-| 1 | New request | side sheet ending on the same delivery result as "Send to suppliers" (G07-P1, G07-P2, G07-P91, G07-P92) | BF-136, BF-137 |
+| 1 | New request | side sheet ending on the same delivery result as "Send to suppliers" (G07-P1, G07-P2, G07-P91, G07-P92); requests from the website's own enquiry and booking forms are not on the desk (they are in Enquiries; campaign-page requests are) and the list says so in one line; bringing them here is server work outside this plan (FB step 1b) | BF-136, BF-137, BF-123 |
 | 2 | On the desk | list with the KPI strip kept, one search (G05-P13), a "Next step" column (display only, nothing written), scrolls on a phone (G05-P9) | none |
-| 3 | Send to suppliers | main button while not sent; "No supplier matched" shows the server's reason with a link to the screen that fixes it; "Refresh supplier sheet row (no messages sent)" under More (G05-P20, G06-P52) | BF-129, BF-133, BF-134, BF-94 |
+| 3 | Send to suppliers | main button while not sent; the send preview is titled as the suppliers the console expects to reach and names what it does not check (the cap, Backup suppliers held in reserve, campaign routing), an empty preview no longer switches Send off for a campaign request, and the per-supplier result says who was really asked (FB step 3a, KP-070); "No supplier matched" shows the server's reason with a link to the screen that fixes it; "Refresh supplier sheet row (no messages sent)" under More (G05-P20, G06-P52) | BF-129, BF-133, BF-134, BF-94 |
 | 4 | Quotes come back | quotes appear on the record; "Sync all" under More with an honest count (G05-P8, G06-P46) | none |
-| 5 | Compare and approve | **main button: Approve and send to customer**: one confirmation listing every message it will send and what it records; runs the existing approve chain once; one result line per step (G06-P1, G06-P2, G06-P87) | **BF-10**, BF-11, BF-12, BF-13, BF-15, BF-19, BF-130 |
+| 5 | Compare and approve | **main button: Approve and send to customer**: one confirmation listing what it records and what the server then sends: the price on the customer's tracker at once; an email to the customer; a WhatsApp to the customer that by default waits 15 minutes and is dropped if the email is opened first (at once when there is no email address); each supplier asked marked won or lost in their sheet; it also says when no margin applies (BF-13) and what happens to a bill already in the books (BF-11); runs the existing approve chain once; one result line per step, read from what each step returned, so the bill line says posted, re-synced, unchanged or stopped by a voided bill (G06-P1, G06-P2, G06-P87); for staff outside Accounts: "Approved. The vendor bill could not be posted from your account", and that the customer is still sent the quotation (by the rules in the repository); a quote sent or held automatically is marked so, and "Approve" on another quote warns that the customer was already quoted (FB steps 5c and 5d) | **BF-10**, BF-11, BF-12, BF-13, BF-15, BF-19, BF-130 |
 | 6 | Customer quoted | "Email the quotation again", "WhatsApp the customer", "Quotation PDF" under More, each with progress and "last sent" (G06-P31) | BF-97, BF-131 |
-| 7 | Customer confirms | "Change status" sheet with a confirmation that says who will be told (G06-P8); "Set final rate" uses the money box (G05-P6) | BF-83, BF-18 |
-| 8 | Ask to hold | **main button: Ask <supplier> to hold**, seconds counter, cannot be pressed twice; the stage strip shows "Asked <time>" (G05-P53) | **BF-17** |
+| 7 | Customer confirms | "Change status" sheet with a confirmation that says who will be told: the customer's tracker, and for "Confirmed" the winning supplier's sheet row; the console's server sends the supplier no WhatsApp on this path, and the screen claims nothing about the sheet's own script, which was not read (G06-P8); "Set final rate" uses the money box (G05-P6) and says when it will move the request back to "Rate selected" (FB step 7) | BF-83, BF-18 |
+| 8 | Ask to hold | **main button: Ask <supplier> to hold**, seconds counter, cannot be pressed twice; the stage strip shows "Asked <time>" (G05-P53); when the server has recorded no chosen supplier (the suppliers were not asked through the automatic send), the button says so before the press instead of failing with "no selected vendor recorded", and the same holds for step 9; the fix is on the server (FB step 8) | **BF-17** |
 | 9 | Payment received | **main button: Payment received: tell <supplier> to issue**; honest "still running" (G06-P82) | **BF-17**, BF-24 |
 | 10 | Issued, voucher | **main button: Issue voucher** (same number each press); the voucher opens from a link, not a delayed tab (G04-P53, G06-P81) | BF-54 |
 | 11 | Into Bookings | "Add to Bookings" prefilled | N4 |
 | 12 | Cancel | "Cancel request" at the bottom of More; the confirmation says what happens to suppliers and the bill today | BF-16 |
 
-**Order kept exactly** (FB): the request create sets off the server fan-out; the retry flags keep their shapes; selecting a quote triggers the customer messages and won / lost; the approve chain is called once and never recomputed on screen; 24 gateway actions and the voucher call unchanged; the request number unchanged. The 13 rule rigs that read the desk's source have their strings extracted before it is touched.
+**Order kept exactly** (FB): the request create sets off the server fan-out; the retry flags keep their shapes; selecting a quote triggers the customer messages and the won / lost marks in the suppliers' sheets; the approve chain is called once and never recomputed on screen; 24 gateway actions and the voucher call unchanged; the request number unchanged. The 13 rule rigs that read the desk's source have their strings extracted before it is touched.
 
 ### 5.3 Accounts: bill › collect › pay › close the month
 
-**Before:** a sale can enter the books six ways and a receipt three, with no cross-check; invoices raised outside Accounts are never posted and nothing lists them; posting shows nothing, not even its reference; reconciliation has no finish (FC). **After:** the Accounts group is ordered by these four jobs, Home shows the waiting work, every tile opens its list, every posting ends with its reference.
+**Before:** a sale can enter the books six ways and a receipt three, and in practice no route checks the others (they meet only by accident, through a visa import row's "Ref"); invoices raised outside Accounts are never posted and nothing lists them; posting shows nothing, not even its reference; reconciliation has no finish (FC). **After:** the Accounts group is ordered by these four jobs, Home shows the waiting work, every tile opens its list, every posting ends with its reference.
 
 | Job | After | Waits for |
 |---|---|---|
 | Bill | "Not yet in the books" status and list; "Post to ledger" for Accounts; amounts read back; Delete hidden or greyed for those who cannot (G11-P10, G11-P13, G11-P61) | **BF-22**, BF-18, BF-54, BF-78 |
-| Collect | "Record payment"; one "Statement" per customer and supplier (G10-P22, G11-P16, G11-P31) | **BF-24**, **BF-45**, BF-26, BF-27 |
-| Pay and record | the result inside the form: "Saved as MF-VCH-…" with "Open entry" (G10-P11, G10-P12); an "Awaiting approval (N)" segment with Approve and Return, each confirmed and reported (G10-P7); a pending journal never called "posted" (G11-P64) | **BF-35**, BF-23, BF-38, BF-39 |
-| Close the month | Match bank statement shows the difference with its sign, a result per tick, and "Finish matching" (G11-P2 to G11-P4); reports open as pages with dates and Refresh, never empty books while loading (G10-P1); every profit figure says where it comes from | N9, BF-29, BF-39, BF-41, BF-42 |
-| Costing | Booking file profit gets search (G10-P32); "From booking" shows progress and a result (G10-P8); a cost line is never dropped silently (G10-P2, G10-P6) | BF-23, BF-37, BF-46 |
+| Collect | "Record payment" (today "Mark paid › receipt" works only for Accounts, by the rules in the repository, FA F31); one "Statement" per customer and supplier, each saying which departments it shows: a supplier's opens with "Visas only" today, like a customer's (G10-P22, G11-P16, G11-P31, FC A8) | **BF-24**, **BF-45**, BF-26, BF-27 |
+| Pay and record | the result inside the form: "Saved as MF-VCH-…" with "Open entry" (G10-P11, G10-P12); a failure after the entry is saved is a warning under that reference, so Save is not pressed again for a second entry (G10-P3); Record a transaction no longer promises that postings update everything "instantly" (FC A3); an "Awaiting approval (N)" segment with Approve and Return, each confirmed and reported (G10-P7); a pending journal never called "posted" (G11-P64) | **BF-35**, BF-23, BF-38, BF-39 |
+| Close the month | Match bank statement shows the difference with its sign, a result per tick, and "Finish matching" (G11-P2 to G11-P4); reports open as pages with dates and Refresh, never empty books while loading (G10-P1); every profit figure says where it comes from; the Bank Book says which accounts it includes (with the default chart it also lists Cash in Hand, FC A10) | N9, BF-29, BF-39, BF-41, BF-42 |
+| Costing | Booking file profit gets search (G10-P32); "From booking" shows progress and a result (G10-P8) and each booking's status (FC A11); a cost line is never dropped silently (G10-P2, G10-P6) | BF-23, BF-37, BF-46 |
 | Overview | every Money overview tile opens its list; blocks a person cannot read are not shown (G02-P45) | BF-34, BF-54, BF-57 |
-| Setup | under Setup; read-only with "Only the owner account can change live pricing" or hidden (G11-P8); number boxes read back (G11-P1); finance ticks that do nothing shown as such (G11-P62) | **BF-54**, **BF-55**, BF-43, BF-44, BF-56 |
+| Setup | under Setup; read-only with "Only the owner account can change live pricing" or hidden (G11-P8); number boxes read back (G11-P1); finance ticks that do nothing, and an "Account enabled" switch that changes nothing, shown as such (G11-P62, G11-P42) | **BF-54**, **BF-55**, BF-43, BF-44, BF-56 |
 
 **Order kept exactly** (FC): numbering MF-INV, MF-INV-B2B, RCP, -ADV, -TAX, -REFUND, MF-VCH, MF-VCH-BK, MF-FILE, JV, MF-IMP; receipt = full balance until BF-24; refunds and the currency check unchanged; tax as a separate journal. "Record payment" and "Post to ledger", if approved, call the existing posting code, never new arithmetic.
 
@@ -1141,7 +1174,7 @@ From D1 §4 (sales, procurement, accounts, admin) and D3 §5 with AUDIT §5.5 an
 | 4 | No access | "No access yet" with "Ask the CEO office", naming "Staff and access" (G01-P10) | none |
 | 5 | Add a staff member | one guided sequence (details, department, role with its ticks, finance role for Accounts), written to the same two records as today, ending on a page that says what was created (G14-P1, G14-P2, G14-P5) | **BF-52**, **BF-53**, **BF-55**, BF-56, BF-62, BF-67 |
 | 6 | Suspend or delete | a confirmation naming the person and the consequence (G14-P3, G14-P7) | BF-52 |
-| 7 | Settings | sub-pages with addresses; nothing saveable until stored values load; one sticky Save; leave check (G14-P20, G14-P22, G14-P23, G14-P25, G14-P55) | BF-48, BF-124, BF-141 |
+| 7 | Settings | sub-pages with addresses; nothing saveable until stored values load; one sticky Save; leave check (G14-P20, G14-P22, G14-P23, G14-P25, G14-P55); the currency-rate, "Card payments" and tracking cards say they reach only the old storefront, not mavensflytravel.com (FC B3) | BF-48, BF-124, BF-141, BF-123 |
 | 8 | Alerts and messages | one place per event: the owner's rules in Settings › Notifications, each person's own choices under My notifications, wording under Staff WhatsApp messages (G01-P44, G07-P93) | BF-60, BF-76, BF-109, BF-125, BF-138 |
 | 9 | Did it go out? | the Activity log is the one place: a word per row (Sent, Waiting, Held, Failed), search, dates, each row opening its record (G02-P32, G02-P39, G02-P41) | BF-94, BF-107 |
 | 10 | Lead sheets | "Connect a sheet" as one guided sequence: link › map columns › test › switch on (G14-P40) | BF-65, BF-127, BF-128 |
@@ -1195,7 +1228,7 @@ After the redesign: the editor is a full-height panel with sections, plain label
 | S1 | G03-P4 | G03-S5 | edits to a saved quotation lost on Back or Esc | leave check; shortcuts unchanged (KP-014) | go ahead |
 | S1 | G03-P3, G04-P5 | G03-S8, G04-S5 | autosave or Duplicate overwrites the unfinished draft | when a draft is already stored, the new or duplicated quotation is not autosaved until the person chooses "Continue the draft for <customer>" or "Start new (replaces that draft)"; otherwise autosave is unchanged (4 s, on close, slot cleared on save, KP-001) | go ahead (BF-68 later) |
 | S1 | G03-P2 | G03-S16 | the save result only at the bottom of the last step | the same result box (KP-006 words) at the top on every step, plus a toast | go ahead |
-| S1 | G03-P1 | G03-S21 | a corrected quotation gets a new number without a word | words only: "Saving these changes gives this quotation a new number." | **held: BF-01** (the line is BF-01's own option b) |
+| S1 | G03-P1 | G03-S21 | a corrected quotation, or a second press of Save in the same sitting, gets a new number without a word | words only: "Saving these changes gives this quotation a new number.", shown from the moment a save succeeds (FA step 5) | **held: BF-01** (the line is BF-01's own option b) |
 | S1 | G04-P29 | G04-S11 | issued vouchers vanish when the tab is left | the session list survives tab switches; last voucher on its row | go ahead (BF-08 untouched) |
 | S2 | G08-P5, G08-P6 | G08-S18, G08-S17 | the service and cancel dialogs close before saving and fail silently | stay open with a busy Save; close only on success; reason inside | go ahead |
 | S2 | G08-P3, G08-P4 | G08-S17, G08-S18 | refund, price or travellers typed with a comma saved as 0 | money and count boxes in interim mode | **held: D3-Q6** (BF-32, BF-33 kept) |
@@ -1213,7 +1246,7 @@ After the redesign: the editor is a full-height panel with sections, plain label
 | S3 | G13-P1 | G13-S36 | the sample template is Excel; the picker takes only CSV | sample as CSV, "CSV file" beside the button | **held: D3-Q7** (the file is outside the console folder) |
 | S4 | G05-P4, G05-P6 | G05-S12, G05-S19 | margins "12%" saved as 0; "185000.50" becomes Rs 18,500,050 | percent and money boxes in interim mode; final rate guarded with progress | **held: D3-Q6** (BF-20, BF-83 untouched) |
 | S4 | G05-P60, G05-P5 | G05-S12 | the margins form saves 0 over stored margins before they load; a blank currency box deletes the rate | locked until loaded; removing a rate is an explicit, confirmed "Remove" | **held: BF-19** |
-| S4 | G06-P1, G06-P2 | G06-S6 | a half-failed approval shows a raw error; non-Accounts staff are told nothing changed | one result line per step: "Approved. The vendor bill could not be posted from your account." | go ahead (BF-10, BF-12 later) |
+| S4 | G06-P1, G06-P2 | G06-S6 | a half-failed approval shows a raw error; non-Accounts staff are told nothing changed, while the customer is still sent the price (by the rules in the repository) | one result line per step, read from what each step returned: "Approved. The vendor bill could not be posted from your account. The customer is being sent the quotation as usual."; the bill line says "posted" only when it was (FB step 5c) | go ahead (BF-10, BF-12 later) |
 | S4 | G06-P3 | G06-S7 | Revise, Reject and Reopen fail silently | guarded, every failure reported | go ahead |
 | S4 | G06-P4 | G06-S18 | saving a supplier wipes its sync history | stored sync fields carried through unchanged | **held: BF-142** |
 | S4 | G06-P79 | G06-S18 | "no service ticked = hears about every request"; the server sends nothing | the true sentence: "With no service ticked, this supplier receives no requests." | go ahead (BF-133 later) |
@@ -1240,6 +1273,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 8 problems, blockers G04-P1, G04-P2, G03-P4, G03-P3, G04-P5, G03-P2, G03-P1, G04-P29.
 - *Held inside the batch until answered:* G03-P1 (for BF-01).
 - *Answer first:* nothing. *Shapes it later:* BF-01, BF-68.
+- *Added after FA, FB and FC were verified (section 4.10):* the "new number" line (held for BF-01) shows from the moment a save succeeds, because a second press of "Save quotation" in the same sitting also takes a new number, on both quotation engines (FA step 5).
 - *Keeps:* KP-001, KP-002, KP-004, KP-005, KP-014, KP-015, KP-018, KP-019, KP-020, KP-021, KP-022, KP-023, KP-024, KP-025, KP-029, KP-030, KP-031, KP-058; tests kept green: quotation_phase2_test.dart, phase1_wizard_test.dart, quotation_adapter_test.dart, quotationadapter.test.mjs, quotation_pdf_actions_test.dart, console_states_test.dart, check_contrast.mjs, quotation_console_phase1_test.dart, quotationnative5.test.mjs, admin_redesign_golden_test.dart, phase1_goldens_test.dart.
 - *Checks beyond the standard nine:* quotation_phase2_test, quotation_console_phase1_test, quotation_pdf_actions_test pass with "Restore draft", "Continue where you left off", "Discard draft", "Retry save with the SAME number" unchanged.
 - *Rollback:* Revert the commit. Note: reverting brings the silent faults back.
@@ -1270,6 +1304,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 10 problems, blockers G05-P4, G05-P60, G05-P5, G05-P6, G06-P1, G06-P2, G06-P3, G06-P4, G06-P79, G07-P19.
 - *Held inside the batch until answered:* G05-P4, G05-P60, G05-P5, G05-P6, G06-P4 (for D3-Q6, BF-19, BF-142).
 - *Answer first:* BF-19, BF-142, D3-Q6. *Shapes it later:* BF-18, BF-20, BF-83, BF-10, BF-12, BF-54, BF-133, BF-77.
+- *Added after FA, FB and FC were verified (section 4.10):* the approval result line is read from what each step returned (the bill line says posted, re-synced, unchanged, nothing to post, or stopped by a voided bill), and for staff outside Accounts it also says the customer is still being sent the quotation (FB step 5c; read from the rules in the repository, which may differ from the live ones).
 - *Keeps:* KP-073, KP-074, KP-079, KP-088, KP-093, KP-095, KP-096; tests kept green: fx_quote_cost_test.dart, pdf_gallery_test.dart, costingprivacy.test.mjs, vendorpull.test.mjs, quotedoc.test.mjs, gateway.test.mjs, apigates.test.mjs.
 - *Checks beyond the standard nine:* strings for admin_hotel_desk.dart extracted from the 13 tool/rules rigs before the edit; request_state_test, procurement_test, vendor_copy_test, desk_metrics_test pass; check_glossary passes.
 - *Rollback:* Revert the commit. Note: reverting brings the silent faults back. Once BF-142 is answered yes, values this batch has written under that answer stay as written after a revert, and the changelog says so.
@@ -1321,6 +1356,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G04-S7, G04-S8, G04-S9, G04-S10, G04-S11, G04-S19, G04-S20.
 - *Resolves:* 25 problems, blockers G04-P2, G04-P29.
 - *Answer first:* nothing. *Shapes it later:* BF-08, BF-100, BF-87, PQ-2 (lines on an invoice raised from a quotation booking).
+- *Added after FA, FB and FC were verified (section 4.10):* the voucher's PDF actions work when the server sends a link with the number, which only the Google Sheets quotation engine can do; otherwise "Voucher issued. The PDF is not available yet" (FA F3, corrected).
 - *Keeps:* KP-021, KP-024, KP-025, KP-026, KP-057, KP-058, KP-059, KP-060, KP-061, KP-062, KP-100; tests kept green: quotation_console_phase1_test.dart, phase1_wizard_test.dart, d09_local_pdf_test.dart, phase1_goldens_test.dart, quotation_phase2_test.dart, quotation_adapter_test.dart, document_theme_test.dart, quotationadapter.test.mjs, quotationnative2.test.mjs, quotationnative5.test.mjs, bookingvoucher.test.mjs, gateway.test.mjs, rules.test.mjs.
 - *Checks beyond the standard nine:* voucher_pdf_test, voucher_pdf_button_test, check_vouchers pass; voucher requests still carry no amounts (KP-059).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -1357,6 +1393,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G03-S10, G03-S11, G03-S12, G03-S13, G03-S14, G03-S24.
 - *Resolves:* 14 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-03, BF-04, BF-05, BF-06, BF-18.
+- *Added after FA, FB and FC were verified (section 4.10):* on the Google Sheets quotation engine the rate pickers show sample rows marked SAMPLE; the mark stays visible in the new searchable picker (FA step 3, BF-103, KP-012).
 - *Keeps:* KP-012, KP-013, KP-026, KP-030; tests kept green: phase1_goldens_test.dart, phase1_wizard_test.dart, quotation_adapter_test.dart, quotationnative.test.mjs, admin_redesign_golden_test.dart, d09_local_pdf_test.dart.
 - *Checks beyond the standard nine:* KP-015 pricing tests pass unchanged (liveQuotationPricing); visa-<n>-type/-pax/-rate keys found by tests.
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -1366,6 +1403,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G03-S15, G03-S16, G03-S17, G03-S18, G03-S19, G03-S20, G03-S22.
 - *Resolves:* 16 problems, blockers G03-P2.
 - *Answer first:* nothing. *Shapes it later:* BF-02, BF-82, BF-81, BF-95, BF-96, BF-98, BF-99, BF-07.
+- *Added after FA, FB and FC were verified (section 4.10):* the status confirmation says "This creates a booking number" only for Confirmed, Partially Paid and Fully Paid, and says plainly that "Paid Closed" creates none; when the server saved the status but has not found the booking number yet, its own sentence is shown under "Status saved. The server says:" (FA step 9, corrected).
 - *Keeps:* KP-004, KP-006, KP-007, KP-008, KP-009, KP-010, KP-015, KP-016, KP-023, KP-026, KP-032; tests kept green: phase1_wizard_test.dart, quotation_phase2_test.dart, quotation_console_phase1_test.dart, d09_local_pdf_test.dart, document_theme_test.dart, quotation_adapter_test.dart, phase1_goldens_test.dart, quotationadapter.test.mjs, quotation_pdf_actions_test.dart, console_states_test.dart, check_contrast.mjs.
 - *Checks beyond the standard nine:* quotation PDF goldens and the eight sample PDFs (KP-032) unchanged byte for byte in content; print_language.dart not modified.
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -1446,6 +1484,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G11-S1, G11-S2, G11-S3, G11-S4, G11-S5, G11-S6, G11-S7.
 - *Resolves:* 14 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-22, BF-24, BF-25, BF-26, BF-27, BF-54, BF-78.
+- *Added after FA, FB and FC were verified (section 4.10):* for staff outside Accounts "Mark paid › receipt" always fails today, by the rules in the repository: the refusal says in plain words that only Accounts can record a payment in the books and that nothing was recorded, instead of the raw error; hidden or greyed follows D3-Q4 and BF-54 (FA F31).
 - *Keeps:* KP-115, KP-116, KP-117; tests kept green: b2cspeed.test.mjs, invoice_table_test.dart, pdf_gallery_test.dart, invoice_ledger_test.dart.
 - *Checks beyond the standard nine:* invoice_table_test, invoice_ledger_test, invoice_cancel_test pass; invoice PDF unchanged.
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -1517,7 +1556,8 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Staff notice:* The supplier requests page can scroll again on a phone, has one search box, keeps its 13 counts, and gains a "Next step" column so you can see what each request is waiting for.
 - *Scope:* G05-S1, G05-S2, G05-S3, G05-S4, G05-S5, G05-S6, G07-S9.
 - *Resolves:* 24 problems.
-- *Answer first:* nothing. *Shapes it later:* BF-88, BF-79, BF-143.
+- *Answer first:* nothing. *Shapes it later:* BF-88, BF-79, BF-143, BF-123.
+- *Added after FA, FB and FC were verified (section 4.10):* one line on the list says that enquiries and bookings from the forms on mavensflytravel.com (enquiry, trip plan, package and visa booking) are not listed here and are found in Enquiries, while campaign-page requests are; bringing the others onto the desk is server work outside this plan (FB step 1b).
 - *Keeps:* KP-064, KP-065, KP-066, KP-067, KP-076, KP-077, KP-078, KP-081; tests kept green: admin_menu_drawer_test.dart, apigates.test.mjs, gatewaycontract.test.mjs, pdf_gallery_test.dart, request_state_test.dart, gateway.test.mjs.
 - *Checks beyond the standard nine:* strings for admin_hotel_desk.dart re-checked against the 13 tool/rules rigs; request_state_test, desk_metrics_test, request_summary_test pass.
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -1527,6 +1567,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G05-S16, G05-S17, G05-S18, G05-S21, G06-S1, G06-S3, G06-S4.
 - *Resolves:* 26 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-83, BF-17, BF-54, BF-88, N4.
+- *Added after FA, FB and FC were verified (section 4.10):* the status confirmation names who is told: the customer's tracker, and for "Confirmed" the winning supplier's sheet row; it does not say the supplier is messaged, because the console's server sends no WhatsApp on this path and the sheet's own script was not read (FB step 7, corrected).
 - *Keeps:* KP-062, KP-077, KP-082; tests kept green: bookingvoucher.test.mjs.
 - *Checks beyond the standard nine:* request_state_test pins the derived words; procurement_test passes.
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -1536,6 +1577,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G05-S23, G05-S24, G05-S25, G05-S26, G05-S27, G06-S6, G06-S7, G06-S8, G06-S9, G06-S10, G06-S11.
 - *Resolves:* 26 problems, blockers G06-P1, G06-P2, G06-P3.
 - *Answer first:* BF-10. *Shapes it later:* BF-11, BF-12, BF-13, BF-15, BF-19, BF-130, BF-131, BF-132, BF-97.
+- *Added after FA, FB and FC were verified (section 4.10):* the confirmation says what the server then sends: the price on the customer's tracker at once, an email, and a WhatsApp that by default waits 15 minutes and is dropped if the email is opened first (at once with no email address), and won or lost in each asked supplier's sheet; it says when no margin applies (BF-13) and what happens to a bill already in the books (BF-11); a quote sent or held automatically is marked so, and "Approve" on another quote warns that the customer was already quoted (BF-15) (FB steps 5c, 5d).
 - *Keeps:* KP-073, KP-074, KP-075, KP-076, KP-084; tests kept green: fx_quote_cost_test.dart, pdf_gallery_test.dart, costingprivacy.test.mjs, vendorpull.test.mjs, driveattach.test.mjs, gateway.test.mjs, server.test.mjs.
 - *Checks beyond the standard nine:* the approve chain (compareQuotes, applyMargin, costOf, autoPost) called once and never recomputed on screen; costingprivacy rig passes.
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -1545,6 +1587,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G05-S19, G05-S20, G05-S22, G06-S2, G06-S5.
 - *Resolves:* 10 problems, blockers G05-P6.
 - *Answer first:* BF-17. *Shapes it later:* BF-16, BF-18, BF-83.
+- *Added after FA, FB and FC were verified (section 4.10):* "Set final rate" says when it will move the request back to "Rate selected" (BF-83); when the server has recorded no chosen supplier, "Need booking" and "Payment received" say so before the press instead of failing after it; that fix is on the server (FB steps 7 and 8).
 - *Keeps:* KP-072, KP-079, KP-083, KP-100; tests kept green: quotedoc.test.mjs, quotation_console_phase1_test.dart, gateway.test.mjs, rules.test.mjs.
 - *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -1554,6 +1597,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G05-S13, G05-S14, G05-S15.
 - *Resolves:* 4 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-129, BF-134, BF-94.
+- *Added after FA, FB and FC were verified (section 4.10):* the send preview is titled as the suppliers the console expects to reach and names what it does not check (the cap, 5 unless changed or the campaign's own limit; Backup suppliers; campaign routing); an empty preview no longer switches Send off for a campaign request; KP-070's per-supplier result stays the record of who was asked (FB step 3a).
 - *Keeps:* KP-070, KP-071, KP-100; tests kept green: quotation_console_phase1_test.dart, gateway.test.mjs, rules.test.mjs.
 - *Checks beyond the standard nine:* fanout and gateway rigs pass; KP-070 honest 45-second wait kept.
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -1616,7 +1660,8 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Staff notice:* Customer and supplier accounts become searchable lists with one "New" button; each party opens its ledger and statement.
 - *Scope:* G10-S9, G10-S10, G10-S11, G10-S12, G10-S13, G10-S28, G10-S31.
 - *Resolves:* 14 problems.
-- *Answer first:* nothing. *Shapes it later:* BF-36, N8.
+- *Answer first:* nothing. *Shapes it later:* BF-36, N8, BF-45.
+- *Added after FA, FB and FC were verified (section 4.10):* a supplier's "Account statement (PDF)" opens with "Visas only" on today, like a customer's; the statement says which departments it shows (FC A8, corrected; BF-45).
 - *Keeps:* KP-111, KP-112, KP-113; tests kept green: partymatch.test.mjs, parse_pkr_test.dart, docextract.test.mjs.
 - *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed until N8 is answered). Once N8 is answered yes, values this batch has written under that answer stay as written after a revert, and the changelog says so.
@@ -1626,6 +1671,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G04-S21, G10-S3, G10-S4, G10-S5, G10-S6, G10-S7, G10-S8, G10-S30, G11-S9.
 - *Resolves:* 24 problems, blockers G10-P4.
 - *Answer first:* nothing. *Shapes it later:* BF-35, BF-38, BF-39, BF-40, BF-23, PQ-3 (posting to a switched-off cash account).
+- *Added after FA, FB and FC were verified (section 4.10):* once an entry is saved, a later failure (attachment or log) is a warning under its reference, so Save is not pressed again for a second MF-VCH entry (G10-P3, FC A2); Record a transaction drops the claim that postings update everything "instantly" (FC A3).
 - *Keeps:* KP-063, KP-104, KP-106, KP-107, KP-108, KP-109, KP-110, KP-111; tests kept green: voucher_pdf_button_test.dart, import_refund_test.dart, doc_number_test.dart, dashboard_and_aging_test.dart, finance_math_test.dart, fintxn_currency_test.dart, rules.test.mjs, partymatch.test.mjs, parse_pkr_test.dart, docextract.test.mjs.
 - *Checks beyond the standard nine:* finance_math_test passes; MF-VCH numbering and the debit/credit map unchanged (KP-104, KP-106).
 - *Rollback:* standard (revert the merge commit; nothing stored changed unless PQ-3 is answered (b)). Once PQ-3 is answered (b), values this batch has written under that answer stay as written after a revert, and the changelog says so.
@@ -1653,6 +1699,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G10-S1, G10-S21, G10-S22, G10-S23, G10-S24, G10-S25, G10-S29.
 - *Resolves:* 9 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-29, BF-34, BF-41, BF-57, BF-144.
+- *Added after FA, FB and FC were verified (section 4.10):* the Bank Book says which accounts it includes: it picks accounts by name or group, so with the default chart it also lists Cash in Hand (FC A10, corrected; BF-41's own wording is still to be corrected).
 - *Keeps:* KP-102, KP-113; tests kept green: dashboard_and_aging_test.dart.
 - *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -1662,6 +1709,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G10-S14, G10-S15, G10-S16, G10-S17, G11-S11, G11-S12.
 - *Resolves:* 16 problems, blockers G10-P2, G10-P6, G10-P8.
 - *Answer first:* nothing. *Shapes it later:* BF-23, BF-37, BF-46, BF-28, BF-29.
+- *Added after FA, FB and FC were verified (section 4.10):* "From booking" shows each booking's status, so a pending or cancelled booking is not picked and its sale posted by mistake (FC A11).
 - *Keeps:* KP-103, KP-104, KP-105, KP-114; tests kept green: import_refund_test.dart, doc_number_test.dart, booking_tax_split_test.dart.
 - *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -1671,6 +1719,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G10-S18, G10-S19, G10-S20, G11-S10, G11-S13, G11-S14, G11-S15, G11-S16, G11-S17, G11-S18, G11-S19, G11-S20.
 - *Resolves:* 19 problems, blockers G11-P1.
 - *Answer first:* nothing. *Shapes it later:* BF-54, BF-43, BF-44, BF-55, BF-56, BF-36.
+- *Added after FA, FB and FC were verified (section 4.10):* the Finance permissions "Account enabled" switch is shown as changing nothing today, never as access control (G11-P42, FC A16; BF-55).
 - *Keeps:* KP-028, KP-114, KP-120, KP-121; tests kept green: none pin these items; the before and after pictures and a reviewer reading the diff hold them (section 7.2).
 - *Checks beyond the standard nine:* document PDFs unchanged (KP-121): the nine Document Branding keys untouched.
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -1760,7 +1809,8 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Staff notice:* Settings split into clear sub-pages that cannot save blanks over real settings; each WhatsApp event is switched in one place.
 - *Scope:* G01-S23, G07-S18, G14-S8, G14-S9, G14-S10, G14-S11, G14-S12, G14-S13, G14-S14, G14-S15.
 - *Resolves:* 31 problems.
-- *Answer first:* nothing. *Shapes it later:* BF-48, BF-76, BF-109, BF-124, BF-125, BF-141, BF-60.
+- *Answer first:* nothing. *Shapes it later:* BF-48, BF-76, BF-109, BF-124, BF-125, BF-141, BF-60, BF-123.
+- *Added after FA, FB and FC were verified (section 4.10):* the currency-rate, "Card payments" and tracking cards say they reach only the old storefront, not mavensflytravel.com (FC B3; BF-123).
 - *Keeps:* KP-147, KP-149; tests kept green: notify_events_test.dart.
 - *Checks beyond the standard nine:* notify_events_test passes; only overrides stored in the owner's rules (KP-147).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
@@ -2027,6 +2077,7 @@ All 172 keep items ([KP](audit/KP-keep-list.md); per flow: Quotation 32, Booking
 | 14 | **Website screens keep promising what they do not do** (FD F1) | Every "live now" claim is removed in batches 42 to 46; no Publish button until BF-123 |
 | 15 | **Two people save the same record and the last save wins** (BF-70) | Not changed by this plan: it is the owner's question; the redesign adds no locking and claims none |
 | 16 | **A batch is called done without proof** | Done means: the nine checks green, pictures at both widths, the changelog with both bundle sizes; reviewed against this plan's row for that batch |
+| 17 | **A screen states what the server or the live database rules do, and the live system differs** (which quotation engine answers is set on the live server; the live rules have not been published since 2 October and may differ from the repository's) | Screens report what each call returned (batches S4, 2, 7, 16, 26); where a message also says what the server does next on its own (the customer being sent the quotation after an approval, batches S4 and 26), it is worded as the server's usual behaviour read from its code, never as a result, and checked once against the live system before that batch is released; a message that rests on the rules in the repository (an approval or a payment by staff outside Accounts) is checked against the live rules when D3-Q1 (a) compares them, before that batch is released; section 4.10 marks each such finding |
 
 ---
 
@@ -2062,7 +2113,7 @@ All 172 keep items ([KP](audit/KP-keep-list.md); per flow: Quotation 32, Booking
 
 - **N2 (batch 9). Page addresses**: (a) **Recommended:** `/admin?s=…`, no server change; (b) `/admin/<section>`, a separate approved server change.
 - **N1 (batches 10 and 14). The sidebar**: (a) **Recommended:** five groups with the words in section 2.2; (b) five groups with your changes to the words; (c) keep today's order and names, only fold the groups.
-- **BF-10 (batch 26). Who may approve a supplier quote**, given that approval also writes a bill into the accounts? (a) desk staff approve; the bill waits for Accounts to post, and the message says so; (b) only Accounts or the owner; (c) desk staff approve and the bill is posted for them (a server change).
+- **BF-10 (batch 26). Who may approve a supplier quote**, given that approval also writes a bill into the accounts? Today, when someone outside Accounts approves, the bill is refused but the price still reaches the customer's tracker and the customer is still emailed and, as for any approval, sent a WhatsApp unless the email is opened first (read from the code and the rules in the repository; section 4.10). (a) desk staff approve; the bill waits for Accounts to post, and the message says so; (b) only Accounts or the owner; (c) desk staff approve and the bill is posted for them (a server change).
 - **BF-17 (batch 27). "Need booking" and "Payment received"**: (a) enforce the order and once only (screen only); (b) not enforced, but a second press asks "already sent at <time>, send again?"; (c) no change.
 - **BF-19 (batch 34)**: as in 9.2.
 - **PQ-4 (batch 56, new).** The final trim would take the console's theme out of two shared files outside the console folder (`lib/core/theme/app_theme.dart` and the public router `lib/core/routing/app_router.dart`), so the file every visitor downloads gets a little smaller. (a) **Recommended: yes**, with route parity and the SPA fallback re-run and `test/console_theme_test.dart` re-pointed in the same commit; (b) no: batch 56 trims only inside the console and the first file stays as it is.
@@ -2089,9 +2140,9 @@ Answer any time; each batch shows today's behaviour in honest words until then. 
 | Question | Plain question | Options | Shapes |
 |---|---|---|---|
 | **BF-18** | When staff type an amount with paisa or commas, what should happen? | (a) accept commas, round paisa, refuse words, same rule everywhere; (b) refuse anything not a plain whole number; (c) no change | every money box after interim mode |
-| **BF-123** | Should prices and words changed in the console appear on mavensflytravel.com? | (a) yes, add a Publish step (server work, separate approval); (b) no, label the catalogue screens "internal only"; (c) retire them | batches 42 to 46 |
+| **BF-123** | Should prices and words changed in the console appear on mavensflytravel.com? | (a) yes, add a Publish step (server work, separate approval); (b) no, label the catalogue screens "internal only"; (c) retire them | batches 42 to 46; also the notes in batches 24 (website enquiries are not on the desk) and 51 (three settings) |
 | **BF-54** | Should the console hide or grey any action the person's rights will be refused for? | (a) yes, all; (b) yes, except ones you name; (c) no change | every screen batch, with D3-Q4 |
-| **BF-22** | A "Not yet in the books" list and "Post to ledger" for Accounts, running the existing posting? | (a) yes; (b) no | batches 13, 16, 17, 36 |
+| **BF-22** | A "Not yet in the books" list and "Post to ledger" for Accounts, running the existing posting? Today a sales agent's invoice is never posted, and their "Mark paid › receipt" always fails, by the rules in the repository (FA F31) | (a) yes; (b) no | batches 13, 16, 17, 36 |
 | **BF-24** | "Record payment" (amount, method, account) on an invoice, using the existing receipt posting? | (a) yes; (b) no | batches 16, 17 |
 | **BF-31** | Should a booking remember the invoice raised from it? | (a) yes (a stored field); (b) no, and the tile says "No invoice yet" | batch 20 (blocker G08-P2) |
 | **BF-84** | Should staff move a booking through its stages? | (a) yes; (b) only "Completed" by hand; (c) no | batch 20 (blocker G08-P1) |
@@ -2099,7 +2150,7 @@ Answer any time; each batch shows today's behaviour in honest words until then. 
 | **BF-89** | Keep the quotation tile counts, and make a tap show the same rows the tile counts? | (a) yes; (b) keep exactly as today | batch 1 |
 | **BF-57** | Should ordinary staff see only their own department's money figures? | (a) own department, performance for managers and owner; (b) department totals yes, colleagues' performance no; (c) no change | batch 13 |
 | **BF-35** | Should an entry need a second person's approval even when its author can approve? | (a) yes, nobody approves their own entry; (b) keep self-approval, but record who posted every journal | batch 36 |
-| **BF-45** | Should statements open showing all departments? | (a) yes, 'Visas only' still one tap away; (b) keep 'Visas only' as the default | batch 37 |
+| **BF-45** | Should statements open showing all departments? (Supplier statements open on 'Visas only' too) | (a) yes, 'Visas only' still one tap away; (b) keep 'Visas only' as the default | batches 35, 37 |
 | **BF-51** | How should a new staff member confirm their email before first use? | (a) a confirmation link and a 'Confirm your email' step; (b) 'Forgot password?', with the console explaining it; (c) Google sign-in (outside the UI layer) | batches S5, 8 (blocker G01-P1: Sign out ships now) |
 | **BF-52** | When the email already has a login, should 'User created' say so and offer a reset link instead of showing a new password? | (a) yes; (b) no change | batches S5, 50 |
 | **BF-53** | Should the department-only sections stay department-only? | (a) yes, and the permission editor shows which sections a tick cannot open; (b) no, move them to permission ticks (database rule change, outside the UI layer) | batches 10, 50 (gates unchanged either way) |
@@ -2151,3 +2202,5 @@ Every other BF question waits in the batch it shapes, which ships today's behavi
 **Where the drafts now differ from this plan.** This plan wins. D1 §2.7 and the sales flow (invoice "one line per quotation block"), D2 §2.2 (sentence case), §5.8 (the size end state), and `plan/D3-screens-and-batches.md` (the AppMeter deletion, "the tool/rules rigs", the G06-S4 and G04-S16 rows) still carry the text the corrections replaced; they were not edited, since they are the drafts this plan merged.
 
 The full list, each objection with its evidence, the verdict and what changed, is [plan/PLAN-corrections.md](plan/PLAN-corrections.md).
+
+**After FA, FB and FC were verified (3 December).** The three earliest flow studies were then read again against the code by second reviewers, as FD and FE had been (AUDIT §11): FA, 256 of about 265 references confirmed, 9 errors corrected (in 17 places) and 22 findings added; FB, 147 of 163 cited statements confirmed, 12 errors corrected (in 16 places) and 16 added; FC, 279 of 289 cited lines confirmed, 10 errors corrected (in 20 places), and 4 major problems, 10 minor ones, 2 screen facts, 3 silent actions, the answer to its Settings question and a cross-reference section added. This plan was read against every correction and every added major or blocking break. 11 statements that rested on a corrected claim were rewritten: the voucher PDF (sections 2.7 and 5.1 step 10), which statuses create a booking (5.1 step 8 and its order line), the validity date (5.1 step 7), the send preview (5.2 step 3), what the server sends after an approval (5.2 step 5 and its order line), what "Confirmed" tells the supplier (5.2 step 7), the cross-route check (5.3) and the journal page kept "as today" (4.6). 24 breaks are placed in the new section 4.10: 21 in a screen batch, 2 whose fix is on the server, with a screen note meanwhile (website enquiries never reach the desk; "Need booking" with no supplier recorded), and 1 by wording only. 17 batches carry a bullet marked "Added after FA, FB and FC were verified"; the two safety rows for G03-P1 and G06-P1/G06-P2 are reworded and keep their owner status; risk 17 is new; in section 9 the BF-10 question gains one sentence of context and the BF-22, BF-45 and BF-123 rows are updated. No batch was renumbered, no screen problem moved between batches, and the counts in section 1 (855 problems, 48 blockers, 46 in the safety batches) are unchanged. No owner question was added: one about website enquiries on the desk was drafted in the audit step but is not in the register, so BF-123 stands in for it; BF-41's wording is still to be corrected in the register. Findings that depend on the database rules quote the rules in the repository, which may differ from the live ones. These changes are in this file and in the owner summary (its website section) only: `plan/D3-screens.json`, the drafts and `plan/PLAN-corrections.md` were not edited, and this plan wins where they differ. A skeptic then re-checked 82 statements of this pass against the code and the earlier copies; all 15 of its corrections held and were applied (2 in AUDIT.md, 12 here, 1 in the owner summary), and the section 4.10 row for FB step 1b and the 5.2 "Before" line were brought into line with them: website enquiries are now described as those from the website's own forms, since campaign-page requests do reach the desk; "Confirmed" no longer claims anything about the suppliers' sheet script, which was not read; and screens S4 and 26 word what the server sends next as its usual behaviour, not as a result.

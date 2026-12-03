@@ -35,8 +35,9 @@
 
 Later, each holding only its own step: **N2** page links (step 9) and **N1** sidebar names (steps 10 and 14), **BF-10** who approves supplier quotes, **BF-17** the order of "ask to hold" and "payment received", **BF-19** (steps 26, 27, 34), and **PQ-4** (step 56: may the final clean-up touch two shared files outside the console, to make the website's first download a little smaller). Three new questions came out of the final check: **PQ-2** (which amounts go on an invoice raised from a quotation booking; until you answer, it opens with the customer and quotation number and no amounts), **PQ-3** (when the "Cash" account is switched off, may entries still post to it; until you answer, the box shows plainly where the money goes, as today) and PQ-4 above. All other questions, 153 of the 159 in the list, can wait: their screen keeps today's behaviour, described honestly, until you answer.
 
-## The most important fact about the website screens
-Nothing saved in Packages, Group Tickets, Services & Rates, Visas or Website Content reaches mavensflytravel.com, although those screens say "live now". The redesign removes that claim and draws no "Publish" button until you answer **BF-123**.
+## The most important facts about the website
+Nothing saved in Packages, Group Tickets, Services & Rates, Visas or Website Content reaches mavensflytravel.com, although those screens say "live now". The redesign removes that claim and draws no "Publish" button until you answer **BF-123**. The same is true of three settings (currency rates, card payments and the website tracking codes); their cards will say so.
+Enquiries and bookings made through the website's own forms (enquiry, trip plan, package and visa booking) never appear on the supplier requests desk; they are in Enquiries, and the desk will say so. Campaign-page requests still arrive on the desk. Until this has a question of its own, it sits under your answer to BF-123.
 
 ## In numbers
 369 screens become 25 designs. All 855 problems the audit found are given a step; 46 of the 48 most serious are fixed in the first five safety steps (30 at once, 16 after one answer each).
