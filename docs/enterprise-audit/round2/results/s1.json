@@ -1,5 +1,5 @@
 {
- "id": "S1",
+ "id": "s1",
  "title": "Faster first picture: the same photographs and logo, sent as lighter files",
  "design_read": "Not a design change: nothing a visitor sees is meant to change. Purpose: bring the main picture of every page inside 2.5 seconds on a slow phone. Method: offer each photograph in a modern format (AVIF) and the logo as a lossless copy (WebP) beside the files used today, which stay as the fallback.",
  "lead": "After the releases of 3 December the main picture arrives in 2.2 to 3.7 seconds on a simulated slow phone. Nine of the 16 pages tested meet the 2.5-second target; seven do not: Home 3.7, Umrah packages 3.6, Umrah visa 3.6, Hajj 3.5, the Ihram guide 3.5, the booking form 3.1 and the trip planner 2.8. The cause is weight. The crowd photograph at the top of the home page is 315 KB and opens 33 pages; the one on the booking pages is 213 KB. The logo, which loads before the photograph on every page, is 60 KB.",

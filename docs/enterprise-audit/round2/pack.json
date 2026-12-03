@@ -19,7 +19,20 @@
   },
   "c2": {
    "tag": "Design",
-   "short": "Umrah packages page"
+   "short": "Umrah packages page",
+   "good_to_know": [
+    "The tours are shown as plain rows without photographs, so the note under each photograph, ‘Representative photo — not a MavensFLY group.’, is no longer shown. It stays in the page. This needs your yes (question 1).",
+    "When a visitor sorts by price or length, Umrah packages now come first and tours follow in their own section. Today they are mixed in one list.",
+    "This page loads its design from a small file of its own, so the other 167 pages do not have to. Measured: the first text on this page appears 0.07 s later, and the main picture at the same moment.",
+    "Before release I will fix one small overlap: on a phone, with the filter panel open, the result count can briefly cover the filter button."
+   ],
+   "checked": "Checked twice by reviewers who did not build it. The first check found the shared stylesheet too heavy, and that was fixed. The second found every filter, sort and link working, with the same packages as today in all 1,280 filter combinations. Its corrections are in the text above.",
+   "questions": [
+    "The tours are shown without photographs, because four photographs were shared by seven tours and Baku showed Istanbul. So the note ‘Representative photo — not a MavensFLY group.’ is no longer shown. Do you agree?",
+    "Do you fly from 11 or 12 cities? The banner says ‘Departures from 11 cities’ and the city list just below it has 12. I will correct the one that is wrong.",
+    "May the comparison show one hotel fact per package, such as the distance to the Haram? Today it says only ‘Better hotel class’ and ‘Closest hotels’. If yes, please send the facts.",
+    "Sorting by price or length now lists the Umrah packages first and the tours after them. Is that right?"
+   ]
   },
   "c3": {
    "tag": "Design",
@@ -27,7 +40,15 @@
   },
   "c4": {
    "tag": "Design",
-   "short": "easier reading on laptops"
+   "short": "easier reading on laptops",
+   "good_to_know": [
+    "Laptops and desktops only. Phones, tablets and the home page do not change.",
+    "18 text-heavy pages become 5 to 7% longer on laptops, because the text is larger and the lines are shorter (question 1).",
+    "On the city, cost and duration pages the text column leaves about 570 px of empty page to its right on a wide laptop, while the headings run wider (question 3).",
+    "On the Umrah price tables the price moves closer to the package name. On 24 other price tables (visa fees, flights, hotels, transport) the price column moves to the right edge of the table, as accountants set figures; there the price sits further from its name than today.",
+    "Card and section headings grow a little (18 or 19 px to 21 px), and 10 table captions on the Umrah length pages become a little smaller and grey-blue."
+   ],
+   "checked": "Checked by a reviewer who did not build it: ready for you. Phones and tablets are unchanged on all 174 page files, nothing scrolls sideways, and the menus and forms work. Some of the builder's figures were wrong; the text above uses the reviewer's measurements."
   },
   "c5": {
    "tag": "Design",
