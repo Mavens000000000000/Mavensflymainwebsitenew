@@ -111,7 +111,7 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="g02-dashboard-home-crm-insights-system-health-logs-and-delivery--audit">G02 Dashboard home, CRM insights, system health, logs and delivery — audit</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="g02-dashboard-home-crm-insights-system-health-logs-and-delivery--audit">G02 Dashboard home, CRM insights, system health, logs and delivery — audit</h1>
 <p>Verified 2026-12-03 by an independent re-read: 0 refuted, 12 corrected, 1 screens added, 6 problems added.</p>
 <h2 id="summary-for-synthesis">Summary for synthesis</h2>
 <ul>
@@ -206,18 +206,18 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Data shown:</strong> see S2–S10. Order on screen: banner; 'Leads Pulse' (5 tiles); 'Pipeline &amp; Payments' (4 tiles); 'Procurement Pulse' (5 tiles, if allowed); 'Accounts Pulse' (4 tiles, if allowed); 'Staff performance' + 'Campaign &amp; source performance'; 'Follow-ups due' + 'Daily work report'.</li>
 <li><strong>Loading:</strong> the whole page is one <code>AsyncSection</code> on leads (:43) — a pulsing skeleton until leads arrive. Nothing, not even the greeting, shows before that.</li>
 <li><strong>Empty:</strong> n/a for the page; tiles show 0.</li>
-<li><strong>Error:</strong> 'Could not load your dashboard' + either 'Your account does not have access to this data. Ask an admin to grant it under User Management.' or 'A connection problem, not lost data. <raw error text>' + 'Try again' (admin_ui.dart:368-380). This replaces the entire page (G02-P10). 'Try again' invalidates only the derived provider (G02-P11).</li>
+<li><strong>Error:</strong> 'Could not load your dashboard' + either 'Your account does not have access to this data. Ask an admin to grant it under User Management.' or 'A connection problem, not lost data. &lt;raw error text&gt;' + 'Try again' (admin_ui.dart:368-380). This replaces the entire page (G02-P10). 'Try again' invalidates only the derived provider (G02-P11).</li>
 <li><strong>Feedback / destructive:</strong> see S2.</li>
 <li><strong>Forms:</strong> none.</li>
 <li><strong>Narrow (~390px):</strong> <code>Flex</code> rows turn vertical under 760 / 1000 px (:168, :403, :514); tiles go 2 per row (:322). Risk is the tile itself (G02-P6).</li>
 <li><strong>Design system:</strong> mixed — older <code>cc</code>/<code>AppType</code>/<code>AppSpace</code> in this file, "Mavens Live" widgets from dashboard/*.dart.</li>
 </ul>
-<h3 id="g02-s2-greeting-banner-good-morning-">G02-S2 Greeting banner ('Good morning, <first name>')</h3>
+<h3 id="g02-s2-greeting-banner-good-morning-">G02-S2 Greeting banner ('Good morning, &lt;first name&gt;')</h3>
 <ul>
 <li><strong>Where:</strong> admin_dashboard_home.dart:143-307. <strong>Who:</strong> all; 'Sync website content' only when <code>isSuper</code> (:265).</li>
-<li><strong>Data shown:</strong> badge 'CEO · SUPER ADMIN' or the department label in capitals (:199-202, 9px); '<Good morning|Good afternoon|Good evening|Good night>, <first name>' at 34px with the name in italic light blue (:212-225); a paragraph — for Super Admin 'You have full authority across the entire portal — real-time visibility into bookings, leads, payments, agents, vendors, accounting &amp; operations.', otherwise 'Your <department> workspace — leads, follow-ups and documents in real time.' (:228-236); today's date 'EEEE, d MMMM yyyy' (:250).</li>
+<li><strong>Data shown:</strong> badge 'CEO · SUPER ADMIN' or the department label in capitals (:199-202, 9px); '&lt;Good morning|Good afternoon|Good evening|Good night&gt;, &lt;first name&gt;' at 34px with the name in italic light blue (:212-225); a paragraph — for Super Admin 'You have full authority across the entire portal — real-time visibility into bookings, leads, payments, agents, vendors, accounting &amp; operations.', otherwise 'Your &lt;department&gt; workspace — leads, follow-ups and documents in real time.' (:228-236); today's date 'EEEE, d MMMM yyyy' (:250).</li>
 <li><strong>Actions:</strong></li>
-<li>'Sync website content' (OutlinedButton.icon, cloud-download icon, :266-288) → <code>seedFrontendData()</code> (lib/data/seed_frontend_data.dart:16): for each of <code>packages</code>, <code>categories</code> (+<code>services</code>, <code>rates</code>), <code>groupTickets</code>, <code>docRequirements</code> that is <strong>empty</strong>, batch-writes built-in sample content. Snackbar: 'Website content is already in the backend.' when 0 written, otherwise '<n> records imported from the website content.'</li>
+<li>'Sync website content' (OutlinedButton.icon, cloud-download icon, :266-288) → <code>seedFrontendData()</code> (lib/data/seed_frontend_data.dart:16): for each of <code>packages</code>, <code>categories</code> (+<code>services</code>, <code>rates</code>), <code>groupTickets</code>, <code>docRequirements</code> that is <strong>empty</strong>, batch-writes built-in sample content. Snackbar: 'Website content is already in the backend.' when 0 written, otherwise '&lt;n&gt; records imported from the website content.'</li>
 <li>'Refresh' (OutlinedButton.icon, :292-304) → <code>ref.invalidate(leadsProvider)</code> and <code>ref.invalidate(activityProvider)</code>.</li>
 <li><strong>Loading:</strong> none for either button (no busy state). <strong>Error:</strong> <code>seedFrontendData()</code> is awaited with no try/catch (:273-284) — a failed write shows nothing (silent). <strong>Feedback:</strong> snackbar on success only; 'Refresh' gives none.</li>
 <li><strong>Destructive:</strong> 'Sync website content' writes to live lists with <strong>no confirmation</strong> (G02-P2).</li>
@@ -258,7 +258,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h3 id="g02-s7-staff-performance-dashboard-panel">G02-S7 Staff performance (Dashboard panel)</h3>
 <ul>
 <li><strong>Where:</strong> admin_dashboard_home.dart:410-469. Title rendered 'STAFF PERFORMANCE'.</li>
-<li><strong>Data:</strong> top 8 assignees by lead count. Row: assignee as stored (an email, or '(unassigned)', :81), '<n> leads · <n> won · <n> open', a 6px win-rate bar with no number.</li>
+<li><strong>Data:</strong> top 8 assignees by lead count. Row: assignee as stored (an email, or '(unassigned)', :81), '&lt;n&gt; leads · &lt;n&gt; won · &lt;n&gt; open', a 6px win-rate bar with no number.</li>
 <li><strong>Actions:</strong> none. <strong>Empty (designed):</strong> 'Assign leads to staff to see performance here.' with a round icon. In practice unreachable when any lead exists, because unassigned leads make an '(unassigned)' row.</li>
 <li><strong>Narrow:</strong> ok (name ellipsised).</li>
 <li><strong>Design system:</strong> mixed (<code>DashboardPanel</code> + <code>AppColors.textPrimary</code> + <code>AppType</code>).</li>
@@ -266,21 +266,21 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h3 id="g02-s8-campaign--source-performance-dashboard-panel">G02-S8 Campaign &amp; source performance (Dashboard panel)</h3>
 <ul>
 <li><strong>Where:</strong> admin_dashboard_home.dart:475-508.</li>
-<li><strong>Data:</strong> top 8 by lead count; key is campaign, else source, else 'organic' (:99-103). Row: '<n> leads · <n> converted'.</li>
+<li><strong>Data:</strong> top 8 by lead count; key is campaign, else source, else 'organic' (:99-103). Row: '&lt;n&gt; leads · &lt;n&gt; converted'.</li>
 <li><strong>Actions:</strong> none. <strong>Empty (designed):</strong> 'No leads yet — campaigns that bring leads will rank here.'</li>
 <li><strong>Design system:</strong> mixed.</li>
 </ul>
 <h3 id="g02-s9-follow-ups-due-dashboard-panel">G02-S9 Follow-ups due (Dashboard panel)</h3>
 <ul>
 <li><strong>Where:</strong> admin_dashboard_home.dart:521-542.</li>
-<li><strong>Data:</strong> first 8 due follow-ups (unsorted): red alarm icon, customer name, '<phone> · due <d MMM, h:mm a>'.</li>
+<li><strong>Data:</strong> first 8 due follow-ups (unsorted): red alarm icon, customer name, '&lt;phone&gt; · due &lt;d MMM, h:mm a&gt;'.</li>
 <li><strong>Actions:</strong> none — <code>ListTile</code> without <code>onTap</code> (G02-P8). <strong>Empty (plain):</strong> 'Nothing due — clear desk!'</li>
 <li><strong>Design system:</strong> mixed.</li>
 </ul>
 <h3 id="g02-s10-daily-work-report-dashboard-panel">G02-S10 Daily work report (Dashboard panel)</h3>
 <ul>
 <li><strong>Where:</strong> admin_dashboard_home.dart:548-623.</li>
-<li><strong>Data:</strong> '<n> actions by the team today' (only when there are some), then up to 10 entries: summary (one line), '<staff email> · <d MMM, h:mm a>'. When today has none, the 10 latest older entries are shown with no heading (G02-P16).</li>
+<li><strong>Data:</strong> '&lt;n&gt; actions by the team today' (only when there are some), then up to 10 entries: summary (one line), '&lt;staff email&gt; · &lt;d MMM, h:mm a&gt;'. When today has none, the 10 latest older entries are shown with no heading (G02-P16).</li>
 <li><strong>Actions:</strong> none.</li>
 <li><strong>Loading:</strong> <code>LinearProgressIndicator</code> (:551). <strong>Empty (plain):</strong> 'No activity yet.' <strong>Error (explained, no retry):</strong> 'Your account cannot read the activity feed.' or 'Could not load the activity feed — a connection problem, not lost data.' (:553-558).</li>
 <li><strong>Design system:</strong> mixed.</li>
@@ -329,7 +329,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h3 id="g02-s18-campaign-performance--source-performance--department-performance--staff-performance">G02-S18 Campaign performance / Source performance / Department performance / Staff performance</h3>
 <ul>
 <li><strong>Where:</strong> admin_crm_insights.dart:174-277 (<code>_perfTable</code>), called four times (:125-135).</li>
-<li><strong>Data:</strong> heading in capitals; a Material <code>DataTable</code> with 13 columns: '<Campaign|Source|Department|Staff member>', 'Total', 'Today', 'New', 'Working', 'Won', 'Lost', 'Payment pending', 'Payment received', 'Conversion %', 'Won (PKR)', 'Avg won (PKR)', 'Pipeline (PKR)' (:185-192). Ranked by money won. Untagged buckets read '(no campaign)' / '(unknown)'. Department uses <code>Department.byId(k).label</code> (G02-P26). Staff table omits unassigned leads (:48).</li>
+<li><strong>Data:</strong> heading in capitals; a Material <code>DataTable</code> with 13 columns: '&lt;Campaign|Source|Department|Staff member&gt;', 'Total', 'Today', 'New', 'Working', 'Won', 'Lost', 'Payment pending', 'Payment received', 'Conversion %', 'Won (PKR)', 'Avg won (PKR)', 'Pipeline (PKR)' (:185-192). Ranked by money won. Untagged buckets read '(no campaign)' / '(unknown)'. Department uses <code>Department.byId(k).label</code> (G02-P26). Staff table omits unassigned leads (:48).</li>
 <li><strong>Actions (per table):</strong> icon button tooltip 'Export Excel' → <code>exportSheet('mavensfly-&lt;title&gt;.csv', headers, rows)</code> which downloads an .xlsx; icon button tooltip 'Export PDF' → <code>exportPdf(title, headers, rows)</code> (branded landscape report PDF, opens the browser print/save dialog).</li>
 <li><strong>Empty (plain):</strong> 'No data yet.' <strong>Feedback after export:</strong> none; failures unhandled (G02-P25).</li>
 <li><strong>Narrow:</strong> sideways scroll of 13 columns, no sticky first column (G02-P24).</li>
@@ -338,7 +338,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h3 id="g02-s19-team-activity--today">G02-S19 TEAM ACTIVITY — TODAY</h3>
 <ul>
 <li><strong>Where:</strong> admin_crm_insights.dart:137-166.</li>
-<li><strong>Data:</strong> up to 30 of today's entries with action in {status, note, assign, update, followup}: summary, '<staff name> · <department label> · <d MMM, h:mm a>'.</li>
+<li><strong>Data:</strong> up to 30 of today's entries with action in {status, note, assign, update, followup}: summary, '&lt;staff name&gt; · &lt;department label&gt; · &lt;d MMM, h:mm a&gt;'.</li>
 <li><strong>Empty (plain):</strong> 'No CRM activity yet today.' — also shown while the feed is loading or after it failed (G02-P22).</li>
 <li><strong>Design system:</strong> old.</li>
 </ul>
@@ -357,33 +357,33 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Header:</strong> title 'System Logs', subtitle 'Every email attempt, Gateway action, and staff notification delivery — with the exact failure reason when something did not go out.' Toolbar action: FilterChip 'Failures only' (applies to all four tabs, :94-98).</li>
 <li><strong>Tabs:</strong> 'EMAIL', 'GATEWAY JOBS', 'NOTIFICATIONS', 'INTERNAL QUEUE' (scrollable TabBar, :108-113).</li>
 <li><strong>Row design (<code>_logTile</code>, :145-186):</strong> bordered card; red-tinted with red border and error icon when bad, otherwise white with a <strong>green tick</strong> (G02-P32); bold 13px title; right-aligned 11px meta; 11.5px detail text (red when bad).</li>
-<li><strong>Loading:</strong> skeleton per tab. <strong>Error:</strong> 'Could not load <the email log | the Gateway job log | the notification ledger | the internal queue>' + explanation + 'Try again'. <strong>Empty:</strong> a bordered note per tab (quoted below).</li>
+<li><strong>Loading:</strong> skeleton per tab. <strong>Error:</strong> 'Could not load &lt;the email log | the Gateway job log | the notification ledger | the internal queue&gt;' + explanation + 'Try again'. <strong>Empty:</strong> a bordered note per tab (quoted below).</li>
 <li><strong>Primary action:</strong> none (read-only by design, :14-15). <strong>Forms:</strong> none.</li>
 <li><strong>Narrow:</strong> risky (G02-P37). <strong>Design system:</strong> old.</li>
 </ul>
 <h3 id="g02-s22-email-tab">G02-S22 EMAIL tab</h3>
 <ul>
 <li><strong>Where:</strong> admin_logs.dart:188-228. Collection <code>emailLog</code>, newest 120.</li>
-<li><strong>Row:</strong> '<to> · <subject>' / '<via> · <d MMM, HH:mm:ss>' / error text or 'send failed'.</li>
+<li><strong>Row:</strong> '&lt;to&gt; · &lt;subject&gt;' / '&lt;via&gt; · &lt;d MMM, HH:mm:ss&gt;' / error text or 'send failed'.</li>
 <li><strong>Empty:</strong> 'No emails attempted yet. Quotation emails land here the moment the desk approves a quote (Settings › integrations must have "Email customers" on).' With the filter on: 'No failed emails on record. 🎉'</li>
 </ul>
 <h3 id="g02-s23-gateway-jobs-tab">G02-S23 GATEWAY JOBS tab</h3>
 <ul>
 <li><strong>Where:</strong> admin_logs.dart:230-275. Collection <code>gatewayJobs</code>, newest 120.</li>
-<li><strong>Row:</strong> '<action id> · <who>' / '<status> · <time>' / error text or 'failed'; for running jobs 'Still running — the result lands here when the Gateway answers.'</li>
+<li><strong>Row:</strong> '&lt;action id&gt; · &lt;who&gt;' / '&lt;status&gt; · &lt;time&gt;' / error text or 'failed'; for running jobs 'Still running — the result lands here when the Gateway answers.'</li>
 <li><strong>Empty:</strong> 'No Gateway actions run yet. Every admin button that talks to Google Sheets (create sheet, sync tabs, rotate token, test, email quotation) is recorded here with who ran it and what happened.' With the filter: 'No failed Gateway jobs on record.'</li>
 </ul>
 <h3 id="g02-s24-notifications-tab">G02-S24 NOTIFICATIONS tab</h3>
 <ul>
 <li><strong>Where:</strong> admin_logs.dart:277-379. Collection <code>notificationOutbox</code>, newest 120.</li>
-<li><strong>Row:</strong> '<title or type> · <dept id>' / delivered-or-created time / a multi-line detail built from: '<event> · <priority>', 'To: <n> person|people — <first four>…', 'skipped: <reason>', 'WhatsApp: <n> ok · <n> failed', one line per failed recipient '<who> <masked phone>: <error or HTTP status>', 'Push: <n> sent · <n> failed', 'attempt <n>', 'HELD (<reason>) until <time>', 'retrying after <time>', 'GAVE UP after <n> attempts', 'not processed yet'.</li>
+<li><strong>Row:</strong> '&lt;title or type&gt; · &lt;dept id&gt;' / delivered-or-created time / a multi-line detail built from: '&lt;event&gt; · &lt;priority&gt;', 'To: &lt;n&gt; person|people — &lt;first four&gt;…', 'skipped: &lt;reason&gt;', 'WhatsApp: &lt;n&gt; ok · &lt;n&gt; failed', one line per failed recipient '&lt;who&gt; &lt;masked phone&gt;: &lt;error or HTTP status&gt;', 'Push: &lt;n&gt; sent · &lt;n&gt; failed', 'attempt &lt;n&gt;', 'HELD (&lt;reason&gt;) until &lt;time&gt;', 'retrying after &lt;time&gt;', 'GAVE UP after &lt;n&gt; attempts', 'not processed yet'.</li>
 <li><strong>Empty:</strong> 'No staff notifications delivered yet. Each event's WhatsApp and push delivery results land here — including the exact Twilio error when a number did not receive its message.' With the filter: 'No failed staff notification deliveries on record.'</li>
 <li><strong>Filter mismatch:</strong> G02-P33.</li>
 </ul>
 <h3 id="g02-s25-internal-queue-tab">G02-S25 INTERNAL QUEUE tab</h3>
 <ul>
 <li><strong>Where:</strong> admin_logs.dart:386-430. Collection <code>internalMessages</code>, newest 120.</li>
-<li><strong>Row:</strong> the whole message body as title / '<sent|queued> · <time>' / error text.</li>
+<li><strong>Row:</strong> the whole message body as title / '&lt;sent|queued&gt; · &lt;time&gt;' / error text.</li>
 <li><strong>Empty:</strong> 'The internal WhatsApp queue is empty. Quote-arrival pings to the office number queue here (quiet hours hold them) and drain hourly.' With the filter: 'No failed internal messages on record.'</li>
 </ul>
 <h3 id="g02-s26-delivery-procurement-desk-tab">G02-S26 DELIVERY (Procurement Desk tab)</h3>
@@ -399,21 +399,21 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <ul>
 <li><strong>Where:</strong> admin_delivery.dart:184-197, rows by <code>_vendorHealth</code> (:245-326).</li>
 <li><strong>Intro:</strong> 'Every supplier, whether their sheet is reachable, and the exact reason if it is not. A supplier with no endpoint looks the same as one who has not replied — until you look here.'</li>
-<li><strong>Row:</strong> state icon, supplier name (or id), service keys joined by ' · ' on the right, and one state line: 'Disabled — receives nothing' / 'No sheet endpoint set — requests reach them by WhatsApp only, and no quote can come back' / 'Unknown — the last read was cut off mid-flight (connection blip, not the supplier). Retries automatically on the next pull.' / the raw last error text (red) / 'Configured, not yet contacted' / 'Reachable — last read <d MMM, HH:mm>'.</li>
+<li><strong>Row:</strong> state icon, supplier name (or id), service keys joined by ' · ' on the right, and one state line: 'Disabled — receives nothing' / 'No sheet endpoint set — requests reach them by WhatsApp only, and no quote can come back' / 'Unknown — the last read was cut off mid-flight (connection blip, not the supplier). Retries automatically on the next pull.' / the raw last error text (red) / 'Configured, not yet contacted' / 'Reachable — last read &lt;d MMM, HH:mm&gt;'.</li>
 <li><strong>Empty:</strong> 'No suppliers yet. Add them under Vendors.'</li>
 </ul>
 <h3 id="g02-s28-recent-distributions">G02-S28 Recent distributions</h3>
 <ul>
 <li><strong>Where:</strong> admin_delivery.dart:199-213, rows by <code>_fanoutTile</code> (:366-428). First 50 of the 200 loaded.</li>
 <li><strong>Intro:</strong> 'One row per request that went out. "Delivered" means that supplier's sheet accepted the row.'</li>
-<li><strong>Row:</strong> '<reference> · <service>' and time; then one of: 'HELD — nothing sent: <server reason>' (amber card), 'FAILED: <explained error>' (red), or '<n> delivered · <n> failed · <n> unconfigured · master sheet <result>'; then one red line per failing supplier '<name>: failed <status>: <body>'.</li>
+<li><strong>Row:</strong> '&lt;reference&gt; · &lt;service&gt;' and time; then one of: 'HELD — nothing sent: &lt;server reason&gt;' (amber card), 'FAILED: &lt;explained error&gt;' (red), or '&lt;n&gt; delivered · &lt;n&gt; failed · &lt;n&gt; unconfigured · master sheet &lt;result&gt;'; then one red line per failing supplier '&lt;name&gt;: failed &lt;status&gt;: &lt;body&gt;'.</li>
 <li><strong>Empty:</strong> 'Nothing distributed yet. This fills in once the Cloud Functions are deployed and a request comes in.'</li>
 </ul>
 <h3 id="g02-s29-recent-pulls">G02-S29 Recent pulls</h3>
 <ul>
 <li><strong>Where:</strong> admin_delivery.dart:215-228, rows by <code>_pullTile</code> (:328-364). 40 loaded.</li>
 <li><strong>Intro:</strong> 'Every scheduled read of the supplier sheets. A quiet supplier and a broken sheet look identical on the desk — this is where they differ.'</li>
-<li><strong>Row:</strong> '<n> supplier(s) checked · <n> new quote(s)' and time; red lines for failing suppliers '<name>: failed: <reason>'.</li>
+<li><strong>Row:</strong> '&lt;n&gt; supplier(s) checked · &lt;n&gt; new quote(s)' and time; red lines for failing suppliers '&lt;name&gt;: failed: &lt;reason&gt;'.</li>
 <li><strong>Empty:</strong> 'No pulls recorded yet. The server pulls on the schedule set in Vendor pipeline › Pull every.'</li>
 </ul>
 <h3 id="g02-s30-kpi-row-_kpiwrap-added-on-verification">G02-S30 KPI row (_KpiWrap) [added on verification]</h3>
@@ -896,7 +896,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>S2</td>
 <td>admin_dashboard_home.dart:124</td>
 <td><code>? 'Good night'</code></td>
-<td>'Good night, <name>' as the greeting from 9 pm to 5 am — a goodbye on arrival</td>
+<td>'Good night, &lt;name&gt;' as the greeting from 9 pm to 5 am — a goodbye on arrival</td>
 <td>'Good evening', or no time-of-day greeting</td>
 </tr>
 <tr>
@@ -941,11 +941,13 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 </tbody>
 </table></div>
-<p>Notes on confidence:
-- G02-P4 and G02-P6 are read from the code and arithmetic (card width from the column rule at :322, paddings in dashboard_kpi_card.dart:54-55, 44px icon, 32px Montserrat ExtraBold). I did not run the app. The only image available (docs/admin-redesign/screenshots/before/redesign-dashboard.png) shows the card with a '—' value in light mode, so neither is confirmed visually.
-- G02-P11: checked on verification. <code>leadsProvider</code> is a plain derived <code>Provider</code> (admin_providers.dart:333); <code>ref.invalidate</code> on it recomputes from <code>_rawInquiriesProvider</code> / <code>_rawBookingsProvider</code> and does not restart them. Riverpod 3 (pubspec: flutter_riverpod ^3.0.3, no <code>retry:</code> override at lib/main.dart:96) retries a failed provider by itself a limited number of times; the button adds nothing to that.
-- G02-P6 re-done on verification: 1280 window − 248 rail − 32 page padding = 1000 → 4 columns → tile 238 − 40 padding − 44 icon − 8 gap = 146px for the value. Still not run in a browser.
-- Severity rule used on verification, since the three blockers had no peer in the other groups: "blocker" is kept for something that stops staff doing the job or loses their work in normal use. A false zero that shows while a list loads, and an unconfirmed owner-only import into empty lists, are major.</p>
+<p>Notes on confidence:</p>
+<ul>
+<li>G02-P4 and G02-P6 are read from the code and arithmetic (card width from the column rule at :322, paddings in dashboard_kpi_card.dart:54-55, 44px icon, 32px Montserrat ExtraBold). I did not run the app. The only image available (docs/admin-redesign/screenshots/before/redesign-dashboard.png) shows the card with a '—' value in light mode, so neither is confirmed visually.</li>
+<li>G02-P11: checked on verification. <code>leadsProvider</code> is a plain derived <code>Provider</code> (admin_providers.dart:333); <code>ref.invalidate</code> on it recomputes from <code>_rawInquiriesProvider</code> / <code>_rawBookingsProvider</code> and does not restart them. Riverpod 3 (pubspec: flutter_riverpod ^3.0.3, no <code>retry:</code> override at lib/main.dart:96) retries a failed provider by itself a limited number of times; the button adds nothing to that.</li>
+<li>G02-P6 re-done on verification: 1280 window − 248 rail − 32 page padding = 1000 → 4 columns → tile 238 − 40 padding − 44 icon − 8 gap = 146px for the value. Still not run in a browser.</li>
+<li>Severity rule used on verification, since the three blockers had no peer in the other groups: "blocker" is kept for something that stops staff doing the job or loses their work in normal use. A false zero that shows while a list loads, and an unconfirmed owner-only import into empty lists, are major.</li>
+</ul>
 <h2 id="business-logic-flags-not-ux-fixes">Business-logic flags (not UX fixes)</h2>
 <div class="scroll"><table>
 <thead>
@@ -1073,7 +1075,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>admin_delivery.dart:344 [added on verification]</td>
-<td>'<n> suppliers checked' counts every supplier in the pull record, including 'not configured' ones</td>
+<td>'&lt;n&gt; suppliers checked' counts every supplier in the pull record, including 'not configured' ones</td>
 <td>The number reads higher than the sheets actually read</td>
 </tr>
 </tbody>
@@ -1094,12 +1096,14 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>System Logs</strong>: read-only; newest-first ordering at the query; loading / denied / empty rendered differently; 'Failures only' filter; <strong>masked phone numbers</strong> (<code>_maskPhone</code>, admin_logs.dart:383).</li>
 <li><strong>Delivery</strong>: <code>FanoutRecord</code> parsing and counts — test/delivery_test.dart (7 tests); supplier URL never rendered (admin_delivery.dart:315-317); six supplier states including the neutral transient one (:249-288); held = amber, failed = red; only failures expanded (:416-424); server error codes <code>pii_in_payload</code>, <code>empty_requirement_payload</code> unchanged.</li>
 </ul>
-<p>Added on verification:
-- <strong>Department narrowing</strong> of the Dashboard lead figures (admin_dashboard_home.dart:49-55) and of the activity feed (:565-574) — a privacy rule, not a layout choice.
-- <strong>Breakpoints measured on the content pane, not the window</strong> (<code>_paneWidth</code>, admin_dashboard_home.dart:651; 760 for the banner, 1000 for the two-panel rows), so the tile grid and the panels agree.
-- <strong>'Awaiting payment' is not 'Payment pending'</strong> (admin_dashboard_home.dart:739-749): the procurement tile and the lead tile count different things and must not share a label on one page.
-- <strong>A log tab keeps its rows while the stream refreshes</strong>; the loading / error view is used only when there is no value yet (admin_logs.dart:199, :241, :291, :398).
-- <strong>check_density.mjs</strong> (tool/build/check_density.mjs:62) — see "Hard constraints touched".</p>
+<p>Added on verification:</p>
+<ul>
+<li><strong>Department narrowing</strong> of the Dashboard lead figures (admin_dashboard_home.dart:49-55) and of the activity feed (:565-574) — a privacy rule, not a layout choice.</li>
+<li><strong>Breakpoints measured on the content pane, not the window</strong> (<code>_paneWidth</code>, admin_dashboard_home.dart:651; 760 for the banner, 1000 for the two-panel rows), so the tile grid and the panels agree.</li>
+<li><strong>'Awaiting payment' is not 'Payment pending'</strong> (admin_dashboard_home.dart:739-749): the procurement tile and the lead tile count different things and must not share a label on one page.</li>
+<li><strong>A log tab keeps its rows while the stream refreshes</strong>; the loading / error view is used only when there is no value yet (admin_logs.dart:199, :241, :291, :398).</li>
+<li><strong>check_density.mjs</strong> (tool/build/check_density.mjs:62) — see "Hard constraints touched".</li>
+</ul>
 <p>Test grep used: <code>grep -rln "Leads Pulse\|Failures only\|Reload now\|Sync website content\|Supplier health\|...\|DashboardKpiCard\|FanoutRecord\|groupLeads\|console-skeleton" test tool</code> → test/console_states_test.dart, test/delivery_test.dart, test/marketing_perf_test.dart, test/dashboard_and_aging_test.dart, test/admin_redesign_golden_test.dart. <strong>No test pins any visible label of these five screens</strong> ('Leads Pulse', 'Failures only', 'Reload now', 'Supplier health' etc. appear in no test).</p>
 <h2 id="backend-contract-touched">Backend contract touched</h2>
 <p><strong>Gateway (POST /admin/gateway): none.</strong> No file in this group imports <code>admin_api.dart</code> or calls a gateway action. System Logs only reads the <code>gatewayJobs</code> records the server writes.</p>
@@ -1388,26 +1392,34 @@ grep -cE  '&lt;pattern&gt;' $F              # per-file line counts
 <p>Failure tint <code>Color(0x0BB3442E)</code> is a hard-coded red at 4% used three times instead of a token derived from <code>cc.error</code>.</p>
 <h2 id="redesign-recommendations">Redesign recommendations</h2>
 <p>Behaviour and backend calls stay identical in every item below.</p>
-<p><strong>Pattern A — "Overview page" (Dashboard, CRM Insights).</strong>
-- Layout: page header (title once, short context line, period/window note, at most one primary button), then KPI strip, then cards in a two-column grid that becomes one column under ~760px.
-- One <strong>KPI tile</strong> component for the whole console (replaces <code>DashboardKpiCard</code> and <code>StatCard</code>): theme-aware, label ≥12px, value that scales to fit, optional tap target, built-in skeleton and error state. Two per row at 390px.
-- One <strong>content card</strong> (replaces <code>DashboardPanel</code> and <code>AdminPanel</code>): title, optional 'View all' link, body, built-in empty / loading / error slots.
-- <strong>Dashboard:</strong> greeting becomes a compact header (name, role, date). First block is "Needs you today": follow-ups (sorted, overdue badge, rows open the lead) and payments to chase. Then role-based KPI strips (leads; procurement if <code>procurement.view</code>; accounts if allowed), each loading and failing independently so a login without lead access still gets a home page; the accounts strip is shown on the sidebar's finance rule and no wider (G02-P45). Staff / campaign cards become top-5 summaries of the Insights tables with the same names and ranking. Primary action: none on the page itself; if the shell offers a global "New" button, that is the primary. 'Sync website content' leaves the page (Website Content or Settings, with a confirmation and busy state).
-- <strong>CRM Insights:</strong> header with the window note ("latest 500 leads") and a single 'Export' menu (Excel / PDF for the current tab) as the primary action. The four tables become tabs: Campaign | Source | Department | Staff, on the shared table with a sticky first column and sortable headers; on a phone each row is a card (name, Won, Won Rs, Pipeline Rs, "more"). Team activity as a side card with "Showing 30 of N".</p>
-<p><strong>Pattern B — "Log / health page" (System Logs four tabs, DELIVERY three blocks).</strong>
-- One <strong>log row</strong> component: title, status pill (Sent / Delivered / Waiting / Held / Failed — never a green tick for "not failed"), time in the console's single format, one plain sentence, and a collapsed 'Technical detail' for raw server text.
-- Header: title, 'Problems only' filter chip (same rule as the row colour), search, date range, a line "Showing latest 120 · Load older", and a failure count on each tab (G02-P50).
-- States: skeleton rows; designed empty state that says what will appear here and links to the relevant setting; explained error with retry — per tab / per block.
-- <strong>System Logs:</strong> tabs renamed 'Emails', 'Google Sheets actions', 'Staff alerts', 'Office WhatsApp queue'. No primary action (read-only). Keep phone masking.
-- <strong>DELIVERY:</strong> summary strip on top (suppliers reachable / failing / not set up; last send-out; last check). 'Supplier health' rows open the vendor's setup; 'Recent distributions' rows open the request (where resend already exists); 'Recent pulls' renamed in plain words. Still no write actions on this tab.
-- Phone: rows stack (title, pill, time on separate lines); filter chips scroll horizontally; tabs stay scrollable.</p>
-<p><strong>Pattern C — "System banner" (connection warning).</strong>
-- One slim banner component for the shell: icon, short headline ("Not saving — connection lost"), one line of detail, 'Check again' (runs the existing probe) and 'Reload' (confirm first: "Anything not yet saved on this page will be lost"). On a phone the buttons go under the text. Show "Back online" briefly when the probe recovers. Timing and probe unchanged.</p>
-<p><strong>Cross-cutting.</strong>
-- One empty-state component; retire <code>_DashboardEmpty</code>, <code>_emptyNote</code>, <code>_empty</code>.
-- One date-time helper (the group currently uses 'd MMM, h:mm a', 'd MMM, HH:mm' and 'd MMM, HH:mm:ss').
-- One vocabulary: "Won" (not also "Converted"), "Open leads" (not "Pending"), "Vendors" or "Suppliers" (pick one), "Rs" (not also "PKR").
-- Dashboard tiles and rows need a way to open another section with a preset filter; today the shell has no per-section URL, so this depends on the navigation work.</p>
+<p><strong>Pattern A — "Overview page" (Dashboard, CRM Insights).</strong></p>
+<ul>
+<li>Layout: page header (title once, short context line, period/window note, at most one primary button), then KPI strip, then cards in a two-column grid that becomes one column under ~760px.</li>
+<li>One <strong>KPI tile</strong> component for the whole console (replaces <code>DashboardKpiCard</code> and <code>StatCard</code>): theme-aware, label ≥12px, value that scales to fit, optional tap target, built-in skeleton and error state. Two per row at 390px.</li>
+<li>One <strong>content card</strong> (replaces <code>DashboardPanel</code> and <code>AdminPanel</code>): title, optional 'View all' link, body, built-in empty / loading / error slots.</li>
+<li><strong>Dashboard:</strong> greeting becomes a compact header (name, role, date). First block is "Needs you today": follow-ups (sorted, overdue badge, rows open the lead) and payments to chase. Then role-based KPI strips (leads; procurement if <code>procurement.view</code>; accounts if allowed), each loading and failing independently so a login without lead access still gets a home page; the accounts strip is shown on the sidebar's finance rule and no wider (G02-P45). Staff / campaign cards become top-5 summaries of the Insights tables with the same names and ranking. Primary action: none on the page itself; if the shell offers a global "New" button, that is the primary. 'Sync website content' leaves the page (Website Content or Settings, with a confirmation and busy state).</li>
+<li><strong>CRM Insights:</strong> header with the window note ("latest 500 leads") and a single 'Export' menu (Excel / PDF for the current tab) as the primary action. The four tables become tabs: Campaign | Source | Department | Staff, on the shared table with a sticky first column and sortable headers; on a phone each row is a card (name, Won, Won Rs, Pipeline Rs, "more"). Team activity as a side card with "Showing 30 of N".</li>
+</ul>
+<p><strong>Pattern B — "Log / health page" (System Logs four tabs, DELIVERY three blocks).</strong></p>
+<ul>
+<li>One <strong>log row</strong> component: title, status pill (Sent / Delivered / Waiting / Held / Failed — never a green tick for "not failed"), time in the console's single format, one plain sentence, and a collapsed 'Technical detail' for raw server text.</li>
+<li>Header: title, 'Problems only' filter chip (same rule as the row colour), search, date range, a line "Showing latest 120 · Load older", and a failure count on each tab (G02-P50).</li>
+<li>States: skeleton rows; designed empty state that says what will appear here and links to the relevant setting; explained error with retry — per tab / per block.</li>
+<li><strong>System Logs:</strong> tabs renamed 'Emails', 'Google Sheets actions', 'Staff alerts', 'Office WhatsApp queue'. No primary action (read-only). Keep phone masking.</li>
+<li><strong>DELIVERY:</strong> summary strip on top (suppliers reachable / failing / not set up; last send-out; last check). 'Supplier health' rows open the vendor's setup; 'Recent distributions' rows open the request (where resend already exists); 'Recent pulls' renamed in plain words. Still no write actions on this tab.</li>
+<li>Phone: rows stack (title, pill, time on separate lines); filter chips scroll horizontally; tabs stay scrollable.</li>
+</ul>
+<p><strong>Pattern C — "System banner" (connection warning).</strong></p>
+<ul>
+<li>One slim banner component for the shell: icon, short headline ("Not saving — connection lost"), one line of detail, 'Check again' (runs the existing probe) and 'Reload' (confirm first: "Anything not yet saved on this page will be lost"). On a phone the buttons go under the text. Show "Back online" briefly when the probe recovers. Timing and probe unchanged.</li>
+</ul>
+<p><strong>Cross-cutting.</strong></p>
+<ul>
+<li>One empty-state component; retire <code>_DashboardEmpty</code>, <code>_emptyNote</code>, <code>_empty</code>.</li>
+<li>One date-time helper (the group currently uses 'd MMM, h:mm a', 'd MMM, HH:mm' and 'd MMM, HH:mm:ss').</li>
+<li>One vocabulary: "Won" (not also "Converted"), "Open leads" (not "Pending"), "Vendors" or "Suppliers" (pick one), "Rs" (not also "PKR").</li>
+<li>Dashboard tiles and rows need a way to open another section with a preset filter; today the shell has no per-section URL, so this depends on the navigation work.</li>
+</ul>
 <h2 id="refuted-on-verification">Refuted on verification</h2>
 <p>None. All 44 of the auditor's problems were opened at the cited line and found in the code, and none is already handled by a shared wrapper, a parent or a confirm step. What changed instead:</p>
 <ul>

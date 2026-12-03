@@ -111,7 +111,7 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="quotations--creation-flow-and-builder--audit">Quotations — creation flow and builder — audit</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="quotations--creation-flow-and-builder--audit">Quotations — creation flow and builder — audit</h1>
 <p>Verified 2026-12-03 by an independent re-read: 0 refuted, 15 corrected, 2 screens added, 7 problems added.</p>
 <p>Group G03. Read-only audit of today's code, 3 Dec 2026. Data file: <code>G03-quotations-builder.json</code> (same IDs).
 Nothing here was run in a browser; every statement comes from reading the code. Pixel figures for the 390px
@@ -123,22 +123,24 @@ number), stores and prints the PDF, and changes status (Confirmed, Partially Pai
 <strong>Count.</strong> 27 items: 1 section wrapper (three tabs), 1 unused button, 2 popup pages, 1 builder page, 7 step
 panels, 4 sub-panels of the last step, 4 banners, 2 menus, 1 date picker, 4 widgets (step rail, action bar,
 rate picker, autosave chip). 50 problems: 4 blocker, 23 major, 23 minor. 16 business-logic flags.</p>
-<p><strong>Five worst problems.</strong>
-1. <strong>G03-P1 (blocker)</strong> Saving a quotation that already has a number creates a NEW number: the number is only
+<p><strong>Five worst problems.</strong></p>
+<ol>
+<li><strong>G03-P1 (blocker)</strong> Saving a quotation that already has a number creates a NEW number: the number is only
    sent on the "Retry save with the SAME number" path. "Open / Edit", change, "Save quotation" gives a second
    quotation; Save twice gives a third. The screen's own warnings say "replace" and "save over". Confirmed in the
-   adapter (<code>quotation_adapter.dart:1448-1454</code>) and on the server (<code>functions/quotation-native.js:1084-1086</code>).
-2. <strong>G03-P2 (blocker)</strong> The save result ("Not saved. …", the number, the retry button) is drawn only inside the
+   adapter (<code>quotation_adapter.dart:1448-1454</code>) and on the server (<code>functions/quotation-native.js:1084-1086</code>).</li>
+<li><strong>G03-P2 (blocker)</strong> The save result ("Not saved. …", the number, the retry button) is drawn only inside the
    last step's scroll area; Save can be started from any step (Ctrl+S, three-dot menu), where a failure is silent
-   and a success shows only as the page title changing.
-3. <strong>G03-P3 (blocker)</strong> One autosave slot per staff name: starting a new quotation overwrites the stored
+   and a success shows only as the page title changing.</li>
+<li><strong>G03-P3 (blocker)</strong> One autosave slot per staff name: starting a new quotation overwrites the stored
    unfinished draft within 4 seconds. "Restore draft" works only while that banner is still open; "Duplicate"
-   overwrites it with no banner at all.
-4. <strong>G03-P4 (blocker)</strong> Edits to a saved quotation are never autosaved and nothing guards leaving; Esc on the
-   first step closes the builder, even from inside a text box.
-5. <strong>G03-P9 / P10 / P11 (major)</strong> Boxes can differ from what is saved: picked rates do not appear in the text
+   overwrites it with no banner at all.</li>
+<li><strong>G03-P4 (blocker)</strong> Edits to a saved quotation are never autosaved and nothing guards leaving; Esc on the
+   first step closes the builder, even from inside a text box.</li>
+<li><strong>G03-P9 / P10 / P11 (major)</strong> Boxes can differ from what is saved: picked rates do not appear in the text
    boxes (checked against the Flutter SDK source), unreadable or cleared numbers silently keep the old value, the
-   discount box shows a stale number.</p>
+   discount box shows a stale number.</li>
+</ol>
 <p>Found on verification: <strong>G03-P44 (major)</strong> "Document title", "Remarks", "Agent / Agency", "Agent code" and the
 document language are not kept with the saved quotation (a reopened B2B quotation fails its own checklist, the
 agent pair is printed nowhere, an Urdu quotation reopens as English); <strong>G03-P45 (major)</strong> the "Remarks" / "Notes" box reads as an office memo but prints
@@ -150,22 +152,24 @@ popup P27 and squeezes three more places P26, P28, P29.</p>
 <p><strong>Already good (keep).</strong> Plain messages wherever a save, PDF or status call fails (no raw errors); staged save
 progress with seconds; same-number retry; the "To save, still needed: …" line on every step; the validity rail;
 autosave with restore; hand-typing when rates fail to load; one document language; labelled 48px inputs.</p>
-<p><strong>Hard constraints touched.</strong>
-- Numbering: P1 / flag 1 (does a re-save update or make a new number?). Owner decision; format untouched.
-- Pricing math: flags 3-6 (hidden lines still priced, adult rate on child lines, default exchange rate 77,
-  discount with no limit). Record only; do not "fix" in the redesign. P47 is display formatting only.
-- Backend contract: flag 13 (the save payload has no remarks, document title, agent fields, validity date or
-  language). The redesign must not add keys; it can only say honestly what is kept.
-- Urdu/English gate: the builder has no "Print language" dialog on purpose; its "Document language" picker is
+<p><strong>Hard constraints touched.</strong></p>
+<ul>
+<li>Numbering: P1 / flag 1 (does a re-save update or make a new number?). Owner decision; format untouched.</li>
+<li>Pricing math: flags 3-6 (hidden lines still priced, adult rate on child lines, default exchange rate 77,
+  discount with no limit). Record only; do not "fix" in the redesign. P47 is display formatting only.</li>
+<li>Backend contract: flag 13 (the save payload has no remarks, document title, agent fields, validity date or
+  language). The redesign must not add keys; it can only say honestly what is kept.</li>
+<li>Urdu/English gate: the builder has no "Print language" dialog on purpose; its "Document language" picker is
   the gate (test-pinned, flag 12). The choice is not stored and comes back as English on reopen (flag 14).
-  PDF theme picker (Premium / Simple) stays; documents untouched ("Remarks" prints on Simple only, flag 15).
-- Voucher / booking rules: which statuses create a booking is decided on the server (flags 9 and 16).
-- Must-keep found here: autosave + restore, popup-guided creation, validity indicator. About 20 labels and
-  keys are pinned by tests and four golden images pin today's look (see "Must-keep").
-- Build guards: <code>check_toolbars.mjs</code> and <code>check_glyphs.mjs</code> pass today (run read-only by the first auditor). The
+  PDF theme picker (Premium / Simple) stays; documents untouched ("Remarks" prints on Simple only, flag 15).</li>
+<li>Voucher / booking rules: which statuses create a booking is decided on the server (flags 9 and 16).</li>
+<li>Must-keep found here: autosave + restore, popup-guided creation, validity indicator. About 20 labels and
+  keys are pinned by tests and four golden images pin today's look (see "Must-keep").</li>
+<li>Build guards: <code>check_toolbars.mjs</code> and <code>check_glyphs.mjs</code> pass today (run read-only by the first auditor). The
   glyph check exempts Arabic script (<code>tool/build/check_glyphs.mjs:24-49</code>), which is what lets "Urdu — اردو" through:
   that label is drawn with Flutter's runtime Noto fallback fetched from fonts.gstatic.com, not with a bundled font
-  (corrected on verification). Design system: 100% older console system (<code>cc.</code> 159, <code>AppType.</code> 74, <code>AdminColors.</code> 0).</p>
+  (corrected on verification). Design system: 100% older console system (<code>cc.</code> 159, <code>AppType.</code> 74, <code>AdminColors.</code> 0).</li>
+</ul>
 <h2 id="files-covered">Files covered</h2>
 <div class="scroll"><table>
 <thead>
@@ -282,7 +286,7 @@ group checks a permission key or a department.</p>
 <li><strong>Narrow:</strong> risky. Two-column rows drop to one column under 560px (line 431) and the footer is a <code>Wrap</code>: good. The segmented control has two long labels with icons in about 262px (estimate) and may clip; same 32px title.</li>
 <li><strong>Design system:</strong> old, plus a stock <code>SegmentedButton</code> and <code>TextField</code>.</li>
 </ul>
-<h3 id="g03-s5-the-builder-page-new-quotation---or---">G03-S5 The builder page: "New quotation — <service>" or "<MFLY number> — <service>"</h3>
+<h3 id="g03-s5-the-builder-page-new-quotation---or---">G03-S5 The builder page: "New quotation — &lt;service&gt;" or "&lt;MFLY number&gt; — &lt;service&gt;"</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_quotation_builder.dart:1144</code> (<code>Scaffold</code>), class at 67.</li>
 <li><strong>Reached from:</strong> popup "Create draft &amp; open builder"; list "Open / Edit" (<code>admin_quotation_list.dart:289</code>); continue card "Continue building" (307); row action "Duplicate" (333); Bookings &amp; vouchers "Open quotation" (<code>admin_quotation_bookings.dart:254</code>). Always pushed as a full-screen route (<code>admin_quotation_list.dart:261</code>): the console sidebar and top bar are not visible while it is open.</li>
@@ -539,15 +543,15 @@ group checks a permission key or a department.</p>
 </ul>
 <h3 id="g03-p3--blocker--other">G03-P3 — blocker — other</h3>
 <ul>
-<li><strong>Screen:</strong> G03-S8 (You have an autosaved draft for <customer> … (restore banner))</li>
+<li><strong>Screen:</strong> G03-S8 (You have an autosaved draft for &lt;customer&gt; … (restore banner))</li>
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_builder.dart:174</code></li>
 <li><strong>Quote:</strong> <code>if (_draftStore.save(widget.viewer.name, draft, step: _step)) {</code></li>
 <li><strong>What staff experience:</strong> There is one draft slot per staff name. When a new quotation opens while an older draft is stored, the banner offers 'Restore draft' or 'Discard', but the 4-second autosave has no check for the open offer (<code>_autosaveTick</code>, lines 169-183) and writes the new draft over the old one in the browser. While the banner stays on screen 'Restore draft' still works (the old draft is held in memory), but the moment the staff member closes the builder, reloads the page or saves the new quotation, the earlier draft (possibly 20 minutes of work) is gone without any message; the banner never says that ignoring it means losing it. 'Duplicate' from the list is worse: it opens the builder with a draft already loaded, so no banner is shown at all (line 331 skips the offer) and the copy overwrites the stored draft 4 seconds later.</li>
-<li><strong>Fix:</strong> Make the choice blocking before the new draft (or a duplicate) starts autosaving: 'Continue the draft for <customer>' or 'Start new (replaces that draft)'.</li>
+<li><strong>Fix:</strong> Make the choice blocking before the new draft (or a duplicate) starts autosaving: 'Continue the draft for &lt;customer&gt;' or 'Start new (replaces that draft)'.</li>
 </ul>
 <h3 id="g03-p4--blocker--destructive-confirm">G03-P4 — blocker — destructive-confirm</h3>
 <ul>
-<li><strong>Screen:</strong> G03-S5 (New quotation — <service>  /  <MFLY number> — <service> (the builder page))</li>
+<li><strong>Screen:</strong> G03-S5 (New quotation — &lt;service&gt;  /  &lt;MFLY number&gt; — &lt;service&gt; (the builder page))</li>
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_builder.dart:159</code></li>
 <li><strong>Quote:</strong> <code>bool get _autosaveEnabled =&gt; widget.header.quotationNo.isEmpty;</code></li>
 <li><strong>What staff experience:</strong> Edits to an already saved quotation are never autosaved, and nothing guards leaving (no leave check anywhere in the file): the back arrow, or Esc on the first step (<code>Navigator.of(context).maybePop()</code>, line 1179), closes the builder at once. Esc is caught even while typing in a text box, so a staff member who presses Esc by habit on step 1 loses every change with no warning; on later steps Esc silently jumps back one step.</li>
@@ -563,11 +567,11 @@ group checks a permission key or a department.</p>
 </ul>
 <h3 id="g03-p7--major--destructive-confirm">G03-P7 — major — destructive-confirm</h3>
 <ul>
-<li><strong>Screen:</strong> G03-S8 (You have an autosaved draft for <customer> … (restore banner))</li>
+<li><strong>Screen:</strong> G03-S8 (You have an autosaved draft for &lt;customer&gt; … (restore banner))</li>
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_builder.dart:1123</code></li>
 <li><strong>Quote:</strong> <code>child: const Text('Discard'),</code></li>
 <li><strong>What staff experience:</strong> One click on 'Discard' in the restore banner erases the stored draft for good; the banner vanishes with no confirmation and no way back.</li>
-<li><strong>Fix:</strong> Confirm ('Delete the draft for <customer>? This cannot be undone.') or offer Undo.</li>
+<li><strong>Fix:</strong> Confirm ('Delete the draft for &lt;customer&gt;? This cannot be undone.') or offer Undo.</li>
 </ul>
 <h3 id="g03-p8--major--destructive-confirm">G03-P8 — major — destructive-confirm</h3>
 <ul>
@@ -707,7 +711,7 @@ group checks a permission key or a department.</p>
 </ul>
 <h3 id="g03-p40--major--consistency">G03-P40 — major — consistency</h3>
 <ul>
-<li><strong>Screen:</strong> G03-S5 (New quotation — <service>  /  <MFLY number> — <service> (the builder page))</li>
+<li><strong>Screen:</strong> G03-S5 (New quotation — &lt;service&gt;  /  &lt;MFLY number&gt; — &lt;service&gt; (the builder page))</li>
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_builder.dart:1145</code></li>
 <li><strong>Quote:</strong> <code>backgroundColor: cc.paper,</code></li>
 <li><strong>What staff experience:</strong> The builder is pushed as its own full-screen page (lib/features/admin/quotation/admin_quotation_list.dart:261): the console sidebar and top bar disappear, there is no 'Quotations' breadcrumb, only a bare back arrow, and the four keyboard shortcuts (Ctrl+S, Ctrl+Enter, Ctrl+P, Esc) are not mentioned anywhere. It is a third navigation style after the sidebar and the tabs, drawn entirely in the older console palette with stock Material chips, dropdowns and segmented buttons.</li>
@@ -787,7 +791,7 @@ group checks a permission key or a department.</p>
 </ul>
 <h3 id="g03-p28--minor--responsive-severity-corrected-was-major">G03-P28 — minor — responsive (severity corrected: was major)</h3>
 <ul>
-<li><strong>Screen:</strong> G03-S8 (You have an autosaved draft for <customer> … (restore banner))</li>
+<li><strong>Screen:</strong> G03-S8 (You have an autosaved draft for &lt;customer&gt; … (restore banner))</li>
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_builder.dart:1132</code></li>
 <li><strong>Quote:</strong> <code>child: const Text('Restore draft'),</code></li>
 <li><strong>What staff experience:</strong> Estimate from the code. The restore banner is one Row: icon, sentence, 'Discard', 'Restore draft'. On a phone the two buttons take about 210 pixels and the three-line sentence is squeezed into about 100 pixels, running to a dozen short lines above the form. Both buttons stay reachable.</li>
@@ -899,7 +903,7 @@ group checks a permission key or a department.</p>
 </ul>
 <h3 id="g03-p48--minor--status-clarity-added-on-verification">G03-P48 — minor — status-clarity [added on verification]</h3>
 <ul>
-<li><strong>Screen:</strong> G03-S8 (You have an autosaved draft for <customer> … (restore banner))</li>
+<li><strong>Screen:</strong> G03-S8 (You have an autosaved draft for &lt;customer&gt; … (restore banner))</li>
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/quotation_draft_store.dart:177</code></li>
 <li><strong>Quote:</strong> <code>return m == 1 ? '1 minute ago' : '$m minutes ago';</code></li>
 <li><strong>What staff experience:</strong> A draft stored between 45 and 59 seconds ago is described as 'saved 0 minutes ago' in the restore banner (and on the list's continue card): under 45 seconds reads 'just now', and the next branch prints whole minutes, which is still 0.</li>
@@ -938,7 +942,7 @@ group checks a permission key or a department.</p>
    - <em>Why it looks odd:</em> Blank-means-none is a documented sheet rule (V-19 D1). The missing limit and the carried value look like gaps but touch pricing math.</li>
 <li><strong><code>lib/features/admin/quotation/admin_quotation_builder.dart:1479</code></strong> 'Valid until' is shown as the fixed text '3 days from the save date'; the builder never sets <code>validUntil</code> on the header.
    - <em>Why it looks odd:</em> The 3-day validity is presumably applied elsewhere (server or PDF). Staff cannot change it per customer; may be policy.</li>
-<li><strong><code>lib/features/admin/quotation/admin_quotation_builder.dart:902</code></strong> Preview, print and download build the PDF from whatever is on screen at any time: before the first save (no number; file named 'quotation-<customer>'), with the checklist failing, and with unsaved edits on a saved quotation. Ctrl+P does the same from any step.
+<li><strong><code>lib/features/admin/quotation/admin_quotation_builder.dart:902</code></strong> Preview, print and download build the PDF from whatever is on screen at any time: before the first save (no number; file named 'quotation-&lt;customer&gt;'), with the checklist failing, and with unsaved edits on a saved quotation. Ctrl+P does the same from any step.
    - <em>Why it looks odd:</em> Lets staff hand a customer an unnumbered or unsaved price. May be wanted for quick drafts; the voucher preview carries a 'PREVIEW — NOT ISSUED' band but nothing here shows the quotation PDF does.</li>
 <li><strong><code>lib/features/admin/quotation/admin_quotation_builder.dart:2821</code></strong> The status dropdown lists all nine statuses and sends whichever is chosen (<code>quotationStatus</code>); the screen applies no order (Draft straight to Paid Closed, Cancelled back to Confirmed, Expired by hand).
    - <em>Why it looks odd:</em> Transition rules may live on the server, or free movement may be intended. 'Confirmed', 'Partially Paid' and 'Fully Paid' create a booking number (functions/quotation-native.js:486); 'Cancelled' and 'Expired' mark an existing booking.</li>
@@ -988,7 +992,7 @@ group checks a permission key or a department.</p>
 <li>Reopening a saved quotation loads every field; honest banners for not found, failed load and Sheets-only records (pinned by test/phase1_wizard_test.dart:625-758) — <code>lib/features/admin/quotation/admin_quotation_builder.dart:415</code></li>
 <li>Rate masters load in parallel and a failure never blocks typing a line by hand (pinned by test/quotation_console_phase1_test.dart:456-483) — <code>lib/features/admin/quotation/admin_quotation_builder.dart:376</code></li>
 <li>Sample rates are labelled as samples wherever they can be picked — <code>lib/features/admin/quotation/admin_quotation_builder.dart:3250</code></li>
-<li>Stable field keys per line ('visa-<n>-type', '-pax', '-rate', 'hotel-<n>-…', 'trn-<n>-…', 'svc-<n>-…') and ValueKey('discount-value'): tests find fields by these keys (test/phase1_wizard_test.dart:253-270) — <code>lib/features/admin/quotation/admin_quotation_builder.dart:1748</code></li>
+<li>Stable field keys per line ('visa-&lt;n&gt;-type', '-pax', '-rate', 'hotel-&lt;n&gt;-…', 'trn-&lt;n&gt;-…', 'svc-&lt;n&gt;-…') and ValueKey('discount-value'): tests find fields by these keys (test/phase1_wizard_test.dart:253-270) — <code>lib/features/admin/quotation/admin_quotation_builder.dart:1748</code></li>
 <li>Step titles and button labels tests tap: 'Visas', 'Hotels', 'Price summary', 'Payments &amp; review', 'Add Adult line', 'Save quotation' — <code>lib/features/admin/quotation/admin_quotation_builder.dart:1308</code></li>
 <li>Keyboard shortcuts Ctrl+S save, Ctrl+Enter next or save, Ctrl+P print, Esc back (pinned by test/quotation_phase2_test.dart:598-630) — <code>lib/features/admin/quotation/admin_quotation_builder.dart:1163</code></li>
 <li>Pricing on screen comes from the same functions as the PDF and the saved totals (<code>liveQuotationPricing</code>); blank discount means no discount — <code>lib/features/admin/quotation/admin_quotation_builder.dart:569</code></li>
@@ -1075,7 +1079,7 @@ group checks a permission key or a department.</p>
 </tr>
 <tr>
 <td>other</td>
-<td>Browser localStorage key 'mf.quotation.autosave.<staff name>' (autosaved draft; never sent to the server)</td>
+<td>Browser localStorage key 'mf.quotation.autosave.&lt;staff name&gt;' (autosaved draft; never sent to the server)</td>
 <td><code>lib/features/admin/quotation/quotation_draft_store.dart:69</code></td>
 </tr>
 <tr>
@@ -1085,7 +1089,7 @@ group checks a permission key or a department.</p>
 </tr>
 <tr>
 <td>other</td>
-<td>PDF font assets loaded from the app bundle: assets/pdf/<name></td>
+<td>PDF font assets loaded from the app bundle: assets/pdf/&lt;name&gt;</td>
 <td><code>lib/features/admin/quotation/admin_quotation_builder.dart:792</code></td>
 </tr>
 <tr>
@@ -1438,17 +1442,19 @@ done
 </tr>
 </tbody>
 </table></div>
-<p>Reading the numbers:
-- <strong>One system, the old one.</strong> 159 <code>cc.</code> uses and 74 <code>AppType.</code> uses against zero new tokens. The task brief lists <code>quotation/*.dart</code> among the newer "Mavens Live" files; these five are not: they import <code>core/design/console_palette.dart</code>, <code>tokens.dart</code>, <code>typography.dart</code> and <code>widgets/admin_ui.dart</code> only.
-- <strong>Palette spread</strong> (<code>grep -oh '\bcc\.[a-zA-Z0-9]*' $F | sort | uniq -c</code>): textPrimary 32, line 26, success 15, textTertiary 14, ink800 13, warning 12, ink500 11, textSecondary 10, surface 8, error 6, mist 4, ink50 4, ink700 2, paper 1, ink100 1.
-- <strong>The one raw colour:</strong> <code>Color(0x14004577)</code> for the action bar's upward shadow (<code>admin_quotation_builder.dart:3664</code>).
-- <strong>Font sizes forced by hand</strong> (12 places) on top of <code>AppType</code>: 11, 11.5, 12.5, 13, 10.5, 34 and others, so there are more text sizes on screen than the type scale defines. The popup title uses the 32px page headline.
-- <strong>Buttons:</strong> only stock Material buttons with default styling (plus one private navy style in the unused button). No shared primary / secondary button component.
-- <strong>Icon buttons without a tooltip:</strong> the two traveller steppers in the popup (<code>quotation_new_flow.dart:533</code>, <code>541</code>). The builder's seven all have one.
-- <strong>Snackbars:</strong> five, all the same two failure sentences for local PDF building. No success toast anywhere.
-- <strong>Dialogs:</strong> one custom <code>Dialog</code>; no <code>AlertDialog</code>, which is also why nothing destructive confirms.
-- <strong>Progress:</strong> three linear bars (reopen load, saving, the determinate checklist bar); no spinner, no skeleton. Three PDF actions have no indicator at all.
-- <strong>Shared components used:</strong> <code>ConsoleSelectCard</code> (theme, language, checklist rows), <code>QuotationPdfActions</code>, <code>dayOf()</code>. Everything else (field with label, date button, stepper, dropdown field, line card, banners, chip, step rail, action bar) is private to the builder file; the popup re-implements field, date field and stepper a second time with different sizes and wording.</p>
+<p>Reading the numbers:</p>
+<ul>
+<li><strong>One system, the old one.</strong> 159 <code>cc.</code> uses and 74 <code>AppType.</code> uses against zero new tokens. The task brief lists <code>quotation/*.dart</code> among the newer "Mavens Live" files; these five are not: they import <code>core/design/console_palette.dart</code>, <code>tokens.dart</code>, <code>typography.dart</code> and <code>widgets/admin_ui.dart</code> only.</li>
+<li><strong>Palette spread</strong> (<code>grep -oh '\bcc\.[a-zA-Z0-9]*' $F | sort | uniq -c</code>): textPrimary 32, line 26, success 15, textTertiary 14, ink800 13, warning 12, ink500 11, textSecondary 10, surface 8, error 6, mist 4, ink50 4, ink700 2, paper 1, ink100 1.</li>
+<li><strong>The one raw colour:</strong> <code>Color(0x14004577)</code> for the action bar's upward shadow (<code>admin_quotation_builder.dart:3664</code>).</li>
+<li><strong>Font sizes forced by hand</strong> (12 places) on top of <code>AppType</code>: 11, 11.5, 12.5, 13, 10.5, 34 and others, so there are more text sizes on screen than the type scale defines. The popup title uses the 32px page headline.</li>
+<li><strong>Buttons:</strong> only stock Material buttons with default styling (plus one private navy style in the unused button). No shared primary / secondary button component.</li>
+<li><strong>Icon buttons without a tooltip:</strong> the two traveller steppers in the popup (<code>quotation_new_flow.dart:533</code>, <code>541</code>). The builder's seven all have one.</li>
+<li><strong>Snackbars:</strong> five, all the same two failure sentences for local PDF building. No success toast anywhere.</li>
+<li><strong>Dialogs:</strong> one custom <code>Dialog</code>; no <code>AlertDialog</code>, which is also why nothing destructive confirms.</li>
+<li><strong>Progress:</strong> three linear bars (reopen load, saving, the determinate checklist bar); no spinner, no skeleton. Three PDF actions have no indicator at all.</li>
+<li><strong>Shared components used:</strong> <code>ConsoleSelectCard</code> (theme, language, checklist rows), <code>QuotationPdfActions</code>, <code>dayOf()</code>. Everything else (field with label, date button, stepper, dropdown field, line card, banners, chip, step rail, action bar) is private to the builder file; the popup re-implements field, date field and stepper a second time with different sizes and wording.</li>
+</ul>
 <h2 id="redesign-recommendations">Redesign recommendations</h2>
 <p>Behaviour and every backend call stay exactly as they are; this is layout, wording and states.</p>
 <h3 id="a-starting-a-quotation-g03-s3-s4-s8">A. Starting a quotation (G03-S3, S4, S8)</h3>
@@ -1456,7 +1462,7 @@ done
 <li>Keep the popup-guided start as one shared modal component: centred dialog on desktop, full-screen sheet under 600px, normal dialog title size.</li>
 <li>Page 1: service cards that size to their content (grid on desktop, list on phone), nothing pre-selected, one way forward.</li>
 <li>Page 2: the same field components and the same labels as the builder's first step, required markers, inline messages, a reason line under the disabled button, a "discard what you typed?" check on close.</li>
-<li>If an unfinished draft exists, ask here, before anything is overwritten: "Continue the draft for <customer>" or "Start a new one (this replaces that draft)". The restore banner inside the builder then becomes unnecessary; keep the restore behaviour itself.</li>
+<li>If an unfinished draft exists, ask here, before anything is overwritten: "Continue the draft for &lt;customer&gt;" or "Start a new one (this replaces that draft)". The restore banner inside the builder then becomes unnecessary; keep the restore behaviour itself.</li>
 </ul>
 <h3 id="b-the-builder-page-frame-g03-s5-s6-s7-s21-s22-s25">B. The builder page frame (G03-S5, S6, S7, S21, S22, S25)</h3>
 <ul>

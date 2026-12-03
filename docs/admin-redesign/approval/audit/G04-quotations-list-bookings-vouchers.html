@@ -111,18 +111,20 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="quotations-list-quotation-bookings-masters-pdf-actions-and-vouchers--audit">Quotations list, quotation bookings, masters, PDF actions and vouchers — audit</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="quotations-list-quotation-bookings-masters-pdf-actions-and-vouchers--audit">Quotations list, quotation bookings, masters, PDF actions and vouchers — audit</h1>
 <p>Verified 2026-12-03 by an independent re-read: 2 refuted, 5 corrected, 1 screens added, 7 problems added.</p>
 <p>Group G04. Phase 0 (describe today). Read-only on the product; evidence is the code at the cited <code>path:line</code> and the project's own golden renders in <code>test/goldens/</code>. Nothing here was run in a browser.</p>
 <h2 id="summary-for-synthesis">Summary for synthesis</h2>
 <p><strong>What these screens are for.</strong> The sidebar section <strong>Quotations</strong> opens a module with three tabs: <code>QUOTATIONS</code> (the list of saved quotations and the way into the builder), <code>BOOKINGS &amp; VOUCHERS</code> (confirmed bookings created from quotations, and the form that issues price-free travel vouchers), and <code>MASTERS</code> (read-only rate lists, admin only). Three shared pieces also live here: the six-button stored-PDF action set, the helper that issues and opens a voucher for the Procurement Desk and the Booking CRM, and the finance register's per-row voucher PDF download.</p>
 <p><strong>Count.</strong> 22 audited surfaces: 8 tabs, 3 panels, 3 banners, 2 menus, 1 dialog, 5 shared or embedded widgets. 62 problems: 4 blocker, 32 major, 26 minor. 20 business-logic flags. 2 of the first report's problems were refuted on verification (listed at the end).</p>
-<p><strong>The five worst problems.</strong>
-1. <strong>G04-P1 / G04-P2 (blocker)</strong> — the quotations table and the bookings table do not scroll up and down. They sit in an <code>Expanded</code> box and <code>AppTable</code> only scrolls sideways; every other section wraps the same table in a scroll view. Past roughly 8–11 rows the rest of the list and the pager are below the screen and unreachable.
-2. <strong>G04-P29 (blocker)</strong> — "Issued this session" is wiped when staff leave the VOUCHERS tab (for example to pick the next booking). The voucher number and its download buttons are gone, the console has no voucher history, and issuing again allocates a new number.
-3. <strong>G04-P5 (blocker)</strong> — Duplicate silently replaces the autosaved draft shown on the "Continue where you left off" card (one autosave slot, written every 4 seconds and again when the builder closes). "New quotation" at least shows a restore banner in the builder; Duplicate does not. <strong>G04-P6</strong> — "Discard draft" deletes it in one click with no confirm.
-4. <strong>G04-P3 / G04-P4 / G04-P28 (major)</strong> — the list needs 1,640px and the bookings table 1,380px, so on every laptop the row actions start off-screen and the quotation number prints as <code>MFLY-UMR-20…</code> (visible in the project's own 1440px golden). On a phone the page above the table is taller than the screen (G04-P21).
-5. <strong>G04-P30 / G04-P31 / G04-P59 (major)</strong> — one click issues a numbered voucher with no confirmation and no summary of who it is for; when the server returns no PDF link (always, in the native engine) staff get six grey buttons and an instruction that does not apply to vouchers; and a slow or refused request is reported as "Could not reach the quotation system … try again" although the gateway's own message says the job has not failed and must not be re-clicked — each extra press allocates another voucher number.</p>
+<p><strong>The five worst problems.</strong></p>
+<ol>
+<li><strong>G04-P1 / G04-P2 (blocker)</strong> — the quotations table and the bookings table do not scroll up and down. They sit in an <code>Expanded</code> box and <code>AppTable</code> only scrolls sideways; every other section wraps the same table in a scroll view. Past roughly 8–11 rows the rest of the list and the pager are below the screen and unreachable.</li>
+<li><strong>G04-P29 (blocker)</strong> — "Issued this session" is wiped when staff leave the VOUCHERS tab (for example to pick the next booking). The voucher number and its download buttons are gone, the console has no voucher history, and issuing again allocates a new number.</li>
+<li><strong>G04-P5 (blocker)</strong> — Duplicate silently replaces the autosaved draft shown on the "Continue where you left off" card (one autosave slot, written every 4 seconds and again when the builder closes). "New quotation" at least shows a restore banner in the builder; Duplicate does not. <strong>G04-P6</strong> — "Discard draft" deletes it in one click with no confirm.</li>
+<li><strong>G04-P3 / G04-P4 / G04-P28 (major)</strong> — the list needs 1,640px and the bookings table 1,380px, so on every laptop the row actions start off-screen and the quotation number prints as <code>MFLY-UMR-20…</code> (visible in the project's own 1440px golden). On a phone the page above the table is taller than the screen (G04-P21).</li>
+<li><strong>G04-P30 / G04-P31 / G04-P59 (major)</strong> — one click issues a numbered voucher with no confirmation and no summary of who it is for; when the server returns no PDF link (always, in the native engine) staff get six grey buttons and an instruction that does not apply to vouchers; and a slow or refused request is reported as "Could not reach the quotation system … try again" although the gateway's own message says the job has not failed and must not be re-clicked — each extra press allocates another voucher number.</li>
+</ol>
 <p>Also high: KPI numbers that do not match what their tap shows (P7, P8); three buttons — Preview, Print, Download — that all do the same thing (P14, P49); failures that say nothing (P10, P11, P12, P55) or print raw exception text (P52); the Procurement / Booking CRM voucher opens in a new tab only after a network wait, which the project's own notes say browsers block, and leaves no link on screen (P53, raised to major); developer wording on screen throughout (P15, P24, P34, P38, P43, P44, P47).</p>
 <p><strong>Found on verification.</strong> Seven problems were added (P58–P64): row WhatsApp and Email open with no recipient; the gateway's "still running" and refusal messages are replaced by a connection error; the green "Voucher issued" line names no quotation and outlives the form; filters reset on every tab switch while search is remembered; the voucher picker re-downloads everything each time; "New quotation" wraps into the middle of the page at 1440px; the "Sample rows" note shows before the rate lists have loaded. One business-logic flag matters for the list above all: <strong>every save from the builder writes the saver's name as preparer and status Draft</strong>, so a quotation an admin corrects leaves its owner's "Your quotations" list (flag 18).</p>
 <p><strong>What is already good.</strong> Honest states are the house style: the list has a delayed table skeleton, an explained error with "Try again", and a background refresh that keeps rows on screen. PDF buttons are disabled with the reason rather than faking a file. The voucher "not ready" case is a dialog listing what to fix, not an error. The voucher picker, the booking-row prefill, the resume card, the PDF status chip and the status-colour mapping are all sound ideas that only need restyling. Every <code>IconButton</code> in these files has a tooltip.</p>
@@ -374,13 +376,13 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <ul>
 <li><strong>Where:</strong> <code>quotation_pdf_actions.dart:238</code>. <strong>Reached from:</strong> nowhere in <code>lib/</code> today — only tests build <code>compact: true</code>. A 32px share icon, tooltip <code>'PDF actions'</code> (or the not-stored reason, disabled), with the items <code>Preview PDF</code>, <code>Print PDF</code>, <code>Download PDF</code>, <code>Share on WhatsApp</code>, <code>Copy link</code>, <code>Email</code>. <strong>Design system:</strong> old.</li>
 </ul>
-<h3 id="g04-s19-issue-and-open-voucher-snackbar-voucher-for-">G04-S19 Issue-and-open voucher (snackbar 'Voucher <number> for <subject>')</h3>
+<h3 id="g04-s19-issue-and-open-voucher-snackbar-voucher--for-">G04-S19 Issue-and-open voucher (snackbar 'Voucher &lt;number&gt; for &lt;subject&gt;')</h3>
 <ul>
 <li><strong>Where:</strong> <code>voucher_action.dart:30</code> (<code>issueAndOpenVoucher</code>). <strong>Reached from:</strong> Procurement Desk request card <code>Issue voucher</code> / <code>Open voucher</code> (<code>admin_hotel_desk.dart:4344–4350</code>, call at <code>:4375</code>, → <code>POST /admin/voucher/&lt;requestId&gt;</code>); Booking CRM booking detail, the <code>Voucher</code> button (or the voucher number once issued) on each booked service (<code>booking_detail.dart:377–383</code>, <code>:611–619</code>, → <code>POST /admin/booking-voucher/&lt;booking&gt;/&lt;component&gt;</code>). <strong>Who:</strong> decided by the callers. <strong>Purpose:</strong> get the voucher link, open it, report.</li>
 <li><strong>Flow:</strong> await the call → <code>openExternal(link.url)</code> (new tab) → snackbar <code>'Voucher &lt;number&gt; for &lt;subject&gt;'</code> (<code>:37–40</code>). On HTTP 409 → dialog G04-S20. Any other failure → snackbar with the raw exception text (<code>:70–72</code>).</li>
 <li><strong>Loading:</strong> none in the helper (the Procurement Desk shows its own 15px spinner; the Booking CRM shows none). <strong>Design system:</strong> old.</li>
 </ul>
-<h3 id="g04-s20-is-not-ready-for-a-voucher">G04-S20 <subject> is not ready for a voucher</h3>
+<h3 id="g04-s20--is-not-ready-for-a-voucher">G04-S20 &lt;subject&gt; is not ready for a voucher</h3>
 <ul>
 <li><strong>Where:</strong> <code>voucher_action.dart:43</code>. <strong>Data:</strong> title <code>'&lt;subject&gt; is not ready for a voucher'</code>; <code>'A voucher states what a traveller has been promised, so it is only issued once the booking behind it exists:'</code>; one line per blocker from the server, each starting <code>-</code>. <strong>Actions:</strong> <code>Close</code>. <strong>Narrow:</strong> ok (standard <code>AlertDialog</code>). <strong>Design system:</strong> old (plain Material dialog, <code>AppType.bodySmall</code>).</li>
 </ul>
@@ -438,14 +440,14 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:377</code></li>
 <li><strong>Code / label:</strong> <code>initialDraft: copy,</code></li>
 <li><strong>What staff experience:</strong> Duplicate opens the builder with the copy as an unsaved new quotation (no number). The builder autosaves any unsaved new quotation into the single per-user draft slot every 4 seconds, and once more when it closes (lib/features/admin/quotation/admin_quotation_builder.dart:159-176 and 347-354). So if the 'Continue where you left off' card was showing another unfinished quotation, pressing Duplicate replaces that draft with the copy - even if staff back out at once - with no warning and no way back. 'New quotation' behaves differently: there the builder shows a banner 'You have an autosaved draft for ... Restore it, or discard it and start fresh.' (builder lines 1090-1137); the Duplicate path passes initialDraft and skips that offer (builder lines 331-343). Leaving a new quotation without pressing 'Restore draft' still overwrites the old draft on the way out.</li>
-<li><strong>Fix:</strong> Before opening a copy while an autosaved draft exists, ask 'You have an unfinished quotation for <customer>. Continue it, or replace it with this copy?', and never overwrite the stored draft until staff have answered.</li>
+<li><strong>Fix:</strong> Before opening a copy while an autosaved draft exists, ask 'You have an unfinished quotation for &lt;customer&gt;. Continue it, or replace it with this copy?', and never overwrite the stored draft until staff have answered.</li>
 </ul>
 <h3 id="g04-p6--major--destructive-confirm-g04-s3">G04-P6 — major — destructive-confirm [G04-S3]</h3>
 <ul>
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:771</code></li>
 <li><strong>Code / label:</strong> <code>'Discard draft',</code></li>
 <li><strong>What staff experience:</strong> One click on the small red text under 'Continue building' deletes the autosaved quotation at once: no question, no Undo, no message. A slip of the mouse loses the work the card exists to protect.</li>
-<li><strong>Fix:</strong> Confirm ('Discard the unfinished quotation for <customer>?') or delete with a 10-second Undo toast.</li>
+<li><strong>Fix:</strong> Confirm ('Discard the unfinished quotation for &lt;customer&gt;?') or delete with a 10-second Undo toast.</li>
 </ul>
 <h3 id="g04-p7--major--status-clarity-g04-s2">G04-P7 — major — status-clarity [G04-S2]</h3>
 <ul>
@@ -473,7 +475,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:156</code></li>
 <li><strong>Code / label:</strong> <code>if (!keepRows) _error = e.message;</code></li>
 <li><strong>What staff experience:</strong> Pressing Refresh, or coming back from the builder, reloads in the background. If that reload fails the spinner simply stops: the old rows stay and nothing says the list is out of date. Staff believe they are looking at the current list.</li>
-<li><strong>Fix:</strong> On a failed refresh keep the rows and show a toast or inline note 'Could not refresh — showing the list from <time>' with Retry.</li>
+<li><strong>Fix:</strong> On a failed refresh keep the rows and show a toast or inline note 'Could not refresh — showing the list from &lt;time&gt;' with Retry.</li>
 </ul>
 <h3 id="g04-p11--major--error-state-g04-s1">G04-P11 — major — error-state [G04-S1]</h3>
 <ul>
@@ -508,7 +510,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_list.dart:466</code></li>
 <li><strong>Code / label:</strong> <code>'Numbers are issued by the web app on save (MFLY-&lt;TYPE&gt;-&lt;YEAR&gt;-&lt;NNNN&gt;) — this screen never invents one. Older quotations live in the Sheets system until the full-history list lands.'</code></li>
 <li><strong>What staff experience:</strong> A travel agent reads a note about 'the web app', angle-bracket placeholders, a screen that 'never invents' numbers and a 'full-history list' that has not 'landed'. The one useful fact — older quotations are not in this list — is buried at the end.</li>
-<li><strong>Fix:</strong> Plain words: 'A quotation gets its number when you save it. Quotations made before <date> are still in Google Sheets.'</li>
+<li><strong>Fix:</strong> Plain words: 'A quotation gets its number when you save it. Quotations made before &lt;date&gt; are still in Google Sheets.'</li>
 </ul>
 <h3 id="g04-p16--minor--label-jargon-g04-s1">G04-P16 — minor — label-jargon [G04-S1]</h3>
 <ul>
@@ -592,7 +594,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:211</code></li>
 <li><strong>Code / label:</strong> <code>DateTime.now().difference(at) &lt; const Duration(seconds: 60)) {</code></li>
 <li><strong>What staff experience:</strong> Reopening the tab within 60 seconds reuses the last list. A booking created a moment ago by confirming a quotation is not there, and nothing says the list is a minute old; staff think the confirmation failed. Pressing Refresh, or coming back from 'Open quotation', blanks the whole table to a skeleton instead of keeping the rows.</li>
-<li><strong>Fix:</strong> Show 'Updated <time>' beside Refresh, refresh in the background keeping rows, and reload after a status change.</li>
+<li><strong>Fix:</strong> Show 'Updated &lt;time&gt;' beside Refresh, refresh in the background keeping rows, and reload after a status change.</li>
 </ul>
 <h3 id="g04-p28--major--responsive-g04-s8">G04-P28 — major — responsive [G04-S8]</h3>
 <ul>
@@ -613,7 +615,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:630</code></li>
 <li><strong>Code / label:</strong> <code>label: Text(_busy ? 'Issuing…' : 'Issue voucher'),</code></li>
 <li><strong>What staff experience:</strong> One click issues a numbered voucher that cannot be taken back, with no step that says who it is for: the form shows only a quotation number in a text box and a scope chip. Each press allocates a new MFLY-VCH number (the server counts re-issues, functions/quotation-native.js:1453-1460), so a wrong pick or a second click leaves stray vouchers in the log.</li>
-<li><strong>Fix:</strong> Show the chosen booking as a summary (number, customer, dates) and confirm 'Issue a <scope> voucher for <customer>?'; warn when one was already issued.</li>
+<li><strong>Fix:</strong> Show the chosen booking as a summary (number, customer, dates) and confirm 'Issue a &lt;scope&gt; voucher for &lt;customer&gt;?'; warn when one was already issued.</li>
 </ul>
 <h3 id="g04-p31--major--navigation-dead-end-g04-s9">G04-P31 — major — navigation-dead-end [G04-S9]</h3>
 <ul>
@@ -774,7 +776,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> <code>lib/features/admin/voucher_action.dart:40</code></li>
 <li><strong>Code / label:</strong> <code>SnackBar(content: Text('Voucher ${link.number} for $subject')));</code></li>
 <li><strong>What staff experience:</strong> The helper waits for the server and only then opens the voucher in a new browser tab (lines 37-38). The project's own note says browsers block a tab that is opened after a wait ('awaiting ... first pushes the launch into a later microtask and Chrome and Safari block it', lib/core/widgets/external_links.dart:30-36). When that happens the only result is a snackbar that reads like a label ('Voucher V-123 for REQ-45') with no 'Open' link, and pressing the button again repeats the same wait-then-open. The helper shows no progress itself; the Booking CRM caller adds none (lib/features/admin/booking_detail.dart:378-383), so the button can sit idle for up to 30 seconds.</li>
-<li><strong>Fix:</strong> Busy state on the pressed button; when the voucher is ready show 'Voucher <number> is ready' with an 'Open' button the user presses (a direct click is never blocked).</li>
+<li><strong>Fix:</strong> Busy state on the pressed button; when the voucher is ready show 'Voucher &lt;number&gt; is ready' with an 'Open' button the user presses (a direct click is never blocked).</li>
 </ul>
 <h3 id="g04-p55--major--error-state-g04-s21">G04-P55 — major — error-state [G04-S21]</h3>
 <ul>
@@ -809,7 +811,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> <code>lib/features/admin/quotation/admin_quotation_bookings.dart:645</code></li>
 <li><strong>Code / label:</strong> <code>'Voucher issued: ${_issued!.voucherNo}',</code></li>
 <li><strong>What staff experience:</strong> After a voucher is issued the green line reads only 'Voucher issued: MFLY-VCH-…'; it does not say for which quotation or what it covers. It stays on screen when staff pick the next quotation or type another number (picking and typing clear the error but not this line, lines 583 and 811-814), so a new number in the box sits above the previous voucher's success message and buttons until 'Issue voucher' is pressed again.</li>
-<li><strong>Fix:</strong> 'Voucher MFLY-VCH-… issued for <customer> (<quotation no>, Hotel only)'; move it into the issued list as soon as the form changes.</li>
+<li><strong>Fix:</strong> 'Voucher MFLY-VCH-… issued for &lt;customer&gt; (&lt;quotation no&gt;, Hotel only)'; move it into the issued list as soon as the form changes.</li>
 </ul>
 <h3 id="g04-p61--minor--consistency-g04-s1-added-on-verification">G04-P61 — minor — consistency [G04-S1] [added on verification]</h3>
 <ul>
@@ -868,9 +870,9 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <ul>
 <li>List KPI strip: four tappable cards Drafts / Sent to customer / Confirmed / Follow-up needed that set the Status filter — <code>lib/features/admin/quotation/admin_quotation_list.dart:627</code></li>
 <li>Test pins the four KPI labels as rendered ('DRAFTS', 'SENT TO CUSTOMER', 'CONFIRMED', 'FOLLOW-UP NEEDED'), the PDF chip texts, 'Open / Edit', 'Download PDF' and the 'Refresh' tooltip — <code>test/quotation_phase2_test.dart:482</code></li>
-<li>Autosave draft restore: 'Continue where you left off' card with type, customer, travellers, step progress, 'Autosaved <age>', 'Continue building' and 'Discard draft' — <code>lib/features/admin/quotation/admin_quotation_list.dart:683</code></li>
+<li>Autosave draft restore: 'Continue where you left off' card with type, customer, travellers, step progress, 'Autosaved &lt;age&gt;', 'Continue building' and 'Discard draft' — <code>lib/features/admin/quotation/admin_quotation_list.dart:683</code></li>
 <li>Test pins the continue card: 'Continue where you left off', 'Continue building', tapping 'Discard draft' removes the card — <code>test/quotation_phase2_test.dart:522</code></li>
-<li>Autosave store: one localStorage slot per staff name ('mf.quotation.autosave.<name>'), new quotations only, cleared on successful save — <code>lib/features/admin/quotation/quotation_draft_store.dart:68</code></li>
+<li>Autosave store: one localStorage slot per staff name ('mf.quotation.autosave.&lt;name&gt;'), new quotations only, cleared on successful save — <code>lib/features/admin/quotation/quotation_draft_store.dart:68</code></li>
 <li>Popup-guided creation: 'New quotation' calls showNewQuotationFlow and opens the builder prefilled; cancelling opens nothing — <code>lib/features/admin/quotation/admin_quotation_list.dart:274</code></li>
 <li>Per-row actions: Open / Edit, Download PDF, Print PDF, Share on WhatsApp, Duplicate, plus More actions (Preview PDF, Copy link, Email) and the row's Open — <code>lib/features/admin/quotation/admin_quotation_list.dart:797</code></li>
 <li>Duplicate rule: same content, no number, status Draft, payments cleared, preparedBy = viewer; a Sheets-only record refuses with a message — <code>lib/features/admin/quotation/admin_quotation_list.dart:333</code></li>
@@ -881,7 +883,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>List loading skeleton keyed 'console-table-skeleton' (delayed), error state 'Could not load quotations' with 'Try again' — <code>lib/features/admin/quotation/admin_quotation_list.dart:487</code></li>
 <li>Tests pin the list error state text and the skeleton key for list and bookings — <code>test/quotation_console_phase1_test.dart:523</code></li>
 <li>Remembered table state keys 'admin.quotations' and 'admin.quotation.bookings' (search, sort, columns, page survive leaving the section) — <code>lib/features/admin/quotation/admin_quotation_list.dart:504</code></li>
-<li>Numbering formats are display patterns only; the UI never allocates MFLY-<TYPE>-<YEAR>-<NNNN>, MFLY-BKG-YYYY-NNNN or MFLY-VCH-YYYY-NNNN — <code>lib/features/admin/quotation/admin_quotation_models.dart:166</code></li>
+<li>Numbering formats are display patterns only; the UI never allocates MFLY-&lt;TYPE&gt;-&lt;YEAR&gt;-&lt;NNNN&gt;, MFLY-BKG-YYYY-NNNN or MFLY-VCH-YYYY-NNNN — <code>lib/features/admin/quotation/admin_quotation_models.dart:166</code></li>
 <li>Enum labels are wire values: status.label, clientType.label, discountType.label, basis.label and scope.label are sent to and parsed from the server; type.code is the number prefix. Display text may change only through a separate display map — <code>lib/features/admin/quotation/quotation_adapter.dart:254</code></li>
 <li>Pricing math: QuotationPricing (gross, discount types incl. Round To Total, blank discount = no discount, net) and default ROE 77 — <code>lib/features/admin/quotation/admin_quotation_models.dart:517</code></li>
 <li>liveQuotationPricing — the one line-total grammar shared by screen and PDF; used by the list's optimistic row — <code>lib/features/admin/quotation/document/document_wiring.dart:107</code></li>
@@ -896,7 +898,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>Rate masters are read-only in the console; sample rows are labelled as samples (mastersIsMock) and a rate of 0 prints as a dash; four lists load in parallel — <code>lib/features/admin/quotation/admin_quotation_masters.dart:127</code></li>
 <li>Stored-PDF link rule: stored URL first, else Drive view link from the file id, else disabled with 'PDF not stored yet — save the PDF to Drive first' — <code>lib/features/admin/quotation/quotation_pdf_actions.dart:39</code></li>
 <li>Share text is amount-free: greeting, customer name, document kind and number, link — <code>lib/features/admin/quotation/quotation_pdf_actions.dart:49</code></li>
-<li>WhatsApp link rule (digits only, leading 0 becomes 92, no phone opens the share picker) and mailto with subject '<kind> <number> — MavensFLY Travel &amp; Tours' — <code>lib/features/admin/quotation/quotation_pdf_actions.dart:64</code></li>
+<li>WhatsApp link rule (digits only, leading 0 becomes 92, no phone opens the share picker) and mailto with subject '&lt;kind&gt; &lt;number&gt; — MavensFLY Travel &amp; Tours' — <code>lib/features/admin/quotation/quotation_pdf_actions.dart:64</code></li>
 <li>Tests pin the six action labels, the disabled reason text, 'PDF link copied' and the compact menu labels — <code>test/quotation_pdf_actions_test.dart:118</code></li>
 <li>Voucher 409 'not ready' is a dialog listing blockers, not an error; issue is idempotent on the server for Procurement and Booking CRM — <code>lib/features/admin/voucher_action.dart:41</code></li>
 <li>Finance voucher download stays available on voided vouchers; tooltip 'Download voucher PDF' pinned by test/voucher_pdf_button_test.dart:36 — <code>lib/features/admin/widgets/voucher_pdf_button.dart:37</code></li>
@@ -1056,7 +1058,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>other</td>
-<td>localStorage 'mf.quotation.autosave.<name>' (read, cleared by Discard draft)</td>
+<td>localStorage 'mf.quotation.autosave.&lt;name&gt;' (read, cleared by Discard draft)</td>
 <td><code>lib/features/admin/quotation/admin_quotation_list.dart:326</code></td>
 </tr>
 <tr>
@@ -1076,7 +1078,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>other</td>
-<td>Bundled assets assets/pdf/<name> (PDF fonts and logos) loaded for the local render [added on verification]</td>
+<td>Bundled assets assets/pdf/&lt;name&gt; (PDF fonts and logos) loaded for the local render [added on verification]</td>
 <td><code>lib/features/admin/quotation/quotation_adapter.dart:1571</code></td>
 </tr>
 <tr>
@@ -1298,7 +1300,7 @@ grep -Eoh '&lt;pattern&gt;' $F | sort | uniq -c  # by name
 </ul>
 <h3 id="pattern-e--issue-open-and-report-g04-s19-s20-s21">Pattern E — issue, open and report (G04-S19, S20, S21)</h3>
 <ul>
-<li>One helper for "press, wait, get a document": the pressed control shows progress; success is a toast "Voucher <number> is ready" with an <code>Open</code> action that the user presses (a tab opened after a network wait can be blocked; a direct click is not — G04-P53); "not ready" stays a dialog with the list of what to fix plus a way to the record; every other failure is a plain sentence with Retry. The finance download icon (S21) uses the same helper: busy state, "Downloaded" toast, plain error; it stays available on voided vouchers.</li>
+<li>One helper for "press, wait, get a document": the pressed control shows progress; success is a toast "Voucher &lt;number&gt; is ready" with an <code>Open</code> action that the user presses (a tab opened after a network wait can be blocked; a direct click is not — G04-P53); "not ready" stays a dialog with the list of what to fix plus a way to the record; every other failure is a plain sentence with Retry. The finance download icon (S21) uses the same helper: busy state, "Downloaded" toast, plain error; it stays available on voided vouchers.</li>
 </ul>
 <h3 id="naming-to-settle-before-design-starts">Naming to settle before design starts</h3>
 <ul>

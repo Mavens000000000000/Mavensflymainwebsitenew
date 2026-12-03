@@ -111,7 +111,7 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="g11-accounting--invoices-statements-journal-reconciliation-finance-admin--audit">G11 Accounting — invoices, statements, journal, reconciliation, finance admin — audit</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="g11-accounting--invoices-statements-journal-reconciliation-finance-admin--audit">G11 Accounting — invoices, statements, journal, reconciliation, finance admin — audit</h1>
 <p>Verified 2026-12-03 by an independent re-read: 1 refuted, 6 corrected, 2 screens added, 7 problems added.</p>
 <p>(Corrected: severities of P2, P18, P19, P31; the entry points of S8; business flag 14, which wrongly said custom charges affect the booking calculator. Added: S29, S30; P60–P66; business flags 24, 25; one must-keep.)</p>
 <h2 id="summary-for-synthesis">Summary for synthesis</h2>
@@ -179,20 +179,20 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Data shown</strong> SectionToolbar title 'Invoices &amp; Receipts', subtitle 'Customer billing with payment tracking.', count. KPI strip (:192): 'Outstanding' (sum of positive balances of non-cancelled invoices), 'Collected (receipts)' (sum of receipt totals), 'Invoices' (count, caption 'within the loaded window' when 250+ loaded). Filters: ToolbarSearch 'Search number / name / phone…', 'Type' (All / Invoices / Receipts), 'Status' (Any / unpaid / partial / paid / cancelled), 'Party' (All / 'B2C — Customers' / 'B2B — Agents'). Table columns (invoiceColumns, :461): Number, Customer, Raised, Total (PKR), Outstanding, Status pill; hidden by default: Type, Paid (PKR), Department, Phone, Paid by, Related.</li>
 <li><strong>Actions</strong> 'Excel' (:173, exportSheet of filtered docs), 'PDF' (:178, exportPdf), 'New Invoice' (opens S8), AppTable's own search 'Number, customer, phone…', Columns menu and 'Export' (app_table.dart:557), row click opens S4, peek opens S3, row icon 'Delete' (:288, opens S2), 'Load older (showing newest N)' (:312, widens the window by 250).</li>
 <li><strong>Loading</strong> AsyncSection skeleton (:110). <strong>Empty</strong> AppTable empty 'No documents yet' / 'Create your first invoice — receipts are issued automatically when payments are recorded.' (:296). <strong>Error</strong> 'Could not load the invoices' with permission or connection explanation and 'Try again' (admin_ui.dart:362).</li>
-<li><strong>Feedback</strong> delete snackbar 'Deleted <n> and <k> auto ledger entries.' or 'Delete failed: … you are signed in as <email>; deleting financial documents needs the Super Admin account.' (:385, :394). <strong>Destructive</strong> Delete confirms (S2).</li>
+<li><strong>Feedback</strong> delete snackbar 'Deleted &lt;n&gt; and &lt;k&gt; auto ledger entries.' or 'Delete failed: … you are signed in as &lt;email&gt;; deleting financial documents needs the Super Admin account.' (:385, :394). <strong>Destructive</strong> Delete confirms (S2).</li>
 <li><strong>Narrow</strong> toolbar and KPIs wrap; the table scrolls horizontally below its minimum width (app_table.dart:451) — usable but sideways scrolling on a phone. Risky.</li>
 <li><strong>Design system</strong> old (SectionToolbar, StatCard, FilterDropdown, AppTable, cc.*).</li>
 </ul>
-<h3 id="g11-s2-delete-invoice--receipt-">G11-S2 Delete invoice / receipt <number>?</h3>
+<h3 id="g11-s2-delete-invoice--receipt-">G11-S2 Delete invoice / receipt &lt;number&gt;?</h3>
 <ul>
 <li><strong>Where</strong> admin_invoices.dart:337. <strong>Reached from</strong> row icon 'Delete'. <strong>Who</strong> shown to everyone with the list; only Super Admin can complete it.</li>
-<li><strong>Content</strong> '<name> · Rs <total>', 'This is permanent. The document AND the ledger entries it auto-posted are removed together — receivables and revenue go back to what they were before it existed. Entries an accountant posted by hand are not touched.' plus, for a paid invoice, 'This invoice was PAID: its receipt is a separate document in this list and stays until you delete it too.'</li>
+<li><strong>Content</strong> '&lt;name&gt; · Rs &lt;total&gt;', 'This is permanent. The document AND the ledger entries it auto-posted are removed together — receivables and revenue go back to what they were before it existed. Entries an accountant posted by hand are not touched.' plus, for a paid invoice, 'This invoice was PAID: its receipt is a separate document in this list and stays until you delete it too.'</li>
 <li><strong>Actions</strong> 'Keep it', 'Delete' (red). Calls <code>deleteInvoiceDoc</code> (batch delete of AUTO finTxns + invoices doc).</li>
 <li><strong>Error</strong> raw exception inside the failure snackbar. <strong>Narrow</strong> ok. <strong>Design</strong> old.</li>
 </ul>
 <h3 id="g11-s3-invoice-quick-view-peek">G11-S3 Invoice quick view (peek)</h3>
 <ul>
-<li><strong>Where</strong> admin_invoices.dart:402. Number, customer/agency, status pill, 'Total', 'Paid', 'Outstanding' (as unformatted 'PKR 485000'), Department, 'Paid by', 'Related', '<n> lines' and up to six '• <item> — PKR <amount>'. No actions. Narrow ok (sheet). Old.</li>
+<li><strong>Where</strong> admin_invoices.dart:402. Number, customer/agency, status pill, 'Total', 'Paid', 'Outstanding' (as unformatted 'PKR 485000'), Department, 'Paid by', 'Related', '&lt;n&gt; lines' and up to six '• &lt;item&gt; — PKR &lt;amount&gt;'. No actions. Narrow ok (sheet). Old.</li>
 </ul>
 <h3 id="g11-s4-invoice--official-receipt-detail-dialog">G11-S4 Invoice / Official Receipt (detail dialog)</h3>
 <ul>
@@ -200,28 +200,28 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Data shown</strong> title 'Invoice' or 'Official Receipt' + status pill; Number, Type ('B2B — Travel Agent' / 'B2C — Customer'), Customer/Agent name, Agency, Phone, Email, Department, 'Service / category', Created, 'Paid on', 'Payment method', 'Against invoice'; 'LINE ITEMS' with 'qty × unit = total'; Subtotal, Discount ('(x% + flat)'), 'Margin / charges', 'Tax / fees', Total; for invoices Paid and Balance (red if &gt; 0); Notes; Terms.</li>
 <li><strong>Actions</strong> icon 'Print / download PDF' (:658, printInvoicePdf), icon 'Export this document to Excel' (:664), icon 'Edit' (:684, closes and opens S8), 'Mark paid › receipt' (:703, opens S5, then markInvoicePaid and prints the receipt PDF), 'Cancel invoice' (:743, opens S6), 'Delete' (:793, opens S7), 'Close'.</li>
 <li><strong>Primary</strong> 'Mark paid › receipt' (only when unpaid/partial with something outstanding).</li>
-<li><strong>Loading/Error</strong> if the document is not in the loaded list the dialog renders nothing (:572) — silent. <strong>Feedback</strong> mark-paid failure snackbar '<number> not marked paid — <reason>' (:721); success = dialog closes and the receipt PDF opens; cancel success snackbar '<number> cancelled — refund posted.'.</li>
+<li><strong>Loading/Error</strong> if the document is not in the loaded list the dialog renders nothing (:572) — silent. <strong>Feedback</strong> mark-paid failure snackbar '&lt;number&gt; not marked paid — &lt;reason&gt;' (:721); success = dialog closes and the receipt PDF opens; cancel success snackbar '&lt;number&gt; cancelled — refund posted.'.</li>
 <li><strong>Narrow</strong> dialogWidth caps width; DetailRow label column is a fixed 150px leaving ~110px for values at 390px; seven action buttons wrap in the actions bar. Risky. Old.</li>
 </ul>
 <h3 id="g11-s5-payment-received-via">G11-S5 Payment received via</h3>
 <ul>
 <li><strong>Where</strong> admin_invoices.dart:831 (SimpleDialog). Options 'Bank Transfer', 'Cash', 'Card'. Choosing one posts immediately; the amount (remaining balance) is never shown. Error explained via S4's snackbar. Old.</li>
 </ul>
-<h3 id="g11-s6-cancel-">G11-S6 Cancel <number>?</h3>
+<h3 id="g11-s6-cancel-">G11-S6 Cancel &lt;number&gt;?</h3>
 <ul>
-<li><strong>Where</strong> admin_invoices.dart:747 (confirmDialog). Message, refundable case: 'Its sale vouchers are voided and a refund of Rs <paid> is posted back to <customer> (Accounts Receivable › <Cash/Bank>), dated today. The receipt for the money received stays on the record.'; otherwise 'Its ledger vouchers are voided. The document stays on file marked CANCELLED.' Buttons 'Cancel' and 'Cancel invoice' (red). Runs <code>cancelInvoiceDoc</code> via runGuarded (snackbar success/failure). Old.</li>
+<li><strong>Where</strong> admin_invoices.dart:747 (confirmDialog). Message, refundable case: 'Its sale vouchers are voided and a refund of Rs &lt;paid&gt; is posted back to &lt;customer&gt; (Accounts Receivable › &lt;Cash/Bank&gt;), dated today. The receipt for the money received stays on the record.'; otherwise 'Its ledger vouchers are voided. The document stays on file marked CANCELLED.' Buttons 'Cancel' and 'Cancel invoice' (red). Runs <code>cancelInvoiceDoc</code> via runGuarded (snackbar success/failure). Old.</li>
 </ul>
-<h3 id="g11-s7-delete--from-detail">G11-S7 Delete <number>? (from detail)</h3>
+<h3 id="g11-s7-delete--from-detail">G11-S7 Delete &lt;number&gt;? (from detail)</h3>
 <ul>
 <li><strong>Where</strong> admin_invoices.dart:781. Message 'This permanently removes the document AND its auto-posted ledger vouchers.' Buttons 'Cancel' / 'Delete'. Then <code>await repo.deleteInvoiceDoc(doc)</code> with no try/catch and no success message (:790) — silent both ways. Old.</li>
 </ul>
-<h3 id="g11-s8-new-b2c-invoice--edit-invoice-editor">G11-S8 New B2C Invoice / Edit <number> (invoice editor)</h3>
+<h3 id="g11-s8-new-b2c-invoice--edit--invoice-editor">G11-S8 New B2C Invoice / Edit &lt;number&gt; (invoice editor)</h3>
 <ul>
 <li><strong>Where</strong> admin_invoices.dart:851 <code>showInvoiceEditor</code>, dialog :916. <strong>Reached from</strong> 'New Invoice' (:183), 'Edit' in S4, 'Create invoice' on a lead (admin_leads.dart:1220-1221), 'Raise invoice' in booking detail (booking_detail.dart:292-302) (entry points corrected on verification). Nav: Shared.</li>
-<li><strong>Fields</strong> title 'New B2C Invoice' / 'Edit <number>' with pill 'B2C — CUSTOMER' (StatusPill upper-cases 'b2c — customer'); (B2B only: 'Pick from registered travel agents', 'Agent name <em>', 'Agency name', 'Agent phone', 'Agent email'); 'Customer name </em>', 'Phone / WhatsApp', 'Email', 'Department' (all departments except Super Admin), 'Service / category' (hint 'Umrah package, Dubai visa…'); 'LINE ITEMS': 'Item n description', 'Qty', 'Price PKR', remove X, 'Add line'; 'Discount %', 'Discount PKR', 'Margin / charges', 'Tax / fees'; 'Paid amount (advance)', 'Notes (shown on the PDF)'; 'Terms &amp; conditions (blank = company default)'.</li>
+<li><strong>Fields</strong> title 'New B2C Invoice' / 'Edit &lt;number&gt;' with pill 'B2C — CUSTOMER' (StatusPill upper-cases 'b2c — customer'); (B2B only: 'Pick from registered travel agents', 'Agent name <em>', 'Agency name', 'Agent phone', 'Agent email'); 'Customer name </em>', 'Phone / WhatsApp', 'Email', 'Department' (all departments except Super Admin), 'Service / category' (hint 'Umrah package, Dubai visa…'); 'LINE ITEMS': 'Item n description', 'Qty', 'Price PKR', remove X, 'Add line'; 'Discount %', 'Discount PKR', 'Margin / charges', 'Tax / fees'; 'Paid amount (advance)', 'Notes (shown on the PDF)'; 'Terms &amp; conditions (blank = company default)'.</li>
 <li><strong>Actions</strong> 'Cancel' (discards, no confirm), 'Save invoice' / 'Saving…' (saveInvoice; number minted once per dialog; double-tap guarded).</li>
 <li><strong>Validation</strong> only on submit and silent: no name or no described item → nothing happens (:1170). Numbers that do not parse become 0 or 1 — including any amount typed with a thousands comma (P61). A line with a price but no description is silently dropped. Only 'Customer name *' carries a required marker.</li>
-<li><strong>Feedback</strong> success snackbar 'Invoice <n> saved and posted to the ledger.' or red 10-second 'Invoice <n> SAVED, but NOT posted to the ledger. <reason>'; failure 'Invoice not saved: <raw error>'.</li>
+<li><strong>Feedback</strong> success snackbar 'Invoice &lt;n&gt; saved and posted to the ledger.' or red 10-second 'Invoice &lt;n&gt; SAVED, but NOT posted to the ledger. &lt;reason&gt;'; failure 'Invoice not saved: &lt;raw error&gt;'.</li>
 <li><strong>Narrow</strong> breaks: line-item Row with fixed 62px + 120px + 48px leaves ~16px for the description; four adjustment fields in one Row (:1089). No live totals. No draft/autosave. Old.</li>
 </ul>
 <h3 id="g11-s9-posting-center">G11-S9 Posting Center</h3>
@@ -237,10 +237,10 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h3 id="g11-s11-service-costing">G11-S11 Service Costing</h3>
 <ul>
 <li><strong>Where</strong> admin_finance_saas.dart:264. <strong>Who</strong> <code>_accountsDept</code> then 'costing' (:279).</li>
-<li><strong>Data</strong> search 'Search packages &amp; rates…'; summary '<costed>/<shown> costed · margin Rs <x>'; note 'Departments only ever see selling prices. Backend costs here stay private to Accounts Admin &amp; Super Admin and drive every margin report.'; list of packages ('Umrah'/'Tour' · duration) and service rates ('Service rate · …'), each with 'Sell Rs … · Cost Rs … (n lines)' and 'Margin Rs … (x%)' or 'no cost set'. Row tap opens S12.</li>
+<li><strong>Data</strong> search 'Search packages &amp; rates…'; summary '&lt;costed&gt;/&lt;shown&gt; costed · margin Rs &lt;x&gt;'; note 'Departments only ever see selling prices. Backend costs here stay private to Accounts Admin &amp; Super Admin and drive every margin report.'; list of packages ('Umrah'/'Tour' · duration) and service rates ('Service rate · …'), each with 'Sell Rs … · Cost Rs … (n lines)' and 'Margin Rs … (x%)' or 'no cost set'. Row tap opens S12.</li>
 <li><strong>Loading/Error</strong> none — <code>.value ?? const []</code> on three streams (:281-283). <strong>Empty</strong> 'No packages or rates found.' (also shown while loading). <strong>Narrow</strong> trailing text squeezes titles; risky. Old.</li>
 </ul>
-<h3 id="g11-s12-costing-">G11-S12 Costing — <item></h3>
+<h3 id="g11-s12-costing-">G11-S12 Costing — &lt;item&gt;</h3>
 <ul>
 <li><strong>Where</strong> admin_finance_saas.dart:482. Header shows live 'Margin Rs … (x%)'; 'Selling price Rs … (set by the department) · Total cost Rs …'; 'COST BREAKDOWN' + 'Add line'; per line 'Item (visa / hotel / ticket / transport / other)', 'Supplier / vendor', 'PKR', X (no tooltip); 'Notes (season, validity, conditions…)'. Buttons 'Cancel', 'Save Costing' (runGuarded saveDoc serviceCosts, 'Costing saved.'). Validation none (bad amounts → 0). Narrow: two Expanded fields + 110px + 48px leaves ~45px each at 390px — breaks. Removing lines has no confirm. Old.</li>
 </ul>
@@ -248,7 +248,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <ul>
 <li><strong>Where</strong> admin_finance_saas.dart:631. <strong>Who</strong> sidebar shows to Accounts, screen requires finance admin AND department Super Admin (:658).</li>
 <li><strong>Content</strong> 'Tax &amp; Charges', 'Applied live in the booking calculator and available for invoices. Set 0 to disable a line.'; 'Tax %', 'Discount %'; 'CUSTOM CHARGES' + 'Add charge'; list of charges (name, 'x%') with edit and red delete icons (no tooltips); empty text 'No custom charges yet — e.g. "Service Fee 2%", "Bank Charges 1%".'; 'Save' / 'Saving…'; then S16.</li>
-<li><strong>Save</strong> writes taxPct/discountPct with <code>double.tryParse(...) ?? 0</code> — no validation; 'Saved — live now.' or 'Nothing was saved: <raw>'. Charges save instantly from S14/S15 — two save models.</li>
+<li><strong>Save</strong> writes taxPct/discountPct with <code>double.tryParse(...) ?? 0</code> — no validation; 'Saved — live now.' or 'Nothing was saved: &lt;raw&gt;'. Charges save instantly from S14/S15 — two save models.</li>
 <li><strong>Loading</strong> fields empty until settings arrive; no indicator. Narrow ok (max 620, fields in a 2-up Row). Old.</li>
 </ul>
 <h3 id="g11-s14-new-charge--edit-charge">G11-S14 New Charge / Edit Charge</h3>
@@ -257,39 +257,39 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </ul>
 <h3 id="g11-s15-remove-charge">G11-S15 Remove charge?</h3>
 <ul>
-<li><strong>Where</strong> admin_finance_saas.dart:747. '"<name>" will stop being applied to new invoices immediately.' 'Cancel' / 'Remove'. Then saveSettings via runGuarded, 'Charge removed.'. Old.</li>
+<li><strong>Where</strong> admin_finance_saas.dart:747. '"&lt;name&gt;" will stop being applied to new invoices immediately.' 'Cancel' / 'Remove'. Then saveSettings via runGuarded, 'Charge removed.'. Old.</li>
 </ul>
 <h3 id="g11-s16-tax-posting-repair-card">G11-S16 Tax posting repair (card)</h3>
 <ul>
-<li><strong>Where</strong> admin_finance_saas.dart:1102. Explanation of the pre-August-2026 tax posting. 'Check what would change' / 'Checking…' (planTaxSplitMigration) → '<n> invoices to re-post', '<Rs> moves out of Sales; <Rs> appears as Taxes Payable…', per-department lines using internal codes, 'Left alone:' list, or 'Nothing to repair…'. 'Re-post them' / 'Re-posting…' opens S17. Inline green result or 'Nothing was changed: <raw error>'. Buttons in a Wrap (ok on phone). Old.</li>
+<li><strong>Where</strong> admin_finance_saas.dart:1102. Explanation of the pre-August-2026 tax posting. 'Check what would change' / 'Checking…' (planTaxSplitMigration) → '&lt;n&gt; invoices to re-post', '&lt;Rs&gt; moves out of Sales; &lt;Rs&gt; appears as Taxes Payable…', per-department lines using internal codes, 'Left alone:' list, or 'Nothing to repair…'. 'Re-post them' / 'Re-posting…' opens S17. Inline green result or 'Nothing was changed: &lt;raw error&gt;'. Buttons in a Wrap (ok on phone). Old.</li>
 </ul>
-<h3 id="g11-s17-move-rs-out-of-sales">G11-S17 Move Rs <amount> out of Sales?</h3>
+<h3 id="g11-s17-move-rs--out-of-sales">G11-S17 Move Rs &lt;amount&gt; out of Sales?</h3>
 <ul>
-<li><strong>Where</strong> admin_finance_saas.dart:1135. Explains Sales drops, Taxes Payable rises, nothing deleted. 'Cancel' / 'Re-post <n>' (red destructive styling on a corrective action). Old.</li>
+<li><strong>Where</strong> admin_finance_saas.dart:1135. Explains Sales drops, Taxes Payable rises, nothing deleted. 'Cancel' / 'Re-post &lt;n&gt;' (red destructive styling on a corrective action). Old.</li>
 </ul>
 <h3 id="g11-s18-document-branding">G11-S18 Document Branding</h3>
 <ul>
 <li><strong>Where</strong> admin_finance_saas.dart:878. <strong>Who</strong> finance admin AND Super Admin (:923).</li>
-<li><strong>Fields</strong> 'Terms &amp; conditions (on invoices and receipts)', 'Invoice footer line', 'Receipt footer line', 'Signature label (default "Authorized Signature")'; 'Customer quotations': 'Quotation terms &amp; conditions', 'Default validity', 'Quotation footer line' (with helper texts); 'Document footer (all PDFs)': 'Footer line 1 — company &amp; address', 'Footer line 2 — email · WhatsApp · website'. One 'Save' at the bottom → saveSettings('docs'); 'Saved — applies to all new PDFs.' or 'Nothing was saved: <raw>'. No unsaved-changes guard. Narrow ok. Old.</li>
+<li><strong>Fields</strong> 'Terms &amp; conditions (on invoices and receipts)', 'Invoice footer line', 'Receipt footer line', 'Signature label (default "Authorized Signature")'; 'Customer quotations': 'Quotation terms &amp; conditions', 'Default validity', 'Quotation footer line' (with helper texts); 'Document footer (all PDFs)': 'Footer line 1 — company &amp; address', 'Footer line 2 — email · WhatsApp · website'. One 'Save' at the bottom → saveSettings('docs'); 'Saved — applies to all new PDFs.' or 'Nothing was saved: &lt;raw&gt;'. No unsaved-changes guard. Narrow ok. Old.</li>
 </ul>
 <h3 id="g11-s19-finance-users--permissions">G11-S19 Finance Users &amp; Permissions</h3>
 <ul>
 <li><strong>Where</strong> admin_finance_saas.dart:1275. <strong>Who</strong> finance admin (:1281).</li>
-<li><strong>Content</strong> Row: 'Finance Users &amp; Permissions' + Spacer + 'Add Finance User'; help 'Step 1: add the person under Staff with department "Accounts Department" (they sign up at /admin with their own password). Step 2: assign their permissions here. Accounts-dept staff without a record here get full access until configured.'; list: email, '<role> — full authority in Accounts &amp; Finance' or '<role> · n/14 permissions', '· DISABLED'. Row tap opens S20. No remove action.</li>
+<li><strong>Content</strong> Row: 'Finance Users &amp; Permissions' + Spacer + 'Add Finance User'; help 'Step 1: add the person under Staff with department "Accounts Department" (they sign up at /admin with their own password). Step 2: assign their permissions here. Accounts-dept staff without a record here get full access until configured.'; list: email, '&lt;role&gt; — full authority in Accounts &amp; Finance' or '&lt;role&gt; · n/14 permissions', '· DISABLED'. Row tap opens S20. No remove action.</li>
 <li><strong>Loading/Error</strong> none (<code>.value ?? const []</code>). <strong>Empty</strong> 'No finance sub-users configured yet.'. <strong>Narrow</strong> header Row overflows at 390px — breaks. Old.</li>
 </ul>
-<h3 id="g11-s20-add-finance-user-">G11-S20 Add Finance User / <email></h3>
+<h3 id="g11-s20-add-finance-user-">G11-S20 Add Finance User / &lt;email&gt;</h3>
 <ul>
 <li><strong>Where</strong> admin_finance_saas.dart:1382. New user: dropdown 'Accounts &amp; Finance staff member' (emails) or field 'Staff email (add them under Staff first, department "Accounts &amp; Finance")'; 'Role' (Finance Manager, Accounts Admin, Accountant, Posting User, View Only, Custom); admin note; switch 'Account enabled'; 'PERMISSIONS' checklist of 14 (e.g. 'View dashboard, ledgers &amp; vouchers', 'Create vouchers &amp; entries', 'Approve postings', 'Void entries', 'Manage finance sub-users'). 'Cancel' / 'Save' (saveDoc financeUsers, 'Finance user saved.'). Empty email → silent. Old.</li>
 </ul>
 <h3 id="g11-s21-account-statements">G11-S21 Account Statements</h3>
 <ul>
 <li><strong>Where</strong> finance_statement.dart:23 (<code>PartyStatementsScreen</code> → <code>StatementBody</code>). <strong>Who</strong> <code>_accountsDept</code>; 'Import Visa Entries' needs 'post'; export/PDF need 'export'.</li>
-<li><strong>Content</strong> title 'Account Statements'; header Row: 'Import Visa Entries', icon 'Export CSV', 'PDF in new tab', 'Download statement'; controls Wrap: segments 'Customers' / 'B2B Agents', party dropdown 'Select customer…', date-range button '<d MMM yy> › <d MMM yy>' (default: first of the month two months back to today), chip 'Visas only' (on by default), info hint. Summary chips 'OPENING', 'INVOICED', 'RECEIVED'/'PAID', 'CLOSING'. Line list: date, voucher label, 'ref · details', debit, credit (green), balance — no column headings.</li>
-<li><strong>Loading</strong> skeleton until finTxns arrives (:108); parties stream unguarded. <strong>Empty</strong> 'Select a party to build their visa statement.'; 'No visa vouchers for <name> in this period.'. <strong>Error</strong> AsyncSection explained.</li>
+<li><strong>Content</strong> title 'Account Statements'; header Row: 'Import Visa Entries', icon 'Export CSV', 'PDF in new tab', 'Download statement'; controls Wrap: segments 'Customers' / 'B2B Agents', party dropdown 'Select customer…', date-range button '&lt;d MMM yy&gt; › &lt;d MMM yy&gt;' (default: first of the month two months back to today), chip 'Visas only' (on by default), info hint. Summary chips 'OPENING', 'INVOICED', 'RECEIVED'/'PAID', 'CLOSING'. Line list: date, voucher label, 'ref · details', debit, credit (green), balance — no column headings.</li>
+<li><strong>Loading</strong> skeleton until finTxns arrives (:108); parties stream unguarded. <strong>Empty</strong> 'Select a party to build their visa statement.'; 'No visa vouchers for &lt;name&gt; in this period.'. <strong>Error</strong> AsyncSection explained.</li>
 <li><strong>Narrow</strong> header Row of four controls overflows; line rows need 434px + details — breaks. Old.</li>
 </ul>
-<h3 id="g11-s22-statement--dialog">G11-S22 Statement — <party name> (dialog)</h3>
+<h3 id="g11-s22-statement---dialog">G11-S22 Statement — &lt;party name&gt; (dialog)</h3>
 <ul>
 <li><strong>Where</strong> finance_statement.dart:37. <strong>Reached from</strong> icon 'Account statement (PDF)' on Customers/Vendors rows (admin_finance.dart:1666). Same body locked to one party (no segments or picker). Dialog max 960×680, inset 24, <strong>no close button</strong>. For a vendor the chips still say 'INVOICED'. Breaks at 390px as S21. Old.</li>
 </ul>
@@ -297,19 +297,19 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <ul>
 <li><strong>Where</strong> finance_statement.dart:481. Text 'CSV columns, in this order: Date (dd/mm/yyyy) · Party (existing customer/agent name) · Passenger · Passport No · Visa Type · Ref (optional) · Amount (PKR)…'. 'Cancel', 'Download template' (sample row uses the agent 'Al Noor Travels'), 'Choose CSV'. After choosing, seeds default accounts and posts every valid row as a Sale voucher immediately — no preview, no confirm, no progress. Duplicate refs skipped. Old.</li>
 </ul>
-<h3 id="g11-s24-import-finished-">G11-S24 Import finished — <summary></h3>
+<h3 id="g11-s24-import-finished-">G11-S24 Import finished — &lt;summary&gt;</h3>
 <ul>
 <li><strong>Where</strong> finance_statement.dart:639. Without errors: 'All entries are live in the ledger and the visa statements.' or 'Entries are posted as PENDING — a finance admin must approve them before they count.'; with errors: only the red per-row list ('Row n: invalid date…', 'party "…" not found — create the customer/agent first', 'invalid amount', 'save failed (…)'), and the PENDING note is dropped. 'Done'. Old.</li>
 </ul>
 <h3 id="g11-s25-compound-journal-entry">G11-S25 Compound Journal Entry</h3>
 <ul>
 <li><strong>Where</strong> admin_journal.dart:33. <strong>Who</strong> <code>_accountsDept</code> then 'journal' or 'post' (:155).</li>
-<li><strong>Content</strong> 'Compound Journal Entry', subtitle about the 'Journal Clearing account'; 'Narration / description', date button; per line: 'Debit'/'Credit' segments, 'Account' dropdown ('<name> (<type>)'), 'Amount (PKR)', remove X (tooltip 'Remove line', only with &gt;2 lines); 'Add line'; footer 'Debits: PKR …', 'Credits: PKR …', badge 'BALANCED' / 'OUT BY PKR …', 'Post journal' (disabled until balanced) or a 22px spinner while saving.</li>
-<li><strong>Validation</strong> live via the badge, but a missing account shows 'OUT BY PKR 0'. <strong>Error</strong> snackbar 'Posting needs finance posting rights — ask your Accounts Admin (Finance Users).' or 'Journal failed — nothing was posted: <raw>'. <strong>Loading</strong> accounts unguarded. <strong>Narrow</strong> ok (Wrap; 280px dropdown fits). Narration optional. No draft kept when leaving the section. Old.</li>
+<li><strong>Content</strong> 'Compound Journal Entry', subtitle about the 'Journal Clearing account'; 'Narration / description', date button; per line: 'Debit'/'Credit' segments, 'Account' dropdown ('&lt;name&gt; (&lt;type&gt;)'), 'Amount (PKR)', remove X (tooltip 'Remove line', only with &gt;2 lines); 'Add line'; footer 'Debits: PKR …', 'Credits: PKR …', badge 'BALANCED' / 'OUT BY PKR …', 'Post journal' (disabled until balanced) or a 22px spinner while saving.</li>
+<li><strong>Validation</strong> live via the badge, but a missing account shows 'OUT BY PKR 0'. <strong>Error</strong> snackbar 'Posting needs finance posting rights — ask your Accounts Admin (Finance Users).' or 'Journal failed — nothing was posted: &lt;raw&gt;'. <strong>Loading</strong> accounts unguarded. <strong>Narrow</strong> ok (Wrap; 280px dropdown fits). Narration optional. No draft kept when leaving the section. Old.</li>
 </ul>
-<h3 id="g11-s26-journal-posted">G11-S26 Journal <ref> posted</h3>
+<h3 id="g11-s26-journal--posted">G11-S26 Journal &lt;ref&gt; posted</h3>
 <ul>
-<li><strong>Where</strong> admin_journal.dart:174. Check icon, 'Journal JV-… posted', '<n> lines · PKR … balanced', 'New journal entry'. No link to view or print the voucher. Old.</li>
+<li><strong>Where</strong> admin_journal.dart:174. Check icon, 'Journal JV-… posted', '&lt;n&gt; lines · PKR … balanced', 'New journal entry'. No link to view or print the voucher. Old.</li>
 </ul>
 <h3 id="g11-s27-journal-posting-is-restricted">G11-S27 Journal posting is restricted</h3>
 <ul>
@@ -318,17 +318,17 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h3 id="g11-s28-bank-reconciliation">G11-S28 Bank Reconciliation</h3>
 <ul>
 <li><strong>Where</strong> admin_reconcile.dart:20. <strong>Who</strong> <code>_accountsDept</code>; no finance-permission check in the screen.</li>
-<li><strong>Content</strong> 'Bank Reconciliation', 'Tick every entry that appears on the bank statement. You are reconciled when the difference reads zero.'; 'Cash / bank account' dropdown; 'Statement closing balance (PKR)'; chips 'BOOK BALANCE', 'CLEARED BALANCE', 'DIFFERENCE' (absolute value, red unless zero), 'RECONCILED' badge (only when difference 0 and statement ≠ 0); list of approved, non-voided entries newest first: checkbox, '<date> · <voucher> · <ref>', description, '+PKR …' green / '−PKR …' red.</li>
+<li><strong>Content</strong> 'Bank Reconciliation', 'Tick every entry that appears on the bank statement. You are reconciled when the difference reads zero.'; 'Cash / bank account' dropdown; 'Statement closing balance (PKR)'; chips 'BOOK BALANCE', 'CLEARED BALANCE', 'DIFFERENCE' (absolute value, red unless zero), 'RECONCILED' badge (only when difference 0 and statement ≠ 0); list of approved, non-voided entries newest first: checkbox, '&lt;date&gt; · &lt;voucher&gt; · &lt;ref&gt;', description, '+PKR …' green / '−PKR …' red.</li>
 <li><strong>Actions</strong> tick/untick → saveDoc finTxns reconciled (no error handling, no feedback).</li>
 <li><strong>Loading/Error</strong> none. <strong>Empty</strong> 'Pick a cash or bank account to begin.' / 'No entries on this account yet.'. <strong>Narrow</strong> ok (Wrap, ListTiles). Old.</li>
 </ul>
 <h3 id="g11-s29-statement-period-date-range-picker-added-on-verification">G11-S29 Statement period (date range picker) [added on verification]</h3>
 <ul>
-<li><strong>Where</strong> finance_statement.dart:323 (<code>showDateRangePicker</code>). <strong>Reached from</strong> the date button '<d MMM yy> › <d MMM yy>' in the statement controls (both S21 and S22). Material full-screen range picker, 1 Jan 2020 to tomorrow; initial range only when one was picked before (default period is not pre-selected in the picker). Narrow ok (Material). Material defaults, not console styling.</li>
+<li><strong>Where</strong> finance_statement.dart:323 (<code>showDateRangePicker</code>). <strong>Reached from</strong> the date button '&lt;d MMM yy&gt; › &lt;d MMM yy&gt;' in the statement controls (both S21 and S22). Material full-screen range picker, 1 Jan 2020 to tomorrow; initial range only when one was picked before (default period is not pre-selected in the picker). Narrow ok (Material). Material defaults, not console styling.</li>
 </ul>
 <h3 id="g11-s30-journal-date-date-picker-added-on-verification">G11-S30 Journal date (date picker) [added on verification]</h3>
 <ul>
-<li><strong>Where</strong> admin_journal.dart:222 (<code>showDatePicker</code>). <strong>Reached from</strong> the date button '<d MMM yyyy>' on Compound Journal Entry. Range 1 Jan 2023 … today + 30 days. Narrow ok. Material defaults.</li>
+<li><strong>Where</strong> admin_journal.dart:222 (<code>showDatePicker</code>). <strong>Reached from</strong> the date button '&lt;d MMM yyyy&gt;' on Compound Journal Entry. Range 1 Jan 2023 … today + 30 days. Narrow ok. Material defaults.</li>
 </ul>
 <h2 id="ux-problems">UX problems</h2>
 <div class="scroll"><table>
@@ -603,7 +603,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>admin_invoices.dart:832</td>
 <td>'Payment received via'</td>
 <td>Amount to be received never shown.</td>
-<td>Show 'Receive Rs X from <customer>'.</td>
+<td>Show 'Receive Rs X from &lt;customer&gt;'.</td>
 </tr>
 <tr>
 <td>G11-P27</td>
@@ -663,7 +663,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>finance_statement.dart:536</td>
 <td><code>final rows = await pickCsvRows();</code></td>
 <td>CSV posts to ledger with no preview/confirm.</td>
-<td>Preview then 'Post <n> vouchers'.</td>
+<td>Preview then 'Post &lt;n&gt; vouchers'.</td>
 </tr>
 <tr>
 <td>G11-P33</td>
@@ -1068,7 +1068,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>firestore-write</td>
-<td>deleteInvoiceDoc — batch delete AUTO finTxns by refNo range + invoices/<id>; activity</td>
+<td>deleteInvoiceDoc — batch delete AUTO finTxns by refNo range + invoices/&lt;id&gt;; activity</td>
 <td>admin_invoices.dart:382</td>
 </tr>
 <tr>
@@ -1083,7 +1083,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>firestore-write</td>
-<td>markInvoicePaid — finTxns receipt, invoices/<RCP>, invoices/<id>, activity, notification</td>
+<td>markInvoicePaid — finTxns receipt, invoices/&lt;RCP&gt;, invoices/&lt;id&gt;, activity, notification</td>
 <td>admin_invoices.dart:713</td>
 </tr>
 <tr>
@@ -1118,7 +1118,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>firestore-write</td>
-<td>serviceCosts/<type>_<id></td>
+<td>serviceCosts/&lt;type&gt;_&lt;id&gt;</td>
 <td>admin_finance_saas.dart:600</td>
 </tr>
 <tr>
@@ -1158,7 +1158,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>firestore-write</td>
-<td>financeUsers/<email></td>
+<td>financeUsers/&lt;email&gt;</td>
 <td>admin_finance_saas.dart:1490</td>
 </tr>
 <tr>
@@ -1203,7 +1203,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>firestore-write</td>
-<td>finTxns/<id> reconciled</td>
+<td>finTxns/&lt;id&gt; reconciled</td>
 <td>admin_reconcile.dart:170</td>
 </tr>
 </tbody>

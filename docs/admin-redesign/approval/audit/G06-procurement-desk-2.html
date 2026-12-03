@@ -111,19 +111,21 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="procurement-desk-part-2-of-2-request-decision-area-quotation-tiles-vendors-tab-vendor-form-hotels-tab--audit">Procurement Desk (part 2 of 2): request decision area, quotation tiles, VENDORS tab, vendor form, HOTELS tab — audit</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="procurement-desk-part-2-of-2-request-decision-area-quotation-tiles-vendors-tab-vendor-form-hotels-tab--audit">Procurement Desk (part 2 of 2): request decision area, quotation tiles, VENDORS tab, vendor form, HOTELS tab — audit</h1>
 <p>Verified 2026-12-03 by an independent re-read: 0 refuted, 12 corrected, 1 screens added, 12 problems added.</p>
 <p>Group G06. Phase 0 (describe today). Read-only on the product; every claim is from the code at the cited <code>path:line</code>. Nothing here was run in a browser, so widths at ~390px are worked out from the layout code, not measured.</p>
 <h2 id="summary-for-synthesis">Summary for synthesis</h2>
 <p><strong>What these screens are for.</strong> The second half of the Procurement Desk file: the decision area of the request dialog (the quotation tiles, approve / reject / ask for a new price, the supplier booking card, the customer voucher, 'Need booking', 'Payment received' and the manual status chips), the <strong>VENDORS</strong> tab with its details dialog and the long Add / Edit vendor form (including the 'Sheet Gateway' tools that create and repair each supplier's Google Sheet), the <strong>HOTELS</strong> tab (public hotel directory entries), and a small booking-sync failures panel.</p>
 <p><strong>Count.</strong> 26 surfaces: 2 tabs, 3 panels, 1 banner, 4 widgets, 16 dialogs. 90 problems: 5 blocker, 53 major, 32 minor. 25 business-logic flags. (The verification pass read every line of 4100–8145 again. No problem was refuted. 9 problems, 1 business flag and 2 screen entries were corrected; 1 widget and 12 problems were added.)</p>
-<p><strong>The six worst problems.</strong>
-1. <strong>G06-P2 and G06-P1 (blockers)</strong> — Approve is a chain of separate writes from the browser, ending with a vendor bill that only Accounts or a super admin may post. For any other desk user the last step is refused every time, after the quote is approved and the customer's tracker updated, and the red message says 'Approving needs the procurement.manage permission — nothing was changed.' — untrue on both counts. Whenever the chain stops midway there is no button left to retry with.
-2. <strong>G06-P4 (blocker)</strong> — pressing 'Save' on Edit vendor rewrites the whole record, blanking the vendor's sync history: the red 'SYNC FAILING' badge, last error and sync times disappear, and a 'Default' notification choice is silently not saved.
-3. <strong>G06-P3 (blocker), G06-P34, G06-P38</strong> — 'Revise', 'Reject', 'Reopen', 'Remove' and the ticket form write straight to the database with no permission check in the UI and no error handling. A refused or failed write shows nothing at all.
-4. <strong>G06-P79 (blocker, added on verification) and G06-P80</strong> — the vendor form tells staff the opposite of what the server does. 'Leave all unticked and this vendor hears about every request': the form saves an empty list, and the server sends such a vendor nothing. 'Priority — Higher first. Blank = unranked': the server takes the smaller number first, and a blank is saved as 0, ahead of everyone.
-5. <strong>G06-P5, G06-P59, G06-P65</strong> — results are snackbars on the page behind the open dialog, including 'WhatsApp did NOT go out — call them'. The vendor form already proves the fix (a pinned inline strip) but the request dialog and half of the vendor form's own buttons do not use it.
-6. <strong>G06-P6, G06-P26, G06-P43, G06-P62</strong> — the footer, every quotation tile, the VENDORS header and the WhatsApp verification line are single Rows that cannot wrap; at ~390px they overflow or crush their text to a few pixels. The verification line is already crushed at desktop width.</p>
+<p><strong>The six worst problems.</strong></p>
+<ol>
+<li><strong>G06-P2 and G06-P1 (blockers)</strong> — Approve is a chain of separate writes from the browser, ending with a vendor bill that only Accounts or a super admin may post. For any other desk user the last step is refused every time, after the quote is approved and the customer's tracker updated, and the red message says 'Approving needs the procurement.manage permission — nothing was changed.' — untrue on both counts. Whenever the chain stops midway there is no button left to retry with.</li>
+<li><strong>G06-P4 (blocker)</strong> — pressing 'Save' on Edit vendor rewrites the whole record, blanking the vendor's sync history: the red 'SYNC FAILING' badge, last error and sync times disappear, and a 'Default' notification choice is silently not saved.</li>
+<li><strong>G06-P3 (blocker), G06-P34, G06-P38</strong> — 'Revise', 'Reject', 'Reopen', 'Remove' and the ticket form write straight to the database with no permission check in the UI and no error handling. A refused or failed write shows nothing at all.</li>
+<li><strong>G06-P79 (blocker, added on verification) and G06-P80</strong> — the vendor form tells staff the opposite of what the server does. 'Leave all unticked and this vendor hears about every request': the form saves an empty list, and the server sends such a vendor nothing. 'Priority — Higher first. Blank = unranked': the server takes the smaller number first, and a blank is saved as 0, ahead of everyone.</li>
+<li><strong>G06-P5, G06-P59, G06-P65</strong> — results are snackbars on the page behind the open dialog, including 'WhatsApp did NOT go out — call them'. The vendor form already proves the fix (a pinned inline strip) but the request dialog and half of the vendor form's own buttons do not use it.</li>
+<li><strong>G06-P6, G06-P26, G06-P43, G06-P62</strong> — the footer, every quotation tile, the VENDORS header and the WhatsApp verification line are single Rows that cannot wrap; at ~390px they overflow or crush their text to a few pixels. The verification line is already crushed at desktop width.</li>
+</ol>
 <p>Also high, added on verification: 'Open voucher' is offered to staff whom the server then refuses (G06-P81); a gateway wait that runs out is reported as 'failed: Still running … It has NOT failed' (G06-P82); the row 'Test connection' reports a working supplier as 'Unreachable' to users without the vendor-management right (G06-P83); 'Create sheet' on an unsaved vendor says 'saved on the vendor record' (G06-P84); a desk filter with no match shows 'No vendors yet' (G06-P85); vendor details print foreign-currency quotes as rupees (G06-P86); an approval cannot be undone from the screen (G06-P87).</p>
 <p>Also high: a correctly connected supplier is shown as 'NOT CONFIGURED — new requests will not reach them' (G06-P52) and 'Synced 0 quotations' (G06-P46); three different 'test connection' features (G06-P47); the old-list banner miscounts under a desk filter (G06-P41); empty-state text shown while loading or on error (G06-P42, G06-P71, G06-P77); customer-visible status changes and emails on one tap (G06-P8, G06-P31); a re-quote that can leak an internal note to the supplier (G06-P24); developer wording throughout (G06-P61, G06-P67, G06-P57, G06-P44; G06-P40 is now minor).</p>
 <p><strong>What is already good.</strong> The approval confirmation is the best dialog on the desk (price, cost, margin, difference from the cheapest, cautions, consequences). The vendor form's pinned status strip with a seconds counter, reserved height and selectable result is a sound pattern worth making shared. 'Active' and 'Include in auto fan-out' confirm on the way off only. Delete-vendor explains the consequence and offers the better alternative. Disabled email explains itself in its tooltip. 11 of 12 IconButtons have tooltips. The glyph rule is already respected (› everywhere, no arrow).</p>
@@ -476,368 +478,548 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h2 id="ux-problems">UX problems</h2>
 <p>90 problems: 5 blocker, 53 major, 32 minor. Entries marked [added on verification] were found on the independent re-read of 2026-12-03.</p>
 <h3 id="blocker">Blocker</h3>
-<p><strong>G06-P1</strong> · error-state · G06-S6 · <code>lib/features/admin/admin_hotel_desk.dart:5298</code>
-- Code: <code>'Approve failed midway: $e — check the '</code>
-- Experience: Approve is a chain of separate writes made from the browser (lib/features/admin/admin_hotel_desk.dart:5157-5281): quotes approved/rejected, vendor tally, request status and customer tracker, private costing, selling price, vendor bill. If a later step fails, staff get a red bar with raw exception text telling them to 'check the quote status before retrying' — but the quote is already approved, and an approved tile shows no Approve, Reopen, Revise or Reject button (:5074-5094), so there is nothing to retry with. If the status step failed, the request has no selected quote, so 'Need booking' and 'Payment received' stay grey for good (:4109, :4131); if the last step failed, the customer has a price and the ledger has no vendor bill. The message is also a snackbar behind the dialog (G06-P5). For staff outside Accounts the last step fails every time — see G06-P2.
-- Fix: Show the approval as a visible checklist of steps with the failed step named in plain words and a 'Finish approval' action that resumes from that step; the pricing and posting rules themselves stay untouched.</p>
-<p><strong>G06-P2</strong> · error-state · G06-S6 · <code>lib/features/admin/admin_hotel_desk.dart:5296</code>
-- Code: <code>? 'Approving needs the procurement.manage '</code>
-- Experience: The last step of Approve posts the vendor bill through AdminRepo.autoPost, whose first act is to read the ledger (lib/features/admin/admin_providers.dart:1156-1161). The ledger can be read and written only by super admins and staff whose department is Accounts (firestore.rules:641-647, :743-744). So for any other desk user who holds the procurement manage right — a Hotels or Ticketing agent — that step is refused every time. By then the quote is approved, the other suppliers are rejected, and the customer's tracker shows the price. The error handler sees the words 'permission-denied' and shows, in red: 'Approving needs the procurement.manage permission — nothing was changed.' Both halves are untrue: the user has that permission, and everything was changed except the bill. No vendor bill exists and nothing on screen says so. (Read from the code and the rules; not run.) The helper's result is also ignored (:5270): when it reports that a voided bill blocked the posting, or that there was nothing to post, the success message still says 'vendor bill posted'.
-- Fix: Report the approval and the ledger posting as two separate outcomes, as the invoice save already does (admin_providers.dart saveInvoice): 'Approved. The vendor bill could not be posted from your account — Accounts has been flagged to post it.' Posting rules and permissions unchanged.</p>
-<p><strong>G06-P3</strong> · error-state · G06-S7 · <code>lib/features/admin/admin_hotel_desk.dart:4634</code>
-- Code: <code>await db.collection('hotelQuotes').doc(q.id).update({</code>
-- Experience: 'Revise', 'Reject' and 'Reopen' are shown to every desk user (:5074-5093), but the writes need the procurement.manage right (firestore.rules:380, :502) and are not wrapped in any error handling (:4632-4661). A staff member without that right — or anyone on a failed connection — presses 'Reject' or 'Send request', the dialog closes, and nothing at all is shown: no message, the quote unchanged. Worse for a re-quote: if the first write succeeds and the message write fails, the quote is marked 'Revision requested' and drops out of the comparison while the supplier is never told.
-- Fix: Gate the three buttons on the same permission as the write (disabled with the reason), run the writes through the shared guarded-action helper so every failure is reported, and only mark the quote as revision-requested once the message is queued.</p>
-<p><strong>G06-P4</strong> · status-clarity · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:6500</code>
-- Code: <code>final doc = vendor.toMap();</code>
-- Experience: Saving the Edit vendor form writes the whole vendor record, built from the form (:6477-6499). The form does not carry the sync fields, so Vendor.toMap (lib/data/models/vendor.dart:202-233) writes them back as blanks: last pull time and last tab sync time empty, last error empty, 'sync healthy' true, 'token ok' true, last gateway attempt empty. Only 'Active' is protected (:6506-6508). So after changing a phone number, a vendor that showed the red 'SYNC FAILING' badge and its error now shows a clean row reading 'pull — · tabs —'; pressing 'Sync tabs' (which records a failure) and then 'Save' erases that failure. The quote counters are also written back from when the dialog was opened. A second effect: choosing 'Default (global setting)' for 'Tell us when this vendor quotes' is left out of the write (vendor.dart:232), so an earlier 'Always notify' or 'Never notify' silently stays.
-- Fix: Save only the fields the form edits (the same rule the code already applies to Active), and write an explicit 'use default' value for the notification choice.</p>
-<p><strong>G06-P79</strong> [added on verification] · status-clarity · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:7357</code>
-- Code: <code>'Leave all unticked and this vendor hears about every '</code>
-- Experience: Under the service chips the form says 'Leave all unticked and this vendor hears about every request', and the next line repeats 'This vendor hears about every request' (lib/data/vendor_urls.dart:92-93). The form then saves an empty <code>services</code> list (:6479; lib/data/models/vendor.dart:204), and the server's supplier selection gives an empty list no requests at all (functions/request-fanout.js:1054-1060; pinned by tool/rules/gateway.test.mjs:242, 'every service unticked -&gt; NO VENDOR MATCHED'). So a vendor saved the way the form invites receives no automatic requests. The console then gives two more answers: the VENDORS list and the details dialog fall back to the old single <code>service</code> field, which this form fills with 'hotel' (:6368, :6478), so the same vendor shows only under the Hotels desk chip and its details read 'Services: hotel'. (Read from the code and the server test; not run.)
-- Fix: Make the words match what the system does: require at least one service (inline message 'Choose at least one service'), or offer an explicit 'All services' choice that saves every service. The server rule stays as it is.</p>
+<p><strong>G06-P1</strong> · error-state · G06-S6 · <code>lib/features/admin/admin_hotel_desk.dart:5298</code></p>
+<ul>
+<li>Code: <code>'Approve failed midway: $e — check the '</code></li>
+<li>Experience: Approve is a chain of separate writes made from the browser (lib/features/admin/admin_hotel_desk.dart:5157-5281): quotes approved/rejected, vendor tally, request status and customer tracker, private costing, selling price, vendor bill. If a later step fails, staff get a red bar with raw exception text telling them to 'check the quote status before retrying' — but the quote is already approved, and an approved tile shows no Approve, Reopen, Revise or Reject button (:5074-5094), so there is nothing to retry with. If the status step failed, the request has no selected quote, so 'Need booking' and 'Payment received' stay grey for good (:4109, :4131); if the last step failed, the customer has a price and the ledger has no vendor bill. The message is also a snackbar behind the dialog (G06-P5). For staff outside Accounts the last step fails every time — see G06-P2.</li>
+<li>Fix: Show the approval as a visible checklist of steps with the failed step named in plain words and a 'Finish approval' action that resumes from that step; the pricing and posting rules themselves stay untouched.</li>
+</ul>
+<p><strong>G06-P2</strong> · error-state · G06-S6 · <code>lib/features/admin/admin_hotel_desk.dart:5296</code></p>
+<ul>
+<li>Code: <code>? 'Approving needs the procurement.manage '</code></li>
+<li>Experience: The last step of Approve posts the vendor bill through AdminRepo.autoPost, whose first act is to read the ledger (lib/features/admin/admin_providers.dart:1156-1161). The ledger can be read and written only by super admins and staff whose department is Accounts (firestore.rules:641-647, :743-744). So for any other desk user who holds the procurement manage right — a Hotels or Ticketing agent — that step is refused every time. By then the quote is approved, the other suppliers are rejected, and the customer's tracker shows the price. The error handler sees the words 'permission-denied' and shows, in red: 'Approving needs the procurement.manage permission — nothing was changed.' Both halves are untrue: the user has that permission, and everything was changed except the bill. No vendor bill exists and nothing on screen says so. (Read from the code and the rules; not run.) The helper's result is also ignored (:5270): when it reports that a voided bill blocked the posting, or that there was nothing to post, the success message still says 'vendor bill posted'.</li>
+<li>Fix: Report the approval and the ledger posting as two separate outcomes, as the invoice save already does (admin_providers.dart saveInvoice): 'Approved. The vendor bill could not be posted from your account — Accounts has been flagged to post it.' Posting rules and permissions unchanged.</li>
+</ul>
+<p><strong>G06-P3</strong> · error-state · G06-S7 · <code>lib/features/admin/admin_hotel_desk.dart:4634</code></p>
+<ul>
+<li>Code: <code>await db.collection('hotelQuotes').doc(q.id).update({</code></li>
+<li>Experience: 'Revise', 'Reject' and 'Reopen' are shown to every desk user (:5074-5093), but the writes need the procurement.manage right (firestore.rules:380, :502) and are not wrapped in any error handling (:4632-4661). A staff member without that right — or anyone on a failed connection — presses 'Reject' or 'Send request', the dialog closes, and nothing at all is shown: no message, the quote unchanged. Worse for a re-quote: if the first write succeeds and the message write fails, the quote is marked 'Revision requested' and drops out of the comparison while the supplier is never told.</li>
+<li>Fix: Gate the three buttons on the same permission as the write (disabled with the reason), run the writes through the shared guarded-action helper so every failure is reported, and only mark the quote as revision-requested once the message is queued.</li>
+</ul>
+<p><strong>G06-P4</strong> · status-clarity · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:6500</code></p>
+<ul>
+<li>Code: <code>final doc = vendor.toMap();</code></li>
+<li>Experience: Saving the Edit vendor form writes the whole vendor record, built from the form (:6477-6499). The form does not carry the sync fields, so Vendor.toMap (lib/data/models/vendor.dart:202-233) writes them back as blanks: last pull time and last tab sync time empty, last error empty, 'sync healthy' true, 'token ok' true, last gateway attempt empty. Only 'Active' is protected (:6506-6508). So after changing a phone number, a vendor that showed the red 'SYNC FAILING' badge and its error now shows a clean row reading 'pull — · tabs —'; pressing 'Sync tabs' (which records a failure) and then 'Save' erases that failure. The quote counters are also written back from when the dialog was opened. A second effect: choosing 'Default (global setting)' for 'Tell us when this vendor quotes' is left out of the write (vendor.dart:232), so an earlier 'Always notify' or 'Never notify' silently stays.</li>
+<li>Fix: Save only the fields the form edits (the same rule the code already applies to Active), and write an explicit 'use default' value for the notification choice.</li>
+</ul>
+<p><strong>G06-P79</strong> [added on verification] · status-clarity · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:7357</code></p>
+<ul>
+<li>Code: <code>'Leave all unticked and this vendor hears about every '</code></li>
+<li>Experience: Under the service chips the form says 'Leave all unticked and this vendor hears about every request', and the next line repeats 'This vendor hears about every request' (lib/data/vendor_urls.dart:92-93). The form then saves an empty <code>services</code> list (:6479; lib/data/models/vendor.dart:204), and the server's supplier selection gives an empty list no requests at all (functions/request-fanout.js:1054-1060; pinned by tool/rules/gateway.test.mjs:242, 'every service unticked -&gt; NO VENDOR MATCHED'). So a vendor saved the way the form invites receives no automatic requests. The console then gives two more answers: the VENDORS list and the details dialog fall back to the old single <code>service</code> field, which this form fills with 'hotel' (:6368, :6478), so the same vendor shows only under the Hotels desk chip and its details read 'Services: hotel'. (Read from the code and the server test; not run.)</li>
+<li>Fix: Make the words match what the system does: require at least one service (inline message 'Choose at least one service'), or offer an explicit 'All services' choice that saves every service. The server rule stays as it is.</li>
+</ul>
 <h3 id="major">Major</h3>
-<p><strong>G06-P5</strong> · feedback · G06-S5 · <code>lib/features/admin/admin_hotel_desk.dart:4467</code>
-- Code: <code>'$vendor: sheet updated, but WhatsApp did NOT go out'</code>
-- Experience: Every result raised from inside the request dialog — approval, 'Need booking', 'Payment received', reject, re-quote, 'Cannot approve', voucher issued, status moved — is a snackbar on the page underneath the dialog. It is dimmed by the dialog's dark backdrop, and on a short window it sits behind the dialog (640px tall, :3925). The file's own notes record this exact failure for the vendor form ('a bottom-anchored snackbar clips off short viewports', :6345-6347; :7129-7132) and fixed it there with a pinned strip, but not here. The one message that asks staff to pick up the phone — 'sheet updated, but WhatsApp did NOT go out — call them.' — is shown this way for 12 seconds.
-- Fix: Report results inside the request detail (an inline result line and a timeline entry), and keep a toast only as a second signal drawn above dialogs.</p>
-<p><strong>G06-P6</strong> (wording corrected on verification) · responsive · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4142</code>
-- Code: <code>Text('Move to:',</code>
-- Experience: The footer is one Row (:4056): three buttons sized to their labels, the label 'Move to:' and an Expanded block of seven chips. The fixed part needs about 500px. On a phone (~326px inside the dialog) the chips get no width and the row overflows, so the status chips cannot be used. At the dialog's full 900px width the chips have about 370px and wrap to three or four lines, taking height from the list of quotations inside a dialog capped at 640px. tool/build/check_toolbars.mjs does not catch this Row: the guard only looks at Rows that contain a Spacer and no Expanded, Flexible or Wrap.
-- Fix: Make the footer a wrapping action bar: one primary button, a 'More' menu, and a single 'Change status' menu instead of seven chips.</p>
-<p><strong>G06-P7</strong> · status-clarity · G06-S1 · <code>lib/data/models/procurement.dart:98</code>
-- Code: <code>'Awaiting your confirmation'</code>
-- Experience: The chips take their text from the status labels, and the label for AWAITING_CUSTOMER_CONFIRMATION is written for the customer's tracker: 'Awaiting your confirmation'. On the staff screen the chip therefore reads 'Move to: … Awaiting your confirmation', as if the agent's own confirmation were wanted. The same label is the success message ('MF-REQ-… › Awaiting your confirmation', :4188) and the audit entry.
-- Fix: Give staff screens their own display text ('Waiting for customer') through a display map, leaving the stored status id and the customer-facing label unchanged.</p>
-<p><strong>G06-P8</strong> · destructive-confirm · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4172</code>
-- Code: <code>if (s == RequestStatus.cancelled) {</code>
-- Experience: Each chip writes the new status to the customer's public tracker the moment it is tapped (advanceHotelRequest, :241-288). Only 'Cancelled' asks first. A slip onto 'Confirmed' or 'Completed' — chips a few pixels from 'Payment pending' — tells the customer their booking is confirmed, adds a line to the timeline, and can only be 'undone' by tapping another chip, which adds another line.
-- Fix: Confirm any move the customer will see ('Tell the customer this booking is confirmed?') and offer Undo for a few seconds after a status change.</p>
-<p><strong>G06-P9</strong> · feedback · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4109</code>
-- Code: <code>onPressed: r.selectedQuoteId.isEmpty ||</code>
-- Experience: 'Need booking' and 'Payment received' are grey until a quotation is approved and the user holds the manage right, and 'Approve' on a tile is grey when the supplier said not available (:5096). None of the three says why. A new agent sees dead buttons. The mail icon on the same tile shows the pattern done properly: its tooltip explains each reason (:4983-4988).
-- Fix: Show the reason on every disabled action ('Approve a quotation first', 'Needs the Procurement manage permission', 'Supplier said not available').</p>
-<p><strong>G06-P10</strong> · label-jargon · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4136</code>
-- Code: <code>label: const Text('Payment received',</code>
-- Experience: 'Payment received' reads like a note that the customer has paid. What it does is message the supplier to issue the ticket or voucher now — the one step the dialog itself calls not reversible (:4411-4412). 'Need booking' likewise reads like a status, not 'ask the supplier to hold this'. The real meaning appears only in the confirmation's title ('Tell the vendor to issue', 'Ask the vendor to book'). Both are plain outlined buttons, lighter than 'Set final rate'.
-- Fix: Label the buttons with what they do ('Ask supplier to hold', 'Tell supplier to issue') and give the money-spending one the confirm step it already has plus a clear visual weight.</p>
-<p><strong>G06-P11</strong> · hierarchy · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4155</code>
-- Code: <code>for (final s in [</code>
-- Experience: The footer offers ten things at once — three buttons and seven statuses — with no sign of where the request is now or what comes next. The chip for the current status looks the same as the others, any status can be chosen in any order, and 'Rate selected' can be set by hand without any rate being selected.
-- Fix: Show the request's current stage as a stepper and offer one primary next step; put manual status changes in a menu that marks the current one.</p>
-<p><strong>G06-P12</strong> · error-state · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4184</code>
-- Code: <code>await runGuarded(</code>
-- Experience: A status change is three writes in a row — the request, the customer's tracker, the audit log (:250-287). If the second or third fails, the shared helper shows red 'Failed: ' plus the raw exception (lib/features/admin/widgets/admin_ui.dart:769), although the request's status has already changed and the customer's tracker has not. Staff are told it failed and may tap again.
-- Fix: Report partial results in words ('Status changed here, but the customer's tracker did not update — Retry') and never show raw exception text.</p>
-<p><strong>G06-P15</strong> · status-clarity · G06-S3 · <code>lib/features/admin/admin_hotel_desk.dart:4293</code>
-- Code: <code>'Read partially — check the document before issuing'</code>
-- Experience: When the supplier's document was only partly read, could not be read, or reading is switched off, the card says so in one small italic grey line under the summary (:4302-4303). The code comment asks for it to be 'as prominent as the facts themselves' (:4222-4224); it is the least prominent thing on the card. The 'missing' list prints the internal field names.
-- Fix: Show a warning badge and banner on the card ('Check this document — travel dates were not read') with the missing items in plain words.</p>
-<p><strong>G06-P17</strong> (wording corrected on verification) · destructive-confirm · G06-S4 · <code>lib/features/admin/admin_hotel_desk.dart:4349</code>
-- Code: <code>label: Text(issued.isEmpty ? 'Issue voucher' : 'Open voucher',</code>
-- Experience: One press of 'Issue voucher' allocates a numbered customer voucher with no summary of who it is for and no confirmation (the shared helper's own note speaks of a 'confirmation', lib/features/admin/voucher_action.dart:28, but there is none). (Pressing again is safe — the server returns the same number — but the first press cannot be taken back.) Same finding as G04-P30 for the Vouchers tab.
-- Fix: Confirm before the first issue with the traveller, service and supplier reference shown; keep 'Open voucher' as a direct link afterwards. Numbering and money rules unchanged.</p>
-<p><strong>G06-P18</strong> (wording corrected on verification) · error-state · G06-S4 · <code>lib/features/admin/voucher_action.dart:38</code>
-- Code: <code>openExternal(link.url);</code>
-- Experience: The voucher opens in a new tab only after the network call returns, which browsers treat as an unrequested pop-up and may block; the card then shows only 'Voucher {number}' and an 'Open voucher' button that repeats the same call-then-open path, plus a snackbar behind the dialog; there is no plain link to click. Any failure other than 'not ready' prints the raw exception text (lib/features/admin/voucher_action.dart:71). Shared code, already recorded as G04-P52 and G04-P53; it affects this screen the same way.
-- Fix: After issuing, show 'Open' and 'Download' links on the card itself and plain-language errors.</p>
-<p><strong>G06-P20</strong> (wording corrected on verification) · perceived-performance · G06-S5 · <code>lib/features/admin/admin_hotel_desk.dart:4452</code>
-- Code: <code>duration: const Duration(seconds: 20)));</code>
-- Experience: After confirming, the only sign of work is a snackbar ('Telling the vendor to issue…') behind the dialog, and it leaves after 20 seconds although the call may wait up to 90 (lib/data/admin_api.dart:75-76) — for the rest of that time nothing on screen says anything is happening. 'Need booking' and 'Payment received' stay enabled, so an agent who sees nothing happen can open the dialog and send the supplier the same instruction again. The same is true of 'Approve' ('Approving…', :5139-5141).
-- Fix: Put the pressed button into a busy state and block a second send until the first has answered.</p>
-<p><strong>G06-P23</strong> · form-validation · G06-S7 · <code>lib/features/admin/admin_hotel_desk.dart:4649</code>
-- Code: <code>'body': note.text.trim(),</code>
-- Experience: 'Send request' works with the message box empty. The quote is marked 'Revision requested' and an empty message is queued for the supplier's WhatsApp, with the snackbar 'Revision requested — {vendor} will be messaged.'
-- Fix: Require a message for a re-quote, with the inline text 'Tell the supplier what to change'.</p>
-<p><strong>G06-P24</strong> · other · G06-S7 · <code>lib/features/admin/admin_hotel_desk.dart:4571</code>
-- Code: <code>final note = TextEditingController(text: q.reviewNote);</code>
-- Experience: The box is pre-filled with the quote's previous note. A quote rejected with an internal reason ('Why (internal)… Not sent anywhere'), then reopened, then sent for a re-quote, opens with that internal reason already typed into the box whose text 'The supplier will read … word for word, on WhatsApp'. Pressing 'Send request' sends it.
-- Fix: Keep the internal reason and the supplier message as two separate fields; the supplier message always starts empty.</p>
-<p><strong>G06-P26</strong> · responsive · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:4691</code>
-- Code: <code>child: Row(children: [</code>
-- Experience: Each quotation is one Row: details, price, up to three icon buttons, 'Revise', 'Reject', 'Approve'. The right-hand part needs about 500px. On a phone the details column gets nothing and the row overflows, so the buttons that decide the request are cut off. On a laptop the details column is about 320px, so the vendor name and its badges (a Row that cannot wrap, :4696) and the long joined facts line are cramped.
-- Fix: Make the tile a card that stacks: details, then price, then one primary button and a 'More' menu.</p>
-<p><strong>G06-P27</strong> · label-jargon · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:5316</code>
-- Code: <code>if (t.isEmpty) return 'no flight details yet';</code>
-- Experience: Whenever a quote has an attachment, the tile shows a read-status badge, the words 'no flight details yet' and a 'Ticket details' link (:4897-4918) — on hotel, transport, visa and tour quotes too. A hotel supplier's rate sheet therefore sits beside 'no flight details yet', and the link opens a form of airline and flight-number fields.
-- Fix: Show the flight block only on ticket services; for other services show just the attachment and its read status.</p>
-<p><strong>G06-P31</strong> · destructive-confirm · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:5006</code>
-- Code: <code>'action': 'emailQuote',</code>
-- Experience: The mail icon sends the quotation to the customer from the company account on one press: no confirmation, no preview, and no busy state, so a double click sends it twice. An email cannot be recalled.
-- Fix: Confirm with the recipient and price, show a sending state, then 'Sent {time}' on the card.</p>
-<p><strong>G06-P34</strong> · error-state · G06-S9 · <code>lib/features/admin/admin_hotel_desk.dart:4886</code>
-- Code: <code>'media removed by admin at review',</code>
-- Experience: 'Remove' writes to the quote with no error handling and no message either way (:4876-4888). For a user without the manage right, or on a failed connection, the dialog closes and the attachment is still there, with no explanation. The same is true of 'Save (mark reviewed)' and 'Re-run extraction' in the ticket dialog.
-- Fix: Run these writes through the shared guarded-action helper and confirm success with a toast.</p>
-<p><strong>G06-P37</strong> · form-validation · G06-S11 · <code>lib/features/admin/admin_hotel_desk.dart:5373</code>
-- Code: <code>('departDate', 'Depart date (YYYY-MM-DD)'),</code>
-- Experience: Nineteen free-text boxes with the expected format written in the label. Nothing is checked: '31/12', 'tomorrow' or a time of '25:99' are saved and marked REVIEWED, and these fields go to the customer. A non-number typed in 'Stops (0 = direct)' is saved as empty without a word (:5478-5479).
-- Fix: Use date and time pickers, a number stepper for stops, and inline messages on anything unreadable.</p>
-<p><strong>G06-P38</strong> · feedback · G06-S11 · <code>lib/features/admin/admin_hotel_desk.dart:5468</code>
-- Code: <code>child: const Text('Re-run extraction'),</code>
-- Experience: 'Re-run extraction' sits beside 'Cancel' and 'Save'. It closes the dialog at once, throws away anything typed, and gives no message; the tile changes to 'PROCESSING'. Neither it nor 'Save (mark reviewed)' has a busy state or error handling (:5456-5463, :5484-5487) — a failed write leaves the dialog open with nothing said.
-- Fix: Rename to 'Read again from the image', warn if there are unsaved edits, and report success or failure.</p>
-<p><strong>G06-P41</strong> · status-clarity · G06-S12 · <code>lib/features/admin/admin_hotel_desk.dart:5624</code>
-- Code: <code>legacy.where((v) =&gt; !vendors.any((n) =&gt; n.id == v.id)).toList();</code>
-- Experience: The count compares the old list with <code>vendors</code>, which at this point is the list already narrowed by the desk chip (:5615-5620). With a desk selected (say Transport), every old-list supplier that is already moved but serves another desk is counted as 'still in the old list'. Staff press 'Move them across' and are told '0 supplier(s) moved across, {n} already there.' The banner stays.
-- Fix: Count against the full vendor list, not the filtered one.</p>
-<p><strong>G06-P42</strong> · loading-state · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5610</code>
-- Code: <code>final all = ref.watch(vendorsProvider).value ?? const [];</code>
-- Experience: While the list is loading, and when the read fails or is refused, the tab shows 'No vendors yet — add your first supplier.' The file's own comment on the banner (:5499-5503) describes what staff conclude from an empty vendor list: that 'the supplier book has been lost'. The HOTELS tab does the same (G06-P71); the request dialog in the same file handles all three states properly (:3868-3875).
-- Fix: Skeleton rows while loading, a designed empty state, and an explained error with 'Try again'.</p>
-<p><strong>G06-P43</strong> · responsive · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5680</code>
-- Code: <code>label: const Text('Add vendor'),</code>
-- Experience: The header is a Row: an Expanded help sentence, then 'Excel', 'PDF' and 'Add vendor' at their label widths (about 335px, :5630-5682). On a phone the sentence is left about 20px and runs down the screen one or two letters per line. Each vendor row then gives up to five icon buttons (~200px) priority over the vendor's name.
-- Fix: Page header with the title, one primary 'Add vendor' button and an overflow menu for exports; row actions in a single menu.</p>
-<p><strong>G06-P44</strong> · label-jargon · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5730</code>
-- Code: <code>'accepted · pull ${_dt(v.lastSyncAt)}'</code>
-- Experience: The status line under each vendor is engineering shorthand on one clipped line: '12 quotes · 40% accepted · pull 3 Dec 14:02 · tabs — · started Syncing tabs 14:02, no result recorded · token not updated in sheet'. 'pull', 'tabs' and 'token' mean nothing to an agent, and the two warnings that matter come last, where the ellipsis cuts them (:7801-7802).
-- Fix: Replace with a status badge ('Connected', 'Needs attention') and 'Last reply {time}'; keep the technical detail in the vendor's connection section.</p>
-<p><strong>G06-P45</strong> · status-clarity · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5697</code>
-- Code: <code>v.enabled ? cc.ink50 : cc.mist,</code>
-- Experience: An inactive vendor — one that receives no requests — differs from an active one only by a slightly greyer circle behind its initial. The details dialog has an 'INACTIVE' pill (:6088); the list does not. Services, tier and 'Include in auto fan-out' are not shown in the list at all.
-- Fix: Add a Status column with an 'Inactive' / 'Not receiving requests' badge and a Services column.</p>
-<p><strong>G06-P46</strong> · feedback · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5771</code>
-- Code: <code>'Synced $n quotation'</code>
-- Experience: 'Sync this sheet now' shows no progress while it runs. For a vendor on the current set-up (a sheet id and no endpoint address) the function returns straight away without reading anything (:305-307), and the message is 'Synced 0 quotations from {vendor}.' — which reads as 'the supplier has not answered' when the truth is 'replies arrive automatically; this button does not apply'.
-- Fix: Hide or disable the manual sync for those vendors with the reason, and show a busy state and an honest result for the rest.</p>
-<p><strong>G06-P47</strong> · consistency · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5751</code>
-- Code: <code>tooltip: 'Test connection',</code>
-- Experience: There are three different connection checks with near-identical names and different answers: the row icon 'Test connection' (a browser request, G06-S14), 'Test connection' in vendor details (a step list, G06-S17), and 'Test now' in the edit form (a server check of the gateway, :6925). One can say 'Unreachable from this browser' while another says 'Verified just now'.
-- Fix: One 'Check connection' action with one result format, run on the server.</p>
-<p><strong>G06-P48</strong> · label-jargon · G06-S14 · <code>lib/features/admin/admin_hotel_desk.dart:5871</code>
-- Code: <code>verdict = 'Reachable, but it answered a sign-in PAGE — redeploy '</code>
-- Experience: The result is written for whoever built the integration: 'redeploy the Apps Script with "Who has access: Anyone"', 'the sheet's SHARED_TOKEN does not match', 'a cross-origin limit rather than a real fault'. There is no progress for up to 8 seconds, and if the settings read before the test is refused (:5858-5860, outside the try block) nothing appears at all.
-- Fix: Plain result with one next step ('Ask an admin to reconnect this supplier's sheet'), technical text under 'Details', and a visible checking state.</p>
-<p><strong>G06-P52</strong> · status-clarity · G06-S16 · <code>lib/features/admin/admin_hotel_desk.dart:6141</code>
-- Code: <code>'NOT CONFIGURED — new requests will not reach them'</code>
-- Experience: For a vendor set up the current way (the company creates the sheet; there is no endpoint address — the form itself says 'the old per-sheet script is no longer used', :6983) the details show, in bold red, 'Sheet endpoint: NOT CONFIGURED — new requests will not reach them'. 'Test connection' adds a red cross 'Outbound: no sheet endpoint. New requests will NOT reach this vendor.' (:5991-5994), and its reply check looks for a 'Request No' column in the sheet's first tab (:6029-6035) — which on a company-created sheet is the instructions page, as the sync function's own note says (:330-335); that function was taught to recognise it, this check was not. The export says 'not configured' (:5834). A correctly connected supplier looks broken, and the advice printed pushes staff toward the old set-up.
-- Fix: Base the connection status on how the vendor is actually connected, and show one line: 'Connected through the company sheet' or what is missing.</p>
-<p><strong>G06-P53</strong> · consistency · G06-S16 · <code>lib/features/admin/admin_hotel_desk.dart:6245</code>
-- Code: <code>label: const Text('Edit'),</code>
-- Experience: The list hides 'Edit' from staff without the vendor-management right (:5787), on the stated ground that 'a form that fills in and then refuses is not a control' (:5669-5671). The details dialog shows a filled 'Edit' button to everyone. Such a user can fill in the whole form and is refused at Save with 'Nothing was saved: ' plus exception text.
-- Fix: Apply the same permission to 'Edit' here.</p>
-<p><strong>G06-P57</strong> · label-jargon · G06-S17 · <code>lib/features/admin/admin_hotel_desk.dart:5993</code>
-- Code: <code>'vendor. Deploy tool/sheets/mavensfly-sheet-endpoint.gs on their '</code>
-- Experience: The check's results tell a travel agent to 'Deploy tool/sheets/mavensfly-sheet-endpoint.gs on their sheet and paste the /exec URL into Edit', talk of 'Outbound' and 'Inbound', and print raw exception text for a read failure ('Inbound: …', :6051). The same repository path is the helper text of a form field (:7442-7443).
-- Fix: Two plain lines — 'We can send them requests' / 'We can read their replies' — each with one action a non-engineer can take or 'Ask an admin'.</p>
-<p><strong>G06-P58</strong> · form-validation · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:6480</code>
-- Code: <code>name: _name.text.trim(),</code>
-- Experience: Only the two URL fields and the Sheet ID are checked. 'Save' accepts an empty vendor name (the list then shows a '?' avatar and a blank title), a phone number in any shape although every request is sent to it by WhatsApp, and letters in 'Priority' (saved as 0). Nothing is marked required. The 'Contact person / email' box also doubles as the email address for sheet invites when 'Email' is empty (:7022-7024), which the form does not say.
-- Fix: Required markers and inline messages for name and WhatsApp number, a phone-number format check, and one clearly labelled email field.</p>
-<p><strong>G06-P59</strong> (wording corrected on verification) · error-state · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:6522</code>
-- Code: <code>content: Text('Nothing was saved: $e')));</code>
-- Experience: 'Save' has no visible busy state (a hidden double-press guard only, :6512-6513). On success the dialog just closes. On failure the message is a snackbar with raw exception text on the page behind the dialog — the placement this same dialog's notes call out as invisible on a short window (:6345-6347) — so a refused save can look like a dead button.
-- Fix: Saving state on the button, an inline error at the top of the form, and a 'Vendor saved' toast.</p>
-<p><strong>G06-P60</strong> · hierarchy · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:7331</code>
-- Code: <code>child: Text('Supplies which services?'),</code>
-- Experience: One 460px column holds about 25 controls with a single heading near the bottom: service chips, six text fields, an owner and priority pair, two sheet addresses, a switch, a verification line with up to three buttons, two dropdowns, two guarded switches, the sheet id and up to nine sheet buttons. Contact details, sending rules, WhatsApp and sheet plumbing are not separated.
-- Fix: Split into titled sections (About, Sending, WhatsApp, Sheet connection) on a wider panel or page.</p>
-<p><strong>G06-P61</strong> · label-jargon · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:7570</code>
-- Code: <code>title: const Text('Include in auto fan-out'),</code>
-- Experience: Labels a travel agent must decode: 'Include in auto fan-out', 'Sheet endpoint URL (…/exec)' with the helper 'Apps Script Web App — new requests append themselves. Setup: tool/sheets/mavensfly-sheet-endpoint.gs' (:7437-7443), 'Sheet Gateway', 'Vendor Sheet ID … NOT the Gateway token' (:7603-7606), 'a hole in the pipeline' (:7359), 'Tier … Backup is only reached when the reply-by time passes'.
-- Fix: Plain labels ('Send new requests automatically', 'Their Google Sheet') with the technical fields under an 'Advanced' disclosure.</p>
-<p><strong>G06-P62</strong> · responsive · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:7486</code>
-- Code: <code>const Spacer(),</code>
-- Experience: The WhatsApp verification line is a Row with the sentence in an Expanded, then a Spacer, then 'Send code', 'Enter code' and 'Mark verified' (about 300px). The sentence and the Spacer split what is left, so in the 460px dialog the 150-character sentence 'Not verified — messages will still be SENT to this number. …' is set in a column about 70px wide, a dozen or more lines tall; on a phone the three buttons alone exceed the width and the row overflows. (Worked out from the layout code; not measured.)
-- Fix: Put the sentence on its own line above a wrapping row of buttons.</p>
-<p><strong>G06-P63</strong> · consistency · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:7497</code>
-- Code: <code>onPressed: () =&gt; setState(() =&gt; _waVerified = true),</code>
-- Experience: Some controls in this dialog take effect at once (the code check, 'Create sheet', 'Sync tabs', 'Revoke access') and some only when 'Save' is pressed ('Mark verified', 'Clear', the switches, the result of 'Migrate to Gateway', every text field). Nothing distinguishes them, the switch confirmation ('Turn it off') does not mention Save, and 'Cancel' or a click outside discards the pending ones without a warning.
-- Fix: Separate 'details you save' from 'actions that happen now', and prompt on unsaved changes.</p>
-<p><strong>G06-P65</strong> · consistency · G06-S19 · <code>lib/features/admin/admin_hotel_desk.dart:6565</code>
-- Code: <code>'6 digits, then press "Enter code". It expires in 10 minutes.'</code>
-- Experience: The dialog has a pinned result strip because snackbars were not being seen (:6345-6347). But 'Send code' and 'Enter code' (:6550-6555), 'Migrate to Gateway' (:6978-6994) and the 'add the vendor's email first' checks (:6965, :7028, :7151) still answer with snackbars behind the dialog. The instruction that matters after 'Send code' — ask the supplier for the six digits, it expires in ten minutes — is one of them.
-- Fix: Send every result from this dialog to the same inline place.</p>
-<p><strong>G06-P66</strong> · destructive-confirm · G06-S19 · <code>lib/features/admin/admin_hotel_desk.dart:7655</code>
-- Code: <code>label: const Text('Sync tabs'),</code>
-- Experience: Nine outlined buttons of the same weight sit in one wrapping group. 'Sync tabs' and 'Repair formatting' rewrite the layout of a supplier's live sheet on one click, right beside the harmless 'Verify layout' and 'Plan migration (dry run)'; the file records a mis-click that 'migrated a live supplier sheet' (:7222-7226). 'Revoke access' sits between 'Make private' and 'Migrate to Gateway' and confirms with a default-coloured button.
-- Fix: One primary action for the sheet's current state, the rest in an 'Advanced' menu, and a confirm (with the dry-run summary) before anything changes the supplier's sheet.</p>
-<p><strong>G06-P67</strong> · label-jargon · G06-S19 · <code>lib/features/admin/admin_hotel_desk.dart:6912</code>
-- Code: <code>'$action failed: ${e.toString().replaceFirst('Exception: ', '')}';</code>
-- Experience: Results print internal names and concepts: 'reshareVendorSheet failed: …', 'revokeVendorAccess failed: …', 'verifyLayout failed: …' (:6884), 'Layout matches the registry on every tab' (:6761), 'UNREACHABLE (behind the hidden columns)' (:6815), and a dry run that reads like a log — 'rename col 3: A › B', 'insert "X" at col 5' (:6657-6661). While running, 'Re-share', 'Revoke access' and 'Test now' all announce themselves as 'Working on {id}…' (:6896, :6926).
-- Fix: Name each action in the progress and result text, and translate results into what changed for the supplier.</p>
-<p><strong>G06-P70</strong> · hierarchy · G06-S23 · <code>lib/features/admin/admin_hotel_desk.dart:7885</code>
-- Code: <code>'Published hotels appear in the public directory on '</code>
-- Experience: The fourth tab of the Procurement Desk is not procurement: it edits the hotel entries of the public website. Staff looking for website content will look under Website Content or Packages &amp; Services, and procurement staff see a tab they have no use for (and may not be allowed to save in — firestore.rules:347).
-- Fix: Move the hotel directory to the website-content area; keep the same collection.</p>
-<p><strong>G06-P71</strong> · loading-state · G06-S23 · <code>lib/features/admin/admin_hotel_desk.dart:7880</code>
-- Code: <code>final hotels = ref.watch(adminHotelsProvider).value ?? const [];</code>
-- Experience: While loading, and if the read fails, the tab shows 'No hotels published yet.' — the same words as a genuinely empty directory.
-- Fix: Skeleton, designed empty state, explained error.</p>
-<p><strong>G06-P72</strong> · form-validation · G06-S24 · <code>lib/features/admin/admin_hotel_desk.dart:7989</code>
-- Code: <code>name: _name.text.trim(),</code>
-- Experience: Nothing in the hotel form is checked. A new entry is 'Visible' by default (:7969), so pressing 'Save' on a half-filled or empty form publishes a hotel with no name or city to the public directory at once. 'Main image URL' is a bare text box with no preview.
-- Fix: Require name and city, validate the image address, and default new entries to hidden until complete.</p>
-<p><strong>G06-P73</strong> (wording corrected on verification) · error-state · G06-S24 · <code>lib/features/admin/admin_hotel_desk.dart:8015</code>
-- Code: <code>content: Text('Nothing was saved: $e')));</code>
-- Experience: 'Add hotel' and the edit pencil show to every desk user, but only super admins and service departments may save (firestore.rules:347). Others fill in the form and get 'Nothing was saved: ' plus exception text as a snackbar behind the dialog. 'Save' has no visible busy state (a hidden double-press guard only, :8005-8006) and no success message.
-- Fix: Hide or disable editing for users who cannot save; inline error and a 'Saved' toast.</p>
-<p><strong>G06-P77</strong> · error-state · G06-S25 · <code>lib/features/admin/admin_hotel_desk.dart:8094</code>
-- Code: <code>final rows = async.value ?? const &lt;Map&lt;String, dynamic&gt;&gt;[];</code>
-- Experience: If the read of the failure log itself fails (refused, offline), <code>async.value</code> is empty and the panel shows a green tick and 'No sync failures recorded.' (:8098-8107). The comment above the widget says 'an empty panel that says nothing is indistinguishable from one that failed to load' (:8085-8087) — here a failed load is shown as the all-clear.
-- Fix: Add a third state: 'Could not check recent syncs' with Retry.</p>
-<p><strong>G06-P80</strong> [added on verification] · status-clarity · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:7405</code>
-- Code: <code>helperText: 'Higher first. Blank = unranked'),</code>
-- Experience: The 'Priority' box says 'Higher first. Blank = unranked'. A blank box is saved as 0 (:6486), and the server orders suppliers inside a tier by the smaller number first, treating only a missing value as last (functions/request-fanout.js:1070-1071). So a blank vendor is placed ahead of every numbered one, and a vendor given 10 to put them first comes after vendors with 1, 2 or blank — and can be the one left out when the list is capped. The helper text is wrong on both points. (Read from the code; not run. Which direction is intended is a business decision — see the flags.)
-- Fix: Replace the free number with a control whose meaning is stated and true (an ordered 'Send to first' list, or '1 = first'), and show the resulting order in the vendor list. Server sorting unchanged unless the business decides otherwise.</p>
-<p><strong>G06-P81</strong> [added on verification] · error-state · G06-S4 · <code>lib/features/admin/admin_hotel_desk.dart:4345</code>
-- Code: <code>onPressed: () =&gt; _issueVoucher(r),</code>
-- Experience: 'Open voucher' is shown to every desk user once a voucher exists (:4341), on the stated ground that opening 'needs neither' permission (:4338-4340). But the button does not open a stored link: it makes the same server call as 'Issue voucher' (:4375-4376, POST /admin/voucher/{id}), and the server refuses that call without vouchers.issue or procurement.manage (server/app.js:926-927). A staff member without either right presses 'Open voucher', sees the spinner, and gets the server's refusal as raw text in a snackbar behind the dialog (lib/features/admin/voucher_action.dart:71). The voucher never opens. (Read from the code; not run.)
-- Fix: Open the stored voucher link directly for staff who may view the request, or show the button disabled with 'Ask a colleague who can issue vouchers'. Server permissions unchanged.</p>
-<p><strong>G06-P82</strong> [added on verification] · error-state · G06-S5 · <code>lib/data/admin_api.dart:108</code>
-- Code: <code>'Still running — the Gateway is taking longer than '</code>
-- Experience: When the server has not answered within the wait (90 seconds for these actions, lib/data/admin_api.dart:75-76), the gateway client raises 'Still running — the Gateway is taking longer than usual. It has NOT failed: check again shortly, do not re-click.' Every caller in this range prints that under a failure heading: 'Issue request failed: Still running — … It has NOT failed' (lib/features/admin/admin_hotel_desk.dart:4475-4476), the dialog titled 'Email not sent' (:5030), 'Could not send the code: …' (:6567), '{action} failed: …' (:6912). Staff are told it failed and that it has not failed in one message, and 'check again shortly' has nowhere to check: the request shows no sign that the supplier was told to issue until the supplier answers.
-- Fix: Treat 'still running' as its own state — 'Still sending. The result will appear here.' — keep the action locked, and show the outcome on the request when it lands.</p>
-<p><strong>G06-P83</strong> [added on verification] · error-state · G06-S14 · <code>lib/features/admin/admin_hotel_desk.dart:5882</code>
-- Code: <code>.update({'tokenOk': true});</code>
-- Experience: 'Test connection' is offered to every desk user (:5750-5753). When the supplier's sheet answers correctly, the code records that on the vendor (<code>tokenOk</code>, :5879-5882) inside the same try block as the web request — a write that needs the vendor-management right (firestore.rules:366-367). For a user without that right the write is refused, the catch treats it as a network failure, and the dialog reads 'Unreachable from this browser ([cloud_firestore/permission-denied] …). This can be a cross-origin limit rather than a real fault …' although the connection had just been confirmed. (Read from the code and the rules; not run.)
-- Fix: Show the result of the check first and treat the record-keeping write as best effort; or run the check on the server.</p>
-<p><strong>G06-P84</strong> [added on verification] · status-clarity · G06-S19 · <code>lib/features/admin/admin_hotel_desk.dart:7114</code>
-- Code: <code>'ID $id — saved on the vendor record.',</code>
-- Experience: 'Create sheet' is available on 'Add vendor' before the vendor has ever been saved (:7646-7651). In that case the new sheet id is only put into the form (:7061-7062); the write to the vendor record is skipped because there is no record yet (:7069-7070). The result strip still says 'Sheet created. ID … — saved on the vendor record. Shared with {email} as Editor.' If staff then press 'Cancel', or 'Save' fails, a sheet exists in Drive and is already shared with the supplier while no vendor points at it — the orphan-sheet situation the code's own notes describe (:7055-7060).
-- Fix: On a new vendor, save the vendor as part of 'Create sheet' (or require Save first) and say exactly what was saved; warn before closing a form that holds an unsaved sheet.</p>
-<p><strong>G06-P85</strong> [added on verification] · empty-state · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5687</code>
-- Code: <code>child: Text('No vendors yet — add your first supplier.',</code>
-- Experience: The list is narrowed by the desk chip in the page header (:5615-5620). When no supplier serves the chosen desk — for example 'Visas' when every vendor is tagged for other services — the tab shows 'No vendors yet — add your first supplier.' and hides 'Excel' and 'PDF' (:5645), although the supplier book is full. Nothing on the tab says a desk filter is applied. With a desk chosen, the exports also hold only that desk's suppliers without saying so (:5650, :5660).
-- Fix: Two different states: 'No suppliers serve {desk} yet' with 'Show all suppliers' and 'Add vendor', versus the first-use empty state. Show the active filter on the tab and name it in the export.</p>
-<p><strong>G06-P86</strong> [added on verification] · status-clarity · G06-S16 · <code>lib/features/admin/admin_hotel_desk.dart:6164</code>
-- Code: <code>'${q.available ? _rs(q.rate) : 'not available'}'</code>
-- Experience: 'RECENT QUOTES' prints each quote's rate through the rupee formatter — 'MF-REQ-… · Rs 1,500 · Twin' — but <code>rate</code> is the number the supplier typed in their own currency (:374-376). A SAR 1,500 quote is listed as 'Rs 1,500'. The approve code in this same file records that reading a SAR figure as rupees once under-priced a stay by PKR 109,500 (:5117-5120); the quotation tile avoids it by showing the converted price, this list does not.
-- Fix: Show the supplier's figure with its own currency ('SAR 1,500') and, where the rate is known, the rupee equivalent.</p>
-<p><strong>G06-P87</strong> [added on verification] · navigation-dead-end · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:5074</code>
-- Code: <code>if (!approved &amp;&amp; q.status == ReviewDecision.pending.id) ...[</code>
-- Experience: Once a quotation is approved its tile has no decision button at all — 'Revise', 'Reject', 'Reopen' and 'Approve' are all hidden (:5074-5094). An approval made on the wrong supplier cannot be taken back from the screen. The only route is indirect: 'Reopen' a rival quote and approve that one, which flips the first to rejected (:5162-5171). On a request with a single quotation there is no route. Meanwhile the customer's tracker shows the price and a vendor bill has been posted (business flag 1).
-- Fix: Offer 'Change approved supplier' / 'Undo approval' on the approved card, with a confirmation that states what happens to the customer's price and the vendor bill. The money rule behind it needs a business decision first.</p>
+<p><strong>G06-P5</strong> · feedback · G06-S5 · <code>lib/features/admin/admin_hotel_desk.dart:4467</code></p>
+<ul>
+<li>Code: <code>'$vendor: sheet updated, but WhatsApp did NOT go out'</code></li>
+<li>Experience: Every result raised from inside the request dialog — approval, 'Need booking', 'Payment received', reject, re-quote, 'Cannot approve', voucher issued, status moved — is a snackbar on the page underneath the dialog. It is dimmed by the dialog's dark backdrop, and on a short window it sits behind the dialog (640px tall, :3925). The file's own notes record this exact failure for the vendor form ('a bottom-anchored snackbar clips off short viewports', :6345-6347; :7129-7132) and fixed it there with a pinned strip, but not here. The one message that asks staff to pick up the phone — 'sheet updated, but WhatsApp did NOT go out — call them.' — is shown this way for 12 seconds.</li>
+<li>Fix: Report results inside the request detail (an inline result line and a timeline entry), and keep a toast only as a second signal drawn above dialogs.</li>
+</ul>
+<p><strong>G06-P6</strong> (wording corrected on verification) · responsive · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4142</code></p>
+<ul>
+<li>Code: <code>Text('Move to:',</code></li>
+<li>Experience: The footer is one Row (:4056): three buttons sized to their labels, the label 'Move to:' and an Expanded block of seven chips. The fixed part needs about 500px. On a phone (~326px inside the dialog) the chips get no width and the row overflows, so the status chips cannot be used. At the dialog's full 900px width the chips have about 370px and wrap to three or four lines, taking height from the list of quotations inside a dialog capped at 640px. tool/build/check_toolbars.mjs does not catch this Row: the guard only looks at Rows that contain a Spacer and no Expanded, Flexible or Wrap.</li>
+<li>Fix: Make the footer a wrapping action bar: one primary button, a 'More' menu, and a single 'Change status' menu instead of seven chips.</li>
+</ul>
+<p><strong>G06-P7</strong> · status-clarity · G06-S1 · <code>lib/data/models/procurement.dart:98</code></p>
+<ul>
+<li>Code: <code>'Awaiting your confirmation'</code></li>
+<li>Experience: The chips take their text from the status labels, and the label for AWAITING_CUSTOMER_CONFIRMATION is written for the customer's tracker: 'Awaiting your confirmation'. On the staff screen the chip therefore reads 'Move to: … Awaiting your confirmation', as if the agent's own confirmation were wanted. The same label is the success message ('MF-REQ-… › Awaiting your confirmation', :4188) and the audit entry.</li>
+<li>Fix: Give staff screens their own display text ('Waiting for customer') through a display map, leaving the stored status id and the customer-facing label unchanged.</li>
+</ul>
+<p><strong>G06-P8</strong> · destructive-confirm · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4172</code></p>
+<ul>
+<li>Code: <code>if (s == RequestStatus.cancelled) {</code></li>
+<li>Experience: Each chip writes the new status to the customer's public tracker the moment it is tapped (advanceHotelRequest, :241-288). Only 'Cancelled' asks first. A slip onto 'Confirmed' or 'Completed' — chips a few pixels from 'Payment pending' — tells the customer their booking is confirmed, adds a line to the timeline, and can only be 'undone' by tapping another chip, which adds another line.</li>
+<li>Fix: Confirm any move the customer will see ('Tell the customer this booking is confirmed?') and offer Undo for a few seconds after a status change.</li>
+</ul>
+<p><strong>G06-P9</strong> · feedback · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4109</code></p>
+<ul>
+<li>Code: <code>onPressed: r.selectedQuoteId.isEmpty ||</code></li>
+<li>Experience: 'Need booking' and 'Payment received' are grey until a quotation is approved and the user holds the manage right, and 'Approve' on a tile is grey when the supplier said not available (:5096). None of the three says why. A new agent sees dead buttons. The mail icon on the same tile shows the pattern done properly: its tooltip explains each reason (:4983-4988).</li>
+<li>Fix: Show the reason on every disabled action ('Approve a quotation first', 'Needs the Procurement manage permission', 'Supplier said not available').</li>
+</ul>
+<p><strong>G06-P10</strong> · label-jargon · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4136</code></p>
+<ul>
+<li>Code: <code>label: const Text('Payment received',</code></li>
+<li>Experience: 'Payment received' reads like a note that the customer has paid. What it does is message the supplier to issue the ticket or voucher now — the one step the dialog itself calls not reversible (:4411-4412). 'Need booking' likewise reads like a status, not 'ask the supplier to hold this'. The real meaning appears only in the confirmation's title ('Tell the vendor to issue', 'Ask the vendor to book'). Both are plain outlined buttons, lighter than 'Set final rate'.</li>
+<li>Fix: Label the buttons with what they do ('Ask supplier to hold', 'Tell supplier to issue') and give the money-spending one the confirm step it already has plus a clear visual weight.</li>
+</ul>
+<p><strong>G06-P11</strong> · hierarchy · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4155</code></p>
+<ul>
+<li>Code: <code>for (final s in [</code></li>
+<li>Experience: The footer offers ten things at once — three buttons and seven statuses — with no sign of where the request is now or what comes next. The chip for the current status looks the same as the others, any status can be chosen in any order, and 'Rate selected' can be set by hand without any rate being selected.</li>
+<li>Fix: Show the request's current stage as a stepper and offer one primary next step; put manual status changes in a menu that marks the current one.</li>
+</ul>
+<p><strong>G06-P12</strong> · error-state · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4184</code></p>
+<ul>
+<li>Code: <code>await runGuarded(</code></li>
+<li>Experience: A status change is three writes in a row — the request, the customer's tracker, the audit log (:250-287). If the second or third fails, the shared helper shows red 'Failed: ' plus the raw exception (lib/features/admin/widgets/admin_ui.dart:769), although the request's status has already changed and the customer's tracker has not. Staff are told it failed and may tap again.</li>
+<li>Fix: Report partial results in words ('Status changed here, but the customer's tracker did not update — Retry') and never show raw exception text.</li>
+</ul>
+<p><strong>G06-P15</strong> · status-clarity · G06-S3 · <code>lib/features/admin/admin_hotel_desk.dart:4293</code></p>
+<ul>
+<li>Code: <code>'Read partially — check the document before issuing'</code></li>
+<li>Experience: When the supplier's document was only partly read, could not be read, or reading is switched off, the card says so in one small italic grey line under the summary (:4302-4303). The code comment asks for it to be 'as prominent as the facts themselves' (:4222-4224); it is the least prominent thing on the card. The 'missing' list prints the internal field names.</li>
+<li>Fix: Show a warning badge and banner on the card ('Check this document — travel dates were not read') with the missing items in plain words.</li>
+</ul>
+<p><strong>G06-P17</strong> (wording corrected on verification) · destructive-confirm · G06-S4 · <code>lib/features/admin/admin_hotel_desk.dart:4349</code></p>
+<ul>
+<li>Code: <code>label: Text(issued.isEmpty ? 'Issue voucher' : 'Open voucher',</code></li>
+<li>Experience: One press of 'Issue voucher' allocates a numbered customer voucher with no summary of who it is for and no confirmation (the shared helper's own note speaks of a 'confirmation', lib/features/admin/voucher_action.dart:28, but there is none). (Pressing again is safe — the server returns the same number — but the first press cannot be taken back.) Same finding as G04-P30 for the Vouchers tab.</li>
+<li>Fix: Confirm before the first issue with the traveller, service and supplier reference shown; keep 'Open voucher' as a direct link afterwards. Numbering and money rules unchanged.</li>
+</ul>
+<p><strong>G06-P18</strong> (wording corrected on verification) · error-state · G06-S4 · <code>lib/features/admin/voucher_action.dart:38</code></p>
+<ul>
+<li>Code: <code>openExternal(link.url);</code></li>
+<li>Experience: The voucher opens in a new tab only after the network call returns, which browsers treat as an unrequested pop-up and may block; the card then shows only 'Voucher {number}' and an 'Open voucher' button that repeats the same call-then-open path, plus a snackbar behind the dialog; there is no plain link to click. Any failure other than 'not ready' prints the raw exception text (lib/features/admin/voucher_action.dart:71). Shared code, already recorded as G04-P52 and G04-P53; it affects this screen the same way.</li>
+<li>Fix: After issuing, show 'Open' and 'Download' links on the card itself and plain-language errors.</li>
+</ul>
+<p><strong>G06-P20</strong> (wording corrected on verification) · perceived-performance · G06-S5 · <code>lib/features/admin/admin_hotel_desk.dart:4452</code></p>
+<ul>
+<li>Code: <code>duration: const Duration(seconds: 20)));</code></li>
+<li>Experience: After confirming, the only sign of work is a snackbar ('Telling the vendor to issue…') behind the dialog, and it leaves after 20 seconds although the call may wait up to 90 (lib/data/admin_api.dart:75-76) — for the rest of that time nothing on screen says anything is happening. 'Need booking' and 'Payment received' stay enabled, so an agent who sees nothing happen can open the dialog and send the supplier the same instruction again. The same is true of 'Approve' ('Approving…', :5139-5141).</li>
+<li>Fix: Put the pressed button into a busy state and block a second send until the first has answered.</li>
+</ul>
+<p><strong>G06-P23</strong> · form-validation · G06-S7 · <code>lib/features/admin/admin_hotel_desk.dart:4649</code></p>
+<ul>
+<li>Code: <code>'body': note.text.trim(),</code></li>
+<li>Experience: 'Send request' works with the message box empty. The quote is marked 'Revision requested' and an empty message is queued for the supplier's WhatsApp, with the snackbar 'Revision requested — {vendor} will be messaged.'</li>
+<li>Fix: Require a message for a re-quote, with the inline text 'Tell the supplier what to change'.</li>
+</ul>
+<p><strong>G06-P24</strong> · other · G06-S7 · <code>lib/features/admin/admin_hotel_desk.dart:4571</code></p>
+<ul>
+<li>Code: <code>final note = TextEditingController(text: q.reviewNote);</code></li>
+<li>Experience: The box is pre-filled with the quote's previous note. A quote rejected with an internal reason ('Why (internal)… Not sent anywhere'), then reopened, then sent for a re-quote, opens with that internal reason already typed into the box whose text 'The supplier will read … word for word, on WhatsApp'. Pressing 'Send request' sends it.</li>
+<li>Fix: Keep the internal reason and the supplier message as two separate fields; the supplier message always starts empty.</li>
+</ul>
+<p><strong>G06-P26</strong> · responsive · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:4691</code></p>
+<ul>
+<li>Code: <code>child: Row(children: [</code></li>
+<li>Experience: Each quotation is one Row: details, price, up to three icon buttons, 'Revise', 'Reject', 'Approve'. The right-hand part needs about 500px. On a phone the details column gets nothing and the row overflows, so the buttons that decide the request are cut off. On a laptop the details column is about 320px, so the vendor name and its badges (a Row that cannot wrap, :4696) and the long joined facts line are cramped.</li>
+<li>Fix: Make the tile a card that stacks: details, then price, then one primary button and a 'More' menu.</li>
+</ul>
+<p><strong>G06-P27</strong> · label-jargon · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:5316</code></p>
+<ul>
+<li>Code: <code>if (t.isEmpty) return 'no flight details yet';</code></li>
+<li>Experience: Whenever a quote has an attachment, the tile shows a read-status badge, the words 'no flight details yet' and a 'Ticket details' link (:4897-4918) — on hotel, transport, visa and tour quotes too. A hotel supplier's rate sheet therefore sits beside 'no flight details yet', and the link opens a form of airline and flight-number fields.</li>
+<li>Fix: Show the flight block only on ticket services; for other services show just the attachment and its read status.</li>
+</ul>
+<p><strong>G06-P31</strong> · destructive-confirm · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:5006</code></p>
+<ul>
+<li>Code: <code>'action': 'emailQuote',</code></li>
+<li>Experience: The mail icon sends the quotation to the customer from the company account on one press: no confirmation, no preview, and no busy state, so a double click sends it twice. An email cannot be recalled.</li>
+<li>Fix: Confirm with the recipient and price, show a sending state, then 'Sent {time}' on the card.</li>
+</ul>
+<p><strong>G06-P34</strong> · error-state · G06-S9 · <code>lib/features/admin/admin_hotel_desk.dart:4886</code></p>
+<ul>
+<li>Code: <code>'media removed by admin at review',</code></li>
+<li>Experience: 'Remove' writes to the quote with no error handling and no message either way (:4876-4888). For a user without the manage right, or on a failed connection, the dialog closes and the attachment is still there, with no explanation. The same is true of 'Save (mark reviewed)' and 'Re-run extraction' in the ticket dialog.</li>
+<li>Fix: Run these writes through the shared guarded-action helper and confirm success with a toast.</li>
+</ul>
+<p><strong>G06-P37</strong> · form-validation · G06-S11 · <code>lib/features/admin/admin_hotel_desk.dart:5373</code></p>
+<ul>
+<li>Code: <code>('departDate', 'Depart date (YYYY-MM-DD)'),</code></li>
+<li>Experience: Nineteen free-text boxes with the expected format written in the label. Nothing is checked: '31/12', 'tomorrow' or a time of '25:99' are saved and marked REVIEWED, and these fields go to the customer. A non-number typed in 'Stops (0 = direct)' is saved as empty without a word (:5478-5479).</li>
+<li>Fix: Use date and time pickers, a number stepper for stops, and inline messages on anything unreadable.</li>
+</ul>
+<p><strong>G06-P38</strong> · feedback · G06-S11 · <code>lib/features/admin/admin_hotel_desk.dart:5468</code></p>
+<ul>
+<li>Code: <code>child: const Text('Re-run extraction'),</code></li>
+<li>Experience: 'Re-run extraction' sits beside 'Cancel' and 'Save'. It closes the dialog at once, throws away anything typed, and gives no message; the tile changes to 'PROCESSING'. Neither it nor 'Save (mark reviewed)' has a busy state or error handling (:5456-5463, :5484-5487) — a failed write leaves the dialog open with nothing said.</li>
+<li>Fix: Rename to 'Read again from the image', warn if there are unsaved edits, and report success or failure.</li>
+</ul>
+<p><strong>G06-P41</strong> · status-clarity · G06-S12 · <code>lib/features/admin/admin_hotel_desk.dart:5624</code></p>
+<ul>
+<li>Code: <code>legacy.where((v) =&gt; !vendors.any((n) =&gt; n.id == v.id)).toList();</code></li>
+<li>Experience: The count compares the old list with <code>vendors</code>, which at this point is the list already narrowed by the desk chip (:5615-5620). With a desk selected (say Transport), every old-list supplier that is already moved but serves another desk is counted as 'still in the old list'. Staff press 'Move them across' and are told '0 supplier(s) moved across, {n} already there.' The banner stays.</li>
+<li>Fix: Count against the full vendor list, not the filtered one.</li>
+</ul>
+<p><strong>G06-P42</strong> · loading-state · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5610</code></p>
+<ul>
+<li>Code: <code>final all = ref.watch(vendorsProvider).value ?? const [];</code></li>
+<li>Experience: While the list is loading, and when the read fails or is refused, the tab shows 'No vendors yet — add your first supplier.' The file's own comment on the banner (:5499-5503) describes what staff conclude from an empty vendor list: that 'the supplier book has been lost'. The HOTELS tab does the same (G06-P71); the request dialog in the same file handles all three states properly (:3868-3875).</li>
+<li>Fix: Skeleton rows while loading, a designed empty state, and an explained error with 'Try again'.</li>
+</ul>
+<p><strong>G06-P43</strong> · responsive · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5680</code></p>
+<ul>
+<li>Code: <code>label: const Text('Add vendor'),</code></li>
+<li>Experience: The header is a Row: an Expanded help sentence, then 'Excel', 'PDF' and 'Add vendor' at their label widths (about 335px, :5630-5682). On a phone the sentence is left about 20px and runs down the screen one or two letters per line. Each vendor row then gives up to five icon buttons (~200px) priority over the vendor's name.</li>
+<li>Fix: Page header with the title, one primary 'Add vendor' button and an overflow menu for exports; row actions in a single menu.</li>
+</ul>
+<p><strong>G06-P44</strong> · label-jargon · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5730</code></p>
+<ul>
+<li>Code: <code>'accepted · pull ${_dt(v.lastSyncAt)}'</code></li>
+<li>Experience: The status line under each vendor is engineering shorthand on one clipped line: '12 quotes · 40% accepted · pull 3 Dec 14:02 · tabs — · started Syncing tabs 14:02, no result recorded · token not updated in sheet'. 'pull', 'tabs' and 'token' mean nothing to an agent, and the two warnings that matter come last, where the ellipsis cuts them (:7801-7802).</li>
+<li>Fix: Replace with a status badge ('Connected', 'Needs attention') and 'Last reply {time}'; keep the technical detail in the vendor's connection section.</li>
+</ul>
+<p><strong>G06-P45</strong> · status-clarity · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5697</code></p>
+<ul>
+<li>Code: <code>v.enabled ? cc.ink50 : cc.mist,</code></li>
+<li>Experience: An inactive vendor — one that receives no requests — differs from an active one only by a slightly greyer circle behind its initial. The details dialog has an 'INACTIVE' pill (:6088); the list does not. Services, tier and 'Include in auto fan-out' are not shown in the list at all.</li>
+<li>Fix: Add a Status column with an 'Inactive' / 'Not receiving requests' badge and a Services column.</li>
+</ul>
+<p><strong>G06-P46</strong> · feedback · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5771</code></p>
+<ul>
+<li>Code: <code>'Synced $n quotation'</code></li>
+<li>Experience: 'Sync this sheet now' shows no progress while it runs. For a vendor on the current set-up (a sheet id and no endpoint address) the function returns straight away without reading anything (:305-307), and the message is 'Synced 0 quotations from {vendor}.' — which reads as 'the supplier has not answered' when the truth is 'replies arrive automatically; this button does not apply'.</li>
+<li>Fix: Hide or disable the manual sync for those vendors with the reason, and show a busy state and an honest result for the rest.</li>
+</ul>
+<p><strong>G06-P47</strong> · consistency · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5751</code></p>
+<ul>
+<li>Code: <code>tooltip: 'Test connection',</code></li>
+<li>Experience: There are three different connection checks with near-identical names and different answers: the row icon 'Test connection' (a browser request, G06-S14), 'Test connection' in vendor details (a step list, G06-S17), and 'Test now' in the edit form (a server check of the gateway, :6925). One can say 'Unreachable from this browser' while another says 'Verified just now'.</li>
+<li>Fix: One 'Check connection' action with one result format, run on the server.</li>
+</ul>
+<p><strong>G06-P48</strong> · label-jargon · G06-S14 · <code>lib/features/admin/admin_hotel_desk.dart:5871</code></p>
+<ul>
+<li>Code: <code>verdict = 'Reachable, but it answered a sign-in PAGE — redeploy '</code></li>
+<li>Experience: The result is written for whoever built the integration: 'redeploy the Apps Script with "Who has access: Anyone"', 'the sheet's SHARED_TOKEN does not match', 'a cross-origin limit rather than a real fault'. There is no progress for up to 8 seconds, and if the settings read before the test is refused (:5858-5860, outside the try block) nothing appears at all.</li>
+<li>Fix: Plain result with one next step ('Ask an admin to reconnect this supplier's sheet'), technical text under 'Details', and a visible checking state.</li>
+</ul>
+<p><strong>G06-P52</strong> · status-clarity · G06-S16 · <code>lib/features/admin/admin_hotel_desk.dart:6141</code></p>
+<ul>
+<li>Code: <code>'NOT CONFIGURED — new requests will not reach them'</code></li>
+<li>Experience: For a vendor set up the current way (the company creates the sheet; there is no endpoint address — the form itself says 'the old per-sheet script is no longer used', :6983) the details show, in bold red, 'Sheet endpoint: NOT CONFIGURED — new requests will not reach them'. 'Test connection' adds a red cross 'Outbound: no sheet endpoint. New requests will NOT reach this vendor.' (:5991-5994), and its reply check looks for a 'Request No' column in the sheet's first tab (:6029-6035) — which on a company-created sheet is the instructions page, as the sync function's own note says (:330-335); that function was taught to recognise it, this check was not. The export says 'not configured' (:5834). A correctly connected supplier looks broken, and the advice printed pushes staff toward the old set-up.</li>
+<li>Fix: Base the connection status on how the vendor is actually connected, and show one line: 'Connected through the company sheet' or what is missing.</li>
+</ul>
+<p><strong>G06-P53</strong> · consistency · G06-S16 · <code>lib/features/admin/admin_hotel_desk.dart:6245</code></p>
+<ul>
+<li>Code: <code>label: const Text('Edit'),</code></li>
+<li>Experience: The list hides 'Edit' from staff without the vendor-management right (:5787), on the stated ground that 'a form that fills in and then refuses is not a control' (:5669-5671). The details dialog shows a filled 'Edit' button to everyone. Such a user can fill in the whole form and is refused at Save with 'Nothing was saved: ' plus exception text.</li>
+<li>Fix: Apply the same permission to 'Edit' here.</li>
+</ul>
+<p><strong>G06-P57</strong> · label-jargon · G06-S17 · <code>lib/features/admin/admin_hotel_desk.dart:5993</code></p>
+<ul>
+<li>Code: <code>'vendor. Deploy tool/sheets/mavensfly-sheet-endpoint.gs on their '</code></li>
+<li>Experience: The check's results tell a travel agent to 'Deploy tool/sheets/mavensfly-sheet-endpoint.gs on their sheet and paste the /exec URL into Edit', talk of 'Outbound' and 'Inbound', and print raw exception text for a read failure ('Inbound: …', :6051). The same repository path is the helper text of a form field (:7442-7443).</li>
+<li>Fix: Two plain lines — 'We can send them requests' / 'We can read their replies' — each with one action a non-engineer can take or 'Ask an admin'.</li>
+</ul>
+<p><strong>G06-P58</strong> · form-validation · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:6480</code></p>
+<ul>
+<li>Code: <code>name: _name.text.trim(),</code></li>
+<li>Experience: Only the two URL fields and the Sheet ID are checked. 'Save' accepts an empty vendor name (the list then shows a '?' avatar and a blank title), a phone number in any shape although every request is sent to it by WhatsApp, and letters in 'Priority' (saved as 0). Nothing is marked required. The 'Contact person / email' box also doubles as the email address for sheet invites when 'Email' is empty (:7022-7024), which the form does not say.</li>
+<li>Fix: Required markers and inline messages for name and WhatsApp number, a phone-number format check, and one clearly labelled email field.</li>
+</ul>
+<p><strong>G06-P59</strong> (wording corrected on verification) · error-state · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:6522</code></p>
+<ul>
+<li>Code: <code>content: Text('Nothing was saved: $e')));</code></li>
+<li>Experience: 'Save' has no visible busy state (a hidden double-press guard only, :6512-6513). On success the dialog just closes. On failure the message is a snackbar with raw exception text on the page behind the dialog — the placement this same dialog's notes call out as invisible on a short window (:6345-6347) — so a refused save can look like a dead button.</li>
+<li>Fix: Saving state on the button, an inline error at the top of the form, and a 'Vendor saved' toast.</li>
+</ul>
+<p><strong>G06-P60</strong> · hierarchy · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:7331</code></p>
+<ul>
+<li>Code: <code>child: Text('Supplies which services?'),</code></li>
+<li>Experience: One 460px column holds about 25 controls with a single heading near the bottom: service chips, six text fields, an owner and priority pair, two sheet addresses, a switch, a verification line with up to three buttons, two dropdowns, two guarded switches, the sheet id and up to nine sheet buttons. Contact details, sending rules, WhatsApp and sheet plumbing are not separated.</li>
+<li>Fix: Split into titled sections (About, Sending, WhatsApp, Sheet connection) on a wider panel or page.</li>
+</ul>
+<p><strong>G06-P61</strong> · label-jargon · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:7570</code></p>
+<ul>
+<li>Code: <code>title: const Text('Include in auto fan-out'),</code></li>
+<li>Experience: Labels a travel agent must decode: 'Include in auto fan-out', 'Sheet endpoint URL (…/exec)' with the helper 'Apps Script Web App — new requests append themselves. Setup: tool/sheets/mavensfly-sheet-endpoint.gs' (:7437-7443), 'Sheet Gateway', 'Vendor Sheet ID … NOT the Gateway token' (:7603-7606), 'a hole in the pipeline' (:7359), 'Tier … Backup is only reached when the reply-by time passes'.</li>
+<li>Fix: Plain labels ('Send new requests automatically', 'Their Google Sheet') with the technical fields under an 'Advanced' disclosure.</li>
+</ul>
+<p><strong>G06-P62</strong> · responsive · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:7486</code></p>
+<ul>
+<li>Code: <code>const Spacer(),</code></li>
+<li>Experience: The WhatsApp verification line is a Row with the sentence in an Expanded, then a Spacer, then 'Send code', 'Enter code' and 'Mark verified' (about 300px). The sentence and the Spacer split what is left, so in the 460px dialog the 150-character sentence 'Not verified — messages will still be SENT to this number. …' is set in a column about 70px wide, a dozen or more lines tall; on a phone the three buttons alone exceed the width and the row overflows. (Worked out from the layout code; not measured.)</li>
+<li>Fix: Put the sentence on its own line above a wrapping row of buttons.</li>
+</ul>
+<p><strong>G06-P63</strong> · consistency · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:7497</code></p>
+<ul>
+<li>Code: <code>onPressed: () =&gt; setState(() =&gt; _waVerified = true),</code></li>
+<li>Experience: Some controls in this dialog take effect at once (the code check, 'Create sheet', 'Sync tabs', 'Revoke access') and some only when 'Save' is pressed ('Mark verified', 'Clear', the switches, the result of 'Migrate to Gateway', every text field). Nothing distinguishes them, the switch confirmation ('Turn it off') does not mention Save, and 'Cancel' or a click outside discards the pending ones without a warning.</li>
+<li>Fix: Separate 'details you save' from 'actions that happen now', and prompt on unsaved changes.</li>
+</ul>
+<p><strong>G06-P65</strong> · consistency · G06-S19 · <code>lib/features/admin/admin_hotel_desk.dart:6565</code></p>
+<ul>
+<li>Code: <code>'6 digits, then press "Enter code". It expires in 10 minutes.'</code></li>
+<li>Experience: The dialog has a pinned result strip because snackbars were not being seen (:6345-6347). But 'Send code' and 'Enter code' (:6550-6555), 'Migrate to Gateway' (:6978-6994) and the 'add the vendor's email first' checks (:6965, :7028, :7151) still answer with snackbars behind the dialog. The instruction that matters after 'Send code' — ask the supplier for the six digits, it expires in ten minutes — is one of them.</li>
+<li>Fix: Send every result from this dialog to the same inline place.</li>
+</ul>
+<p><strong>G06-P66</strong> · destructive-confirm · G06-S19 · <code>lib/features/admin/admin_hotel_desk.dart:7655</code></p>
+<ul>
+<li>Code: <code>label: const Text('Sync tabs'),</code></li>
+<li>Experience: Nine outlined buttons of the same weight sit in one wrapping group. 'Sync tabs' and 'Repair formatting' rewrite the layout of a supplier's live sheet on one click, right beside the harmless 'Verify layout' and 'Plan migration (dry run)'; the file records a mis-click that 'migrated a live supplier sheet' (:7222-7226). 'Revoke access' sits between 'Make private' and 'Migrate to Gateway' and confirms with a default-coloured button.</li>
+<li>Fix: One primary action for the sheet's current state, the rest in an 'Advanced' menu, and a confirm (with the dry-run summary) before anything changes the supplier's sheet.</li>
+</ul>
+<p><strong>G06-P67</strong> · label-jargon · G06-S19 · <code>lib/features/admin/admin_hotel_desk.dart:6912</code></p>
+<ul>
+<li>Code: <code>'$action failed: ${e.toString().replaceFirst('Exception: ', '')}';</code></li>
+<li>Experience: Results print internal names and concepts: 'reshareVendorSheet failed: …', 'revokeVendorAccess failed: …', 'verifyLayout failed: …' (:6884), 'Layout matches the registry on every tab' (:6761), 'UNREACHABLE (behind the hidden columns)' (:6815), and a dry run that reads like a log — 'rename col 3: A › B', 'insert "X" at col 5' (:6657-6661). While running, 'Re-share', 'Revoke access' and 'Test now' all announce themselves as 'Working on {id}…' (:6896, :6926).</li>
+<li>Fix: Name each action in the progress and result text, and translate results into what changed for the supplier.</li>
+</ul>
+<p><strong>G06-P70</strong> · hierarchy · G06-S23 · <code>lib/features/admin/admin_hotel_desk.dart:7885</code></p>
+<ul>
+<li>Code: <code>'Published hotels appear in the public directory on '</code></li>
+<li>Experience: The fourth tab of the Procurement Desk is not procurement: it edits the hotel entries of the public website. Staff looking for website content will look under Website Content or Packages &amp; Services, and procurement staff see a tab they have no use for (and may not be allowed to save in — firestore.rules:347).</li>
+<li>Fix: Move the hotel directory to the website-content area; keep the same collection.</li>
+</ul>
+<p><strong>G06-P71</strong> · loading-state · G06-S23 · <code>lib/features/admin/admin_hotel_desk.dart:7880</code></p>
+<ul>
+<li>Code: <code>final hotels = ref.watch(adminHotelsProvider).value ?? const [];</code></li>
+<li>Experience: While loading, and if the read fails, the tab shows 'No hotels published yet.' — the same words as a genuinely empty directory.</li>
+<li>Fix: Skeleton, designed empty state, explained error.</li>
+</ul>
+<p><strong>G06-P72</strong> · form-validation · G06-S24 · <code>lib/features/admin/admin_hotel_desk.dart:7989</code></p>
+<ul>
+<li>Code: <code>name: _name.text.trim(),</code></li>
+<li>Experience: Nothing in the hotel form is checked. A new entry is 'Visible' by default (:7969), so pressing 'Save' on a half-filled or empty form publishes a hotel with no name or city to the public directory at once. 'Main image URL' is a bare text box with no preview.</li>
+<li>Fix: Require name and city, validate the image address, and default new entries to hidden until complete.</li>
+</ul>
+<p><strong>G06-P73</strong> (wording corrected on verification) · error-state · G06-S24 · <code>lib/features/admin/admin_hotel_desk.dart:8015</code></p>
+<ul>
+<li>Code: <code>content: Text('Nothing was saved: $e')));</code></li>
+<li>Experience: 'Add hotel' and the edit pencil show to every desk user, but only super admins and service departments may save (firestore.rules:347). Others fill in the form and get 'Nothing was saved: ' plus exception text as a snackbar behind the dialog. 'Save' has no visible busy state (a hidden double-press guard only, :8005-8006) and no success message.</li>
+<li>Fix: Hide or disable editing for users who cannot save; inline error and a 'Saved' toast.</li>
+</ul>
+<p><strong>G06-P77</strong> · error-state · G06-S25 · <code>lib/features/admin/admin_hotel_desk.dart:8094</code></p>
+<ul>
+<li>Code: <code>final rows = async.value ?? const &lt;Map&lt;String, dynamic&gt;&gt;[];</code></li>
+<li>Experience: If the read of the failure log itself fails (refused, offline), <code>async.value</code> is empty and the panel shows a green tick and 'No sync failures recorded.' (:8098-8107). The comment above the widget says 'an empty panel that says nothing is indistinguishable from one that failed to load' (:8085-8087) — here a failed load is shown as the all-clear.</li>
+<li>Fix: Add a third state: 'Could not check recent syncs' with Retry.</li>
+</ul>
+<p><strong>G06-P80</strong> [added on verification] · status-clarity · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:7405</code></p>
+<ul>
+<li>Code: <code>helperText: 'Higher first. Blank = unranked'),</code></li>
+<li>Experience: The 'Priority' box says 'Higher first. Blank = unranked'. A blank box is saved as 0 (:6486), and the server orders suppliers inside a tier by the smaller number first, treating only a missing value as last (functions/request-fanout.js:1070-1071). So a blank vendor is placed ahead of every numbered one, and a vendor given 10 to put them first comes after vendors with 1, 2 or blank — and can be the one left out when the list is capped. The helper text is wrong on both points. (Read from the code; not run. Which direction is intended is a business decision — see the flags.)</li>
+<li>Fix: Replace the free number with a control whose meaning is stated and true (an ordered 'Send to first' list, or '1 = first'), and show the resulting order in the vendor list. Server sorting unchanged unless the business decides otherwise.</li>
+</ul>
+<p><strong>G06-P81</strong> [added on verification] · error-state · G06-S4 · <code>lib/features/admin/admin_hotel_desk.dart:4345</code></p>
+<ul>
+<li>Code: <code>onPressed: () =&gt; _issueVoucher(r),</code></li>
+<li>Experience: 'Open voucher' is shown to every desk user once a voucher exists (:4341), on the stated ground that opening 'needs neither' permission (:4338-4340). But the button does not open a stored link: it makes the same server call as 'Issue voucher' (:4375-4376, POST /admin/voucher/{id}), and the server refuses that call without vouchers.issue or procurement.manage (server/app.js:926-927). A staff member without either right presses 'Open voucher', sees the spinner, and gets the server's refusal as raw text in a snackbar behind the dialog (lib/features/admin/voucher_action.dart:71). The voucher never opens. (Read from the code; not run.)</li>
+<li>Fix: Open the stored voucher link directly for staff who may view the request, or show the button disabled with 'Ask a colleague who can issue vouchers'. Server permissions unchanged.</li>
+</ul>
+<p><strong>G06-P82</strong> [added on verification] · error-state · G06-S5 · <code>lib/data/admin_api.dart:108</code></p>
+<ul>
+<li>Code: <code>'Still running — the Gateway is taking longer than '</code></li>
+<li>Experience: When the server has not answered within the wait (90 seconds for these actions, lib/data/admin_api.dart:75-76), the gateway client raises 'Still running — the Gateway is taking longer than usual. It has NOT failed: check again shortly, do not re-click.' Every caller in this range prints that under a failure heading: 'Issue request failed: Still running — … It has NOT failed' (lib/features/admin/admin_hotel_desk.dart:4475-4476), the dialog titled 'Email not sent' (:5030), 'Could not send the code: …' (:6567), '{action} failed: …' (:6912). Staff are told it failed and that it has not failed in one message, and 'check again shortly' has nowhere to check: the request shows no sign that the supplier was told to issue until the supplier answers.</li>
+<li>Fix: Treat 'still running' as its own state — 'Still sending. The result will appear here.' — keep the action locked, and show the outcome on the request when it lands.</li>
+</ul>
+<p><strong>G06-P83</strong> [added on verification] · error-state · G06-S14 · <code>lib/features/admin/admin_hotel_desk.dart:5882</code></p>
+<ul>
+<li>Code: <code>.update({'tokenOk': true});</code></li>
+<li>Experience: 'Test connection' is offered to every desk user (:5750-5753). When the supplier's sheet answers correctly, the code records that on the vendor (<code>tokenOk</code>, :5879-5882) inside the same try block as the web request — a write that needs the vendor-management right (firestore.rules:366-367). For a user without that right the write is refused, the catch treats it as a network failure, and the dialog reads 'Unreachable from this browser ([cloud_firestore/permission-denied] …). This can be a cross-origin limit rather than a real fault …' although the connection had just been confirmed. (Read from the code and the rules; not run.)</li>
+<li>Fix: Show the result of the check first and treat the record-keeping write as best effort; or run the check on the server.</li>
+</ul>
+<p><strong>G06-P84</strong> [added on verification] · status-clarity · G06-S19 · <code>lib/features/admin/admin_hotel_desk.dart:7114</code></p>
+<ul>
+<li>Code: <code>'ID $id — saved on the vendor record.',</code></li>
+<li>Experience: 'Create sheet' is available on 'Add vendor' before the vendor has ever been saved (:7646-7651). In that case the new sheet id is only put into the form (:7061-7062); the write to the vendor record is skipped because there is no record yet (:7069-7070). The result strip still says 'Sheet created. ID … — saved on the vendor record. Shared with {email} as Editor.' If staff then press 'Cancel', or 'Save' fails, a sheet exists in Drive and is already shared with the supplier while no vendor points at it — the orphan-sheet situation the code's own notes describe (:7055-7060).</li>
+<li>Fix: On a new vendor, save the vendor as part of 'Create sheet' (or require Save first) and say exactly what was saved; warn before closing a form that holds an unsaved sheet.</li>
+</ul>
+<p><strong>G06-P85</strong> [added on verification] · empty-state · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5687</code></p>
+<ul>
+<li>Code: <code>child: Text('No vendors yet — add your first supplier.',</code></li>
+<li>Experience: The list is narrowed by the desk chip in the page header (:5615-5620). When no supplier serves the chosen desk — for example 'Visas' when every vendor is tagged for other services — the tab shows 'No vendors yet — add your first supplier.' and hides 'Excel' and 'PDF' (:5645), although the supplier book is full. Nothing on the tab says a desk filter is applied. With a desk chosen, the exports also hold only that desk's suppliers without saying so (:5650, :5660).</li>
+<li>Fix: Two different states: 'No suppliers serve {desk} yet' with 'Show all suppliers' and 'Add vendor', versus the first-use empty state. Show the active filter on the tab and name it in the export.</li>
+</ul>
+<p><strong>G06-P86</strong> [added on verification] · status-clarity · G06-S16 · <code>lib/features/admin/admin_hotel_desk.dart:6164</code></p>
+<ul>
+<li>Code: <code>'${q.available ? _rs(q.rate) : 'not available'}'</code></li>
+<li>Experience: 'RECENT QUOTES' prints each quote's rate through the rupee formatter — 'MF-REQ-… · Rs 1,500 · Twin' — but <code>rate</code> is the number the supplier typed in their own currency (:374-376). A SAR 1,500 quote is listed as 'Rs 1,500'. The approve code in this same file records that reading a SAR figure as rupees once under-priced a stay by PKR 109,500 (:5117-5120); the quotation tile avoids it by showing the converted price, this list does not.</li>
+<li>Fix: Show the supplier's figure with its own currency ('SAR 1,500') and, where the rate is known, the rupee equivalent.</li>
+</ul>
+<p><strong>G06-P87</strong> [added on verification] · navigation-dead-end · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:5074</code></p>
+<ul>
+<li>Code: <code>if (!approved &amp;&amp; q.status == ReviewDecision.pending.id) ...[</code></li>
+<li>Experience: Once a quotation is approved its tile has no decision button at all — 'Revise', 'Reject', 'Reopen' and 'Approve' are all hidden (:5074-5094). An approval made on the wrong supplier cannot be taken back from the screen. The only route is indirect: 'Reopen' a rival quote and approve that one, which flips the first to rejected (:5162-5171). On a request with a single quotation there is no route. Meanwhile the customer's tracker shows the price and a vendor bill has been posted (business flag 1).</li>
+<li>Fix: Offer 'Change approved supplier' / 'Undo approval' on the approved card, with a confirmation that states what happens to the customer's price and the vendor bill. The money rule behind it needs a business decision first.</li>
+</ul>
 <h3 id="minor">Minor</h3>
-<p><strong>G06-P13</strong> · consistency · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4190</code>
-- Code: <code>'procurement.manage permission.',</code>
-- Experience: Permission refusals name the right in two ways: the raw key 'procurement.manage' here and in the approval failure (:5296), and 'Procurement · Manage permission' on the mail tooltip and in the vendor form (:4987, :7641).
-- Fix: Use one human name for each permission everywhere, matching the User Management screen.</p>
-<p><strong>G06-P14</strong> · consistency · G06-S2 · <code>lib/features/admin/admin_hotel_desk.dart:4180</code>
-- Code: <code>confirmLabel: 'Cancel request');</code>
-- Experience: The confirmation has two buttons that both begin with Cancel: 'Cancel' (keep the request) and 'Cancel request' (cancel it). It is easy to read the wrong one.
-- Fix: Label the safe button 'Keep request'.</p>
-<p><strong>G06-P16</strong> · feedback · G06-S3 · <code>lib/features/admin/admin_hotel_desk.dart:4255</code>
-- Code: <code>onPressed: () =&gt; Clipboard.setData(ClipboardData(text: ref)),</code>
-- Experience: Pressing the copy icon beside the booking reference (and the 'Copy' icon on a vendor's error line, :7832) gives no sign that anything was copied, while 'Copy for vendor sheets' in the same dialog does confirm.
-- Fix: Confirm every copy the same way (the icon turns to a tick and a short 'Copied').</p>
-<p><strong>G06-P19</strong> · status-clarity · G06-S4 · <code>lib/features/admin/admin_hotel_desk.dart:4341</code>
-- Code: <code>if (issued.isNotEmpty ||</code>
-- Experience: A staff member without the voucher or manage right sees 'No customer voucher issued yet' with no button and no explanation of who can issue one.
-- Fix: Show the button disabled with the reason, as the mail icon does.</p>
-<p><strong>G06-P21</strong> · status-clarity · G06-S5 · <code>lib/features/admin/admin_hotel_desk.dart:4413</code>
-- Code: <code>'The selected supplier for ${r.number} will be told '</code>
-- Experience: The confirmation says 'The selected supplier for {number}' and never names the supplier, although the code comment says this step is 'confirmed with the vendor named' (:4120-4123). The name appears only in the result message afterwards.
-- Fix: Name the supplier and the confirmed amount in the confirmation.</p>
-<p><strong>G06-P22</strong> (wording corrected on verification) · error-state · G06-S5 · <code>lib/features/admin/admin_hotel_desk.dart:4475</code>
-- Code: <code>content: Text('${pay ? 'Issue request' : 'Booking request'} '</code>
-- Experience: On failure the message is 'Issue request failed: ' plus the server's text. It does not say whether the supplier's sheet was already updated, so staff cannot tell whether to retry or to phone. When the wait simply runs out, the same heading is put in front of a message that says the opposite (G06-P82).
-- Fix: State what is known ('Nothing was sent' or 'The sheet may have been updated — check before retrying') in plain words.</p>
-<p><strong>G06-P25</strong> · empty-state · G06-S7 · <code>lib/features/admin/admin_hotel_desk.dart:4578</code>
-- Code: <code>_ =&gt; 'Reopen this quote',</code>
-- Experience: The 'Reopen this quote' dialog is a title and two buttons with no text. It does not say that the quote goes back to 'Awaiting review' or that another supplier may already be approved.
-- Fix: Replace with a one-line explanation, or an Undo link on the tile.</p>
-<p><strong>G06-P28</strong> · label-jargon · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:5341</code>
-- Code: <code>'done' =&gt; ('AI EXTRACTED', StatusTone.good),</code>
-- Experience: The badges speak the system's language: 'AI EXTRACTED', 'EXTRACT FAILED', 'AI OFF', 'MEDIA REMOVED', 'PROCESSING', and on the attachment 'not filed yet' and 'Remove this media from the quote'; the facts line ends 'synced {time}'.
-- Fix: Use plain words: 'Details read', 'Checked by staff', 'Please check', 'Could not read', 'Reading…', 'Attachment removed', 'Saving a copy…', 'Received {time}'.</p>
-<p><strong>G06-P29</strong> · accessibility-contrast · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:4716</code>
-- Code: <code>fontSize: 8.5,</code>
-- Experience: 'BEST VALUE', 'CHEAPEST' and the read-status badges are set at 8.5px (also :4738, :5358), and the cost and margin line at 10.5px (:4944). These carry the comparison's verdict and are the smallest text on the screen.
-- Fix: Use the badge component at the standard caption size (11-12px) with checked contrast.</p>
-<p><strong>G06-P30</strong> · hierarchy · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:4757</code>
-- Code: <code>' · synced ${_dt(q.syncedAt)}',</code>
-- Experience: Availability, room type, meal plan, validity, the supplier's notes and the sync time are joined into one sentence with dots (:4751-4757). 'NOT available' — the fact that disables Approve — is just the first words of that sentence, in the same grey.
-- Fix: Show availability as a badge and the other facts as labelled items; show validity with the shared validity indicator.</p>
-<p><strong>G06-P32</strong> · perceived-performance · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:4961</code>
-- Code: <code>tooltip: 'Quotation PDF (customer price only)',</code>
-- Experience: The PDF icon reads the bank details, builds the document and starts a download with no busy state on the icon; the WhatsApp icon is simply grey when the request has no phone number, with the same tooltip as when it works (:5047-5051).
-- Fix: Give icon actions a busy state and a reason when disabled.</p>
-<p><strong>G06-P33</strong> · label-jargon · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:5077</code>
-- Code: <code>child: const Text('Revise', style: TextStyle(fontSize: 12)),</code>
-- Experience: 'Revise' suggests the agent will edit the quote. It actually asks the supplier for a new price, as its dialog title says ('Ask {vendor} to re-quote').
-- Fix: Label it 'Ask for new price'.</p>
-<p><strong>G06-P35</strong> · consistency · G06-S9 · <code>lib/features/admin/admin_hotel_desk.dart:4872</code>
-- Code: <code>child: const Text('Remove')),</code>
-- Experience: Destructive confirmations in this range are styled three ways: red ('Delete permanently', 'Reject', 'Turn it off', 'Cancel request'), default blue-navy filled ('Remove', 'Revoke'), and custom navy ('Approve'). The dismiss button is variously 'Cancel', 'Keep' and 'Keep it on'.
-- Fix: One destructive-confirm component: red confirm button naming the action, and a 'Keep …' dismiss button.</p>
-<p><strong>G06-P36</strong> · error-state · G06-S10 · <code>lib/features/admin/admin_hotel_desk.dart:5030</code>
-- Code: <code>title: const Text('Email not sent'),</code>
-- Experience: The failure dialog shows the exception text with only the word 'Exception: ' removed, so staff may read a server or network error string.
-- Fix: Map failures to a short reason and what to do next.</p>
-<p><strong>G06-P39</strong> · responsive · G06-S11 · <code>lib/features/admin/admin_hotel_desk.dart:5423</code>
-- Code: <code>child: Row(children: [</code>
-- Experience: The fields are in fixed pairs. On a phone each is about 140px wide, so labels such as 'Depart date (YYYY-MM-DD)' and 'Return flight number' are cut, and the dialog title names only the request, not the supplier.
-- Fix: One column on narrow screens; title 'Flight details — {supplier}'.</p>
-<p><strong>G06-P40</strong> (severity corrected: was major) · label-jargon · G06-S12 · <code>lib/features/admin/admin_hotel_desk.dart:5566</code>
-- Code: <code>'Suppliers moved from "hotelVendors" to "vendors" — the '</code>
-- Experience: The banner explains itself with database collection names — 'Suppliers moved from "hotelVendors" to "vendors"' — and a failure reads 'Could not migrate: ' plus raw exception text (:5537). The heading and the button are in plain words and the banner only appears while un-moved suppliers exist, so staff can still act on it.
-- Fix: Say 'Some suppliers from the old supplier list are not shown here yet' and 'Add them to this list'.</p>
-<p><strong>G06-P49</strong> (wording corrected on verification) · hierarchy · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5748</code>
-- Code: <code>trailing: Row(mainAxisSize: MainAxisSize.min,</code>
-- Experience: Each row has up to five icon-only buttons in a line (a tooltip is their only label), with the red delete icon next to edit; clicking the row itself does nothing, unlike the REQUESTS table where a row opens. There is no search, sort or status filter on the list.
-- Fix: Row click opens the vendor; other actions in a row menu with Delete last and separated; add search and filters.</p>
-<p><strong>G06-P50</strong> · error-state · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5964</code>
-- Code: <code>.showSnackBar(SnackBar(content: Text('Could not delete: $e')));</code>
-- Experience: Failures across the tab print the raw exception after a short prefix: 'Could not delete: …', 'Could not migrate: …' (:5537), the sync error (:5770), 'Nothing was saved: …' (:6522, :8015).
-- Fix: Plain-language error messages with the technical detail available to copy.</p>
-<p><strong>G06-P51</strong> · consistency · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5653</code>
-- Code: <code>label: const Text('Excel'),</code>
-- Experience: Here the exports are labelled buttons 'Excel' and 'PDF'; on the REQUESTS tab next door they are unlabelled icons whose tooltip says 'Export these {n} to CSV' (:2428) although the file is .xlsx.
-- Fix: One 'Export' menu (Excel, PDF) used the same way on every list.</p>
-<p><strong>G06-P54</strong> · label-jargon · G06-S16 · <code>lib/features/admin/admin_hotel_desk.dart:6102</code>
-- Code: <code>: v.serviceKeys.join(', ')),</code>
-- Experience: 'Services' lists the stored keys ('flight, groupTicket') instead of the names used on the chips ('Air tickets', 'Group tickets'). The export's 'Services' column does the same (:5825).
-- Fix: Show service names.</p>
-<p><strong>G06-P55</strong> · consistency · G06-S16 · <code>lib/features/admin/admin_hotel_desk.dart:6255</code>
-- Code: <code>width: 170,</code>
-- Experience: The label column is 170px for every row except 'Drive folder', which uses 110px (:6113), so that row is out of line. The dialog is described as 'everything known about one supplier' but leaves out tier, priority, owner, email, 'Include in auto fan-out', WhatsApp verified and the tab sync time, and shows 'Last sync' without the 'tabs' time the list shows.
-- Fix: One detail-list component with consistent label width and all the fields the form holds.</p>
-<p><strong>G06-P56</strong> · perceived-performance · G06-S16 · <code>lib/features/admin/admin_hotel_desk.dart:6226</code>
-- Code: <code>label: const Text('Test connection'),</code>
-- Experience: Pressing 'Test connection' fetches the supplier's sheet with no busy state; for several seconds nothing changes, then a second dialog appears.
-- Fix: Busy state on the button and the result inline in the connection section.</p>
-<p><strong>G06-P64</strong> · label-jargon · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:6517</code>
-- Code: <code>logAs: 'Hotel vendor ${vendor.name}');</code>
-- Experience: Every vendor save is written to the activity log as 'Hotel vendor {name}', including air-ticket, visa and transport suppliers.
-- Fix: Log as 'Vendor {name}'.</p>
-<p><strong>G06-P68</strong> · form-validation · G06-S21 · <code>lib/features/admin/admin_hotel_desk.dart:7168</code>
-- Code: <code>content: Text('$email loses the sheet immediately. The sheet and '</code>
-- Experience: 'Revoke access' does not check that there is an email first ('Re-share' does, :7150). With no email the dialog reads ' loses the sheet immediately.' and with a contact name it reads 'Mr Ahmed loses the sheet immediately.'; confirming sends that value to the gateway.
-- Fix: Disable 'Revoke access' with the reason until an email is on file.</p>
-<p><strong>G06-P69</strong> · form-validation · G06-S20 · <code>lib/features/admin/admin_hotel_desk.dart:6585</code>
-- Code: <code>labelText: '6-digit code the vendor received'),</code>
-- Experience: The code box accepts anything. An empty code closes the dialog silently (:6597); a short one is sent to the server and comes back as 'Not verified: …' in a snackbar behind the form.
-- Fix: Six-digit input with inline validation and the result shown beside it.</p>
-<p><strong>G06-P74</strong> · consistency · G06-S24 · <code>lib/features/admin/admin_hotel_desk.dart:8045</code>
-- Code: <code>f(_category, 'Category (Economy / Premium / 5-Star)'),</code>
-- Experience: 'Category' is free text with the three expected values written in the label; facilities and room types are comma-separated text; the visibility switch is a bare switch followed by the word 'Visible' or 'Hidden', unlike the labelled switches in the vendor form.
-- Fix: Dropdown for category, tag inputs for lists, and a labelled 'Show on website' switch.</p>
-<p><strong>G06-P75</strong> · accessibility-contrast · G06-S23 · <code>lib/features/admin/admin_hotel_desk.dart:7928</code>
-- Code: <code>icon: const Icon(Icons.edit_outlined, size: 19),</code>
-- Experience: The pencil on each hotel row is the only IconButton in this range with no tooltip or label (11 of 12 have one).
-- Fix: Label it 'Edit'.</p>
-<p><strong>G06-P76</strong> · navigation-dead-end · G06-S23 · <code>lib/features/admin/admin_hotel_desk.dart:7927</code>
-- Code: <code>trailing: IconButton(</code>
-- Experience: A hotel can be added and hidden but never deleted or re-ordered from the console, and there is no search. A duplicate or test entry stays in the list for ever as 'HIDDEN'.
-- Fix: Row menu with Edit, Hide/Show and Delete (confirmed), plus search and drag-to-order if order matters.</p>
-<p><strong>G06-P78</strong> · status-clarity · G06-S25 · <code>lib/features/admin/admin_hotel_desk.dart:8117</code>
-- Code: <code>'${r['booking'] ?? ''} · attempt ${r['attempts'] ?? 1} · '</code>
-- Experience: Each failure line is '{booking} · attempt {n} · {raw error}' at 11px with no date or time, limited to five, read once with no refresh. Staff cannot tell whether a failure is from five minutes or five weeks ago.
-- Fix: Show the time of each failure, a plain reason, and a Refresh control.</p>
-<p><strong>G06-P88</strong> [added on verification] · status-clarity · G06-S5 · <code>lib/features/admin/admin_hotel_desk.dart:4469</code>
-- Code: <code>backgroundColor: waOk ? null : cc.ink800,</code>
-- Experience: The half-failure message ('sheet updated, but WhatsApp did NOT go out — call them.') is given its own background colour, <code>cc.ink800</code> — the same navy every ordinary snackbar already has (lib/core/theme/app_theme.dart:303). The warning looks exactly like the success message; only the words, and 12 seconds on screen instead of 5, set it apart.
-- Fix: Use the warning style for a partial result, with a 'Call supplier' action, and keep it on the request until dismissed.</p>
-<p><strong>G06-P89</strong> [added on verification] · status-clarity · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:4746</code>
-- Code: <code>Icon(Icons.verified,</code>
-- Experience: The approved quotation is marked only by a faint green tint, a green border and a 15px tick beside the supplier's name (:4672-4689, :4744-4748). The word 'Approved' is nowhere on the tile and the tick has no tooltip. A rejected quote, or one sent back for a new price, is told apart only by a small red line among the cautions — 'Rejected — {reason} (by {email})' or 'Waiting on a revised quote — …' (lib/features/procurement/quote_comparison.dart:221-226).
-- Fix: Put a status badge on every card: 'Approved', 'Rejected', 'New price requested', 'Awaiting review'.</p>
-<p><strong>G06-P90</strong> [added on verification] · status-clarity · G06-S26 · <code>lib/features/admin/admin_hotel_desk.dart:5745</code>
-- Code: <code>? 'unknown — retrying on the next pull'</code>
-- Experience: When a vendor's last error was only a dropped connection on the agency's side, the row is meant to stay neutral (:5739-5741). It shows, in red with the expand arrow, 'error: unknown — retrying on the next pull' (:7822-7825). Staff see a red 'error' on a supplier that has nothing wrong.
-- Fix: Show a neutral grey note ('Last check did not finish — trying again automatically') and keep red for real faults.</p>
+<p><strong>G06-P13</strong> · consistency · G06-S1 · <code>lib/features/admin/admin_hotel_desk.dart:4190</code></p>
+<ul>
+<li>Code: <code>'procurement.manage permission.',</code></li>
+<li>Experience: Permission refusals name the right in two ways: the raw key 'procurement.manage' here and in the approval failure (:5296), and 'Procurement · Manage permission' on the mail tooltip and in the vendor form (:4987, :7641).</li>
+<li>Fix: Use one human name for each permission everywhere, matching the User Management screen.</li>
+</ul>
+<p><strong>G06-P14</strong> · consistency · G06-S2 · <code>lib/features/admin/admin_hotel_desk.dart:4180</code></p>
+<ul>
+<li>Code: <code>confirmLabel: 'Cancel request');</code></li>
+<li>Experience: The confirmation has two buttons that both begin with Cancel: 'Cancel' (keep the request) and 'Cancel request' (cancel it). It is easy to read the wrong one.</li>
+<li>Fix: Label the safe button 'Keep request'.</li>
+</ul>
+<p><strong>G06-P16</strong> · feedback · G06-S3 · <code>lib/features/admin/admin_hotel_desk.dart:4255</code></p>
+<ul>
+<li>Code: <code>onPressed: () =&gt; Clipboard.setData(ClipboardData(text: ref)),</code></li>
+<li>Experience: Pressing the copy icon beside the booking reference (and the 'Copy' icon on a vendor's error line, :7832) gives no sign that anything was copied, while 'Copy for vendor sheets' in the same dialog does confirm.</li>
+<li>Fix: Confirm every copy the same way (the icon turns to a tick and a short 'Copied').</li>
+</ul>
+<p><strong>G06-P19</strong> · status-clarity · G06-S4 · <code>lib/features/admin/admin_hotel_desk.dart:4341</code></p>
+<ul>
+<li>Code: <code>if (issued.isNotEmpty ||</code></li>
+<li>Experience: A staff member without the voucher or manage right sees 'No customer voucher issued yet' with no button and no explanation of who can issue one.</li>
+<li>Fix: Show the button disabled with the reason, as the mail icon does.</li>
+</ul>
+<p><strong>G06-P21</strong> · status-clarity · G06-S5 · <code>lib/features/admin/admin_hotel_desk.dart:4413</code></p>
+<ul>
+<li>Code: <code>'The selected supplier for ${r.number} will be told '</code></li>
+<li>Experience: The confirmation says 'The selected supplier for {number}' and never names the supplier, although the code comment says this step is 'confirmed with the vendor named' (:4120-4123). The name appears only in the result message afterwards.</li>
+<li>Fix: Name the supplier and the confirmed amount in the confirmation.</li>
+</ul>
+<p><strong>G06-P22</strong> (wording corrected on verification) · error-state · G06-S5 · <code>lib/features/admin/admin_hotel_desk.dart:4475</code></p>
+<ul>
+<li>Code: <code>content: Text('${pay ? 'Issue request' : 'Booking request'} '</code></li>
+<li>Experience: On failure the message is 'Issue request failed: ' plus the server's text. It does not say whether the supplier's sheet was already updated, so staff cannot tell whether to retry or to phone. When the wait simply runs out, the same heading is put in front of a message that says the opposite (G06-P82).</li>
+<li>Fix: State what is known ('Nothing was sent' or 'The sheet may have been updated — check before retrying') in plain words.</li>
+</ul>
+<p><strong>G06-P25</strong> · empty-state · G06-S7 · <code>lib/features/admin/admin_hotel_desk.dart:4578</code></p>
+<ul>
+<li>Code: <code>_ =&gt; 'Reopen this quote',</code></li>
+<li>Experience: The 'Reopen this quote' dialog is a title and two buttons with no text. It does not say that the quote goes back to 'Awaiting review' or that another supplier may already be approved.</li>
+<li>Fix: Replace with a one-line explanation, or an Undo link on the tile.</li>
+</ul>
+<p><strong>G06-P28</strong> · label-jargon · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:5341</code></p>
+<ul>
+<li>Code: <code>'done' =&gt; ('AI EXTRACTED', StatusTone.good),</code></li>
+<li>Experience: The badges speak the system's language: 'AI EXTRACTED', 'EXTRACT FAILED', 'AI OFF', 'MEDIA REMOVED', 'PROCESSING', and on the attachment 'not filed yet' and 'Remove this media from the quote'; the facts line ends 'synced {time}'.</li>
+<li>Fix: Use plain words: 'Details read', 'Checked by staff', 'Please check', 'Could not read', 'Reading…', 'Attachment removed', 'Saving a copy…', 'Received {time}'.</li>
+</ul>
+<p><strong>G06-P29</strong> · accessibility-contrast · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:4716</code></p>
+<ul>
+<li>Code: <code>fontSize: 8.5,</code></li>
+<li>Experience: 'BEST VALUE', 'CHEAPEST' and the read-status badges are set at 8.5px (also :4738, :5358), and the cost and margin line at 10.5px (:4944). These carry the comparison's verdict and are the smallest text on the screen.</li>
+<li>Fix: Use the badge component at the standard caption size (11-12px) with checked contrast.</li>
+</ul>
+<p><strong>G06-P30</strong> · hierarchy · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:4757</code></p>
+<ul>
+<li>Code: <code>' · synced ${_dt(q.syncedAt)}',</code></li>
+<li>Experience: Availability, room type, meal plan, validity, the supplier's notes and the sync time are joined into one sentence with dots (:4751-4757). 'NOT available' — the fact that disables Approve — is just the first words of that sentence, in the same grey.</li>
+<li>Fix: Show availability as a badge and the other facts as labelled items; show validity with the shared validity indicator.</li>
+</ul>
+<p><strong>G06-P32</strong> · perceived-performance · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:4961</code></p>
+<ul>
+<li>Code: <code>tooltip: 'Quotation PDF (customer price only)',</code></li>
+<li>Experience: The PDF icon reads the bank details, builds the document and starts a download with no busy state on the icon; the WhatsApp icon is simply grey when the request has no phone number, with the same tooltip as when it works (:5047-5051).</li>
+<li>Fix: Give icon actions a busy state and a reason when disabled.</li>
+</ul>
+<p><strong>G06-P33</strong> · label-jargon · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:5077</code></p>
+<ul>
+<li>Code: <code>child: const Text('Revise', style: TextStyle(fontSize: 12)),</code></li>
+<li>Experience: 'Revise' suggests the agent will edit the quote. It actually asks the supplier for a new price, as its dialog title says ('Ask {vendor} to re-quote').</li>
+<li>Fix: Label it 'Ask for new price'.</li>
+</ul>
+<p><strong>G06-P35</strong> · consistency · G06-S9 · <code>lib/features/admin/admin_hotel_desk.dart:4872</code></p>
+<ul>
+<li>Code: <code>child: const Text('Remove')),</code></li>
+<li>Experience: Destructive confirmations in this range are styled three ways: red ('Delete permanently', 'Reject', 'Turn it off', 'Cancel request'), default blue-navy filled ('Remove', 'Revoke'), and custom navy ('Approve'). The dismiss button is variously 'Cancel', 'Keep' and 'Keep it on'.</li>
+<li>Fix: One destructive-confirm component: red confirm button naming the action, and a 'Keep …' dismiss button.</li>
+</ul>
+<p><strong>G06-P36</strong> · error-state · G06-S10 · <code>lib/features/admin/admin_hotel_desk.dart:5030</code></p>
+<ul>
+<li>Code: <code>title: const Text('Email not sent'),</code></li>
+<li>Experience: The failure dialog shows the exception text with only the word 'Exception: ' removed, so staff may read a server or network error string.</li>
+<li>Fix: Map failures to a short reason and what to do next.</li>
+</ul>
+<p><strong>G06-P39</strong> · responsive · G06-S11 · <code>lib/features/admin/admin_hotel_desk.dart:5423</code></p>
+<ul>
+<li>Code: <code>child: Row(children: [</code></li>
+<li>Experience: The fields are in fixed pairs. On a phone each is about 140px wide, so labels such as 'Depart date (YYYY-MM-DD)' and 'Return flight number' are cut, and the dialog title names only the request, not the supplier.</li>
+<li>Fix: One column on narrow screens; title 'Flight details — {supplier}'.</li>
+</ul>
+<p><strong>G06-P40</strong> (severity corrected: was major) · label-jargon · G06-S12 · <code>lib/features/admin/admin_hotel_desk.dart:5566</code></p>
+<ul>
+<li>Code: <code>'Suppliers moved from "hotelVendors" to "vendors" — the '</code></li>
+<li>Experience: The banner explains itself with database collection names — 'Suppliers moved from "hotelVendors" to "vendors"' — and a failure reads 'Could not migrate: ' plus raw exception text (:5537). The heading and the button are in plain words and the banner only appears while un-moved suppliers exist, so staff can still act on it.</li>
+<li>Fix: Say 'Some suppliers from the old supplier list are not shown here yet' and 'Add them to this list'.</li>
+</ul>
+<p><strong>G06-P49</strong> (wording corrected on verification) · hierarchy · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5748</code></p>
+<ul>
+<li>Code: <code>trailing: Row(mainAxisSize: MainAxisSize.min,</code></li>
+<li>Experience: Each row has up to five icon-only buttons in a line (a tooltip is their only label), with the red delete icon next to edit; clicking the row itself does nothing, unlike the REQUESTS table where a row opens. There is no search, sort or status filter on the list.</li>
+<li>Fix: Row click opens the vendor; other actions in a row menu with Delete last and separated; add search and filters.</li>
+</ul>
+<p><strong>G06-P50</strong> · error-state · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5964</code></p>
+<ul>
+<li>Code: <code>.showSnackBar(SnackBar(content: Text('Could not delete: $e')));</code></li>
+<li>Experience: Failures across the tab print the raw exception after a short prefix: 'Could not delete: …', 'Could not migrate: …' (:5537), the sync error (:5770), 'Nothing was saved: …' (:6522, :8015).</li>
+<li>Fix: Plain-language error messages with the technical detail available to copy.</li>
+</ul>
+<p><strong>G06-P51</strong> · consistency · G06-S13 · <code>lib/features/admin/admin_hotel_desk.dart:5653</code></p>
+<ul>
+<li>Code: <code>label: const Text('Excel'),</code></li>
+<li>Experience: Here the exports are labelled buttons 'Excel' and 'PDF'; on the REQUESTS tab next door they are unlabelled icons whose tooltip says 'Export these {n} to CSV' (:2428) although the file is .xlsx.</li>
+<li>Fix: One 'Export' menu (Excel, PDF) used the same way on every list.</li>
+</ul>
+<p><strong>G06-P54</strong> · label-jargon · G06-S16 · <code>lib/features/admin/admin_hotel_desk.dart:6102</code></p>
+<ul>
+<li>Code: <code>: v.serviceKeys.join(', ')),</code></li>
+<li>Experience: 'Services' lists the stored keys ('flight, groupTicket') instead of the names used on the chips ('Air tickets', 'Group tickets'). The export's 'Services' column does the same (:5825).</li>
+<li>Fix: Show service names.</li>
+</ul>
+<p><strong>G06-P55</strong> · consistency · G06-S16 · <code>lib/features/admin/admin_hotel_desk.dart:6255</code></p>
+<ul>
+<li>Code: <code>width: 170,</code></li>
+<li>Experience: The label column is 170px for every row except 'Drive folder', which uses 110px (:6113), so that row is out of line. The dialog is described as 'everything known about one supplier' but leaves out tier, priority, owner, email, 'Include in auto fan-out', WhatsApp verified and the tab sync time, and shows 'Last sync' without the 'tabs' time the list shows.</li>
+<li>Fix: One detail-list component with consistent label width and all the fields the form holds.</li>
+</ul>
+<p><strong>G06-P56</strong> · perceived-performance · G06-S16 · <code>lib/features/admin/admin_hotel_desk.dart:6226</code></p>
+<ul>
+<li>Code: <code>label: const Text('Test connection'),</code></li>
+<li>Experience: Pressing 'Test connection' fetches the supplier's sheet with no busy state; for several seconds nothing changes, then a second dialog appears.</li>
+<li>Fix: Busy state on the button and the result inline in the connection section.</li>
+</ul>
+<p><strong>G06-P64</strong> · label-jargon · G06-S18 · <code>lib/features/admin/admin_hotel_desk.dart:6517</code></p>
+<ul>
+<li>Code: <code>logAs: 'Hotel vendor ${vendor.name}');</code></li>
+<li>Experience: Every vendor save is written to the activity log as 'Hotel vendor {name}', including air-ticket, visa and transport suppliers.</li>
+<li>Fix: Log as 'Vendor {name}'.</li>
+</ul>
+<p><strong>G06-P68</strong> · form-validation · G06-S21 · <code>lib/features/admin/admin_hotel_desk.dart:7168</code></p>
+<ul>
+<li>Code: <code>content: Text('$email loses the sheet immediately. The sheet and '</code></li>
+<li>Experience: 'Revoke access' does not check that there is an email first ('Re-share' does, :7150). With no email the dialog reads ' loses the sheet immediately.' and with a contact name it reads 'Mr Ahmed loses the sheet immediately.'; confirming sends that value to the gateway.</li>
+<li>Fix: Disable 'Revoke access' with the reason until an email is on file.</li>
+</ul>
+<p><strong>G06-P69</strong> · form-validation · G06-S20 · <code>lib/features/admin/admin_hotel_desk.dart:6585</code></p>
+<ul>
+<li>Code: <code>labelText: '6-digit code the vendor received'),</code></li>
+<li>Experience: The code box accepts anything. An empty code closes the dialog silently (:6597); a short one is sent to the server and comes back as 'Not verified: …' in a snackbar behind the form.</li>
+<li>Fix: Six-digit input with inline validation and the result shown beside it.</li>
+</ul>
+<p><strong>G06-P74</strong> · consistency · G06-S24 · <code>lib/features/admin/admin_hotel_desk.dart:8045</code></p>
+<ul>
+<li>Code: <code>f(_category, 'Category (Economy / Premium / 5-Star)'),</code></li>
+<li>Experience: 'Category' is free text with the three expected values written in the label; facilities and room types are comma-separated text; the visibility switch is a bare switch followed by the word 'Visible' or 'Hidden', unlike the labelled switches in the vendor form.</li>
+<li>Fix: Dropdown for category, tag inputs for lists, and a labelled 'Show on website' switch.</li>
+</ul>
+<p><strong>G06-P75</strong> · accessibility-contrast · G06-S23 · <code>lib/features/admin/admin_hotel_desk.dart:7928</code></p>
+<ul>
+<li>Code: <code>icon: const Icon(Icons.edit_outlined, size: 19),</code></li>
+<li>Experience: The pencil on each hotel row is the only IconButton in this range with no tooltip or label (11 of 12 have one).</li>
+<li>Fix: Label it 'Edit'.</li>
+</ul>
+<p><strong>G06-P76</strong> · navigation-dead-end · G06-S23 · <code>lib/features/admin/admin_hotel_desk.dart:7927</code></p>
+<ul>
+<li>Code: <code>trailing: IconButton(</code></li>
+<li>Experience: A hotel can be added and hidden but never deleted or re-ordered from the console, and there is no search. A duplicate or test entry stays in the list for ever as 'HIDDEN'.</li>
+<li>Fix: Row menu with Edit, Hide/Show and Delete (confirmed), plus search and drag-to-order if order matters.</li>
+</ul>
+<p><strong>G06-P78</strong> · status-clarity · G06-S25 · <code>lib/features/admin/admin_hotel_desk.dart:8117</code></p>
+<ul>
+<li>Code: <code>'${r['booking'] ?? ''} · attempt ${r['attempts'] ?? 1} · '</code></li>
+<li>Experience: Each failure line is '{booking} · attempt {n} · {raw error}' at 11px with no date or time, limited to five, read once with no refresh. Staff cannot tell whether a failure is from five minutes or five weeks ago.</li>
+<li>Fix: Show the time of each failure, a plain reason, and a Refresh control.</li>
+</ul>
+<p><strong>G06-P88</strong> [added on verification] · status-clarity · G06-S5 · <code>lib/features/admin/admin_hotel_desk.dart:4469</code></p>
+<ul>
+<li>Code: <code>backgroundColor: waOk ? null : cc.ink800,</code></li>
+<li>Experience: The half-failure message ('sheet updated, but WhatsApp did NOT go out — call them.') is given its own background colour, <code>cc.ink800</code> — the same navy every ordinary snackbar already has (lib/core/theme/app_theme.dart:303). The warning looks exactly like the success message; only the words, and 12 seconds on screen instead of 5, set it apart.</li>
+<li>Fix: Use the warning style for a partial result, with a 'Call supplier' action, and keep it on the request until dismissed.</li>
+</ul>
+<p><strong>G06-P89</strong> [added on verification] · status-clarity · G06-S8 · <code>lib/features/admin/admin_hotel_desk.dart:4746</code></p>
+<ul>
+<li>Code: <code>Icon(Icons.verified,</code></li>
+<li>Experience: The approved quotation is marked only by a faint green tint, a green border and a 15px tick beside the supplier's name (:4672-4689, :4744-4748). The word 'Approved' is nowhere on the tile and the tick has no tooltip. A rejected quote, or one sent back for a new price, is told apart only by a small red line among the cautions — 'Rejected — {reason} (by {email})' or 'Waiting on a revised quote — …' (lib/features/procurement/quote_comparison.dart:221-226).</li>
+<li>Fix: Put a status badge on every card: 'Approved', 'Rejected', 'New price requested', 'Awaiting review'.</li>
+</ul>
+<p><strong>G06-P90</strong> [added on verification] · status-clarity · G06-S26 · <code>lib/features/admin/admin_hotel_desk.dart:5745</code></p>
+<ul>
+<li>Code: <code>? 'unknown — retrying on the next pull'</code></li>
+<li>Experience: When a vendor's last error was only a dropped connection on the agency's side, the row is meant to stay neutral (:5739-5741). It shows, in red with the expand arrow, 'error: unknown — retrying on the next pull' (:7822-7825). Staff see a red 'error' on a supplier that has nothing wrong.</li>
+<li>Fix: Show a neutral grey note ('Last check did not finish — trying again automatically') and keep red for real faults.</li>
+</ul>
 <h2 id="business-logic-flags-not-ux-fixes">Business-logic flags (not UX fixes)</h2>
 <ol>
 <li><code>lib/features/admin/admin_hotel_desk.dart:5270</code> — Approving a quote posts a vendor bill (cost of sales debit, Accounts Payable credit) through AdminRepo.autoPost, which is keyed on voucher type + request number (lib/features/admin/admin_providers.dart:1125-1215): a second approval on the same request does not add a bill, it rewrites the existing one (amount, party, description). <strong>Why it looks odd:</strong> A rejected quote can be put back with 'Reopen' and then approved after another supplier was already approved (:5086-5094). The batch flips the first supplier to rejected (:5162-5172) and the one bill is re-pointed at the new supplier, but the first supplier's acceptance tally stays raised, and a bill that Accounts has already paid or voided is silently rewritten or skipped. Whether changing the approved supplier this way is allowed is a business decision.</li>
@@ -1385,26 +1567,30 @@ grep -oE 'confirmDialog\(|runGuarded\(|EmptyState\(|AsyncSection|AppTable|dialog
 </table></div>
 <h2 id="redesign-recommendations">Redesign recommendations</h2>
 <p>Behaviour and backend calls stay identical in every item below.</p>
-<p><strong>A. Request detail — decision area (G06-S1, G06-S2, G06-S3, G06-S4, G06-S8, G06-S6, G06-S7, G06-S9, G06-S10, G06-S5, G06-S11).</strong> One pattern: a request detail page or wide side panel (full screen on a phone) with a stage stepper at the top showing where the request is.
-- <em>Quotations</em> as stacked cards: supplier and status badge; the customer's price as the headline with cost and margin beneath; facts as labelled items (availability badge, validity shown with the shared validity indicator, room, meal, notes); the comparison reason and cautions; attachment with its read status. One primary button per card ('Approve') and a 'More' menu: Download PDF, Email to customer, WhatsApp to customer, Ask for a new price, Reject. Flight details only on ticket services.
-- <em>Single primary action per stage</em> in a sticky footer: approve a quotation › 'Ask supplier to hold' › 'Tell supplier to issue' › 'Issue voucher'. Everything else, including manual status changes, in a 'More' / 'Change status' menu that marks the current status and confirms any change the customer will see.
-- <em>Results stay on the page</em>: an inline result line under the action and an entry in the timeline ('Supplier told to issue — sheet updated, WhatsApp not delivered: call them'), plus a toast drawn above dialogs. No raw exception text.
-- <em>Approval</em> keeps its confirmation content and gains a visible step list while it runs, with 'Finish approval' if a step fails.
-- <em>Shared components needed</em>: QuoteCard, StageStepper, ConfirmDialog (neutral and destructive variants), ActionResult (inline), Toast, Badge, FormDialog with date/time pickers, DisabledReason tooltip.
-- <em>States</em>: the dialog shell already has loading / gone states in part 1; add busy states to every button, and guarded writes with plain messages for every action.
-- <em>Narrow</em>: cards stack; the footer shows the primary button full width and a 'More' button; dialogs become full-screen sheets.</p>
+<p><strong>A. Request detail — decision area (G06-S1, G06-S2, G06-S3, G06-S4, G06-S8, G06-S6, G06-S7, G06-S9, G06-S10, G06-S5, G06-S11).</strong> One pattern: a request detail page or wide side panel (full screen on a phone) with a stage stepper at the top showing where the request is.</p>
+<ul>
+<li><em>Quotations</em> as stacked cards: supplier and status badge; the customer's price as the headline with cost and margin beneath; facts as labelled items (availability badge, validity shown with the shared validity indicator, room, meal, notes); the comparison reason and cautions; attachment with its read status. One primary button per card ('Approve') and a 'More' menu: Download PDF, Email to customer, WhatsApp to customer, Ask for a new price, Reject. Flight details only on ticket services.</li>
+<li><em>Single primary action per stage</em> in a sticky footer: approve a quotation › 'Ask supplier to hold' › 'Tell supplier to issue' › 'Issue voucher'. Everything else, including manual status changes, in a 'More' / 'Change status' menu that marks the current status and confirms any change the customer will see.</li>
+<li><em>Results stay on the page</em>: an inline result line under the action and an entry in the timeline ('Supplier told to issue — sheet updated, WhatsApp not delivered: call them'), plus a toast drawn above dialogs. No raw exception text.</li>
+<li><em>Approval</em> keeps its confirmation content and gains a visible step list while it runs, with 'Finish approval' if a step fails.</li>
+<li><em>Shared components needed</em>: QuoteCard, StageStepper, ConfirmDialog (neutral and destructive variants), ActionResult (inline), Toast, Badge, FormDialog with date/time pickers, DisabledReason tooltip.</li>
+<li><em>States</em>: the dialog shell already has loading / gone states in part 1; add busy states to every button, and guarded writes with plain messages for every action.</li>
+<li><em>Narrow</em>: cards stack; the footer shows the primary button full width and a 'More' button; dialogs become full-screen sheets.</li>
+</ul>
 <p><strong>B. Vendors (G06-S13, G06-S12, G06-S16, G06-S15, G06-S14, G06-S17).</strong> The standard list-page pattern shared with Customers / Vendors (finance) / Quotations: page header with title, one primary 'Add vendor', and an overflow for 'Export to Excel' / 'Export to PDF'; search plus filters (service, status); table columns Vendor, Services, Status, Connection, Last reply, Accepted; row click opens the vendor; a row menu holds Edit, Check connection, Delete. Skeleton rows, a designed empty state ('No suppliers yet' + 'Add vendor'), an explained error with 'Try again'. The old-list notice uses the shared notice banner and counts against the unfiltered list. One 'Check connection' feature replaces the three tests and reports in two plain lines. On a phone: cards with name, status badge and a menu.</p>
 <p><strong>C. Vendor form and sheet tools (G06-S18, G06-S19, G06-S20, G06-S21, G06-S22).</strong> A page or wide panel in four titled sections: <em>About the supplier</em> (name<em>, contact person, WhatsApp number</em>, email, owner); <em>What we send them</em> (services, tier, priority, 'Send new requests automatically', 'Active', notify us when they quote); <em>WhatsApp</em> (message on every request, verify number as an inline two-step control); <em>Their Google Sheet</em> (a status line, one primary action for the current state — 'Create their sheet' or 'Update sheet layout' — and an 'Advanced' menu for Check layout, Repair formatting, Preview changes, Share again, Make private, Remove access, Move to company sheet, Test). Required markers and inline validation; a sticky 'Save' with a saving state and toast; unsaved-changes prompt; details that need Save kept visibly apart from actions that happen now. Keep the pinned progress strip (seconds counter, reserved height, selectable result) and make it the shared 'long-running action' component. Save writes only the fields the form edits.</p>
 <p><strong>D. Hotels (G06-S23, G06-S24).</strong> Same list-page and form patterns as B and C, placed with the other website content: table with thumbnail, name, city, stars and a 'Show on website' toggle; search; 'Add hotel' primary; row menu with Edit, Hide / Show, Delete. Form with required name and city, pickers for category and stars, image preview, hidden by default until complete.</p>
 <p><strong>E. Booking sync failures (G06-S25).</strong> A small 'Sync health' block inside the booking-sheet settings: checking / all clear as of {time} / could not check + Retry, and dated failure lines in plain words.</p>
 <p><strong>Patterns to share across the console (from this range).</strong> (1) Destructive confirm with a named red action and a 'Keep …' dismiss — today six variants here. (2) Guarded action: busy state, inline result, plain error — today each button hand-rolls its own, or has none. (3) Async list: skeleton / empty / error — today 'value ?? []'. (4) Disabled-with-reason. (5) Copy-with-confirmation. (6) Long-running action strip.</p>
-<p><strong>Added on verification.</strong>
-- <em>Words on a form must be true.</em> The vendor form's two helper texts about services and priority (G06-P79, G06-P80) contradict the server. The redesign must not carry them over: get the business decision first (flags 16 and 24), then write the label to match, and prefer controls that cannot be mis-set (at least one service required, or an explicit 'All services'; an ordered list instead of a free number).
-- <em>'Still running' is a state, not an error</em> (G06-P82). The shared guarded-action pattern needs three outcomes — done, failed, still running — and the third keeps the action locked and reports on the request when the result lands.
-- <em>Every decision needs a way back</em> (G06-P87). An approved quotation card carries 'Change approved supplier' once the money rule is decided.
-- <em>Offer only what the server will allow</em> (G06-P81, G06-P83). A button is enabled only when the call behind it can succeed for this user; otherwise it is disabled with the reason.
-- <em>Filtered-empty is not first-use empty</em> (G06-P85). The shared list page needs both empty states and a visible active-filter chip.
-- <em>Status as a badge with a word</em> (G06-P89, G06-P90, G06-P88): approved / rejected / new price requested on quotation cards; neutral, warning and error styles that actually differ.</p>
+<p><strong>Added on verification.</strong></p>
+<ul>
+<li><em>Words on a form must be true.</em> The vendor form's two helper texts about services and priority (G06-P79, G06-P80) contradict the server. The redesign must not carry them over: get the business decision first (flags 16 and 24), then write the label to match, and prefer controls that cannot be mis-set (at least one service required, or an explicit 'All services'; an ordered list instead of a free number).</li>
+<li><em>'Still running' is a state, not an error</em> (G06-P82). The shared guarded-action pattern needs three outcomes — done, failed, still running — and the third keeps the action locked and reports on the request when the result lands.</li>
+<li><em>Every decision needs a way back</em> (G06-P87). An approved quotation card carries 'Change approved supplier' once the money rule is decided.</li>
+<li><em>Offer only what the server will allow</em> (G06-P81, G06-P83). A button is enabled only when the call behind it can succeed for this user; otherwise it is disabled with the reason.</li>
+<li><em>Filtered-empty is not first-use empty</em> (G06-P85). The shared list page needs both empty states and a visible active-filter chip.</li>
+<li><em>Status as a badge with a word</em> (G06-P89, G06-P90, G06-P88): approved / rejected / new price requested on quotation cards; neutral, warning and error styles that actually differ.</li>
+</ul>
 <h2 id="refuted-on-verification">Refuted on verification</h2>
 <p>None. Each of the 78 original problems was opened at its cited line and re-read against the code, the data layer it calls and <code>firestore.rules</code>; all 78 describe what the code does. What changed instead:</p>
 <ul>

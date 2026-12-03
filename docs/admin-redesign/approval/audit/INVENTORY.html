@@ -111,7 +111,7 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="console-inventory-every-screen-dialog-and-panel">Console inventory: every screen, dialog and panel</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="console-inventory-every-screen-dialog-and-panel">Console inventory: every screen, dialog and panel</h1>
 <p>Generated from the 15 group files (G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G14, GX). 369 entries. Columns copied from the audit; 'design system' says whether the screen uses the older console kit, the newer one, or a mix.</p>
 <h2 id="g01--console-shell-sign-in-navigation-sidebar-top-bar-notifications">G01 · Console shell: sign-in, navigation, sidebar, top bar, notifications</h2>
 <div class="scroll"><table>
@@ -465,7 +465,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G02-S2</td>
-<td>Greeting banner ('Good morning, <first name>')</td>
+<td>Greeting banner ('Good morning, &lt;first name&gt;')</td>
 <td>banner</td>
 <td>Dashboard</td>
 <td>lib/features/admin/admin_dashboard_home.dart:143</td>
@@ -914,7 +914,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G03-S5</td>
-<td>New quotation — <service> / <MFLY number> — <service> (the builder pa…</td>
+<td>New quotation — &lt;service&gt; / &lt;MFLY number&gt; — &lt;service&gt; (the builder pa…</td>
 <td>page</td>
 <td>Quotations</td>
 <td>lib/features/admin/quotation/admin_quotation_builder.dart:1144</td>
@@ -953,7 +953,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G03-S8</td>
-<td>You have an autosaved draft for <customer> … (restore banner)</td>
+<td>You have an autosaved draft for &lt;customer&gt; … (restore banner)</td>
 <td>banner</td>
 <td>Quotations</td>
 <td>lib/features/admin/quotation/admin_quotation_builder.dart:1090</td>
@@ -1467,7 +1467,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G04-S19</td>
-<td>Issue-and-open voucher (snackbar 'Voucher <number> for <subject>')</td>
+<td>Issue-and-open voucher (snackbar 'Voucher &lt;number&gt; for &lt;subject&gt;')</td>
 <td>widget</td>
 <td>Shared</td>
 <td>lib/features/admin/voucher_action.dart:30</td>
@@ -1480,7 +1480,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G04-S20</td>
-<td><subject> is not ready for a voucher</td>
+<td>&lt;subject&gt; is not ready for a voucher</td>
 <td>dialog</td>
 <td>Shared</td>
 <td>lib/features/admin/voucher_action.dart:43</td>
@@ -1695,7 +1695,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S13</td>
-<td>Send <request number> to vendors / Re-send <request number> to vendor…</td>
+<td>Send &lt;request number&gt; to vendors / Re-send &lt;request number&gt; to vendor…</td>
 <td>dialog</td>
 <td>Procurement Desk</td>
 <td>lib/features/admin/admin_hotel_desk.dart:3012</td>
@@ -1708,7 +1708,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S14</td>
-<td>Communications — <request number></td>
+<td>Communications — &lt;request number&gt;</td>
 <td>dialog</td>
 <td>Procurement Desk</td>
 <td>lib/features/admin/admin_hotel_desk.dart:3296</td>
@@ -1721,7 +1721,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S15</td>
-<td>Delete <request number>?</td>
+<td>Delete &lt;request number&gt;?</td>
 <td>dialog</td>
 <td>Procurement Desk</td>
 <td>lib/features/admin/admin_hotel_desk.dart:3757</td>
@@ -1734,7 +1734,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S16</td>
-<td><request number> — <customer name> (request dialog)</td>
+<td>&lt;request number&gt; — &lt;customer name&gt; (request dialog)</td>
 <td>dialog</td>
 <td>Procurement Desk</td>
 <td>lib/features/admin/admin_hotel_desk.dart:3849</td>
@@ -1747,7 +1747,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S17</td>
-<td><request number> — complete submission</td>
+<td>&lt;request number&gt; — complete submission</td>
 <td>dialog</td>
 <td>Procurement Desk</td>
 <td>lib/features/admin/admin_hotel_desk.dart:3566</td>
@@ -1786,7 +1786,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S20</td>
-<td>Cancel <request number>?</td>
+<td>Cancel &lt;request number&gt;?</td>
 <td>dialog</td>
 <td>Procurement Desk</td>
 <td>lib/features/admin/admin_hotel_desk.dart:4173</td>
@@ -1799,7 +1799,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S21</td>
-<td>Supplier booking card ('Booking filed by <vendor>' / 'ISSUED by &lt;vend…</td>
+<td>Supplier booking card ('Booking filed by &lt;vendor&gt;' / 'ISSUED by &lt;vend…</td>
 <td>widget</td>
 <td>Procurement Desk</td>
 <td>lib/features/admin/admin_hotel_desk.dart:4214</td>
@@ -1838,7 +1838,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S24</td>
-<td>Ask <vendor> to re-quote / Reject this quote / Reopen this quote</td>
+<td>Ask &lt;vendor&gt; to re-quote / Reject this quote / Reopen this quote</td>
 <td>dialog</td>
 <td>Procurement Desk</td>
 <td>lib/features/admin/admin_hotel_desk.dart:4568</td>
@@ -2346,7 +2346,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G07-S7</td>
-<td><Service> — sample message</td>
+<td>&lt;Service&gt; — sample message</td>
 <td>dialog</td>
 <td>Procurement Desk</td>
 <td>lib/features/admin/vendor_pipeline_dialogs.dart:1098</td>
@@ -2769,7 +2769,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G08-S18</td>
-<td>Add a service / Edit <service, in lower case> (e.g. 'Edit air ticket')</td>
+<td>Add a service / Edit &lt;service, in lower case&gt; (e.g. 'Edit air ticket')</td>
 <td>dialog</td>
 <td>Booking CRM</td>
 <td>lib/features/admin/booking_detail.dart:868</td>
@@ -3173,7 +3173,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G10-S8</td>
-<td>New <voucher type> (e.g. 'New Sale Invoice')</td>
+<td>New &lt;voucher type&gt; (e.g. 'New Sale Invoice')</td>
 <td>dialog</td>
 <td>Shared</td>
 <td>lib/features/admin/admin_finance.dart:938</td>
@@ -3216,7 +3216,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>dialog</td>
 <td>Shared</td>
 <td>lib/features/admin/admin_finance.dart:1752</td>
-<td>Import <n></td>
+<td>Import &lt;n&gt;</td>
 <td>none</td>
 <td>n/a</td>
 <td>raw</td>
@@ -3225,7 +3225,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G10-S12</td>
-<td>New Customer / New Vendor / Edit <name></td>
+<td>New Customer / New Vendor / Edit &lt;name&gt;</td>
 <td>dialog</td>
 <td>Shared</td>
 <td>lib/features/admin/admin_finance.dart:1844</td>
@@ -3238,7 +3238,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G10-S13</td>
-<td><party name> — Ledger</td>
+<td>&lt;party name&gt; — Ledger</td>
 <td>dialog</td>
 <td>Shared</td>
 <td>lib/features/admin/admin_finance.dart:2004</td>
@@ -3277,7 +3277,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G10-S16</td>
-<td>New Booking File / File <file no></td>
+<td>New Booking File / File &lt;file no&gt;</td>
 <td>dialog</td>
 <td>File Costing</td>
 <td>lib/features/admin/admin_finance.dart:2533</td>
@@ -3290,7 +3290,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G10-S17</td>
-<td>Delete file <file no>?</td>
+<td>Delete file &lt;file no&gt;?</td>
 <td>dialog</td>
 <td>File Costing</td>
 <td>lib/features/admin/admin_finance.dart:2703</td>
@@ -3329,7 +3329,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G10-S20</td>
-<td><account name> — Ledger</td>
+<td>&lt;account name&gt; — Ledger</td>
 <td>dialog</td>
 <td>Shared</td>
 <td>lib/features/admin/admin_finance.dart:3023</td>
@@ -3518,7 +3518,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S2</td>
-<td>Delete invoice <number>? / Delete receipt <number>?</td>
+<td>Delete invoice &lt;number&gt;? / Delete receipt &lt;number&gt;?</td>
 <td>dialog</td>
 <td>Invoices &amp; Receipts</td>
 <td>lib/features/admin/admin_invoices.dart:337</td>
@@ -3570,7 +3570,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S6</td>
-<td>Cancel <number>?</td>
+<td>Cancel &lt;number&gt;?</td>
 <td>dialog</td>
 <td>Invoices &amp; Receipts</td>
 <td>lib/features/admin/admin_invoices.dart:747</td>
@@ -3583,7 +3583,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S7</td>
-<td>Delete <number>?</td>
+<td>Delete &lt;number&gt;?</td>
 <td>dialog</td>
 <td>Invoices &amp; Receipts</td>
 <td>lib/features/admin/admin_invoices.dart:781</td>
@@ -3596,7 +3596,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S8</td>
-<td>New B2C Invoice / Edit <number></td>
+<td>New B2C Invoice / Edit &lt;number&gt;</td>
 <td>dialog</td>
 <td>Shared</td>
 <td>lib/features/admin/admin_invoices.dart:916</td>
@@ -3648,7 +3648,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S12</td>
-<td>Costing — <item></td>
+<td>Costing — &lt;item&gt;</td>
 <td>dialog</td>
 <td>Service Costing</td>
 <td>lib/features/admin/admin_finance_saas.dart:482</td>
@@ -3713,11 +3713,11 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S17</td>
-<td>Move Rs <amount> out of Sales?</td>
+<td>Move Rs &lt;amount&gt; out of Sales?</td>
 <td>dialog</td>
 <td>Tax &amp; Charges</td>
 <td>lib/features/admin/admin_finance_saas.dart:1135</td>
-<td>Re-post <n></td>
+<td>Re-post &lt;n&gt;</td>
 <td>n/a</td>
 <td>n/a</td>
 <td>n/a</td>
@@ -3752,7 +3752,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S20</td>
-<td>Add Finance User / <email></td>
+<td>Add Finance User / &lt;email&gt;</td>
 <td>dialog</td>
 <td>Finance Users</td>
 <td>lib/features/admin/admin_finance_saas.dart:1382</td>
@@ -3778,7 +3778,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S22</td>
-<td>Statement — <party name></td>
+<td>Statement — &lt;party name&gt;</td>
 <td>dialog</td>
 <td>Shared</td>
 <td>lib/features/admin/finance_statement.dart:37</td>
@@ -3804,7 +3804,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S24</td>
-<td>Import finished — <summary></td>
+<td>Import finished — &lt;summary&gt;</td>
 <td>dialog</td>
 <td>Statements</td>
 <td>lib/features/admin/finance_statement.dart:639</td>
@@ -3830,7 +3830,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S26</td>
-<td>Journal <ref> posted</td>
+<td>Journal &lt;ref&gt; posted</td>
 <td>panel</td>
 <td>Journal Entry</td>
 <td>lib/features/admin/admin_journal.dart:174</td>
@@ -4175,7 +4175,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G12-S21</td>
-<td>Publish /promo/<slug>?</td>
+<td>Publish /promo/&lt;slug&gt;?</td>
 <td>dialog</td>
 <td>Marketing Pages</td>
 <td>lib/features/admin/admin_marketing.dart:349</td>
@@ -4201,7 +4201,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G12-S23</td>
-<td>New campaign / Edit — <slug></td>
+<td>New campaign / Edit — &lt;slug&gt;</td>
 <td>dialog</td>
 <td>Marketing Pages</td>
 <td>lib/features/admin/admin_marketing.dart:1093</td>
@@ -4351,7 +4351,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S3</td>
-<td>New Package / Service (edit: Edit "<title>")</td>
+<td>New Package / Service (edit: Edit "&lt;title&gt;")</td>
 <td>dialog</td>
 <td>Packages &amp; Services</td>
 <td>lib/features/admin/admin_packages.dart:417</td>
@@ -4364,7 +4364,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S4</td>
-<td>Delete "<title>"?</td>
+<td>Delete "&lt;title&gt;"?</td>
 <td>dialog</td>
 <td>Packages &amp; Services</td>
 <td>lib/features/admin/admin_packages.dart:287</td>
@@ -4507,7 +4507,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S15</td>
-<td>Delete "<label>"? (Services &amp; Rates)</td>
+<td>Delete "&lt;label&gt;"? (Services &amp; Rates)</td>
 <td>dialog</td>
 <td>Services &amp; Rates</td>
 <td>lib/features/admin/admin_services_cms.dart:588</td>
@@ -4533,7 +4533,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S17</td>
-<td>New Visa (edit: Edit <country>)</td>
+<td>New Visa (edit: Edit &lt;country&gt;)</td>
 <td>dialog</td>
 <td>Visas</td>
 <td>lib/features/admin/admin_visas.dart:129</td>
@@ -4546,7 +4546,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S18</td>
-<td>Reset <country> to defaults?</td>
+<td>Reset &lt;country&gt; to defaults?</td>
 <td>dialog</td>
 <td>Visas</td>
 <td>lib/features/admin/admin_visas.dart:231</td>
@@ -4780,7 +4780,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S36</td>
-<td>Import <module> (step 1: Sample template / Choose file)</td>
+<td>Import &lt;module&gt; (step 1: Sample template / Choose file)</td>
 <td>dialog</td>
 <td>Shared</td>
 <td>lib/core/utils/export/import_preview.dart:70</td>
@@ -4793,7 +4793,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S37</td>
-<td>Preview — <module title></td>
+<td>Preview — &lt;module title&gt;</td>
 <td>dialog</td>
 <td>Shared</td>
 <td>lib/core/utils/export/import_preview.dart:135</td>
@@ -4878,7 +4878,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G14-S4</td>
-<td>Delete <email>?</td>
+<td>Delete &lt;email&gt;?</td>
 <td>dialog</td>
 <td>User Management</td>
 <td>lib/features/admin/admin_staff.dart:309</td>
@@ -4904,7 +4904,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G14-S6</td>
-<td>Create User / Edit <email></td>
+<td>Create User / Edit &lt;email&gt;</td>
 <td>dialog</td>
 <td>User Management</td>
 <td>lib/features/admin/admin_staff.dart:494</td>
@@ -5125,7 +5125,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G14-S23</td>
-<td>Connection OK / Connection test failed — <name></td>
+<td>Connection OK / Connection test failed — &lt;name&gt;</td>
 <td>dialog</td>
 <td>Google Sheets</td>
 <td>lib/features/admin/admin_sheets.dart:133</td>
@@ -5151,7 +5151,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G14-S25</td>
-<td>Connect Google Sheet / Edit "<name>"</td>
+<td>Connect Google Sheet / Edit "&lt;name&gt;"</td>
 <td>dialog</td>
 <td>Google Sheets</td>
 <td>lib/features/admin/admin_sheets.dart:485</td>
@@ -5164,7 +5164,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G14-S26</td>
-<td>Column mapping — <name></td>
+<td>Column mapping — &lt;name&gt;</td>
 <td>dialog</td>
 <td>Google Sheets</td>
 <td>lib/features/admin/admin_sheets.dart:623</td>

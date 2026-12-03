@@ -111,7 +111,7 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="g09-booking-crm--documents-calendar-costing-and-reports--audit">G09 Booking CRM — documents, calendar, costing and reports — audit</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="g09-booking-crm--documents-calendar-costing-and-reports--audit">G09 Booking CRM — documents, calendar, costing and reports — audit</h1>
 <p>Verified 2026-12-03 by an independent re-read: 0 refuted, 8 corrected, 0 screens added, 6 problems added.</p>
 <p>(Corrections: G09-P5 severity major to minor and wording; G09-P8 and G09-P36 wording (tooltips also open on long-press); G09-P27 wording with measured widths; S13 report count 27; business flag 1 line number; business flag 13 arithmetic; must-keep 1 test wording; the MF-RPT line in exporter.dart is :73, not :72. Every screen, label and line in the inventory was re-checked against the source; the completeness grep found no screen, dialog, tab or menu the auditor missed.)</p>
 <h2 id="summary-for-synthesis">Summary for synthesis</h2>
@@ -199,16 +199,18 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 </tbody>
 </table></div>
-<p>I also read these for context, without auditing them:
-- admin_booking_crm.dart:228-345 (entry points)
-- booking_detail.dart:60-115 (where the panels sit)
-- booking_providers.dart:35-219 (bookingMoney, canSeeBookingCosts, windows)
-- booking_repo.dart:118-138 (save)
-- admin_ui.dart (runGuarded, dialogWidth, FilterDropdown)
-- admin_responsive.dart (DualPane)
-- exporter.dart:1-110
-- notifications.dart:236-265
-- booking_spec.dart:568-590</p>
+<p>I also read these for context, without auditing them:</p>
+<ul>
+<li>admin_booking_crm.dart:228-345 (entry points)</li>
+<li>booking_detail.dart:60-115 (where the panels sit)</li>
+<li>booking_providers.dart:35-219 (bookingMoney, canSeeBookingCosts, windows)</li>
+<li>booking_repo.dart:118-138 (save)</li>
+<li>admin_ui.dart (runGuarded, dialogWidth, FilterDropdown)</li>
+<li>admin_responsive.dart (DualPane)</li>
+<li>exporter.dart:1-110</li>
+<li>notifications.dart:236-265</li>
+<li>booking_spec.dart:568-590</li>
+</ul>
 <h2 id="screen-inventory">Screen inventory</h2>
 <h3 id="g09-s1-documents-panel-in-the-booking-detail">G09-S1 DOCUMENTS (panel in the booking detail)</h3>
 <ul>
@@ -230,7 +232,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Narrow:</strong> the header Row has a Text, InfoHint, Spacer and one pill, which is fine. The rows use Expanded plus up to two text buttons (see S2).</li>
 <li><strong>Design system:</strong> old (<code>cc.gold600</code>, <code>cc.error</code>, <code>cc.success</code>, <code>AppType.eyebrow</code>, <code>AdminPanel</code>).</li>
 </ul>
-<h3 id="g09-s2-required-document-row----optional">G09-S2 Required document row ('<label>' / '<label> (optional)')</h3>
+<h3 id="g09-s2-required-document-row----optional">G09-S2 Required document row ('&lt;label&gt;' / '&lt;label&gt; (optional)')</h3>
 <ul>
 <li><strong>Where:</strong> booking_documents_panel.dart:103 <code>_SlotRow</code>.</li>
 <li><strong>Who:</strong> 'Open' for everyone; 'Upload'/'Replace' need bookings.update.</li>
@@ -262,7 +264,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
   2. Size check: over 600 KB (<code>kBookingDocMaxBytes</code>, booking_documents.dart:33) shows a red toast: '${file.name} is N KB. The limit is 600 KB — photograph the page rather than scanning it, or reduce the quality.' (:224-229). Good.
   3. The MIME type is guessed from the extension (:232-239).
   4. <code>runGuarded</code> → <code>BookingDocRepo.upload</code>, a batch that writes the metadata doc, blob/main and a timeline 'Document uploaded', and merges <code>supersededAt</code> onto the previous file (booking_documents.dart:198-247).
-  5. Toast on denial: 'Uploading a booking document needs "bookings.update".' Toast on success: '${file.name} saved.' or '${file.name} saved. The previous version is kept.' (:254-257). Any other error: 'Failed: <raw>' (runGuarded).
+  5. Toast on denial: 'Uploading a booking document needs "bookings.update".' Toast on success: '${file.name} saved.' or '${file.name} saved. The previous version is kept.' (:254-257). Any other error: 'Failed: &lt;raw&gt;' (runGuarded).
   6. <code>pushNotification</code> with event 'booking.docs' to the department and the assignee (:263-275). This is unguarded (G09-P20).</li>
 <li><strong>Loading/progress:</strong> none. Buttons stay active during the encode and write (G09-P5).</li>
 <li><strong>Destructive:</strong> 'Replace' does not delete; the old file is kept. No confirm is needed.</li>
@@ -288,7 +290,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Who:</strong> anyone with Booking CRM access.</li>
 <li><strong>Layout:</strong> toolbar (S7), chips (S8), then the grid (S9) or the day list (S10). Month view is the default (:29).</li>
 <li><strong>Data:</strong></li>
-<li>Events come from <code>calendarEvents</code> (booking_calendar.dart:168): service start ('<startLabel> — <service>', e.g. 'Check-in — Hotel'), service end, each deadline (its kind label), and each task due date.</li>
+<li>Events come from <code>calendarEvents</code> (booking_calendar.dart:168): service start ('&lt;startLabel&gt; — &lt;service&gt;', e.g. 'Check-in — Hotel'), service end, each deadline (its kind label), and each task due date.</li>
 <li>Cancelled and on-hold bookings give nothing (booking_calendar.dart:96).</li>
 <li>Waived tasks are skipped. Done tasks are shown struck through.</li>
 <li><strong>Loading:</strong> none of its own. The parent shows <code>AsyncSection</code> until the first value (admin_booking_crm.dart:234-241).</li>
@@ -327,7 +329,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Cells:</strong></li>
 <li>Cell width is <code>box.maxWidth / 7</code>. Height is <code>(maxHeight-26)/rows</code> clamped between 96 and 320 (:130-154).</li>
 <li>Today has a gold border. Days from other months use the paper colour.</li>
-<li>Each event is a one-line chip: '<customer or booking no.> · <title>', 10.5px, ellipsised. The left bar colour comes from <code>_eventColour</code>, and done events are struck through (:224-236).</li>
+<li>Each event is a one-line chip: '&lt;customer or booking no.&gt; · &lt;title&gt;', 10.5px, ellipsised. The left bar colour comes from <code>_eventColour</code>, and done events are struck through (:224-236).</li>
 <li>Each chip has a Tooltip (hover only) with the title, customer · booking number and detail (:211-214).</li>
 <li>Tapping a chip calls <code>showBookingDetail</code> (:210).</li>
 <li><strong>Overflow:</strong> a cell's events scroll inside it with no '+N more' (G09-P9). The comment at :131-132 promises a "+3" that does not exist.</li>
@@ -341,7 +343,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Rows:</strong> an <code>AdminPanel</code> with a <code>ListTile</code>. Each row has:</li>
 <li>a 4px colour bar;</li>
 <li>the title at 14px, struck through if done;</li>
-<li>a subtitle 'HH:MM <tzLabel> · customer · booking no. · detail' (:270-276). The time is the browser-local time but the label is the event's own zone (G09-P7);</li>
+<li>a subtitle 'HH:MM &lt;tzLabel&gt; · customer · booking no. · detail' (:270-276). The time is the browser-local time but the label is the event's own zone (G09-P7);</li>
 <li>a trailing <code>StatusPill(kind.label)</code>.</li>
 <li><strong>Tap:</strong> opens the booking.</li>
 <li><strong>Narrow:</strong> ok.</li>
@@ -355,12 +357,12 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Primary action:</strong> 'Add a cost' (TextButton.icon, :89-94) → S12.</li>
 <li><strong>Data shown:</strong></li>
 <li>Eyebrow 'COSTING &amp; PROFIT' with the InfoHint: 'Only staff with "View &amp; manage costing" see this panel at all. Nothing here posts to the ledger — the invoice does that. These figures decide the margin the owner reads, not the books.' (:84-87).</li>
-<li>'PER SERVICE' (9px eyebrow): '<service> · <supplier or —>' and 'PKR <int>' for every component, including cancelled ones (:99-110).</li>
+<li>'PER SERVICE' (9px eyebrow): '&lt;service&gt; · &lt;supplier or —&gt;' and 'PKR &lt;int&gt;' for every component, including cancelled ones (:99-110).</li>
 <li>'OTHER COSTS' with the InfoHint 'A courier, a bank charge, an internal expense, or a correction when a supplier's final invoice did not match the quote.' Each line can have an X IconButton, tooltip 'Remove this cost' (:176-182). Empty state: 'None recorded.' (:124).</li>
 <li>Three figures:<ul>
-<li>'SELLING' 'PKR n', captioned 'from invoice <no.>' or 'estimate — no invoice yet';</li>
+<li>'SELLING' 'PKR n', captioned 'from invoice &lt;no.&gt;' or 'estimate — no invoice yet';</li>
 <li>'TOTAL COST';</li>
-<li>'GROSS PROFIT' with '<pct>%', green or red (:142-151).</li>
+<li>'GROSS PROFIT' with '&lt;pct&gt;%', green or red (:142-151).</li>
 </ul>
 </li>
 <li>A loss warning: 'This booking is being sold below what it cost. That is either a mistake in the figures or a loss somebody decided to take — worth knowing which.' (:155-159).</li>
@@ -368,7 +370,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>'Add a cost' → S12 → <code>_write</code> → <code>BookingRepo.save(b.copyWith(otherCosts: …))</code>. That is a Firestore set/merge of the whole booking, plus the timeline entry 'Booking updated'.</li>
 <li>X 'Remove this cost' → <code>_removeCost</code> immediately (:136-138, :210-214). <strong>No confirm</strong> (G09-P2).</li>
 <li><strong>Loading:</strong> none. Invoices come from <code>bookingMoneyProvider</code> and are <code>value ?? []</code>, so while they load Selling is shown as the estimate, captioned 'estimate — no invoice yet' (G09-P37, added on verification).</li>
-<li><strong>Error:</strong> a failed save shows the toast 'Failed: <raw>' (runGuarded).</li>
+<li><strong>Error:</strong> a failed save shows the toast 'Failed: &lt;raw&gt;' (runGuarded).</li>
 <li><strong>Feedback:</strong> none on success (G09-P24).</li>
 <li><strong>Amounts:</strong> no thousands separators (G09-P26).</li>
 <li><strong>Narrow:</strong> the header Row with a Spacer and the 'Add a cost' button overflows at 390px (G09-P27: about 330px of content in about 230px).</li>
@@ -395,7 +397,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Header:</strong> 'Booking reports' (<code>AppType.h2Page</code>) with the subtitle 'Run over the N bookings loaded in this console, within your department.' (:99-104). The close X IconButton has <strong>no tooltip</strong> (:108-111).</li>
 <li><strong>Body:</strong> a <code>DualPane</code>. On narrow screens the picker sits on top in a 220px box and the body goes below.</li>
 <li><strong>Loading:</strong> none. Invoices are <code>value ?? []</code> (G09-P15).</li>
-<li><strong>Error:</strong> silent for invoices. Export failure shows 'Failed: <raw>'.</li>
+<li><strong>Error:</strong> silent for invoices. Export failure shows 'Failed: &lt;raw&gt;'.</li>
 <li><strong>Narrow:</strong> risky (G09-P35).</li>
 <li><strong>Design system:</strong> old.</li>
 </ul>
@@ -405,7 +407,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Groups:</strong></li>
 <li><strong>'OPERATIONS':</strong> 'All bookings', 'Upcoming travel', 'Flight departures', 'Hotel check-ins', 'Hotel check-outs', 'Visa status', 'Pending bookings', 'Overdue tasks', 'Awaiting supplier confirmation', 'Completed bookings', 'Ticketing time limits', 'Free-cancellation deadlines'.</li>
 <li><strong>'MONEY':</strong> 'No invoice raised', 'Refunds owed', 'Cancelled bookings', plus for costing staff 'Profit and margin — per booking', 'Profit by service', 'Profit by day', 'Profit by month'.</li>
-<li><strong>'BY SERVICE':</strong> one '<Service label> bookings' per spec key except hajj. This gives 'Air ticket bookings' ×2, 'Hotel bookings', 'Visa bookings', 'Umrah package bookings', 'Tour bookings', 'Transport bookings' and 'Other service bookings' (G09-P12).</li>
+<li><strong>'BY SERVICE':</strong> one '&lt;Service label&gt; bookings' per spec key except hajj. This gives 'Air ticket bookings' ×2, 'Hotel bookings', 'Visa bookings', 'Umrah package bookings', 'Tour bookings', 'Transport bookings' and 'Other service bookings' (G09-P12).</li>
 <li>The selected row has a gold background and bold text (:166-183). There is no other indicator.</li>
 </ul>
 <h3 id="g09-s15-report-preview-and-export">G09-S15 Report preview and export</h3>
@@ -421,10 +423,10 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Columns:</strong></li>
 <li>Default report: 'Booking', 'Customer', 'Phone', 'Service(s)', 'Status', 'Department', 'Assigned', 'Travel', 'Return', 'Days', 'Ready', 'Open work', 'Overdue', 'Awaiting supplier', 'Request', 'Invoice' (booking_reports.dart:399-403).</li>
 <li>Margin report: 'Booking', 'Customer', 'Service(s)', 'Department', 'Travel', 'Selling', 'Cost', 'Margin', 'Margin %', 'Invoice', 'Invoiced', 'Received', 'Outstanding'.</li>
-<li>Profit-by reports: '<Service(s)|Day|Month>', 'Bookings', 'Selling', 'Cost', 'Profit', 'Margin %', with a 'TOTAL' row.</li>
+<li>Profit-by reports: '&lt;Service(s)|Day|Month&gt;', 'Bookings', 'Selling', 'Cost', 'Profit', 'Margin %', with a 'TOTAL' row.</li>
 <li>Cancellation reports: 'Booking', 'Customer', 'Phone', 'Service(s)', 'Cancelled on', 'By', 'Reason', 'Supplier penalty', 'Refund owed', 'Refund paid', 'Still owed'.</li>
 <li>Service reports: the columns come from the spec.</li>
-<li><strong>Empty (designed):</strong> <code>EmptyState</code> 'Nothing in this report', '<blurb> Nothing currently matches — which for most of these is the state to aim for.' (:256-261, G09-P31).</li>
+<li><strong>Empty (designed):</strong> <code>EmptyState</code> 'Nothing in this report', '&lt;blurb&gt; Nothing currently matches — which for most of these is the state to aim for.' (:256-261, G09-P31).</li>
 <li><strong>Narrow:</strong> the inner <code>Row</code> uses Expanded plus two buttons. The comment explains why, and the guard is satisfied. The table scrolls horizontally. Risky because of the limited height.</li>
 </ul>
 <h2 id="ux-problems">UX problems</h2>
@@ -830,7 +832,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>booking_reports_panel.dart:227</td>
 <td><code>the list widens it), and only over the departments</code></td>
 <td>The hint promises "Load more" on the list widens the reports. The button is labelled 'Load older (showing the newest 300)' (admin_booking_crm.dart:446) and is drawn only when the department-scoped count reaches 300 (<code>_loadOlder(mine.length)</code>, :372/:437), so most department users never get it: their reports and calendar cannot reach older bookings.</td>
-<td>One shared 'Showing bookings updated since <date> · Load older' control, shown whenever the raw window is full. Keep the test-pinned literal or update the test.</td>
+<td>One shared 'Showing bookings updated since &lt;date&gt; · Load older' control, shown whenever the raw window is full. Keep the test-pinned literal or update the test.</td>
 </tr>
 <tr>
 <td>G09-P40 [added on verification]</td>
@@ -1082,43 +1084,57 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </table></div>
 <p>Everything here is the older console system. Nothing uses the Mavens Live <code>AdminColors</code>/<code>AdminSpacing</code> tokens. Commit 6f3fb05 ("Mavens Live redesign: responsive booking reports panel") only added <code>DualPane</code>.</p>
 <h2 id="redesign-recommendations">Redesign recommendations</h2>
-<p><strong>Pattern A: "record cards inside the booking" (S1-S3, S11).</strong> The documents checklist and the costing panel should become two cards in the same booking-detail layout. Each card has:
-- a header with a title, a one-line visible explanation (replacing the InfoHints), a status/KPI summary, and <strong>one</strong> card action ('Upload document' / 'Add a cost');
-- a skeleton on first load, and an explained error with Retry;
-- rows built from one shared list-row component (status icon, title, meta line with a person's name and date, trailing action).</p>
-<p>For documents:
-- The row's single button follows its state (Upload → Replace).
-- A 'Versions (n)' disclosure lists the superseded files with Open.</p>
-<p>For costing:
-- Three KPI tiles (Selling with its basis caption, Total cost, Gross profit and %).
-- Formatted PKR, right-aligned.
-- Remove sits behind a confirm dialog that names the line and amount, followed by an undo toast.
-- The same <code>BookingDocRepo.upload</code> and <code>BookingRepo.save</code> calls.</p>
-<p><strong>Pattern B: "action dialog with a progress state" (S4, S12).</strong>
-- Inline field validation and a saving state on the primary button.
-- A success toast ('passport.jpg saved. The previous version is kept.', 'Cost added').
-- Plain-language failures, keeping the 600 KB message.
-- Optional name field for loose uploads.</p>
-<p><strong>Pattern C: "file preview sheet" (S5).</strong>
-- Open at once with a loader.
-- Show an image preview, or a PDF preview with 'Download' / 'Open in new tab' as the primary action.
-- File details, Close. Shareable with any other in-console document viewer.</p>
-<p><strong>Pattern D: "calendar page" (S6-S10).</strong>
-- <strong>Toolbar:</strong> a Wrap with the segmented Day/Week/Month, the chevrons around the range title, 'Today', and an event count for the visible range.
-- <strong>Filters:</strong> a static legend for the four types plus urgency, and a separate 'Show:' filter.
-- <strong>Month cells:</strong> at most 3 chips, then '+N more' → day.
-- <strong>Phones (under about 600px):</strong> default to an agenda list (the S10 card) with a compact month strip.
-- <strong>Time and window:</strong> times in the event's own zone; a visible note about the loaded window with 'Load more'.
-- <strong>Unchanged:</strong> the events still come only from <code>calendarEvents</code>, and <code>_grid</code> and <code>showBookingDetail</code> keep their single definitions, which the tests pin.</p>
-<p><strong>Pattern E: "reports workspace" (S13-S15).</strong>
-- <strong>Promote to a full page</strong> inside Booking CRM rather than an 86%-height dialog.
-- <strong>Left:</strong> a grouped report list with unique titles and a clear selected state. On phones it becomes a searchable select at the top.
-- <strong>Header:</strong> title, one-line description and a 'Period' filter, stacked on phones.
-- <strong>Table:</strong> a shared data table with a sticky header, formatted PKR and dates, and plain column names.
-- <strong>Primary action:</strong> one 'Download' split button (Excel / PDF) with a spinner and success toast.
-- <strong>Money reports:</strong> a band saying "Invoices still loading", with downloads disabled until loaded.
-- <strong>Neutral empty state.</strong>
-- <strong>Unchanged:</strong> <code>buildBookingReport</code> is still called once, through the same <code>exportSheet</code>/<code>exportPdf</code> and the same PDF design.</p>
+<p><strong>Pattern A: "record cards inside the booking" (S1-S3, S11).</strong> The documents checklist and the costing panel should become two cards in the same booking-detail layout. Each card has:</p>
+<ul>
+<li>a header with a title, a one-line visible explanation (replacing the InfoHints), a status/KPI summary, and <strong>one</strong> card action ('Upload document' / 'Add a cost');</li>
+<li>a skeleton on first load, and an explained error with Retry;</li>
+<li>rows built from one shared list-row component (status icon, title, meta line with a person's name and date, trailing action).</li>
+</ul>
+<p>For documents:</p>
+<ul>
+<li>The row's single button follows its state (Upload → Replace).</li>
+<li>A 'Versions (n)' disclosure lists the superseded files with Open.</li>
+</ul>
+<p>For costing:</p>
+<ul>
+<li>Three KPI tiles (Selling with its basis caption, Total cost, Gross profit and %).</li>
+<li>Formatted PKR, right-aligned.</li>
+<li>Remove sits behind a confirm dialog that names the line and amount, followed by an undo toast.</li>
+<li>The same <code>BookingDocRepo.upload</code> and <code>BookingRepo.save</code> calls.</li>
+</ul>
+<p><strong>Pattern B: "action dialog with a progress state" (S4, S12).</strong></p>
+<ul>
+<li>Inline field validation and a saving state on the primary button.</li>
+<li>A success toast ('passport.jpg saved. The previous version is kept.', 'Cost added').</li>
+<li>Plain-language failures, keeping the 600 KB message.</li>
+<li>Optional name field for loose uploads.</li>
+</ul>
+<p><strong>Pattern C: "file preview sheet" (S5).</strong></p>
+<ul>
+<li>Open at once with a loader.</li>
+<li>Show an image preview, or a PDF preview with 'Download' / 'Open in new tab' as the primary action.</li>
+<li>File details, Close. Shareable with any other in-console document viewer.</li>
+</ul>
+<p><strong>Pattern D: "calendar page" (S6-S10).</strong></p>
+<ul>
+<li><strong>Toolbar:</strong> a Wrap with the segmented Day/Week/Month, the chevrons around the range title, 'Today', and an event count for the visible range.</li>
+<li><strong>Filters:</strong> a static legend for the four types plus urgency, and a separate 'Show:' filter.</li>
+<li><strong>Month cells:</strong> at most 3 chips, then '+N more' → day.</li>
+<li><strong>Phones (under about 600px):</strong> default to an agenda list (the S10 card) with a compact month strip.</li>
+<li><strong>Time and window:</strong> times in the event's own zone; a visible note about the loaded window with 'Load more'.</li>
+<li><strong>Unchanged:</strong> the events still come only from <code>calendarEvents</code>, and <code>_grid</code> and <code>showBookingDetail</code> keep their single definitions, which the tests pin.</li>
+</ul>
+<p><strong>Pattern E: "reports workspace" (S13-S15).</strong></p>
+<ul>
+<li><strong>Promote to a full page</strong> inside Booking CRM rather than an 86%-height dialog.</li>
+<li><strong>Left:</strong> a grouped report list with unique titles and a clear selected state. On phones it becomes a searchable select at the top.</li>
+<li><strong>Header:</strong> title, one-line description and a 'Period' filter, stacked on phones.</li>
+<li><strong>Table:</strong> a shared data table with a sticky header, formatted PKR and dates, and plain column names.</li>
+<li><strong>Primary action:</strong> one 'Download' split button (Excel / PDF) with a spinner and success toast.</li>
+<li><strong>Money reports:</strong> a band saying "Invoices still loading", with downloads disabled until loaded.</li>
+<li><strong>Neutral empty state.</strong></li>
+<li><strong>Unchanged:</strong> <code>buildBookingReport</code> is still called once, through the same <code>exportSheet</code>/<code>exportPdf</code> and the same PDF design.</li>
+</ul>
 <p>The money-basis disagreements (P11, P13, P14) and the report-definition quirks (hajj, groupTicket, past deadlines) need an owner decision first. The redesign must not change the figures on its own.</p>
 <h2 id="refuted-on-verification">Refuted on verification</h2>
 <p>None. Every one of the 36 original problems was confirmed at its cited line; four were corrected (P5 severity, P8, P27 and P36 wording) rather than refuted.</p></div></body></html>

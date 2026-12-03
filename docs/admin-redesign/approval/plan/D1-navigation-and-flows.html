@@ -111,21 +111,23 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="d1-navigation-and-flows-of-the-redesigned-console-draft">D1. Navigation and flows of the redesigned console (draft)</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="d1-navigation-and-flows-of-the-redesigned-console-draft">D1. Navigation and flows of the redesigned console (draft)</h1>
 <p>Phase 0d, plan only. Written 3 December 2026 from the Phase 0 audit (<a href="../audit.html">AUDIT.md</a> and audit/) and a read-only look at the shell code. <strong>Nothing in the console has been changed.</strong> Every recommendation names the screens (for example G01-S17) and the problems (for example G01-P8) it deals with; owner questions are linked by their BF number in <a href="../audit/BF-business-flags.html">BF-business-flags.md</a>. New questions that have no BF number yet are numbered <strong>N1 to N12</strong> and collected in section 5.3.</p>
 <p><strong>Contents.</strong> 0 The plan on one page · 1 Today's navigation and what confuses staff · 2 The proposed navigation · 3 Phone width (about 390 px) · 4 The four flows, before and after, with every dead end closed · 5 What must stay exactly, and the owner decisions this depends on · 6 Suggested build order for the navigation · 7 What each design skill changed in this draft · Appendix A: today's 37 sections and their gates</p>
 <hr />
 <h2 id="0-the-plan-on-one-page">0. The plan on one page</h2>
 <p><strong>Today.</strong> The console is one long navy list of up to 37 sections under three shouted headings (OPERATIONS, ACCOUNTING, MANAGE). The whole console has one web address, so a refresh drops you on Dashboard, nothing can be bookmarked or sent to a colleague, and the browser's Back button leaves the console. Each section opens blank and knows nothing about the customer you were just looking at, so the sales flow is five islands joined by the agent's memory (FA counts at least 43 clicks and 16 separate surfaces for one Umrah package from lead to paid). On a phone the page title in the top bar is about 5 pixels wide.</p>
-<p><strong>Proposed.</strong>
-1. <strong>The same sections, the same permissions, in five groups named in business words:</strong> Sales, Operations, Website, Accounts, Setup. Each group folds. No section is added or removed, and no permission gate changes. Labels are proposals for the owner (N1).
-2. <strong>One page shape everywhere:</strong> a top bar that says where you are; a page header with the page name and <strong>one</strong> main button in the same top-right place (bottom of the screen on a phone); then filters, the list, and the record.
-3. <strong>Every section and record gets its own address</strong> inside <code>/admin</code> (for example <code>/admin?s=bookings&amp;id=&lt;booking number&gt;</code>). Refresh, Back, bookmarks and "send this link to a colleague" all work. No server change, and the public site's routes are not touched.
-4. <strong>Find, from anywhere</strong> (Ctrl+K or the search icon): customers, phone numbers, quotation, booking, invoice and voucher numbers, PNRs and section names, plus your pinned and recent records.
-5. <strong>Records link to each other.</strong> A quotation shows its booking and voucher; a booking shows its quotation and invoice; an invoice shows its receipt. Where a link exists in the data it is one click; where it would need a new stored field, the owner decides first.
-6. <strong>Each flow becomes a guided path</strong> where the next step is the main button: enquiry › quotation › send › customer accepted › voucher › invoice › payment, and the same for supplier requests, accounts work and staff set-up.
-7. <strong>On a phone:</strong> the same menu as a drawer, lists as cards, every form and record as a full-screen sheet, and the main button within thumb reach. No bottom tab bar (section 3 says why).
-8. <strong>Every one of the 38 dead ends the audit found has a way out</strong> (section 4.6): 30 by the navigation alone, 8 once the owner answers the business rule behind them.</p>
+<p><strong>Proposed.</strong></p>
+<ol>
+<li><strong>The same sections, the same permissions, in five groups named in business words:</strong> Sales, Operations, Website, Accounts, Setup. Each group folds. No section is added or removed, and no permission gate changes. Labels are proposals for the owner (N1).</li>
+<li><strong>One page shape everywhere:</strong> a top bar that says where you are; a page header with the page name and <strong>one</strong> main button in the same top-right place (bottom of the screen on a phone); then filters, the list, and the record.</li>
+<li><strong>Every section and record gets its own address</strong> inside <code>/admin</code> (for example <code>/admin?s=bookings&amp;id=&lt;booking number&gt;</code>). Refresh, Back, bookmarks and "send this link to a colleague" all work. No server change, and the public site's routes are not touched.</li>
+<li><strong>Find, from anywhere</strong> (Ctrl+K or the search icon): customers, phone numbers, quotation, booking, invoice and voucher numbers, PNRs and section names, plus your pinned and recent records.</li>
+<li><strong>Records link to each other.</strong> A quotation shows its booking and voucher; a booking shows its quotation and invoice; an invoice shows its receipt. Where a link exists in the data it is one click; where it would need a new stored field, the owner decides first.</li>
+<li><strong>Each flow becomes a guided path</strong> where the next step is the main button: enquiry › quotation › send › customer accepted › voucher › invoice › payment, and the same for supplier requests, accounts work and staff set-up.</li>
+<li><strong>On a phone:</strong> the same menu as a drawer, lists as cards, every form and record as a full-screen sheet, and the main button within thumb reach. No bottom tab bar (section 3 says why).</li>
+<li><strong>Every one of the 38 dead ends the audit found has a way out</strong> (section 4.6): 30 by the navigation alone, 8 once the owner answers the business rule behind them.</li>
+</ol>
 <p><strong>What it does not do.</strong> It changes no numbering format, no price or money rule, no voucher rule, no error code, no gateway action or payload, no PDF and no language gate. It changes screens only.</p>
 <hr />
 <h2 id="1-todays-navigation-and-what-confuses-staff">1. Today's navigation and what confuses staff</h2>
@@ -160,17 +162,17 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <p>The full table with each gate is in Appendix A (copied from G01-S13, <code>admin_dashboard.dart:115-251</code> and <code>:479</code>). An HR login by default sees three rows: Dashboard, Quotations, User Management.</p>
 <h3 id="12-how-it-works-underneath">1.2 How it works underneath</h3>
 <p><strong>In plain words.</strong> The console remembers which section is open as a single number in memory, not in the web address. Opening a section builds it from nothing and hands it nothing. The two arrow buttons in the top bar keep their own history, which is lost on refresh.</p>
-<details><summary>Technical</summary>
-
-- `/admin` is one `GoRoute` (`lib/core/routing/app_router.dart:84`), loaded as a deferred library (`admin.loadLibrary`, KP-164) with its own theme and error boundary. `main.dart:46` uses the path URL strategy.
-- The open section is `int _index` (`admin_dashboard.dart:297`); the frame renders `Expanded(child: visible[index].builder())` (`:569`), a fresh build on every switch (G01-P7). `_go`, `_goBack`, `_goForward` and the `_back` / `_forward` lists (`:267-295`) are the only navigation.
-- `visible` is `allSections.where((s) => s.allowed(me))` (`:484-486`): the rail only ever receives the filtered list (KP-155).
-- `widgets/admin_nav_config.dart` holds a second, drifted copy of the list (`kAdminNavItems`) read only by the golden test (KP-168).
-- Records open as dialogs (`showBookingDetail(context, number)`, `booking_detail.dart:33`; lead, invoice, request dialogs) or as pushed full-screen routes (the quotation builder, `admin_quotation_list.dart:260-261`). None has an address.
-- The server hands the app only the exact path `/admin` (`docker/nginx.conf:168-171`, map `$mf_spa_fallback`, guarded by `check_spa_fallback.mjs`, KP-167). `/admin/vouchers` is a server 404 today; `/admin?s=vouchers` reaches the app, because the map matches `$uri`, which excludes the query string.
-
+<details>
+<summary>Technical</summary>
+<ul>
+<li><code>/admin</code> is one <code>GoRoute</code> (<code>lib/core/routing/app_router.dart:84</code>), loaded as a deferred library (<code>admin.loadLibrary</code>, KP-164) with its own theme and error boundary. <code>main.dart:46</code> uses the path URL strategy.</li>
+<li>The open section is <code>int _index</code> (<code>admin_dashboard.dart:297</code>); the frame renders <code>Expanded(child: visible[index].builder())</code> (<code>:569</code>), a fresh build on every switch (G01-P7). <code>_go</code>, <code>_goBack</code>, <code>_goForward</code> and the <code>_back</code> / <code>_forward</code> lists (<code>:267-295</code>) are the only navigation.</li>
+<li><code>visible</code> is <code>allSections.where((s) =&gt; s.allowed(me))</code> (<code>:484-486</code>): the rail only ever receives the filtered list (KP-155).</li>
+<li><code>widgets/admin_nav_config.dart</code> holds a second, drifted copy of the list (<code>kAdminNavItems</code>) read only by the golden test (KP-168).</li>
+<li>Records open as dialogs (<code>showBookingDetail(context, number)</code>, <code>booking_detail.dart:33</code>; lead, invoice, request dialogs) or as pushed full-screen routes (the quotation builder, <code>admin_quotation_list.dart:260-261</code>). None has an address.</li>
+<li>The server hands the app only the exact path <code>/admin</code> (<code>docker/nginx.conf:168-171</code>, map <code>$mf_spa_fallback</code>, guarded by <code>check_spa_fallback.mjs</code>, KP-167). <code>/admin/vouchers</code> is a server 404 today; <code>/admin?s=vouchers</code> reaches the app, because the map matches <code>$uri</code>, which excludes the query string.</li>
+</ul>
 </details>
-
 <h3 id="13-what-confuses-staff">1.3 What confuses staff</h3>
 <div class="scroll"><table>
 <thead>
@@ -585,16 +587,16 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <p><strong>What each person sees, by default.</strong> An accountant: Home, Quotations, Enquiries, Invoices and receipts, the Accounts group (12 rows in four folding sub-labels) and the four accounts rows in Setup. A sales agent: Home, Quotations, Enquiries, Invoices and receipts, Bookings, and some of the Website group (Appendix A). An HR login: Home, Quotations, Staff and access. Empty groups are skipped, as today (KP-156).</p>
 <p><strong>Why Setup holds four accounts screens.</strong> Chart of accounts, Tax and charges, Document wording and Finance permissions are set once and changed rarely; two of them open only for the owner (G11-P8). Moving them out of the daily list leaves the Accounts group as the four jobs FC found accountants think in (FC summary 1). Their gate does not change, so an accountant still finds them, folded under Setup.</p>
 <p><strong>What the rail does not do</strong> (RS §1.1): no personal reordering, so that "click the third item" works over the phone; no counts that the section cannot match (principle 7).</p>
-<details><summary>Technical</summary>
-
-- The `_Section(Icons.<x>, '<Label>'` table in `admin_dashboard.dart` stays the single source, with the same predicates; add a `group` value per row and an optional sub-label. `check_owner_docs.mjs:122-136` parses that exact pattern and `group: '<NAME>'`; keep both shapes, or update the guard in the same commit (GR §2.4). The owner documents `docs/OWNER-TODO.md` and `docs/COWORK-OWNER-TASKS.md` are rewritten in the same commit.
-- Pins to keep or re-point together, in one "re-point the pins" commit (GR item 9, KP-155, KP-156, KP-168): `test/console_states_test.dart:191-231` (seven strings in `admin_sidebar.dart`), `test/booking_lens_test.dart:248-251` (`AdminBookingCrmSection`, `_perm('bookings.view')`), `test/notify_events_test.dart:175-241`, `tool/rules/b2cspeed.test.mjs:261-267` (no "Agents" ledger entry, comment kept), `test/admin_redesign_golden_test.dart` (constructors and `kAdminNavItems`). Delete the drifted `kAdminNavItems` copy or make it the source, in that commit.
-- Folded state per group and the collapsed rail are kept in browser storage beside `mf.console.dark` (G01-P15), each read in try/catch.
-- Scroll the active row into view on every section change and when the drawer opens (G01-P43).
-- One distinct Material icon per destination (G01-P14). Rail contrast stays measured against the gradient's lightest stop (KP-166).
-
+<details>
+<summary>Technical</summary>
+<ul>
+<li>The <code>_Section(Icons.&lt;x&gt;, '&lt;Label&gt;'</code> table in <code>admin_dashboard.dart</code> stays the single source, with the same predicates; add a <code>group</code> value per row and an optional sub-label. <code>check_owner_docs.mjs:122-136</code> parses that exact pattern and <code>group: '&lt;NAME&gt;'</code>; keep both shapes, or update the guard in the same commit (GR §2.4). The owner documents <code>docs/OWNER-TODO.md</code> and <code>docs/COWORK-OWNER-TASKS.md</code> are rewritten in the same commit.</li>
+<li>Pins to keep or re-point together, in one "re-point the pins" commit (GR item 9, KP-155, KP-156, KP-168): <code>test/console_states_test.dart:191-231</code> (seven strings in <code>admin_sidebar.dart</code>), <code>test/booking_lens_test.dart:248-251</code> (<code>AdminBookingCrmSection</code>, <code>_perm('bookings.view')</code>), <code>test/notify_events_test.dart:175-241</code>, <code>tool/rules/b2cspeed.test.mjs:261-267</code> (no "Agents" ledger entry, comment kept), <code>test/admin_redesign_golden_test.dart</code> (constructors and <code>kAdminNavItems</code>). Delete the drifted <code>kAdminNavItems</code> copy or make it the source, in that commit.</li>
+<li>Folded state per group and the collapsed rail are kept in browser storage beside <code>mf.console.dark</code> (G01-P15), each read in try/catch.</li>
+<li>Scroll the active row into view on every section change and when the drawer opens (G01-P43).</li>
+<li>One distinct Material icon per destination (G01-P14). Rail contrast stays measured against the gradient's lightest stop (KP-166).</li>
+</ul>
 </details>
-
 <h3 id="23-what-each-role-lands-on">2.3 What each role lands on</h3>
 <p><strong>In plain words.</strong> Everyone still lands on <strong>Home</strong> after signing in (it is the one section every person may open), and after that a refresh returns them to wherever they were. Home is no longer the same page for everyone: its first block is "Needs you today", built for the person's role, and every tile and row in it opens the matching list. The blocks use only figures the console already reads today; nothing new is counted.</p>
 <div class="scroll"><table>
@@ -634,19 +636,19 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tbody>
 </table></div>
 <p><strong>Rules.</strong> Each block loads, empties and fails on its own, with a skeleton, never "Rs 0" while loading (G02-P1). A block the person cannot read is not shown at all (G02-P45, BF-54). Who sees company-wide money and colleagues' performance is BF-57; until it is answered, Home shows exactly the blocks it shows today.</p>
-<details><summary>Technical</summary>
-
-- Same providers as `admin_dashboard_home.dart`; department pulses stay gated before they subscribe (KP-171). The Dashboard KPI strip's 5/4/3/2 columns by pane width (KP-171) becomes the KPI strip of the design system.
-- "Not yet in the books" reads the existing `ledgerPending: true` stamp (`admin_providers.dart:1300-1303`), which today nothing reads; showing it is a read, but the "Post to ledger" action behind it is BF-22.
-- Landing on Home is today's behaviour (`_index = 0`). Per-role landing on a different section was considered and rejected: it would make "where do I start" differ between colleagues, and the address already restores the last place.
-
+<details>
+<summary>Technical</summary>
+<ul>
+<li>Same providers as <code>admin_dashboard_home.dart</code>; department pulses stay gated before they subscribe (KP-171). The Dashboard KPI strip's 5/4/3/2 columns by pane width (KP-171) becomes the KPI strip of the design system.</li>
+<li>"Not yet in the books" reads the existing <code>ledgerPending: true</code> stamp (<code>admin_providers.dart:1300-1303</code>), which today nothing reads; showing it is a read, but the "Post to ledger" action behind it is BF-22.</li>
+<li>Landing on Home is today's behaviour (<code>_index = 0</code>). Per-role landing on a different section was considered and rejected: it would make "where do I start" differ between colleagues, and the address already restores the last place.</li>
+</ul>
 </details>
-
 <h3 id="24-the-top-bar">2.4 The top bar</h3>
 <p><strong>In plain words.</strong> The top bar says where you are and holds the four things that belong to the whole console: the page name, Find, alerts and your account. Everything page-specific moves into the page header below it.</p>
 <p><strong>Desktop and tablet (600 px and wider), left to right:</strong> breadcrumb and page title (the title always gets its width first) · Find box with "Ctrl+K" hint · bell with unread count (capped at "99+", G01-P24) · account chip (initials; name and role at 1200 px and wider).</p>
 <p><strong>Removed from the top bar:</strong> the console's own Back and Forward arrows (the browser's work once pages have addresses, G01-P33); the group word (G01-P32); the date pill (moves to Home's greeting); the dark-mode switch and "View website" (into the account menu, G01-P9).</p>
-<p><strong>Breadcrumb:</strong> list › record, never the group. Examples: "Bookings › MF-BKG-… <customer name>", "Quotations › New quotation". On a list page the breadcrumb is just the page title. The "›" is U+203A, as <code>check_glyphs</code> requires (KP-165).</p>
+<p><strong>Breadcrumb:</strong> list › record, never the group. Examples: "Bookings › MF-BKG-… &lt;customer name&gt;", "Quotations › New quotation". On a list page the breadcrumb is just the page title. The "›" is U+203A, as <code>check_glyphs</code> requires (KP-165).</p>
 <p><strong>Account menu</strong> (one home for personal things, G01-P30, G01-P25, G01-P31): name, email, department and role spelled one way · My notifications · Change password · Dark mode (only if the owner keeps it, see DS decisions; G01-P40) · View the live website (opens mavensflytravel.com in a new tab, G01-P9) · Sign out (asks first only if something is unsaved, G01-P29).</p>
 <p><strong>System banner</strong> (G01-S21): one slot above the top bar for console-wide messages; on a phone one short line and "Details" (G01-P42). Its timing rules stay (KP-163, BF-108).</p>
 <h3 id="25-the-same-page-anatomy-everywhere">2.5 The same page anatomy everywhere</h3>
@@ -853,7 +855,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>A number in an issued format (MFLY-…, MF-BKG-…, MF-INV-…, RCP…, MF-VCH-…, JV…, request numbers)</td>
-<td>"Open <number>"</td>
+<td>"Open &lt;number&gt;"</td>
 <td>the same lists the person can open, then the record page, which checks access itself</td>
 </tr>
 <tr>
@@ -865,16 +867,16 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </table></div>
 <p><strong>What it is not:</strong> not a "run any command" palette (RS §1.4: commands suit engineers; every action already has a button), and not a new server search: it adds no gateway action and no new database query.</p>
 <p><strong>Pinned and recent:</strong> the last five records opened and up to five pins, per person and per browser. Stored: the record's kind, number and customer name only, never money or phone numbers (RS §1.5). Shown in Find when empty and as a short "Pinned" block at the top of the rail.</p>
-<details><summary>Technical</summary>
-
-- Built from Flutter's own `Shortcuts`, `Actions` and overlay widgets inside the deferred admin library: no package, nothing added to `main.dart.js` (bundle 1,007,011 of 1,050,000 bytes, BL; "trim, never raise").
-- Sources per kind follow the person's gates: leads only with `crm.view`, bookings only with `bookings.view`, and so on; quotations with the list's own role scope (KP-022, BF-58). The Booking CRM's hidden deep-search column (PNRs, supplier references, `admin_booking_crm.dart:646-672`) is reused, not rebuilt.
-- A provider that is not yet subscribed is not opened just for Find on every keystroke: Find searches what is loaded and offers "Search in Bookings" to open the section with the text in its search box. Whether Find may warm the other lists in the background is a cost question to measure in the build spike.
-- Write "Ctrl+K" in plain text, never "⌘" (check_glyphs).
-- Pins and recent items in browser storage, every read in try/catch (as `admin_quotation_list.dart:122-124` does).
-
+<details>
+<summary>Technical</summary>
+<ul>
+<li>Built from Flutter's own <code>Shortcuts</code>, <code>Actions</code> and overlay widgets inside the deferred admin library: no package, nothing added to <code>main.dart.js</code> (bundle 1,007,011 of 1,050,000 bytes, BL; "trim, never raise").</li>
+<li>Sources per kind follow the person's gates: leads only with <code>crm.view</code>, bookings only with <code>bookings.view</code>, and so on; quotations with the list's own role scope (KP-022, BF-58). The Booking CRM's hidden deep-search column (PNRs, supplier references, <code>admin_booking_crm.dart:646-672</code>) is reused, not rebuilt.</li>
+<li>A provider that is not yet subscribed is not opened just for Find on every keystroke: Find searches what is loaded and offers "Search in Bookings" to open the section with the text in its search box. Whether Find may warm the other lists in the background is a cost question to measure in the build spike.</li>
+<li>Write "Ctrl+K" in plain text, never "⌘" (check_glyphs).</li>
+<li>Pins and recent items in browser storage, every read in try/catch (as <code>admin_quotation_list.dart:122-124</code> does).</li>
+</ul>
 </details>
-
 <h3 id="27-addresses-deep-links-for-every-section-tab-view-and-record">2.7 Addresses (deep links) for every section, tab, view and record</h3>
 <p><strong>In plain words.</strong> Every page and record gets its own address. A link pasted in the staff WhatsApp group opens the same booking for a colleague (if they are allowed to see it). Refresh keeps you where you were. The browser's Back and Forward work inside the console. The browser tab shows the page name. This works with today's server: the address stays <code>/admin</code>, with the page after a "?".</p>
 <p><strong>The scheme:</strong></p>
@@ -920,24 +922,26 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 </tbody>
 </table></div>
-<p><strong>Rules.</strong>
-- <strong>Section keys are fixed English words</strong>, not the visible labels, so renaming a label never breaks a saved link.
-- <strong>Record numbers appear exactly as issued</strong>, only made safe for an address. No format changes.
-- <strong>No customer data in the address:</strong> no names, phone numbers, search text or amounts. Server logs record addresses; record numbers are business references and acceptable, a phone number is not.
-- <strong>Access is checked on arrival.</strong> A section the person may not open, or a record they may not see, shows the same "You do not have access to this page. Ask the CEO office." with a "Go to Home" button, never the record (RS §1.6).
-- <strong>History:</strong> opening a section or a record adds a Back step; changing a filter, a tile or the peek replaces the address without adding one, so Back does not walk through every filter.
-- <strong>Unsaved work:</strong> leaving a page with unsaved changes by address change (Back, a link, Find) asks first (rule 4).</p>
-<details><summary>Technical</summary>
-
-- **Recommended: query parameters on `/admin`, read inside the console** (RS §1.6 option B). `AdminDashboard` reads `GoRouterState.of(context).uri.queryParameters` and writes with `context.go('/admin?…')` / replace. The route table in `app_router.dart` is not edited, so the public routes, `check_routes_parity.mjs` (53 router paths) and `check_spa_fallback.mjs` are untouched; nginx already serves `/admin` with any query string because `$mf_spa_fallback` maps `$uri`.
-- **Not recommended now:** `/admin/<section>` sub-paths. They need a server-configuration change (`docker/nginx.conf:168-171`) and new routes in the shared router; both are outside the UI layer and need the owner's approval (N2).
-- **To verify in the first shell batch, before anything else is built on it:** (1) that `_page` keyed on `state.pageKey` keeps the same page (and the loaded deferred library) when only the query changes, so sections switch without a page transition or a reload; (2) that `_PixelPageViewObserver` (`app_router.dart:72-77`) does not fire a Meta Pixel "PageView" for console address changes; if it does, console navigation must use replacement or the observer must skip `/admin` (a router change, so N2 again); (3) that browser Back inside the console leaves the deferred library loaded.
-- The tab title is set from the page title (G01-P6).
-- The section's in-memory index (`_index`) becomes derived from the address; the `_back` and `_forward` lists and the top-bar arrows are removed (G01-P33). This changes `AdminTopBar`'s constructor, which the golden test pins (KP-168): re-point in the same commit.
-- Keep sections alive? Keeping every visited section alive would keep its database subscriptions open. Plan: list state is restored from the address plus AppTable's existing per-session memory (KP-025); only a section with unsaved form input is kept alive until it is saved or discarded. Measure reads in the spike.
-
+<p><strong>Rules.</strong></p>
+<ul>
+<li><strong>Section keys are fixed English words</strong>, not the visible labels, so renaming a label never breaks a saved link.</li>
+<li><strong>Record numbers appear exactly as issued</strong>, only made safe for an address. No format changes.</li>
+<li><strong>No customer data in the address:</strong> no names, phone numbers, search text or amounts. Server logs record addresses; record numbers are business references and acceptable, a phone number is not.</li>
+<li><strong>Access is checked on arrival.</strong> A section the person may not open, or a record they may not see, shows the same "You do not have access to this page. Ask the CEO office." with a "Go to Home" button, never the record (RS §1.6).</li>
+<li><strong>History:</strong> opening a section or a record adds a Back step; changing a filter, a tile or the peek replaces the address without adding one, so Back does not walk through every filter.</li>
+<li><strong>Unsaved work:</strong> leaving a page with unsaved changes by address change (Back, a link, Find) asks first (rule 4).</li>
+</ul>
+<details>
+<summary>Technical</summary>
+<ul>
+<li><strong>Recommended: query parameters on <code>/admin</code>, read inside the console</strong> (RS §1.6 option B). <code>AdminDashboard</code> reads <code>GoRouterState.of(context).uri.queryParameters</code> and writes with <code>context.go('/admin?…')</code> / replace. The route table in <code>app_router.dart</code> is not edited, so the public routes, <code>check_routes_parity.mjs</code> (53 router paths) and <code>check_spa_fallback.mjs</code> are untouched; nginx already serves <code>/admin</code> with any query string because <code>$mf_spa_fallback</code> maps <code>$uri</code>.</li>
+<li><strong>Not recommended now:</strong> <code>/admin/&lt;section&gt;</code> sub-paths. They need a server-configuration change (<code>docker/nginx.conf:168-171</code>) and new routes in the shared router; both are outside the UI layer and need the owner's approval (N2).</li>
+<li><strong>To verify in the first shell batch, before anything else is built on it:</strong> (1) that <code>_page</code> keyed on <code>state.pageKey</code> keeps the same page (and the loaded deferred library) when only the query changes, so sections switch without a page transition or a reload; (2) that <code>_PixelPageViewObserver</code> (<code>app_router.dart:72-77</code>) does not fire a Meta Pixel "PageView" for console address changes; if it does, console navigation must use replacement or the observer must skip <code>/admin</code> (a router change, so N2 again); (3) that browser Back inside the console leaves the deferred library loaded.</li>
+<li>The tab title is set from the page title (G01-P6).</li>
+<li>The section's in-memory index (<code>_index</code>) becomes derived from the address; the <code>_back</code> and <code>_forward</code> lists and the top-bar arrows are removed (G01-P33). This changes <code>AdminTopBar</code>'s constructor, which the golden test pins (KP-168): re-point in the same commit.</li>
+<li>Keep sections alive? Keeping every visited section alive would keep its database subscriptions open. Plan: list state is restored from the address plus AppTable's existing per-session memory (KP-025); only a section with unsaved form input is kept alive until it is saved or discarded. Measure reads in the spike.</li>
+</ul>
 </details>
-
 <h3 id="28-cross-links-between-quotation-booking-voucher-invoice-and-payment">2.8 Cross-links between quotation, booking, voucher, invoice and payment</h3>
 <p><strong>In plain words.</strong> Each record shows a "Related" strip under its title with its relatives. A relative that exists is a link. A relative that does not exist yet, where the console already has a way to create it, shows that next step as a button ("Raise invoice"). Two links need a stored field that is not written today; the owner decides those first.</p>
 <p><strong>One meaning per word on screen</strong> (FA F12): <strong>Booking</strong> means the operations record in Bookings; the quotation system's confirmed booking is shown as "Quotation booking MFLY-BKG-…". <strong>Voucher</strong> means the customer's travel voucher (MFLY-VCH-… and the per-service voucher in Bookings); the accounting register becomes <strong>Accounting entries</strong> and its "New Voucher" becomes "New entry" (the MF-VCH reference keeps its format). The stored labels and wire values do not change; only words on screen do (GR "wire values").</p>
@@ -1056,7 +1060,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tbody>
 </table></div>
 <h3 id="29-leaving-without-losing-work">2.9 Leaving without losing work</h3>
-<p><strong>In plain words.</strong> The console never throws away typing without asking. One shared check asks "Leave without saving? Your changes to <record> will be lost." with "Keep editing" (default) and "Leave without saving", whenever a form with changes would be left: another section, the browser's Back, a link, Find, Sign out, View website, Reload now, Esc, or a tap outside a sheet.</p>
+<p><strong>In plain words.</strong> The console never throws away typing without asking. One shared check asks "Leave without saving? Your changes to &lt;record&gt; will be lost." with "Keep editing" (default) and "Leave without saving", whenever a form with changes would be left: another section, the browser's Back, a link, Find, Sign out, View website, Reload now, Esc, or a tap outside a sheet.</p>
 <p>Resolves G01-P7, G01-P29, G03-P4, G12-P6, G10-P58, G13-P49, G01-P28 (the alert-settings sheet), G01-P45. The quotation builder's autosave and restore stay exactly as they are (KP-001); the guard is in addition. Where a draft can be restored, the guard says so ("Your draft is kept; you can continue later") instead of warning; whether drafts also cover edits of saved quotations is BF-68.</p>
 <h3 id="210-alerts-as-navigation">2.10 Alerts as navigation</h3>
 <p><strong>In plain words.</strong> The bell opens a panel on the right (full screen on a phone) that updates live. Every alert about a record has "Open", which goes to that record's address and marks the alert read. Loading, failure and "no alerts" look different.</p>
@@ -1102,14 +1106,14 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>The quotation popup (KP-002) keeps its two pages and becomes a full-screen sheet with "‹ Back" between them (G03-P27, F23: closing on page 2 asks first).</li>
 <li>The request record replaces the request dialog whose footer cannot fit (G06-P6): on a phone its stage actions are the sticky main button plus a "More" sheet; the seven "Move to:" chips become a "Change status" sheet (BF-83 decides which moves are allowed).</li>
 </ul>
-<details><summary>Technical</summary>
-
-- `dialogWidth` keeps its viewport clamp (KP-169); under 600 px the shared sheet component returns a full-screen route instead.
-- Toolbars and footers use `Wrap` or `Expanded`, never a `Spacer` beside two intrinsic-width controls (`check_toolbars`, KP-165); `check_toolbars` cannot see custom components, so every batch is also checked by eye at 390 px (GR §1).
-- The screenshot rig of GR §4.6 captures every page at 1440 and 390 px before and after each batch (AUDIT §3: no 390 px screenshot exists today).
-
+<details>
+<summary>Technical</summary>
+<ul>
+<li><code>dialogWidth</code> keeps its viewport clamp (KP-169); under 600 px the shared sheet component returns a full-screen route instead.</li>
+<li>Toolbars and footers use <code>Wrap</code> or <code>Expanded</code>, never a <code>Spacer</code> beside two intrinsic-width controls (<code>check_toolbars</code>, KP-165); <code>check_toolbars</code> cannot see custom components, so every batch is also checked by eye at 390 px (GR §1).</li>
+<li>The screenshot rig of GR §4.6 captures every page at 1440 and 390 px before and after each batch (AUDIT §3: no 390 px screenshot exists today).</li>
+</ul>
 </details>
-
 <hr />
 <h2 id="4-the-four-flows-before-and-after">4. The four flows, before and after</h2>
 <p>Each flow is written as the staff member lives it. "Before" cites the audit; "After" says what changes on screen, which address each step lives at, and which owner answer it waits for. Where a step depends on an unanswered BF, the "After" column says what the console does <strong>until</strong> the answer, which is always today's behaviour with honest words.</p>
@@ -1274,7 +1278,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>6</td>
 <td>Customer quoted</td>
 <td>Email icon sends at once, no busy state (G06-P31); four contact paths, two unrecorded</td>
-<td>Under More: "Email the quotation again", "WhatsApp the customer", "Quotation PDF", each with a busy state and "last sent <time>"</td>
+<td>Under More: "Email the quotation again", "WhatsApp the customer", "Quotation PDF", each with a busy state and "last sent &lt;time&gt;"</td>
 <td>BF-97, BF-131</td>
 </tr>
 <tr>
@@ -1288,14 +1292,14 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>8</td>
 <td>Ask to hold</td>
 <td>"Need booking": no busy sign up to 2 minutes, can be sent twice (G05-P53)</td>
-<td>Main button <strong>Ask <supplier> to hold</strong> with seconds counter; afterwards the stage strip shows "Asked <time>" from the stored <code>needBooking</code> fact</td>
+<td>Main button <strong>Ask &lt;supplier&gt; to hold</strong> with seconds counter; afterwards the stage strip shows "Asked &lt;time&gt;" from the stored <code>needBooking</code> fact</td>
 <td><strong>BF-17</strong></td>
 </tr>
 <tr>
 <td>9</td>
 <td>Payment received</td>
 <td>Same; records no money (FB 13); "failed" when still running (G06-P82)</td>
-<td>Main button <strong>Payment received: tell <supplier> to issue</strong>; honest "still running"</td>
+<td>Main button <strong>Payment received: tell &lt;supplier&gt; to issue</strong>; honest "still running"</td>
 <td><strong>BF-17</strong>; FB hand-off 3 (open the receipt entry first) needs BF-24</td>
 </tr>
 <tr>
@@ -1797,16 +1801,20 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h2 id="5-what-must-stay-exactly-and-the-owner-decisions-this-depends-on">5. What must stay exactly, and the owner decisions this depends on</h2>
 <h3 id="51-what-must-stay-exactly">5.1 What must stay exactly</h3>
 <p><strong>In plain words.</strong> The redesign moves and renames things on screen. It does not change who may open what, what the server is asked to do, in what order, or what numbers and money come out.</p>
-<p><strong>Permission gates.</strong>
-- All 37 gates exactly as in Appendix A, including the department-only gates (Accounts, Price list, Visas) and the owner-only gates (five Setup sections) (KP-155; BF-53 asks whether they should stay department-only).
-- The rail and Find receive only the already-filtered list; a gated section is never shown, searched or reachable by address (KP-155, KP-156; section 2.7 "access is checked on arrival").
-- Quotations stays open to everyone and directly after Home (owner order of 30 Oct 2026).
-- Inside sections: cost and margin hidden in Bookings and shown in Supplier requests (GR §5; BF-59); the quotation list's role scope (KP-022, BF-58); the finance rights resolved as today (BF-56).</p>
-<p><strong>The order of operations the backend expects</strong> (detailed in sections 4.1 to 4.4):
-- Quotations: save › store PDF › status › bookings list › voucher. A confirmed status creates the booking on the server; the voucher is refused if it carries amounts; a retry keeps the same number ("Retry save with the SAME number", G03-S27).
-- Supplier requests: create › server fan-out › quotes pulled › the approve chain called once › customer messages on <code>selectedQuoteId</code> › supplier "won" on <code>CONFIRMED</code> › <code>needBooking</code> › <code>paymentReceived</code> › <code>POST /admin/voucher/&lt;id&gt;</code>. A quote cannot be approved without a currency rate (BF-130).
-- Accounts: only the invoice path posts a sale from the sales side; Bookings never posts; "Record payment" and "Post to ledger", if approved, call the existing posting code.
-- Sign-in: staff record read › forced password change › console.</p>
+<p><strong>Permission gates.</strong></p>
+<ul>
+<li>All 37 gates exactly as in Appendix A, including the department-only gates (Accounts, Price list, Visas) and the owner-only gates (five Setup sections) (KP-155; BF-53 asks whether they should stay department-only).</li>
+<li>The rail and Find receive only the already-filtered list; a gated section is never shown, searched or reachable by address (KP-155, KP-156; section 2.7 "access is checked on arrival").</li>
+<li>Quotations stays open to everyone and directly after Home (owner order of 30 Oct 2026).</li>
+<li>Inside sections: cost and margin hidden in Bookings and shown in Supplier requests (GR §5; BF-59); the quotation list's role scope (KP-022, BF-58); the finance rights resolved as today (BF-56).</li>
+</ul>
+<p><strong>The order of operations the backend expects</strong> (detailed in sections 4.1 to 4.4):</p>
+<ul>
+<li>Quotations: save › store PDF › status › bookings list › voucher. A confirmed status creates the booking on the server; the voucher is refused if it carries amounts; a retry keeps the same number ("Retry save with the SAME number", G03-S27).</li>
+<li>Supplier requests: create › server fan-out › quotes pulled › the approve chain called once › customer messages on <code>selectedQuoteId</code> › supplier "won" on <code>CONFIRMED</code> › <code>needBooking</code> › <code>paymentReceived</code> › <code>POST /admin/voucher/&lt;id&gt;</code>. A quote cannot be approved without a currency rate (BF-130).</li>
+<li>Accounts: only the invoice path posts a sale from the sales side; Bookings never posts; "Record payment" and "Post to ledger", if approved, call the existing posting code.</li>
+<li>Sign-in: staff record read › forced password change › console.</li>
+</ul>
 <p><strong>Fixed values.</strong> Numbering formats (MFLY-…, MF-BKG, MF-INV, RCP, MF-VCH and the rest, FA and FC constraints); status, scope, client type, discount type and theme sent as their display words, so on-screen renames go through a display map; server error codes kept and only the words around them change; the Urdu/English pre-print gate (<code>print_language.dart</code>) and the Premium and Simple PDF themes untouched; brand colours and the two fonts.</p>
 <p><strong>Behaviours to keep, restyled</strong> (KP): autosave with restore (KP-001), popup-guided creation (KP-002), the validity indicator (KP-003), PDF themes and language gate (KP-008, KP-009), the list KPI strip (KP-017), per-row Open / Edit, Download, Print, WhatsApp, Duplicate (KP-018; N5 for phones), the voucher picker (KP-057), remembered table state (KP-025), and the shell items KP-155 to KP-172 (sign-in wording, forced password change, three access states, dark-mode storage, bell and filters, health banner, deferred console library, guards, rail contrast, <code>/admin</code>-only serving, dialog width clamp, skeleton and "Try again", Dashboard KPI strip, money and date shapes).</p>
 <p><strong>Guards and pins this navigation work touches</strong> (GR): <code>check_owner_docs.mjs</code> (section table pattern and 63 labels in the owner's two documents), <code>test/console_states_test.dart</code>, <code>test/booking_lens_test.dart</code>, <code>test/notify_events_test.dart</code>, <code>tool/rules/b2cspeed.test.mjs</code>, <code>test/admin_redesign_golden_test.dart</code>, <code>test/admin_menu_drawer_test.dart</code>, <code>check_spa_fallback.mjs</code>, <code>check_routes_parity.mjs</code>, <code>check_glyphs</code> ("›" U+203A, never U+2192; "Ctrl+K" in letters), <code>check_toolbars</code>, <code>check_dialog_actions</code>, <code>check_density</code>, <code>check_contrast</code>, the bundle budget (1,050,000 bytes brotli for <code>main.dart.js.br</code>; nothing for navigation goes outside the deferred console library). They are re-pointed in one commit per batch, never loosened.</p>

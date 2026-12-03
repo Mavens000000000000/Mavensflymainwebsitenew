@@ -111,7 +111,7 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="d2-design-system-v2-for-the-staff-console-draft">D2. Design system v2 for the staff console (draft)</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="d2-design-system-v2-for-the-staff-console-draft">D2. Design system v2 for the staff console (draft)</h1>
 <p>Phase 0d plan document, written 3 December 2026. <strong>Nothing in the console has been changed.</strong> This draft says what the console's single design system should be: its colours, type, spacing, motion, and the 22 shared parts every screen is built from. It is the "design system first" step the request asks for, before any screen is touched. The screen-by-screen batches live in the screen plan; navigation and page anatomy live in <a href="D1-navigation-and-flows.html">D1</a>, which this draft follows.</p>
 <p>Evidence: <a href="../audit.html">AUDIT.md</a>, <a href="../audit/DS1-design-system-tokens-components.html">DS1</a>, <a href="../audit/DS2-design-system-usage-drift.html">DS2</a>, <a href="../audit/RS-best-in-class-patterns.html">RS</a>, <a href="../audit/GR-guardrails-tests-screenshots.html">GR</a>, <a href="../audit/BL-baseline.html">BL</a>, <a href="../audit/KP-keep-list.html">KP</a>, <a href="../audit/BF-business-flags.html">BF</a>, INDEX.json. Screen ids (G04-S2) and problem ids (G04-P7) are from INDEX.json. Every contrast figure below was computed with the same WCAG formula as <code>tool/build/check_contrast.mjs</code> (lines 25-32). Font facts in section 2.2 were measured from the ten bundled TTF files, not assumed.</p>
 <p><strong>Contents.</strong> 0 The plan on one page · 1 Direction · 2 Tokens · 3 Components · 4 One kit instead of two · 5 Guards and size budget · 6 Where it lives in the code · 7 Decisions this draft needs · 8 What each design skill changed</p>
@@ -698,10 +698,12 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <p><strong>Resolves:</strong> G02-P4 and G02-P5 (white KPI cards and a 2.77:1 label in dark and light, G02-S11), G01-P40 (dark mode loses the console's styling, G01-S17), G05-P11, G06-P29, G10-P60, G01-P34 (status and label colours at tiny sizes), and the "two blues one step apart mean waiting and working" confusion (DS1 §1.6 item 4).</p>
 <h3 id="22-type">2.2 Type</h3>
 <p><strong>In plain words.</strong> Two fonts, as today: Montserrat for things you act on or look up (titles, buttons, column headings, big figures, record numbers), Nunito for things you read (body text, table cells, field labels, messages). Nine sizes from 11 to 24 px replace the 28 sizes typed by hand today. Body text is 14 px; nothing is smaller than 11 px; statuses and table headings rise from 8.5 and 9 px to 12 px. Money lines up in columns.</p>
-<p><strong>Two measured facts that decide the money face.</strong> Read from the bundled files in <code>assets/google_fonts/</code>:
-- <strong>Nunito's digits are already fixed-width.</strong> All ten digits are 600 units wide in all five weights, so every Nunito number lines up in a column with no setting. Nunito has no <code>tnum</code> feature to switch on (its feature list is <code>aalt calt case ccmp dnom frac liga locl numr onum ordn salt sinf ss01 ss02 subs sups</code>); <code>onum</code> (old-style figures) must never be switched on.
-- <strong>Montserrat's digits are proportional</strong> ("1" is 361 units, "0" is 662 at Regular), but every weight carries <code>tnum</code>. Any Montserrat figure that can change or sits in a column must set <code>FontFeature.tabularFigures()</code>.
-- So: <strong>money in tables, forms and detail lists is Nunito</strong> (tabular for free); <strong>KPI figures, record totals and the reference chip are Montserrat with tabular figures</strong>. This settles DS1 §9.1 decision 3 with no new font weight.</p>
+<p><strong>Two measured facts that decide the money face.</strong> Read from the bundled files in <code>assets/google_fonts/</code>:</p>
+<ul>
+<li><strong>Nunito's digits are already fixed-width.</strong> All ten digits are 600 units wide in all five weights, so every Nunito number lines up in a column with no setting. Nunito has no <code>tnum</code> feature to switch on (its feature list is <code>aalt calt case ccmp dnom frac liga locl numr onum ordn salt sinf ss01 ss02 subs sups</code>); <code>onum</code> (old-style figures) must never be switched on.</li>
+<li><strong>Montserrat's digits are proportional</strong> ("1" is 361 units, "0" is 662 at Regular), but every weight carries <code>tnum</code>. Any Montserrat figure that can change or sits in a column must set <code>FontFeature.tabularFigures()</code>.</li>
+<li>So: <strong>money in tables, forms and detail lists is Nunito</strong> (tabular for free); <strong>KPI figures, record totals and the reference chip are Montserrat with tabular figures</strong>. This settles DS1 §9.1 decision 3 with no new font weight.</li>
+</ul>
 <p><strong>The scale.</strong> A ratio of about 1.2 from a 14 px body (interface-design: "~1.2 for dense, calm UI"), rounded to whole pixels; line heights stated in pixels so every style has one (today <code>eyebrow</code>, <code>button</code> and <code>price</code> have none, DS1 §3.6).</p>
 <div class="scroll"><table>
 <thead>
@@ -919,14 +921,16 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 </tbody>
 </table></div>
-<p><strong>Rules.</strong>
-1. <strong>Floor 11 px</strong>, used once (<code>badgeTight</code>); 12 px is the smallest everyday size.
-2. <strong>Sentence case everywhere.</strong> No <code>toUpperCase()</code>, no letter-spaced capitals as labels. A label that must stand out gets weight, not capitals (interface-design: "weight and color do more hierarchy work than size"). Exact labels pinned by tests in capitals ("DRAFTS", "SENT TO CUSTOMER", "FOLLOW-UP NEEDED", "VOUCHERS") change case only with the same-commit test update GR §3.4 requires; the words stay.
-3. <strong>Hierarchy uses at most two levers between neighbours</strong> (web-typography: size, weight, colour; never all three): a KPI label is <code>caption</code> in <code>textMuted</code>, its figure <code>kpiFigure</code> in <code>textPrimary</code>; a row's name is <code>cellStrong</code>, its meta <code>cell</code> in <code>textMuted</code>.
-4. <strong>Weights in the console:</strong> Nunito 500, 600, 700; Montserrat 600, 700. The 400 and 800 files stay bundled for the public site and are not used here. <strong>No italics</strong> (none bundled; the dashboard greeting's synthesized italic goes, DS1 §3.7).
-5. <strong>Reading width.</strong> Multi-line text (dialog bodies, empty states, banners) stops at 520 px, about 65 characters at 14 px (web-typography measure rule). Titles get two lines, then an ellipsis with the full text in a tooltip.
-6. <strong>Typed text and its label differ by weight, not size:</strong> label <code>label</code> 13/600 above the field, typed text <code>body</code> 14/500 (web-typography: "Label: 600 weight, input: 400 weight").
-7. <strong>The typed-in style is set once in the theme</strong> (<code>bodyLarge</code>, <code>bodyMedium</code>, <code>titleMedium</code>, <code>labelLarge</code>), so an unstyled <code>Text</code> or a bare <code>TextField</code> can never fall back to the public site's 16.5 px at 1.75 (DS1 §3.2).</p>
+<p><strong>Rules.</strong></p>
+<ol>
+<li><strong>Floor 11 px</strong>, used once (<code>badgeTight</code>); 12 px is the smallest everyday size.</li>
+<li><strong>Sentence case everywhere.</strong> No <code>toUpperCase()</code>, no letter-spaced capitals as labels. A label that must stand out gets weight, not capitals (interface-design: "weight and color do more hierarchy work than size"). Exact labels pinned by tests in capitals ("DRAFTS", "SENT TO CUSTOMER", "FOLLOW-UP NEEDED", "VOUCHERS") change case only with the same-commit test update GR §3.4 requires; the words stay.</li>
+<li><strong>Hierarchy uses at most two levers between neighbours</strong> (web-typography: size, weight, colour; never all three): a KPI label is <code>caption</code> in <code>textMuted</code>, its figure <code>kpiFigure</code> in <code>textPrimary</code>; a row's name is <code>cellStrong</code>, its meta <code>cell</code> in <code>textMuted</code>.</li>
+<li><strong>Weights in the console:</strong> Nunito 500, 600, 700; Montserrat 600, 700. The 400 and 800 files stay bundled for the public site and are not used here. <strong>No italics</strong> (none bundled; the dashboard greeting's synthesized italic goes, DS1 §3.7).</li>
+<li><strong>Reading width.</strong> Multi-line text (dialog bodies, empty states, banners) stops at 520 px, about 65 characters at 14 px (web-typography measure rule). Titles get two lines, then an ellipsis with the full text in a tooltip.</li>
+<li><strong>Typed text and its label differ by weight, not size:</strong> label <code>label</code> 13/600 above the field, typed text <code>body</code> 14/500 (web-typography: "Label: 600 weight, input: 400 weight").</li>
+<li><strong>The typed-in style is set once in the theme</strong> (<code>bodyLarge</code>, <code>bodyMedium</code>, <code>titleMedium</code>, <code>labelLarge</code>), so an unstyled <code>Text</code> or a bare <code>TextField</code> can never fall back to the public site's 16.5 px at 1.75 (DS1 §3.2).</li>
+</ol>
 <p><strong>Resolves:</strong> G01-P34 (8 and 8.5 px in the shell, G01-S17), G05-P11 (8.5 px status pills, G05-S3), G06-P29 (G06-S8), G10-P60 (G10-S25), G07-P81 (9.5 px channel names, G07-S18), G14-P14 (9 px permission headings, G14-S6), G02-P21 (G02-S2), G02-P6 (32 px KPI figure truncating, G02-S11), and DS2 gap 5 (375 hand-typed sizes).</p>
 <h3 id="23-spacing-and-density">2.3 Spacing and density</h3>
 <p><strong>In plain words.</strong> One ruler: 2, 4, 6, 8, 10, 12, 16, 24, 32, 48 pixels, the steps the console already has (<code>AppSpace</code>). Tables and lists are tight; dialogs, confirmations and empty states breathe. Every page has the same 24 px margin (16 px on a phone).</p>
@@ -1361,12 +1365,14 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 </tbody>
 </table></div>
-<p><strong>Rules.</strong>
-1. <strong>One <code>primary</code> per view.</strong> Rows never carry a filled button (G04-P17: a filled "Open / Edit" on each of 50 rows competes with "New quotation"). Sheets and dialogs have one main button in their footer.
-2. <strong>Labels are a verb and a thing, 1 to 3 words</strong> ("Save quotation", "Issue voucher", "Add supplier"), never "OK", "Yes" or "Submit" (RS §10). Pinned labels stay word for word (GR §3.4).
-3. <strong>Footers:</strong> quiet Cancel on the left of the main button; the main button rightmost; a destructive entry point at the far left, spaced by <code>actionsAlignment: spaceBetween</code>, never a <code>Spacer</code> (<code>check_dialog_actions</code>).
-4. <strong>Never two intrinsic-width buttons after a <code>Spacer</code> in a <code>Row</code></strong> (<code>check_toolbars</code>): button groups are laid out by the page header, sheet footer or <code>Wrap</code>.
-5. <strong>Wait for the server on money, numbers and statuses</strong> (RS §5.2: "never optimistic money"): the button stays in loading until the real result is back, so nobody double-clicks Save into two quotation numbers.</p>
+<p><strong>Rules.</strong></p>
+<ol>
+<li><strong>One <code>primary</code> per view.</strong> Rows never carry a filled button (G04-P17: a filled "Open / Edit" on each of 50 rows competes with "New quotation"). Sheets and dialogs have one main button in their footer.</li>
+<li><strong>Labels are a verb and a thing, 1 to 3 words</strong> ("Save quotation", "Issue voucher", "Add supplier"), never "OK", "Yes" or "Submit" (RS §10). Pinned labels stay word for word (GR §3.4).</li>
+<li><strong>Footers:</strong> quiet Cancel on the left of the main button; the main button rightmost; a destructive entry point at the far left, spaced by <code>actionsAlignment: spaceBetween</code>, never a <code>Spacer</code> (<code>check_dialog_actions</code>).</li>
+<li><strong>Never two intrinsic-width buttons after a <code>Spacer</code> in a <code>Row</code></strong> (<code>check_toolbars</code>): button groups are laid out by the page header, sheet footer or <code>Wrap</code>.</li>
+<li><strong>Wait for the server on money, numbers and statuses</strong> (RS §5.2: "never optimistic money"): the button stays in loading until the real result is back, so nobody double-clicks Save into two quotation numbers.</li>
+</ol>
 <p><strong>Resolves:</strong> G04-P17 (G04-S5), G05-P47 (G05-S16), G06-P11 (G06-S1), G07-P42 (G07-S1), G05-P1, G05-P2 and G05-P55 (no busy state on long calls, G05-S7, G05-S8, G05-S25), DS2 gap 10 (no button hierarchy, 38 local overrides, delete styled three ways), DS1 item 17 (invisible focus). <strong>Replaces:</strong> 139 <code>FilledButton</code>, 99 <code>OutlinedButton</code> and 155 <code>TextButton</code> call sites styled per screen (DS1 §5.1), <code>GoldButton</code> in the console, the nine hand-made spinner sizes.</p>
 <h3 id="32-icon-button-always-named">3.2 Icon button (always named)</h3>
 <p><strong>In plain words.</strong> A small button showing only a picture always tells you its name when you point at it, and a phone screen reader says the same name. Rows show at most four of them; the rest go under "More actions".</p>
@@ -1422,11 +1428,13 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 </tbody>
 </table></div>
-<p><strong>Validation rules.</strong>
-1. <strong>When:</strong> a field is checked when you leave it, then re-checked on every keystroke until it is right (it does not nag on first typing); on Save every field is checked, every wrong field shows its message, a banner at the top of the form says how many things need fixing with a link to each, and focus moves to the first. The Save button is never greyed out for an incomplete form: pressing it is how you find out what is missing.
-2. <strong>What:</strong> a message says what to do, in the shop's words: "Enter the customer's name", "Type the amount in numbers, for example 85000". Never "Invalid input", never an exception.
-3. <strong>Which rules:</strong> only the rules the save code already enforces are shown earlier as inline messages. A rule the code does not have today (for example a required phone number on a desk request) is a business decision and is flagged, not added (BF-136).
-4. <strong>Never in a toast behind a dialog</strong> (G10-P12, G05-P28).</p>
+<p><strong>Validation rules.</strong></p>
+<ol>
+<li><strong>When:</strong> a field is checked when you leave it, then re-checked on every keystroke until it is right (it does not nag on first typing); on Save every field is checked, every wrong field shows its message, a banner at the top of the form says how many things need fixing with a link to each, and focus moves to the first. The Save button is never greyed out for an incomplete form: pressing it is how you find out what is missing.</li>
+<li><strong>What:</strong> a message says what to do, in the shop's words: "Enter the customer's name", "Type the amount in numbers, for example 85000". Never "Invalid input", never an exception.</li>
+<li><strong>Which rules:</strong> only the rules the save code already enforces are shown earlier as inline messages. A rule the code does not have today (for example a required phone number on a desk request) is a business decision and is flagged, not added (BF-136).</li>
+<li><strong>Never in a toast behind a dialog</strong> (G10-P12, G05-P28).</li>
+</ol>
 <p><strong>Resolves:</strong> DS1 item 1 and DS2 gap 4 (257 inputs, 10 validators, 6 inline errors), G10-P12 (G10-S8), G05-P28 (G05-S9), G06-P58 (G06-S18: only for rules that exist), G01-P16 (sign-in failures with no message, G01-S6). <strong>Replaces:</strong> 238 <code>TextField</code>, 15 <code>TextFormField</code>, 299 hand-built <code>InputDecoration</code>s; the theme's 16.5 px typed text.</p>
 <h3 id="34-select-searchable-select-and-choice-cards">3.4 Select, searchable select and choice cards</h3>
 <p><strong>In plain words.</strong> A box that opens a list. Long lists can be searched by typing. A select never picks an answer for you: an empty one says "Choose…" until you choose.</p>
@@ -1488,11 +1496,13 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 </tbody>
 </table></div>
-<p><strong>How a typed value is read</strong> (technical, the part that never changes what is stored for a correct entry):
-1. The box is given the <strong>screen's own existing parse</strong> (the function the save code uses today) and compares its result with a strict reading of what was typed (digits, optionally grouped by commas or spaces, optionally a decimal part).
-2. If they agree, the read-back line shows the value and Save proceeds exactly as today; the save code receives the same type and value it would have received.
-3. If they disagree, or the text holds letters, the box shows an error and Save is stopped with the form banner: "This box would save Rs 0 for '85,000'. Type it as 85000." (until BF-18 is answered) or, after BF-18 (a), it reads "85,000" as 85000 itself and shows "Will be saved as Rs 85,000".
-4. Blank is never 0. A blank required box says "Enter the selling price"; a blank optional box saves blank, or, where blank means something, says what in the helper.</p>
+<p><strong>How a typed value is read</strong> (technical, the part that never changes what is stored for a correct entry):</p>
+<ol>
+<li>The box is given the <strong>screen's own existing parse</strong> (the function the save code uses today) and compares its result with a strict reading of what was typed (digits, optionally grouped by commas or spaces, optionally a decimal part).</li>
+<li>If they agree, the read-back line shows the value and Save proceeds exactly as today; the save code receives the same type and value it would have received.</li>
+<li>If they disagree, or the text holds letters, the box shows an error and Save is stopped with the form banner: "This box would save Rs 0 for '85,000'. Type it as 85000." (until BF-18 is answered) or, after BF-18 (a), it reads "85,000" as 85000 itself and shows "Will be saved as Rs 85,000".</li>
+<li>Blank is never 0. A blank required box says "Enter the selling price"; a blank optional box saves blank, or, where blank means something, says what in the helper.</li>
+</ol>
 <p><strong>Messages</strong> (examples, final copy in the screen batches): "Type the amount in numbers, for example 85000" · "Paisa can't be saved here: type whole rupees, for example 185000" (BF-18 b) or "Paisa will be rounded: saved as Rs 185,001" (BF-18 a; how a half rupee rounds is part of that answer) · "A booking can't be saved with a selling price of 0" (only where that rule exists today, BF-33) · "Margin is a number, for example 12 or 12%".</p>
 <p><strong>States:</strong> as the text field, plus the read-back line in <code>textMuted</code> (agrees) or <code>actionDanger</code> with an icon (disagrees). Formatting with commas happens only on leaving the box and only once the shared reading is approved (BF-18 a); before that the typed digits are left as typed, so the screen's own parse still sees what it expects.</p>
 <p><strong>Hard constraints:</strong> no pricing maths, money rule or stored field changes; the box can only stop a save that would have stored a different number from the one typed. Read-back and error copy never print an exception.</p>
@@ -1778,7 +1788,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <p>The quotation builder stays its own full page (KP-001, KP-002, KP-003; D1).</p>
 <ul>
 <li><strong>Anatomy:</strong> header (<code>sectionTitle</code>, the reference chip when it concerns a record, close button named "Close"); scrolling body (24 px padding, 16 below 600, marked generous); sticky footer (quiet Cancel, one primary; a destructive entry point at the far left via <code>actionsAlignment</code>). Full-screen sheets put close on the left of the header and the primary as an <code>lg</code> bar at the bottom.</li>
-<li><strong>States:</strong> opening (<code>overlayIn</code>); loading content (skeleton in the body, primary disabled with "Loading…"); saving (primary in loading, fields read-only); failed (a danger banner at the top of the body, focus on the first wrong field, nothing closes); done (closes and shows a toast, or stays with a success banner when the result must be read, as the journal's "Journal <ref> posted" does today, G11-S26).</li>
+<li><strong>States:</strong> opening (<code>overlayIn</code>); loading content (skeleton in the body, primary disabled with "Loading…"); saving (primary in loading, fields read-only); failed (a danger banner at the top of the body, focus on the first wrong field, nothing closes); done (closes and shows a toast, or stays with a success banner when the result must be read, as the journal's "Journal &lt;ref&gt; posted" does today, G11-S26).</li>
 <li><strong>Rules:</strong> clicking outside or Esc closes only an untouched window; with changes, the leave check asks first (D1 §2.9: "Keep editing" / "Leave without saving"); 19 different widths become three (400, 560, 720); <code>Spacer</code> and <code>Expanded</code> never sit directly in <code>actions:</code>.</li>
 </ul>
 <p><strong>Resolves:</strong> G10-P58 (one click outside a finance form discards it, G10-S8), G12-P6 (G12-S23), G03-P4 (blocker, with D1, G03-S5), G05-P46 and G06-P6 (footers that overflow, G05-S16, G06-S1), G03-P27 (the new-quotation popup is 262 px wide inside on a phone, G03-S3: full-screen sheet below 600, same two questions, KP-002), G05-P32, G06-P5, G10-P12 (results behind the dialog), DS1 item 12 (19 widths, no shell, no phone behaviour).</p>
@@ -2447,11 +2457,13 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 </tbody>
 </table></div>
-<p><strong>How it stays small.</strong>
-1. No new packages, fonts or font weights; no illustrations (RS §6).
-2. Build on Flutter widgets the console already compiles (<code>DropdownButtonFormField</code>, <code>Autocomplete</code>, <code>showDatePicker</code>, <code>PopupMenuButton</code>, <code>showModalBottomSheet</code>, <code>Overlay</code>); a widget new to the build (<code>DropdownMenu</code>, <code>SearchAnchor</code>, <code>NavigationDrawer</code>) is used only after measuring what it adds.
-3. Delete in the same batch as you replace (GR §1.7).
-4. Icons: outlined Material icons from the one icon font, which the release build already trims to the icons used.</p>
+<p><strong>How it stays small.</strong></p>
+<ol>
+<li>No new packages, fonts or font weights; no illustrations (RS §6).</li>
+<li>Build on Flutter widgets the console already compiles (<code>DropdownButtonFormField</code>, <code>Autocomplete</code>, <code>showDatePicker</code>, <code>PopupMenuButton</code>, <code>showModalBottomSheet</code>, <code>Overlay</code>); a widget new to the build (<code>DropdownMenu</code>, <code>SearchAnchor</code>, <code>NavigationDrawer</code>) is used only after measuring what it adds.</li>
+<li>Delete in the same batch as you replace (GR §1.7).</li>
+<li>Icons: outlined Material icons from the one icon font, which the release build already trims to the icons used.</li>
+</ol>
 <p><strong>Proposed budget</strong> (D2-Q3; changing a build check is your decision, BL): add the console's part to <code>check_bundle_size</code> at today's 394,518 bytes, lowered after each trim and never raised. The foundation steps may need a temporary allowance of about 20 KB, written down with its reason and paid back by the end of step 5, or they are reordered so each upgrade deletes before it adds.</p>
 <p><strong>Measured, not assumed:</strong> every batch runs <code>flutter build web --release --no-web-resources-cdn</code>, <code>node tool/build/precompress.mjs</code>, <code>node tool/build/check_bundle_size.mjs</code>, and records the compressed size of the console part next to the main file in its changelog.</p>
 <hr />

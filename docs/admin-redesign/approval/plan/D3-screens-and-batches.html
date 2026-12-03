@@ -111,19 +111,21 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="d3-screen-by-screen-plan-and-delivery-batches-draft">D3. Screen-by-screen plan and delivery batches (draft)</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="d3-screen-by-screen-plan-and-delivery-batches-draft">D3. Screen-by-screen plan and delivery batches (draft)</h1>
 <p>Phase 0d plan document, written 3 December 2026. <strong>Nothing in the console has been changed</strong>, and nothing under <code>lib/</code>, <code>test/</code>, <code>tool/</code>, <code>server/</code> or any configuration was edited to write it. It builds on <a href="D1-navigation-and-flows.html">D1</a> (navigation, page anatomy, the four flows) and <a href="D2-design-system-v2.html">D2</a> (tokens and the 22 shared parts), and takes every fact from the audit: <a href="../audit.html">AUDIT.md</a>, INDEX.json, <a href="../audit/PROBLEMS.html">PROBLEMS.md</a>, <a href="../audit/INVENTORY.html">INVENTORY.md</a>, <a href="../audit/BF-business-flags.html">BF</a>, <a href="../audit/KP-keep-list.html">KP</a>, <a href="../audit/GR-guardrails-tests-screenshots.html">GR</a>, <a href="../audit/BL-baseline.html">BL</a>, <a href="../audit/RS-best-in-class-patterns.html">RS</a>, <a href="../audit/DS1-design-system-tokens-components.html">DS1</a>, <a href="../audit/DS2-design-system-usage-drift.html">DS2</a>, and the flow studies <a href="../audit/FA-flow-sales.html">FA</a>, <a href="../audit/FB-flow-procurement.html">FB</a>, <a href="../audit/FC-flow-accounts-admin.html">FC</a>, <a href="../audit/FD-flow-catalogue-content.html">FD</a> and <a href="../audit/FE-flow-campaign-pages.html">FE</a>.</p>
 <p>Screen ids (G04-S1), problem ids (G04-P1), owner questions (BF-01) and keep items (KP-001) are the audit's own. Questions raised by D1 are N1 to N12, by D2 D2-Q1 to D2-Q4; the seven raised here are D3-Q1 to D3-Q7 (section 4). The same content as data, one row per screen and per batch, is in D3-screens.json; both files are generated from one table, so they cannot disagree.</p>
 <p><strong>Contents.</strong> 0 The plan on one page · 1 Screen by screen (the 25 patterns, every screen by sidebar section, then how the keep list is kept) · 2 Delivery batches · 3 Safety repairs · 4 What the owner must decide, and when · 5 Where D1 and D2 disagreed, and how this plan settles it · 6 What each design skill changed</p>
 <hr />
 <h2 id="0-the-plan-on-one-page">0. The plan on one page</h2>
 <p><strong>What gets redesigned.</strong> All 369 screens, dialogs, panels and sheets the audit found. Each one becomes one of <strong>25 patterns</strong> (a list page, a record page, a form sheet, a confirmation, and so on), built from D2's shared parts. A pattern is designed once, so the same job looks and answers the same way everywhere: once a person has learned one list, they have learned them all.</p>
-<p><strong>In what order.</strong>
-1. <strong>Batch 0.1: the camera.</strong> A rig photographs every console screen at computer width (1440 px) and phone width (390 px), in light and dark, before anything changes. Today no phone-width picture of the console exists. Nothing you can see changes.
-2. <strong>Safety repairs S1 to S5.</strong> Faults that lose money or work today and need no redesign: numbers typed with a comma and saved as 0, saves that fail without a word, lists whose lower rows cannot be reached, forms that throw away typing without asking. They come before the new look because they cost money every day. Each one that touches an owner question waits for that answer; the rest go ahead.
-3. <strong>Batches 0.2 to 0.4: the design system.</strong> Colours, type and the theme; the shared parts upgraded in place; the new parts. After 0.2 every plain button and box in the console already looks new.
-4. <strong>Batches 1 to 55: one screen or one flow each,</strong> in order of daily use: Quotations (list, bookings and vouchers, rates, the new-quotation popup, the builder in three steps), then the console frame and sidebar, Home, the rest of Sales, Bookings, Supplier requests, Accounts, the Website group and Setup.
-5. <strong>Batch 56: trim.</strong> Delete the old pieces and lower the size limits to the new measurements.</p>
+<p><strong>In what order.</strong></p>
+<ol>
+<li><strong>Batch 0.1: the camera.</strong> A rig photographs every console screen at computer width (1440 px) and phone width (390 px), in light and dark, before anything changes. Today no phone-width picture of the console exists. Nothing you can see changes.</li>
+<li><strong>Safety repairs S1 to S5.</strong> Faults that lose money or work today and need no redesign: numbers typed with a comma and saved as 0, saves that fail without a word, lists whose lower rows cannot be reached, forms that throw away typing without asking. They come before the new look because they cost money every day. Each one that touches an owner question waits for that answer; the rest go ahead.</li>
+<li><strong>Batches 0.2 to 0.4: the design system.</strong> Colours, type and the theme; the shared parts upgraded in place; the new parts. After 0.2 every plain button and box in the console already looks new.</li>
+<li><strong>Batches 1 to 55: one screen or one flow each,</strong> in order of daily use: Quotations (list, bookings and vouchers, rates, the new-quotation popup, the builder in three steps), then the console frame and sidebar, Home, the rest of Sales, Bookings, Supplier requests, Accounts, the Website group and Setup.</li>
+<li><strong>Batch 56: trim.</strong> Delete the old pieces and lower the size limits to the new measurements.</li>
+</ol>
 <p><strong>Every batch</strong> is built, checked by the analyzer, the tests, all the build checks, the release build and the size limit, photographed before and after at 1440 and 390 px, described in one plain sentence, and can be undone with one revert. Nothing is called done before all of that is green. Nothing goes live without your approval.</p>
 <p><strong>What does not change.</strong> Quotation, booking, invoice and voucher numbers; prices and how they are worked out; voucher money rules; error codes; every request the console sends to the server; the PDF designs and themes; the Urdu or English question before printing; the brand colours and the two fonts; who may open which section. Autosave with restore, the guided new-quotation popup, the validity indicator, the counts above the quotation list, the per-row Open / Edit, Download, Print, WhatsApp and Duplicate, and the voucher picker are all kept and restyled.</p>
 <p><strong>What you need to decide first</strong> (section 4): how finished batches reach the live console, given that the deploy pipeline would also publish two months of database rules (D3-Q1); whether invented sample data may appear in the "after" pictures (D3-Q2); a yes to the money box's "stop and explain" mode until you answer BF-18 (D3-Q6); dark mode (D2-Q1); where the new colours are declared (D2-Q2); and whether a button a person may not use is hidden or greyed with a reason (D3-Q4). Everything else can wait for the batch that needs it.</p>
@@ -718,7 +720,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G02-S2</td>
-<td>Greeting banner ('Good morning, <first name>')</td>
+<td>Greeting banner ('Good morning, &lt;first name&gt;')</td>
 <td>P11</td>
 <td>none (greeting and date; owner-only 'Sync website content' moves under More with a confirmation, BF-74)</td>
 <td>E: n/a</td>
@@ -908,7 +910,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G03-S5</td>
-<td>New quotation — <service>  /  <MFLY number> — <service> (the builder page)</td>
+<td>New quotation — &lt;service&gt;  /  &lt;MFLY number&gt; — &lt;service&gt; (the builder page)</td>
 <td>P15</td>
 <td>Next on every step; Save quotation on the last (labels kept)</td>
 <td>L: saved quotation loads under a skeleton, Save locked until loaded (G03-P22) · X: leave check on Back, Esc and browser Back (G03-P4) · OK: one result panel at the top on every step (G03-P2)</td>
@@ -944,7 +946,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G03-S8</td>
-<td>You have an autosaved draft for <customer> … (restore banner)</td>
+<td>You have an autosaved draft for &lt;customer&gt; … (restore banner)</td>
 <td>P11</td>
 <td>Restore draft (label kept)</td>
 <td>OK: the choice is made before anything autosaves (G03-P3); Discard offers Undo, not a dialog (G03-P7, KP-001)</td>
@@ -1295,7 +1297,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>Pick a confirmed quotation (voucher picker)</td>
 <td>P21</td>
 <td>none (voucher picker as a free searchable select)</td>
-<td>OK: rows read '<booking> › <quotation> · <customer>' with reference chips; a typed number stays as the fallback (KP-057)</td>
+<td>OK: rows read '&lt;booking&gt; › &lt;quotation&gt; · &lt;customer&gt;' with reference chips; a typed number stays as the fallback (KP-057)</td>
 <td>Today: ok. Phone: the part's own phone layout</td>
 <td>G04-P32, G04-P33, G04-P62</td>
 <td>none</td>
@@ -1668,7 +1670,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S2</td>
-<td>Delete invoice <number>? / Delete receipt <number>?</td>
+<td>Delete invoice &lt;number&gt;? / Delete receipt &lt;number&gt;?</td>
 <td>P8</td>
 <td>Delete</td>
 <td>OK: the ledger-consequence wording kept (KP-116)</td>
@@ -1716,7 +1718,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S6</td>
-<td>Cancel <number>?</td>
+<td>Cancel &lt;number&gt;?</td>
 <td>P8</td>
 <td>Cancel invoice</td>
 <td>pattern</td>
@@ -1728,7 +1730,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S7</td>
-<td>Delete <number>?</td>
+<td>Delete &lt;number&gt;?</td>
 <td>P8</td>
 <td>Delete</td>
 <td>pattern</td>
@@ -2034,7 +2036,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G08-S18</td>
-<td>Add a service / Edit <service, in lower case> (e.g. 'Edit air ticket')</td>
+<td>Add a service / Edit &lt;service, in lower case&gt; (e.g. 'Edit air ticket')</td>
 <td>P6</td>
 <td>Save</td>
 <td>X: money and count boxes read back what they will save (G08-P4); Save keeps the sheet open until the write lands (G08-P5); empty selects stay empty once BF-116 is answered (G08-P20) · OK: toast, the service appears in the record</td>
@@ -2061,7 +2063,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>Add booking</td>
 <td>P6</td>
 <td>Save &amp; Open (main) · Save &amp; New · Save &amp; Duplicate (labels kept)</td>
-<td>X: second save from the same lead says 'This lead already has booking <number>. Nothing new was saved.' (G08-P8)</td>
+<td>X: second save from the same lead says 'This lead already has booking &lt;number&gt;. Nothing new was saved.' (G08-P8)</td>
 <td>Today: breaks. Phone: full-screen sheet; Save &amp; Open as the sticky bar, the other two under it</td>
 <td>G08-P8, G08-P48, G08-P49, G08-P50, G08-P51, G08-P52, G08-P54, G08-P58, G08-P59, G08-P60, G08-P63</td>
 <td>BF-33, BF-86</td>
@@ -2498,7 +2500,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S13</td>
-<td>Send <request number> to vendors / Re-send <request number> to vendors?</td>
+<td>Send &lt;request number&gt; to vendors / Re-send &lt;request number&gt; to vendors?</td>
 <td>P6</td>
 <td>Send</td>
 <td>L: per-supplier result streamed live and the honest 45-second wait kept (KP-070)</td>
@@ -2510,7 +2512,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S14</td>
-<td>Communications — <request number></td>
+<td>Communications — &lt;request number&gt;</td>
 <td>P20</td>
 <td>none</td>
 <td>pattern</td>
@@ -2522,7 +2524,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S15</td>
-<td>Delete <request number>?</td>
+<td>Delete &lt;request number&gt;?</td>
 <td>P8</td>
 <td>Delete</td>
 <td>OK: owner only; documents go in the same batch (KP-071)</td>
@@ -2534,9 +2536,9 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S16</td>
-<td><request number> — <customer name> (request dialog)</td>
+<td>&lt;request number&gt; — &lt;customer name&gt; (request dialog)</td>
 <td>P4</td>
-<td>the next step, by stage: Send to suppliers · Approve and send to customer · Ask <supplier> to hold · Payment received: tell <supplier> to issue · Issue voucher</td>
+<td>the next step, by stage: Send to suppliers · Approve and send to customer · Ask &lt;supplier&gt; to hold · Payment received: tell &lt;supplier&gt; to issue · Issue voucher</td>
 <td>L: detail skeleton · X: Couldn't load + Try again · OK: stage strip built from facts the server already writes; result of every step shown in the record</td>
 <td>Today: breaks (footer cannot fit, G05-P46). Phone: sticky main button + More sheet; the seven 'Move to:' chips become a 'Change status' sheet (BF-83)</td>
 <td>G05-P45, G05-P46, G05-P47, G05-P48, G05-P49, G05-P50, G05-P51</td>
@@ -2546,7 +2548,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S17</td>
-<td><request number> — complete submission</td>
+<td>&lt;request number&gt; — complete submission</td>
 <td>P5</td>
 <td>none</td>
 <td>OK: every attachment, PDFs included, can be opened or downloaded (G05-P43)</td>
@@ -2582,7 +2584,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S20</td>
-<td>Cancel <request number>?</td>
+<td>Cancel &lt;request number&gt;?</td>
 <td>P8</td>
 <td>Cancel request</td>
 <td>OK: says what happens to the tracker, suppliers and the bill, as today (KP-072, BF-16)</td>
@@ -2594,7 +2596,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S21</td>
-<td>Supplier booking card ('Booking filed by <vendor>' / 'ISSUED by <vendor>') with voucher ro</td>
+<td>Supplier booking card ('Booking filed by &lt;vendor&gt;' / 'ISSUED by &lt;vendor&gt;') with voucher ro</td>
 <td>P5</td>
 <td>Issue voucher</td>
 <td>OK: issue once, then the button shows the number and re-opens it (KP-062)</td>
@@ -2630,7 +2632,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G05-S24</td>
-<td>Ask <vendor> to re-quote / Reject this quote / Reopen this quote</td>
+<td>Ask &lt;vendor&gt; to re-quote / Reject this quote / Reopen this quote</td>
 <td>P7</td>
 <td>Send request · Reject · Reopen</td>
 <td>pattern</td>
@@ -3062,7 +3064,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G07-S7</td>
-<td><Service> — sample message</td>
+<td>&lt;Service&gt; — sample message</td>
 <td>P7</td>
 <td>Close</td>
 <td>pattern</td>
@@ -3156,7 +3158,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S3</td>
-<td>New Package / Service  (edit: Edit "<title>")</td>
+<td>New Package / Service  (edit: Edit "&lt;title&gt;")</td>
 <td>P6</td>
 <td>Save</td>
 <td>X: save runs guarded: busy, toast, error kept in the form (G13-P4) · OK: 'Save with no price?' guard kept (KP-139)</td>
@@ -3168,7 +3170,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S4</td>
-<td>Delete "<title>"?</td>
+<td>Delete "&lt;title&gt;"?</td>
 <td>P8</td>
 <td>Delete</td>
 <td>pattern</td>
@@ -3352,7 +3354,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S15</td>
-<td>Delete "<label>"?  (Services &amp; Rates)</td>
+<td>Delete "&lt;label&gt;"?  (Services &amp; Rates)</td>
 <td>P8</td>
 <td>Delete</td>
 <td>pattern</td>
@@ -3396,7 +3398,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S17</td>
-<td>New Visa  (edit: Edit <country>)</td>
+<td>New Visa  (edit: Edit &lt;country&gt;)</td>
 <td>P6</td>
 <td>Save</td>
 <td>X: a visa address that already exists asks before replacing it (G13-P25); the address stays fixed after creation (KP-142)</td>
@@ -3408,7 +3410,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S18</td>
-<td>Reset <country> to defaults?</td>
+<td>Reset &lt;country&gt; to defaults?</td>
 <td>P8</td>
 <td>Reset</td>
 <td>OK: says when Reset deletes a hand-made visa (G13-P26, BF-73)</td>
@@ -3700,7 +3702,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G12-S21</td>
-<td>Publish /promo/<slug>?</td>
+<td>Publish /promo/&lt;slug&gt;?</td>
 <td>P8</td>
 <td>Publish (label kept)</td>
 <td>OK: names the campaign and dates (KP-130)</td>
@@ -3724,7 +3726,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G12-S23</td>
-<td>New campaign / Edit — <slug></td>
+<td>New campaign / Edit — &lt;slug&gt;</td>
 <td>P6</td>
 <td>Save draft (wording per BF-91; FE-1)</td>
 <td>X: leave check: Cancel no longer throws away an hour of typing (G12-P6) · OK: server-acknowledged save with read-back kept (KP-130); a line says which fields change the live page at once</td>
@@ -3906,7 +3908,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S24</td>
-<td>Import finished — <summary></td>
+<td>Import finished — &lt;summary&gt;</td>
 <td>P7</td>
 <td>Done</td>
 <td>pattern</td>
@@ -4098,7 +4100,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S26</td>
-<td>Journal <ref> posted</td>
+<td>Journal &lt;ref&gt; posted</td>
 <td>P11</td>
 <td>New journal entry (label kept)</td>
 <td>pattern</td>
@@ -4354,7 +4356,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G10-S16</td>
-<td>New Booking File / File <file no></td>
+<td>New Booking File / File &lt;file no&gt;</td>
 <td>P6</td>
 <td>Save file</td>
 <td>X: a cost line typed '12,000' is read back or stopped, never dropped (G10-P6)</td>
@@ -4366,7 +4368,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G10-S17</td>
-<td>Delete file <file no>?</td>
+<td>Delete file &lt;file no&gt;?</td>
 <td>P8</td>
 <td>Delete</td>
 <td>pattern</td>
@@ -4410,7 +4412,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S12</td>
-<td>Costing — <item></td>
+<td>Costing — &lt;item&gt;</td>
 <td>P6</td>
 <td>Save costing</td>
 <td>pattern</td>
@@ -4480,7 +4482,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G14-S4</td>
-<td>Delete <email>?</td>
+<td>Delete &lt;email&gt;?</td>
 <td>P8</td>
 <td>Delete</td>
 <td>OK: plain words about what remains (the login); no instruction to open the Firebase console (G14-P7)</td>
@@ -4504,7 +4506,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G14-S6</td>
-<td>Create User / Edit <email></td>
+<td>Create User / Edit &lt;email&gt;</td>
 <td>P14</td>
 <td>Create user · Save changes (labels kept)</td>
 <td>X: a failed save shows a banner naming what failed and what was already done (G14-P2) · OK: one sequence: details, department, role preset with its ticks shown, and the finance role for Accounts (BF-53, BF-55)</td>
@@ -4560,7 +4562,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S20</td>
-<td>Add Finance User / <email></td>
+<td>Add Finance User / &lt;email&gt;</td>
 <td>P6</td>
 <td>Save</td>
 <td>OK: ticks that change nothing are marked so (BF-55)</td>
@@ -4684,9 +4686,9 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S17</td>
-<td>Move Rs <amount> out of Sales?</td>
+<td>Move Rs &lt;amount&gt; out of Sales?</td>
 <td>P8</td>
-<td>Re-post <n> (label kept)</td>
+<td>Re-post &lt;n&gt; (label kept)</td>
 <td>pattern</td>
 <td>Today: ok. Phone: small centred box; buttons stack</td>
 <td>none</td>
@@ -4772,7 +4774,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G14-S23</td>
-<td>Connection OK / Connection test failed — <name></td>
+<td>Connection OK / Connection test failed — &lt;name&gt;</td>
 <td>P7</td>
 <td>Close</td>
 <td>pattern</td>
@@ -4796,7 +4798,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G14-S25</td>
-<td>Connect Google Sheet / Edit "<name>"</td>
+<td>Connect Google Sheet / Edit "&lt;name&gt;"</td>
 <td>P14</td>
 <td>Save connection (label kept)</td>
 <td>X: an edit keeps the connection's on/off state (G14-P40, D3-Q5)</td>
@@ -4808,7 +4810,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G14-S26</td>
-<td>Column mapping — <name></td>
+<td>Column mapping — &lt;name&gt;</td>
 <td>P14</td>
 <td>Save mapping (label kept)</td>
 <td>pattern</td>
@@ -5394,7 +5396,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G04-S19</td>
-<td>Issue-and-open voucher (snackbar 'Voucher <number> for <subject>')</td>
+<td>Issue-and-open voucher (snackbar 'Voucher &lt;number&gt; for &lt;subject&gt;')</td>
 <td>P11</td>
 <td>none (issue-and-open voucher result)</td>
 <td>OK: the voucher opens from a link in the result, not a delayed new tab browsers block (G04-P53)</td>
@@ -5406,7 +5408,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G04-S20</td>
-<td><subject> is not ready for a voucher</td>
+<td>&lt;subject&gt; is not ready for a voucher</td>
 <td>P7</td>
 <td>Close</td>
 <td>pattern</td>
@@ -5418,7 +5420,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G10-S8</td>
-<td>New <voucher type> (e.g. 'New Sale Invoice')</td>
+<td>New &lt;voucher type&gt; (e.g. 'New Sale Invoice')</td>
 <td>P6</td>
 <td>Save entry (today 'Save Voucher')</td>
 <td>X: the cash or bank box shows only the account that will be used (G10-P4); result inside the form, not behind it (G10-P12) · OK: 'Saved as MF-VCH-…' with 'Open entry' (G10-P11)</td>
@@ -5432,7 +5434,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>G10-S11</td>
 <td>Import customers? / Import vendors?</td>
 <td>P8</td>
-<td>Import <n> (label kept)</td>
+<td>Import &lt;n&gt; (label kept)</td>
 <td>pattern</td>
 <td>Today: ok. Phone: small centred box; buttons stack</td>
 <td>G10-P51</td>
@@ -5442,7 +5444,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G10-S12</td>
-<td>New Customer / New Vendor / Edit <name></td>
+<td>New Customer / New Vendor / Edit &lt;name&gt;</td>
 <td>P6</td>
 <td>Save</td>
 <td>pattern</td>
@@ -5454,7 +5456,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G10-S13</td>
-<td><party name> — Ledger</td>
+<td>&lt;party name&gt; — Ledger</td>
 <td>P13</td>
 <td>Download statement</td>
 <td>pattern</td>
@@ -5466,7 +5468,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G10-S20</td>
-<td><account name> — Ledger</td>
+<td>&lt;account name&gt; — Ledger</td>
 <td>P13</td>
 <td>none</td>
 <td>pattern</td>
@@ -5538,7 +5540,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S8</td>
-<td>New B2C Invoice / Edit <number></td>
+<td>New B2C Invoice / Edit &lt;number&gt;</td>
 <td>P6</td>
 <td>Save invoice (label kept)</td>
 <td>X: Price, Paid and Qty boxes read back what they will save; '85,000' can no longer become 0 (G11-P61, BF-18) · OK: save result says 'saved and posted' or 'saved, not posted' in plain words (KP-119; for sales staff 'Accounts will post it', BF-22)</td>
@@ -5562,7 +5564,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G11-S22</td>
-<td>Statement — <party name></td>
+<td>Statement — &lt;party name&gt;</td>
 <td>P13</td>
 <td>Download statement</td>
 <td>OK: opens as a page with Back, or a sheet with Close (G11-P34)</td>
@@ -5574,7 +5576,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S36</td>
-<td>Import <module> (step 1: Sample template / Choose file)</td>
+<td>Import &lt;module&gt; (step 1: Sample template / Choose file)</td>
 <td>P14</td>
 <td>Choose file</td>
 <td>X: the sample template and the file picker accept the same file type, said in words beside the button (G13-P1)</td>
@@ -5586,7 +5588,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>G13-S37</td>
-<td>Preview — <module title></td>
+<td>Preview — &lt;module title&gt;</td>
 <td>P14</td>
 <td>Import N row(s) (label kept)</td>
 <td>OK: row-numbered error list and preview before writing kept (KP-141)</td>
@@ -5670,10 +5672,10 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>KP-057 (named in the request)</td>
-<td>Voucher picker: a searchable list of confirmed quotations and bookings ('<booking> › <quotation>') that fills the number; the typed number stays…</td>
+<td>Voucher picker: a searchable list of confirmed quotations and bookings ('&lt;booking&gt; › &lt;quotation&gt;') that fills the number; the typed number stays…</td>
 <td>G04-S10</td>
 <td>2</td>
-<td>A free searchable select whose rows show reference chips ("<booking> › <quotation> · <customer>"); a typed number stays as the fallback.</td>
+<td>A free searchable select whose rows show reference chips ("&lt;booking&gt; › &lt;quotation&gt; · &lt;customer&gt;"); a typed number stays as the fallback.</td>
 <td>test/quotation_phase2_test.dart</td>
 </tr>
 <tr>
@@ -5694,7 +5696,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>KP-005</td>
-<td>The quotation number is issued only by the server on save (MFLY-<TYPE>-<YEAR>-<NNNN>, bookings MFLY-BKG-YYYY-NNNN, vouchers MFLY-VCH-YYYY-NNNN);…</td>
+<td>The quotation number is issued only by the server on save (MFLY-&lt;TYPE&gt;-&lt;YEAR&gt;-&lt;NNNN&gt;, bookings MFLY-BKG-YYYY-NNNN, vouchers MFLY-VCH-YYYY-NNNN);…</td>
 <td>G03-S21, G03-S27, G04-S4</td>
 <td>1, 5</td>
 <td>Restyled only; behaviour, words and stored values unchanged.</td>
@@ -5742,7 +5744,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>KP-013</td>
-<td>Stable test handles in the builder: field keys per line ('visa-<n>-type', '-pax', '-rate', 'hotel-<n>-…', 'trn-<n>-…', 'svc-<n>-…'),…</td>
+<td>Stable test handles in the builder: field keys per line ('visa-&lt;n&gt;-type', '-pax', '-rate', 'hotel-&lt;n&gt;-…', 'trn-&lt;n&gt;-…', 'svc-&lt;n&gt;-…'),…</td>
 <td>G03-S10, G03-S11, G03-S12, G03-S13, G03-S14</td>
 <td>6</td>
 <td>Restyled only; behaviour, words and stored values unchanged.</td>
@@ -6230,7 +6232,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>KP-077</td>
-<td>Request numbers: MF-REQ-YYYYMMDD-NNNN from nextRequestNumber, shown exactly as stored; test rows numbered TEST-<milliseconds>; the success message…</td>
+<td>Request numbers: MF-REQ-YYYYMMDD-NNNN from nextRequestNumber, shown exactly as stored; test rows numbered TEST-&lt;milliseconds&gt;; the success message…</td>
 <td>G05-S4, G05-S16</td>
 <td>24, 25</td>
 <td>Restyled only; behaviour, words and stored values unchanged.</td>
@@ -6966,7 +6968,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>KP-170</td>
-<td>AsyncSection: loading skeleton 'console-skeleton', 'Could not load <what>' and 'Try again'.</td>
+<td>AsyncSection: loading skeleton 'console-skeleton', 'Could not load &lt;what&gt;' and 'Try again'.</td>
 <td>G01-S22</td>
 <td>0.3</td>
 <td>Restyled only; behaviour, words and stored values unchanged.</td>
@@ -6993,16 +6995,18 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h2 id="2-delivery-batches">2. Delivery batches</h2>
 <h3 id="20-what-every-batch-does">2.0 What every batch does</h3>
 <p><strong>In plain words.</strong> A batch is one screen or one flow, small enough to be photographed, checked and undone on its own. It is called done only when every check below is green, and its before and after pictures and its one-line changelog are ready for you to look at on a phone.</p>
-<p><strong>The standard checks</strong> (every batch; the list in the JSON repeats it per batch):
-1. <code>flutter analyze</code> with no issues.
-2. <code>flutter test --exclude-tags golden</code> with every test passing (today 1,318 pass; the 13 golden failures are excluded by the pipeline, BL).
-3. The five source guards: <code>check_glyphs</code> (every character in both Montserrat and Nunito; "›" U+203A, never the arrow U+2192), <code>check_toolbars</code> (no Row with a Spacer and two fixed-width buttons), <code>check_contrast</code>, <code>check_motion</code>, <code>check_package_consistency</code>.
-4. The other pipeline checks, because a batch must be green both in the Coolify image and in the GitHub pipeline (GR item 2): <code>check_density</code>, <code>check_dialog_actions</code>, <code>check_glossary</code>, <code>check_vouchers</code>, <code>check_deadfields</code>, <code>check_owner_docs</code>, <code>check_campaign_fields</code>, <code>check_sharing</code>, <code>check_intake</code>, <code>check_indexes</code>, and the 16 <code>tool/rules/*.test.mjs</code> rigs that read console source.
-5. Routes parity and SPA fallback: <code>check_routes_parity</code>, <code>check_spa_fallback</code> (no route is added; the console stays at <code>/admin</code>).
-6. The release build: <code>flutter build web --release --no-web-resources-cdn</code>.
-7. Size: <code>precompress.mjs</code> then <code>check_bundle_size.mjs</code>. The first-loaded file <code>main.dart.js.br</code> may not grow past today's 1,007,011 bytes (budget 1,050,000: "trim, never raise"); the console's own part (today 394,518 bytes) is measured and written in the changelog, and held to its budget once D2-Q3 is approved.
-8. Before and after pictures from <code>tool/shots/admin_console_shot_test.dart</code> at 1440x900 and 390x844, light and dark, for every screen in scope.
-9. A look by eye at 390 px: no overflow, no sideways page scroll, the main button within reach. The toolbar and dialog guards read text and cannot see custom parts (GR item 6), so this step is not optional.</p>
+<p><strong>The standard checks</strong> (every batch; the list in the JSON repeats it per batch):</p>
+<ol>
+<li><code>flutter analyze</code> with no issues.</li>
+<li><code>flutter test --exclude-tags golden</code> with every test passing (today 1,318 pass; the 13 golden failures are excluded by the pipeline, BL).</li>
+<li>The five source guards: <code>check_glyphs</code> (every character in both Montserrat and Nunito; "›" U+203A, never the arrow U+2192), <code>check_toolbars</code> (no Row with a Spacer and two fixed-width buttons), <code>check_contrast</code>, <code>check_motion</code>, <code>check_package_consistency</code>.</li>
+<li>The other pipeline checks, because a batch must be green both in the Coolify image and in the GitHub pipeline (GR item 2): <code>check_density</code>, <code>check_dialog_actions</code>, <code>check_glossary</code>, <code>check_vouchers</code>, <code>check_deadfields</code>, <code>check_owner_docs</code>, <code>check_campaign_fields</code>, <code>check_sharing</code>, <code>check_intake</code>, <code>check_indexes</code>, and the 16 <code>tool/rules/*.test.mjs</code> rigs that read console source.</li>
+<li>Routes parity and SPA fallback: <code>check_routes_parity</code>, <code>check_spa_fallback</code> (no route is added; the console stays at <code>/admin</code>).</li>
+<li>The release build: <code>flutter build web --release --no-web-resources-cdn</code>.</li>
+<li>Size: <code>precompress.mjs</code> then <code>check_bundle_size.mjs</code>. The first-loaded file <code>main.dart.js.br</code> may not grow past today's 1,007,011 bytes (budget 1,050,000: "trim, never raise"); the console's own part (today 394,518 bytes) is measured and written in the changelog, and held to its budget once D2-Q3 is approved.</li>
+<li>Before and after pictures from <code>tool/shots/admin_console_shot_test.dart</code> at 1440x900 and 390x844, light and dark, for every screen in scope.</li>
+<li>A look by eye at 390 px: no overflow, no sideways page scroll, the main button within reach. The toolbar and dialog guards read text and cannot see custom parts (GR item 6), so this step is not optional.</li>
+</ol>
 <p><strong>Tests first, then pixels.</strong> Before a file is touched, the strings the <code>tool/rules</code> rigs and the tests read from it are listed (GR item 13); a v2 part always renders the Material widget the tests look for (D2 §3.0), so tests change only where words change on purpose, in the same commit.</p>
 <p><strong>Changelog.</strong> One sentence per batch in business words, written below and in the JSON, plus the measured size of both bundles. No file names in the owner's version.</p>
 <p><strong>Rollback.</strong> Each batch is one branch and one merge commit. None of them changes a stored value, a gateway action or payload, a number format or a price, so reverting the merge restores today's screens exactly. Batches that rewrite the owner's two instruction documents or re-point test pins revert those in the same commit. Reverting a safety batch brings its silent fault back, which the changelog says.</p>
@@ -7695,7 +7699,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Resolves:</strong> G03-P6, G03-P9, G03-P10, G03-P12, G03-P14, G03-P15, G03-P24, G03-P29, G03-P35, G03-P36, G03-P39, G03-P44, G03-P49, G03-P50.</li>
 <li><strong>Risk:</strong> high.</li>
 <li><strong>Keep-list items and the tests that pin them:</strong> KP-012, KP-013, KP-026, KP-030. Tests: test/phase1_goldens_test.dart, test/phase1_wizard_test.dart, test/quotation_adapter_test.dart, tool/rules/quotationnative.test.mjs, test/admin_redesign_golden_test.dart, test/d09_local_pdf_test.dart.</li>
-<li><strong>Checked before it is called done:</strong> the standard list (section 2.0) plus: KP-015 pricing tests pass unchanged (liveQuotationPricing); visa-<n>-type|-pax|-rate keys found by tests.</li>
+<li><strong>Checked before it is called done:</strong> the standard list (section 2.0) plus: KP-015 pricing tests pass unchanged (liveQuotationPricing); visa-&lt;n&gt;-type|-pax|-rate keys found by tests.</li>
 <li><strong>Owner decisions:</strong> BF-03, BF-04, BF-05, BF-06, BF-18; other questions: none. Bold: the batch waits for the answer. The rest ship with today's behaviour in honest words and change once answered.</li>
 <li><strong>Changelog line:</strong> Hotel, visa, transport, flight and tour lines get labelled boxes that read back the amount they will save, and a searchable rate picker. Prices are worked out exactly as today.</li>
 <li><strong>Rollback:</strong> Revert the batch's merge commit. No stored value, gateway call or number format changed, so the revert restores today's screens exactly; re-run the checks.</li>
@@ -8288,7 +8292,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>G03-P3 (blocker)</td>
 <td>G03-S8</td>
 <td>While the "Restore draft" banner is still open, the 4-second autosave overwrites the stored draft.</td>
-<td>Nothing autosaves until the person chooses "Continue the draft for <customer>" or "Start new (replaces that draft)". Autosave itself, its slot and its labels unchanged (KP-001).</td>
+<td>Nothing autosaves until the person chooses "Continue the draft for &lt;customer&gt;" or "Start new (replaces that draft)". Autosave itself, its slot and its labels unchanged (KP-001).</td>
 <td>Go ahead; BF-68 (which login the slot belongs to) can change the slot later.</td>
 </tr>
 <tr>
@@ -8372,7 +8376,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>G08-P8 (blocker)</td>
 <td>G08-S20</td>
 <td>A second save from the same lead silently returns the first booking.</td>
-<td>Read the repository's "already existed" answer and say "This lead already has booking <number>. Nothing new was saved." with Open booking.</td>
+<td>Read the repository's "already existed" answer and say "This lead already has booking &lt;number&gt;. Nothing new was saved." with Open booking.</td>
 <td>Go ahead; BF-86 (when a lead is marked Won) untouched.</td>
 </tr>
 <tr>
@@ -8505,7 +8509,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>G13-P25 (blocker)</td>
 <td>G13-S17</td>
 <td>A new visa with an existing address silently replaces that visa.</td>
-<td>Ask first: "A visa at /<address> already exists. Replace it?" The override-by-address rule stays (KP-142).</td>
+<td>Ask first: "A visa at /&lt;address&gt; already exists. Replace it?" The override-by-address rule stays (KP-142).</td>
 <td>Go ahead with a confirmation; refusing outright would be a rule change and is not proposed.</td>
 </tr>
 <tr>

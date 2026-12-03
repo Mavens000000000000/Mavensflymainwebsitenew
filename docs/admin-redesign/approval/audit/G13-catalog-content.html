@@ -111,7 +111,7 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="g13-packages-services-visas-group-tickets-site-content-and-csv-import--audit">G13 Packages, services, visas, group tickets, site content and CSV import — audit</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="g13-packages-services-visas-group-tickets-site-content-and-csv-import--audit">G13 Packages, services, visas, group tickets, site content and CSV import — audit</h1>
 <p>Verified 2026-12-03 by an independent re-read: 1 refuted, 14 corrected, 1 screens added, 3 problems added.</p>
 <h2 id="summary-for-synthesis">Summary for synthesis</h2>
 <ul>
@@ -195,12 +195,14 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 </tbody>
 </table></div>
-<p>Followed into, and read the relevant parts only:
-- <code>admin_ui.dart</code>: <code>SectionToolbar</code> 251, <code>AsyncSection</code> 339, <code>dialogWidth</code> 566, <code>FilterDropdown</code> 572, <code>ToolbarSearch</code> 618, <code>EmptyState</code> 644, <code>AdminPanel</code> 693, <code>confirmDialog</code> 715, <code>runGuarded</code> 747.
-- <code>admin_providers.dart</code>: <code>saveDoc</code> 624 to <code>deletePackage</code> 671, <code>saveSettings</code> 1887, <code>adminPackagesProvider</code> 150.
-- <code>cms_providers.dart</code>, <code>seed_frontend_data.dart</code>, <code>csv_import.dart</code> (<code>pickCsvRows</code>), <code>exporter.dart</code>/<code>xlsx.dart</code>, <code>travel_package.dart</code>, <code>group_ticket.dart</code>.
-- <code>firestore.rules</code> 126-216 and 832-835.
-- <code>admin_dashboard.dart</code> 80-161 and 230.</p>
+<p>Followed into, and read the relevant parts only:</p>
+<ul>
+<li><code>admin_ui.dart</code>: <code>SectionToolbar</code> 251, <code>AsyncSection</code> 339, <code>dialogWidth</code> 566, <code>FilterDropdown</code> 572, <code>ToolbarSearch</code> 618, <code>EmptyState</code> 644, <code>AdminPanel</code> 693, <code>confirmDialog</code> 715, <code>runGuarded</code> 747.</li>
+<li><code>admin_providers.dart</code>: <code>saveDoc</code> 624 to <code>deletePackage</code> 671, <code>saveSettings</code> 1887, <code>adminPackagesProvider</code> 150.</li>
+<li><code>cms_providers.dart</code>, <code>seed_frontend_data.dart</code>, <code>csv_import.dart</code> (<code>pickCsvRows</code>), <code>exporter.dart</code>/<code>xlsx.dart</code>, <code>travel_package.dart</code>, <code>group_ticket.dart</code>.</li>
+<li><code>firestore.rules</code> 126-216 and 832-835.</li>
+<li><code>admin_dashboard.dart</code> 80-161 and 230.</li>
+</ul>
 <h2 id="screen-inventory">Screen inventory</h2>
 <h3 id="g13-s1-packages--services">G13-S1 Packages &amp; Services</h3>
 <ul>
@@ -212,7 +214,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Primary action:</strong> "New Package / Service" (line 123).</li>
 <li><strong>Data shown:</strong></li>
 <li>Toolbar title "Packages &amp; Services", subtitle "Every sellable product — flexible for any service type, fully manual fields.", and a count badge of the filtered items.</li>
-<li>Search hint "Search title / type / destination…" and filter "Type: All / <types>".</li>
+<li>Search hint "Search title / type / destination…" and filter "Type: All / &lt;types&gt;".</li>
 <li>One row per package (see S2), sorted by order, then title.</li>
 <li><strong>Actions:</strong></li>
 <li>"Import Excel" opens S36 (<code>_import</code>, line 349).</li>
@@ -222,10 +224,10 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>Empty state button "Import website content" runs <code>seedFrontendData</code> (line 159).</li>
 <li><strong>States:</strong></li>
 <li>Loading: skeleton (<code>AsyncSection</code>).</li>
-<li>Error: "Could not load the packages", then either the permission sentence or "A connection problem, not lost data. <raw error>", with "Try again".</li>
+<li>Error: "Could not load the packages", then either the permission sentence or "A connection problem, not lost data. &lt;raw error&gt;", with "Try again".</li>
 <li>Empty: "No packages in the backend yet" / "Import everything currently shown on the website with one click, then edit freely — or start from a blank package." This also shows when a filter matches nothing (P12).</li>
 <li><strong>Feedback:</strong></li>
-<li>Seeding: "<n> records imported from the website content."</li>
+<li>Seeding: "&lt;n&gt; records imported from the website content."</li>
 <li>Exports: none.</li>
 <li><strong>Narrow:</strong> <code>SectionToolbar</code> stacks below 640px and wraps (good); <code>ToolbarSearch</code> is a fixed 230px (fits). Rows break (S2).</li>
 <li><strong>Design system:</strong> old.</li>
@@ -236,7 +238,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Data shown:</strong></li>
 <li>Leading circle icon: a mosque for umrah, otherwise travel_explore; gold when enabled, grey when hidden.</li>
 <li>Title, a type pill, "featured" pill and "hidden" pill (red).</li>
-<li>Subtitle: subtitle · "<n> nights / <n+1> days" · destination.</li>
+<li>Subtitle: subtitle · "&lt;n&gt; nights / &lt;n+1&gt; days" · destination.</li>
 <li>Price via <code>formatPkr</code>.</li>
 <li><strong>Actions:</strong></li>
 <li>Row tap opens S3.</li>
@@ -244,11 +246,11 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>"Download PDF" runs <code>printPackagePdf</code> (brochure PDF; design is constrained).</li>
 <li>"Hide from website" / "Show on website" (only with <code>packages.publish</code>) runs <code>saveDoc('packages', id, {'enabled': …})</code> un-awaited (P6).</li>
 <li>"Delete" (only with <code>packages.delete</code>) opens S4.</li>
-<li><strong>Feedback:</strong> delete gives a snackbar "\"<title>\" deleted."; hide, show and move give none.</li>
+<li><strong>Feedback:</strong> delete gives a snackbar "\"&lt;title&gt;\" deleted."; hide, show and move give none.</li>
 <li><strong>Narrow:</strong> the trailing Row holds the price plus up to five 48px buttons, and the title Row holds up to three non-wrapping pills, so it breaks (P31).</li>
 <li><strong>Design system:</strong> old (<code>cc.gold600</code>, <code>StatusPill</code>).</li>
 </ul>
-<h3 id="g13-s3-new-package--service-edit-title-edit-">G13-S3 New Package / Service (edit title: Edit "<title>")</h3>
+<h3 id="g13-s3-new-package--service-edit-title-edit-">G13-S3 New Package / Service (edit title: Edit "&lt;title&gt;")</h3>
 <ul>
 <li><strong>Where:</strong> admin_packages.dart:417 <code>_edit</code>, which calls <code>showDialog(barrierDismissible: false)</code>, and <code>_PackageEditor</code> at 428. AlertDialog width <code>dialogWidth(context, 700)</code>.</li>
 <li><strong>Fields:</strong></li>
@@ -274,12 +276,12 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Narrow:</strong> breaks; fixed 130px and 90px boxes sit inside multi-field Rows (P29).</li>
 <li><strong>Design system:</strong> old.</li>
 </ul>
-<h3 id="g13-s4-delete-">G13-S4 Delete "<title>"?</h3>
+<h3 id="g13-s4-delete-">G13-S4 Delete "&lt;title&gt;"?</h3>
 <ul>
 <li><strong>Where:</strong> admin_packages.dart:287 (<code>confirmDialog</code>).</li>
 <li><strong>Message:</strong> "The package is removed from the backend and the website."</li>
 <li><strong>Buttons:</strong> "Cancel" / "Delete" (red).</li>
-<li><strong>On confirm:</strong> <code>runGuarded(deletePackage)</code> with success "\"<title>\" deleted.". A denial is explained.</li>
+<li><strong>On confirm:</strong> <code>runGuarded(deletePackage)</code> with success "\"&lt;title&gt;\" deleted.". A denial is explained.</li>
 </ul>
 <h3 id="g13-s5-save-with-no-price">G13-S5 Save with no price?</h3>
 <ul>
@@ -320,9 +322,9 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> admin_group_tickets.dart:208.</li>
 <li><strong>Data shown:</strong></li>
 <li>Status-coloured circle with a trip icon.</li>
-<li>"<airline> · <route>", a status pill, a trip-type pill and "hidden".</li>
-<li>Subtitle: "Departs …", "Returns …", class, baggage, "<avail>/<total> seats".</li>
-<li>"<currency> <selling>", plus "cost <n>" for cost users.</li>
+<li>"&lt;airline&gt; · &lt;route&gt;", a status pill, a trip-type pill and "hidden".</li>
+<li>Subtitle: "Departs …", "Returns …", class, baggage, "&lt;avail&gt;/&lt;total&gt; seats".</li>
+<li>"&lt;currency&gt; &lt;selling&gt;", plus "cost &lt;n&gt;" for cost users.</li>
 <li><strong>Actions:</strong></li>
 <li>"Fare sheet PDF" runs <code>printGroupTicketPdf</code> (constrained PDF design).</li>
 <li>"Hide from website" / "Show on website" runs an un-awaited <code>saveDoc</code>, with no gate (P8).</li>
@@ -350,8 +352,8 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h3 id="g13-s9-delete-group-ticket">G13-S9 Delete group ticket?</h3>
 <ul>
 <li><strong>Where:</strong> admin_group_tickets.dart:303.</li>
-<li><strong>Message:</strong> "\"<airline> <route>\" will be removed from the backend and the website."</li>
-<li><strong>On confirm:</strong> guarded delete with "<route> deleted.".</li>
+<li><strong>Message:</strong> "\"&lt;airline&gt; &lt;route&gt;\" will be removed from the backend and the website."</li>
+<li><strong>On confirm:</strong> guarded delete with "&lt;route&gt; deleted.".</li>
 </ul>
 <h3 id="g13-s10-services--rates">G13-S10 Services &amp; Rates</h3>
 <ul>
@@ -402,7 +404,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Price:</strong> parsed with <code>int.tryParse(price.text.trim()) ?? 0</code> (P2).</li>
 <li><strong>Save:</strong> "Rate saved.".</li>
 </ul>
-<h3 id="g13-s15-delete--services--rates">G13-S15 Delete "<label>"? (Services &amp; Rates)</h3>
+<h3 id="g13-s15-delete--services--rates">G13-S15 Delete "&lt;label&gt;"? (Services &amp; Rates)</h3>
 <ul>
 <li><strong>Where:</strong> admin_services_cms.dart:588.</li>
 <li><strong>Message:</strong> "This service/rate disappears from the public website immediately. There is no undo." The same text is used for categories (P35).</li>
@@ -416,7 +418,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Rows:</strong></li>
 <li>A card per visa. The icon is approval, or a crossed eye when hidden.</li>
 <li>Country plus a "POPULAR" pill.</li>
-<li>Subtitle "<visa type> · <tier>: PKR n · …" or "no rates set".</li>
+<li>Subtitle "&lt;visa type&gt; · &lt;tier&gt;: PKR n · …" or "no rates set".</li>
 <li>Pencil "Edit"; a row tap also edits.</li>
 <li><strong>States:</strong></li>
 <li>Loading: skeleton.</li>
@@ -424,7 +426,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>Empty: "No visas configured yet" / "Press New Visa to add the first country — rates, day tiers, requirements and cover photo." This practically never shows, because built-ins always merge in.</li>
 <li><strong>Narrow:</strong> ok.</li>
 </ul>
-<h3 id="g13-s17-new-visa-edit-title-edit-">G13-S17 New Visa (edit title: Edit <country>)</h3>
+<h3 id="g13-s17-new-visa-edit-title-edit-">G13-S17 New Visa (edit title: Edit &lt;country&gt;)</h3>
 <ul>
 <li><strong>Where:</strong> admin_visas.dart:129. <code>Form</code> with <code>TextFormField</code>s at width <code>dialogWidth(560)</code>.</li>
 <li><strong>Fields:</strong></li>
@@ -435,15 +437,15 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>"Rates by days — one per line as: 30 days | 32000" (P24).</li>
 <li>"Required documents — one per line", "Overview (customer-facing)", "Note banner (optional)".</li>
 <li><strong>Buttons:</strong> "Reset to defaults" (red text, edit only) opens S18; "Cancel"; "Save" / "Saving…".</li>
-<li><strong>Save:</strong> <code>saveDoc('visas', slug, …)</code> merges and closes the dialog with no message. On error the snackbar shows "Save failed: <raw>" (P27). A taken slug overwrites (P25).</li>
+<li><strong>Save:</strong> <code>saveDoc('visas', slug, …)</code> merges and closes the dialog with no message. On error the snackbar shows "Save failed: &lt;raw&gt;" (P27). A taken slug overwrites (P25).</li>
 <li>This is the only editor in the group with real inline validation.</li>
 </ul>
-<h3 id="g13-s18-reset-to-defaults">G13-S18 Reset <country> to defaults?</h3>
+<h3 id="g13-s18-reset--to-defaults">G13-S18 Reset &lt;country&gt; to defaults?</h3>
 <ul>
 <li><strong>Where:</strong> admin_visas.dart:231.</li>
-<li><strong>Message:</strong> "Every price tier, processing time and document requirement typed for <country> is deleted and the built-in defaults come back. This cannot be undone."</li>
+<li><strong>Message:</strong> "Every price tier, processing time and document requirement typed for &lt;country&gt; is deleted and the built-in defaults come back. This cannot be undone."</li>
 <li><strong>Buttons:</strong> "Cancel" / "Reset" (red).</li>
-<li><strong>On confirm:</strong> guarded <code>deleteDoc</code>, with "<country> reset to defaults.". For a custom visa this deletes the visa entirely (P26).</li>
+<li><strong>On confirm:</strong> guarded <code>deleteDoc</code>, with "&lt;country&gt; reset to defaults.". For a custom visa this deletes the visa entirely (P26).</li>
 </ul>
 <h3 id="g13-s19-website-content">G13-S19 Website Content</h3>
 <ul>
@@ -456,7 +458,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h3 id="g13-s20-reviews-tab">G13-S20 Reviews (tab)</h3>
 <ul>
 <li><strong>Where:</strong> admin_content_cms.dart:438, which wraps <code>_CrudList</code> (S33).</li>
-<li><strong>Row label:</strong> "<name> — <n>-star" plus emoji "📷" (photo) or "🎬" (video).</li>
+<li><strong>Row label:</strong> "&lt;name&gt; — &lt;n&gt;-star" plus emoji "📷" (photo) or "🎬" (video).</li>
 <li><strong>Row detail:</strong> the quote.</li>
 <li>Customer-submitted reviews arrive hidden and are not marked as waiting (P19).</li>
 </ul>
@@ -470,13 +472,13 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h3 id="g13-s22-faqs">G13-S22 FAQs</h3>
 <ul>
 <li><strong>Where:</strong> admin_content_cms.dart:903.</li>
-<li><strong>Row:</strong> question, then "<category> · <answer>".</li>
+<li><strong>Row:</strong> question, then "&lt;category&gt; · &lt;answer&gt;".</li>
 <li><strong>Dialog:</strong> "New FAQ"/"Edit FAQ" with "Question", "Answer", "Category (Bookings/Umrah/Visas/Payments…)" (default "General").</li>
 </ul>
 <h3 id="g13-s23-offers">G13-S23 Offers</h3>
 <ul>
 <li><strong>Where:</strong> admin_content_cms.dart:943.</li>
-<li><strong>Row:</strong> "<badge> — <title>", then "<detail> › <targetPath>".</li>
+<li><strong>Row:</strong> "&lt;badge&gt; — &lt;title&gt;", then "&lt;detail&gt; › &lt;targetPath&gt;".</li>
 <li><strong>Dialog:</strong> "New Offer"/"Edit Offer" with "Title (e.g. Ramadan Umrah Early-Bird)", "Detail line", "Badge (OFFER / HOT / NEW)", "Target path (/umrah-packages)".</li>
 </ul>
 <h3 id="g13-s24-newsblog">G13-S24 News/Blog</h3>
@@ -497,7 +499,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <h3 id="g13-s27-booking-docs">G13-S27 Booking Docs</h3>
 <ul>
 <li><strong>Where:</strong> admin_content_cms.dart:704.</li>
-<li><strong>Row:</strong> the title, then "Required for: <all|umrah|tours>", showing the raw id.</li>
+<li><strong>Row:</strong> the title, then "Required for: &lt;all|umrah|tours&gt;", showing the raw id.</li>
 <li><strong>Dialog:</strong> "New Required Document"/"Edit Required Document" with "Document title (e.g. Passport front page)" and "Required for bookings of": "All bookings" / "Umrah packages only" / "Tours only".</li>
 <li><strong>Save:</strong> "Booking document saved.".</li>
 </ul>
@@ -508,7 +510,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Fields:</strong> "Tax %" and "Discount %" (suffix %). Parsed with <code>double.tryParse ?? 0</code> (P22).</li>
 <li><strong>Save:</strong> "Save" / "Saving…".</li>
 <li>Success: "Saved — live now.".</li>
-<li>Error: red "Nothing was saved: <e>". For non-super users this reads "Bad state: permission-denied: …" (P20).</li>
+<li>Error: red "Nothing was saved: &lt;e&gt;". For non-super users this reads "Bad state: permission-denied: …" (P20).</li>
 <li><strong>Loading:</strong> blank fields (P23).</li>
 </ul>
 <h3 id="g13-s29-ai-bot">G13-S29 AI Bot</h3>
@@ -553,7 +555,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>Pencil (no tooltip).</li>
 <li>Red bin (no tooltip) opens S34.</li>
 <li><strong>Empty:</strong> "Nothing yet — the site shows its built-in content until you add items here."</li>
-<li><strong>Error:</strong> "Could not load the <collection> list", for example "the docRequirements list", showing the collection id to staff. No retry (P48).</li>
+<li><strong>Error:</strong> "Could not load the &lt;collection&gt; list", for example "the docRequirements list", showing the collection id to staff. No retry (P48).</li>
 </ul>
 <h3 id="g13-s34-delete-this-item">G13-S34 Delete this item?</h3>
 <ul>
@@ -566,7 +568,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> admin_content_cms.dart:386.</li>
 <li><strong>Save:</strong> <code>runGuarded(onSave, success: 'Saved.')</code>. It closes only on success, which is good. No validation (P36).</li>
 </ul>
-<h3 id="g13-s36-import-step-1">G13-S36 Import <module> (step 1)</h3>
+<h3 id="g13-s36-import--step-1">G13-S36 Import &lt;module&gt; (step 1)</h3>
 <ul>
 <li><strong>Where:</strong> import_preview.dart:70 <code>_pickAndParse</code>. Fixed width 420, clamped on phones.</li>
 <li><strong>Text:</strong> "Upload an Excel-compatible CSV file. Start from the sample template so the columns match — extra columns are ignored."</li>
@@ -581,16 +583,16 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>Group tickets: Trip type<em>, Airline</em>, Departure city<em>, Arrival city</em>, Departure date<em>, Return date, Flight number, Class, Baggage, Seats total</em>, Seats available, Cost price, Selling price*, Currency, Status, Notes.</li>
 <li>Services: Category<em>, Department, Service</em>, Description, Rate label, Price PKR, Rate detail.</li>
 </ul>
-<h3 id="g13-s37-preview-">G13-S37 Preview — <module title></h3>
+<h3 id="g13-s37-preview-">G13-S37 Preview — &lt;module title&gt;</h3>
 <ul>
 <li><strong>Where:</strong> import_preview.dart:135. Fixed width 760, clamped.</li>
-<li><strong>Missing columns:</strong> "Missing required columns: <list>. Download the sample template and match its headers." (red).</li>
+<li><strong>Missing columns:</strong> "Missing required columns: &lt;list&gt;. Download the sample template and match its headers." (red).</li>
 <li><strong>Otherwise:</strong></li>
-<li>Summary line "<n> valid row(s) ready · <m> row(s) with problems".</li>
+<li>Summary line "&lt;n&gt; valid row(s) ready · &lt;m&gt; row(s) with problems".</li>
 <li>A scrollable error box with lines like "Row 4: Title is empty, Price PKR must be a number" (errors follow the column order; corrected on verification).</li>
 <li>A DataTable of the first 12 valid rows, each column a fixed 130px.</li>
-<li>"…and <k> more row(s)".</li>
-<li><strong>Import:</strong> "Import <n> row(s)" with a spinner while busy. The result is "<n> record(s) imported." or "Import failed: <raw>". A partial write is not reported (P41).</li>
+<li>"…and &lt;k&gt; more row(s)".</li>
+<li><strong>Import:</strong> "Import &lt;n&gt; row(s)" with a spinner while busy. The result is "&lt;n&gt; record(s) imported." or "Import failed: &lt;raw&gt;". A partial write is not reported (P41).</li>
 </ul>
 <h3 id="g13-s38-service-type-suggestions-added-on-verification">G13-S38 Service type suggestions [added on verification]</h3>
 <ul>
@@ -1058,12 +1060,14 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 </tbody>
 </table></div>
-<p>What a new staff member experiences, for the blockers:
-- <strong>P1.</strong> You fill the downloaded template, press "Choose file", and your file is greyed out in the picker.
-- <strong>P2 and P3.</strong> You type a price the normal way with a comma, see "saved", and the website shows PKR 0, or the group shows Sold Out.
-- <strong>P4.</strong> You are a sales agent, you open a package, change it and press Save: the dialog just stays there, with no message.
-- <strong>P8 and P21.</strong> You press the eye on a group, or the assistant switch, and it does not stick; nothing tells you that your account cannot do this.
-- <strong>P25.</strong> "New Visa" with slug "uae" silently replaces the live UAE visa prices.</p>
+<p>What a new staff member experiences, for the blockers:</p>
+<ul>
+<li><strong>P1.</strong> You fill the downloaded template, press "Choose file", and your file is greyed out in the picker.</li>
+<li><strong>P2 and P3.</strong> You type a price the normal way with a comma, see "saved", and the website shows PKR 0, or the group shows Sold Out.</li>
+<li><strong>P4.</strong> You are a sales agent, you open a package, change it and press Save: the dialog just stays there, with no message.</li>
+<li><strong>P8 and P21.</strong> You press the eye on a group, or the assistant switch, and it does not stick; nothing tells you that your account cannot do this.</li>
+<li><strong>P25.</strong> "New Visa" with slug "uae" silently replaces the live UAE visa prices.</li>
+</ul>
 <h2 id="business-logic-flags-not-ux-fixes">Business-logic flags (not UX fixes)</h2>
 <ol>
 <li><strong>admin_group_tickets.dart:54.</strong> Cost price visibility is by department (Super Admin, Accounts), not by a permission. Meanwhile the import template offers "Cost price" to everyone (line 406).</li>
@@ -1447,54 +1451,68 @@ grep -cE '&lt;pattern&gt;' $F     # lines per file, order: packages, content_cms
 </tr>
 </tbody>
 </table></div>
-<p>Shared components used (<code>grep -oE … | wc -l</code>):
-- <code>runGuarded(</code> 11, <code>confirmDialog(</code> 6, <code>dialogWidth(</code> 10, <code>AsyncSection&lt;</code> 4.
-- <code>EmptyState(</code> 3, <code>SectionToolbar(</code> 2, <code>StatusPill(</code> 6, <code>StatCard(</code> 4.
-- <code>AdminPanel(</code> 2, <code>ToolbarSearch(</code> 2, <code>FilterDropdown&lt;</code> 3.
-- No <code>AppTable</code> and no new-system widget.</p>
+<p>Shared components used (<code>grep -oE … | wc -l</code>):</p>
+<ul>
+<li><code>runGuarded(</code> 11, <code>confirmDialog(</code> 6, <code>dialogWidth(</code> 10, <code>AsyncSection&lt;</code> 4.</li>
+<li><code>EmptyState(</code> 3, <code>SectionToolbar(</code> 2, <code>StatusPill(</code> 6, <code>StatCard(</code> 4.</li>
+<li><code>AdminPanel(</code> 2, <code>ToolbarSearch(</code> 2, <code>FilterDropdown&lt;</code> 3.</li>
+<li>No <code>AppTable</code> and no new-system widget.</li>
+</ul>
 <p><strong>Verdict:</strong> these files are entirely in the older console system. There are no raw colours, so the swap to <code>AdminColors</code> is mechanical. <code>TextStyle(color: cc.error)</code> appears once (admin_visas.dart:251). The <code>fontSize</code> overrides on <code>AppType</code> are 15, 14, 11.5, 11, 10, 9.5, 9 and 8.5.</p>
 <h2 id="redesign-recommendations">Redesign recommendations</h2>
-<p><strong>Pattern A: Catalogue list page.</strong> Applies to Packages &amp; Services (S1/S2), Group Tickets (S6/S7) and Visas (S16).
-- <strong>Header:</strong> page title and count, one primary button ("New package" / "New group ticket" / "New visa"), and a secondary "Import / Export" menu holding "Import from Excel", "Download as Excel" and "Download as PDF".
-- <strong>Filter bar:</strong> search plus dropdowns, and "Clear filters".
-- <strong>KPI strip:</strong> Group Tickets keeps its four cards and makes them clickable filters.
-- <strong>List:</strong>
-  - Desktop: a table.
-  - Phone: cards with title, wrapping badges, price, and one overflow menu (Edit, Download PDF/Fare sheet, Show/Hide on website, Move, Delete).
-  - Every write is awaited, with a toast and a readable error.
-  - Write actions are hidden or disabled for view-only users.
-- <strong>States:</strong> skeleton; error with "Try again"; first-use empty versus "No matches"; a Live / Hidden / Featured / Customised badge.
-- <strong>Behaviour and backend unchanged:</strong> same providers, <code>saveDoc</code>/<code>savePackage</code>/<code>deleteDoc</code> calls and PDFs.</p>
-<p><strong>Pattern B: Record editor side sheet.</strong> Applies to S3, S8 and S17.
-- Right-hand sheet on desktop, full screen on a phone. Single column below 600px.
-- Named sections, inline validation (money inputs accept commas; seats available ≤ total; visa slug unique and well-formed; tiers as a row table).
-- Sticky footer with "Cancel" / primary "Save …" showing "Saving…" and blocking double submit; toast on success; error kept in the sheet.
-- Keep <code>barrierDismissible: false</code>, the "Save with no price?" guard, and the status-follows-seats rule with visible explanatory text.
-- Danger actions ("Reset to built-in values" / "Delete this visa") in a separated footer area with case-specific wording.</p>
-<p><strong>Pattern C: Hierarchical master-detail.</strong> Applies to Services &amp; Rates (S10 to S15).
-- Three panels on desktop; a drill-down with breadcrumb ("Umrah Visa › Saudi Umrah Visa") on phones.
-- Each panel has a labelled "+ Add …" button and its own empty state.
-- Real loading and error states from <code>AsyncSection</code>.
-- Delete confirm names the level and child count.
-- Up/down reorder renumbers.</p>
-<p><strong>Pattern D: Content list.</strong> Applies to Reviews, FAQs, Offers, News, Airlines, Booking documents and Automatic replies (S20 to S27, S29 rules, S33 to S35).
-- One <code>ContentList</code> component: primary "Add <thing>", Live/Hidden badge, reorder, row menu, designed empty state with its own Add button.
-- Reviews add a "Waiting for approval" filter and an Approve action.
-- Shared <code>FormDialog</code> with required markers, inline errors, saving state and "stays open on failure".
-- Pickers replace typed values: badge, link target page, stars, applies-to.</p>
-<p><strong>Pattern E: Settings card.</strong> Applies to Pricing, Assistant settings, Homepage headline, Contact &amp; footer (S28, S29 top, S31, S32).
-- Skeleton until loaded.
-- Fields validated: % 0-100, phone format, URLs.
-- Save disabled until loaded and changed; toast "Saved — live now".
-- For non-Super-Admins: read-only with "Only the Super Admin can change website settings" shown up front.
-- The assistant switch is labelled and confirmed.
-- Consider grouping these under a "Website settings" sub-page, separate from the content lists.</p>
-<p><strong>Pattern F: Import wizard.</strong> Applies to S36 and S37; shared with Leads &amp; CRM.
-- <strong>Step 1:</strong> explain required versus optional columns; the template must be a file the picker accepts.
-- <strong>Step 2:</strong> preview with counts (valid / problems / new / matching existing), the row error list, and the preview table.
-- <strong>Step 3:</strong> result: "Imported N of M", and on failure exactly where it stopped.
-- Same <code>onImport</code> callbacks and the same writes.
-- Export and import column sets for each module are defined once, so a downloaded sheet can be re-imported.</p>
+<p><strong>Pattern A: Catalogue list page.</strong> Applies to Packages &amp; Services (S1/S2), Group Tickets (S6/S7) and Visas (S16).</p>
+<ul>
+<li><strong>Header:</strong> page title and count, one primary button ("New package" / "New group ticket" / "New visa"), and a secondary "Import / Export" menu holding "Import from Excel", "Download as Excel" and "Download as PDF".</li>
+<li><strong>Filter bar:</strong> search plus dropdowns, and "Clear filters".</li>
+<li><strong>KPI strip:</strong> Group Tickets keeps its four cards and makes them clickable filters.</li>
+<li><strong>List:</strong></li>
+<li>Desktop: a table.</li>
+<li>Phone: cards with title, wrapping badges, price, and one overflow menu (Edit, Download PDF/Fare sheet, Show/Hide on website, Move, Delete).</li>
+<li>Every write is awaited, with a toast and a readable error.</li>
+<li>Write actions are hidden or disabled for view-only users.</li>
+<li><strong>States:</strong> skeleton; error with "Try again"; first-use empty versus "No matches"; a Live / Hidden / Featured / Customised badge.</li>
+<li><strong>Behaviour and backend unchanged:</strong> same providers, <code>saveDoc</code>/<code>savePackage</code>/<code>deleteDoc</code> calls and PDFs.</li>
+</ul>
+<p><strong>Pattern B: Record editor side sheet.</strong> Applies to S3, S8 and S17.</p>
+<ul>
+<li>Right-hand sheet on desktop, full screen on a phone. Single column below 600px.</li>
+<li>Named sections, inline validation (money inputs accept commas; seats available ≤ total; visa slug unique and well-formed; tiers as a row table).</li>
+<li>Sticky footer with "Cancel" / primary "Save …" showing "Saving…" and blocking double submit; toast on success; error kept in the sheet.</li>
+<li>Keep <code>barrierDismissible: false</code>, the "Save with no price?" guard, and the status-follows-seats rule with visible explanatory text.</li>
+<li>Danger actions ("Reset to built-in values" / "Delete this visa") in a separated footer area with case-specific wording.</li>
+</ul>
+<p><strong>Pattern C: Hierarchical master-detail.</strong> Applies to Services &amp; Rates (S10 to S15).</p>
+<ul>
+<li>Three panels on desktop; a drill-down with breadcrumb ("Umrah Visa › Saudi Umrah Visa") on phones.</li>
+<li>Each panel has a labelled "+ Add …" button and its own empty state.</li>
+<li>Real loading and error states from <code>AsyncSection</code>.</li>
+<li>Delete confirm names the level and child count.</li>
+<li>Up/down reorder renumbers.</li>
+</ul>
+<p><strong>Pattern D: Content list.</strong> Applies to Reviews, FAQs, Offers, News, Airlines, Booking documents and Automatic replies (S20 to S27, S29 rules, S33 to S35).</p>
+<ul>
+<li>One <code>ContentList</code> component: primary "Add &lt;thing&gt;", Live/Hidden badge, reorder, row menu, designed empty state with its own Add button.</li>
+<li>Reviews add a "Waiting for approval" filter and an Approve action.</li>
+<li>Shared <code>FormDialog</code> with required markers, inline errors, saving state and "stays open on failure".</li>
+<li>Pickers replace typed values: badge, link target page, stars, applies-to.</li>
+</ul>
+<p><strong>Pattern E: Settings card.</strong> Applies to Pricing, Assistant settings, Homepage headline, Contact &amp; footer (S28, S29 top, S31, S32).</p>
+<ul>
+<li>Skeleton until loaded.</li>
+<li>Fields validated: % 0-100, phone format, URLs.</li>
+<li>Save disabled until loaded and changed; toast "Saved — live now".</li>
+<li>For non-Super-Admins: read-only with "Only the Super Admin can change website settings" shown up front.</li>
+<li>The assistant switch is labelled and confirmed.</li>
+<li>Consider grouping these under a "Website settings" sub-page, separate from the content lists.</li>
+</ul>
+<p><strong>Pattern F: Import wizard.</strong> Applies to S36 and S37; shared with Leads &amp; CRM.</p>
+<ul>
+<li><strong>Step 1:</strong> explain required versus optional columns; the template must be a file the picker accepts.</li>
+<li><strong>Step 2:</strong> preview with counts (valid / problems / new / matching existing), the row error list, and the preview table.</li>
+<li><strong>Step 3:</strong> result: "Imported N of M", and on failure exactly where it stopped.</li>
+<li>Same <code>onImport</code> callbacks and the same writes.</li>
+<li>Export and import column sets for each module are defined once, so a downloaded sheet can be re-imported.</li>
+</ul>
 <h2 id="refuted-on-verification">Refuted on verification</h2>
 <ul>
 <li><strong>G13-P46</strong> (emoji attachment markers in review and airline rows): a style opinion, not something staff trip over. The emoji carry meaning (photo, video, logo attached), render through Flutter's fallback emoji font, and <code>check_glyphs.mjs</code> exempts codepoints at or above U+1F000 on purpose.</li>

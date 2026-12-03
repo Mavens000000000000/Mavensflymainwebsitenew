@@ -58,8 +58,56 @@ def glue_lists(text):
     return "\n".join(out)
 
 
+HTML_OK = {"a", "b", "i", "u", "s", "em", "strong", "code", "kbd", "br", "sup", "sub", "span", "div", "p", "details",
+           "summary", "img", "table", "thead", "tbody", "tr", "td", "th", "ul", "ol", "li", "hr", "h1", "h2", "h3", "h4",
+           "h5", "h6", "blockquote", "pre", "small", "mark", "del", "ins"}
+TAGLIKE = re.compile(r"<(/?)([A-Za-z][\w-]*)(:?)")
+CODE_SPAN = re.compile(r"(`+)(.+?)\1")
+
+
+def escape_placeholders(text):
+    """Python-Markdown passes anything shaped like a tag straight into the page, so a placeholder written in the text,
+    such as Edit "<title>" or <request number>, becomes a real tag: a stray <title> swallows the rest of the page.
+    Escape every '<' that does not open a known formatting tag or an autolink, outside code spans and fenced blocks."""
+    def fix(seg, fold_line):
+        def one(m):
+            name = m.group(2).lower()
+            ok = m.group(3) or (name in HTML_OK and (fold_line or name not in ("details", "summary")))
+            return m.group(0) if ok else "&lt;" + m.group(0)[1:]
+        return TAGLIKE.sub(one, seg)
+    out, fence = [], False
+    for line in (text or "").split("\n"):
+        if FENCE.match(line):
+            fence = not fence
+            out.append(line)
+            continue
+        if fence or "<" not in line:
+            out.append(line)
+            continue
+        parts, last = [], 0
+        fold_line = bool(re.match(r"\s*</?details\b", line))  # a real fold; '<summary>' elsewhere is a placeholder
+        for m in CODE_SPAN.finditer(line):
+            parts.append(fix(line[last:m.start()], fold_line))
+            parts.append(m.group(0))
+            last = m.end()
+        parts.append(fix(line[last:], fold_line))
+        out.append("".join(parts))
+    return "\n".join(out)
+
+
+def prep(text):
+    """Markdown source as the page renders it: lists glued, placeholders escaped, and each '<details>' fold marked so
+    that the Markdown inside it (the 'Technical' and 'Entries' folds) is rendered instead of printed raw."""
+    return re.sub(r"(?m)^<details>", '<details markdown="1">', escape_placeholders(glue_lists(text)))
+
+
+def unwrap_summary(html_text):
+    """md_in_html wraps a fold's <summary> in a paragraph; a summary must be the fold's first child to work."""
+    return re.sub(r"<p>\s*(<summary>.*?</summary>)\s*</p>", r"\1", html_text, flags=re.S)
+
+
 def md(text):
-    return markdown.markdown(glue_lists(text), extensions=["tables", "fenced_code", "sane_lists"])
+    return unwrap_summary(markdown.markdown(prep(text), extensions=["tables", "fenced_code", "sane_lists", "md_in_html"]))
 
 
 def gh_slug(value, separator="-"):
@@ -69,8 +117,8 @@ def gh_slug(value, separator="-"):
 
 
 def md_doc(text):
-    return markdown.markdown(glue_lists(text), extensions=["tables", "fenced_code", "sane_lists", "toc"],
-                             extension_configs={"toc": {"slugify": gh_slug}})
+    return unwrap_summary(markdown.markdown(prep(text), extensions=["tables", "fenced_code", "sane_lists", "toc", "md_in_html"],
+                                            extension_configs={"toc": {"slugify": gh_slug}}))
 
 
 CODE_REF = re.compile(r"\s*\((?=[^()]*(?:\.(?:dart|js|mjs|cjs|md|json|rules|py|ya?ml|html|css)\b|\.dart:|\.js:))[^()]*\)")
@@ -104,9 +152,37 @@ CSS = (open(os.path.join(DESIGN, "approval_pack.css"), encoding="utf-8").read()
        + ".doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}"
        ".doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}"
        ".doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}"
+       ".doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}"
        ".decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}"
-       ".part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}")
+       ".part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}"
+       # touch targets: every answer row and every fold at least 44 px tall
+       ".decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}"
+       "details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;"
+       "cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}"
+       "details>summary::-webkit-details-marker{display:none}"
+       "details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;"
+       "align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;"
+       "font:800 15px/1 system-ui}"
+       "details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\\2212'}"
+       "details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}"
+       ".later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}"
+       "details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}"
+       "summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}"
+       ".doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}")
 JS = open(os.path.join(DESIGN, "round2_pack.js"), encoding="utf-8").read()
+# This page only: a link to a card inside a closed fold opens the fold first, and a note box that holds a saved note
+# starts open, so nothing the owner wrote is hidden.
+EXTRA_JS = """function openTo(id) {
+  const t = id && document.getElementById(id);
+  for (let d = t && t.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a[href^="#"]');
+  if (a) openTo(decodeURIComponent(a.getAttribute('href').slice(1)));
+});
+window.addEventListener('hashchange', () => openTo(decodeURIComponent(location.hash.slice(1))));
+if (location.hash) { openTo(decodeURIComponent(location.hash.slice(1))); const t = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (t) t.scrollIntoView(); }
+document.querySelectorAll('details.addnote').forEach((d) => { const i = d.querySelector('input'); if (i && i.value) d.open = true; });"""
 
 
 def section_one(md_text):
@@ -134,11 +210,14 @@ def plan_questions(plan_md, upto=CFG.get("plan_sections_upto", "9.5")):
     equals); title (the question itself, up to its first question mark, or its first sentence); context (the plan's other
     sentences around the options, as Markdown); options [(letter, label, recommended)]. An option marker counts only
     after punctuation, so "(b)" inside an option's own words is not split. Bullets with fewer than two options (a
-    withdrawn question, or one that says "as in 9.2") are skipped, and an id is asked only once."""
+    withdrawn question, or one that says "as in 9.2") are skipped, and an id is asked only once; a repeat that names a
+    batch ("BF-19 (batch 34): as in 9.2") is kept on the first one as `also` (the batches it holds as well). A
+    "**Now, only:**" sentence after the options is a separate yes/no question about the meantime, kept as `now`
+    {title, context, options}, so the owner can choose a, b or c and also answer it."""
     m = re.search(r"(?ms)^## 9\..*?(?=^## 10\.|\Z)", plan_md or "")
     if not m:
         return []
-    out, seen = [], set()
+    out, seen, first = [], set(), {}
     for sub in re.split(r"(?m)^### ", m.group(0))[1:]:
         head, _, body = sub.partition("\n")
         num = head.split(" ", 1)[0]
@@ -147,9 +226,14 @@ def plan_questions(plan_md, upto=CFG.get("plan_sections_upto", "9.5")):
         qs = []
         for line in body.splitlines():
             mm = QID.match(line)
-            if not mm or mm.group(1) in seen:
+            if not mm:
                 continue
             qid = mm.group(1)
+            if qid in seen:
+                rep = re.match(r"^\s*\((batch[^)]*)\)", line[2:].replace("**", "").replace(qid, "", 1))
+                if rep and qid in first:
+                    first[qid].setdefault("also", []).append(rep.group(1))
+                continue
             text = line[2:]
             text = re.sub(r"^\*\*" + re.escape(qid), "", text, count=1)
             note = ""
@@ -180,8 +264,17 @@ def plan_questions(plan_md, upto=CFG.get("plan_sections_upto", "9.5")):
                 rec = bool(re.match(r"\s*\*\*\s*Recommended", txt, re.I))
                 lab = _plain(re.sub(r"\*\*\s*Recommended:?\s*", "", txt, flags=re.I)).strip(";,. ")
                 opts.append((x.group(1), lab[:1].upper() + lab[1:], rec))
+            now_q = None
             if "**Now, only:**" in post:
-                opts.append(("now", "Not decided yet: for now, only say so under the Save button", "recommended: yes" in post.lower()))
+                post, _, now_txt = post.partition("**Now, only:**")
+                now_rec = "recommended: yes" in now_txt.lower()
+                now_title = _plain(re.sub(r"\(?\**\s*recommended:\s*yes\s*\**\)?\.?", "", now_txt, flags=re.I)).strip()
+                now_title = now_title[:1].upper() + now_title[1:]
+                # The line the plan means by "say so" (PLAN 6.2, batch S1), quoted from the plan itself when the
+                # question does not already quote it.
+                line_m = re.search(r'"(Saving these changes gives this quotation a new number)\.?"', plan_md)
+                now_ctx = (f'The line would read: "{line_m.group(1)}."' if line_m and "new number" not in now_title else "")
+                now_q = {"title": now_title, "context": now_ctx, "options": [("", "Yes", now_rec), ("", "No", False)]}
             pre = pre.replace("\u0001", "")
             pre_plain = _plain(pre)
             e = SENT_END.search(pre_plain)
@@ -194,19 +287,30 @@ def plan_questions(plan_md, upto=CFG.get("plan_sections_upto", "9.5")):
                 title, context = pre_plain.rstrip(":"), ""
             context = (context + " " + post.strip()).strip()
             seen.add(qid)
-            qs.append({"id": qid, "note": note, "title": title.strip(), "context": context, "options": opts})
+            q = {"id": qid, "note": note, "title": title.strip(), "context": context, "options": opts}
+            if now_q:
+                q["now"] = now_q
+            first[qid] = q
+            qs.append(q)
         if qs:
             out.append((head.strip(), qs))
     return out
 
 
-def note_line(note):
-    """'batch 56, new' -> 'Holds batch 56 · added while the plan was written'; '= N12' -> 'Also asked as N12'."""
+def note_line(note, shapes=False):
+    """The grey line under a plan question, from its bracket in PLAN.md section 9.
+    9.1 to 9.4 hold work: 'batch 56, new' -> 'Holds batch 56 · added while the plan was written'.
+    9.5 only shapes a batch (shapes=True): 'batch 20' -> 'Shapes batch 20; the batch goes ahead without waiting'.
+    '= N12' -> 'The plan also calls this question N12' (N12 is not asked separately)."""
     if note.startswith("="):
-        return "Also asked as " + note.lstrip("= ").strip()
+        return "The plan also calls this question " + note.lstrip("= ").strip()
     is_new = note.endswith(", new")
     base = note[:-5] if is_new else note
-    return ("Holds " + base if base.startswith("batch") else base) + (" · added while the plan was written" if is_new else "")
+    base = re.sub(r"^batch (\S+ and )", r"batches \1", base)
+    if base.startswith("batch"):
+        go = "the batches go ahead" if base.startswith("batches") else "the batch goes ahead"
+        base = ("Shapes " + base + "; " + go + " without waiting for your answer") if shapes else "Holds " + base
+    return base + (" · added while the plan was written" if is_new else "")
 
 
 def doc_page(title, body_html, back):
@@ -260,60 +364,138 @@ def render_docs(seeds=("AUDIT.md", "PLAN.md", "PLAN-owner-summary.md"), depth=2)
     return pages
 
 
+NUM_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
+             "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty"]
+QREF = re.compile(r"\b(BF-\d+|D\d-Q\d+|N\d+|PQ-\d+)\b")
+
+
+def link_ids(html_text, on_page, self_id=None):
+    """Link every question id the page asks (BF-18, D3-Q1, N2, PQ-3 ...) to its card, in text only: never inside a
+    tag, inside an existing link, or on the card's own id."""
+    out, in_a = [], 0
+    for part in re.split(r"(<[^>]+>)", html_text):
+        if part.startswith("<"):
+            if re.match(r"<a[\s>]", part):
+                in_a += 1
+            elif part.startswith("</a"):
+                in_a = max(0, in_a - 1)
+            out.append(part)
+        elif in_a:
+            out.append(part)
+        else:
+            out.append(QREF.sub(lambda m: f'<a href="#{m.group(1)}">{m.group(1)}</a>'
+                                if m.group(1) in on_page and m.group(1) != self_id else m.group(1), part))
+    return "".join(out)
+
+
+def radio_rows(name, options):
+    """Radio rows; the value is what reaches the answer text, so it carries the option letter as well as its words
+    ('(a) First compare ...'), as the plan's 'reply with the id and the letter' expects."""
+    rows = []
+    for i, (ch, lab, rec) in enumerate(options):
+        shown = (f"({ch}) " if ch else "") + lab
+        rows.append(f'<label><input type="radio" name="d-{name}" id="d-{name}-{i}" value="{esc(shown)}"> '
+                    f'<span>{esc(shown)}{" <b>(recommended)</b>" if rec else ""}</span></label>')
+    return "".join(rows)
+
+
+def note_box(nid, qid):
+    return (f'<details class="addnote"><summary>Add a note</summary><label class="q" for="{nid}"><span>Your note on '
+            f'{esc(qid)} (optional)</span><input type="text" id="{nid}" autocomplete="off" placeholder="Your note"></label></details>')
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     byid = {f.get("id"): f for f in BF}
     PQS = plan_questions(PLAN)
     in_plan = {q["id"] for _, qs in PQS for q in qs}
     ask = [byid[x] for x in CFG.get("ask_flags", []) if x in byid and x not in in_plan] or BF[: CFG.get("max_flags", 12)]
+    on_page = in_plan | {f["id"] for f in ask}
     ids, names, questions = ["plan"], {"plan": "The redesign plan"}, []
     plan_q_html = []
+    later_open = False
     for head, qs in PQS:
         sub_title = re.sub(r"^9\.\d+\s*", "", head)
-        plan_q_html.append(f'<h3 class="part-sub">{esc(sub_title)}</h3>')
+        shapes = head.startswith("9.5")
+        if shapes:
+            n = len(qs)
+            word = NUM_WORDS[n] if n < len(NUM_WORDS) else str(n)
+            plan_q_html.append(f'<details class="later" id="later"><summary class="part-sub">{word} more question{"s" if n != 1 else ""} '
+                               f'that each shape one later batch; nothing waits for {"them" if n != 1 else "it"}</summary>'
+                               '<div class="later-body">')
+            later_open = True
+        else:
+            plan_q_html.append(f'<h3 class="part-sub">{esc(sub_title)}</h3>')
         for q in qs:
             qid_ = q["id"]
             ids.append(qid_)
             names[qid_] = f"{qid_} ({q['title']})"
-            radios = "".join(
-                f'<label><input type="radio" name="d-{qid_}" id="d-{qid_}-{i}" value="{esc(lab)}"> '
-                f'<span>{"" if ch == "now" else f"({ch}) "}{esc(lab)}{" <b>(recommended)</b>" if rec else ""}</span></label>'
-                for i, (ch, lab, rec) in enumerate(q["options"]))
             note = f"q-{qid_}"
             questions.append([note, f"{qid_} note"])
+            sub = note_line(q["note"], shapes) if q["note"] else ""
+            also = [a for a in q.get("also", []) if a not in (q["context"] + " " + " ".join(o[1] for o in q["options"]))]
+            if also:
+                sub = (sub + " · " if sub else "") + "Also holds " + " and ".join(also)
+            now_html = ""
+            if q.get("now"):
+                nq, nid = q["now"], qid_ + "-now"
+                ids.append(nid)
+                names[nid] = f"{qid_}, for now ({nq['title']})"
+                now_html = (f'<p class="bfq">For now: {esc(nq["title"])}</p>'
+                            + (f'<div class="qbody">{md(nq["context"])}</div>' if nq["context"] else "")
+                            + f'<fieldset class="decide"><legend>Your answer for now</legend>{radio_rows(nid, nq["options"])}</fieldset>')
             plan_q_html.append(
-                f'<article class="item" id="{qid_}"><div class="item-head"><div class="heads"><span class="tag warn">Your decision</span></div>'
-                f'<h3><span class="num">{esc(qid_)}</span> {esc(q["title"])}</h3></div>'
-                + (f'<p class="sub">{esc(note_line(q["note"]))}</p>' if q["note"] else "")
-                + (f'<div class="qbody">{md(q["context"])}</div>' if q["context"] else "") +
-                f'<fieldset class="decide"><legend>Your answer to {esc(qid_)}</legend>{radios}</fieldset>'
-                f'<label class="q" for="{note}"><span>Anything to add (optional)</span><input type="text" id="{note}" autocomplete="off" placeholder="Your note"></label></article>')
+                f'<article class="item" id="{qid_}"><div class="item-head">'
+                f'<h3><span class="num">{esc(qid_)}</span> {link_ids(esc(q["title"]), on_page, qid_)}</h3></div>'
+                + (f'<p class="sub">{esc(sub)}</p>' if sub else "")
+                + (f'<div class="qbody">{link_ids(md(q["context"]), on_page, qid_)}</div>' if q["context"] else "")
+                + f'<fieldset class="decide"><legend>Your answer to {esc(qid_)}</legend>{radio_rows(qid_, q["options"])}</fieldset>'
+                + now_html + note_box(note, qid_) + '</article>')
+    if later_open:
+        plan_q_html.append("</div></details>")
     sev = C.get("by_severity", {})
     chips = "".join(f"<li><b>{v}</b> {w}</li>" for v, w in (
-        (C.get("screens"), "screens, panels and dialogs audited"), (sev.get("blocker"), "blockers"),
+        (C.get("screens"), "screens, panels and dialogs audited"), (sev.get("blocker"), "most serious problems (“blockers”)"),
         (sev.get("major"), "major problems"), (len(BF) or C.get("business_flags"), "questions about business rules")) if v)
+    today_words = CFG.get("today_words", {})
     flags_html = []
-    for n, f in enumerate(ask, 1):
+    for f in ask:
         fid = f["id"]
         ids.append(fid)
         names[fid] = f"{fid} ({f.get('title', '')})"
-        opts = f.get("options") or ["Yes", "No"]
-        radios = "".join(f'<label><input type="radio" name="d-{fid}" id="d-{fid}-{i}" value="{esc(o)}"> <span>{esc(o)}</span></label>' for i, o in enumerate(opts))
+        opts = [(chr(97 + i), o, False) for i, o in enumerate(f.get("options") or ["Yes", "No"])]
         qid = f"q-{fid}"
         questions.append([qid, f"{fid} note"])
+        today = today_words.get(fid) or owner_words(f.get("today"))
         flags_html.append(
-            f'<article class="item" id="{fid}"><div class="item-head"><div class="heads"><span class="tag warn">Your decision</span></div>'
+            f'<article class="item" id="{fid}"><div class="item-head">'
             f'<h3><span class="num">{esc(fid)}</span> {esc(f.get("title"))}</h3></div>'
-            f'<dl class="answers"><div><dt>Today</dt><dd>{md(owner_words(f.get("today")))}</dd></div>'
-            f'<div><dt>Why it matters</dt><dd>{md(owner_words(f.get("risk")))}</dd></div></dl>'
+            f'<dl class="answers"><div><dt>Why it matters</dt><dd>{md(owner_words(f.get("risk")))}</dd></div></dl>'
+            f'<details class="more"><summary>What happens today</summary><div class="qbody">{link_ids(md(today), on_page, fid)}</div></details>'
             f'<p class="sub"><a href="audit/BF-business-flags.html#{gh_slug(fid + " " + f.get("title", ""))}">The full entry, with the evidence ›</a></p>'
-            f'<fieldset class="decide"><legend>{esc(f.get("question"))}</legend>{radios}</fieldset>'
-            f'<label class="q" for="{qid}"><span>Anything to add (optional)</span><input type="text" id="{qid}" autocomplete="off" placeholder="Your note"></label></article>')
-    more = len(BF) - len(ask) - len([x for x in in_plan if x in byid])
+            f'<p class="bfq">{esc(f.get("question"))}</p>'
+            f'<fieldset class="decide"><legend>Your answer to {esc(fid)}</legend>{radio_rows(fid, opts)}</fieldset>'
+            + note_box(qid, fid) + '</article>')
+    bf_in_plan = [q["id"] for _, qs in PQS for q in qs if q["id"] in byid]
+    more = len(BF) - len(ask) - len(bf_in_plan)
+    plan_ids = ", ".join(bf_in_plan[:-1]) + (" and " if len(bf_in_plan) > 1 else "") + (bf_in_plan[-1] if bf_in_plan else "")
+    more_note = ""
+    if bf_in_plan:
+        more_note += (f" Another {len(bf_in_plan)} ({link_ids(plan_ids, on_page)}) are asked with the plan's questions above, "
+                      "because work waits for them.")
+    if more > 0:
+        more_note += (f' The other {more} are only in <a href="audit/BF-business-flags.html">the full list</a>; '
+                      "none of them holds up any batch either.")
     plan_box = ('<fieldset class="decide"><legend>Your decision on the plan</legend>' + "".join(
-        f'<label><input type="radio" name="d-plan" id="d-plan-{i}" value="{esc(v)}"> {esc(l)}</label>'
+        f'<label><input type="radio" name="d-plan" id="d-plan-{i}" value="{esc(v)}"> <span>{esc(l)}</span></label>'
         for i, (v, l) in enumerate(CFG.get("plan_options", [["approve", "Approve: start with batch 0 and batch 1"],
                                                               ["change it (I will say how)", "Change it"], ["not yet", "Not yet"]]))) + "</fieldset>")
+    found_md = re.sub(r"\A## [^\n]*\n", "", section_one(AUDIT)).rstrip()
+    found_md = re.sub(r"\n\s*(?:-{3,}|\*{3,}|_{3,})\s*\Z", "", found_md)
+    summary_md = re.sub(r"\A# [^\n]*\n", "", SUMMARY or "")
+    summary_md = summary_md.replace("(reply with the id and a letter)", "(each is asked below, with its choices)")
+    found_html = link_ids(md(found_md), on_page) if AUDIT else "<p>(the consolidated audit is being written)</p>"
+    summary_html = link_ids(md(summary_md), on_page) if SUMMARY else "<p>(the plan is being written)</p>"
     page = f'''<title>{esc(CFG.get("title", "Staff Console Redesign"))}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
@@ -324,24 +506,24 @@ def main():
 <header class="top">
   <p class="eyebrow">MavensFLY Travel &amp; Tours · staff console · {esc(CFG.get("updated", ""))}</p>
   <h1>{esc(CFG.get("heading", "Staff console redesign: audit and plan"))}</h1>
-  <div class="intro">{CFG.get("intro_html", "")}</div>
+  <div class="intro">{link_ids(CFG.get("intro_html", ""), on_page)}</div>
   <ul class="chips">{chips}</ul>
 </header>
-{CFG.get("how_html", "")}
-<section class="block" id="found"><h2>What I found</h2>{md(section_one(AUDIT)) if AUDIT else "<p>(the consolidated audit is being written)</p>"}
+{link_ids(CFG.get("how_html", ""), on_page)}
+<section class="block" id="found"><h2>What I found</h2>{found_html}
 <p><a href="audit.html">Read the whole audit ›</a></p></section>
-<section class="block" id="plan"><h2>What I propose</h2>{md(SUMMARY) if SUMMARY else "<p>(the plan is being written)</p>"}
+<section class="block" id="plan"><h2>What I propose</h2>{summary_html}
 <p><a href="plan.html">Read the whole plan ›</a></p>{plan_box}</section>
 <h2 class="part">The plan's questions</h2>
-<p class="part-note">{CFG.get("plan_q_note", "")}</p>
+<p class="part-note">{link_ids(CFG.get("plan_q_note", ""), on_page)}</p>
 {chr(10).join(plan_q_html)}
 <h2 class="part">Business rules to settle</h2>
-<p class="part-note">{CFG.get("flags_note", "")}{f" {more} more are listed in the full audit; none of them holds up any batch: each batch keeps today's behaviour, described honestly, until you answer." if more > 0 else ""}</p>
+<p class="part-note">{link_ids(CFG.get("flags_note", ""), on_page)}{more_note}</p>
 {chr(10).join(flags_html)}
 <section class="block" id="send">
   <h2>Send me your answers</h2>
   <p>Choose an answer under each item. The text below fills in as you go. Copy it and paste it into our chat.</p>
-  <label class="q" for="note"><span>Anything else you want changed (optional)</span><input type="text" id="note" autocomplete="off" placeholder="Your note"></label>
+  <label class="q" for="note"><span>Anything else you want changed, or how you want the plan changed (optional)</span><input type="text" id="note" autocomplete="off" placeholder="Your note"></label>
   <textarea id="decisions" rows="8" readonly aria-label="Your decisions"></textarea>
   <div class="send-row"><button type="button" id="copy" class="btn">Copy my answers</button><span id="copied" role="status" aria-live="polite"></span></div>
 </section>
@@ -351,7 +533,8 @@ def main():
 const IDS = {json.dumps(ids)};
 const NAMES = {json.dumps(names)};
 const QUESTIONS = {json.dumps(questions)};
-{JS.replace("mf-round2-pack-v1", "mf-console-pack-v1").replace("My decisions on MavensFLY design round 2", "My decisions on the MavensFLY staff console redesign")}
+{JS.replace("mf-round2-pack-v1", "mf-console-pack-v2").replace("My decisions on MavensFLY design round 2", "My decisions on the MavensFLY staff console redesign")}
+{EXTRA_JS}
 </script>
 '''
     def fix_main(m):

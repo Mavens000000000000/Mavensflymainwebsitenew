@@ -111,33 +111,39 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="console-shell-sign-in-navigation-sidebar-top-bar-notifications--audit">Console shell: sign-in, navigation, sidebar, top bar, notifications — audit</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="console-shell-sign-in-navigation-sidebar-top-bar-notifications--audit">Console shell: sign-in, navigation, sidebar, top bar, notifications — audit</h1>
 <p>Verified 2026-12-03 by an independent re-read: 0 refuted, 11 corrected, 1 screens added, 8 problems added.</p>
 <p>Group G01. Read from code, security rules and tests on 3 Dec 2026. Nothing was run in a browser; where a width is given it is arithmetic from the widget sizes in the source (the top-bar figures were checked against the 1280px reference render in <code>docs/admin-redesign/screenshots/before/redesign-topbar.png</code>). Data file: <code>G01-shell-navigation-login.json</code> (23 screens, 45 problems, validator OK).</p>
 <h2 id="summary-for-synthesis">Summary for synthesis</h2>
 <p><strong>What these screens are for.</strong> Everything a staff member passes through before and around their work: opening <code>/admin</code>, signing in, the forced first password, the "no access" cards, and then the frame that never leaves the screen — the navy navigation rail (37 possible sections), the top bar (back/forward, section title, bell, dark mode, View website, account) and the notification centre.</p>
 <p><strong>Count.</strong> 23 entries: 11 full-page states before the console opens (S1–S11), the console frame (S12), 4 navigation pieces (S13–S16), the top bar and its account menu (S17–S18), 3 dialogs (S19 Notifications, S20 My notifications, S23 the owner's Notification events), 1 system banner (S21), 1 set of shared layout helpers (S22). 45 problems: 1 blocker, 21 major, 23 minor. 17 business-logic flags. On verification nothing was refuted; 11 entries were corrected (two severities changed: P2 blocker to major, P5 major to minor), and 1 screen and 8 problems were added.</p>
-<p><strong>The five worst problems.</strong>
-1. <strong>G01-P1 + P38 (blocker / major)</strong> — A new staff member who signs in with the temporary password is told "Could not check your access … This is a connection problem, not a permission one". By the code it is a permission refusal: the server rules and the API only accept a verified email (the API's own refusal says to sign in with Google), the sign-in page offers only email + password, and nothing ever asks the person to confirm their address. "Try again" loops for ever, and the card has no "Sign out", so the person cannot even get back to "Forgot password?". (Read from code and rules; needs one live confirmation.)
-2. <strong>G01-P6 + P7 (major)</strong> — The console has one address (<code>/admin</code>) for all 37 sections. Refresh returns to Dashboard, nothing can be bookmarked or shared, browser Back leaves the console, and switching section rebuilds it from scratch, discarding whatever was open or half-typed (except where a section keeps its own draft, as the quotation builder does).
-3. <strong>G01-P8 + P39 (major)</strong> — The top-bar title, the only "where am I" cue outside the rail, gets half of whatever width is left over. That is 5px on a 390px phone, about 15px on an upright tablet, and never more than about 120px for any window up to about 1,180px wide. Longer section names are cut on tablets and small laptops as well as phones.
-4. <strong>G01-P3 + P4 + P37 (major)</strong> — The notification centre is a frozen copy of the list (tapping an alert changes nothing on screen), only booking alerts open anything, and a failed or still-loading read looks exactly like "no alerts".
-5. <strong>G01-P40 (major)</strong> — "Switch to dark" swaps in Flutter's stock dark theme, which carries none of the console's own button, field, dialog or text settings. By the code the dark console has different button shapes, field heights and dialog corners from the light one.</p>
+<p><strong>The five worst problems.</strong></p>
+<ol>
+<li><strong>G01-P1 + P38 (blocker / major)</strong> — A new staff member who signs in with the temporary password is told "Could not check your access … This is a connection problem, not a permission one". By the code it is a permission refusal: the server rules and the API only accept a verified email (the API's own refusal says to sign in with Google), the sign-in page offers only email + password, and nothing ever asks the person to confirm their address. "Try again" loops for ever, and the card has no "Sign out", so the person cannot even get back to "Forgot password?". (Read from code and rules; needs one live confirmation.)</li>
+<li><strong>G01-P6 + P7 (major)</strong> — The console has one address (<code>/admin</code>) for all 37 sections. Refresh returns to Dashboard, nothing can be bookmarked or shared, browser Back leaves the console, and switching section rebuilds it from scratch, discarding whatever was open or half-typed (except where a section keeps its own draft, as the quotation builder does).</li>
+<li><strong>G01-P8 + P39 (major)</strong> — The top-bar title, the only "where am I" cue outside the rail, gets half of whatever width is left over. That is 5px on a 390px phone, about 15px on an upright tablet, and never more than about 120px for any window up to about 1,180px wide. Longer section names are cut on tablets and small laptops as well as phones.</li>
+<li><strong>G01-P3 + P4 + P37 (major)</strong> — The notification centre is a frozen copy of the list (tapping an alert changes nothing on screen), only booking alerts open anything, and a failed or still-loading read looks exactly like "no alerts".</li>
+<li><strong>G01-P40 (major)</strong> — "Switch to dark" swaps in Flutter's stock dark theme, which carries none of the console's own button, field, dialog or text settings. By the code the dark console has different button shapes, field heights and dialog corners from the light one.</li>
+</ol>
 <p>Close behind: P2 (a failed second step on "Set your own password" shows nothing; the password has already changed), P9 ("View website" replaces the console with the old Flutter storefront, not the live site), P11–P13 (37 entries, no search, jargon and twin names), P10 (suspended staff told they are "awaiting access"), P44 (the owner's notification matrix cannot be used on a phone).</p>
-<p><strong>What is already good.</strong>
-- Sign-in error messages are written for people and never reveal whether an email exists; password managers work; Enter submits; the button truly disables.
-- Three separate access states (checking / could not check / no access), each with a way out, and automatic reconnection.
-- The rail only ever receives entries the person may open; contrast on the navy rail is measured; collapsed rail has tooltips; empty groups are skipped.
-- Every icon button in the seven shell files has a tooltip (7 of 7); the close cross in the owner's matrix dialog (S23) has none. Dialog widths clamp to the viewport.
-- Dark mode is remembered and loaded before first paint (but see P40 for what it does to shapes).</p>
+<p><strong>What is already good.</strong></p>
+<ul>
+<li>Sign-in error messages are written for people and never reveal whether an email exists; password managers work; Enter submits; the button truly disables.</li>
+<li>Three separate access states (checking / could not check / no access), each with a way out, and automatic reconnection.</li>
+<li>The rail only ever receives entries the person may open; contrast on the navy rail is measured; collapsed rail has tooltips; empty groups are skipped.</li>
+<li>Every icon button in the seven shell files has a tooltip (7 of 7); the close cross in the owner's matrix dialog (S23) has none. Dialog widths clamp to the viewport.</li>
+<li>Dark mode is remembered and loaded before first paint (but see P40 for what it does to shapes).</li>
+</ul>
 <p><strong>Design systems.</strong> The shell uses the OLDER system only: <code>AppColors</code> (45), <code>cc</code> (37), <code>AppType</code> (49), <code>AppSpace</code> (43). The newer "Mavens Live" <code>AdminColors/AdminSpacing/AdminRadius/AdminShadow</code> tokens are used 0 times here, although the rail and top bar were built in that redesign. 24 hand-set font sizes, down to 8px, and <code>AppType.labelSmall</code> (used for the group word, the date pill, the account-menu email and "Collapse") is itself 9px.</p>
-<p><strong>Hard constraints touched.</strong>
-- <strong>Permissions:</strong> the 37 gates must not change (table under S13). They mirror <code>firestore.rules</code>.
-- <strong>Build guards:</strong> <code>check_owner_docs.mjs</code> parses section names out of <code>admin_dashboard.dart</code> (renames must keep the pattern and the owner documents in step); <code>check_toolbars.mjs</code> passes the top-bar Row only because it holds a <code>Flexible</code>; <code>check_glyphs.mjs</code> covers the strings here (they use <code>›</code>, <code>…</code>, <code>—</code>, <code>·</code>, curly quotes; no U+2192); <code>check_density.mjs</code> needs the <code>// density: generous</code> comments.
-- <strong>Tests:</strong> the golden test that renders the rail (expanded, collapsed) and the top bar (its three PNGs are not committed under <code>test/goldens</code>; it pins the constructors, not pixels), the drawer regression test, 7 exact source strings in <code>admin_sidebar.dart</code>, and further source-string pins on <code>admin_dashboard.dart</code> and <code>admin_notify_matrix.dart</code> in <code>test/booking_lens_test.dart</code>, <code>test/notify_events_test.dart</code> and <code>tool/rules/b2cspeed.test.mjs</code>.
-- <strong>Server routing:</strong> the server gives the app only the exact path <code>/admin</code> (<code>docker/nginx.conf:168-171</code>). An address per section must stay on <code>/admin</code> (query or fragment) unless the server config is changed, which is outside the UI layer.
-- <strong>Bundle budget:</strong> the console is a deferred library loaded at <code>/admin</code>; keep it so.
-- Not touched here: quotation/booking/voucher numbering, pricing, PDFs, the Urdu/English print gate, the gateway API (the shell makes no gateway call).</p>
+<p><strong>Hard constraints touched.</strong></p>
+<ul>
+<li><strong>Permissions:</strong> the 37 gates must not change (table under S13). They mirror <code>firestore.rules</code>.</li>
+<li><strong>Build guards:</strong> <code>check_owner_docs.mjs</code> parses section names out of <code>admin_dashboard.dart</code> (renames must keep the pattern and the owner documents in step); <code>check_toolbars.mjs</code> passes the top-bar Row only because it holds a <code>Flexible</code>; <code>check_glyphs.mjs</code> covers the strings here (they use <code>›</code>, <code>…</code>, <code>—</code>, <code>·</code>, curly quotes; no U+2192); <code>check_density.mjs</code> needs the <code>// density: generous</code> comments.</li>
+<li><strong>Tests:</strong> the golden test that renders the rail (expanded, collapsed) and the top bar (its three PNGs are not committed under <code>test/goldens</code>; it pins the constructors, not pixels), the drawer regression test, 7 exact source strings in <code>admin_sidebar.dart</code>, and further source-string pins on <code>admin_dashboard.dart</code> and <code>admin_notify_matrix.dart</code> in <code>test/booking_lens_test.dart</code>, <code>test/notify_events_test.dart</code> and <code>tool/rules/b2cspeed.test.mjs</code>.</li>
+<li><strong>Server routing:</strong> the server gives the app only the exact path <code>/admin</code> (<code>docker/nginx.conf:168-171</code>). An address per section must stay on <code>/admin</code> (query or fragment) unless the server config is changed, which is outside the UI layer.</li>
+<li><strong>Bundle budget:</strong> the console is a deferred library loaded at <code>/admin</code>; keep it so.</li>
+<li>Not touched here: quotation/booking/voucher numbering, pricing, PDFs, the Urdu/English print gate, the gateway API (the shell makes no gateway call).</li>
+</ul>
 <h2 id="files-covered">Files covered</h2>
 <div class="scroll"><table>
 <thead>
@@ -861,7 +867,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <td>S19</td>
 <td><code>admin_dashboard.dart:781</code></td>
 <td><code>const prefix = 'confirmedBookings/';</code></td>
-<td>Only booking alerts open anything ('tap to open'). 'Follow-up due: <lead>', new lead, payment, invoice and import alerts are text only: the person reads the alert, closes the dialog and goes hunting for the record in the right section.</td>
+<td>Only booking alerts open anything ('tap to open'). 'Follow-up due: &lt;lead&gt;', new lead, payment, invoice and import alerts are text only: the person reads the alert, closes the dialog and goes hunting for the record in the right section.</td>
 <td>Give every alert type that has a record a destination (lead, invoice, payment, procurement request) and show a clear 'Open' affordance on those rows.</td>
 </tr>
 <tr>
@@ -1608,36 +1614,48 @@ grep -o -- '\bcc\.' $F | wc -l
 <p>Breakpoints in use in the shell: 420, 640 (<code>admin_responsive.dart:26-29</code>), 760 (<code>admin_topbar.dart:78</code>), 940 (<code>admin_screen.dart:333</code>), 980 (<code>admin_dashboard.dart:488</code>).</p>
 <h2 id="redesign-recommendations">Redesign recommendations</h2>
 <p>Behaviour, gates and every backend call stay as they are.</p>
-<p><strong>A. One "front door" pattern for S1, S2, S3, S4, S5, S9, S10, S11.</strong>
-- One centred page frame: logo, one title, one sentence, at most one primary button and one quiet link.
-- Waiting states (S1, S4, S5) share one screen so nothing jumps; S9 becomes the console skeleton (rail + top bar + grey blocks).
-- Failure states (S2, S3, S10) lead with a plain sentence; technical text sits under "Details" with a copy button; S3 gains "Go to Dashboard".
-- S10 splits into "Connection problem" and "Confirm your email"; S11 splits into "No access yet" and "Account suspended". Every one of these screens carries "Sign out" once somebody is signed in (S10, S5's error and S3 have none today).
-- Phone: the same single column; nothing to change.</p>
-<p><strong>B. Sign in (S6, S7) and Set your own password (S8) share one form page.</strong>
-- Two panes on desktop (brand left, form right), single column with a slim brand strip on phones.
-- One field component: label above, show/hide on passwords, inline message under the field, required check before sending.
-- Primary action is the one filled button under the fields ("Sign in" / "Save &amp; Continue"), disabled with a spinner while busy.
-- "Forgot password?" confirmation appears inside the form, not as a snackbar.
-- S8 reports every failure, including the staff-record step.</p>
-<p><strong>C. App shell (S12, S13, S14, S15, S16, S17, S18) — one navigation model.</strong>
-- An address per section, tab title = section name, browser Back/Forward inside the console; drop the two extra arrows. The server serves only the exact path <code>/admin</code>, so use a query or fragment on it unless a server change is approved.
-- Rail: same gates, fewer foldable groups with plain names, a search / jump box, distinct icons, remembered collapsed state, optional small counts.
-- Top bar: breadcrumb + title on the left that always fits (the title gets width first; date, group word and the name text give way in that order), and a reserved slot on the right for the open section's single primary button; bell and account at the far right.
-- Rail: bring the active row into view when the section changes and when the drawer opens.
-- Dark mode: build it from the console theme so only colours change, or withdraw the switch until it is finished (P40; see DS1).
-- Account menu is the one home for personal things: name, email, department, "My notifications", "Change password", "Dark mode", "View website" (new tab, live site), "Sign out".
-- Keep sections alive when switching; one shared "Leave without saving?" check used by section switches, Sign out, View website and Reload.
-- Phone (390px): top bar shows menu, title and bell only; drawer carries the rail plus the account actions; consider a bottom bar with the four most-used sections for that person.
-- One set of breakpoints for the whole console.</p>
-<p><strong>D. Notifications (S19, S20) — one side panel.</strong>
-- S19 becomes a right-side panel (full-screen sheet on phones) fed by the live list: day headings, message on its own line, time at the right, "Open" on every alert that has a record, filters kept, "Mark all read" confirming in place.
-- Loading, empty ("You're all caught up", with "Clear filters" when filtered) and error ("Could not load notifications — Try again") states.
-- S20 becomes a settings sheet reached from the panel and the account menu: column headings once, one row per event, a lock note on admin-disabled channels, Save that stays open and reports failure.
-- S23 (the owner's version) becomes a page inside Settings built from the same rows: one heading row, capitalised priority names, a "changed from standard" mark, "Discard changes?" on leaving, cards per event on phones.</p>
-<p><strong>E. System banner (S21).</strong>
-- One slot above the top bar for system-wide messages, styled once; "Reload now" uses the shared unsaved-work check. On phones: one short line above the button, the rest under "Details".</p>
-<p><strong>F. Layout helpers (S22).</strong>
-- Keep <code>AdaptiveRow</code>, <code>DualPane</code>, <code>ResponsivePage</code>, <code>MoneyText</code> as the start of the shared layout kit and move the shell onto them and onto one token set.</p>
+<p><strong>A. One "front door" pattern for S1, S2, S3, S4, S5, S9, S10, S11.</strong></p>
+<ul>
+<li>One centred page frame: logo, one title, one sentence, at most one primary button and one quiet link.</li>
+<li>Waiting states (S1, S4, S5) share one screen so nothing jumps; S9 becomes the console skeleton (rail + top bar + grey blocks).</li>
+<li>Failure states (S2, S3, S10) lead with a plain sentence; technical text sits under "Details" with a copy button; S3 gains "Go to Dashboard".</li>
+<li>S10 splits into "Connection problem" and "Confirm your email"; S11 splits into "No access yet" and "Account suspended". Every one of these screens carries "Sign out" once somebody is signed in (S10, S5's error and S3 have none today).</li>
+<li>Phone: the same single column; nothing to change.</li>
+</ul>
+<p><strong>B. Sign in (S6, S7) and Set your own password (S8) share one form page.</strong></p>
+<ul>
+<li>Two panes on desktop (brand left, form right), single column with a slim brand strip on phones.</li>
+<li>One field component: label above, show/hide on passwords, inline message under the field, required check before sending.</li>
+<li>Primary action is the one filled button under the fields ("Sign in" / "Save &amp; Continue"), disabled with a spinner while busy.</li>
+<li>"Forgot password?" confirmation appears inside the form, not as a snackbar.</li>
+<li>S8 reports every failure, including the staff-record step.</li>
+</ul>
+<p><strong>C. App shell (S12, S13, S14, S15, S16, S17, S18) — one navigation model.</strong></p>
+<ul>
+<li>An address per section, tab title = section name, browser Back/Forward inside the console; drop the two extra arrows. The server serves only the exact path <code>/admin</code>, so use a query or fragment on it unless a server change is approved.</li>
+<li>Rail: same gates, fewer foldable groups with plain names, a search / jump box, distinct icons, remembered collapsed state, optional small counts.</li>
+<li>Top bar: breadcrumb + title on the left that always fits (the title gets width first; date, group word and the name text give way in that order), and a reserved slot on the right for the open section's single primary button; bell and account at the far right.</li>
+<li>Rail: bring the active row into view when the section changes and when the drawer opens.</li>
+<li>Dark mode: build it from the console theme so only colours change, or withdraw the switch until it is finished (P40; see DS1).</li>
+<li>Account menu is the one home for personal things: name, email, department, "My notifications", "Change password", "Dark mode", "View website" (new tab, live site), "Sign out".</li>
+<li>Keep sections alive when switching; one shared "Leave without saving?" check used by section switches, Sign out, View website and Reload.</li>
+<li>Phone (390px): top bar shows menu, title and bell only; drawer carries the rail plus the account actions; consider a bottom bar with the four most-used sections for that person.</li>
+<li>One set of breakpoints for the whole console.</li>
+</ul>
+<p><strong>D. Notifications (S19, S20) — one side panel.</strong></p>
+<ul>
+<li>S19 becomes a right-side panel (full-screen sheet on phones) fed by the live list: day headings, message on its own line, time at the right, "Open" on every alert that has a record, filters kept, "Mark all read" confirming in place.</li>
+<li>Loading, empty ("You're all caught up", with "Clear filters" when filtered) and error ("Could not load notifications — Try again") states.</li>
+<li>S20 becomes a settings sheet reached from the panel and the account menu: column headings once, one row per event, a lock note on admin-disabled channels, Save that stays open and reports failure.</li>
+<li>S23 (the owner's version) becomes a page inside Settings built from the same rows: one heading row, capitalised priority names, a "changed from standard" mark, "Discard changes?" on leaving, cards per event on phones.</li>
+</ul>
+<p><strong>E. System banner (S21).</strong></p>
+<ul>
+<li>One slot above the top bar for system-wide messages, styled once; "Reload now" uses the shared unsaved-work check. On phones: one short line above the button, the rest under "Details".</li>
+</ul>
+<p><strong>F. Layout helpers (S22).</strong></p>
+<ul>
+<li>Keep <code>AdaptiveRow</code>, <code>DualPane</code>, <code>ResponsivePage</code>, <code>MoneyText</code> as the start of the shared layout kit and move the shell onto them and onto one token set.</li>
+</ul>
 <h2 id="refuted-on-verification">Refuted on verification</h2>
 <p>None. All 37 original problems were opened at their cited lines and the code says what was claimed. Ten were corrected rather than removed (marked in the table): P2 and P5 changed severity; P1, P6, P7, P8, P16, P23, P31 and P34 had facts added or fixed. One must-keep entry was wrong and is corrected: the three "golden images" are not committed under <code>test/goldens</code> and the test does not compare pixels.</p></div></body></html>

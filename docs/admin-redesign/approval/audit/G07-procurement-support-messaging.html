@@ -111,17 +111,19 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="vendor-pipeline-new-request-dialog-procurement-settings-and-messaging-setup--audit">Vendor pipeline, new-request dialog, procurement settings and messaging setup — audit</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="vendor-pipeline-new-request-dialog-procurement-settings-and-messaging-setup--audit">Vendor pipeline, new-request dialog, procurement settings and messaging setup — audit</h1>
 <p>Verified 2026-12-03 by an independent re-read: 0 refuted, 22 corrected, 1 screens added, 7 problems added.</p>
 <h2 id="summary-for-synthesis">Summary for synthesis</h2>
 <p>These are the owner's and the procurement manager's control panels for the supplier-request machine, plus the one form every desk agent uses. Staff-facing: the 'New procurement request' dialog (with its date picker) and the status labels in the desk's 'To suppliers' / 'To customer' columns. Owner-facing: the 'Procurement settings' hub and its three settings dialogs (Vendor pipeline, Services registry, Vendor notification pipelines), three sidebar sections (Vendor WA Templates, WhatsApp Templates, Twilio / WhatsApp Setup), the 'Notification events' matrix opened from Settings, and each person's 'My notifications'.</p>
 <p>Counted after verification: 20 screens = 3 sidebar sections, 15 dialogs (6 of them confirmations or previews, 1 the stock date picker), 1 tab, 1 label widget. 97 problems: 1 blocker, 51 major, 45 minor. 34 business-logic flags. Nothing was refuted outright; 22 problems were corrected (7 blockers became major because they need a failed read or write to bite, 6 majors became minor, 9 had facts fixed) and 7 problems and 1 screen were added.</p>
-<p>The five worst:
-1. <strong>G07-P19</strong> Vendor pipeline (the one blocker): a failed load opens a blank editable form, and Save from it writes a blank token, Gateway URL and master sheet address over the real ones. The wipe-guard does not help, because its fallback values come from the same failed load. With <strong>G07-P20</strong> and <strong>G07-P21</strong>: the shared password is replaced the moment 'Generate new token' is pressed while the form still offers 'Cancel', and the follow-up supplier update can fail silently.
-2. <strong>G07-P91</strong> and <strong>G07-P92</strong> New request: the form always announces 'fans out to the … suppliers now' and still offers services the owner has closed; it reads none of the switches that stop a request going out. With <strong>G07-P1</strong> / <strong>G07-P2</strong>: the 'did NOT reach Leads &amp; CRM' warning is normally lost, and a half-saved request reads 'Could not save' and gets raised twice.
-3. <strong>G07-P12</strong> and <strong>G07-P16</strong> Services registry: a 'Margin %' typed as '10%' is saved as 0 with no error and prices fall back to another rule; a second margin panel can silently override the figure anyway.
-4. <strong>G07-P93</strong> Notification events: 'Reset all to defaults' followed by any other change saves 'Saved.' and resets nothing. With <strong>G07-P63</strong> / <strong>G07-P64</strong> on WhatsApp Templates: a failed load shows default wording as if it were saved, and a failed save shows nothing.
-5. <strong>G07-P28</strong> Across every dialog here, validation and results are snackbars on the page behind the dialog; with <strong>G07-P49</strong> / <strong>G07-P13</strong> (saves and loads with no error handling at all) and <strong>G07-P80</strong> / <strong>G07-P51</strong> (two screens that cannot be used at 390px).</p>
+<p>The five worst:</p>
+<ol>
+<li><strong>G07-P19</strong> Vendor pipeline (the one blocker): a failed load opens a blank editable form, and Save from it writes a blank token, Gateway URL and master sheet address over the real ones. The wipe-guard does not help, because its fallback values come from the same failed load. With <strong>G07-P20</strong> and <strong>G07-P21</strong>: the shared password is replaced the moment 'Generate new token' is pressed while the form still offers 'Cancel', and the follow-up supplier update can fail silently.</li>
+<li><strong>G07-P91</strong> and <strong>G07-P92</strong> New request: the form always announces 'fans out to the … suppliers now' and still offers services the owner has closed; it reads none of the switches that stop a request going out. With <strong>G07-P1</strong> / <strong>G07-P2</strong>: the 'did NOT reach Leads &amp; CRM' warning is normally lost, and a half-saved request reads 'Could not save' and gets raised twice.</li>
+<li><strong>G07-P12</strong> and <strong>G07-P16</strong> Services registry: a 'Margin %' typed as '10%' is saved as 0 with no error and prices fall back to another rule; a second margin panel can silently override the figure anyway.</li>
+<li><strong>G07-P93</strong> Notification events: 'Reset all to defaults' followed by any other change saves 'Saved.' and resets nothing. With <strong>G07-P63</strong> / <strong>G07-P64</strong> on WhatsApp Templates: a failed load shows default wording as if it were saved, and a failed save shows nothing.</li>
+<li><strong>G07-P28</strong> Across every dialog here, validation and results are snackbars on the page behind the dialog; with <strong>G07-P49</strong> / <strong>G07-P13</strong> (saves and loads with no error handling at all) and <strong>G07-P80</strong> / <strong>G07-P51</strong> (two screens that cannot be used at 390px).</li>
+</ol>
 <p>Running themes: every label in the settings dialogs is engineer vocabulary ('fan-out', 'Sheet Gateway URL (.../exec)', 'SHARED_TOKEN', 'Content SID', '{{3}}', 'pipeline'); the eight services are named four different ways; WhatsApp on/off for an event is decided in three places; supplier reminders in two; margins in two. Several on-screen promises are not kept by the console: 'hidden from the desk filter', 'fans out … now', 'Shown to staff and vendors', 'Reset all to defaults'. No dialog has a saving state, an unsaved-changes check or inline validation (two <code>errorText</code> uses in 4,082 lines).</p>
 <p>Already good, keep: the hub's 'which questions does this panel answer' idea; the glossary content; fresh reload and wipe-guard on the credentials form (but see G07-P19 for its hole); masked token with reveal and copy; the rotate and sender-change confirmations that show old and new; the Twilio test verdict printed inside its card; the vendor-template coverage check and the reason line on the row; the live WhatsApp preview bubble; date picker plus ISO warning on the request form; AsyncSection skeleton and 'Try again' on the vendor templates page; the desk quick view that prints the status reasons in words.</p>
 <p>Hard constraints touched: MF-REQ number allocation (lib/features/procurement/new_request_dialog.dart:145); pricing inputs ('Margin %' and the auto-send switch, lib/features/admin/vendor_pipeline_dialogs.dart:145 and :996); eight gateway actions and their payloads (see Backend contract); the stored shape of settings/notifications.events, which a real 'reset' must respect; glyph guard (U+203A chevrons in copy, one emoji, <code>fontFamily: 'monospace'</code> at lib/features/admin/admin_wa_vendor_templates.dart:209, which is neither bundled family, and the twenty staff message defaults, which the WhatsApp Templates page draws although check_glyphs.mjs skips their file); build checks check_glossary.mjs and check_intake.mjs read two of these files as text, and check_dialog_actions.mjs and check_density.mjs police every dialog and panel here. All design is the older console system; there is not one AdminColors/AdminSpacing reference in the eight files.</p>
@@ -276,7 +278,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>Switch 'Vendor sheet pipeline' with 'Master switch. Off = nothing fans out, and every request says PIPELINE OFF on the desk rather than silently doing nothing.' (366-376) -&gt; field pipelineEnabled</li>
 <li>Switch 'Auto fan-out on new request' with 'Off = requests wait for a manual "Send to vendors" on the desk.' (377-386) -&gt; autoFanout</li>
 <li>Text field 'Sheet Gateway URL (.../exec)' with a three-line helper naming 'tool/sheets/mavensfly-gateway.gs' and an inline error 'Must be an Apps Script Web App /exec URL (https://script.google.com/macros/s/.../exec)' (387-403) -&gt; gatewayUrl</li>
-<li>Icon button inside that field, tooltip 'Test: is it reachable, and does the token match?' (404-444): gateway action <code>testGateway</code>; snackbar 'Gateway NOT reachable - check the URL.' / 'Gateway reachable, token VALID.' / 'Gateway reachable but the token is <x> - rotate or re-paste SHARED_TOKEN.' / 'Test failed: <exception>'</li>
+<li>Icon button inside that field, tooltip 'Test: is it reachable, and does the token match?' (404-444): gateway action <code>testGateway</code>; snackbar 'Gateway NOT reachable - check the URL.' / 'Gateway reachable, token VALID.' / 'Gateway reachable but the token is &lt;x&gt; - rotate or re-paste SHARED_TOKEN.' / 'Test failed: &lt;exception&gt;'</li>
 <li>Dropdown 'Pull frequency' ('Every 2 min' ... 'Every 60 min'), helper 'How often quotes are read back' (450-466) -&gt; pullMinutes</li>
 <li>Text field 'Max vendors per request', helper 'Fan-out cap - protects goodwill' (470-476) -&gt; maxVendorsPerRequest</li>
 <li>Text field 'Quote expiry (hours after Valid until)', helper '0 = a quote goes stale the moment its Valid until passes' (479-486) -&gt; quoteExpiryHours</li>
@@ -316,7 +318,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>'Generate new token' (550-553): if a Gateway URL is typed, gateway action <code>rotateToken</code> with <code>newToken</code> (567-570), which changes the Gateway and settings/integrations together on the server; then the token field shows the new value, revealed (581-583)</li>
 <li><strong>Loading state:</strong> None: while <code>rotateToken</code> runs (a gateway job that can take many seconds) the confirm has closed and the pipeline dialog shows nothing.</li>
 <li><strong>Empty state:</strong> n/a</li>
-<li><strong>Error state:</strong> Snackbar 'Rotate failed - nothing changed: <exception>' (573-576).</li>
+<li><strong>Error state:</strong> Snackbar 'Rotate failed - nothing changed: &lt;exception&gt;' (573-576).</li>
 <li><strong>Feedback after actions:</strong> Success is shown only by the 'Sheet token' field switching to the revealed new value.</li>
 <li><strong>Destructive actions:</strong> This is the confirmation.</li>
 <li><strong>Forms:</strong> None.</li>
@@ -344,7 +346,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>'Save' (233-275): <code>saveSettings('serviceRegistry', …)</code> for all eight services at once; snackbar 'Services registry saved.' and closes</li>
 <li><strong>Loading state:</strong> None. One Firestore read is awaited (63-69) before the dialog is shown.</li>
 <li><strong>Empty state:</strong> n/a (always eight rows).</li>
-<li><strong>Error state:</strong> If that first read throws, nothing opens and nothing is said (no try/catch around 63-69). Save failure: red snackbar 'Nothing was saved: <exception>' (268-270), dialog stays open.</li>
+<li><strong>Error state:</strong> If that first read throws, nothing opens and nothing is said (no try/catch around 63-69). Save failure: red snackbar 'Nothing was saved: &lt;exception&gt;' (268-270), dialog stays open.</li>
 <li><strong>Feedback after actions:</strong> Snackbar on save. No saving state on the button.</li>
 <li><strong>Destructive actions:</strong> Switching a service off (stops sending for it) does not confirm.</li>
 <li><strong>Forms:</strong> No inline validation and no required markers. 'Margin %' that does not parse as a number is stored as 0 (144-145); 'Reply-by SLA (h)' that does not parse falls back to the default (155-156).</li>
@@ -369,13 +371,13 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>Switch 'AUTO-SEND first quotation to client' with a five-line explanation (996-1003) -&gt; autoSendQuote</li>
 <li>Dropdown 'Reminder delay': '5 minutes', '10 minutes', '15 minutes', '30 minutes', '1 hour' (1027-1047) -&gt; reminderMinutes</li>
 <li>Text field 'Custom (minutes)' (1048-1064) -&gt; the same reminderMinutes</li>
-<li>Text button 'Test' (only when the service has a live new-request template, 1065-1092): gateway action <code>testWaTemplate</code>; snackbar 'Test sent to the CEO WhatsApp.' or 'Test failed: <exception>'</li>
+<li>Text button 'Test' (only when the service has a live new-request template, 1065-1092): gateway action <code>testWaTemplate</code>; snackbar 'Test sent to the CEO WhatsApp.' or 'Test failed: &lt;exception&gt;'</li>
 <li>Text button 'Preview' (1093-1123): opens the sample message dialog S7</li>
 <li>'Cancel' (1131-1133)</li>
 <li>'Save' (1134-1167): <code>saveSettings('serviceRegistry', …)</code> for all eight services, each stamped with the same <code>pipelineUpdatedAt</code>; snackbar 'Pipelines saved.' and closes</li>
 <li><strong>Loading state:</strong> None. Two Firestore reads are awaited (882-893) before the dialog is shown.</li>
 <li><strong>Empty state:</strong> n/a (always eight rows).</li>
-<li><strong>Error state:</strong> If either read throws, nothing opens and nothing is said. Save failure: red snackbar 'Nothing was saved: <exception>' (1160-1162).</li>
+<li><strong>Error state:</strong> If either read throws, nothing opens and nothing is said. Save failure: red snackbar 'Nothing was saved: &lt;exception&gt;' (1160-1162).</li>
 <li><strong>Feedback after actions:</strong> Snackbars. No saving or sending state on any button.</li>
 <li><strong>Destructive actions:</strong> None of the switches confirm, including 'AUTO-SEND first quotation to client', which makes the system approve and deliver a customer quotation without a person looking at it.</li>
 <li><strong>Forms:</strong> 'Custom (minutes)' accepts only whole numbers of 1 or more; anything else is ignored without a message (1057-1062). The dropdown and the custom box edit the same value but do not update each other.</li>
@@ -383,7 +385,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Design system:</strong> Older system; raw <code>TextStyle(fontSize: 13)</code> and <code>TextStyle(fontSize: 12)</code>, <code>cc.gold700</code>, <code>cc.textTertiary</code>.</li>
 <li><strong>Ratings:</strong> loading blank · empty n/a · error raw · feedback snackbar · confirms destructive no · narrow risky · design system old</li>
 </ul>
-<h3 id="g07-s7--sample-message">G07-S7 <Service> — sample message</h3>
+<h3 id="g07-s7---sample-message">G07-S7 &lt;Service&gt; — sample message</h3>
 <ul>
 <li><strong>Where:</strong> <code>lib/features/admin/vendor_pipeline_dialogs.dart:1098</code> (dialog; sidebar section: Procurement Desk)</li>
 <li><strong>Reached from:</strong> Text button 'Preview' inside a service row of S6</li>
@@ -423,8 +425,8 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>'Raise request' / 'Saving…' (411-414): allocates the number in a <code>counters</code> transaction, adds the <code>hotelRequests</code> document, sets <code>hotelRequestStatus/&lt;number&gt;</code>, starts the <code>inquiries</code> write without waiting, closes and shows a snackbar</li>
 <li><strong>Loading state:</strong> Button label changes to 'Saving…' and is disabled (412-413). 'Cancel' stays enabled during the save.</li>
 <li><strong>Empty state:</strong> n/a</li>
-<li><strong>Error state:</strong> Snackbar 'Could not save: <exception>' (261-262), dialog stays open. The Leads &amp; CRM copy failing is meant to show '<number> was raised, but did NOT reach Leads &amp; CRM: <exception>' (243-244) but the dialog has normally closed by then, so the <code>mounted</code> check (241) drops it.</li>
-<li><strong>Feedback after actions:</strong> Snackbar after closing: '<number> raised — it lands on the Central register and fans out to the Air tickets suppliers now.' or '<number> recorded on the Central Leads register — no vendor was contacted.' (250-256).</li>
+<li><strong>Error state:</strong> Snackbar 'Could not save: &lt;exception&gt;' (261-262), dialog stays open. The Leads &amp; CRM copy failing is meant to show '&lt;number&gt; was raised, but did NOT reach Leads &amp; CRM: &lt;exception&gt;' (243-244) but the dialog has normally closed by then, so the <code>mounted</code> check (241) drops it.</li>
+<li><strong>Feedback after actions:</strong> Snackbar after closing: '&lt;number&gt; raised — it lands on the Central register and fans out to the Air tickets suppliers now.' or '&lt;number&gt; recorded on the Central Leads register — no vendor was contacted.' (250-256).</li>
 <li><strong>Destructive actions:</strong> None. Clicking outside the dialog or pressing Escape throws away everything typed without asking.</li>
 <li><strong>Forms:</strong> One rule on submit: 'Fill in at least one field first.' (129-132), which looks only at the service fields. No required markers; customer name, phone and email are optional and unchecked. One inline warning: a date field that is not YYYY-MM-DD shows 'Use the calendar, or type 2026-09-01 — this will not be saved as a date' (78-86, 383). Counts, yes/no answers and choices are free text with the options in the hint.</li>
 <li><strong>Narrow width (~390px):</strong> <code>width: 460</code> fixed (273), the only dialog in this group that does not use <code>dialogWidth</code>; the AlertDialog squeezes it to ~260px on a phone. Two-up Rows that cannot wrap: 'Phone / WhatsApp' + 'Email' (309-325) and 'Lead source' + 'Lead destination' (327-362), where the dropdown text 'Register + vendors' has ~120px.</li>
@@ -443,7 +445,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>None (display only; the column sorts by <code>rank</code>)</li>
 <li><strong>Loading state:</strong> n/a</li>
 <li><strong>Empty state:</strong> A dash '—' when no customer delivery has been attempted (125).</li>
-<li><strong>Error state:</strong> Failure states carry the server's own error text in the tooltip and in the quick view: 'Email failed: <error>' (140-141).</li>
+<li><strong>Error state:</strong> Failure states carry the server's own error text in the tooltip and in the quick view: 'Email failed: &lt;error&gt;' (140-141).</li>
 <li><strong>Feedback after actions:</strong> n/a</li>
 <li><strong>Destructive actions:</strong> None.</li>
 <li><strong>Forms:</strong> None.</li>
@@ -458,21 +460,21 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Who:</strong> procurement.manage</li>
 <li><strong>Purpose:</strong> The list of approved WhatsApp message templates used for supplier messages, with a check of which service and event has one and whether Meta has approved it.</li>
 <li><strong>Primary action:</strong> 'Register template'</li>
-<li><strong>Data shown:</strong> Title 'Vendor WhatsApp Templates', subtitle 'Approved Meta/Twilio templates for supplier messages. Database-driven: register a Content SID here and the very next request uses it.' (547-552). Coverage panel (590-640): either 'Every service has a live template for every event — supplier notifications ride approved templates end to end.' or 'COVERAGE — 3 of 8 events have a gap. An uncovered event falls back to free-form text, which Meta delivers only inside a 24h chat session and silently drops otherwise.' with one line per gap ('· New request — missing for Hotels, Visas') and 'Registered but NOT confirmed Meta-approved: … Press "Validate all".' Test panel (642-671): 'Test messages are built from a real sample request for this service, through the same code a live send uses.' Panel 'TEMPLATE VARIABLES — the fixed contract' (673-699) explaining {{1}}, {{2}}, {{3}}. Then one bordered row per template: name, pill 'ACTIVE' or 'DISABLED — sends blocked', a second pill 'META-APPROVED' / 'AWAITING META APPROVAL' / 'REJECTED BY META' / 'SID NOT FOUND' / 'CHECK FAILED' / 'NOT VALIDATED' (751-763), a line 'All services · New request · HXabcd…1234', and in red 'Meta says: <reason>' (798).</li>
+<li><strong>Data shown:</strong> Title 'Vendor WhatsApp Templates', subtitle 'Approved Meta/Twilio templates for supplier messages. Database-driven: register a Content SID here and the very next request uses it.' (547-552). Coverage panel (590-640): either 'Every service has a live template for every event — supplier notifications ride approved templates end to end.' or 'COVERAGE — 3 of 8 events have a gap. An uncovered event falls back to free-form text, which Meta delivers only inside a 24h chat session and silently drops otherwise.' with one line per gap ('· New request — missing for Hotels, Visas') and 'Registered but NOT confirmed Meta-approved: … Press "Validate all".' Test panel (642-671): 'Test messages are built from a real sample request for this service, through the same code a live send uses.' Panel 'TEMPLATE VARIABLES — the fixed contract' (673-699) explaining {{1}}, {{2}}, {{3}}. Then one bordered row per template: name, pill 'ACTIVE' or 'DISABLED — sends blocked', a second pill 'META-APPROVED' / 'AWAITING META APPROVAL' / 'REJECTED BY META' / 'SID NOT FOUND' / 'CHECK FAILED' / 'NOT VALIDATED' (751-763), a line 'All services · New request · HXabcd…1234', and in red 'Meta says: &lt;reason&gt;' (798).</li>
 <li><strong>Actions available:</strong></li>
-<li>'Create missing templates' / 'Creating…' (559-569): gateway action <code>createWaTemplates</code>; snackbar 'Created 3 templates, 2 already covered. Meta approval usually lands within minutes — press Validate to check.' / 'Nothing to create — every event already has an enabled template.' / 'Created 1, failed: reminder: <error>' / 'Create failed: <error>'</li>
+<li>'Create missing templates' / 'Creating…' (559-569): gateway action <code>createWaTemplates</code>; snackbar 'Created 3 templates, 2 already covered. Meta approval usually lands within minutes — press Validate to check.' / 'Nothing to create — every event already has an enabled template.' / 'Created 1, failed: reminder: &lt;error&gt;' / 'Create failed: &lt;error&gt;'</li>
 <li>'Validate all' / 'Checking…' (571-580): gateway action <code>validateWaTemplates</code>; snackbar 'All 8 templates are Meta-approved and will deliver.' or '5 of 8 approved. Not delivering: reminder: pending, …'</li>
 <li>'Register template' (582-586): opens S11</li>
 <li>Dropdown 'Test as service' (655-669): which service's sample the row Test and Preview use</li>
 <li>Row icon, tooltip 'Preview — what the variables resolve to' (807-812): opens S12</li>
 <li>Row icon, tooltip 'Validate against Twilio — does the SID exist and is it Meta-approved?' (813-827): gateway action <code>validateWaTemplate</code>; snackbar 'Template is live: SID found and Meta-approved (en).' etc.</li>
 <li>Row icon, tooltip 'Copy Content SID' (828-836): clipboard; snackbar 'SID copied.'</li>
-<li>Row icon, tooltip 'Send a test to the CEO WhatsApp' (837-849): gateway action <code>testWaTemplate</code> with the chosen service; snackbar 'Sent as Air Tickets — Twilio accepted it (SID SM…). {{3}} = …' or 'Test failed: <error>'</li>
+<li>Row icon, tooltip 'Send a test to the CEO WhatsApp' (837-849): gateway action <code>testWaTemplate</code> with the chosen service; snackbar 'Sent as Air Tickets — Twilio accepted it (SID SM…). {{3}} = …' or 'Test failed: &lt;error&gt;'</li>
 <li>Row icon, tooltip 'Edit' (850-854): opens S11 filled in</li>
 <li>Row icon, tooltip 'Delete' (855-879): opens S13, then deletes the <code>vendorWaTemplates</code> document</li>
 <li><strong>Loading state:</strong> Shared skeleton via AsyncSection until the first snapshot (494-501). The two page buttons show a small spinner and 'Creating…' / 'Checking…'; the row Validate and Test icons turn into a 16px spinner.</li>
 <li><strong>Empty state:</strong> A panel with grey text: 'Nothing registered yet. Approve a template in Twilio Console › Content Template Builder, then press "Register template" and paste its HX… SID.' (701-710).</li>
-<li><strong>Error state:</strong> Load: AsyncSection's 'Could not load the WhatsApp templates' with 'Try again'. Actions: snackbars that relay the server text, e.g. 'Validation failed: <error>' (133-134). Delete has no error handling (874-877).</li>
+<li><strong>Error state:</strong> Load: AsyncSection's 'Could not load the WhatsApp templates' with 'Try again'. Actions: snackbars that relay the server text, e.g. 'Validation failed: &lt;error&gt;' (133-134). Delete has no error handling (874-877).</li>
 <li><strong>Feedback after actions:</strong> Snackbars for every action, some of them long multi-item reports. Delete shows nothing; the row just disappears.</li>
 <li><strong>Destructive actions:</strong> Delete confirms (S13). 'Send a test' sends a real WhatsApp to the CEO number without asking, which is acceptable for a test but is one tap on an unlabelled icon.</li>
 <li><strong>Forms:</strong> None on the page (see S11).</li>
@@ -500,9 +502,9 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Loading state:</strong> None; 'Save' has no busy state.</li>
 <li><strong>Empty state:</strong> n/a</li>
 <li><strong>Error state:</strong> The Firestore write (463, 466) has no try/catch: if it fails the dialog stays open and nothing is shown.</li>
-<li><strong>Feedback after actions:</strong> Nothing at the moment of saving. Later, when the check returns: 'Saved — Meta-approved, this template will deliver.' / 'Saved. Meta has not approved it yet — it will be re-checked automatically every morning.' / 'Saved, but it will NOT deliver: <status>' (316-324). If the check itself fails, nothing (326-328).</li>
+<li><strong>Feedback after actions:</strong> Nothing at the moment of saving. Later, when the check returns: 'Saved — Meta-approved, this template will deliver.' / 'Saved. Meta has not approved it yet — it will be re-checked automatically every morning.' / 'Saved, but it will NOT deliver: &lt;status&gt;' (316-324). If the check itself fails, nothing (326-328).</li>
 <li><strong>Destructive actions:</strong> Saving with 'Enabled' off blocks every supplier send for that service and event; no confirmation.</li>
-<li><strong>Forms:</strong> One rule, on Save, as a snackbar behind the dialog: 'A Twilio Content SID starts with "HX" and is 34 characters.' (439-446; the code accepts 30 or more). Blank name becomes '<Event> template' (448-450). Language is free text. No check for a second template on the same service and event.</li>
+<li><strong>Forms:</strong> One rule, on Save, as a snackbar behind the dialog: 'A Twilio Content SID starts with "HX" and is 34 characters.' (439-446; the code accepts 30 or more). Blank name becomes '&lt;Event&gt; template' (448-450). Language is free text. No check for a second template on the same service and event.</li>
 <li><strong>Narrow width (~390px):</strong> <code>dialogWidth(context, 480)</code>; 'Service' and 'Event' are side by side in a Row (387-419), ~120px each on a phone, with labels as long as 'Payment received — issue now'.</li>
 <li><strong>Design system:</strong> AlertDialog, AppType.bodySmall, AppSpace.</li>
 <li><strong>Ratings:</strong> loading n/a · empty n/a · error silent · feedback snackbar · confirms destructive n/a · narrow risky · design system old</li>
@@ -519,7 +521,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>'Close' (223-225)</li>
 <li><strong>Loading state:</strong> Text placeholders only: '…' and 'loading…' inside the box until the gateway answers.</li>
 <li><strong>Empty state:</strong> n/a</li>
-<li><strong>Error state:</strong> The exception is printed as the third value: '{{3}} = could not load: <exception>' (157-159); no retry.</li>
+<li><strong>Error state:</strong> The exception is printed as the third value: '{{3}} = could not load: &lt;exception&gt;' (157-159); no retry.</li>
 <li><strong>Feedback after actions:</strong> n/a</li>
 <li><strong>Destructive actions:</strong> None.</li>
 <li><strong>Forms:</strong> None.</li>
@@ -602,15 +604,15 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Primary action:</strong> 'Save to secure vault'</li>
 <li><strong>Data shown:</strong> Title 'Twilio / WhatsApp Setup', subtitle 'Connect the company WhatsApp channel — everything is configured here, nothing on the command line.', and a status pill 'configured · SID …1a2b' (green) or 'not configured' (red) (190-202). When configured, a panel: 'WhatsApp is armed via whatsapp:+92…. Saving new values below replaces the stored credentials. For security, saved credentials are never shown again — the vault is write-only.' (215-221). Panel 'CREDENTIALS' with four fields. Panel 'SETUP GUIDE' with six numbered steps (321-341) and the note 'Message wording per event: MANAGE › WhatsApp Templates. Channel on/off switches: Settings › WhatsApp &amp; Push Notifications.' (364-369).</li>
 <li><strong>Actions available:</strong></li>
-<li>'Send test message' / 'Sending…' (223-229, only when configured): gateway action <code>testWhatsApp</code>; result printed under the sentence in green or red: 'Sent — Twilio accepted it (SID SM…, HTTP 201). Check the CEO WhatsApp.' or 'Failed: <error>' (235-242)</li>
+<li>'Send test message' / 'Sending…' (223-229, only when configured): gateway action <code>testWhatsApp</code>; result printed under the sentence in green or red: 'Sent — Twilio accepted it (SID SM…, HTTP 201). Check the CEO WhatsApp.' or 'Failed: &lt;error&gt;' (235-242)</li>
 <li>Text field 'Account SID (starts with AC…)' (262-266)</li>
 <li>Masked text field 'Auth Token' (268-273); no reveal button</li>
-<li>Text field 'WhatsApp sender', hint 'whatsapp:+92…', helper either 'Currently <sender> — leave blank to KEEP it. Typing a different sender asks for confirmation before switching.' or the first-time guidance (275-290)</li>
+<li>Text field 'WhatsApp sender', hint 'whatsapp:+92…', helper either 'Currently &lt;sender&gt; — leave blank to KEEP it. Typing a different sender asks for confirmation before switching.' or the first-time guidance (275-290)</li>
 <li>Text field 'CEO WhatsApp number (receives every event)', hint '+92 300 1234567' (292-299)</li>
 <li>'Save to secure vault' / 'Saving…' (301-307): <code>saveSecret('twilio', …)</code> then <code>saveSettings('notifications', …)</code>; clears the three credential fields; snackbar 'Twilio saved to the secure vault — WhatsApp is armed. Use "Send test message" to verify.'</li>
 <li><strong>Loading state:</strong> None. While settings/notifications is loading the page already shows the red 'not configured' pill and hides the test panel (174-178).</li>
 <li><strong>Empty state:</strong> n/a ('not configured' is the unconfigured state).</li>
-<li><strong>Error state:</strong> Load errors are not shown (same as loading: 'not configured'). Save: snackbar 'Save failed: <exception>' (132). Test: inline 'Failed: <server text>' (157-158).</li>
+<li><strong>Error state:</strong> Load errors are not shown (same as loading: 'not configured'). Save: snackbar 'Save failed: &lt;exception&gt;' (132). Test: inline 'Failed: &lt;server text&gt;' (157-158).</li>
 <li><strong>Feedback after actions:</strong> Snackbar for validation and save; inline text for the test result.</li>
 <li><strong>Destructive actions:</strong> Changing the sending number asks first (S17). Replacing the account SID and token does not.</li>
 <li><strong>Forms:</strong> Checked on Save only, each as a snackbar: 'The Account SID should start with "AC" (from the Twilio Console dashboard).' (58-61), 'That Auth Token looks too short — copy it from the Twilio Console (click the eye icon to reveal).' (63-66), 'Enter the WhatsApp sender (e.g. whatsapp:+9230… for your approved business number).' (74-77). Both the SID and the token must be typed again for ANY save, including one that only changes the CEO number. The CEO number has no format check and is only written when not blank (120-121). No required markers.</li>
@@ -625,7 +627,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Who:</strong> Department.superAdmin</li>
 <li><strong>Purpose:</strong> Shows the current and the new sending number before switching.</li>
 <li><strong>Primary action:</strong> 'Change sender'</li>
-<li><strong>Data shown:</strong> Title 'Change the WhatsApp sender?'. Body (87-90): 'Currently sending as: <old>', 'You are about to switch to: <new>', 'Every vendor and customer WhatsApp will come from the new number.'</li>
+<li><strong>Data shown:</strong> Title 'Change the WhatsApp sender?'. Body (87-90): 'Currently sending as: &lt;old&gt;', 'You are about to switch to: &lt;new&gt;', 'Every vendor and customer WhatsApp will come from the new number.'</li>
 <li><strong>Actions available:</strong></li>
 <li>'Keep current' (92-94): returns false; the whole save is abandoned (101)</li>
 <li>'Change sender' (95-97): the save continues</li>
@@ -656,7 +658,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>'Save' (164-168): <code>saveSettings('notifications', {events: …})</code> through <code>runGuarded</code>; snackbar 'Saved. It applies to the next notification sent, including any still queued.'; the dialog stays open</li>
 <li><strong>Loading state:</strong> None. Until settings/notifications arrives the table shows the built-in defaults as if they were the saved policy (59-67).</li>
 <li><strong>Empty state:</strong> n/a (the catalogue is constant).</li>
-<li><strong>Error state:</strong> A load failure looks the same as loading. Save: red snackbar 'Changing notification policy needs settings permission.' for a permission refusal, otherwise 'Failed: <exception>' (lib/features/admin/widgets/admin_ui.dart:762-774).</li>
+<li><strong>Error state:</strong> A load failure looks the same as loading. Save: red snackbar 'Changing notification policy needs settings permission.' for a permission refusal, otherwise 'Failed: &lt;exception&gt;' (lib/features/admin/widgets/admin_ui.dart:762-774).</li>
 <li><strong>Feedback after actions:</strong> Snackbar on the page behind a dialog that is 86% of the screen height. 'Save' is disabled while saving but its label does not change.</li>
 <li><strong>Destructive actions:</strong> 'Reset all to defaults' does not confirm. Closing with the X or by clicking outside discards changes without asking.</li>
 <li><strong>Forms:</strong> No free-text inputs.</li>
@@ -668,17 +670,17 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <ul>
 <li><strong>Where:</strong> <code>lib/features/admin/admin_notify_matrix.dart:294</code> (dialog; sidebar section: Shell)</li>
 <li><strong>Reached from:</strong> Bell icon in the top bar, then the tune icon with tooltip 'What I get notified about' in the 'Notifications' dialog (lib/features/admin/admin_dashboard.dart:622-629)</li>
-<li><strong>Who:</strong> Any signed-in staff member, for their own staff/<email> document</li>
+<li><strong>Who:</strong> Any signed-in staff member, for their own staff/&lt;email&gt; document</li>
 <li><strong>Purpose:</strong> Each member of staff switches WhatsApp or push off for the events they do not want.</li>
 <li><strong>Primary action:</strong> 'Save'</li>
 <li><strong>Data shown:</strong> Title 'My notifications'. 'Switch off what you do not want. You cannot switch on a channel the admin has disabled — those are shown greyed.' (337-340). A status line: 'WhatsApp goes to +92… (verified).' or, in gold, 'Your mobile number is not verified, so you will receive no WhatsApp at all. Ask an admin to verify it under User Management.' (349-353). Then the same grouped event list as S18 with two tick boxes per row, each followed by its label 'WhatsApp' / 'Push'.</li>
 <li><strong>Actions available:</strong></li>
 <li>Tick boxes 'WhatsApp' and 'Push' per event (396-419); disabled when the admin has that channel off</li>
 <li>'Close' (376-378)</li>
-<li>'Save' (379-382): merges <code>{notify: {events: …}}</code> into staff/<email> through <code>runGuarded</code>; snackbar 'Saved.'; then closes</li>
+<li>'Save' (379-382): merges <code>{notify: {events: …}}</code> into staff/&lt;email&gt; through <code>runGuarded</code>; snackbar 'Saved.'; then closes</li>
 <li><strong>Loading state:</strong> None; ticks show the defaults until the preferences arrive.</li>
 <li><strong>Empty state:</strong> n/a</li>
-<li><strong>Error state:</strong> Red snackbar 'Your account could not save its own preferences.' for a permission refusal, otherwise 'Failed: <exception>'. The dialog closes either way (434-437). With no email on the account, Save does nothing and says nothing (425).</li>
+<li><strong>Error state:</strong> Red snackbar 'Your account could not save its own preferences.' for a permission refusal, otherwise 'Failed: &lt;exception&gt;'. The dialog closes either way (434-437). With no email on the account, Save does nothing and says nothing (425).</li>
 <li><strong>Feedback after actions:</strong> Snackbar 'Saved.'</li>
 <li><strong>Destructive actions:</strong> None.</li>
 <li><strong>Forms:</strong> No free-text inputs.</li>
@@ -906,7 +908,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> <code>lib/features/admin/vendor_pipeline_dialogs.dart:832</code></li>
 <li><strong>Quote:</strong> <code>content: Text('$e')));</code></li>
 <li><strong>What staff experience:</strong> A failed save shows only the raw exception text in a red bar, with no sentence saying what failed or what to do.</li>
-<li><strong>Fix:</strong> 'Could not save these settings. Nothing was changed. <reason in plain words>' with a Retry.</li>
+<li><strong>Fix:</strong> 'Could not save these settings. Nothing was changed. &lt;reason in plain words&gt;' with a Retry.</li>
 <li><strong>Verification:</strong> severity corrected: was major. Same defect and same weight as G07-P8. The dialog stays open with everything typed, and a refused save already gets a full sentence from saveSettings (lib/features/admin/admin_providers.dart:1890-1894), shown with a 'Bad state:' prefix.</li>
 </ul>
 <h3 id="g07-p27--major--feedback--g07-s3">G07-P27 · major · feedback · G07-S3</h3>
@@ -1266,7 +1268,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <ul>
 <li><strong>Where:</strong> <code>lib/features/admin/admin_twilio.dart:132</code></li>
 <li><strong>Quote:</strong> <code>_snack('Save failed: $e');</code></li>
-<li><strong>What staff experience:</strong> Saving is two writes: the credentials, then the status markers. If the second fails, staff read 'Save failed: <raw exception>' although the credentials were already replaced, and the page keeps showing the old SID ending.</li>
+<li><strong>What staff experience:</strong> Saving is two writes: the credentials, then the status markers. If the second fails, staff read 'Save failed: &lt;raw exception&gt;' although the credentials were already replaced, and the page keeps showing the old SID ending.</li>
 <li><strong>Fix:</strong> Report each step ('Account details saved; status could not be updated — Retry') in plain words.</li>
 </ul>
 <h3 id="g07-p77--minor--status-clarity--g07-s17">G07-P77 · minor · status-clarity · G07-S17</h3>
@@ -1395,7 +1397,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> <code>lib/features/admin/admin_wa_vendor_templates.dart:130</code></li>
 <li><strong>Quote:</strong> <code>: 'Validation: $status'</code></li>
 <li><strong>What staff experience:</strong> The per-row 'Validate' result still looks for the old status words 'valid' and 'unapproved' (lines 123-129). The server now answers 'approved', 'pending', 'rejected', 'missing' or 'error' (functions/wa-validate.js:50-58), so a healthy template reports 'Validation: approved', a waiting one 'Validation: pending' and a refused one 'Validation: rejected' with Meta's reason left out (the message reads <code>error</code>, the reason is in <code>rejectionReason</code>). 'Validate all' and the check after Save use the new words. Separately, the red line under a row always starts 'Meta says:' (line 798) even when the text is the system's own, such as 'Twilio is not configured'.</li>
-<li><strong>Fix:</strong> One shared wording for every check result: 'Approved — will deliver', 'Waiting for Meta', 'Rejected: <reason>', 'Template ID not found', 'Could not check'.</li>
+<li><strong>Fix:</strong> One shared wording for every check result: 'Approved — will deliver', 'Waiting for Meta', 'Rejected: &lt;reason&gt;', 'Template ID not found', 'Could not check'.</li>
 </ul>
 <h3 id="g07-p95--minor--status-clarity--g07-s19-added-on-verification">G07-P95 · minor · status-clarity · G07-S19 [added on verification]</h3>
 <ul>
@@ -1430,7 +1432,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><code>lib/features/admin/vendor_pipeline_dialogs.dart:996</code> — autoSendQuote: the server approves and delivers the first usable vendor quote with the service margin applied; 'Held visibly if no margin is configured'. <strong>Why it looks odd:</strong> Sending a customer price with no human review looks risky but is a stated business option, default off.</li>
 <li><code>lib/features/admin/vendor_pipeline_dialogs.dart:1149</code> — Saving the notification pipelines stamps every service with the same <code>pipelineUpdatedAt</code>, changed or not. <strong>Why it looks odd:</strong> Looks like a bug in the 'updated' note; may be meant as 'last time this board was saved'.</li>
 <li><code>lib/features/admin/vendor_pipeline_dialogs.dart:919</code> — Template coverage in the pipelines dialog counts a template as live when it is enabled and matches the event and the service (or has no service); it ignores whether Meta approved it. <strong>Why it looks odd:</strong> The Vendor WhatsApp Templates page separately tracks approval (admin_wa_vendor_templates.dart:516-521), so the two screens can disagree about 'has a template'.</li>
-<li><code>lib/features/admin/vendor_pipeline_dialogs.dart:270</code> — The failure message is 'Nothing was saved: <error>'. <code>saveSettings</code> writes the settings document and then an activity log entry (lib/features/admin/admin_providers.dart:1889-1899); an error from the log write surfaces through the same path. <strong>Why it looks odd:</strong> If only the log write fails, the settings were saved and the message is untrue. The log-after-write order may be deliberate.</li>
+<li><code>lib/features/admin/vendor_pipeline_dialogs.dart:270</code> — The failure message is 'Nothing was saved: &lt;error&gt;'. <code>saveSettings</code> writes the settings document and then an activity log entry (lib/features/admin/admin_providers.dart:1889-1899); an error from the log write surfaces through the same path. <strong>Why it looks odd:</strong> If only the log write fails, the settings were saved and the message is untrue. The log-after-write order may be deliberate.</li>
 <li><code>lib/features/procurement/new_request_dialog.dart:129</code> — A request can be raised when any one service field is filled; customer name, phone and email are optional. <strong>Why it looks odd:</strong> Looks like missing validation, but a desk may legitimately record a price enquiry before it has the customer's details.</li>
 <li><code>lib/features/procurement/new_request_dialog.dart:145</code> — The MF-REQ number is allocated in a <code>counters</code> transaction before the request document is written. <strong>Why it looks odd:</strong> If the write then fails, that number is used up and the day's sequence has a gap. Numbering is a hard constraint: leave as is.</li>
 <li><code>lib/features/procurement/new_request_dialog.dart:176</code> — 'Lead destination' writes <code>routing: {vendors: 'auto' | 'none'}</code>; 'none' records the lead and contacts no supplier. <strong>Why it looks odd:</strong> A request no supplier ever sees could look like a lost request; it is a deliberate option pinned by tool/rules/centrallead.test.mjs.</li>
@@ -1600,7 +1602,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>firestore-write</td>
-<td>counters/requests-<day> (transaction, nextRequestNumber)</td>
+<td>counters/requests-&lt;day&gt; (transaction, nextRequestNumber)</td>
 <td><code>lib/features/procurement/new_request_dialog.dart:145</code></td>
 </tr>
 <tr>
@@ -1610,7 +1612,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>firestore-write</td>
-<td>hotelRequestStatus/<number> (set)</td>
+<td>hotelRequestStatus/&lt;number&gt; (set)</td>
 <td><code>lib/features/procurement/new_request_dialog.dart:203</code></td>
 </tr>
 <tr>
@@ -1660,12 +1662,12 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>firestore-write</td>
-<td>vendorWaTemplates/<id> (set merge)</td>
+<td>vendorWaTemplates/&lt;id&gt; (set merge)</td>
 <td><code>lib/features/admin/admin_wa_vendor_templates.dart:466</code></td>
 </tr>
 <tr>
 <td>firestore-write</td>
-<td>vendorWaTemplates/<id> (delete)</td>
+<td>vendorWaTemplates/&lt;id&gt; (delete)</td>
 <td><code>lib/features/admin/admin_wa_vendor_templates.dart:877</code></td>
 </tr>
 <tr>
@@ -1675,7 +1677,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>firestore-write</td>
-<td>settings/waTemplates (merge: events.<id>.template, enabled) via saveSettings</td>
+<td>settings/waTemplates (merge: events.&lt;id&gt;.template, enabled) via saveSettings</td>
 <td><code>lib/features/admin/admin_whatsapp_templates.dart:58</code></td>
 </tr>
 <tr>
@@ -1710,22 +1712,22 @@ details.skills .plain{margin-top:8px;font-size:15px}
 </tr>
 <tr>
 <td>firestore-read</td>
-<td>staff/<email> (notify map, snapshots stream)</td>
+<td>staff/&lt;email&gt; (notify map, snapshots stream)</td>
 <td><code>lib/features/admin/admin_notify_matrix.dart:446</code></td>
 </tr>
 <tr>
 <td>firestore-write</td>
-<td>staff/<email> (merge: notify.events)</td>
+<td>staff/&lt;email&gt; (merge: notify.events)</td>
 <td><code>lib/features/admin/admin_notify_matrix.dart:429</code></td>
 </tr>
 <tr>
 <td>firestore-read</td>
-<td>gatewayJobs/<jobId> (adminGateway polls the job document for every gateway action) [added on verification]</td>
+<td>gatewayJobs/&lt;jobId&gt; (adminGateway polls the job document for every gateway action) [added on verification]</td>
 <td><code>lib/data/admin_api.dart:81</code></td>
 </tr>
 <tr>
 <td>firestore-read</td>
-<td>staff/<email> (staffSelfProvider: the signed-in record My notifications reads phone and phoneVerified from) [added on verification]</td>
+<td>staff/&lt;email&gt; (staffSelfProvider: the signed-in record My notifications reads phone and phoneVerified from) [added on verification]</td>
 <td><code>lib/features/admin/admin_notify_matrix.dart:312</code></td>
 </tr>
 <tr>

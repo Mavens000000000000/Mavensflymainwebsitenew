@@ -111,7 +111,7 @@ details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-he
 details.skills .plain{margin-top:8px;font-size:15px}
 .skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
 .skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
-.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="accounting--core-finance-screens--audit">Accounting — core finance screens — audit</h1>
+.doc h1{font:800 24px/1.2 Montserrat,system-ui}.doc h2{margin-top:28px}.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc th,.doc td{border:1px solid var(--line,#d6deea);padding:6px 8px;vertical-align:top;text-align:left}.doc code{font-size:12px;word-break:break-word}.doc pre{overflow:auto;background:#f2f6fc;padding:10px;border-radius:10px}.doc .scroll{overflow-x:auto}.doc p,.doc li,.doc h1,.doc h2,.doc h3,.doc h4,.doc summary{overflow-wrap:anywhere}.decide{min-width:0;max-width:100%}.decide label{overflow-wrap:anywhere}.decide input{flex:none}.qbody,.item h3{overflow-wrap:anywhere}.part-sub{margin:26px 0 6px;font:800 17px/1.3 Montserrat,system-ui}.decide label{min-height:44px}.bfq{margin:0;font-weight:700;color:var(--ink);max-width:72ch}details.addnote>summary,details.more>summary,details.later>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-weight:700;color:var(--accent)}details>summary::-webkit-details-marker{display:none}details.addnote>summary::before,details.more>summary::before,details.later>summary::before{content:'+';display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:800 15px/1 system-ui}details[open].addnote>summary::before,details[open].more>summary::before,details[open].later>summary::before{content:'\2212'}details.later>summary{color:var(--ink);margin:10px 0 0;font:800 17px/1.3 Montserrat,system-ui}.later-body{display:flex;flex-direction:column;gap:24px;margin-top:16px}details.more .qbody{margin-top:6px}details.addnote .q{margin-top:6px}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.doc details>summary{min-height:44px;padding:10px 0;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--accent)}</style></head><body><div class="wrap doc"><p class="eyebrow"><a href="../">‹ Back to the approval page</a></p><h1 id="accounting--core-finance-screens--audit">Accounting — core finance screens — audit</h1>
 <p>Verified 2026-12-03 by an independent re-read: 0 refuted, 11 corrected, 6 screens added, 10 problems added.</p>
 <h2 id="summary-for-synthesis">Summary for synthesis</h2>
 <ul>
@@ -200,7 +200,7 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Who:</strong> <code>_accountsDept</code>; 'Transfer' needs <code>post</code> (:141).</li>
 <li><strong>Purpose:</strong> balances of every cash/bank account.</li>
 <li><strong>Primary action:</strong> 'Transfer' (:148), which opens G10-S8 as a Transfer.</li>
-<li><strong>Data shown:</strong> title 'Bank &amp; Cash Accounts' (:135) and 'Total Rs …' (:137). The helper line 'Add more bank or cash accounts from Chart of Accounts (mark them "Cash or bank account").' (:153). One card per account with its name, '<currency> · tap for full ledger' (:187) and the balance, in red if negative.</li>
+<li><strong>Data shown:</strong> title 'Bank &amp; Cash Accounts' (:135) and 'Total Rs …' (:137). The helper line 'Add more bank or cash accounts from Chart of Accounts (mark them "Cash or bank account").' (:153). One card per account with its name, '&lt;currency&gt; · tap for full ledger' (:187) and the balance, in red if negative.</li>
 <li><strong>Actions:</strong> tap a card → G10-S20 ledger (:166-168); 'Transfer'.</li>
 <li><strong>Loading:</strong> skeleton on the ledger only (:117-123). Accounts are not guarded (:114).</li>
 <li><strong>Empty:</strong> none. The list is blank under the helper line.</li>
@@ -215,11 +215,11 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Reached from:</strong> 'Vouchers' (admin_dashboard.dart:201).</li>
 <li><strong>Who:</strong> <code>_accountsDept</code>; 'New Voucher' needs <code>post</code> (:483); exports need <code>export</code> (:579).</li>
 <li><strong>Purpose:</strong> the voucher register.</li>
-<li><strong>Primary action:</strong> 'New Voucher' (:516). It is a hand-built gold-gradient Container (:504-521) that opens the G10-S4 menu. When the register is pinned to one type it reads 'New <type>'.</li>
+<li><strong>Primary action:</strong> 'New Voucher' (:516). It is a hand-built gold-gradient Container (:504-521) that opens the G10-S4 menu. When the register is pinned to one type it reads 'New &lt;type&gt;'.</li>
 <li><strong>Toolbar (one Row, :482-594):</strong></li>
 <li>Type dropdown 'All types' plus the seven types (:525-536). Hidden when pinned.</li>
 <li>Search 'Search ref / party / amount…' (:544). It matches reference, description, party name and the raw amount (:470-474).</li>
-<li>Date-range icon, tooltip 'Filter by date range' or '<from> – <to> (tap to change, long-press to clear)' (:554-557). Opens the Material date range picker, capped at tomorrow (:562).</li>
+<li>Date-range icon, tooltip 'Filter by date range' or '&lt;from&gt; – &lt;to&gt; (tap to change, long-press to clear)' (:554-557). Opens the Material date range picker, capped at tomorrow (:562).</li>
 <li>'Clear date filter' cross (:575).</li>
 <li>'Export to Excel (.xlsx)' (:581) and 'Export / print PDF' (:587). These build 'mavensfly-vouchers' (.xlsx) and a 'Voucher Register' PDF with the columns Date, Ref, Type, Party, Debit, Credit, Amount PKR, Dept, Description, Status (:627-648).</li>
 <li><strong>Data shown:</strong> a list of G10-S5 rows.</li>
@@ -246,12 +246,12 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> <code>_VoucherTile</code> :702.</li>
 <li><strong>Data shown:</strong></li>
 <li>Type pill, upper case, colour per type (:692-700, :727).</li>
-<li>Title: party · description, or '<debit> ‹ <credit>' when both are missing (:732-737). Struck through when void.</li>
-<li>Subtitle '<date> · <ref> · Dr <debit> / Cr <credit> · <dept>' (:746).</li>
+<li>Title: party · description, or '&lt;debit&gt; ‹ &lt;credit&gt;' when both are missing (:732-737). Struck through when void.</li>
+<li>Subtitle '&lt;date&gt; · &lt;ref&gt; · Dr &lt;debit&gt; / Cr &lt;credit&gt; · &lt;dept&gt;' (:746).</li>
 <li>'PENDING' chip when not approved and not void (:764).</li>
 <li>Amount, struck through and grey when void.</li>
 <li><strong>Actions:</strong></li>
-<li>Paperclip 'View attachment (<name>)' (:773) → G10-S7.</li>
+<li>Paperclip 'View attachment (&lt;name&gt;)' (:773) → G10-S7.</li>
 <li>'Download voucher PDF' (<code>VoucherPdfDownloadButton</code>, :793; tooltip at widgets/voucher_pdf_button.dart:37), gated on <code>export</code>.</li>
 <li>Green tick 'Approve entry' (:803). This writes <code>finTxns/{id}</code> {'approved': true} directly (:804-806), with no confirmation, no message and no catch.</li>
 <li>Red block icon 'Void voucher (kept for audit)' (:812) → G10-S6.</li>
@@ -268,8 +268,8 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Where:</strong> <code>AlertDialog</code> :815.</li>
 <li><strong>Reached from:</strong> the void icon on a row.</li>
 <li><strong>Who:</strong> <code>void</code>.</li>
-<li><strong>Text:</strong> title 'Void this voucher?'. Body '<type> of Rs <amount> will be excluded from all balances and reports, but stays visible for the audit trail.' (:818-820).</li>
-<li><strong>Buttons:</strong> 'Cancel'; 'Void' (<code>FilledButton</code>, :837). 'Void' runs <code>runGuarded</code> with saveDoc <code>finTxns/{id}</code> {'voided': true} and on success shows the snackbar 'Voucher <ref> voided.' (:832).</li>
+<li><strong>Text:</strong> title 'Void this voucher?'. Body '&lt;type&gt; of Rs &lt;amount&gt; will be excluded from all balances and reports, but stays visible for the audit trail.' (:818-820).</li>
+<li><strong>Buttons:</strong> 'Cancel'; 'Void' (<code>FilledButton</code>, :837). 'Void' runs <code>runGuarded</code> with saveDoc <code>finTxns/{id}</code> {'voided': true} and on success shows the snackbar 'Voucher &lt;ref&gt; voided.' (:832).</li>
 <li><strong>Error:</strong> raw 'Failed: $e' (admin_ui.dart:772), or the plain permission sentence.</li>
 <li><strong>Narrow:</strong> ok.</li>
 <li><strong>Design system:</strong> old. The 'Void' button is not styled as destructive, unlike <code>confirmDialog</code>.</li>
@@ -283,12 +283,12 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li><strong>Close:</strong> there is no close button; the user taps outside.</li>
 <li><strong>Design system:</strong> old.</li>
 </ul>
-<h3 id="g10-s8-new-voucher-form">G10-S8 New <voucher type> (voucher form)</h3>
+<h3 id="g10-s8-new--voucher-form">G10-S8 New &lt;voucher type&gt; (voucher form)</h3>
 <ul>
 <li><strong>Where:</strong> <code>_VoucherDialog</code> :864, <code>AlertDialog</code> :938. Public entry <code>showVoucherDialog</code> :853.</li>
 <li><strong>Reached from:</strong> G10-S4, 'Transfer' on G10-S2, and Posting Center (admin_finance_saas.dart:75-173), which may preset the department and the party type.</li>
 <li><strong>Who:</strong> <code>post</code> from this file's buttons. Users without <code>approve</code> see 'Your entries post as PENDING until an approver confirms them.' in red (:1315).</li>
-<li><strong>Title:</strong> 'New <type label>' (:939), e.g. 'New Sale Invoice'. The type hint sits under it (:947).</li>
+<li><strong>Title:</strong> 'New &lt;type label&gt;' (:939), e.g. 'New Sale Invoice'. The type hint sits under it (:947).</li>
 <li><strong>Fields (by type):</strong></li>
 <li>Date button showing e.g. '3 Dec 26', with no label (:950-965). The range runs from 2020 to two years ahead.</li>
 <li>'Customer <em>' / 'Vendor </em>' search box, hint 'Type a name or phone number' (:1008-1009), with a 'Clear' cross. Next to it a person-add icon 'New customer' / 'New vendor' (:1071-1073) → G10-S12, and the new id is selected.</li>
@@ -299,11 +299,11 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>'Debit account <em>' / 'Credit account </em>' (journal, :1168, :1181).</li>
 <li>'Amount (PKR) *' with the prefix 'Rs ' (:1196).</li>
 <li>'Billed in' with the options 'PKR only', 'SAR — Saudi Riyal', 'USD — US Dollar', 'AED — UAE Dirham', helper 'The books stay in PKR — this records what the supplier actually invoiced' (:1203-1219).</li>
-<li>When the currency is not PKR: 'Amount (<cur>) <em>' and 'Rate (PKR per 1 <cur>) </em>' (:1229, :1239), which fill the PKR box. A live note follows: 'Enter the invoiced amount and the rate — the PKR figure above is filled in for you.', or '<cur> <fx> × <rate> = Rs … — posted to the ledger in rupees.', or in red 'That comes to Rs …, but the PKR box says …. They must agree.' (:1371-1379).</li>
+<li>When the currency is not PKR: 'Amount (&lt;cur&gt;) <em>' and 'Rate (PKR per 1 &lt;cur&gt;) </em>' (:1229, :1239), which fill the PKR box. A live note follows: 'Enter the invoiced amount and the rate — the PKR figure above is filled in for you.', or '&lt;cur&gt; &lt;fx&gt; × &lt;rate&gt; = Rs … — posted to the ledger in rupees.', or in red 'That comes to Rs …, but the PKR box says …. They must agree.' (:1371-1379).</li>
 <li>'Description / narration' (:1257).</li>
-<li>'Attach document (optional)' / 'Attached: <name>' (:1297-1298), images or PDF up to 600 KB, else the snackbar 'File too large (max 600 KB).' (:1278). 'Remove attachment' cross (:1304).</li>
+<li>'Attach document (optional)' / 'Attached: &lt;name&gt;' (:1297-1298), images or PDF up to 600 KB, else the snackbar 'File too large (max 600 KB).' (:1278). 'Remove attachment' cross (:1304).</li>
 <li><strong>Buttons:</strong> 'Cancel'; 'Save Voucher' / 'Saving…' (:1330).</li>
-<li><strong>Validation:</strong> on submit only, shown as a snackbar (:1391-1417): 'Enter an amount.', 'Enter an amount in rupees — "<typed>" is not a number.', 'Select the customer.' / 'Select the vendor.', 'Select the expense account.', 'Pick two different accounts.', 'The <cur> amount and rate do not come to the PKR figure. Fix one of the three.'. Required fields are marked with '*'; Department is not.</li>
+<li><strong>Validation:</strong> on submit only, shown as a snackbar (:1391-1417): 'Enter an amount.', 'Enter an amount in rupees — "&lt;typed&gt;" is not a number.', 'Select the customer.' / 'Select the vendor.', 'Select the expense account.', 'Pick two different accounts.', 'The &lt;cur&gt; amount and rate do not come to the PKR figure. Fix one of the three.'. Required fields are marked with '*'; Department is not.</li>
 <li><strong>On save:</strong></li>
 <li>runs <code>seedDefaultAccounts()</code> outside the try (:1421);</li>
 <li>maps debit/credit (:1422-1430);</li>
@@ -327,28 +327,30 @@ details.skills .plain{margin-top:8px;font-size:15px}
 <li>search 'Search customers…' (name, phone, email);</li>
 <li>upload icon 'Import from Excel/CSV (columns: name, phone, email, address, cnic, note, openingPkr)' (:1557-1559) → file picker → G10-S11;</li>
 <li>'Export to Excel (.xlsx)' and 'Export / print PDF' (:1565-1571), with the columns name, phone, email, address, cnic, note, openingPkr, balance (:1699-1702).</li>
-<li><strong>Rows:</strong> initial avatar, name, '<phone> · <note> · tap for ledger &amp; aging' (:1630-1632), balance coloured by direction, and 'owes us' (:1658).</li>
+<li><strong>Rows:</strong> initial avatar, name, '&lt;phone&gt; · &lt;note&gt; · tap for ledger &amp; aging' (:1630-1632), balance coloured by direction, and 'owes us' (:1658).</li>
 <li><strong>Row actions:</strong> tap → G10-S13. Icon 'Account statement (PDF)' (:1666) → <code>showPartyStatementDialog</code> (finance_statement.dart:37, another group). An untooltipped pencil (:1673-1679) → G10-S12.</li>
 <li><strong>Loading:</strong> skeleton on the ledger only; parties are not guarded (:1520).</li>
 <li><strong>Empty:</strong> 'No customers yet. Customers appear here with their receivable balance and full ledger statement.' (:1599-1601), with no button.</li>
 <li><strong>Error:</strong> explained (ledger).</li>
-<li><strong>Feedback:</strong> import snackbar '<n> posted, <m> already imported (skipped)' (import_dedupe.dart:101-105), red with the first error when any row failed.</li>
+<li><strong>Feedback:</strong> import snackbar '&lt;n&gt; posted, &lt;m&gt; already imported (skipped)' (import_dedupe.dart:101-105), red with the first error when any row failed.</li>
 <li><strong>Destructive:</strong> n/a. There is no archive or delete.</li>
 <li><strong>Narrow:</strong> risky. The search is squeezed by three icons and the button. The row trailing (balance plus two 48px icons) leaves little room for the name.</li>
 <li><strong>Design system:</strong> old.</li>
 </ul>
 <h3 id="g10-s10-vendors">G10-S10 Vendors</h3>
-<p>Same class as G10-S9, with <code>type: 'vendor'</code> (admin_dashboard.dart:187). The differences:
-- primary action 'New Vendor';
-- search 'Search vendors…';
-- row label 'we owe';
-- empty text 'No vendors yet — add your airlines, consolidators, hotel suppliers and ground operators.' (:1591-1594).
-The agent variant ('No agents yet — …', :1595-1598) is no longer in the sidebar (admin_dashboard.dart:179-183).</p>
+<p>Same class as G10-S9, with <code>type: 'vendor'</code> (admin_dashboard.dart:187). The differences:</p>
+<ul>
+<li>primary action 'New Vendor';</li>
+<li>search 'Search vendors…';</li>
+<li>row label 'we owe';</li>
+<li>empty text 'No vendors yet — add your airlines, consolidators, hotel suppliers and ground operators.' (:1591-1594).
+The agent variant ('No agents yet — …', :1595-1598) is no longer in the sidebar (admin_dashboard.dart:179-183).</li>
+</ul>
 <h3 id="g10-s11-import-customers--import-vendors">G10-S11 Import customers? / Import vendors?</h3>
 <ul>
 <li><strong>Where:</strong> <code>_importParties</code> :1719, <code>AlertDialog</code> :1754.</li>
 <li><strong>Before the dialog:</strong> <code>pickCsvRows()</code>. With fewer than 2 rows → snackbar 'CSV needs a header row (name, phone, note, openingPkr) plus data rows.' (:1724).</li>
-<li><strong>Dialog:</strong> title 'Import customers?' (:1755). Body '<n> found:' plus up to five '• name' lines. Buttons 'Cancel' and 'Import <n>' (:1765).</li>
+<li><strong>Dialog:</strong> title 'Import customers?' (:1755). Body '&lt;n&gt; found:' plus up to five '• name' lines. Buttons 'Cancel' and 'Import &lt;n&gt;' (:1765).</li>
 <li><strong>After confirming:</strong></li>
 <li>reads all <code>parties</code> (:1771, outside any try);</li>
 <li>skips any party whose phone, or name when there is no phone, matches an existing one (:1786-1796);</li>
@@ -358,11 +360,11 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>Data note:</strong> rows with an empty name are dropped without being counted (:1737).</li>
 <li><strong>Narrow:</strong> ok.</li>
 </ul>
-<h3 id="g10-s12-new-customer--new-vendor--edit">G10-S12 New Customer / New Vendor / Edit <name></h3>
+<h3 id="g10-s12-new-customer--new-vendor--edit">G10-S12 New Customer / New Vendor / Edit &lt;name&gt;</h3>
 <ul>
 <li><strong>Where:</strong> <code>showPartyDialog</code> :1832, <code>AlertDialog</code> :1846.</li>
 <li><strong>Reached from:</strong> 'New Customer'/'New Vendor', the row pencil, and the add icon in the voucher form.</li>
-<li><strong>Title:</strong> 'New Customer' / 'Edit <name>' (:1847-1849).</li>
+<li><strong>Title:</strong> 'New Customer' / 'Edit &lt;name&gt;' (:1847-1849).</li>
 <li><strong>Fields:</strong></li>
 <li>'Customer name <em>', or 'Vendor name (airline / hotel supplier / operator) </em>', or 'Agent / sub-agent name *' (:1859-1865);</li>
 <li>'Phone / WhatsApp';</li>
@@ -379,16 +381,16 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>Narrow:</strong> risky. Two-field Rows give about 127px per field, so long labels such as 'Opening they owe (PKR)' truncate.</li>
 <li><strong>Design system:</strong> old.</li>
 </ul>
-<h3 id="g10-s13--ledger">G10-S13 <party name> — Ledger</h3>
+<h3 id="g10-s13---ledger">G10-S13 &lt;party name&gt; — Ledger</h3>
 <ul>
 <li><strong>Where:</strong> <code>_PartyStatementDialog</code> :1965, <code>AlertDialog</code> :2004.</li>
-<li><strong>Title:</strong> '<name> — Ledger' with the balance in colour (:2006-2013).</li>
+<li><strong>Title:</strong> '&lt;name&gt; — Ledger' with the balance in colour (:2006-2013).</li>
 <li><strong>Aging chips:</strong> '0–30 days: Rs …', '31–60: …', '61–90: …', '90+ days: …' (:2022-2042). A chip turns red-tinted when its value is above 0.</li>
 <li><strong>Table</strong> (G10-S24): 'Date', 'Voucher', 'Amount', 'Balance'. Starts with an 'Opening balance' row, signed amounts '+12,000', and a running balance. Empty → one row 'No entries yet'.</li>
 <li><strong>Contents:</strong> approved, non-void entries only (:1977).</li>
 <li><strong>Buttons:</strong></li>
 <li>'Excel' → <code>ledger-&lt;name&gt;.xlsx</code>;</li>
-<li>'PDF' → 'Statement of Account — <name> (Customer)' with the note 'Closing balance: Rs …' and a signature (:2069-2075);</li>
+<li>'PDF' → 'Statement of Account — &lt;name&gt; (Customer)' with the note 'Closing balance: Rs …' and a signature (:2069-2075);</li>
 <li>'Close'.</li>
 <li><strong>Gates:</strong> no export permission check.</li>
 <li><strong>Loading / error:</strong> none; reads <code>.value ?? const []</code> (:1972).</li>
@@ -405,7 +407,7 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li>readout 'Sell Rs … · Cost Rs … · Margin Rs …' (:2377-2378);</li>
 <li>'From Booking' (:2384) → G10-S15;</li>
 <li>'New File' (:2392) → G10-S16.</li>
-<li><strong>Rows:</strong> a file-number pill, '<customer> — <package>', '<Department> · <n> cost lines · OPEN' (:2442-2445), 'Margin Rs …' in green or red, and 'Sell Rs … · Cost Rs …'. Tap → G10-S16.</li>
+<li><strong>Rows:</strong> a file-number pill, '&lt;customer&gt; — &lt;package&gt;', '&lt;Department&gt; · &lt;n&gt; cost lines · OPEN' (:2442-2445), 'Margin Rs …' in green or red, and 'Sell Rs … · Cost Rs …'. Tap → G10-S16.</li>
 <li><strong>Loading / error:</strong> none; <code>bookingFilesProvider.value ?? const []</code> (:2346).</li>
 <li><strong>Empty:</strong> 'File costing: one file per booking with the sell price and every vendor cost — so each Umrah group, ticket or tour shows its true profit.' (:2400-2403).</li>
 <li><strong>Feedback:</strong> import snackbars (see G10-S15).</li>
@@ -421,22 +423,22 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li>title 'Create file from booking';</li>
 <li>fixed height 420 (:2133);</li>
 <li>checkbox 'Also post the Sale voucher (updates ledgers, P&amp;L and receivables)', on by default (:2125, :2141-2143);</li>
-<li>list of '<package> — <phone>' with '<n> travelers · Rs …/no total · <date>' (:2155-2162);</li>
+<li>list of '&lt;package&gt; — &lt;phone&gt;' with '&lt;n&gt; travelers · Rs …/no total · &lt;date&gt;' (:2155-2162);</li>
 <li>button 'Close'.</li>
 <li><strong>Tapping a row</strong> closes the dialog and imports at once (:2166-2169). The import (:2186-2342):</li>
-<li><code>stableImportRef('MF-FILE', [booking id])</code>. If the file already exists → 'Booking already imported as <fileNo> — nothing was posted again.' (:2199-2200);</li>
+<li><code>stableImportRef('MF-FILE', [booking id])</code>. If the file already exists → 'Booking already imported as &lt;fileNo&gt; — nothing was posted again.' (:2199-2200);</li>
 <li>creates the file, with the cost line 'Backend cost (Service Costing)' when a package cost matches;</li>
-<li>when posting is ticked and the sell price is above 0: seeds accounts; checks <code>MF-VCH-BK-…</code>, and if it exists → 'File <no> created; its sale voucher <ref> was already posted.'; finds or creates the customer party (<code>partyIdFor</code>); posts the sale net of tax and, when there is tax, a Journal '<ref>-TAX' to Taxes Payable.</li>
-<li>Success message 'File <no> created + sale posted.', plus, for legacy bookings, the 10-second warning '…predates the stored tax split, so the whole <sell> went to revenue — raise a tax journal by hand if it was taxed.', plus 'Tax <n> posted to Taxes Payable.' (:2334-2340).</li>
+<li>when posting is ticked and the sell price is above 0: seeds accounts; checks <code>MF-VCH-BK-…</code>, and if it exists → 'File &lt;no&gt; created; its sale voucher &lt;ref&gt; was already posted.'; finds or creates the customer party (<code>partyIdFor</code>); posts the sale net of tax and, when there is tax, a Journal '&lt;ref&gt;-TAX' to Taxes Payable.</li>
+<li>Success message 'File &lt;no&gt; created + sale posted.', plus, for legacy bookings, the 10-second warning '…predates the stored tax split, so the whole &lt;sell&gt; went to revenue — raise a tax journal by hand if it was taxed.', plus 'Tax &lt;n&gt; posted to Taxes Payable.' (:2334-2340).</li>
 <li>Error: 'Importing a booking needs finance posting rights — ask your Accounts Admin (Finance Users).' or 'Import failed: $e' (:2320-2322).</li>
 <li><strong>Destructive:</strong> posts money with no confirmation step.</li>
 <li><strong>Narrow:</strong> risky (fixed height).</li>
 <li><strong>Design system:</strong> old.</li>
 </ul>
-<h3 id="g10-s16-new-booking-file--file">G10-S16 New Booking File / File <file no></h3>
+<h3 id="g10-s16-new-booking-file--file">G10-S16 New Booking File / File &lt;file no&gt;</h3>
 <ul>
 <li><strong>Where:</strong> <code>_FileDialog</code> :2476, <code>AlertDialog</code> :2533.</li>
-<li><strong>Title:</strong> 'New Booking File' / 'File <no>' with a live 'Margin Rs …' in green or red (:2534-2544).</li>
+<li><strong>Title:</strong> 'New Booking File' / 'File &lt;no&gt;' with a live 'Margin Rs …' in green or red (:2534-2544).</li>
 <li><strong>Fields:</strong></li>
 <li>'Customer / group name *'; 'Phone' (160px);</li>
 <li>'Package / service (e.g. 15-day Umrah)'; 'Dept' (160px);</li>
@@ -454,12 +456,12 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>Narrow:</strong> breaks. See G10-P20.</li>
 <li><strong>Design system:</strong> old (<code>TextStyle(color: cc.error)</code> :2721).</li>
 </ul>
-<h3 id="g10-s17-delete-file-">G10-S17 Delete file <file no>?</h3>
+<h3 id="g10-s17-delete-file-">G10-S17 Delete file &lt;file no&gt;?</h3>
 <ul>
 <li><strong>Where:</strong> <code>confirmDialog</code> :2703 (admin_ui.dart:715).</li>
 <li><strong>Body:</strong> 'The booking file and its entire cost sheet are deleted. Postings already made against it are not reversed and will no longer have a file to point at. This cannot be undone.'</li>
 <li><strong>Buttons:</strong> 'Cancel'; red 'Delete'.</li>
-<li><strong>Action:</strong> <code>runGuarded</code> deleteDoc <code>bookingFiles</code> with the snackbar 'File <no> deleted.' (:2717).</li>
+<li><strong>Action:</strong> <code>runGuarded</code> deleteDoc <code>bookingFiles</code> with the snackbar 'File &lt;no&gt; deleted.' (:2717).</li>
 <li><strong>Narrow:</strong> ok.</li>
 </ul>
 <h3 id="g10-s18-chart-of-accounts">G10-S18 Chart of Accounts</h3>
@@ -467,7 +469,7 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>Where:</strong> <code>ChartOfAccountsScreen</code> :92 → <code>_AccountsTab</code> :2780.</li>
 <li><strong>Reached from:</strong> 'Chart of Accounts' (admin_dashboard.dart:170).</li>
 <li><strong>Header:</strong> title 'Chart of Accounts' and 'New Account' (:2802-2808), not permission-gated.</li>
-<li><strong>List:</strong> for each type 'ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE', a heading, shown even when empty (:2814-2821), then the account cards: name, '<group> · cash/bank · tap for ledger' (:2835-2839), balance, and an untooltipped pencil (:2848-2853).</li>
+<li><strong>List:</strong> for each type 'ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE', a heading, shown even when empty (:2814-2821), then the account cards: name, '&lt;group&gt; · cash/bank · tap for ledger' (:2835-2839), balance, and an untooltipped pencil (:2848-2853).</li>
 <li><strong>Actions:</strong> tap → G10-S20; pencil → G10-S19.</li>
 <li><strong>Loading:</strong> skeleton on the ledger. Accounts are not guarded (:2785).</li>
 <li><strong>Empty:</strong> headings only.</li>
@@ -490,12 +492,12 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>Error:</strong> raw 'Failed: $e'.</li>
 <li><strong>Narrow:</strong> ok.</li>
 </ul>
-<h3 id="g10-s20--ledger">G10-S20 <account name> — Ledger</h3>
+<h3 id="g10-s20---ledger">G10-S20 &lt;account name&gt; — Ledger</h3>
 <ul>
 <li><strong>Where:</strong> <code>_LedgerDialog</code> :2977, <code>AlertDialog</code> :3023.</li>
-<li><strong>Title:</strong> '<name> — Ledger' and the balance.</li>
+<li><strong>Title:</strong> '&lt;name&gt; — Ledger' and the balance.</li>
 <li><strong>Table:</strong> 'Date', 'Voucher', 'Debit', 'Credit', 'Balance', approved non-void entries only (:2987-2994), with an 'Opening balance' row first. Empty → 'No entries yet'.</li>
-<li><strong>Buttons:</strong> 'Excel', 'PDF' ('Ledger — <name>', with a signature), 'Close'.</li>
+<li><strong>Buttons:</strong> 'Excel', 'PDF' ('Ledger — &lt;name&gt;', with a signature), 'Close'.</li>
 <li><strong>Loading / error:</strong> none (:2984).</li>
 <li><strong>Date filter:</strong> none.</li>
 <li><strong>Narrow:</strong> risky (five columns).</li>
@@ -543,8 +545,8 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li>'Net movement: Rs …';</li>
 <li>'Balanced — Assets Rs …' or 'Assets Rs … vs L+E Rs …' (:3349-3351);</li>
 <li>'Total sales: Rs …';</li>
-<li>'Total margin: Rs … on <n> files';</li>
-<li>'<n> parties · total Rs …'.</li>
+<li>'Total margin: Rs … on &lt;n&gt; files';</li>
+<li>'&lt;n&gt; parties · total Rs …'.</li>
 <li><strong>Table:</strong> G10-S24.</li>
 <li><strong>Buttons:</strong> 'Excel' (named from the title), 'PDF' (title plus note), 'Close'.</li>
 <li><strong>Data:</strong> read once with <code>ref.read</code> (e.g. :3226-3227). It does not wait for loading and does not refresh.</li>
@@ -586,7 +588,7 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>Where:</strong> <code>Autocomplete&lt;Party&gt;</code> :979, options list :1036-1066.</li>
 <li><strong>Reached from:</strong> typing in 'Customer <em>' / 'Vendor </em>' (hint 'Type a name or phone number') in the voucher form.</li>
 <li><strong>What it shows:</strong> with an empty box, the first 12 parties; otherwise up to 30 whose normalised name contains the text or whose phone contains 4+ typed digits (:988-1000). Each line is the name with the phone underneath, in a 280px-high list up to 420px wide.</li>
-<li><strong>Empty:</strong> blank. No 'No match' line and no 'Create "<name>"' option (G10-P61).</li>
+<li><strong>Empty:</strong> blank. No 'No match' line and no 'Create "&lt;name&gt;"' option (G10-P61).</li>
 <li><strong>Narrow:</strong> unknown; the list can be up to 420px wide inside a ~260px dialog.</li>
 </ul>
 <h3 id="g10-s29-dashboard-panel-added-on-verification">G10-S29 Dashboard panel [added on verification]</h3>
@@ -598,7 +600,7 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <h3 id="g10-s30-attach-document-system-file-picker-added-on-verification">G10-S30 Attach document (system file picker) [added on verification]</h3>
 <ul>
 <li><strong>Where:</strong> <code>openFile</code> :1270, from 'Attach document (optional)' (:1297) in the voucher form.</li>
-<li><strong>What it accepts:</strong> 'png', 'jpg', 'jpeg', 'webp', 'pdf' (:1264-1268), up to 600 KB. Larger files → snackbar 'File too large (max 600 KB).' (:1278), shown behind the dialog's barrier. After picking, the button reads 'Attached: <name>' and a 'Remove attachment' cross appears (:1304).</li>
+<li><strong>What it accepts:</strong> 'png', 'jpg', 'jpeg', 'webp', 'pdf' (:1264-1268), up to 600 KB. Larger files → snackbar 'File too large (max 600 KB).' (:1278), shown behind the dialog's barrier. After picking, the button reads 'Attached: &lt;name&gt;' and a 'Remove attachment' cross appears (:1304).</li>
 <li><strong>Narrow:</strong> ok.</li>
 </ul>
 <h3 id="g10-s31-import-file-picker-system-added-on-verification">G10-S31 Import file picker (system) [added on verification]</h3>
@@ -624,28 +626,28 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>What staff experience:</strong> The file is written first (2237) and the sale voucher second (2255). If the voucher write fails the user sees 'Import failed: ...'. Re-importing the same booking then stops at this check with 'Booking already imported as MF-FILE-... — nothing was posted again.', so the sale is never posted through this route and the receivable is missing from every ledger, with a message that says all is well.</li>
 <li><strong>Fix:</strong> On re-import, check the file and the sale voucher separately and post whichever is missing; after a partial failure say 'File created, sale NOT posted' with a 'Post sale now' action.</li>
 </ul>
-<h3 id="g10-p3--major--feedback--g10-s8-new-eg-new-sale-invoice-severity-corrected-was-blocker">G10-P3 — major — feedback — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice')) (severity corrected: was blocker)</h3>
+<h3 id="g10-p3--major--feedback--g10-s8-new--eg-new-sale-invoice-severity-corrected-was-blocker">G10-P3 — major — feedback — G10-S8 (New &lt;voucher type&gt; (e.g. 'New Sale Invoice')) (severity corrected: was blocker)</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1470</code></li>
 <li><strong>Code:</strong> <code>await ref.read(adminRepoProvider).logChange(</code></li>
 <li><strong>What staff experience:</strong> The voucher is added to finTxns at 1465, then the attachment blob and the activity-log entry are written inside the same try. If either of those later writes fails, the dialog shows the red 'Voucher failed: ...' although the voucher is already in the books. The natural reaction is to press 'Save Voucher' again, which posts a second voucher with a new MF-VCH number. This needs a failure between writes: the rules let anyone who may add the voucher also create its blob (firestore.rules:739-740) and an activity entry (1075-1076), so in practice it is a dropped connection. Rare, but the result is a duplicate voucher.</li>
 <li><strong>Fix:</strong> Treat the finTxns add as the commit point: once it succeeds, close with a success message naming the reference and report any follow-up failure (attachment, log) as a warning, not as 'Voucher failed'.</li>
 </ul>
-<h3 id="g10-p4--blocker--other--g10-s8-new-eg-new-sale-invoice">G10-P4 — blocker — other — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice'))</h3>
+<h3 id="g10-p4--blocker--other--g10-s8-new--eg-new-sale-invoice">G10-P4 — blocker — other — G10-S8 (New &lt;voucher type&gt; (e.g. 'New Sale Invoice'))</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1110</code></li>
 <li><strong>Code:</strong> <code>initialValue: cashAccounts</code></li>
 <li><strong>What staff experience:</strong> When the default 'cash' account is not in the enabled cash/bank list (for example someone switched off 'Cash or bank account' on it in Edit Account), the 'Cash / bank account' box shows the first other account, e.g. a bank, but _cashAccountId is still 'cash' and the receipt, payment or expense is posted to Cash (1424-1427). The screen and the ledger disagree and nothing says so.</li>
 <li><strong>Fix:</strong> Initialise the selected cash account to the value the dropdown actually displays, and require a choice when the list is empty.</li>
 </ul>
-<h3 id="g10-p5--major--error-state--g10-s16-new-booking-file--file--severity-corrected-was-blocker">G10-P5 — major — error-state — G10-S16 (New Booking File / File <file no>) (severity corrected: was blocker)</h3>
+<h3 id="g10-p5--major--error-state--g10-s16-new-booking-file--file--severity-corrected-was-blocker">G10-P5 — major — error-state — G10-S16 (New Booking File / File &lt;file no&gt;) (severity corrected: was blocker)</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:2767</code></li>
 <li><strong>Code:</strong> <code>'bookingFiles', widget.existing?.id, file.toMap(),</code></li>
 <li><strong>What staff experience:</strong> Save File uses try/finally with no catch. If the save fails, the button flips from 'Saving…' back to 'Save File', the dialog stays open and no message appears; the error dies as an unhandled exception. The rules let any accounts member write bookingFiles (firestore.rules:760-762), so the usual cause is the connection. saveDoc writes the file first and the activity entry second (admin_providers.dart:624-634): if only the second write fails, a NEW file is already saved while the dialog still looks unsaved, and pressing 'Save File' again creates a second file with a new MF-FILE number.</li>
 <li><strong>Fix:</strong> Run the save through the shared guarded-write helper so a failure shows a plain message and success shows 'File MF-FILE-... saved'.</li>
 </ul>
-<h3 id="g10-p6--blocker--form-validation--g10-s16-new-booking-file--file-">G10-P6 — blocker — form-validation — G10-S16 (New Booking File / File <file no>)</h3>
+<h3 id="g10-p6--blocker--form-validation--g10-s16-new-booking-file--file-">G10-P6 — blocker — form-validation — G10-S16 (New Booking File / File &lt;file no&gt;)</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:2752</code></li>
 <li><strong>Code:</strong> <code>(int.tryParse(amount.text.trim()) ?? 0) != 0)</code></li>
@@ -680,35 +682,35 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>What staff experience:</strong> Each booking shows only package title and phone (plus travellers, total, date). There is no customer name, no search, only the 100 newest bookings, and no mark on bookings already turned into files, so finding the right booking means scrolling and guessing.</li>
 <li><strong>Fix:</strong> Show customer name, phone, package, date, total and an 'Already a file' badge, with search.</li>
 </ul>
-<h3 id="g10-p11--major--feedback--g10-s8-new-eg-new-sale-invoice">G10-P11 — major — feedback — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice'))</h3>
+<h3 id="g10-p11--major--feedback--g10-s8-new--eg-new-sale-invoice">G10-P11 — major — feedback — G10-S8 (New &lt;voucher type&gt; (e.g. 'New Sale Invoice'))</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1473</code></li>
 <li><strong>Code:</strong> <code>if (context.mounted) Navigator.pop(context);</code></li>
 <li><strong>What staff experience:</strong> After 'Save Voucher' the dialog just closes. The user is never told the voucher was saved, never sees the MF-VCH reference it was given, and (for users without 'approve') is not reminded it is pending.</li>
 <li><strong>Fix:</strong> Close with a snackbar such as 'Sale Invoice MF-VCH-... saved (pending approval)' with View and Download actions.</li>
 </ul>
-<h3 id="g10-p12--major--form-validation--g10-s8-new-eg-new-sale-invoice">G10-P12 — major — form-validation — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice'))</h3>
+<h3 id="g10-p12--major--form-validation--g10-s8-new--eg-new-sale-invoice">G10-P12 — major — form-validation — G10-S8 (New &lt;voucher type&gt; (e.g. 'New Sale Invoice'))</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1416</code></li>
 <li><strong>Code:</strong> <code>.showSnackBar(SnackBar(content: Text(error)));</code></li>
 <li><strong>What staff experience:</strong> All voucher validation happens on submit and appears as a snackbar at the bottom of the page behind the dialog's dark barrier ('Enter an amount.', 'Select the customer.', 'Pick two different accounts.'). The offending field is not highlighted.</li>
 <li><strong>Fix:</strong> Show each message inline under its field and keep the save button disabled until required fields are filled.</li>
 </ul>
-<h3 id="g10-p13--major--other--g10-s8-new-eg-new-sale-invoice">G10-P13 — major — other — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice'))</h3>
+<h3 id="g10-p13--major--other--g10-s8-new--eg-new-sale-invoice">G10-P13 — major — other — G10-S8 (New &lt;voucher type&gt; (e.g. 'New Sale Invoice'))</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:894</code></li>
 <li><strong>Code:</strong> <code>late String _dept = widget.initialDept ?? 'umrah';</code></li>
 <li><strong>What staff experience:</strong> A Sale Invoice or Vendor Bill opened from the Vouchers register arrives with Department already set to Umrah. A ticketing or visa sale saved without noticing is booked to Umrah sales/cost, which skews Sales by Department and the dashboard panel.</li>
 <li><strong>Fix:</strong> Leave Department empty and required when no department is passed in.</li>
 </ul>
-<h3 id="g10-p14--major--error-state--g10-s8-new-eg-new-sale-invoice">G10-P14 — major — error-state — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice'))</h3>
+<h3 id="g10-p14--major--error-state--g10-s8-new--eg-new-sale-invoice">G10-P14 — major — error-state — G10-S8 (New &lt;voucher type&gt; (e.g. 'New Sale Invoice'))</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1421</code></li>
 <li><strong>Code:</strong> <code>await seedDefaultAccounts();</code></li>
 <li><strong>What staff experience:</strong> The chart-of-accounts top-up runs after the button has switched to 'Saving…' but outside the try. If it fails (read refused, offline), the exception escapes, the button stays 'Saving…' disabled for good and no message appears; the user must close the dialog and lose what they typed.</li>
 <li><strong>Fix:</strong> Move the seeding inside the guarded block (or run it once at section load) so a failure is reported and the button re-enables.</li>
 </ul>
-<h3 id="g10-p15--major--error-state--g10-s8-new-eg-new-sale-invoice">G10-P15 — major — error-state — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice'))</h3>
+<h3 id="g10-p15--major--error-state--g10-s8-new--eg-new-sale-invoice">G10-P15 — major — error-state — G10-S8 (New &lt;voucher type&gt; (e.g. 'New Sale Invoice'))</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1480</code></li>
 <li><strong>Code:</strong> <code>'Voucher failed: $e'</code></li>
@@ -743,14 +745,14 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>What staff experience:</strong> The header Row holds 'Bank &amp; Cash Accounts', the total, a Spacer and the 'Transfer' button with nothing that can shrink. At ~390px it overflows and the primary 'Transfer' button is clipped. check_toolbars.mjs does not catch it because the Row has only one button.</li>
 <li><strong>Fix:</strong> Use the shared page header (title + total on one line, primary button wrapping below on phones).</li>
 </ul>
-<h3 id="g10-p20--major--responsive--g10-s16-new-booking-file--file-">G10-P20 — major — responsive — G10-S16 (New Booking File / File <file no>)</h3>
+<h3 id="g10-p20--major--responsive--g10-s16-new-booking-file--file-">G10-P20 — major — responsive — G10-S16 (New Booking File / File &lt;file no&gt;)</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:2664</code></li>
 <li><strong>Code:</strong> <code>hintText: 'Vendor', isDense: true)),</code></li>
 <li><strong>What staff experience:</strong> On a phone the dialog content is about 260px wide. Each cost line has a fixed 110px amount box and a close icon, leaving roughly 50px for 'Cost item' and 35px for 'Vendor'. The Phone, Dept and Status fields are fixed at 160px beside Expanded fields, and the 'VENDOR COSTS' Row (Spacer + 'Total' + 'Add cost', 2626) overflows.</li>
 <li><strong>Fix:</strong> Stack cost lines as small cards on phones and let paired fields wrap to one per line below ~600px.</li>
 </ul>
-<h3 id="g10-p21--major--status-clarity--g10-s13---ledger">G10-P21 — major — status-clarity — G10-S13 (<party name> — Ledger)</h3>
+<h3 id="g10-p21--major--status-clarity--g10-s13---ledger">G10-P21 — major — status-clarity — G10-S13 (&lt;party name&gt; — Ledger)</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1977</code></li>
 <li><strong>Code:</strong> <code>.where((t) =&gt; !t.voided &amp;&amp; t.approved &amp;&amp; t.partyId == party.id)</code></li>
@@ -761,17 +763,17 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1666</code></li>
 <li><strong>Code:</strong> <code>tooltip: 'Account statement (PDF)',</code></li>
-<li><strong>What staff experience:</strong> Each customer/vendor row has two different statements: tapping the row opens '<name> — Ledger' with its own 'Excel' and 'PDF' buttons, while this icon opens a second statement dialog from finance_statement.dart. The row subtitle says 'tap for ledger &amp; aging'. Staff cannot tell which one to send to a customer.</li>
+<li><strong>What staff experience:</strong> Each customer/vendor row has two different statements: tapping the row opens '&lt;name&gt; — Ledger' with its own 'Excel' and 'PDF' buttons, while this icon opens a second statement dialog from finance_statement.dart. The row subtitle says 'tap for ledger &amp; aging'. Staff cannot tell which one to send to a customer.</li>
 <li><strong>Fix:</strong> Offer one 'Statement' action per party that opens one statement view with one PDF.</li>
 </ul>
-<h3 id="g10-p23--major--form-validation--g10-s12-new-customer--new-vendor--edit-">G10-P23 — major — form-validation — G10-S12 (New Customer / New Vendor / Edit <name>)</h3>
+<h3 id="g10-p23--major--form-validation--g10-s12-new-customer--new-vendor--edit-">G10-P23 — major — form-validation — G10-S12 (New Customer / New Vendor / Edit &lt;name&gt;)</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1923</code></li>
 <li><strong>Code:</strong> <code>if (name.text.trim().isEmpty) return;</code></li>
 <li><strong>What staff experience:</strong> Pressing 'Save' with no name does nothing: no message, no field highlight. The same silent return is on 'Save File' without a customer (2735) and on the account 'Save' without a name (2938).</li>
 <li><strong>Fix:</strong> Show 'Enter the customer's name' under the field and keep Save disabled until it is filled.</li>
 </ul>
-<h3 id="g10-p24--major--other--g10-s12-new-customer--new-vendor--edit-">G10-P24 — major — other — G10-S12 (New Customer / New Vendor / Edit <name>)</h3>
+<h3 id="g10-p24--major--other--g10-s12-new-customer--new-vendor--edit-">G10-P24 — major — other — G10-S12 (New Customer / New Vendor / Edit &lt;name&gt;)</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1941</code></li>
 <li><strong>Code:</strong> <code>id = await repo.addDoc('parties', map, logAs: label);</code></li>
@@ -841,7 +843,7 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>What staff experience:</strong> Every Excel and PDF button in this file (register, customers, vendors, ledgers, reports) starts a file build with no busy state, no 'Downloaded' message and no error handling; a PDF with the letterhead can take seconds, so users click again and get two files, and a failure shows nothing.</li>
 <li><strong>Fix:</strong> Use a shared export button that shows a spinner while building, a snackbar when the file is ready, and a plain error if it fails.</li>
 </ul>
-<h3 id="g10-p34--major--form-validation--g10-s16-new-booking-file--file-">G10-P34 — major — form-validation — G10-S16 (New Booking File / File <file no>)</h3>
+<h3 id="g10-p34--major--form-validation--g10-s16-new-booking-file--file-">G10-P34 — major — form-validation — G10-S16 (New Booking File / File &lt;file no&gt;)</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:2525</code></li>
 <li><strong>Code:</strong> <code>int.tryParse(_sell.text.replaceAll(',', '').trim()) ?? 0;</code></li>
@@ -859,8 +861,8 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:746</code></li>
 <li><strong>Code:</strong> <code>'${_d(txn.date)} · ${txn.refNo} · Dr $debit / Cr $credit'</code></li>
-<li><strong>What staff experience:</strong> Every row's second line reads like 'Dr Accounts Receivable / Cr Sales — Umrah'; a voucher with no party or description is titled '<debit> ‹ <credit>' (736). Sales and operations staff who look up a payment do not read Dr/Cr.</li>
-<li><strong>Fix:</strong> Lead with the party, purpose and amount; show the account pair as 'From <credit> to <debit>' in a detail view.</li>
+<li><strong>What staff experience:</strong> Every row's second line reads like 'Dr Accounts Receivable / Cr Sales — Umrah'; a voucher with no party or description is titled '&lt;debit&gt; ‹ &lt;credit&gt;' (736). Sales and operations staff who look up a payment do not read Dr/Cr.</li>
+<li><strong>Fix:</strong> Lead with the party, purpose and amount; show the account pair as 'From &lt;credit&gt; to &lt;debit&gt;' in a detail view.</li>
 </ul>
 <h3 id="g10-p37--minor--label-jargon--g10-s9-customers">G10-P37 — minor — label-jargon — G10-S9 (Customers)</h3>
 <ul>
@@ -883,7 +885,7 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>What staff experience:</strong> A void voucher is shown only by strikethrough text; there is no 'VOID' label (the export writes 'VOID'), and the register has no filter for pending or void vouchers.</li>
 <li><strong>Fix:</strong> Show a status chip (Pending approval / Void) and add those as quick filters.</li>
 </ul>
-<h3 id="g10-p40--minor--label-jargon--g10-s8-new-eg-new-sale-invoice">G10-P40 — minor — label-jargon — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice'))</h3>
+<h3 id="g10-p40--minor--label-jargon--g10-s8-new--eg-new-sale-invoice">G10-P40 — minor — label-jargon — G10-S8 (New &lt;voucher type&gt; (e.g. 'New Sale Invoice'))</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1207</code></li>
 <li><strong>Code:</strong> <code>helperText: 'The books stay in PKR — this records '</code></li>
@@ -904,7 +906,7 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>What staff experience:</strong> This is shown whenever there is no enabled cash/bank account, not only during first-run seeding; the seeding call (58) has no error handling, so if it fails the message stays for ever.</li>
 <li><strong>Fix:</strong> Show 'No bank or cash accounts yet' with an 'Add account' button, and report a seeding failure.</li>
 </ul>
-<h3 id="g10-p43--minor--consistency--g10-s13---ledger">G10-P43 — minor — consistency — G10-S13 (<party name> — Ledger)</h3>
+<h3 id="g10-p43--minor--consistency--g10-s13---ledger">G10-P43 — minor — consistency — G10-S13 (&lt;party name&gt; — Ledger)</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:2023</code></li>
 <li><strong>Code:</strong> <code>('0–30 days', aging[0]),</code></li>
@@ -925,7 +927,7 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>What staff experience:</strong> The table has no horizontal scroll, so on a phone the six-column aging report or five-column cash book is squeezed into about 260px and every cell wraps.</li>
 <li><strong>Fix:</strong> Allow horizontal scroll with a pinned first column on narrow screens.</li>
 </ul>
-<h3 id="g10-p46--minor--label-jargon--g10-s16-new-booking-file--file-">G10-P46 — minor — label-jargon — G10-S16 (New Booking File / File <file no>)</h3>
+<h3 id="g10-p46--minor--label-jargon--g10-s16-new-booking-file--file-">G10-P46 — minor — label-jargon — G10-S16 (New Booking File / File &lt;file no&gt;)</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:2583</code></li>
 <li><strong>Code:</strong> <code>const InputDecoration(labelText: 'Dept'),</code></li>
@@ -964,7 +966,7 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1771</code></li>
 <li><strong>Code:</strong> <code>final existing = await FirebaseFirestore.instance</code></li>
-<li><strong>What staff experience:</strong> After 'Import <n>' the dialog closes and the app reads every party and then writes rows one by one with nothing on screen until the final snackbar; that read is outside the try, so if it fails nothing is reported at all.</li>
+<li><strong>What staff experience:</strong> After 'Import &lt;n&gt;' the dialog closes and the app reads every party and then writes rows one by one with nothing on screen until the final snackbar; that read is outside the try, so if it fails nothing is reported at all.</li>
 <li><strong>Fix:</strong> Show a progress bar ('Importing 34 of 120') and handle a failed read with an explained error.</li>
 </ul>
 <h3 id="g10-p52--major--responsive--g10-s29-dashboard-panel-cash--bank-balances--sales-by-department--this-month-added-on-verification">G10-P52 — major — responsive — G10-S29 (Dashboard panel ('CASH &amp; BANK BALANCES' / 'SALES BY DEPARTMENT · THIS MONTH')) [added on verification]</h3>
@@ -1002,14 +1004,14 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong>What staff experience:</strong> Every date in this file — register rows, ledgers, report titles such as 'Profit &amp; Loss (1 Dec 26 – 3 Dec 26)', the voucher date button, and the date column of exported statements — uses a local two-digit-year format, while the console's shared format is 'd MMM yyyy' (admin_ui.dart:1008-1014), adopted because '21 Aug 26' was being misread.</li>
 <li><strong>Fix:</strong> Use the shared dayOf() on screen. The exported rows also carry this text, so changing them changes document content (not design): confirm with the owner first.</li>
 </ul>
-<h3 id="g10-p57--minor--hierarchy--g10-s8-new-eg-new-sale-invoice-added-on-verification">G10-P57 — minor — hierarchy — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice')) [added on verification]</h3>
+<h3 id="g10-p57--minor--hierarchy--g10-s8-new--eg-new-sale-invoice-added-on-verification">G10-P57 — minor — hierarchy — G10-S8 (New &lt;voucher type&gt; (e.g. 'New Sale Invoice')) [added on verification]</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:964</code></li>
 <li><strong>Code:</strong> <code>label: Text(_d(_date)),</code></li>
 <li><strong>What staff experience:</strong> The voucher date is an outlined button showing only a calendar icon and '3 Dec 26', with no 'Date' label, above the customer field. Staff can miss that it is the posting date and that it defaults to today.</li>
 <li><strong>Fix:</strong> A labelled 'Voucher date' field in the form, like every other field.</li>
 </ul>
-<h3 id="g10-p58--major--destructive-confirm--g10-s8-new-eg-new-sale-invoice-added-on-verification">G10-P58 — major — destructive-confirm — G10-S8 (New <voucher type> (e.g. 'New Sale Invoice')) [added on verification]</h3>
+<h3 id="g10-p58--major--destructive-confirm--g10-s8-new--eg-new-sale-invoice-added-on-verification">G10-P58 — major — destructive-confirm — G10-S8 (New &lt;voucher type&gt; (e.g. 'New Sale Invoice')) [added on verification]</h3>
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:858</code></li>
 <li><strong>Code:</strong> <code>_VoucherDialog(type: type, initialDept: dept, partyType: partyType)</code></li>
@@ -1034,8 +1036,8 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <ul>
 <li><strong>Where:</strong> <code>admin_finance.dart:1079</code></li>
 <li><strong>Code:</strong> <code>final id = await showPartyDialog(context, ref, null,</code></li>
-<li><strong>What staff experience:</strong> When the name typed in 'Customer <em>' or 'Vendor </em>' matches nobody, the suggestions simply disappear: there is no 'No customer found' line and no 'Create "<name>"' option. The person-add icon then opens 'New Customer' with an empty name, although showPartyDialog accepts prefillName (1834), so the operator types the name twice.</li>
-<li><strong>Fix:</strong> Show a 'No match — create "<typed>"' row and pass the typed text as prefillName.</li>
+<li><strong>What staff experience:</strong> When the name typed in 'Customer <em>' or 'Vendor </em>' matches nobody, the suggestions simply disappear: there is no 'No customer found' line and no 'Create "&lt;name&gt;"' option. The person-add icon then opens 'New Customer' with an empty name, although showPartyDialog accepts prefillName (1834), so the operator types the name twice.</li>
+<li><strong>Fix:</strong> Show a 'No match — create "&lt;typed&gt;"' row and pass the typed text as prefillName.</li>
 </ul>
 <h2 id="business-logic-flags-not-ux-fixes">Business-logic flags (not UX fixes)</h2>
 <p>These look like bugs but may be deliberate business rules. Each needs an owner decision, not a redesign change.</p>
@@ -1044,7 +1046,7 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li><strong><code>admin_finance.dart:2060</code>.</strong> Party ledger, account ledger (3040) and every report dialog (3581) offer Excel and PDF with no 'export' permission check, while the register and party list exports require 'export' (579, 1563). <em>Why it is unclear:</em> Inconsistent gate on the same right; may be intended (statements are routine) or an omission.</li>
 <li><strong><code>admin_finance.dart:3067</code>.</strong> Reports &amp; Statements does not check the 'reports' permission; the 'Posting User' preset lacks 'reports' but still sees P&amp;L and Balance Sheet. <em>Why it is unclear:</em> Permission exists in the model but is unused here; owner may intend all accounts staff to see reports.</li>
 <li><strong><code>admin_finance.dart:2345</code>.</strong> File Costing and the dashboard tile 'Margin on all files' (273) ignore 'costingView'/'costing'; any accounts user sees and edits vendor costs and margins. <em>Why it is unclear:</em> Service costing is described as 'Accounts Admin only' (finance_providers.dart:51); file margins may be meant to be equally restricted.</li>
-<li><strong><code>admin_finance.dart:2277</code>.</strong> Booking import posts the sale net of tax (sell - bookingTax) and the tax as a separate Journal to Taxes Payable with refNo '<ref>-TAX'; bookings without a stored taxPkr post the whole amount to revenue and show a 10-second warning. <em>Why it is unclear:</em> Money rule that must not change in the redesign; looks inconsistent for legacy bookings but is the documented choice (tested by test/booking_tax_split_test.dart).</li>
+<li><strong><code>admin_finance.dart:2277</code>.</strong> Booking import posts the sale net of tax (sell - bookingTax) and the tax as a separate Journal to Taxes Payable with refNo '&lt;ref&gt;-TAX'; bookings without a stored taxPkr post the whole amount to revenue and show a 10-second warning. <em>Why it is unclear:</em> Money rule that must not change in the redesign; looks inconsistent for legacy bookings but is the documented choice (tested by test/booking_tax_split_test.dart).</li>
 <li><strong><code>admin_finance.dart:1452</code>.</strong> A voucher is auto-approved when its creator has 'approve' (approved: perms.can('approve')); same at 2280 and 2307. <em>Why it is unclear:</em> Approvers approve their own entries, so there is no four-eyes check for them; likely intended for a small team.</li>
 <li><strong><code>admin_finance.dart:3294</code>.</strong> 'Bank Book' selects cash accounts whose name or group contains 'bank'. <em>Why it is unclear:</em> An account named e.g. 'Meezan Current' without 'bank' in name or group is left out of the Bank Book; may be an accepted convention.</li>
 <li><strong><code>admin_finance.dart:1934</code>.</strong> Editing an existing party (or account, 2955) lets anyone change its opening balance, and the account type, which restates every historical balance; the log records only the party/account name, not the old value. <em>Why it is unclear:</em> Opening balances are normally locked after go-live; may be intentionally open while the books are being set up.</li>
@@ -1081,16 +1083,20 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <li>Source guards in tool/rules/partymatch.test.mjs read this file: the party picker stays an Autocomplete matching nameKey/phoneKey, typing past a selection clears it, showPartyDialog returns the new id and the voucher form selects it, the voucher date allows two years ahead, decimals are rounded and the 'is not a number' message stays (<code>admin_finance.dart:979</code>) [added on verification]</li>
 <li>Booking import dates the sale and tax vouchers on the booking's date, not the import date (keeps the sale in the right P&amp;L month) (<code>admin_finance.dart:2264</code>) [added on verification]</li>
 </ul>
-<p>Tests that pin this file's behaviour:
-- <code>test/doc_number_test.dart</code>: the MF-FILE and MF-VCH formats.
-- <code>test/import_refund_test.dart</code>: stableImportRef, including MF-FILE.
-- <code>test/booking_tax_split_test.dart</code>: MF-VCH-BK and the tax split.
-- <code>test/fintxn_currency_test.dart</code> and <code>tool/rules/voucher.test.mjs</code>: fxAgreesPkr and the FX rule.
-- <code>test/voucher_pdf_button_test.dart</code> and <code>test/voucher_pdf_test.dart</code>: the per-row download.
-- <code>test/console_states_test.dart</code>: AsyncSection's 'console-skeleton' key and dialogWidth.
-- <code>test/finance_math_test.dart</code>: the balance, aging, report and file-costing maths these screens display.</p>
+<p>Tests that pin this file's behaviour:</p>
 <ul>
-<li><code>tool/rules/partymatch.test.mjs</code>: reads this file's SOURCE and pins the party Autocomplete, name/phone matching, clear-on-retype, showPartyDialog returning the id, the two-years-ahead voucher date, decimal rounding and the 'is not a number' message (lines 106-148 of that test).</li>
+<li><code>test/doc_number_test.dart</code>: the MF-FILE and MF-VCH formats.</li>
+<li><code>test/import_refund_test.dart</code>: stableImportRef, including MF-FILE.</li>
+<li><code>test/booking_tax_split_test.dart</code>: MF-VCH-BK and the tax split.</li>
+<li><code>test/fintxn_currency_test.dart</code> and <code>tool/rules/voucher.test.mjs</code>: fxAgreesPkr and the FX rule.</li>
+<li><code>test/voucher_pdf_button_test.dart</code> and <code>test/voucher_pdf_test.dart</code>: the per-row download.</li>
+<li><code>test/console_states_test.dart</code>: AsyncSection's 'console-skeleton' key and dialogWidth.</li>
+<li>
+<p><code>test/finance_math_test.dart</code>: the balance, aging, report and file-costing maths these screens display.</p>
+</li>
+<li>
+<p><code>tool/rules/partymatch.test.mjs</code>: reads this file's SOURCE and pins the party Autocomplete, name/phone matching, clear-on-retype, showPartyDialog returning the id, the two-years-ahead voucher date, decimal rounding and the 'is not a number' message (lines 106-148 of that test).</p>
+</li>
 </ul>
 <p>(Corrected on verification: the earlier line said no test refers to this file; <code>tool/rules/partymatch.test.mjs</code> does. No Dart widget test refers to the screen classes or their labels.)</p>
 <p>Not present in this file: autosave drafts, popup-guided quotation creation, validity indicator, the quotation voucher picker, the Urdu/English print gate, and PDF theme selection.</p>
@@ -1390,47 +1396,63 @@ The agent variant ('No agents yet — …', :1595-1598) is no longer in the side
 <p>Shared components used: <code>AsyncSection</code>, <code>runGuarded</code> (3), <code>confirmDialog</code> (1), <code>dialogWidth</code> (8), <code>rs</code> (via <code>_rs</code>), <code>VoucherPdfDownloadButton</code>, <code>exportSheet</code>/<code>exportPdf</code>, <code>pickCsvRows</code>, <code>ImportTally</code>, <code>docNumber</code>, <code>stableImportRef</code>. No <code>AppTable</code> and nothing from the new <code>admin_tokens.dart</code>, <code>admin_sidebar</code> or <code>admin_topbar</code>.</p>
 <h2 id="redesign-recommendations">Redesign recommendations</h2>
 <p>All behaviour and Firestore calls stay the same. The work is layout, states and feedback only. Numbering (<code>MF-VCH</code>, <code>MF-FILE</code>, <code>MF-VCH-BK</code>, <code>-TAX</code>), the debit/credit mapping, the tax split, the FX rule and the PDF documents are untouched.</p>
-<p><strong>Pattern A — List page</strong> (Vouchers G10-S3, Customers G10-S9, Vendors G10-S10, File Costing G10-S14, Chart of Accounts G10-S18, Bank &amp; Cash G10-S2).
-- <strong>Header:</strong> the page title, plus one primary button on the right: 'New voucher', 'New customer', 'New vendor', 'New file', 'New account' or 'Transfer'. Secondary actions (Import, Export Excel, Export PDF, From booking) go in an overflow menu. The header wraps on phones.
-- <strong>KPI strip:</strong> optional. Vouchers: Pending approval, This month's sales, Receipts. File Costing: the existing Sell / Cost / Margin. Bank &amp; Cash: Total.
-- <strong>Filter bar:</strong> a wrapping bar with search, type/status chips, a date-range chip with a visible clear, and 'Clear filters'.
-- <strong>Body:</strong> a table on desktop (numbers right-aligned, status chips) and cards on phones. Row actions go in a kebab menu (Open, Edit, Download PDF, Approve, Void/Archive).
-- <strong>States:</strong> skeleton until <em>every</em> stream the page uses has loaded. An explained error with 'Try again'. Two different empty states: "none yet" (with the primary button, only for users allowed to use it) and "no match" (with 'Clear filters').
-- <strong>Feedback:</strong> after any action, a snackbar naming the record ('Voucher MF-VCH-… approved', with Undo where possible).</p>
-<p><strong>Pattern B — Form sheet</strong> (voucher G10-S8, party G10-S12, file G10-S16, account G10-S19).
-- <strong>Container:</strong> a right-hand side sheet on desktop; full screen on phones. Fields stack one per line below about 600px.
-- <strong>Validation:</strong> inline under each field, in plain words. The save button stays disabled until the required fields are filled. No silent returns.
-- <strong>Saving:</strong> one primary button ('Save voucher', 'Save customer', 'Save file', 'Save account') that shows saving and then a snackbar with the new reference. Guarded writes, with errors in plain words and details behind a link.
-- <strong>Voucher form:</strong> Department required with no default. The cash/bank box posts what it shows. Currency fields only where a supplier is involved.
-- <strong>Party form:</strong> a duplicate warning before creating.
-- <strong>Account form:</strong> Group as a dropdown of report groups. Type and opening balance locked once the account has postings.
-- <strong>File form:</strong> cost lines as a small editable table on desktop and cards on phones. The same comma-tolerant parser for every amount.</p>
-<p><strong>Pattern C — Detail page with ledger</strong> (party ledger G10-S13, account ledger G10-S20).
-- Replaces the dialogs with a full page: a header with name and balance, aging chips, a date-range filter, and the shared data table.
-- Pending entries are shown greyed with 'Pending approval'.
-- One 'Statement' PDF action. This also replaces the second statement icon on the Customers and Vendors rows.
-- Export buttons show progress and a done/failed message.</p>
-<p><strong>Pattern D — Reports</strong> (G10-S21, G10-S22, G10-S23, G10-S24).
-- The index is grouped by purpose. Each report opens as a page, not a dialog.
-- A date-range control with presets, not capped at tomorrow.
-- Data comes from <code>ref.watch</code>, behind a skeleton and error state, so a report can never be drawn from unloaded data.
-- A sticky header with Excel and PDF. Numbers right-aligned with tabular figures, totals bold, negatives in the shared '(Rs …)' format. On phones, horizontal scroll with a pinned first column.</p>
-<p><strong>Pattern E — Overview</strong> (Finance Dashboard G10-S1 with the G10-S25 tiles).
-- A page title, then shared stat tiles that link to their screens and are coloured by sign.
-- The two panels stack on phones.
-- Every tile waits for its own stream.</p>
-<p><strong>Pattern F — Confirm dialogs</strong> (G10-S6 Void, G10-S17 Delete file, G10-S11 Import, and a new confirm step in G10-S15).
-- The shared destructive-confirm component, with the record reference in the title and a red primary action.
-- The booking import gets a confirm step that states the file number, the sale amount and the tax that will be posted.
-- The import gets a progress bar and a "new vs already present" count.</p>
-<p><strong>Pattern G — Picker</strong> (G10-S15).
-- A searchable list with customer name, phone, package, date, total and an 'Already a file' badge.
-- Loading and error states inside the sheet.</p>
-<p><strong>Added on verification.</strong>
-- Pattern B forms must not close on an outside click or Esc while they hold changes; ask 'Discard changes?' (G10-P58).
-- Pattern A imports: case-insensitive headings, .xlsx accepted, a template download, and cancel treated as cancel (G10-P53, G10-P54).
-- Pattern E: the dashboard panels stack below ~700px (G10-P52); stat labels at a readable size (G10-P60).
-- Dates through the shared <code>dayOf()</code> on screen; exported rows only with the owner's agreement (G10-P56).</p>
+<p><strong>Pattern A — List page</strong> (Vouchers G10-S3, Customers G10-S9, Vendors G10-S10, File Costing G10-S14, Chart of Accounts G10-S18, Bank &amp; Cash G10-S2).</p>
+<ul>
+<li><strong>Header:</strong> the page title, plus one primary button on the right: 'New voucher', 'New customer', 'New vendor', 'New file', 'New account' or 'Transfer'. Secondary actions (Import, Export Excel, Export PDF, From booking) go in an overflow menu. The header wraps on phones.</li>
+<li><strong>KPI strip:</strong> optional. Vouchers: Pending approval, This month's sales, Receipts. File Costing: the existing Sell / Cost / Margin. Bank &amp; Cash: Total.</li>
+<li><strong>Filter bar:</strong> a wrapping bar with search, type/status chips, a date-range chip with a visible clear, and 'Clear filters'.</li>
+<li><strong>Body:</strong> a table on desktop (numbers right-aligned, status chips) and cards on phones. Row actions go in a kebab menu (Open, Edit, Download PDF, Approve, Void/Archive).</li>
+<li><strong>States:</strong> skeleton until <em>every</em> stream the page uses has loaded. An explained error with 'Try again'. Two different empty states: "none yet" (with the primary button, only for users allowed to use it) and "no match" (with 'Clear filters').</li>
+<li><strong>Feedback:</strong> after any action, a snackbar naming the record ('Voucher MF-VCH-… approved', with Undo where possible).</li>
+</ul>
+<p><strong>Pattern B — Form sheet</strong> (voucher G10-S8, party G10-S12, file G10-S16, account G10-S19).</p>
+<ul>
+<li><strong>Container:</strong> a right-hand side sheet on desktop; full screen on phones. Fields stack one per line below about 600px.</li>
+<li><strong>Validation:</strong> inline under each field, in plain words. The save button stays disabled until the required fields are filled. No silent returns.</li>
+<li><strong>Saving:</strong> one primary button ('Save voucher', 'Save customer', 'Save file', 'Save account') that shows saving and then a snackbar with the new reference. Guarded writes, with errors in plain words and details behind a link.</li>
+<li><strong>Voucher form:</strong> Department required with no default. The cash/bank box posts what it shows. Currency fields only where a supplier is involved.</li>
+<li><strong>Party form:</strong> a duplicate warning before creating.</li>
+<li><strong>Account form:</strong> Group as a dropdown of report groups. Type and opening balance locked once the account has postings.</li>
+<li><strong>File form:</strong> cost lines as a small editable table on desktop and cards on phones. The same comma-tolerant parser for every amount.</li>
+</ul>
+<p><strong>Pattern C — Detail page with ledger</strong> (party ledger G10-S13, account ledger G10-S20).</p>
+<ul>
+<li>Replaces the dialogs with a full page: a header with name and balance, aging chips, a date-range filter, and the shared data table.</li>
+<li>Pending entries are shown greyed with 'Pending approval'.</li>
+<li>One 'Statement' PDF action. This also replaces the second statement icon on the Customers and Vendors rows.</li>
+<li>Export buttons show progress and a done/failed message.</li>
+</ul>
+<p><strong>Pattern D — Reports</strong> (G10-S21, G10-S22, G10-S23, G10-S24).</p>
+<ul>
+<li>The index is grouped by purpose. Each report opens as a page, not a dialog.</li>
+<li>A date-range control with presets, not capped at tomorrow.</li>
+<li>Data comes from <code>ref.watch</code>, behind a skeleton and error state, so a report can never be drawn from unloaded data.</li>
+<li>A sticky header with Excel and PDF. Numbers right-aligned with tabular figures, totals bold, negatives in the shared '(Rs …)' format. On phones, horizontal scroll with a pinned first column.</li>
+</ul>
+<p><strong>Pattern E — Overview</strong> (Finance Dashboard G10-S1 with the G10-S25 tiles).</p>
+<ul>
+<li>A page title, then shared stat tiles that link to their screens and are coloured by sign.</li>
+<li>The two panels stack on phones.</li>
+<li>Every tile waits for its own stream.</li>
+</ul>
+<p><strong>Pattern F — Confirm dialogs</strong> (G10-S6 Void, G10-S17 Delete file, G10-S11 Import, and a new confirm step in G10-S15).</p>
+<ul>
+<li>The shared destructive-confirm component, with the record reference in the title and a red primary action.</li>
+<li>The booking import gets a confirm step that states the file number, the sale amount and the tax that will be posted.</li>
+<li>The import gets a progress bar and a "new vs already present" count.</li>
+</ul>
+<p><strong>Pattern G — Picker</strong> (G10-S15).</p>
+<ul>
+<li>A searchable list with customer name, phone, package, date, total and an 'Already a file' badge.</li>
+<li>Loading and error states inside the sheet.</li>
+</ul>
+<p><strong>Added on verification.</strong></p>
+<ul>
+<li>Pattern B forms must not close on an outside click or Esc while they hold changes; ask 'Discard changes?' (G10-P58).</li>
+<li>Pattern A imports: case-insensitive headings, .xlsx accepted, a template download, and cancel treated as cancel (G10-P53, G10-P54).</li>
+<li>Pattern E: the dashboard panels stack below ~700px (G10-P52); stat labels at a readable size (G10-P60).</li>
+<li>Dates through the shared <code>dayOf()</code> on screen; exported rows only with the owner's agreement (G10-P56).</li>
+</ul>
 <h2 id="refuted-on-verification">Refuted on verification</h2>
 <p>No problem was removed: every claim G10-P1 to G10-P51 was found in the code. Parts of some claims were false and have been corrected in place:</p>
 <ul>
