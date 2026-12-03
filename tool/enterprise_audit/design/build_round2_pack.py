@@ -208,6 +208,10 @@ def item(pid, cfg):
     if know:
         h.append('<div class="words"><h4>Good to know before you decide</h4><ul class="plain">' +
                  "".join(f"<li>{inline(w)}</li>" for w in know) + "</ul></div>")
+    limits = cfg.get("limits", [])
+    if limits:
+        h.append('<div class="words"><h4>Limits and side effects the checks found</h4><ul class="plain">' +
+                 "".join(f"<li>{inline(w)}</li>" for w in limits) + "</ul></div>")
     if cfg.get("checked"):
         h.append(f'<p class="weak"><b>Independent check.</b> {inline(cfg["checked"])}</p>')
     elif chk:

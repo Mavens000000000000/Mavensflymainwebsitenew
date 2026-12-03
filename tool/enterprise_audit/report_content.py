@@ -19,6 +19,7 @@ ALL_RECHECKED = ALL_IN and N_RECHECKED == N_AGENTS
 
 PACK = "https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um"
 PACK2 = "https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj"
+CONSOLE = "https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv"
 DATE = "3 December 2026"
 PAGES_AUDITED = 168
 INTRO = ("One report for the whole public website: what was checked, what is wrong, what is already repaired and what needs you. "
@@ -308,7 +309,8 @@ ROADMAP30 = [
          {"status": "Not started", "text": "Stop others sending email in your name (DMARC), and get an alert when the site or a form stops working.", "refs": ["A17-08", "A05-17"]},
          {"status": "Completed", "text": "Staff console redesign (your separate brief), step 1: every admin screen audited (369 screens, dialogs and panels; "
                                          "855 problems). Nothing in the console was changed."},
-         {"status": "In progress", "text": "Staff console redesign, step 2: the screen-by-screen plan, for your approval before any change."},
+         {"status": "Awaiting approval", "text": f"Staff console redesign, step 2: the screen-by-screen plan, 65 small batches, on its own "
+                                               f"[approval page]({CONSOLE}). Nothing in the console changes before you answer it."},
      ]},
 ]
 
@@ -536,6 +538,7 @@ STATUS = [
      "text": [f"Nothing in the first [approval pack]({PACK}) is waiting: you answered every item on 3 December and all of it is live.",
               f"Waiting for you now: the [round 2 pack]({PACK2}) (the eight proposals, four small follow-ups from the release review, a phone "
               f"number hint on four enquiry forms, nine optional package facts, and how the approved proposals go live); one real test booking; "
+              f"the staff console redesign plan on its own [approval page]({CONSOLE}); "
               f"and the facts and choices under Your decisions. One of those decisions now also holds up the staff console: its deploy pipeline "
               f"would publish database rules that have not been published since 2 October (see Database rules and backups)."]},
     {"n": 21, "title": "Future 30-day roadmap", "status": "Completed",
@@ -564,19 +567,23 @@ TASKS = [
                                     "the code by a second reviewer. Nothing in the console was changed. It confirms in detail one finding of this report "
                                     "({{A05-04}}): prices and words staff change in the console’s catalogue screens never reach mavensflytravel.com, "
                                     "though those screens say “Saved — live now”; they show only on the old copies of the site ({{A05-12}})."},
-    {"status": "In progress", "text": "Staff console redesign, step 2: the screen-by-screen plan, in small batches. It comes to you as its own page for "
-                                      "approval; nothing is built before you approve it."},
+    {"status": "Awaiting approval", "text": f"Staff console redesign, step 2: the screen-by-screen plan, in 65 small batches, on its own "
+                                            f"[approval page]({CONSOLE}), with the questions that must be answered before work starts. "
+                                            f"Nothing is built before you approve it."},
 ]
 
 # ---------------------------------------------------------------------------- decisions
 APPROVALS_INTRO = [f"You answered every item of the first [approval pack]({PACK}) on 3 December, and all of it is live. The [round 2 pack]({PACK2}) "
-                   f"is new and waits for your answers."]
+                   f"and the staff console [approval page]({CONSOLE}) are new and wait for your answers."]
 APPROVALS = [
     "**One real test booking**, please: Umrah Economy, your own WhatsApp number, “Send documents on WhatsApp instead”, “Cash at our Lahore office”. "
     "You should see “Sending your booking…” and then “Booking received!” with a reference, and find it in your staff console.",
     f"**The [round 2 pack]({PACK2})**: seven design proposals and one speed proposal, each shown today beside proposed, with a yes, change or no "
     f"for each; four small follow-ups from the release review; the phone number hint on four enquiry forms; nine optional facts for the package "
     f"pages; and how the approved proposals go live. Nothing from it goes live without your approval.",
+    f"**The staff console [approval page]({CONSOLE})**: the audit of every console screen, the redesign plan in 65 small batches, and the "
+    f"questions only you can answer. Only two of them hold the start of the work; the page says what each answer holds. Nothing in the "
+    f"console changes before you approve.",
     "Decided on 3 December and live: the invisible fixes; **A1** to **A6**; **B1** (Option A) to **B5**; the two button repairs; the three small repairs; the email repair; the Hajj page note.",
 ]
 DECISIONS_INTRO = "Facts and choices nobody else can supply. Each one unlocks the findings beside it."
