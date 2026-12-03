@@ -18,7 +18,7 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = os.path.abspath(os.path.join(HERE, "..", "..", "docs", "enterprise-audit"))
 AG = os.path.join(BASE, "agents")
-OUT = os.path.join(BASE, "register")
+OUT = os.environ.get("MF_AUDIT_REG") or os.path.join(BASE, "register")   # override only for dry runs
 SEV = ["Critical", "High", "Medium", "Low", "Enhancement"]
 
 
@@ -66,7 +66,9 @@ def main():
         agents.append({"agent": d["agent"], "name": d["agent_name"], "slug": slug, "summary": d.get("summary", ""),
                        "scope_covered": d.get("scope_covered", []), "not_covered": d.get("not_covered", []),
                        "strengths": d.get("strengths", []), "owner_questions": d.get("owner_questions", []),
-                       "issues_reported": len(d["issues"]), "verified_by_skeptic": v is not None, "tally": tally,
+                       "issues_reported": len(d["issues"]),
+                       # a skeptic that was cut off leaves a partial file: its verdicts count, the report is not "re-checked" until all are in
+                       "verified_by_skeptic": v is not None and all(it["id"] in verdicts for it in d["issues"]), "tally": tally,
                        "skeptic_overall": (v or {}).get("overall", "")})
     issues.sort(key=lambda i: (SEV.index(i["severity"]) if i["severity"] in SEV else 9, i["id"]))
     json.dump(issues, open(os.path.join(OUT, "raw.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)

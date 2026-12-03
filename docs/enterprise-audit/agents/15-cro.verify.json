@@ -54,7 +54,7 @@
    "final_status": "recommendation",
    "final_approval": "owner-visual",
    "corrections": {
-    "title": "On a phone, 152 of 167 pages have no page-specific enquiry button on the first screen (only the bottom-bar Enquire and the small phone link); the page's own button is typically about 3 screens down",
+    "title": "On a phone, 152 of 167 pages have no page-specific enquiry button on the first screen; the page's own button is about 3 screens down",
     "evidence": "Middle value for the first in-content button is about 2.8 to 2.9 screens depending on what is counted (specialist 2.75, verifier 2.9). All 152 pages still show the bottom-bar Enquire button and the top-bar phone link on the first screen."
    }
   },
@@ -93,7 +93,7 @@
    "final_status": "verified",
    "final_approval": "owner-visual",
    "corrections": {
-    "title": "Visa hub shows fees for the Umrah visa only; the other 19 countries show none, and the 19 working application forms and 13 visa fee pages are linked from nowhere"
+    "title": "Visa hub shows a fee for the Umrah visa only; the 19 working application forms and 13 visa fee pages are linked from nowhere"
    }
   },
   {
@@ -235,6 +235,99 @@
    "corrections": {}
   }
  ],
- "added_issues": [],
- "overall": "In progress."
+ "added_issues": [
+  {
+   "id": "A15-91",
+   "title": "Document step takes one passport, CNIC and photo however many travellers are booked; visa papers 'we can arrange' are still required",
+   "affected": "Step 2 of /book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 and of all 19 /apply-visa/<country> pages",
+   "evidence": "Playwright on the local copy at 390x844 (verifier script agents/15v/v15_multitrav.cjs, 3 Dec 2026). Booking form with 'Number of travelers' set to 4: the summary showed 'Travelers x 4 ... Total payable PKR 1,140,000', and step 2 still offered exactly three upload boxes, 'Passport-size photograph', 'Passport (front page scan)' and 'CNIC (front & back)'. None accepts more than one file (input.multiple is false on all three; giving the passport box two files was refused by the browser with 'Non-multiple file input can only accept single file'). The step's text does not mention travellers at all, and with one file in each box the form went on to the payment step. The form opens with travellers pre-set to 2. /apply-visa/uae with travellers set to 3: five single-file boxes, again no word about the other travellers. 'CNIC front & back' is two sides of a card in one single-file box on both forms. On the visa form every listed paper counts as missing until uploaded (group-e.js line 250-257), including 'Hotel booking & air ticket (we can arrange)' and the bank statement; the only way past is to tick 'send on WhatsApp instead', which is offered for all papers together. Not in docs/enterprise-audit/register/titles.tsv.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 161,
+     "text": "<input type=\"number\" id=\"bkTravN\" value=\"2\" min=\"1\" step=\"1\" inputmode=\"numeric\">"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 174,
+     "text": "<input type=\"file\" id=\"bkPass\" accept=\".png,.jpg,.jpeg,.webp,.pdf\">"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 176,
+     "text": "<label for=\"bkCnic\">CNIC (front &amp; back)</label>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 257,
+     "text": "else if(!ge$('avWaDocs').checked&&missing>0){ geShowErr('eAvDocs',true); ok=false; }"
+    }
+   ],
+   "current": "A family of four chooses 4 travellers, is quoted for four, and is then asked for one passport, one CNIC and one photo. The form does not say whose. It cannot take the other three, and it lets the booking through with one. A CNIC has two sides but the box takes one file. On the visa form a visitor who has a passport and photo ready but no hotel booking yet cannot continue with what he has, although the label says the agency can arrange it.",
+   "why": "Most Umrah and visa customers travel as a family. At the documents step they must guess: upload the father's passport only, stop and ask on WhatsApp, or give up. Staff then receive a 'complete' booking for four people with papers for one and must chase the rest, which is the work the form was meant to save. How many visitors stop at this step is not measured (no analytics).",
+   "solution": "Smallest change, wording only: under the step heading say what is wanted, for example 'Upload the lead traveller's documents here. Send the other travellers' documents on WhatsApp after you submit', and ask for the CNIC as two photos or say 'both sides in one photo'. Better: let each box take several files (one per traveller) and show the count against the number of travellers. On the visa form mark 'Hotel booking & air ticket' and other 'we can arrange' papers as optional. Keep the 600 KB limit per file and the existing WhatsApp alternative. Wording and layout are visible, so the owner approves them first.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "Families can finish the form without stopping to ask, and staff get a booking whose papers match the number of travellers.",
+   "technical_benefit": "Saved bookings carry the right set of documents; fewer half-complete records to chase.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A15-92",
+   "title": "Umrah booking never asks month, departure city or room type, which set the price, yet shows a 'Total payable' and saves the lead",
+   "affected": "/book/umrah-economy-15, /book/umrah-executive-10, /book/umrah-vip-7 (step 1, the booking summary and the confirmation screen); the booking record staff receive",
+   "evidence": "Playwright on the local copy at 390x844 with an in-memory stand-in for the database (verifier script agents/15v/v13_bookfields.cjs, 3 Dec 2026). Step 1 of /book/umrah-economy-15 shows four boxes only: Package, Number of travelers (pre-set to 2), Email (optional), WhatsApp number. The 'Preferred travel dates (optional)' boxes exist in the page but are hidden for Umrah packages (computed display 'none'; main.js line 156 shows them only for tours). There is no box for departure city, room sharing, adults and children, or free-text notes. The summary shows 'Total payable PKR 570,000' and the confirmation screen shows 'Amount: PKR 570,000'; neither the payment step nor the confirmation says whether to transfer the whole amount or a deposit. The record written on Submit (cash path, so no receipt) held: packageId umrah-economy-15, travelers 2, totalPkr 570000, customerName equal to the phone number, notes null, checkIn null, checkOut null. The package page states that the price depends on exactly the things the form does not ask. This is a different point from A15-07 (receipt demanded before a quote): it is about what the form fails to collect.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 155,
+     "text": "<div class=\"field\" id=\"bkDatesField\" style=\"display:none\"><label>Preferred travel dates (optional)</label>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/main.js",
+     "line": 156,
+     "text": "$('bkDatesField').style.display=p.kind==='tour'?'block':'none';"
+    },
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 164,
+     "text": "The confirmed price depends on your dates, departure city and hotel choice"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 220,
+     "text": "Amount: <b class=\"num\" id=\"bkAmount\">PKR 0</b>"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-booking.js",
+     "line": 96,
+     "text": "customerName: v.phone,"
+    }
+   ],
+   "current": "A visitor books 'Economy Umrah' for two, is shown 'Total payable PKR 570,000' and submits. Staff receive a phone number, a package name, a head count and that total. They do not know the month, the city the family flies from, or the room they want, so the first WhatsApp message from staff has to ask what the form could have asked, and the figure the customer was shown cannot be the confirmed price.",
+   "why": "The form looks like a booking but gives staff less than the trip planner does (the planner saves month, nights, adults, children, city and budget). The reply is slower because it starts with questions, and a customer who was shown a 'Total payable' may feel misled when the confirmed price differs. Whether to keep the form this short is a business choice: the code notes that the owner asked for no name field.",
+   "solution": "Owner decision. Option A (keeps the form short): add two tap-only choices to step 1, travel month and departure city, both already used by the trip planner and the Enquire sheet, and show the hidden 'Preferred travel dates' box for Umrah as well. Option B: leave the fields and change the wording so no figure reads as final: 'Estimate from PKR 570,000 — confirmed on WhatsApp before you pay'. In both cases say on the payment step how much to transfer now (full amount or deposit), as the owner decides. Do not change any price. The extra answers can go into the notes field the booking record already has (it is saved empty today); check that the staff console shows that field before relying on it.",
+   "severity": "Medium",
+   "status": "recommendation",
+   "business_benefit": "Staff can answer a new booking with a confirmed price in the first message, and customers are not surprised by a different figure.",
+   "technical_benefit": "Booking records carry the travel month and city (in the existing notes or date fields), so leads can be sorted and quoted without a round of questions.",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  }
+ ],
+ "overall": "This is a reliable report. I re-ran every conversion path on the local copy with my own scripts and all 25 issues describe behaviour that is really there: 18 are confirmed as written, 2 need a figure or a title corrected (A15-10, A15-19) and 5 keep their facts but change label (A15-03, A15-06, A15-11, A15-22, A15-25). No conversion rate, traffic figure, ranking, credential or review count is invented, lab speed is called lab speed, and nothing proposed breaks a hard rule or changes a price. The main thing to fix is labelling: A15-06 is presented as a verified High defect although every one of the 152 pages still shows the Enquire button and the phone link on its first screen and the loss is unmeasured, so it is a Medium recommendation; and four fixes marked as needing no approval either change what visitors see or start saving visitors' numbers into the production CRM, so they need the owner's go-ahead. Two gaps are added: the document step takes one passport however many travellers are booked, and the Umrah booking form never asks the month, city or room type that set the price."
 }

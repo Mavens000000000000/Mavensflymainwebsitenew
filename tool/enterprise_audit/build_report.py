@@ -114,6 +114,8 @@ def main():
     front, back = resolve(front, "front-matter.md"), resolve(back, "back-matter.md")
     roadmap, status = resolve(roadmap, "roadmap.src.md"), resolve(status, "status.src.md")
 
+    if "TODO_" in (front + back + roadmap + status) and not os.environ.get("MF_ALLOW_TODO"):
+        problems.append("an unfinished TODO_ marker is still in the hand-written sections")
     if problems:
         for p in problems[:60]:
             print("INTEGRITY", p)

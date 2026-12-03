@@ -1,0 +1,64 @@
+{
+ "agent": "05",
+ "verdicts": [
+  {
+   "id": "A05-01",
+   "verdict": "corrected",
+   "note": "Reproduced twice on the local copy (scratch recheck.cjs and the earlier v01.cjs): on /visas/saudi-arabia-umrah I entered a test number, attached a passport image and a receipt image and pressed Submit. Step 4 showed a reference and 'Your application is with our team'; 4 bank account numbers had been shown; the browser made 0 requests after page load, window.MF does not exist on the page and no WhatsApp window opened. main.js lines 471-475 only print demoRef(). The footer link to this page is on 168 of 168 pages. No HTML, JS, sitemap or robots file links to /apply-visa/ (grep). On /apply-visa/saudi-arabia-umrah the same journey does reach the save code (v07.cjs, in-memory hook: one bookings record, package visa-saudi-arabia-umrah). Critical and verified are right. Two things are wrong. (1) The first fix would not work as written: mf-visa.js is bound to the av* fields and [data-avnext] buttons of the /apply-visa form, not to the v* fields of this form, so loading the wiring scripts on this page changes nothing. (2) Approval cannot be 'none': every version of the fix changes what a visitor sees (a saving state, a different last step, new 'Apply online' links, 19 pages becoming reachable).",
+   "final_severity": "Critical",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "solution": "Smallest safe repair: replace the on-page 'Apply - 3 steps' form on /visas/saudi-arabia-umrah with a button to /apply-visa/saudi-arabia-umrah, which already saves (checked with the site's test hook), or as a stop-gap turn the last step into a WhatsApp hand-off that carries the visa type. Loading the wiring scripts on this page is not enough: mf-visa.js listens to the av* fields of the /apply-visa form, so this form would need its own binding. Fix the 'received before saved' order (A05-02) on the /apply-visa form before sending customers to it. Then, with the owner's approval of the screens, link each /visas/<country> page to its /apply-visa/<country> page. Ask the desk whether any customer has quoted an MF-REQ number that staff could not find.",
+    "approval": "owner-visual"
+   }
+  },
+  {
+   "id": "A05-02",
+   "verdict": "confirmed",
+   "note": "Reproduced on the local copy with the site's own in-memory hook (recheck.cjs; earlier v02.cjs covers four cases). With a 3-second save: 0.4 s after Submit the page showed 'Booking received!' with MF-REQ-261203-2670 while 0 records were written; after the save the reference on screen was MF-REQ-261203-2993 (4 records). Earlier run: a failed save shows success first, then returns to step 3 with 'Could not submit - please try WhatsApp.'; with no database configured the success screen stays and nothing is written; two documents that failed to upload were ignored and the booking still showed success. Code agrees: main.js line 404 shows Done with demoRef(), mf-booking.js line 144 makes a second reference, line 163 swallows upload errors, line 173 replaces the number, line 195 keeps the demo screen. The visa flow behaves the same (v07.cjs). High, verified, owner-visual are right.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A05-03",
+   "verdict": "confirmed",
+   "note": "Recounted with grep in the site repository: the Economy price is in 45 files (42 HTML pages plus main.js, mf-booking.js, group-e.js), Executive in 32, VIP in 32, the Umrah visa fee in 21 files with 48 occurrences, the phone number 2,173 times in 175 files, the address 398 times in 168 files. My plain counts of occurrences are 204/107/104; the specialist's 208/111/108 include the URL-encoded form inside WhatsApp links (285%2C000), which is fair: the package page has 12 + 1 + 3 = 16. main.js line 128 writes the script's own price into the page, and the specialist's exp1 output shows the title at 299,000 with four price fields back at 285,000. Faisalabad shows PKR 298,000 and links to the PKR 285,000 package page; Multan and Peshawar show PKR 295,000. Whether per-city prices are intended is the owner's call, which the issue already says. The short-term fix must not change any displayed price.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A05-04",
+   "verdict": "confirmed",
+   "note": "Checked at the source. grep for getDoc/getDocs/onSnapshot in the site's scripts finds only the unused wrapper in mf-firebase.js: no page reads the database. Bank account numbers are in exactly 20 files (main.js and the 19 /apply-visa pages). mf-config.js line 62 says bank details are fixed in the files. The console still has the editors (admin_settings.dart line 122 'Bank account details shown to customers at checkout', admin_packages.dart, admin_content_cms.dart) and docs/ARCHITECTURE.md line 20 still says staff edit prices in the admin panel with no redeploy. I found no note in lib/features/admin telling staff the public site no longer follows these screens. book/umrah-economy-15 line 168 still tells customers the document list is the current one set by the team.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A05-05",
+   "verdict": "confirmed",
+   "note": "Rebuilt the script list of every page myself: 142 pages load only main.js, group-c.js, group-g.js and group-e.js; 26 load the mf-* wiring (home, 404, /plan, /track, 3 /book pages, 19 /apply-visa pages); 6 are redirect stubs. The hotel, flight, group-ticket and transport forms are on one page each and none of those pages loads mf-enquiry.js, whose own header (lines 8-16) says it exists to save them. MF.leadCapture has a definition and no caller. The specialist's exp2 output shows an ad landing on /umrah-packages being recorded later as 'referral' with no campaign or click id. Two notes for the chief auditor, not corrections: this is the same root cause as A18-04 and A18-05 and should be merged with them; and mf-enquiry.js documents that saving the phone-less sheet enquiry and the WhatsApp-button lead were switched off on purpose pending an owner decision, which is why owner-decision is the right approval. Google Analytics may still see the ad source; what is lost is the source on the CRM record.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A05-06",
+   "verdict": "reclassified",
+   "note": "The facts hold. firestore.rules has six 'allow create: if true' rules at lines 283, 293, 849, 860, 880 and 968 (hotelRequests, its documents, inquiries, bookings, booking documents, payments) with no field, type or size check; SECURITY.md lines 52-54 call abuse protection unfinished; mf-firebase.js writes from the browser. The same six rules were already in the file at the last successful rules deploy (commit 266e489, 2 October), so they are very likely what is live even though the live rules could not be read. No write was attempted by me either. The label that is wrong is the approval: turning on App Check or Turnstile and publishing rules needs the owner's Firebase or Cloudflare account, and a Turnstile box is visible to visitors. One caution on the fix: a strict field list must accept every writer that exists today (the static site's booking, visa and planner forms, the old Flutter storefront while it is still served, and the campaign form that writes hotelRequests), or working intake breaks. Run the rule tests and a test submission of each form on staging before publishing. Agent 17 covers the same rules (A17-03) and should own the detail.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-account",
+   "corrections": {}
+  }
+ ],
+ "added_issues": [],
+ "overall": "IN PROGRESS"
+}

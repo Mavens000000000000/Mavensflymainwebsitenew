@@ -1,0 +1,69 @@
+{
+ "agent": "13",
+ "verdicts": [
+  {
+   "id": "A13-01",
+   "verdict": "corrected",
+   "note": "Checked all 12 /travel-agency-in-<city> files with grep and rendered /travel-agency-in-karachi on the local copy at 390x844 (my script check.cjs, 3 Dec 2026). Confirmed: line 137 of every file reads 'MavensFly is a <City> travel agency' (Islamabad: 'a Islamabad'); each file has 'our <City> desk' twice, 'your <City> team' twice and 'our <City> agency' once; six descriptions (Faisalabad, Islamabad, Karachi, Lahore, Multan, Peshawar) begin 'Best Umrah and travel agency in'; the FAQ 'Do you have an office in <City>?' is on all 11 non-Lahore pages inside a <details> element that renders closed, 4.07 screens down a 6.28-screen page. One statement is wrong: the FAQ answer is not 'the only honest line'. The same first sentence ends 'serving Karachi and all of Pakistan online and on WhatsApp', and the closing box, which is ordinary visible text 4.3 screens down, says 'no need to travel to our Lahore office' (travel-agency-in-karachi/index.html line 193). The central finding stands: the heading, first sentence, hero and button present a Karachi agency and a 'Karachi desk', and a visitor reads the word Lahore only after four screens. Another specialist reports the same pages (A08-07); merge when consolidating. High and owner-content are right.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "evidence": "grep over the site files: the first sentence of all 12 /travel-agency-in-<city> pages (line 137) reads 'MavensFly is a <City> travel agency …'. Each page also says 'our <City> desk' twice, 'your <City> team' twice and 'our <City> agency' once. Six meta descriptions (Karachi, Islamabad, Faisalabad, Multan, Peshawar and Lahore) begin 'Best Umrah and travel agency in <City>'. The word Lahore does not appear in the first four screens. Measured on the local copy at phone size (390x844): the page is 6.3 screens long; the plain statement 'Our registered office is in Lahore' sits 4.1 screens down inside a closed FAQ item that must be tapped open; the closing box at 4.3 screens says, in visible text, 'no need to travel to our Lahore office'. The first sentence does add 'serving Karachi and all of Pakistan online and on WhatsApp', which hints at remote service but does not say where the office is. The Islamabad page reads 'a Islamabad travel agency', which shows the sentence came from a fill-in-the-city template.",
+    "current": "A visitor from Karachi opens 'Travel agency in Karachi'. The first sentence says MavensFly is a Karachi travel agency and the main button says 'WhatsApp our Karachi desk'. The number is the Lahore number. The truth — the office is in Lahore — first appears four screens down: in a closed question that must be tapped open, and then in one line of the closing box ('no need to travel to our Lahore office')."
+   }
+  },
+  {
+   "id": "A13-02",
+   "verdict": "corrected",
+   "note": "Re-ran the specialist's three scripts (sibling.py, uniq2.py, whole_site.py) over evidence/main_text.json and got the same numbers: on the 11 non-Lahore agency pages 76.0-85.7% of the 5-word runs are on another city's agency page, 7.9-11.7% on the same city's Umrah page, 6.3-12.4% on neither (mean 9.1%); all 55 non-Lahore pairs score 0.59-0.731; the 11 pairs with Lahore score 0.381-0.41; 1 of 66 Umrah city pairs reaches 0.5. Small wording slip: those 6.3-12.4% are measured against the other agency pages plus the paired Umrah page; against every page of the site the figure is 5.1-12.4% (mean 8.4%). The title's '88-94% repeated' holds either way. Inbound links confirmed with grep over all 174 HTML files: the only pages linking to any /travel-agency-in-<city> are the 12 /umrah-packages/<city> pages, and the reverse; sitemap.xml lines 112-135 hold the 24 addresses. The statement that Google's spam policy lists city-targeted funnel pages as a doorway example is accurate; the specialist correctly says Google's actual treatment is not measured. One gap in the fix: every /umrah-packages/<city> page carries a link 'See our <City> travel agency' to the page being retired (umrah-packages/karachi/index.html line 207 area); after the redirect those 11 links would lead back to the page the visitor is already on. Also the existing rewrite rules in nginx.conf answer with an http:// address first (reported as A07-04), so the new redirects should be written as absolute https:// returns. Merge with A08-07 when consolidating. High, verified and owner-decision are right.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {
+    "solution": "My verdict, group by group. (1) KEEP /travel-agency-in-lahore: it is the one true local page (see A13-16). (2) MERGE the other 11 agency pages into their /umrah-packages/<city> page: copy across the two or three lines that are not already there (services list, nearby towns), add permanent redirects /travel-agency-in-<city> → https://mavensflytravel.com/umrah-packages/<city> in nginx.conf (written as absolute https:// returns, not the 'rewrite … permanent' form that answers with http:// first), remove the 11 addresses from sitemap.xml, and remove the 'See our <City> travel agency' link from each of the 11 /umrah-packages/<city> pages, which would otherwise point back at the page it is on. (3) KEEP the 12 /umrah-packages/<city> pages and bring them into the site: link them from /umrah-packages under a heading such as 'Departing from your city'. (4) ADD one honest section or page, 'Cities we serve from Lahore', that explains courier, WhatsApp and bank transfer and links to the 12. (5) If the owner prefers to keep the 11 agency pages, each needs a true title and at least half its text unique and factual; that is more work for less return. (6) Never create a Google profile, an address or a phone number for a city without an office.",
+    "evidence": "Measured with scratch script sibling.py over evidence/main_text.json (city name swapped for a placeholder, runs of 5 words compared). On the 11 non-Lahore agency pages, 76.0–85.7% of the text also appears on another city's agency page; a further 7.9–11.7% is repeated from the same city's /umrah-packages/<city> page; only 6.3–12.4% (average 9.1%) is on neither. Compared against every page of the site (scratch script whole_site.py) the share found nowhere else is 5.1–12.4% (average 8.4%). With the city name ignored (scratch script uniq2.py), every one of the 55 pairs among these 11 pages scores 0.59–0.73 for similarity, above the 0.5 line that evidence/INVENTORY.md uses for near-duplicates (its own list shows none of them, only because the city name breaks its match); no pair that includes the Lahore page reaches 0.5, and among the 12 Umrah city pages only 1 pair of 66 does. grep over all 174 HTML files: every /travel-agency-in-<city> page has exactly one inbound link, from /umrah-packages/<city>, and the reverse; no menu, footer, home page, hub or guide links to any of the 24. Google's spam policy page (https://developers.google.com/search/docs/essentials/spam-policies, read 2 Dec 2026) gives as doorway examples 'pages targeted at specific regions or cities that funnel users to one page' and 'substantially similar pages that are closer to search results than a clearly defined, browseable hierarchy'. Whether Google has acted on these pages is not measured: that needs Search Console."
+   }
+  },
+  {
+   "id": "A13-03",
+   "verdict": "confirmed",
+   "note": "Read the structured data on the page files. 24 files contain a second TravelAgency block with an id ending '#localbusiness' and the name 'MavensFly Travel & Tours — <City>' (grep count 24). The Karachi blocks (travel-agency-in-karachi and umrah-packages/karachi, line 86) hold name, url, areaServed City, parentOrganization and telephone, and no address; the Lahore block does carry the full address. Google's local business documentation does list name and address as the required properties. tool/seo/check_schema.mjs lines 15-19 read as quoted. The proposed fix (a Service with provider and areaServed on the 22 non-Lahore pages, delete the block on the 2 Lahore pages) changes nothing a visitor sees, so approval 'none' is right. 'Fake branch' is the specialist's reading, but the missing required field and the city-named agency are facts. Same subject as A07-11; merge when consolidating.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A13-04",
+   "verdict": "reclassified",
+   "note": "The facts are confirmed. grep over every HTML and JS file for maps.google, google.com/maps, goo.gl, g.page, maps.app, openstreetmap, geo, hasMap and latitude returns nothing; the only iframe on the site is the Tag Manager one (168 files). Rendered at 390x844 on the local copy (check.cjs): /contact, /, /about and /travel-agency-in-lahore each have 0 map links and 0 embedded maps, and none of the address elements sits inside a link. The old storefront did open the office in a map app (lib/core/constants/app_constants.dart line 66, contact_screen.dart line 153, footer.dart line 218). office.jpg is used on 10 pages. Directions exist only as one sentence on /travel-agency-in-lahore (line 170). What I do not accept is the severity and one sentence of the reasoning. 'For Google, a map link, a matching address and real photos on the website are the proof that the business really is at that address — the base of any near-me visibility' is not something Google documents: Google's own local-ranking help names relevance, distance and prominence, all drawn mainly from the Business Profile. The real loss is practical: a visitor on a phone cannot tap the address, and a third-floor office is hard to find. The brief says most enquiries end on WhatsApp or a call, and nothing measured shows visits being lost, so this is Medium, not High. Also reported in part as A03-18 and A01-16. owner-visual is right.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "why": "The site's own promise is 'A Lahore office you can walk into', with cash payment at the office. A third-floor office is hard to find from a line of text, and the old storefront let a visitor open the office in a map app with one tap; that was lost in the move to the static site. A visible map link, the same address as the Google profile and real photos also help customers (and anyone checking the listing) see that the office is real. How much weight Google itself gives to a map link on the website is not documented and was not measured."
+   }
+  },
+  {
+   "id": "A13-05",
+   "verdict": "confirmed",
+   "note": "grep over all HTML and JS for opening/office/working/business hours, openingHours, weekday names and am/pm times found no office hours anywhere (the only time-of-day text is about the mataf in a guide). Confirmed the contradicting lines at the cited places: index.html line 281 'A Lahore office you can walk into.'; contact hero 'Visit the office, call, or send an enquiry' (seen rendered); travel-agency-in-lahore lines 170 and 202 'Visits are by appointment'; '24/7 human support' in 19 /apply-visa files and 3 /book files; '24/7 … Personal Support' on /about line 152; 'Real consultants on WhatsApp, seven days a week' in 12 files. Google's Business Profile guidelines (fetched 3 Dec 2026) say businesses that operate only by appointment should not provide hours, which matches the specialist's advice. No hours are invented. Medium and owner-decision are right. Overlaps A03-18 and A01-16 on the missing hours.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A13-06",
+   "verdict": "confirmed",
+   "note": "Read the block at index.html lines 43-72: name, alternateName, slogan, url, logo, telephone, areaServed 'PK', address, sameAs (3), makesOffer (3); no geo, openingHoursSpecification, hasMap, image, priceRange, email or legalName. The same logo line is in 167 files. Re-ran the live check on 3 Dec 2026: https://mavensflytravel.com/logo.png returns 404 and /assets/logo.png returns 200 image/png; the local copy also returns 404 and there is no logo.png in the site root. The fix list separates what can be done now from what needs an owner fact, guesses no coordinates or hours, and adds no rating markup; paymentAccepted 'Bank transfer, Cash' matches what the site says. Nothing visible changes, so approval 'none' is right. The broken logo is also reported as A07-09; merge when consolidating.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  }
+ ],
+ "added_issues": [],
+ "overall": "IN PROGRESS — partial save; remaining verdicts follow."
+}

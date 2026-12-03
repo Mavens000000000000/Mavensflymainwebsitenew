@@ -1,0 +1,37 @@
+{
+ "agent": "01",
+ "verdicts": [
+  {
+   "id": "A01-01",
+   "verdict": "confirmed",
+   "note": "Re-checked at source and re-ran on the local copy (3 Dec 2026). visas/saudi-arabia-umrah/index.html lines 318-321 load only main.js, group-c.js, group-g.js and group-e.js; grep of those four files for fetch(, XMLHttpRequest, sendBeacon, import( and firebase returns 0 matches. main.js lines 471 and 475 set the reference from demoRef(). Local run at http://127.0.0.1:8188/visas/saudi-arabia-umrah: typed a number, attached a passport image and a receipt image, pressed 'Submit application' - the screen showed 'MF-REQ-261203-3450 ... Your application is with our team', window.MF was undefined, window.open was never called and the only off-site requests were the font stylesheet and the tag-manager loader. inventory.json gives 48 content links and 167 header/footer links to the page. The stopgap is sound: /apply-visa/saudi-arabia-umrah does load mf-visa.js, which writes the booking. One caution for the fixer: the 'best fix' is not a no-change drop-in, because mf-visa.js is written against the apply-visa form's element ids (#avPayOpts etc.), not this form's (#vWa, #vPass, #vReceipt); it needs adapting and testing. Critical is right: a visitor can pay PKR 32,000-55,000 and the office never hears of it.",
+   "final_severity": "Critical",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
+  },
+  {
+   "id": "A01-02",
+   "verdict": "confirmed",
+   "note": "Recounted scripts across all 174 HTML files: 148 load no mf-*.js; mf-enquiry.js is on 26 files (/, 404, /plan, /track, 3 /book, 19 /apply-visa), none of which contains gcFlightForm, gcHotelForm, gcTransportForm or gcGroupForm. mf-config.js line 97 sets enquiryWriteEnabled = false. MF.leadCapture.record (the WhatsApp-tap lead writer in mf-attribution.js) is defined but never called anywhere. Local run: the contact form called window.open with a wa.me link carrying name, phone and message, showed no MF-REQ reference and window.MF was undefined; the home form has three selects only and logged 'payload built, write gated off'; the flights form took a WhatsApp number, showed 'Check fares' result text and made no request. inventory.json recount: 1,098 WhatsApp links, 875 with no text= message, 388 tel: links. Contact page lines 131 and 150 do promise a reference for every enquiry. All as stated.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A01-03",
+   "verdict": "corrected",
+   "note": "Re-ran the command on 3 Dec 2026: curl of gtm.js?id=GTM-55QKTLFW returned 200, 332,485 bytes, and the resource block reads \"tags\":[], \"predicates\":[], \"rules\":[] with no G-, AW- or UA- id anywhere in the file. 0 of 174 HTML files call gtag(; mf-analytics.js only defines booking_submit and generate_lead. OWNER-TODO.md lines 119 and 614 do say tracking is live. The finding stands, but the title overstates it: the specialist's own evidence shows Cloudflare's visit-counter script loading, so 'no visitor data' is not established - what is established is that nothing reaches Google Analytics or Google Ads. What the GA4 property itself holds was not checked by anyone (no account connected).",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-account",
+   "corrections": {
+    "title": "Nothing reaches Google Analytics or Google Ads: the Tag Manager container on every page is published empty",
+    "current": "The tag manager loads on every page but the published container has no tags, triggers or rules, so no visit and no action reaches Google Analytics or Google Ads. Cloudflare's own visit counter does load, so basic visit counts may exist in the Cloudflare dashboard (not checked - no account connected). The owner's to-do list says tracking is live and that four conversion signals only need switching on; that described the old site, and the new site's code sends only two of them."
+   }
+  }
+ ],
+ "added_issues": [],
+ "overall": "Check in progress: verdicts so far cover A01-01 to A01-03 only; the remaining issues are still being re-checked at source."
+}

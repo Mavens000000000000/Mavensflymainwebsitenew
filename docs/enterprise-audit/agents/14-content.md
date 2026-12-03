@@ -30,7 +30,7 @@ January.
 - The four policy pages and the instalment offer, read as a customer about to pay.
 - The first screen of the home page on a phone (`home--mobile-fold.jpg`).
 - Web, 3 December 2026: expected dates of Ramadan and Hajj 2027; the UK visitor visa fee.
-- The 270 issues already reported by colleagues, so that I do not repeat them.
+- The roughly 270 issues already reported by colleagues, so that I do not repeat them.
 
 ## 3. What is working — keep it
 
@@ -77,7 +77,7 @@ unsourced "about 2 million pilgrims" figure. Rewrite in section 6.
 PKR 55,000. Nothing explains the difference. On eight pages.
 
 **A14-07 · Medium · "19 countries" means two different lists.**
-The visa list and the application forms each have 19 entries, but not the same 19. Oman,
+The visa list (20 cards) and the application forms (19) do not cover the same countries. Oman,
 Sri Lanka, Vietnam and Cambodia have working forms and appear on no list. The number is on 35
 pages.
 
@@ -137,8 +137,8 @@ I cannot confirm any figure. Please mark each line: correct / change to ___ / re
 | Item | Figure on site | Pages | Note |
 |---|---|---|---|
 | "14-day" / "30-day" / "90-day" | PKR 32,000 / 38,000 / 55,000 | 12 | What do the days mean? (A14-06) |
-| Processing | 3–7 working days | 19 | |
-| Stay | up to 90 days | 5 | |
+| Processing | 3–7 working days | about 19 | |
+| Stay | up to 90 days | 5 or more | Contradicts the 14-day and 30-day tiers |
 
 **Tours (per person)**
 

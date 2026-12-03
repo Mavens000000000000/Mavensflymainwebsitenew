@@ -1,0 +1,25 @@
+{
+ "agent": "18",
+ "verdicts": [
+  {
+   "id": "A18-01",
+   "verdict": "confirmed",
+   "note": "Re-fetched the public container once on 3 Dec 2026 (curl, HTTP 200, 332,485 bytes): version 3, \"tags\":[], \"predicates\":[], \"rules\":[], five built-in macros only; regex search of the file for G-, AW-, UA-, GT-, DC- ids and for fbq, ttq, clarity, hotjar found nothing. Site grep: GTM-55QKTLFW appears 336 times (snippet plus noscript on 168 pages), gtm.start exactly once in 168 files and zero in the 6 redirect stubs; no gtag.js loader and no G- or AW- id anywhere (the only gtag mention is the optional branch in mf-analytics.js lines 23-24). Parsed all 34 files in evidence/lighthouse-raw myself: exactly one googletagmanager.com request per run, none to google-analytics.com or any ad host; Tag Manager 115-116 KB, main thread 108-208 ms on the mobile runs. docs/OWNER-TODO.md lines 119 and 128 read as quoted. Lab timings are labelled as lab numbers. No measurement id is invented; the fix reuses the existing container. Severity and approval are right.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-account",
+   "corrections": {}
+  },
+  {
+   "id": "A18-02",
+   "verdict": "confirmed",
+   "note": "Counted in the HTML myself: 1,098 anchors to wa.me/923257359610 and 388 tel:+923257359610 anchors; 4 pages have 5 WhatsApp links, 125 have 6, the maximum is 24. grep of assets/js: the only analytics calls are bookingSubmit (mf-booking.js:185, mf-visa.js:164) and generateLead (mf-plan.js:103, mf-enquiry.js:77); MF.leadCapture.record is defined at mf-attribution.js:150 and called nowhere. Reproduced on the local copy (scratch agents/18v/verify.js, test V2): clicking the first wa.me link and the first tel: link on the home page left the data layer empty and attempted no save. lib/core/widgets/external_links.dart lines 43 and 66 show the old app logged whatsapp_click and phone_call and filed an intent lead. The five button ids named in the fix exist (sheetResultWa on 168 pages, toolResultWa 1, gcHotelResultWa 1, bkDoneWa 3, avDoneWa 19). The proposed link-click triggers add nothing visible and no duplicate tag; they depend on A18-01 being done first.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-account",
+   "corrections": {}
+  }
+ ],
+ "added_issues": [],
+ "overall": "In progress."
+}

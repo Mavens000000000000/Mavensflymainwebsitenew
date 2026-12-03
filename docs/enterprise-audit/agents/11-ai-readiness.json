@@ -1,0 +1,460 @@
+{
+ "agent": "11",
+ "agent_name": "AIO & AI Search Readiness",
+ "summary": "The basics are right and should be kept: every AI crawler I could test receives the full page, and the pages read the same with scripts switched off, so nothing is hidden from machines. The weaknesses are about trust in the facts, not access: an older copy of the site with a different Dubai visa fee is still served on the staff address and welcomes AI crawlers by name; no page gives a machine a true 'last changed' date; and visa fees exist as data only in sentences that disagree with the page's own table. One layer could not be checked, Cloudflare's AI-crawler switches, and nothing measures AI visits or citations yet. llms.txt and similar fashionable files are not worth priority: Google says it ignores them and no other provider says it reads them.",
+ "scope_covered": [
+  "robots.txt as served, rule by rule, against the crawler pages of OpenAI, Anthropic and Perplexity read on 3 Dec 2026",
+  "What crawler names receive: evidence/live.json (Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot) plus 12 further names requested once each on the live Dubai visa page on 3 Dec 2026",
+  "Readability without scripts: 20 key pages loaded on the local copy with scripts off and on and compared line by line; static against rendered word counts for all 167 pages (inventory.json, sweep.json)",
+  "Structured data on every template (inventory.json), and every typed price compared with the visible text of its page",
+  "Freshness signals: Last-Modified on 167 live pages, sitemap dates, dates in hidden data, a repeat-request (304) test",
+  "The copy on admin.mavensflytravel.com: two pages fetched and compared with the real pages",
+  "llms.txt: the live 404, the stored file web/llms.txt, and the public statements of Google, OpenAI, Anthropic and Perplexity",
+  "Bing: its 2025 and 2026 webmaster posts on AI search; colleagues' findings on verification and IndexNow"
+ ],
+ "not_covered": [
+  "Cloudflare dashboard (AI bot policies, managed robots.txt, AI crawler report): no access; see A11-03",
+  "Whether real, verified AI crawlers are treated like my look-alike requests: needs Cloudflare's report or server logs",
+  "Which AI crawlers have actually visited, and how often: no server logs",
+  "Whether Bing has the site in its index: my one public check returned unrelated results and proves nothing; needs Bing Webmaster Tools",
+  "What ChatGPT, Gemini, Copilot, Perplexity or Meta AI say about MavensFLY today: not tested here; A10-11 gives the owner the eight questions",
+  "Google AI Overviews for Pakistan: cannot be viewed from this location; needs Search Console",
+  "The Firebase copies (mavensfly.web.app, firebaseapp.com) were not re-fetched; A07-07 and A12-05 cover them. A text crawler gets only an empty shell there"
+ ],
+ "strengths": [
+  {
+   "what": "Every AI crawler name tested receives the full, identical page. Keep robots.txt's named 'Allow' entries.",
+   "evidence": "LIVE.md lines 400-414 (Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot: 200, same bytes). My 12 extra names on 3 Dec 2026 (OAI-SearchBot, ChatGPT-User, Claude-User, Claude-SearchBot, Perplexity-User, DuckAssistBot, Applebot and five more): all 200, file identical to the repository copy."
+  },
+  {
+   "what": "robots.txt names the crawlers that matter for answers and blocks none of them. Crawlers it does not name (Claude-SearchBot, DuckAssistBot, Applebot, Meta's user-request fetcher) are allowed by the general rule.",
+   "evidence": "robots.txt lines 8-46; OpenAI's page says OAI-SearchBot 'is for search' and ChatGPT-User is for user actions; Anthropic's lists ClaudeBot, Claude-User and Claude-SearchBot; Perplexity's lists PerplexityBot and Perplexity-User (all read 3 Dec 2026). The served file equals the repository file."
+  },
+  {
+   "what": "The site does not need scripts to be read. This is the single most valuable property for AI crawlers, which fetch HTML and do not run scripts. Do not move content into scripts.",
+   "evidence": "20 key pages compared on the local copy with scripts off and on: 17 identical line for line; the only differences are the doubled lists on /visas and /faqs and three removed 'Book now' links on /umrah-packages, all script faults already reported (A06-05, A06-06). Vercel and MERJ's published test (Dec 2024, found by search 3 Dec 2026) reported that the major AI crawlers do not run scripts."
+  },
+  {
+   "what": "FAQ answers are in the HTML even though they are folded shut on screen, so machines can read all of them.",
+   "evidence": "/faqs: 1,394 words in the HTML against 811 visible when loaded; the difference is the 24 closed answer panels (details elements), not hidden keyword text."
+  },
+  {
+   "what": "Every typed price in the hidden data matches a price shown on the same page.",
+   "evidence": "Script over inventory.json and main_text.json for all pages: every Offer price, low price and high price is present in the page's visible text (0 mismatches)."
+  },
+  {
+   "what": "Prices and visa fees sit in real HTML tables with header cells, and all 20 visa country pages have a fee table.",
+   "evidence": "grep for class=\"fee-table\" finds 20 of 20 country pages; visas/uae/index.html line 155 has thead, th and six fee rows."
+  },
+  {
+   "what": "Phone and WhatsApp are plain links on every page, so an assistant or agent can hand the customer the contact directly.",
+   "evidence": "inventory.json: 0 pages without a wa.me link; tel:+923257359610 present in header and footer."
+  },
+  {
+   "what": "Pages are small and fast for crawlers, and the server answers 'not changed' correctly.",
+   "evidence": "live.json: home 31 KB, Umrah hub 27 KB, first byte in 0.23-0.44 s; If-Modified-Since request on 3 Dec 2026 returned 304."
+  },
+  {
+   "what": "No page restricts snippets or previews, so nothing stops a search engine quoting the text.",
+   "evidence": "inventory.json: no page carries nosnippet or max-snippet in its robots tag."
+  }
+ ],
+ "owner_questions": [
+  "In Cloudflare, what are the AI bot settings today (Search, Agent, Training), and is the managed robots.txt switch off? Two screenshots are enough (A11-03).",
+  "Do you want your pages used to train AI models (Meta, Apple, Amazon, Common Crawl are blocked today; OpenAI, Anthropic and Google are allowed)? A10-07 sets out the choice; either answer is fine, but it should be one decision.",
+  "Do you want llms.txt back at all? My advice is last or never; if yes, without prices and with the Ramadan dates corrected (A11-04).",
+  "Are the visa fees printed on the 20 country pages current, and may they be shown together in one table on /visas (A11-07)?",
+  "Will you set up Bing Webmaster Tools (about 10 minutes, by import from Search Console) so AI citations can be counted (A11-06)?"
+ ],
+ "scorecard": [
+  {
+   "template": "Home (1 page)",
+   "access": "Good",
+   "readable_without_scripts": "Good: 1,072 words with scripts off and on, identical",
+   "facts_as_data": "Fair: business block, 3 questions; no prices typed",
+   "freshness": "Weak: no date; a question still says 2026 (A09-05)",
+   "note": "Company described four ways (A10-01)"
+  },
+  {
+   "template": "Umrah hub /umrah-packages (1)",
+   "access": "Good",
+   "readable_without_scripts": "Good: complete without scripts; the script removes 3 'Book now' links (A06-06)",
+   "facts_as_data": "Good: 3 typed prices, all matching the visible text",
+   "freshness": "Weak: no date, no price validity",
+   "note": ""
+  },
+  {
+   "template": "Package pages (10)",
+   "access": "Good",
+   "readable_without_scripts": "Good: identical (tested /package/umrah-economy-15)",
+   "facts_as_data": "Good for price; trip length and inclusions are sentences only",
+   "freshness": "Weak",
+   "note": "Hotel names and dates absent (A19-01)"
+  },
+  {
+   "template": "Umrah city and length pages (20)",
+   "access": "Good",
+   "readable_without_scripts": "Good",
+   "facts_as_data": "Fair: 8 repeat a package price; 12 declare a local agency (A07-11)",
+   "freshness": "Weak",
+   "note": "5-day and 7-day pages near-identical (A07-13)"
+  },
+  {
+   "template": "Visa hub /visas (1)",
+   "access": "Good",
+   "readable_without_scripts": "Good: 20 cards once; with scripts 40 (A06-05)",
+   "facts_as_data": "Weak: 19 cards say 'confirmed on enquiry'",
+   "freshness": "Weak",
+   "note": "See A11-07"
+  },
+  {
+   "template": "Visa country pages (20)",
+   "access": "Good",
+   "readable_without_scripts": "Good: identical (tested /visas/uae)",
+   "facts_as_data": "Fair: real fee table in the page; in data the fee is a sentence that disagrees with the table on 11 pages (A09-04)",
+   "freshness": "Weak: no 'checked on' date",
+   "note": "Strongest factual pages on the site once the fee conflict is fixed"
+  },
+  {
+   "template": "Visa application forms (19)",
+   "access": "Open, should not be (A07-03)",
+   "readable_without_scripts": "Text is form steps; nothing to quote",
+   "facts_as_data": "None needed",
+   "freshness": "n/a",
+   "note": "Keep out of search"
+  },
+  {
+   "template": "Guides (26) and guide list",
+   "access": "Good",
+   "readable_without_scripts": "Good: identical (tested 2 guides and the list)",
+   "facts_as_data": "Fair: Article block with dates; no author, no image",
+   "freshness": "Weak: one shared date on all 26, none visible (A10-02)",
+   "note": "No sources linked (A10-03)"
+  },
+  {
+   "template": "Destinations (20) and list",
+   "access": "Good",
+   "readable_without_scripts": "Good",
+   "facts_as_data": "Weak: name and one line",
+   "freshness": "Weak",
+   "note": ""
+  },
+  {
+   "template": "Tours, flights, hotels, transport, group tickets (5)",
+   "access": "Good",
+   "readable_without_scripts": "Good: identical (tested 4)",
+   "facts_as_data": "Fair: prices in visible tables; none typed",
+   "freshness": "Weak (A10-05)",
+   "note": ""
+  },
+  {
+   "template": "'Travel agency in <city>' (12)",
+   "access": "Good",
+   "readable_without_scripts": "Good",
+   "facts_as_data": "Misleading: a local agency is declared where there is no office (A07-11)",
+   "freshness": "Weak",
+   "note": ""
+  },
+  {
+   "template": "FAQ page (1)",
+   "access": "Good",
+   "readable_without_scripts": "Good: all 24 answers are in the HTML; scripts double the guide list (A06-05)",
+   "facts_as_data": "Good: question-and-answer block",
+   "freshness": "Weak",
+   "note": "14 answers point elsewhere (A09-03)"
+  },
+  {
+   "template": "About, Contact (2)",
+   "access": "Good",
+   "readable_without_scripts": "Good: identical",
+   "facts_as_data": "Fair: business block only; no hours, email or map point (A13-06)",
+   "freshness": "n/a",
+   "note": "About has no inbound link (A12-03)"
+  },
+  {
+   "template": "Tools: track, plan, account, booking forms, assistant (8)",
+   "access": "Good",
+   "readable_without_scripts": "Static explanation only",
+   "facts_as_data": "None needed",
+   "freshness": "n/a",
+   "note": "No value to AI search; no harm"
+  }
+ ],
+ "worth_doing_in_order_of_confidence": [
+  "1. Redirect the old copy on the staff address and close its robots.txt (A11-01, A07-08). High confidence: removes a second version of the facts.",
+  "2. One fee per visa on the visible page (A09-04, A19-07), then dated prices (A09-05, A10-05). High confidence: this is the text assistants lift.",
+  "3. Check Cloudflare's AI settings and record them (A11-03). High confidence that it matters if wrong; five minutes.",
+  "4. True per-page dates in the sitemap and hidden data (A11-02, A07-06). Medium-high: Bing states it uses them.",
+  "5. Bing Webmaster Tools and the IndexNow key (A12-08, A07-19, A11-06). Medium-high: Copilot and ChatGPT search draw on Bing; also gives the only free citation count.",
+  "6. One visa comparison table on /visas (A11-07). Medium: useful to customers regardless of AI.",
+  "7. Typed visa fees generated from the single price file (A11-05). Low-medium: no provider confirms using them."
+ ],
+ "not_worth_doing": [
+  "llms.txt as a priority, and llms-full.txt at all: Google says it ignores them; OpenAI, Anthropic and Perplexity do not say they read them (A11-04).",
+  "Markdown copies of pages for AI: Google's page names Markdown among the things it does not use; the HTML is already clean and script-free.",
+  "More FAQ, HowTo or 'speakable' markup: no special display in Google any more (A09-09) and no AI provider asks for it.",
+  "Bulk pages written for AI, or one page per question: the site already has near-duplicate city pages (A07-13, A12-02); more would dilute it.",
+  "Paid 'AI submission' or 'GEO indexing' services: there is no submission channel for ChatGPT, Claude or Perplexity; Bing's free IndexNow is the only real one.",
+  "Changing robots.txt again to chase crawler names: the general rule already admits unnamed crawlers; only the training choice (A10-07) is open."
+ ],
+ "issues": [
+  {
+   "id": "A11-01",
+   "title": "The staff address serves a second, older copy of the site that AI crawlers are invited to read, with different visa fees",
+   "affected": "admin.mavensflytravel.com/<any public path> (old storefront pages); its robots.txt",
+   "evidence": "Adds the AI-crawler view to A07-08, which documents the copy and its fix. Fetched on 3 Dec 2026 (files admin_visas_uae.html and admin_umrah-packages.html in my scratch folder): https://admin.mavensflytravel.com/visas/uae and /umrah-packages both answer 200 with full text in the HTML, so a crawler that does not run scripts can read them. 1) That host serves the same robots.txt as the real site (LIVE.md line 370: 1,547 bytes), so GPTBot, OAI-SearchBot, ChatGPT-User, PerplexityBot, ClaudeBot and Claude-User are allowed there by name. 2) 49 of the 50 links in the copied Dubai visa page are relative, so a crawler that lands on one copied page stays on the staff address and can walk the whole old site. 3) The facts differ: the real Dubai visa page has a fee table starting at PKR 27,000 (30 days) and PKR 40,000 (60 days); neither figure is anywhere in the copy, which gives only the range 'approx PKR 20,000-32,000'. The copy has 659 words against 947 on the real page. 4) The copy looks newer to a machine: its Last-Modified header said 2 Dec 2026, the real page says 28 Nov 2026. 5) Each copied page carries a canonical tag naming the real site and no 'noindex'. Google treats a canonical tag as a strong hint (A12-05). The crawler pages of OpenAI, Anthropic and Perplexity, read on 3 Dec 2026, say nothing about canonical tags, so I cannot assume their crawlers follow it. Whether any AI crawler has actually fetched the copy was not measured (no server logs).",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 368,
+     "text": "| admin.mavensflytravel.com | `/umrah-packages` | 200 |"
+    },
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 370,
+     "text": "| admin.mavensflytravel.com | `/robots.txt` | 200 |  | 1547 |"
+    },
+    {
+     "root": "site",
+     "file": "robots.txt",
+     "line": 3,
+     "text": "# AI answer engines are explicitly allowed for GEO/AIO visibility."
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 155,
+     "text": "<td>30 days · single entry (adult)</td><td class=\"num\">PKR 27,000</td>"
+    }
+   ],
+   "current": "Two readable versions of the company's pages are on the internet. The older one sits on the staff address, welcomes AI crawlers by name and states a different Dubai visa fee from the real site.",
+   "why": "An AI assistant answers from whichever copy it fetched. If it fetched the old copy it can quote a fee the company no longer shows, and send the customer to a staff address instead of the real site. Unlike Google, the AI providers do not say they merge copies.",
+   "solution": "Do the redirect in A07-08: every public path on admin.mavensflytravel.com answers 301 to the same path on https://mavensflytravel.com; only /admin and what the console needs stay. Then give the staff host its own two-line robots.txt (User-agent: * / Disallow: /) so no crawler is invited there. Check afterwards with: curl -I https://admin.mavensflytravel.com/visas/uae (expect 301) and curl https://admin.mavensflytravel.com/robots.txt (expect Disallow: /).",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "One version of every price. An assistant can no longer quote the old Dubai fee or point a customer at the staff address.",
+   "technical_benefit": "Removes a crawlable duplicate host; one source for every fact; the staff console stops being advertised to crawlers.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "Mavensflymainwebsitenew"
+  },
+  {
+   "id": "A11-02",
+   "title": "No page tells a machine when it last changed: all 167 pages carry the same date stamp, the day the site was published",
+   "affected": "All 167 live pages (Last-Modified header), sitemap.xml, the 26 guide pages' hidden dates, Dockerfile",
+   "evidence": "Three places can tell a crawler how fresh a page is. None works per page. 1) Header: in evidence/live.json all 167 pages that answer 200 return the identical header 'last-modified: Sat, 28 Nov 2026 01:22:09 GMT' (counted with a script; one value, 167 pages). It is the time the site image was built, because the Dockerfile copies every file in one step. 2) Sitemap: 133 entries carry dates from 29 Oct to 18 Nov 2026, all older than the pages themselves (A07-06). 3) Hidden data: only the 26 guides carry a date, and all 26 say dateModified 2026-11-18 (A10-02). The other 141 pages have no date in data, and no page shows one to the reader (A09-05, A10-05). What works: a repeat request with 'If-Modified-Since' got a correct 304 'not changed' answer on 3 Dec 2026, so the server side of the mechanism is sound; only the dates are meaningless. Why it matters for AI search: Bing's webmaster blog of 31 July 2025 ('Keeping Content Discoverable with Sitemaps in AI Powered Search', read 3 Dec 2026) says 'The lastmod field in your sitemap remains a key signal' and 'Avoid setting lastmod to the time your sitemap was generated unless the content on that URL was actually updated.' Copilot and ChatGPT search draw on Bing's index.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "live.json",
+     "line": 35,
+     "text": "\"last-modified\": \"Sat, 28 Nov 2026 01:22:09 GMT\""
+    },
+    {
+     "root": "site",
+     "file": "Dockerfile",
+     "line": 7,
+     "text": "COPY . /usr/share/nginx/html"
+    },
+    {
+     "root": "site",
+     "file": "sitemap.xml",
+     "line": 73,
+     "text": "<loc>https://mavensflytravel.com/guides/ihram-guide</loc><lastmod>2026-11-18</lastmod>"
+    },
+    {
+     "root": "site",
+     "file": "guides/ihram-guide/index.html",
+     "line": 86,
+     "text": "\"datePublished\":\"2026-07-04\",\"dateModified\":\"2026-11-18\""
+    }
+   ],
+   "current": "When a price changes on one page, every signal a crawler can read says either 'everything changed on publish day' or 'nothing changed since November'. A crawler cannot tell which page to read again.",
+   "why": "AI search engines prefer and re-read pages they can see are current. Prices and visa rules here change with the season; a stale copy in an AI index means stale prices quoted to customers.",
+   "solution": "One small publish script, no visible change: for each page take the date of its last real change from the site's change history (git log -1 --format=%cs -- <file>). Write that date into (a) the page's line in sitemap.xml and (b) the dateModified field of pages that have one. This is the same script A07-06 asks for; build it once. When the 'prices checked on' date goes on the pages (A09-05, A10-05), use the same value so the visible date and the machine date agree. Optional: set each file's time from the same date before the image is built, so the Last-Modified header is true too. Do not stamp every page with today's date; Bing's post warns against exactly that.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "When a price or rule is updated, search engines and AI assistants pick up the new figure sooner and stop quoting the old one.",
+   "technical_benefit": "Accurate lastmod, dateModified and Last-Modified per URL; efficient re-crawling; works with IndexNow once its key is restored (A07-19).",
+   "effort": "M",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A11-03",
+   "title": "Cloudflare's AI-crawler settings cannot be seen from outside, were wrong once before, and the repair note the site points to is missing",
+   "affected": "Cloudflare account for mavensflytravel.com (AI bot settings, managed robots.txt); robots.txt lines 4-6",
+   "evidence": "What I could test: on 3 Dec 2026 I requested https://mavensflytravel.com/visas/uae once under each of 12 crawler names (OAI-SearchBot, ChatGPT-User, Claude-User, Claude-SearchBot, Perplexity-User, DuckAssistBot, Applebot, meta-externalagent, meta-externalfetcher, Amazonbot, CCBot, Bytespider). All 12 received status 200 and a page byte-for-byte identical to the file in the repository (results in live/bots.txt in my scratch folder). LIVE.md lines 406-414 show the same for GPTBot, ClaudeBot and PerplexityBot. The robots.txt served today is identical to the repository file, with no block added by Cloudflare. What I could not test: my requests came from a data-centre address using the crawler's name only. Cloudflare can treat a genuine, verified crawler differently from a look-alike, and its dashboard is not available to me. Why it needs a look: robots.txt itself records that Cloudflare used to add its own block to the file and refers to a note, ROBOTS-CLOUDFLARE-FIX.md; that note exists in neither repository (searched both). Cloudflare's change log of 1 July 2026 (read 3 Dec 2026) describes new AI controls that sort crawlers into Search, Agent and Training, each set to allow, block, or block on pages with adverts, with new defaults for domains added from 15 September 2026. That page does not say how existing domains were treated.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "robots.txt",
+     "line": 5,
+     "text": "# prepending its Managed robots.txt block (see ROBOTS-CLOUDFLARE-FIX.md §5)."
+    },
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 406,
+     "text": "| GPTBot | `/` | 200 | 31319 | cloudflare |"
+    }
+   ],
+   "current": "Everything measurable says AI crawlers get in. The one control that could silently shut them out sits in an account I cannot see, has interfered before, and the written instructions for it are gone.",
+   "why": "If a Cloudflare switch blocks AI search or agent crawlers, the careful robots.txt is worthless and nobody would notice: no error appears on the site.",
+   "solution": "Owner, 5 minutes in Cloudflare, send two screenshots: 1) Security > Settings > the AI bot policy screen (older name 'Block AI bots'; newer name 'Configure AI bot traffic policies'): Search and Agent should be 'allow'; Training is the owner's choice (see A10-07). 2) The managed robots.txt switch: it should be off, as the comment in robots.txt requires. While there, open the AI crawler report (called 'AI Crawl Control' when last documented): it lists which AI crawlers really visited and how often, which is the only crawl record this audit has no access to. Then write the settings down in docs (a short CLOUDFLARE-AI-SETTINGS.md) and correct the pointer in robots.txt line 5.",
+   "severity": "Medium",
+   "status": "needs-owner-data",
+   "business_benefit": "Certainty that ChatGPT, Perplexity, Claude and Copilot can read the site, and a first real count of which of them do.",
+   "technical_benefit": "Closes the only unverified layer between crawlers and the pages; documents a setting that has already caused one fault.",
+   "effort": "S",
+   "approval": "owner-account",
+   "change_type": "external-account",
+   "fix_repo": "Cloudflare"
+  },
+  {
+   "id": "A11-04",
+   "title": "llms.txt and five other fashionable 'AI SEO' tasks: no AI provider says it reads them; do them last or not at all",
+   "affected": "/llms.txt (404 today), web/llms.txt in this repository, docs/SEO-PLAN.md",
+   "evidence": "A10-08 records that llms.txt was lost in the move. My lane adds the honest value of the file. Read on 3 Dec 2026: Google's 'AI features and your website' page says 'You don't need to create new machine readable files, AI text files, markup, or Markdown to appear in Google Search' and that creating llms.txt 'will neither harm nor help', 'as Google Search ignores them'. OpenAI's crawler page (developers.openai.com/api/docs/bots), Anthropic's crawler article and Perplexity's crawler page each describe robots.txt as the control and do not mention llms.txt as something their crawlers read. An industry study found by search the same day (Ahrefs, 137,000 sites) is titled '97% of llms.txt Files Never Get Read'; I did not check its method. Second point: the stored file must not be published as it is. It gives Ramadan 2027 as '18 February to 19 March 2027'; the website says 8 February to 9 March 2027 on every page that mentions it. It also repeats the instalment figures (PKR 220,000 and PKR 55,000), which would make it one more place a price must be changed by hand (A05-03). The plan in docs/SEO-PLAN.md still lists the file as 'served live'. The other five tasks I looked for and found no provider statement supporting: a longer llms-full.txt; Markdown copies of pages; more FAQ, HowTo or 'speakable' markup (Google retired the FAQ display, A09-09); pages written in bulk for AI; paid 'AI submission' services. Google's page says structured data 'isn't required for generative AI search, and there's no special schema.org markup you need to add'.",
+   "quotes": [
+    {
+     "root": "evidence",
+     "file": "LIVE.md",
+     "line": 296,
+     "text": "| `/llms.txt` | 404 | text/html | 11184 | no-cache |"
+    },
+    {
+     "root": "console",
+     "file": "web/llms.txt",
+     "line": 17,
+     "text": "> 18 February to 19 March 2027, subject to the sighting of the moon; Ramadan"
+    },
+    {
+     "root": "site",
+     "file": "ramadan-umrah-packages-2027/index.html",
+     "line": 137,
+     "text": "an estimated 8 February to 9 March 2027, subject to the sighting of the moon"
+    },
+    {
+     "root": "console",
+     "file": "web/llms.txt",
+     "line": 25,
+     "text": "40% advance (PKR 220,000), balance in 6 monthly installments of PKR 55,000"
+    },
+    {
+     "root": "console",
+     "file": "docs/SEO-PLAN.md",
+     "line": 14,
+     "text": "+ `web/llms.txt`, both served live."
+    }
+   ],
+   "current": "The file is missing, the plan says it is live, and the stored copy contradicts the website on the Ramadan dates.",
+   "why": "Time is short and this is the item most often sold as an AI quick win. Publishing the stored file would add a wrong Ramadan date to the internet under the company's name; skipping it costs nothing measurable.",
+   "solution": "Treat llms.txt as optional and last. If the owner wants it back (A10-08): first correct the Ramadan dates to match the website, remove every price and instalment figure (link to the price pages instead), keep it under about 40 lines, and publish it in the same change as the company-facts fix (A10-01). Correct the 'served live' line in docs/SEO-PLAN.md either way. Do not build llms-full.txt, Markdown copies, extra FAQ/HowTo/speakable markup, bulk AI-written pages, or pay for 'AI indexing'. Spend the time on the items colleagues rank higher: one fee per visa (A09-04), dated prices (A09-05, A10-05), direct answers on the page (A09-01).",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "Protects the budget for the work that changes what AI assistants say, and stops a wrong Ramadan date being published.",
+   "technical_benefit": "Avoids one more hand-maintained copy of prices and dates; keeps the plan document truthful.",
+   "effort": "S",
+   "approval": "owner-decision",
+   "change_type": "process",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A11-05",
+   "title": "Only package prices exist as data; visa fees, processing times and trip lengths are sentences a machine has to interpret",
+   "affected": "20 /visas/<country> pages, 10 /package/ pages, 20 /destinations/ pages, /tours, /flights, /hotels, /transport",
+   "evidence": "Read from evidence/inventory.json (structured data of every page) and the page files. Packages (10 pages): each has a Product block with a typed price and currency, for example price 285000, PKR. Every typed price also appears in the visible text of its page (I compared all pages by script; no mismatch). Length of trip and what is included exist only inside the description sentence. The seven tour pages add a TouristTrip block that holds a name and description only: no length, no itinerary. Visa pages (20): the Service block has a name and a provider and no fee. The fee, the processing time and the length of stay appear as data only inside FAQ answer sentences, and on 11 of 19 pages that sentence gives a different fee from the page's own table (A09-04). On the Dubai page the table says PKR 27,000 while the FAQ answer in the data says 'approx PKR 20,000-32,000'. Destinations (20): name and a one-line description. Tours, flights, hotels, transport: prices are in visible HTML tables only. What is good: the visible fee and price tables are real HTML tables with header cells, which is the form text-reading crawlers handle best, and all 20 country pages have one. Honest limit: Google's AI page (read 3 Dec 2026) says structured data 'isn't required for generative AI search'. No AI provider publishes how it uses typed prices. So this is a tidy-up with uncertain gain, not a defect.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "package/umrah-economy-15/index.html",
+     "line": 86,
+     "text": "\"price\":\"285000\",\"priceCurrency\":\"PKR\""
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 86,
+     "text": "\"@type\":\"Service\",\"name\":\"United Arab Emirates (Dubai) visa assistance for Pakistani citizens\",\"serviceType\":\"Visa assistance\""
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 89,
+     "text": "\"text\":\"30-day single-entry approx PKR 20,000–32,000; 60-day single-entry approx PKR 32,000–52,000"
+    },
+    {
+     "root": "site",
+     "file": "package/dubai-tour/index.html",
+     "line": 92,
+     "text": "\"@type\":\"TouristTrip\",\"name\":\"Dubai Tour from Lahore\""
+    }
+   ],
+   "current": "A machine gets one clean, typed price for each package. For a visa it gets two sentences that disagree and has to pick one.",
+   "why": "An assistant asked 'what does MavensFLY charge for a Dubai visa?' is most likely to lift the short question-and-answer sentence. Today that sentence is the older range, not the PKR 27,000 the company shows in its table.",
+   "solution": "Order matters. 1) First make the visible page right: one fee per visa (A09-04, A19-07). That alone fixes most of what an assistant reads. 2) When prices move into one data file (A05-03), generate three things from it so they cannot disagree: the visible table, the FAQ answer sentence, and a typed offer on the visa Service block (price, PKR, and a 'valid until' date the owner will honour). 3) From the same file add the trip length to each package and tour block. Do not add new kinds of markup beyond this; see A11-04.",
+   "severity": "Low",
+   "status": "recommendation",
+   "business_benefit": "Assistants and search engines repeat the fee the company actually charges, with a date, instead of an old range.",
+   "technical_benefit": "Typed, dated prices generated from one source; removes the table-versus-FAQ conflict at its root.",
+   "effort": "M",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "A11-06",
+   "title": "Nothing measures AI today: which crawlers visit, whether any assistant cites the site, or whether a chat sent a visitor",
+   "affected": "Measurement: Bing Webmaster Tools, Cloudflare, Google Analytics (none connected)",
+   "evidence": "Not measured, and it cannot be from here: there are no server logs, the Tag Manager container is empty (A18-01), Bing shows no sign of being set up (A12-08), and Cloudflare's dashboard is closed to me. I tried a public check of Bing's index on 3 Dec 2026 (the query site:mavensflytravel.com fetched from bing.com): the page returned only unrelated results from a Microsoft help site, so it proves nothing either way, and DuckDuckGo answered with a robot check. Colleagues' searches did not find the site either (A08-16, A10-06). Three free sources would give the owner real numbers. 1) Bing Webmaster Tools: Bing's blog of 10 February 2026 (read 3 Dec 2026) announced an 'AI Performance' report in public preview that 'Shows the total number of citations that are displayed as sources in AI-generated answers', per page, across 'Microsoft Copilot, AI-generated summaries in Bing, and select partner integrations'. 2) Cloudflare's AI crawler report: which AI crawlers fetched the site and how often (A11-03). 3) Once Google Analytics is collecting (A18-01): visits whose referrer is chatgpt.com, perplexity.ai, copilot.microsoft.com, gemini.google.com or claude.ai. A10-11 adds the manual check: ask the assistants eight questions and note the answers.",
+   "quotes": [],
+   "current": "The owner cannot tell whether any of the AI work has had an effect, because nothing counts it.",
+   "why": "Without a starting number, every 'AI SEO' claim made to the owner later is unprovable, and real gains from the content fixes cannot be seen.",
+   "solution": "In this order, about an hour in total: 1) Set up Bing Webmaster Tools by importing from Google Search Console (A12-08) and note the AI Performance citation count and the indexed-page count as the starting figures. 2) Screenshot Cloudflare's AI crawler report (A11-03). 3) When Analytics is connected, add one saved report that groups the five AI referrers above. 4) Repeat the eight questions of A10-11 once a month and keep the answers in one sheet. Report the four numbers monthly; expect small numbers at first.",
+   "severity": "Enhancement",
+   "status": "opportunity",
+   "business_benefit": "A monthly, factual answer to 'is AI sending us customers?' at no cost.",
+   "technical_benefit": "Baseline for AI citations, crawler activity and AI referrals; lets later changes be judged by results.",
+   "effort": "S",
+   "approval": "owner-account",
+   "change_type": "external-account",
+   "fix_repo": "Other"
+  },
+  {
+   "id": "A11-07",
+   "title": "Opportunity: one visa table on /visas (20 countries, fee, processing time). The hub tells machines 'confirmed on enquiry' 19 times",
+   "affected": "/visas (hub); source data on the 20 /visas/<country> pages",
+   "evidence": "With scripts off, which is how text crawlers read it, /visas shows 20 cards once. 19 of them carry the same sentence, 'Visit visa — requirements, fees and processing time confirmed on enquiry.', and a WhatsApp link (counted in visas/index.html; A07-02 covers the missing links to the country pages). Yet every one of the 20 country pages already has a fee table and a processing time, which I extracted by script: for example Malaysia PKR 20,000 and 3-5 working days, Turkey e-Visa PKR 24,000 and 2-4 days, UAE 30 days PKR 27,000 and 3-5 working days, United Kingdom PKR 55,000 and 3-6 weeks. These are figures printed on the website, not checked against any embassy. So the facts an assistant needs for 'visa fee for X from Pakistan' exist, spread over 20 pages that the hub does not link to, and the hub itself states none of them. Bing's guidance of 10 February 2026 on being cited in AI answers (read 3 Dec 2026) says 'Clear headings, tables, and FAQ sections help surface key information.'",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "visas/index.html",
+     "line": 137,
+     "text": "<h3>Turkey</h3><p>Visit visa — requirements, fees and processing time confirmed on enquiry.</p>"
+    },
+    {
+     "root": "site",
+     "file": "visas/uae/index.html",
+     "line": 155,
+     "text": "<td>30 days · single entry (adult)</td><td class=\"num\">PKR 27,000</td>"
+    }
+   ],
+   "current": "The page most likely to be fetched for a visa question says nothing a machine or a customer can quote for 19 of 20 countries.",
+   "why": "A single comparison table is the easiest thing on a page for an assistant to lift and credit. A19-03 found the Dubai fee undercuts two rivals; today no hub page says so.",
+   "solution": "After the fee conflicts are settled (A09-04, A19-07) and the owner has confirmed the figures: add one plain HTML table to /visas with a row per country: country (linked to its page), visa type, fee from, processing time, and a 'checked on' date under it. Put the same fee and time on each card. Generate the table from the same price file as the country pages (A05-03) so it cannot drift. Needs the owner's approval of the figures and of the look (screenshots first).",
+   "severity": "Enhancement",
+   "status": "opportunity",
+   "business_benefit": "One page that answers 'how much and how long' for all 20 visas, for customers and for AI assistants, and shows where MavensFLY is cheaper.",
+   "technical_benefit": "A dated, linked comparison table in the HTML; gives the 19 country pages a link from the hub (A07-02).",
+   "effort": "M",
+   "approval": "owner-content",
+   "change_type": "content",
+   "fix_repo": "MavensflyHTML"
+  }
+ ]
+}

@@ -1,0 +1,614 @@
+"""The Chief Auditor's hand-written content: verdict, priorities, roadmap, status,
+decisions, search plan. One source for both the Markdown report and the
+phone-readable page, so the two cannot disagree.
+
+Markup understood by both renderers: **bold**, `code`, [text](https://...),
+{{A08-01}} (printed as the master finding that issue was merged into) and
+{{count:masters}} style live counts. Write for a non-technical owner reading on
+a phone: plain words, short sentences, the most important thing first.
+"""
+import json
+import os
+
+_REG = os.environ.get("MF_AUDIT_REG") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "enterprise-audit", "register"))
+_AGENTS = json.load(open(os.path.join(_REG, "agents.json"), encoding="utf-8"))
+N_AGENTS = len(_AGENTS)
+N_RECHECKED = sum(1 for a in _AGENTS if a.get("verified_by_skeptic"))
+ALL_IN = N_AGENTS >= 20
+ALL_RECHECKED = ALL_IN and N_RECHECKED == N_AGENTS
+
+PACK = "https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um"
+DATE = "3 December 2026"
+PAGES_AUDITED = 168
+INTRO = ("One report for the whole public website: what was checked, what is wrong, what is already repaired and what needs you. "
+         "**Nothing on the live site has been changed.**")
+
+# ---------------------------------------------------------------------------- summary
+VERDICT = [
+    "The website is well built and honestly written. It is not yet doing its job, which is to bring you enquiries you can see and follow up.",
+    "Three things stand in the way. **Most enquiries leave no trace:** several forms save nothing, WhatsApp and call taps are counted nowhere, and the "
+    "tracking container on every page is empty ({{A15-03, A15-05, A18-01}}). **Customers cannot find what is already written:** the menus reach 7 of "
+    "the 168 pages ({{A07-01}}). **Google has not been read:** the site appeared in none of 24 test searches, and the last recorded look at Search "
+    "Console was on 16 November, before the new site replaced the old one ({{A08-16, A12-01}}).",
+    "One finding is critical. The Umrah visa card on `/visas/saudi-arabia-umrah` takes a passport copy and a bank receipt, shows a reference number "
+    "and saves nothing ({{A01-01}}). The repair is written and tested. It waits for your approval as item A1 of the approval pack.",
+    "None of this needs a rebuild. Pages are complete before any script runs, nothing shifts on a phone, there is no broken link on 168 pages and the "
+    "three core Umrah prices agree everywhere. The work is to connect the forms and the counting, correct what customers can see is unfinished, and "
+    "put proof beside the claims the site makes.",
+]
+
+TOP = [
+    {"title": "A visa form that saves nothing",
+     "text": "Critical. A customer can pay, upload a passport and believe they have applied while your team receives nothing. Repaired and tested; "
+             "waiting for your approval as A1 in the approval pack.",
+     "refs": ["A01-01"]},
+    {"title": "Booking and visa forms say “received” too early",
+     "text": "“Booking received!” and a reference appear before anything is saved. If the save fails or the connection stalls, nobody is told. The "
+             "same forms refuse photos over 600 KB, tick files of the wrong kind and then drop them, and accept PDF receipts the staff console cannot open.",
+     "refs": ["A05-02", "A15-08", "AQC-01", "A17-05"]},
+    {"title": "Enquiries that are never saved or counted",
+     "text": "The hotel, flight, group-ticket, transport and contact forms, and the Enquire panel on every page, keep nothing unless the visitor "
+             "presses Send in WhatsApp. No visit, WhatsApp tap or call tap is counted, so you cannot see where customers come from.",
+     "refs": ["A15-03", "A15-05", "A18-01"]},
+    {"title": "Customers cannot find most of the site",
+     "text": "Menus and footer reach 7 pages. 88 pages, including Hajj, flights, hotels and all four policies, cannot be reached from the home page. "
+             "On the visa page, 19 of 20 country cards open WhatsApp instead of the country page that shows the fee. Design proposals B2 and B5 answer both.",
+     "refs": ["A07-01", "A03-05", "A03-15"]},
+    {"title": "Customers can see that the site is unfinished or out of date",
+     "text": "Builder’s notes on 166 pages (repair ready, A3 and A4). All four policy pages open with a notice that their wording is a placeholder. "
+             "37 titles still say 2026. The Hajj page urges registration before a deadline that passed on 30 November. 14 visa pages show two fees for one visa.",
+     "refs": ["A15-09", "A01-08", "A08-03", "A08-04", "A19-07"]},
+    {"title": "Claims with no proof beside them",
+     "text": "“Government Registered” is on every page with no register or number named. “Since 2014” and “10K+ travellers” stand unproven. The "
+             "reviews page is empty while all ten rival sites compared show reviews or a rating. Only you can supply the proof; nothing may be invented.",
+     "refs": ["A02-02", "A13-09"]},
+    {"title": "Google and Google Maps have not been read",
+     "text": "Nobody knows which pages Google holds today or where the site ranks, and the Business Profile could not be checked from outside. "
+             "Both need your Google account. Until then every ranking statement would be a guess, so this report makes none.",
+     "refs": ["A12-01", "A08-16", "A13-10"]},
+    {"title": "Risks behind the scenes",
+     "text": "The database rules let a stranger set fields only staff should set. No backup of the customer database was found. The staff console’s "
+             "automatic checks have failed on every change since 2 October. Prices are typed by hand into up to 45 files, and the console’s price "
+             "editor no longer changes the website.",
+     "refs": ["A17-03", "A05-18", "A05-10", "A05-03", "A05-04"]},
+    {"title": "Phones on slow data wait for the main picture",
+     "text": "In the lab the main picture arrived in 3.9 to 7.0 seconds on a simulated slow phone, against a target of 2.5. The first repairs are "
+             "ready and cut the first paint from about 2.6 seconds to 0.8. The rest needs lighter photographs, which is a visible change for you to approve.",
+     "refs": ["A06-03", "A06-01"]},
+]
+
+KEEP = [
+    "Every page is finished HTML before any script runs, so Google, AI tools and slow phones all receive the whole page.",
+    "Nothing jumps while a page loads: layout shift measured 0 on all 168 pages on a phone.",
+    "No broken link on 168 pages and no script error in normal use.",
+    "Every page has its own title and description, names its official address and carries structured data.",
+    "The three core Umrah prices are the same on every page, and prices are stated up front.",
+    "Plain, honest writing on the Umrah, payment and guide pages, including the line that the office is in Lahore on the city pages.",
+    "298 question-and-answer rows on 74 pages: a lot of answer material is already written.",
+    "The trip planner, the three booking pages and the 19 visa application forms are wired to save into your staff console.",
+    "Accessibility scored 98 to 100 in the lab on all 16 pages tested.",
+    "Tag Manager is installed once on every page and two clean events already fire after a real save. They need connecting, not rebuilding.",
+]
+
+DONE_INTRO = (f"Repairs are written, tested and pushed to two branches. None is live. Each goes live only when you say so in the "
+              f"[approval pack]({PACK}).")
+DONE = [
+    {"title": "Invisible technical fixes", "status": "Tested",
+     "text": "Eight commits covering eleven findings a visitor cannot see: security headers, one-step redirects, forms kept out of Google again, a "
+             "correct sitemap, fonts served by your own site, the top picture loaded first. Every page was compared before and after at phone and "
+             "desktop width: 334 of 336 views identical, the other 2 a repaired “&amp;”."},
+    {"title": "Five bugs visitors can see (A1 to A5)", "status": "Awaiting approval",
+     "text": "The Umrah visa form that saves nothing; visa countries and guides listed twice; the “Live URL” note on 166 pages and a breadcrumb that "
+             "could not be tapped; builder’s notes inside customer text; and “Book now” removed from the three Umrah package cards by a script."},
+    {"title": "Two buttons that did nothing", "status": "Tested",
+     "text": "The 228 “Copy” buttons beside the bank details on the 19 visa application pages (0 worked, now all 228 do), and the booking form’s "
+             "Package list, which pointed the address bar at a page that does not exist."},
+    {"title": "Five design proposals (B1 to B5)", "status": "Awaiting approval",
+     "text": "Home page first screen, menus and footer, proof strip and package cards, tours on phones, visa cards that link to the country pages. "
+             "Built as a working prototype and shown today-versus-proposed at phone, tablet and desktop width."},
+]
+
+LIMITS_INTRO = "I say what I could not see instead of guessing. Each of these needs access or facts only you hold."
+LIMITS = [
+    "**Google Search Console, Analytics, Business Profile, Ads, Bing and Clarity.** No account is connected to this session, so no ranking, click, "
+    "visitor or indexing figure in this report comes from Google.",
+    "**Real-visitor speed.** Google’s field data could not be retrieved and the Cloudflare dashboard was not open to me. Every speed figure is a lab "
+    "test run from a cloud server, not a phone in Pakistan.",
+    "**Search volumes and keyword difficulty.** Not reliably available without a paid tool or Search Console. None is quoted.",
+    "**A real save into the database.** Submitting on the live site would create real records, and no staging site exists. Saving was tested on a "
+    "local copy with the site’s own test switch.",
+    "**Real phones.** Camera uploads, the iPhone keyboard and the hand-off to WhatsApp were tested in an emulated phone browser only.",
+    "**Whether the site’s claims are true.** Registration, founding year, customer numbers, fees and visa rules are claims on the website. I verified "
+    "none and invented none.",
+    "**Cloudflare, Coolify and Firebase settings.** Read from the code and from outside only.",
+    "**Parts 5, 6 and 7 of your master command** were not in the message I received: it went from Part 4 to Part 8. If they hold requirements, "
+    "send them and I will fold them in.",
+]
+
+METHOD = [
+    "First an evidence pack: every page listed with its title, links, forms and structured data; every address fetched from the live server; 34 speed "
+    "tests on 16 live pages; all 168 pages opened in a real browser at phone and desktop width; a screenshot of every first screen.",
+    "Twenty specialists then audited one area each from that evidence and from the source code. Each finding had to quote the file and line it rests "
+    "on, and a checker rejected any report whose quotations were not really in the files.",
+    "A second, independent reviewer then tried to disprove each specialist’s findings. {{count:rechecked}} of the {{count:agents}} reports have been "
+    "through that re-check. Each finding says whether it has been.",
+    "As Chief Auditor I merged the {{count:issues}} issues that survived into {{count:masters}} findings, one per cause, set each priority and "
+    "rejected or downgraded recommendations that were fashionable, unproven or outside the rules you set.",
+    "Nothing was clicked or submitted on the live site, no test touched the database, and no file of the live site was changed.",
+]
+
+FINDINGS_INTRO = "Each finding has one cause and one fix. Open one to see the evidence, the fix, the effort and whether it needs your approval."
+
+# ---------------------------------------------------------------------------- roadmap
+ROADMAP_INTRO = [
+    "This follows the seven days in your brief. Days 1 and 2 are done as far as they can go without you. Days 3 to 7 list what is ready and what "
+    "each task is waiting for.",
+    "Nothing goes to the live site without your say-so, and no ranking is promised. Seven days is enough to publish repairs and have Google re-read "
+    "key pages. It is not enough to move positions.",
+]
+ROADMAP = [
+    {"day": 1, "title": "Audit and report", "status": "Completed" if ALL_RECHECKED else "In progress",
+     "goal": "Know everything that is on the site and everything that is wrong with it, from evidence.",
+     "tasks": [
+         {"status": "Completed", "text": "Inventory of every page, form, button, script and connection: 168 pages in 25 families (`WEBSITE-INVENTORY.md`)."},
+         {"status": "Completed", "text": "Evidence pack: live server checks, 34 speed tests, every page opened at two widths, screenshots."},
+         {"status": "Completed" if ALL_IN else "In progress", "text": f"Twenty specialist audits ({N_AGENTS} of 20 reports in)."},
+         {"status": "Completed" if ALL_RECHECKED else "In progress",
+          "text": f"Independent re-check of every specialist report ({N_RECHECKED} of {N_AGENTS} done)."},
+         {"status": "Completed", "text": "One consolidated report: {{count:masters}} findings from {{count:issues}} issues."},
+     ]},
+    {"day": 2, "title": "Priorities and design approval", "status": "Awaiting approval",
+     "goal": "Agree what comes first, and approve every visible change from screenshots before it is built for real.",
+     "tasks": [
+         {"status": "Completed", "text": "Priorities set: {{count:Critical}} critical and {{count:High}} high-priority findings."},
+         {"status": "Completed", "text": "Approval pack published: five visible bug fixes and five design proposals, each shown today beside proposed."},
+         {"status": "Awaiting approval", "text": "Your twelve decisions in the approval pack.",
+          "need": "Needs you: open the approval pack and choose an answer under each item."},
+     ]},
+    {"day": 3, "title": "Core technical fixes", "status": "Partly done",
+     "goal": "Repair what is broken without changing how the site looks.",
+     "tasks": [
+         {"status": "Tested", "text": "Invisible fixes: security headers, redirects, forms kept out of Google, sitemap, fonts, picture loading.",
+          "refs": ["A17-01", "A07-03", "A07-06", "A07-05", "A07-09", "A07-14", "A06-03", "A06-07", "A05-13", "A07-04", "A07-19"],
+          "need": "Needs you: “put them live”."},
+         {"status": "Tested", "text": "Two button repairs: Copy on the visa application pages, and the booking form’s Package list.",
+          "refs": ["AQC-03", "AQC-04"], "need": "Needs you: “put them live”."},
+         {"status": "Awaiting approval", "text": "Five visible bug fixes, A1 to A5.", "refs": ["A01-01", "A07-12", "A15-09", "A06-06"]},
+         {"status": "Not started", "text": "An honest sending state on the booking and visa forms: “Sending…” until the record is saved, “received” "
+                                           "only then, and after 30 seconds “Try again” or WhatsApp.",
+          "refs": ["A05-02"], "need": "Needs you: approve the new on-screen wording."},
+         {"status": "Not started", "text": "Uploads: shrink photos in the browser so phone pictures fit, and refuse a wrong kind of file when it is "
+                                           "chosen, not after Submit.", "refs": ["A15-08", "AQC-01"]},
+         {"status": "Not started", "text": "Form repairs with nothing new to look at: accept numbers typed as +92, keep “Continue on WhatsApp” on "
+                                           "screen, stop the jump to the top after “Continue”, show the missing error messages.",
+          "refs": ["A03-16", "A16-01", "A03-12", "A03-09"]},
+         {"status": "Not started", "text": "Staff console: open PDF receipts, and repair the lead panel that fails on leads from the new site.",
+          "refs": ["A17-05", "A18-07"], "need": "A console change: built and tested on a branch first."},
+         {"status": "Blocked", "text": "Database rules that let a stranger set staff-only fields on a new record.", "refs": ["A17-03"],
+          "need": "Blocked: you asked that database rules are not changed without approval. Needs your explicit go-ahead, then a test away from the live database."},
+         {"status": "Blocked", "text": "A backup of the customer database.", "refs": ["A05-18"],
+          "need": "Needs your Firebase account and a decision on the plan."},
+     ]},
+    {"day": 4, "title": "Approved design", "status": "Awaiting approval",
+     "goal": "Build exactly what you approved, nothing else.",
+     "tasks": [
+         {"status": "Awaiting approval", "text": "B1 · Home page first screen (two options).", "refs": ["A04-01"]},
+         {"status": "Awaiting approval", "text": "B2 · Menus and footer that reach every section.", "refs": ["A07-01"]},
+         {"status": "Awaiting approval", "text": "B3 · Proof strip and package cards.", "refs": ["A04-15"]},
+         {"status": "Awaiting approval", "text": "B4 · Tours on phones.", "refs": ["A03-21"]},
+         {"status": "Awaiting approval", "text": "B5 · Visa cards that open the country page.", "refs": ["A03-05"]},
+         {"status": "Not started", "text": "After your approval: build it on a branch, compare every page before and after, send you final screenshots."},
+     ]},
+    {"day": 5, "title": "Search, answers and content", "status": "Not started",
+     "goal": "Correct the facts customers and search engines read. Almost every task here needs a fact from you.",
+     "tasks": [
+         {"status": "Not started", "text": "Year and season: 2027 in titles and headings; the Hajj page corrected after its deadline passed.",
+          "refs": ["A08-03", "A14-11", "A08-04"], "need": "Needs you: what the Hajj page should say now."},
+         {"status": "Not started", "text": "Policy pages: final wording in place of the placeholder notices, with real refund amounts.",
+          "refs": ["A01-08", "A14-02", "A17-06"], "need": "Needs you: the real refund, payment and privacy terms."},
+         {"status": "Not started", "text": "One fee per visa with a “checked on” date; the UK fee corrected.",
+          "refs": ["A19-07", "A09-04", "A14-01", "A09-05"], "need": "Needs you: confirm each fee."},
+         {"status": "Not started", "text": "Direct answers: the short answer at the top of all 26 guides; the mahram question answered once, the same everywhere.",
+          "refs": ["A09-01", "A09-02"], "need": "Needs you: the rule you want stated, with its official source."},
+         {"status": "Not started", "text": "Hidden business data: city pages stop declaring separate agencies; map point and hours added; FAQ data "
+                                           "matches what the page shows.", "refs": ["A13-03", "A13-06", "A07-10"]},
+         {"status": "Blocked", "text": "Search Console: read it, resubmit the sitemap, ask Google to re-read ten key pages.",
+          "refs": ["A12-01", "A12-09"], "need": "Needs your Google account."},
+         {"status": "Blocked", "text": "Merging pages that compete with each other: Umrah durations, Umrah visa, city agency pages, services pages.",
+          "refs": ["A08-06", "A08-08", "A08-07", "A08-10"], "need": "Blocked until Search Console shows which addresses already get clicks."},
+         {"status": "Not started", "text": "Google Business Profile: confirm it exists and complete the checklist.", "refs": ["A13-10"],
+          "need": "Needs your Google account."},
+     ]},
+    {"day": 6, "title": "Speed and quality control", "status": "Not started",
+     "goal": "Make phones on slow data see the page sooner, and prove nothing broke.",
+     "tasks": [
+         {"status": "Not started", "text": "Lighter photographs in the right sizes and formats; lighter logo files.", "refs": ["A06-01", "A06-04"],
+          "need": "A visible change: needs your approval of the pictures."},
+         {"status": "Not started", "text": "Longer caching with versioned file names, so returning visitors load nothing twice.", "refs": ["A06-08"]},
+         {"status": "Not started", "text": "Phone layout repairs: booking form wider than the screen, form text that makes iPhones zoom, footer touching the edge.",
+          "refs": ["A03-13", "A16-04", "A04-05"], "need": "Visible: screenshots first."},
+         {"status": "Not started", "text": "A 20-minute release checklist built from the 62 scripted checks.", "refs": ["AQC-07"]},
+         {"status": "Not started", "text": "Speed measured again on the same pages with the same settings, before and after."},
+     ]},
+    {"day": 7, "title": "Review and release", "status": "Not started",
+     "goal": "Release only what you approved, and only if no critical problem is open.",
+     "tasks": [
+         {"status": "Not started", "text": "Final regression: every page before and after, forms on a local copy, no new error."},
+         {"status": "Not started", "text": "Release in order: invisible fixes, button repairs, approved visible fixes, approved design.",
+          "need": "Needs you: the go-ahead for each."},
+         {"status": "Not started", "text": "After release: live server check, sitemap resubmitted, key pages re-read, first week of counting watched."},
+         {"status": "Not started", "text": "Final report with before-and-after figures."},
+     ]},
+]
+
+ROADMAP30_INTRO = ["After the first week the work moves from repair to growth. Each block rests on the one before it."]
+ROADMAP30 = [
+    {"title": "Week 2 · See what is happening", "goal": "Count every enquiry and every visit before spending on anything else.",
+     "tasks": [
+         {"status": "Not started", "text": "Connect Tag Manager to Google Analytics; count WhatsApp taps, call taps and saved forms. One tag, no duplicates.",
+          "refs": ["A18-01"], "need": "Needs your Google account."},
+         {"status": "Not started", "text": "Save every enquiry form to the staff console with where the visitor came from.",
+          "refs": ["A15-03", "A15-05", "A18-05"], "need": "Needs your decision: it adds records to the live database."},
+         {"status": "Not started", "text": "Read Search Console every week and act on what it reports.", "refs": ["A12-01"]},
+         {"status": "Not started", "text": "Read the visitor and real-speed figures Cloudflare already holds.", "refs": ["A18-11"], "need": "Needs your Cloudflare account."},
+     ]},
+    {"title": "Week 3 · Put proof beside the claims", "goal": "Customers choosing an agent compare licences, reviews and hotels before they message anyone.",
+     "tasks": [
+         {"status": "Not started", "text": "The register and number behind “Government Registered”, and one approved statement of who the company is, used everywhere.",
+          "refs": ["A02-02", "A10-01"], "need": "Needs you: the facts."},
+         {"status": "Not started", "text": "Ask real customers for Google reviews; show them on the site once they exist. Never written by us.", "refs": ["A13-09"]},
+         {"status": "Not started", "text": "Real hotels, distances, room prices and dated departures on the package pages.", "refs": ["A19-01", "A19-11"], "need": "Needs you: the facts."},
+         {"status": "Not started", "text": "Real photographs of the office and team; pictures of the right place on every page.", "refs": ["A04-07", "A08-12"]},
+     ]},
+    {"title": "Week 4 · Content that answers", "goal": "Fix facts first, then the pages that sell this season, then the rest.",
+     "tasks": [
+         {"status": "Not started", "text": "Ramadan 2027 pages first, with one booking message and clear instalment terms.", "refs": ["A01-04", "A14-14"]},
+         {"status": "Not started", "text": "Guides: a named author, a date, official sources, and lists and tables that can be quoted.", "refs": ["A10-02", "A10-03", "A10-04"]},
+         {"status": "Not started", "text": "One page of brand rules and one page of writing rules.", "refs": ["A02-11", "A14-13"]},
+         {"status": "Not started", "text": "New pages only where the service is real: 21-day Umrah, group departure dates, four visa countries that have a form and no page.",
+          "refs": ["A08-18"], "need": "Needs you: confirm each service and its facts."},
+         {"status": "Not started", "text": "Five key pages in Urdu, properly translated.", "refs": ["A19-12"]},
+     ]},
+    {"title": "Week 5 · Make it safe to run", "goal": "So a mistake cannot reach customers and a failure cannot lose their data.",
+     "tasks": [
+         {"status": "Not started", "text": "A staging copy of the site and the console, and written release and roll-back steps for the new site.", "refs": ["A05-11"]},
+         {"status": "Not started", "text": "Repair the console’s automatic checks; add checks to the public site.", "refs": ["A05-10", "A05-09"]},
+         {"status": "Not started", "text": "One place for each price, feeding every page that shows it.", "refs": ["A05-03", "A05-04"]},
+         {"status": "Not started", "text": "Take down the three old copies of the website.", "refs": ["A05-12"], "need": "Needs your Firebase and hosting accounts."},
+         {"status": "Not started", "text": "Stop others sending email in your name (DMARC), and get an alert when the site or a form stops working.", "refs": ["A17-08", "A05-17"]},
+         {"status": "Not started", "text": "Staff console redesign (your separate brief): audit every admin screen, then a plan for your approval before any change."},
+     ]},
+]
+
+# ---------------------------------------------------------------------------- search plan
+SEARCH_INTRO = [
+    "Where you rank is not known. The site appeared in none of 24 test searches on 2 December, including its own name. That tool is US-based and is "
+    "not Google, so it shows what kind of page wins, not your position in Pakistan.",
+    "No first-page position is promised, in seven days or after. What seven days can do: publish the repairs that are ready, resubmit the sitemap, "
+    "have Google re-read about ten key pages, and correct the titles and facts those pages show.",
+    "Nothing here uses bought links, fake reviews, copied pages, hidden text or pages made only to catch a search. Two groups of existing pages come "
+    "close to that line and are flagged for your decision: the 11 city agency pages ({{A08-07}}) and the near-identical 5-day and 7-day Umrah pages ({{A08-06}}).",
+]
+KEYWORDS_INTRO = ("The thirteen topics in your brief. Search volume and difficulty are not quoted because neither could be measured honestly: both need "
+                  "Search Console or a paid keyword tool.")
+_NOT_SEEN = "Not measured. Not among the results of the test searches on 2 December (a US-based tool, not Google Pakistan). Needs Search Console."
+_NOT_TESTED = "Not measured and not among the 24 test searches. Needs Search Console."
+KEYWORDS = [
+    {"topic": "Umrah packages", "intent": "Compare, buy", "page": "`/umrah-packages`, with `/umrah-packages/lahore` and the three package pages",
+     "standing": _NOT_SEEN, "rivals": "Price guides and city pages with a table of prices by days and hotel class: trips.pk, a Wego blog, ilmkidunya.com, news sites.",
+     "do": "Rework the packages page so Umrah comes first and its questions are visible; 2027 in the titles; link the city pages from the menu; name hotels and room prices.",
+     "value": "The widest Umrah search, on the page every other page links to.", "refs": ["A03-15", "A08-03", "A07-01", "A19-01"]},
+    {"topic": "Umrah visa services", "intent": "Know, buy", "page": "`/visas/saudi-arabia-umrah`",
+     "standing": _NOT_SEEN, "rivals": "Guides that state the fee, the requirements and the year.",
+     "do": "Put the repaired form live (A1). Make one Umrah visa page out of five. Answer the mahram question once, with its source.",
+     "value": "Sold on its own; the site quotes three prices for it.", "refs": ["A01-01", "A08-08", "A09-02"]},
+    {"topic": "Hajj services", "intent": "Know", "page": "`/hajj-packages`",
+     "standing": _NOT_SEEN, "rivals": "News sites and the Ministry of Religious Affairs. No travel agent.",
+     "do": "Correct the passed deadline and retitle the page as what it is. Aim to be accurate, not to outrank the news.",
+     "value": "Trust, and a list of interested people for the next season.", "refs": ["A08-04"]},
+    {"topic": "Air ticketing", "intent": "Compare, buy", "page": "`/flights` and `/group-tickets`",
+     "standing": _NOT_SEEN, "rivals": "Airlines and booking engines with live fares.",
+     "do": "Do not chase fare searches. Aim these pages at Umrah tickets and Umrah group tickets, link them from the menu, and save the enquiry form.",
+     "value": "Useful to customers already on the site; low for search.", "refs": ["A07-01", "A15-03"]},
+    {"topic": "International flights", "intent": "Compare, buy", "page": "`/flights`",
+     "standing": _NOT_SEEN, "rivals": "flydubai, Turkish Airlines, Expedia, Skyscanner, Booking.com, Trip.com.",
+     "do": "The same page as air ticketing. An agent without live fares will not win this search; do not build pages for it.",
+     "value": "Low. Effort is better spent on Umrah and visas.", "refs": ["A07-01"]},
+    {"topic": "Hotel reservations", "intent": "Buy", "page": "`/hotels`",
+     "standing": _NOT_TESTED, "rivals": "Not examined.",
+     "do": "Link the page from the menu, save its enquiry form, and name the hotels you really book with their distance from the Haram.",
+     "value": "Sells with every Umrah package.", "refs": ["A07-01", "A15-03", "A19-01"]},
+    {"topic": "Visit visas", "intent": "Know, buy", "page": "`/visas` and its country pages",
+     "standing": _NOT_SEEN, "rivals": "Pages titled exactly “Dubai Visa Price in Pakistan” with fee tables; news sites that post each fee change.",
+     "do": "Link the country pages from the visa cards (B5). Lead each title with the fee and 2027. Show one fee per visa with the date it was checked.",
+     "value": "The pages already hold fee tables in rupees. They need to be found.", "refs": ["A03-05", "A19-07", "A09-05"]},
+    {"topic": "Saudi Arabia travel services", "intent": "Know, buy", "page": "No single page: Umrah packages, the Umrah visa page and the Saudi guides together",
+     "standing": _NOT_TESTED, "rivals": "Not examined.",
+     "do": "Link these pages to each other. Do not create a new page only to carry this phrase.",
+     "value": "Carried by the Umrah and visa work.", "refs": ["A07-01"]},
+    {"topic": "Makkah and Madinah hotels", "intent": "Compare", "page": "`/hotels`, the hotel-distance guide and the Makkah and Madinah pages",
+     "standing": _NOT_TESTED, "rivals": "Not examined.",
+     "do": "Publish real hotel names, distances and room prices. Five of nine rival Umrah sellers compared already do.",
+     "value": "The detail customers compare before they message an agent.", "refs": ["A19-01"]},
+    {"topic": "International tours", "intent": "Buy", "page": "`/tours` and the tour pages",
+     "standing": _NOT_SEEN, "rivals": "Tour pages by number of nights with a price per person.",
+     "do": "A real picture of each place (the Baku page shows Istanbul), “from Pakistan” in the titles, and dates.",
+     "value": "Seven tours with prices and no dates or booking route today.", "refs": ["A08-12", "A01-18"]},
+    {"topic": "Northern Pakistan tours", "intent": "Buy", "page": "No page exists",
+     "standing": "No page, so nothing to rank.", "rivals": "Not examined.",
+     "do": "Create a page only if you sell these tours, with real routes, prices and dates from you.",
+     "value": "Only if the service is real.", "refs": ["A08-18"]},
+    {"topic": "B2B travel services", "intent": "Buy", "page": "No page exists",
+     "standing": "No page, so nothing to rank.", "rivals": "Not examined.",
+     "do": "Create a page only if you serve agents or companies, with your real terms.",
+     "value": "Only if the service is real.", "refs": ["A01-19"]},
+    {"topic": "Travel agency services", "intent": "Local", "page": "The home page, `/travel-agency-in-lahore` and your Google Business Profile",
+     "standing": _NOT_SEEN, "rivals": "A list article, Google Business Profiles, the Punjab tourism department’s licensed list, directories.",
+     "do": "Say Lahore and travel agency in the home title. Make the Lahore page the real office page. Complete the Business Profile. Show the licence number and real reviews.",
+     "value": "Walk-in and phone customers from your own city.", "refs": ["A08-15", "A13-16", "A13-10", "A02-02", "A13-09"]},
+]
+SEARCH_SECTIONS = [
+    {"title": "What to do first for Google",
+     "items": ["Put the invisible fixes live: 23 form pages go back out of Google, the sitemap is correct, lost addresses redirect again.",
+               "Open Search Console, resubmit the sitemap and ask for about ten key pages to be re-read.",
+               "Change 2026 to 2027 in titles and headings, and correct the Hajj page.",
+               "Link the 88 unreachable pages (B2) and the visa country pages (B5).",
+               "Confirm and complete the Google Business Profile.",
+               "Put the repaired Umrah visa form live (A1)."],
+     "refs": ["A07-03", "A07-06", "A12-01", "A08-03", "A07-01", "A03-05", "A13-10", "A01-01"]},
+    {"title": "Direct answers (AEO)",
+     "text": ["The answers are mostly written already. They are in the wrong place: all 26 guides open with a slogan while the short answer sits in "
+              "hidden data, the mahram question is asked and not answered, and no price or rule shows when it was last checked.",
+              "The specialist reports that Google no longer gives FAQ or how-to markup a special display, so the effort belongs in visible, dated "
+              "answers under question headings, not in more markup."],
+     "refs": ["A09-01", "A09-02", "A09-05", "A09-09", "A09-10"]},
+    {"title": "AI assistants (GEO)",
+     "text": ["An AI tool can open and read every page. It cannot learn who MavensFLY is with confidence: the company is described four different "
+              "ways, no register backs “Government Registered”, the guides show no author, date or source, and outside the website a search found "
+              "one job advert.",
+              "The fact sheet for AI tools (`llms.txt`) was lost in the move to the new site. Restoring it is cheap, but nobody has shown that it "
+              "changes what assistants say, so it ranks low and should carry only the approved company facts."],
+     "refs": ["A10-01", "A10-02", "A10-03", "A10-06", "A10-08"]},
+    {"title": "Google Maps and local search",
+     "text": ["The Business Profile could not be found or checked from outside. On the site, 24 city pages tell Google there is a separate agency in "
+              "each city, 11 pages present MavensFLY as a local agency where it has no office, and no page shows a map, directions or opening hours."],
+     "refs": ["A13-10", "A13-03", "A08-07", "A13-04", "A13-05"]},
+    {"title": "Pages that compete with each other",
+     "text": ["Ten pages share three Umrah products, five share the Umrah visa, and each city has two pages. Merging them is right, but only after "
+              "Search Console shows which address already gets clicks. Redirecting the wrong one would lose them."],
+     "refs": ["A08-06", "A08-08", "A08-07", "A08-10"]},
+]
+
+# ---------------------------------------------------------------------------- status (the final report's 21 items)
+STATUS_INTRO = [
+    "The 21 items your brief asks the final report to cover, in your order and with your words for status: Completed, Tested, Deployed, Awaiting "
+    "approval, Not started, Blocked.",
+    "Nothing is marked Deployed, because nothing has gone live.",
+]
+_SPEED = {"head": ["Page", "First paint", "Main picture", "Score"], "num": [1, 2, 3],
+          "rows": [["Home", "2.61 s → 0.76 s", "7.44 s → 5.26 s", "72 → 80"],
+                   ["Umrah packages", "2.61 s → 0.81 s", "3.81 s → 5.83 s *", "85 → 79"],
+                   ["Package page", "2.45 s → 0.75 s", "3.05 s → 2.55 s", "91 → 97"],
+                   ["Visas", "2.61 s → 0.81 s", "3.09 s → 2.76 s", "90 → 96"]],
+          "caption": "Before → after the invisible fixes. Lab test on local copies of the site: Lighthouse mobile, simulated slow 4G, processor slowed "
+                     "four times, median of three runs. * The “before” figure on this page is unstable (3.9 to 6.3 s between runs): the banner photograph "
+                     "sets the time and this batch does not change it."}
+_CWV = {"head": ["Measure", "Target", "Lab result today", "Verdict"],
+        "rows": [["Main picture (LCP), phone", "2.5 s or less", "3.9 to 7.0 s on the 16 pages tested", "Misses the target on all 16"],
+                 ["Main picture (LCP), desktop", "2.5 s or less", "1.1 to 1.7 s on 6 pages", "Meets it"],
+                 ["Response to a tap (INP)", "200 ms or less", "Cannot be measured in a lab. Blocking time 42 to 102 ms", "No sign of a problem"],
+                 ["Layout shift (CLS)", "0.1 or less", "0.000 on every phone run", "Meets it"]],
+        "caption": "Lighthouse 12 against the live site from a cloud server, 2 December 2026. Lab figures, not real visitors."}
+STATUS = [
+    {"n": 1, "title": "Pages audited", "status": "Completed",
+     "text": ["All 168 pages of the public site (174 HTML files). Each was read as source, fetched from the live server and opened in a real browser "
+              "at phone and desktop width; 43 key page types also at tablet width. Full list: `docs/enterprise-audit/WEBSITE-INVENTORY.md`."]},
+    {"n": 2, "title": "Components audited", "status": "Completed",
+     "text": ["13 forms and every field in them; 1,098 WhatsApp links and 388 call links; the menu, footer, Enquire panel and bottom bar; 15 script "
+              "files; the structured data on every page; the server configuration; and the booking, visa, planner and tracking journeys in 62 "
+              "scripted checks on a local copy."]},
+    {"n": 3, "title": "Findings of all 20 specialists", "status": "Completed" if ALL_RECHECKED else "In progress",
+     "text": [f"{N_AGENTS} of 20 reports are in and {N_RECHECKED} have been re-checked by an independent skeptic. {{{{count:reported}}}} issues were "
+              "raised, {{count:refuted}} were thrown out on re-check, and the rest are merged into {{count:masters}} findings. Each specialist’s summary "
+              "is under Specialists."]},
+    {"n": 4, "title": "Critical bugs identified", "status": "Completed",
+     "text": ["One: the Umrah visa form that saves nothing ({{A01-01}}). {{count:High}} findings are high priority. The ones that can lose a booking "
+              "or a customer’s documents are {{A05-02}}, {{AQC-01}}, {{A15-08}} and {{A17-05}}."]},
+    {"n": 5, "title": "Bugs fixed", "status": "Tested",
+     "text": ["{{count:fixed}} findings are repaired and tested on two branches. None is live. Each change was proved by opening every page before "
+              "and after: only the intended differences, no new error."],
+     "items": ["Invisible fixes: 8 commits, 336 page views compared, 334 identical.",
+               "Visible bug fixes A1 to A4: 4 commits.",
+               "“Book now” on the Umrah cards (A5) and two button repairs: 3 commits, 336 page views compared, 334 identical, the other 2 the restored buttons."]},
+    {"n": 6, "title": "Design improvements proposed", "status": "Completed",
+     "text": ["Five proposals (B1 to B5) built as a working prototype, plus the five visible bug fixes (A1 to A5). Each is shown today beside "
+              "proposed at phone, tablet and desktop width, with what changes, why, and what it does for the customer, the brand, search and existing functions."]},
+    {"n": 7, "title": "Design improvements approved", "status": "Awaiting approval",
+     "text": [f"None yet. Twelve decisions wait in the [approval pack]({PACK})."]},
+    {"n": 8, "title": "Design improvements implemented", "status": "Not started",
+     "text": ["None on the live site, by your rule. The proposals exist only as a prototype on a private copy. The real build starts from what you approve."]},
+    {"n": 9, "title": "Technical SEO improvements", "status": "Tested",
+     "text": ["Ready on the fix branch, not live:"],
+     "items": ["23 form pages (visa forms, booking forms, sign-in) kept out of Google again.",
+               "Sitemap rebuilt: 132 addresses, each dated from the page’s real last change; the empty reviews page removed.",
+               "Three lost redirects restored, and old addresses redirect in one step.",
+               "The logo address given to Google now exists; share previews no longer print “&amp;amp;”.",
+               "The fast-notify key for Bing and Yandex restored."],
+     "refs": ["A07-03", "A07-06", "A07-05", "A07-09", "A07-14", "A07-19"]},
+    {"n": 10, "title": "AEO improvements (direct answers)", "status": "Not started",
+     "text": ["Audited, nothing changed yet. Every improvement rewrites text customers read, so each needs your approval and, for rules such as "
+              "mahram, your confirmed fact and its source."], "refs": ["A09-01", "A09-02", "A09-05", "A09-10"]},
+    {"n": 11, "title": "GEO improvements (AI answers)", "status": "Not started",
+     "text": ["Audited, nothing changed yet. The first step is one approved statement of who the company is, which only you can give."],
+     "refs": ["A10-01", "A10-02", "A10-06"]},
+    {"n": 12, "title": "AIO improvements (AI readiness)", "status": "Not started",
+     "text": ["TODO_AIO"]},
+    {"n": 13, "title": "Pre-rendering improvements", "status": "Tested",
+     "text": ["The site is already fully pre-rendered: every one of the 168 pages is complete HTML before any script runs. The improvement was to "
+              "stop scripts rewriting finished pages. The lists shown twice ({{A07-12}}) and the deleted “Book now” button ({{A06-06}}) are repaired "
+              "on the branch. 31 pages still carry a second copy of their content inside scripts ({{A06-10}})."]},
+    {"n": 14, "title": "Performance before and after", "status": "Tested",
+     "text": ["Measured in the lab for the invisible fixes. Not live, so real visitors see no change yet."], "tables": [_SPEED]},
+    {"n": 15, "title": "Core Web Vitals before and after", "status": "Blocked",
+     "text": ["Real-visitor figures are blocked: Google’s field data could not be retrieved, and Search Console and Cloudflare are not open to me. "
+              "Lab figures stand in for them below. There is no “after” on the live site because nothing has been released."], "tables": [_CWV]},
+    {"n": 16, "title": "Google indexing status", "status": "Blocked",
+     "text": ["Not verified. I state no page as indexed or not indexed. What can be said from outside: nothing on the site blocks Google, all 167 "
+              "real pages answer correctly and name their official address, and robots.txt and the sitemap are served properly. The risk is in what "
+              "Google is offered: 47 of the 167 open pages are forms, empty pages, repeats or city copies."], "refs": ["A12-01", "A12-02"]},
+    {"n": 17, "title": "Search Console findings", "status": "Blocked",
+     "text": ["None: no access. A Google ownership record sits in the domain’s DNS, so a property very probably exists. Its last recorded reading "
+              "was 16 November, before the new site replaced the old one."], "refs": ["A12-01"]},
+    {"n": 18, "title": "Keyword baseline", "status": "Blocked",
+     "text": ["Positions, impressions and clicks are not measured; they need Search Console. What exists: 24 test searches on 2 December on a "
+              "US-based tool that is not Google, in which the site never appeared; and a keyword-to-page map for all 167 pages in the keyword "
+              "specialist’s report (`docs/enterprise-audit/agents/08-onpage-keywords.md`). The Search plan tab covers your thirteen topics."],
+     "refs": ["A08-16"]},
+    {"n": 19, "title": "Remaining problems", "status": "Not started",
+     "text": ["{{count:notstarted}} of the {{count:masters}} findings are not started. On the Findings tab choose State: Not started to list them."]},
+    {"n": 20, "title": "Pending approvals", "status": "Awaiting approval",
+     "text": [f"Twelve decisions in the [approval pack]({PACK}), and the facts and choices listed under Your decisions."]},
+    {"n": 21, "title": "Future 30-day roadmap", "status": "Completed",
+     "text": ["Written. See Roadmap: weeks 2 to 5."]},
+]
+TASKS = [
+    {"status": "Completed", "text": "Website inventory: every page, form, button, script and connection."},
+    {"status": "Completed", "text": "Evidence pack: live checks, speed tests, browser sweep, screenshots."},
+    {"status": "Completed" if ALL_IN else "In progress", "text": f"Twenty specialist audits ({N_AGENTS} of 20 in)."},
+    {"status": "Completed" if ALL_RECHECKED else "In progress", "text": f"Independent re-check of each specialist report ({N_RECHECKED} of {N_AGENTS} done)."},
+    {"status": "Completed", "text": "One consolidated audit report, one roadmap, this status report."},
+    {"status": "Completed", "text": "Approval pack with today-versus-proposed screenshots."},
+    {"status": "Tested", "text": "Invisible technical fixes (branch `claude/homepage-travel-redesign-lceb3b` of the site repository)."},
+    {"status": "Tested", "text": "Visible bug fixes and button repairs (branch `claude/visible-bug-fixes-lceb3b`)."},
+    {"status": "Awaiting approval", "text": "Your twelve decisions in the approval pack."},
+    {"status": "Not started", "text": "Building the approved design on the real site."},
+    {"status": "Not started", "text": "Form repairs that change wording customers read (the honest sending state)."},
+    {"status": "Not started", "text": "Content corrections that need your facts: year, Hajj page, policies, fees, registration number."},
+    {"status": "Blocked", "text": "Search Console, Analytics, Tag Manager, Business Profile, Cloudflare: no access."},
+    {"status": "Blocked", "text": "Database rules and backups: need your explicit go-ahead and your Firebase account."},
+    {"status": "Not started", "text": "Staff console redesign audit (your separate brief). It was interrupted twice, by a usage limit and by a machine "
+                                      "restart, and has not been re-run; 17 baseline screenshots exist. It starts once this report is in your hands."},
+]
+
+# ---------------------------------------------------------------------------- decisions
+APPROVALS_INTRO = [f"Twelve choices wait in the [approval pack]({PACK}). Each shows today beside proposed. Choose under each item, then copy your answers into our chat."]
+APPROVALS = [
+    "**Invisible fixes:** put them live, or not yet.",
+    "**Two button repairs:** put them live, or not yet.",
+    "**A1** Umrah visa form · **A2** lists shown twice · **A3** “Live URL” note and breadcrumb · **A4** builder’s notes · **A5** “Book now” on the Umrah cards.",
+    "**B1** home first screen (two options) · **B2** menus and footer · **B3** proof strip and package cards · **B4** tours on phones · **B5** visa cards.",
+]
+DECISIONS_INTRO = "Facts and choices nobody else can supply. Each one unlocks the findings beside it."
+DECISIONS = [
+    {"title": "Which register, and what number?", "refs": ["A02-02", "A10-01"],
+     "text": "“Government Registered” is on every page. Tell me the register and the number, and whether “since 2014” and “10K+ travellers” are right. "
+             "If a claim cannot be backed, it should come off."},
+    {"title": "The real policy wording", "refs": ["A01-08", "A14-02", "A17-06"],
+     "text": "Refund, terms, privacy and payment pages each open with a notice that the wording is a placeholder, and the refund policy gives no amounts. "
+             "I need your real terms."},
+    {"title": "2027, and the Hajj page", "refs": ["A08-03", "A14-11", "A08-04"],
+     "text": "May I change 2026 to 2027 in titles and headings? And what should the Hajj page say now that the 30 November registration deadline has passed?"},
+    {"title": "One fee for each visa", "refs": ["A19-07", "A09-04", "A14-01"],
+     "text": "14 visa pages show two different fees for the same visa, and the UK government fee quoted is out of date. Confirm the fee for each country."},
+    {"title": "Should every enquiry form save to your staff console?", "refs": ["A15-03", "A15-05"],
+     "text": "Today the hotel, flight, group-ticket, transport and contact forms and the Enquire panel keep nothing unless the visitor sends the WhatsApp "
+             "message. Saving them adds records to the live database, so it is your call."},
+    {"title": "Should “Book” ask for a bank receipt first?", "refs": ["A15-07", "AQC-04"],
+     "text": "Book, Enquire and Request a quote all open a form that will not submit without a bank receipt, before any price is confirmed. And should "
+             "the seven tours be bookable online at all? Today they are offered in the booking form with no booking page."},
+    {"title": "The mahram rule, and the other rules stated as current", "refs": ["A09-02", "A09-08"],
+     "text": "The visa page asks whether women under 45 need a mahram and does not answer; two guides say the opposite of each other. Tell me the rule "
+             "you want stated and its official source."},
+    {"title": "City agency pages", "refs": ["A08-07", "A13-12"],
+     "text": "11 pages present MavensFLY as a travel agency in cities where it has no office. Redirect them into the Umrah city pages, or reword them "
+             "as “serving the city from Lahore”? Decide after Search Console shows whether they get clicks."},
+    {"title": "Personal accounts on the payment step", "refs": ["A01-15"],
+     "text": "Customers are told to pay into two personal “Owner’s accounts” while the page says “official company account”. Keep, relabel or remove?"},
+    {"title": "The sign-in page", "refs": ["A03-19"],
+     "text": "Sign In and Create account are live and answer “sign-in is not connected in this preview”. Remove the page until it works, or connect it?"},
+    {"title": "One spelling of the name, one set of contact details", "refs": ["A13-07", "A02-01"],
+     "text": "The name is written at least seven ways, and customer quotations carry two phone numbers and a Gmail address that appear nowhere on the "
+             "website. Tell me the one name, number and email to use everywhere."},
+    {"title": "The Ramadan instalment offer", "refs": ["A01-04"],
+     "text": "Instalments run past the trip, three hotel classes share one price and the enrolment form does not exist. Confirm the real terms or pause the offer."},
+    {"title": "Database rules and backups", "refs": ["A17-03", "A05-18"],
+     "text": "The rules let a stranger set fields only staff should set on a new record, and no backup was found. You asked that rules are not changed "
+             "without approval. Do I have your go-ahead to prepare and test a correction, and to set up a backup?"},
+    {"title": "The old copies of the site", "refs": ["A05-12"],
+     "text": "Three older copies still answer on other addresses, and an old staff console still works on two of them. May they be taken down?"},
+    {"title": "Two old promotion addresses", "refs": ["A07-05"],
+     "text": "`/mavensfly-umrah-packages` and `/28-days-umrah-packages` used to exist. In the fix branch they forward to `/umrah-packages`. Is that the right destination?"},
+    {"title": "How you want to collect reviews", "refs": ["A13-09"],
+     "text": "Real reviews from real customers, on Google first. I will not write, buy or adapt any. Tell me who asks customers and when."},
+]
+ACCESS_INTRO = ("For each account: what I found from outside, why it matters, what you gain and what I need. I change nothing in any account without "
+                "your approval, I install no second copy of any tag, and I do not touch advertising campaigns or budgets.")
+ACCESS = [
+    {"name": "Google Search Console", "status": "Blocked",
+     "found": "A Google ownership record is in the domain’s DNS, so a property very probably exists. I have no access. Its last recorded reading was 16 November, before the new site.",
+     "why": "It is the only place that shows which pages Google holds, which searches show the site and what Google could not read.",
+     "benefit": "A true starting point, the sitemap resubmitted, and key pages re-read within days.",
+     "access": "Add me as a user, connect it to this session, or send screenshots of Pages, Sitemaps and Performance.",
+     "approval": "Reading needs none. Submitting the sitemap and asking for re-reads: your go-ahead."},
+    {"name": "Google Tag Manager", "status": "Blocked",
+     "found": "Container GTM-55QKTLFW loads on every page and is empty: no tags and no triggers. I read the published container file to confirm it ({{A18-01}}).",
+     "why": "It is the switchboard for all counting. Empty, it counts nothing.",
+     "benefit": "Visits, WhatsApp taps, call taps and saved forms counted, with where each visitor came from.",
+     "access": "Publish rights on the container, or you publish a container I prepare.",
+     "approval": "Yes, before anything is published."},
+    {"name": "Google Analytics", "status": "Blocked",
+     "found": "No Analytics tag fires on the public site. An old Analytics stream still runs on the staff console and two old addresses ({{A18-09}}).",
+     "why": "Without it you cannot tell which page or channel brings enquiries.",
+     "benefit": "Weekly numbers you can act on.",
+     "access": "Editor access to the Analytics property.",
+     "approval": "Yes. One tag, installed once through Tag Manager."},
+    {"name": "Google Business Profile", "status": "Blocked",
+     "found": "Could not be found or checked from outside ({{A13-10}}).",
+     "why": "For “travel agency in Lahore” the map listing matters more than the website.",
+     "benefit": "Calls, directions and reviews from your own city.",
+     "access": "Manager access, or screenshots of the profile.",
+     "approval": "Yes, for every edit to the profile."},
+    {"name": "Google Ads", "status": "Not started",
+     "found": "No Ads tag or conversion on the site. No account access. No campaign was seen or touched.",
+     "why": "If adverts run, they are running blind: no enquiry can be traced back to an advert.",
+     "benefit": "Only after counting works: knowing which advert sells.",
+     "access": "Read access, if you advertise.",
+     "approval": "No campaign or budget change is proposed. Conversion tracking only with your approval."},
+    {"name": "Bing Webmaster Tools", "status": "Not started",
+     "found": "No ownership tag or file on the site. The fast-notify key is restored on the fix branch ({{A07-19}}).",
+     "why": "Bing also feeds several AI assistants.",
+     "benefit": "A second search engine reading the correct sitemap. About ten minutes of work.",
+     "access": "A Microsoft account; it can import from Search Console.",
+     "approval": "Yes."},
+    {"name": "Microsoft Clarity", "status": "Not started",
+     "found": "Not installed.",
+     "why": "Free recordings of where visitors tap and where they give up.",
+     "benefit": "Shows why a form is abandoned, which numbers alone cannot.",
+     "access": "A Microsoft account.",
+     "approval": "Yes: it adds a script to every page. Recommended only after Analytics is counting."},
+    {"name": "Social profiles", "status": "Not started",
+     "found": "The site shows no social link although its contact description promises them, and three differently named profiles were found ({{A13-13, A02-07}}).",
+     "why": "Customers and search engines use them to confirm the company is real.",
+     "benefit": "One consistent identity.",
+     "access": "Tell me which profiles are official.",
+     "approval": "Yes, before any link is added."},
+    {"name": "Conversion tracking", "status": "Not started",
+     "found": "Two events already fire after a real save (a booking and a visa application), with nothing listening. WhatsApp and call taps are not counted ({{A18-10}}).",
+     "why": "These are your conversions. Today none is recorded.",
+     "benefit": "A weekly count of real enquiries by source.",
+     "access": "Comes with Tag Manager and Analytics.",
+     "approval": "Yes."},
+    {"name": "Cloudflare", "status": "Blocked",
+     "found": "It sits in front of the site. Visitor and real-speed figures already exist there and have not been read ({{A18-11}}).",
+     "why": "It holds the only real-visitor speed data available today.",
+     "benefit": "True speed for visitors in Pakistan, free.",
+     "access": "Read access to the dashboard, or screenshots.",
+     "approval": "Reading needs none. Any setting change: your go-ahead."},
+    {"name": "Coolify (hosting) and Firebase (database)", "status": "Blocked",
+     "found": "No access. No backup of the customer database was found ({{A05-18}}).",
+     "why": "This is where bookings, passports and receipts are kept.",
+     "benefit": "A backup, and a safe place to test before release.",
+     "access": "Read access first.",
+     "approval": "Yes, for any change. Nothing is ever deleted."},
+]
+SPECIALISTS_INTRO = ["One paragraph from each specialist, what they found working and what they could not check. The full reports are in the repository."]

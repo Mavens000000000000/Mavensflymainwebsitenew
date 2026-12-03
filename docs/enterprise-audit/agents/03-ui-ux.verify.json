@@ -4,7 +4,7 @@
   {
    "id": "A03-01",
    "verdict": "corrected",
-   "note": "Reproduced on the local copy (scratchpad/agents/03v/v01.cjs, logs/v01.log, 390 px): the page loads only main.js, group-c.js, group-g.js, group-e.js; window.MF is undefined; after pressing 'Submit application' with a passport and a receipt attached the browser made 0 requests of any kind and step 4 showed 'MF-REQ-261203-9194 … Your application is with our team.' with a single link, 'Track this application → /track'. The cash route gives the same screen with 0 requests. main.js line 475 only writes demoRef() into the page. Critical stands: a reachable form (footer 'Umrah Visas' on every page) confirms receipt of something that is saved nowhere. One overstatement corrected: step 3 of this form does carry a WhatsApp link ('WhatsApp +92 325 7359610' with the message 'I have made the bank transfer and I am sending my payment receipt'), so a customer who uses it does reach the office; the form itself sends nothing and step 4 has no WhatsApp button. The live-hash comparison was not re-run by me; BRIEF section 2 states the live pages are byte-identical to the checkout, which supports the same conclusion.",
+   "note": "Reproduced on the local copy (scratchpad/agents/03v/v01.cjs, logs/v01.log, 390 px): the page loads only main.js, group-c.js, group-g.js, group-e.js; window.MF is undefined; after pressing 'Submit application' with a passport and a receipt attached the browser made 0 requests of any kind and step 4 showed 'MF-REQ-261203-9194 … Your application is with our team.' with a single link, 'Track this application → /track'. The cash route gives the same screen with 0 requests. main.js line 475 only writes demoRef() into the page. Critical stands: a reachable form (footer 'Umrah Visas' on every page) confirms receipt of something that is saved nowhere. One overstatement corrected: step 3 of this form does carry a WhatsApp link ('WhatsApp +92 325 7359610' with the message 'I have made the bank transfer and I am sending my payment receipt'), so a customer who uses it does reach the office; the form itself sends nothing and step 4 has no WhatsApp button. Live check re-run by me, read-only (3 Dec 2026): the sha256 of https://mavensflytravel.com/visas/saudi-arabia-umrah and of /assets/js/main.js equal those of the checkout, so the live page runs the same code.",
    "final_severity": "Critical",
    "final_status": "verified",
    "final_approval": "owner-decision",
@@ -21,6 +21,100 @@
    "final_status": "verified",
    "final_approval": "owner-visual",
    "corrections": {}
+  },
+  {
+   "id": "A03-03",
+   "verdict": "confirmed",
+   "note": "Checked in the checkout and in my own rendered crawl of all 168 pages (03v/vcrawl.json, logs/an1.log): 'Live URL: /…' is visible on 166 pages, absent only on the home page and 404. grep: the 'placeholder wording' box is in exactly the 4 /info policy pages; '(live SEO copy)' is in 14 visa pages; guides/index.html line 137, visas/index.html line 138 and plan/index.html line 258 hold the quoted notes. The /plan note really is untrue on the live host: with the site's test hook the plan was written ('Trip plan inquiry written') while the screen still said 'nothing is saved in this preview' (logs/v05.log). The fix is deletion of text plus an owner review of the policy wording, so owner-content is right. Note for the register: the same finding is also filed as A01-09, A05-15, A15-09 and A18-12.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A03-04",
+   "verdict": "confirmed",
+   "note": "Re-derived from my own crawl (logs/an1.log): every page carries one identical menu set; distinct menu destinations are exactly 7 (/, /umrah-packages, /visas, /visas/saudi-arabia-umrah, /track, /faqs, /contact). Following every link from the home page reaches 79 of 168 addresses; the 89 not reached are the 88 real pages listed plus 404.html, with the same breakdown (19 apply-visa, 19 visas, 12 city agency, 12 Umrah city, 8+1 services, 4 info, and the 13 single pages named). 0 of 167 breadcrumbs contain a link, 0 pages have aria-current or a skip link, /tours is 2 taps from home. The 12 city pages have no link to /tours, /flights or /hotels (grep count 0 on Lahore). The 'weakens these pages in Google' remark is a reasonable inference about internal links, not a claim about what Google has indexed. The proposed menu is a recommendation and correctly marked owner-visual. Also filed as A01-06 and A07-01.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A03-05",
+   "verdict": "reclassified",
+   "note": "Facts reproduced (03v/v06.cjs, logs/v06.log): rendered /visas links to one country page only (/visas/saudi-arabia-umrah) and has 0 links to /apply-visa; the UAE card reads 'Visit visa — requirements, fees and processing time confirmed on enquiry. Enquire on WhatsApp →'. visas/uae/index.html has the fee table (line 155) and no /apply-visa link; its buttons are 'Apply on WhatsApp →' and 'All 19 countries →'. Folder check confirms the mapping (France, Germany, Greece, Italy, Spain have a fee page but no form; Cambodia, Oman, Sri Lanka, Vietnam have a form but no fee page). The label needs changing, not the facts: the hub states on purpose that other countries' fees 'are never guessed on this page', the country fee tables are still marked 'Indicative fee (live SEO copy)', and the application forms are kept out of the sitemap. Showing 'from PKR …' on the cards and opening 19 online application forms is therefore first a business decision (are those fees current, and does the owner want online visa applications?), which the specialist's own solution says. Approval is owner-decision, with the visual change following it. Also filed as A01-07, A07-02, A08-02 and A15-10.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A03-06",
+   "verdict": "confirmed",
+   "note": "Reproduced (logs/v06.log, logs/v05.log): rendered /visas has 40 cards, 20 distinct names, the 21st is 'Saudi Arabia — Umrah' again, page is 11.7 phone screens; /faqs has 52 guide rows for 26 distinct links and 52 printed addresses. Cause confirmed at source: visas/index.html already holds 20 static cards and faqs/index.html 26 static rows, and main.js lines 217-233 append the same lists again. The fix is safe: #visaGrid and #guideList exist only on these two pages and both are pre-filled, so removing the script loops (or the printed address) cannot empty a list elsewhere. Also filed as A15-25 and inside A08-02.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A03-07",
+   "verdict": "corrected",
+   "note": "Confirmed at source: package/umrah-economy-15 has four links to /book/umrah-economy-15 labelled 'Book this package →' (twice), 'Request a quote →' and 'Enquire →'; the quote box says 'free, no obligation'; the booking form offers only 'Bank transfer' (default) and 'Cash at our Lahore office'; submitting bank transfer without a file shows 'Please attach your bank transfer receipt.'; summary reads 'Total payable PKR 570,000' (logs/v03.log). The wording 'demands passport, CNIC and a bank-transfer receipt' is too strong: step 2 has a button 'Send documents on WhatsApp instead' (book/umrah-economy-15/index.html line 179) and the cash choice needs no receipt, so I completed the form with only a WhatsApp number, no documents and no receipt and got 'Booking received!' (logs/v03.log, cashNoDocs). The real defect is the mismatch between the button words and what opens, the default path, and the absence of a 'confirm my price first' choice. High stands for that. Also filed as A15-07.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {
+    "title": "'Enquire', 'Request a quote — free, no obligation' and 'Book' all open the full booking form; by default it asks for ID documents and a bank receipt",
+    "current": "A visitor who taps 'Enquire' or 'Request a quote' expects a quick question and lands in a three-step booking. By default it asks for a photograph, passport and CNIC and for a bank-transfer receipt against a 'from' price shown as 'Total payable'. Both can be avoided ('Send documents on WhatsApp instead', and 'Cash at our Lahore office'), but there is no choice that says 'confirm my price first', which the visa form has.",
+    "why": "It contradicts the site's own promise ('confirmed before you pay') at the moment of decision. Careful buyers will stop; trusting buyers may pay a 'from' price that later changes. The effect on enquiries has not been measured (no analytics access)."
+   }
+  },
+  {
+   "id": "A03-08",
+   "verdict": "reclassified",
+   "note": "Reproduced (logs/v03.log): a 3 MB JPEG and a 700 KB JPEG are both refused in the booking form with 'File too large (max 600 KB). A phone photo or screenshot works best.'; a 50 KB JPEG is accepted; a .txt file is shown as '✓ doc.txt (0 KB)'. main.js line 241, mf-config.js line 48 and group-e.js line 212 hold the limit; inventory.json has 123 file fields on 23 pages. Two cautions. (1) The 600 KB cap is not arbitrary: files are stored as base64 text inside the database record (mf-config.js lines 131-150, mf-booking.js lines 7-16), so the cap must stay and the fix has to shrink the photo in the browser, which is what the specialist proposes; nobody should 'fix' this by raising the limit. (2) The SamMobile figure (2-5 MB per photo) could not be re-checked: the page returned 403 to my fetch; the general point that phone-camera photos are well over 600 KB does not depend on it. Approval: shrinking the photo is invisible, but the solution also adds a new message, a new WhatsApp button and a new file-type error, which a visitor sees, so the wording needs owner sign-off. AQC-01 separately reports what happens to a wrong-type file at save time; I did not re-verify 'dropped silently'. Also filed as A15-08.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {
+    "solution": "Keep the 600 KB limit (files are stored inside the database record) and shrink photos in the browser before upload (about 1,600 px on the long side, JPEG) so a phone photo never trips it. For a PDF that is still too large, show a message with a 'Send it on WhatsApp' button. Check the file type when it is chosen. Keep 'Send documents on WhatsApp instead'. The new messages need the owner's approval; the shrinking itself changes nothing a visitor sees."
+   }
+  },
+  {
+   "id": "A03-09",
+   "verdict": "reclassified",
+   "note": "Behaviour reproduced (logs/v05.log, logs/v01.log, logs/v06.log). Contact: empty submit sets class 'err show' on all three messages but they stay display:none, and WhatsApp does not open; a short phone number gives the same silence. Track with an empty box: no message, no request (mf-track.js line 186). Umrah visa form with '123': message stays hidden, step does not change. /apply-visa/uae step 2: five 'This file is larger than 600 KB' lines are visible before any file is chosen (in navy, not red), and 'Bank transfer now' shows the receipt message at once. Cause as stated: site.css line 361 scopes the only .err rule to .wstep. Severity is too high: the affected visitors are only those who press the button with an empty or wrong field; the Contact page still offers Call and WhatsApp beside the form; the 19 /apply-visa forms are not linked from anywhere (A03-05) and the Umrah visa form saves nothing whatever is typed (A03-01); Track with an empty box harms nobody. That is a real defect to fix soon, not one that 'clearly costs conversions' this week. A15-11 rates the same defect Medium.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A03-10",
+   "verdict": "corrected",
+   "note": "Reproduced, with a qualification (logs/v04.log, logs/v06.log). The page does not scroll and focus stays on BODY after 'Check options'. With the button resting just above the bottom bar the result box has 0 px visible at 390×844, 360×800 and 375×667. But at 390×844 and 360×800, with the form at the top or centre of the screen, the whole result and its WhatsApp button are visible; only at 375×667 is the WhatsApp button cut off in all three positions (125-200 px of the box visible in two of them). Desktop 1440×900 as loaded: button at y=827-875, result at 891-1064, below the screen. So 'looks as if it did nothing' is true for one scroll position on tall phones and for short screens, not always. Real browser bars make screens shorter than the sizes tested, which favours the specialist. Two statements need correcting: 'the same form inside the Enquire sheet does show its result' is true only on tall screens (in my test its WhatsApp button sits at y=714-762 on a 640 px screen and y=718-766 on a 667 px screen, off-screen until the panel is scrolled; fully visible at 800 and 844; A16-01 reports this), and 'your most visited page' is not measured (no analytics). The message for a visa enquiry still says 'Duration: 15 days. Departing from: Lahore' (main.js line 52). High is kept because it is the home page's own enquiry form and the fix is small.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "title": "Home page enquiry form: after 'Check options' the result can land below the visible screen (short phones, desktop, button near the bottom bar)",
+    "evidence": "Replace 'The same form inside the bottom-bar Enquire sheet does show its result' with: 'Inside the Enquire sheet the result is visible on tall screens (800 px and more) but its WhatsApp button is below the screen at 640 and 667 px high until the panel is scrolled (see A16-01).' Add: 'At 390×844 and 360×800 the result is fully visible when the form is at the top or centre of the screen; it is hidden when the button sits just above the bottom bar.'",
+    "why": "This is the enquiry form on the home page. If the first tap seems to do nothing, some visitors will not try again. How many visitors use this form, and how many give up, is not measured (no analytics access)."
+   }
+  },
+  {
+   "id": "A03-11",
+   "verdict": "corrected",
+   "note": "Measurements reproduced (logs/v04.log, logs/v06.log): at 360×800 the home 'WhatsApp Enquiry' button is at y=741-789 with the bottom bar starting at 731, and no main-content control is fully visible; at 390×844 it is visible (715-763, bar at 775); first price 'PKR 285,000' is 3.0 screens down a 15.2-screen page at 390×844 and 3.3 at 360×800; first package card on /umrah-packages at y=1389. StatCounter re-fetched by me (CSV for Pakistan, mobile, Nov 2026): 360x800 19.84%, 360x820 7.13%, 360x806 6.07% — matches (7.12 in the report is a rounding slip). First button positions match for /hotels 5.4 screens, /visas/uae 4.8, /destinations/dubai 3.4, /umrah-packages/15-days-umrah 3.2, /guides/ihram-guide 2.3. Two corrections. (1) 'No way to act' is too strong: the header phone link and the bottom-bar 'Enquire' are on every first screen, as the evidence itself admits. (2) On /travel-agency-in-lahore the first button-styled control is 5.5 screens down, but 'Ask on WhatsApp →' links in the services list start at y=1878, 2.2 screens down. Note that 360×800 is the screen size, not the browser window; with browser bars the visible area is shorter, so the home-page finding is if anything understated.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "title": "First screens show no offer and no page-specific button: home button hidden at 360×800; elsewhere the first button is 2–5.5 screens down",
+    "evidence": "Correct '/travel-agency-in-lahore 5.5 screens down' to: 'first button-styled control 5.5 screens down; plain \"Ask on WhatsApp →\" links in the services list begin 2.2 screens down'. Correct '360x820 at 7.12%' to 7.13%. Add: the generic bottom-bar 'Enquire' and the header phone number are visible on every first screen."
+   }
   },
   {
    "id": "A03-12",
@@ -43,6 +137,91 @@
    "corrections": {}
   },
   {
+   "id": "A03-14",
+   "verdict": "confirmed",
+   "note": "Reproduced on /package/umrah-economy-15 and /package/baku-tour at 390×844 (logs/v04.log): bottom navigation top 775, height 69, z-index 90; price bar top 769, height 75, z-index 95; a hit-test at the centre of each of the five navigation buttons lands on the price bar; body padding-bottom 150 px; at the end of the page the footer ends at y=694 and the price bar starts at 769, a 75 px empty strip. All 10 /package pages contain the price bar. site.css lines 184, 335 and 439 as quoted.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A03-15",
+   "verdict": "confirmed",
+   "note": "Reproduced (logs/v04.log): tapping the 'Karachi' chip sets only the chip state; the list is unchanged (same length, '10 of 10 packages shown'). The 10 cards are Economy, Executive and VIP Umrah followed by Baku, 4 Countries, Turkey, Dubai, Maldives, Malaysia and Thailand. Filter panel 693 px tall, first card at y=1389. Searching 'hajj' gives '0 of 10' and the message 'tours are listed without a fixed length'. Header says 'Departures from 11 cities'; the filter offers Lahore, Karachi, Islamabad. Cards repeat the length ('15 DAYS · MAKKAH + MADINAH' and '15 days'). The redesign in the solution is a visible change and correctly owner-visual; moving the seven tours off this page should wait for the owner's view, since A01-18 notes Tours has no menu entry of its own.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A03-16",
+   "verdict": "corrected",
+   "note": "Reproduced on all four forms, not just two (logs/v05.log): /hotels, /flights, /group-tickets and /transport accept '03001234567', '0300 1234567', '0300-1234567' and reject '+92 300 1234567', '923001234567', '00923001234567', '3001234567', '+44 7911 123456' with 'Please enter a valid WhatsApp number (03xx xxxxxxx).' The booking form accepts '0000000000' and 'hello 1234567890 world'. group-c.js line 4, main.js line 236, group-g.js line 28 as quoted. One part of the fix needs care: 'store the number in one format'. The booking, visa and planner forms save the phone number to the staff database, and the tracker finds a booking by reference or by the phone number used; changing the stored format on the website alone could stop new records matching old ones or the tracker's lookup. Loosening what the four enquiry forms accept is safe (they save nothing); a change to the stored format must be agreed with the console and tracker side first. Also filed as A15-13; AQC-05 covers the too-loose rule.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "solution": "Use one shared acceptance rule on every form: 03xx xxxxxxx, +92 / 92 / 0092 followed by 3xx xxxxxxx, and any international number of 8 to 15 digits that starts with +. Show one example under the field. Do not change the format in which numbers are saved until the staff console and the tracker (which looks bookings up by phone number) are checked against the same rule."
+   }
+  },
+  {
+   "id": "A03-17",
+   "verdict": "confirmed",
+   "note": "Re-counted from my own crawl (03v/vcrawl.json): 284 WhatsApp links in page content, 249 with a prepared message, 50 distinct labels; top labels 'Enquire on WhatsApp' 68, 'Apply on WhatsApp' 41, 'Ask our travel assistant' 26, 'Plan on WhatsApp' 20, 'Get a quote on WhatsApp' 12 — all as stated. The top bar, header 'Enquire', phone menu 'WhatsApp Enquiry →' and footer 'WhatsApp' links on all 168 pages, and the home page's main button, have no message. main.js line 267 builds 'Download PDF brochure' as a WhatsApp link; index.html line 350 'Flights →' goes to WhatsApp. Also filed as A15-22 and A18-14.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A03-18",
+   "verdict": "confirmed",
+   "note": "Reproduced (logs/v05.log): a correctly filled contact form opens 'https://wa.me/923257359610?text=Assalam-o-Alaikum, I am Test Visitor (+92 300 1234567). Hello' — no reference; 0 network requests; the page loads no mf-* script and shows no confirmation. The form starts at y=1505 on an 844 px screen. On the page: 0 map links, 0 mailto links, no opening hours; the two 'reference' sentences are at contact/index.html lines 131 and 150. Opening hours and a map pin need the owner (already in the owner questions). Also filed as A15-14 and A01-16.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A03-19",
+   "verdict": "confirmed",
+   "note": "Reproduced (logs/v05.log): 'Sign In' with an email and password shows 'Preview: sign-in is not connected in this preview. On the live site this signs you in to your travel hub.' and makes 0 requests; group-e.js line 308 as quoted. /account has no inbound link in my crawl and is not in sitemap.xml, so few visitors will meet it, which fits Medium. Whether customer accounts are wanted is the owner's call. Also inside A05-15.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A03-20",
+   "verdict": "confirmed",
+   "note": "Reproduced (logs/v04.log, screenshot 03v/shots/v04-footer-390.jpg): at 390 px the element 'container foot-grid' has padding-left 0 and padding-right 0; logo, description and every link start at x=0 and the description runs to x=390; at 768 px the logo also starts at x=0; at 1440 px it is inside the centred column. Footer links are 37 px tall. Cause as stated: site.css line 175 sets 'padding:64px 0 48px' on .foot-grid, overriding the 24 px from .container (line 30).",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A03-21",
+   "verdict": "confirmed",
+   "note": "Reproduced at 390 px (logs/v04.log): the home 'International tours.' table is 560 px wide inside a 342 px scrolling box; the price cells sit at x=439-584; tour links are 20 px tall; the scrolling box has no tabindex. site.css line 452 sets min-width:560px. A16-08 reports the same table style on Flights, Hotels and Transport.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A03-22",
+   "verdict": "corrected",
+   "note": "Reproduced at 1440×900 (logs/v06.log): 61 Tab stops on the home page in my run (62 reported); the last six are inside the closed panels and off-screen — three menus, 'Check options →' and 'Close' in #enquirySheet at y=1056-1378 and 'Not now' in #installSheet at y=1251 — exactly as reported. The closed enquiry panel has no aria-hidden and no inert. Phone, panel open: focus stays on the 'Enquire' button, the next Tab presses go to 'Track' and 'Contact' behind the panel, then into it, then out to 'Not now'. Escape closes it. No skip link and no aria-current on any page (logs/an1.log). SWEEP.md lines 201-202 as quoted. One detail is wrong: at desktop width the install panel can be opened (the footer link 'Get the app ↓' is visible); only the enquiry panel has no visible opener there.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {
+    "evidence": "Replace 'on a screen size where those panels cannot even be opened' with: 'on a screen size where the enquiry panel has no visible opener (the install panel can still be opened from the footer link \"Get the app ↓\")'. Tab stops counted: 61-62."
+   }
+  },
+  {
    "id": "A03-23",
    "verdict": "reclassified",
    "note": "Facts reproduced (logs/v03.log): Back on booking step 3 goes to /package/umrah-economy-15, Forward returns to step 1 with the phone number kept; Back with the enquiry panel open on the home page leaves the page, same with the menu open. main.js showStep and openSheet do not touch history. The facts are right; the approval label is not: the proposed fix changes what the Back button does for every visitor and adds a 'Leave this booking?' prompt, which a visitor would notice, so it needs the owner's sign-off rather than 'none'. Also note the files are not lost when leaving (they are simply not kept), and whether real customers press Back here is not measured.",
@@ -50,8 +229,117 @@
    "final_status": "verified",
    "final_approval": "owner-visual",
    "corrections": {}
+  },
+  {
+   "id": "A03-24",
+   "verdict": "confirmed",
+   "note": "Read at source: reviews/index.html line 137 'No reviews published yet.'; /news main text 'No announcements yet.'; faqs/index.html line 170 holds the Reviews box. /reviews is in sitemap.xml (line 105); /news is not. Correctly labelled a recommendation, and it says never to fill the pages with invented content, which respects the hard rule. If /reviews is removed it must also leave sitemap.xml and get a redirect; A13-09 covers the review-collection side.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A03-25",
+   "verdict": "confirmed",
+   "note": "Checked in faqs/index.html: 24 question blocks, 0 links inside answers; a plain search for 'page' or 'guide' in the answer text finds 14 such answers (15 reported — a one-off difference from the matching rule, immaterial), for example 'see our refund policy page for exact terms' (line 149), 'check the Ihram guide', 'the Nusuk/Rawdah guide's current steps'. No group headings other than 'Umrah guides.' and 'Reviews'. SWEEP.md line 74 gives 13.8 screens.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A03-26",
+   "verdict": "confirmed",
+   "note": "Spot-checked at source and in the browser. (1) index.html lines 304-305: two price pills with no label. (2) book/umrah-economy-15/index.html line 219: the reference has only user-select:all; main.js has no click handler on #bkRef. (3) site.css line 485 '.copy-val{…word-break:break-all}'. (4) Planner: 'Continue' is disabled until a choice is made, step 5 with only a name stays disabled with the error hidden, and no WhatsApp window opened at the end (logs/v05.log, popupsOpened 0). (5) 'How payment works →' points to #office; after the jump the payment box is at y=763 with the bottom bar at 775 (logs/v04.log; 743 reported). (6) and (7) card facts and the 'no results' sentence as quoted (logs/v04.log). Low is right.",
+   "final_severity": "Low",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {}
+  },
+  {
+   "id": "A03-27",
+   "verdict": "confirmed",
+   "note": "Reproduced with a pretend tracker answer, no real request (logs/v05.log): for a record with the package title in 'hotel' and the total in the tentative-rate field the page shows 'Economy Umrah TENTATIVE RATE — being finalized PKR 570,000 Our hotel desk is confirming this with the supplier. Booking opens once the final rate is locked.' mf-track.js lines 162-165 hold the text, and functions/booking-track-mirror.js lines 131-143 in the console repository write a booking in exactly that shape. It is correctly a recommendation and correctly says it was not seen on the live site. One caution on the proposed wording: it must not say 'we have your payment receipt' for a customer who chose cash at the office.",
+   "final_severity": "Low",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A03-28",
+   "verdict": "corrected",
+   "note": "Citations hold: mf-track.js lines 50-56 mark the booking-to-tracker link 'UNVERIFIED'; functions/booking-track-mirror.js lines 1-18 describe the gap ('{found:false}, confirmed live 2026-11-28'); server/triggers.js line 457 calls mirrorBookingToTrack. Whether that server code runs in production cannot be seen from the files, so needs-owner-data is the honest label. The proposed test should change: it tells the owner to create a booking on the live site and then delete the record in the staff console. A safer check answers the same question without adding or deleting anything in the live database: take the reference of a recent real booking from the staff console and type it into /track (a read-only lookup). Only if no recent booking exists should a test booking be made, and then it should be marked as a test or cancelled, not deleted.",
+   "final_severity": "Medium",
+   "final_status": "needs-owner-data",
+   "final_approval": "owner-decision",
+   "corrections": {
+    "solution": "The owner or a staff member opens a recent real package booking and a recent visa application in the staff console, copies each reference and enters it on /track. If both are found, nothing more is needed. If either shows 'No request found', deploy the server module before promoting Track any further. Only if there is no recent booking to try, make one clearly labelled test booking and cancel it in the console afterwards (do not delete records)."
+   }
+  },
+  {
+   "id": "A03-29",
+   "verdict": "confirmed",
+   "note": "Citations hold: mf-config.js lines 95-97 keep the enquiry save switched off 'until the enquiry forms carry a phone field (owner decision)'; mf-enquiry.js lines 21-28 explain the same. Correctly an opportunity with an owner decision, and it tells the owner to measure completion before keeping the extra field. If adopted, the privacy page must say that the number is stored (A18-13 covers privacy wording). Overlaps A15-05 and A15-24.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A03-30",
+   "verdict": "confirmed",
+   "note": "All 168 rendered pages declare lang=\"en\" (logs/an1.log) and there is no language switch; faqs/index.html line 163 has one Roman-Urdu question. The demand for Urdu is stated as not measured and left to the owner, which is the right handling. Translation would be new content needing owner approval page by page.",
+   "final_severity": "Enhancement",
+   "final_status": "opportunity",
+   "final_approval": "owner-decision",
+   "corrections": {}
   }
  ],
- "added_issues": [],
- "overall": "IN PROGRESS - verification not finished."
+ "added_issues": [
+  {
+   "id": "A03-91",
+   "title": "Hotel, flight, transport and group-ticket forms accept travel dates in the past; a tour booking accepts a return before its departure",
+   "affected": "/hotels, /flights, /transport, /group-tickets (date field in each enquiry form); the tour date range in the booking form on the three /book/ pages",
+   "evidence": "Local copy, phone width 390 px, nothing written anywhere (scratchpad/agents/03v/v07.cjs and v08.cjs, logs/v07.log and logs/v08.log, 3 Dec 2026). On each of the four enquiry forms I entered the date 2021-03-01 and a valid WhatsApp number: every form answered 'Your enquiry is ready' and built a WhatsApp message containing the old date, for example 'Hotel enquiry — Makkah, Under 100m — Haram view, check-in 2021-03-01, 7 nights' and 'Flight enquiry — Return, Lahore (LHE) → Jeddah (JED), departing 2021-03-01, 2 passenger(s)'. No message was shown. None of the 10 date fields on the site has a 'min' attribute and no script compares a date with today. In the booking form, with 'Baku Tour' chosen in the Package list, I set 'From' 2020-01-05 and 'To' 2019-12-01 (both in the past, return before departure): 'Continue' went to step 2 with no message and the form finished on 'Booking received!'. With the site's own test hook in place a booking record was handed to the save call, and its fields include checkIn and checkOut; mf-booking.js lines 78-82 and 104-105 turn whatever valid date is entered into those two fields with no comparison to today or to each other. The date fields are optional on every form, so a visitor who leaves them empty is not affected. AQC-05 already reports the traveller-count and phone-number side of the same looseness; dates are not covered there. Screenshot: scratchpad/agents/03v/shots/v07-booking-accepts-past-dates-999-travellers.jpg.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "hotels/index.html",
+     "line": 184,
+     "text": "<input type=\"date\" id=\"gcHotelDate\""
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-c.js",
+     "line": 21,
+     "text": "check-in '+(GC$('gcHotelDate').value||'to be confirmed')"
+    },
+    {
+     "root": "site",
+     "file": "book/umrah-economy-15/index.html",
+     "line": 157,
+     "text": "<input type=\"date\" id=\"bkDateFrom\">"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/mf-booking.js",
+     "line": 104,
+     "text": "checkIn: isoDate(v.dateFrom),"
+    }
+   ],
+   "current": "A visitor who picks the wrong year or month by mistake (easy on a phone date wheel) is told the enquiry is ready, and the wrong date goes into the WhatsApp message or the saved booking. Staff find out only when they read it.",
+   "why": "A wrong date means a wrong quote or an extra round of messages before the real conversation starts. For a saved tour booking it also puts an impossible date range into the staff console. The fix is small and the customer would rather be told at once.",
+   "solution": "Give every date field a minimum of today (set by script when the page loads, so it never goes stale) and, where there are two dates, do not let 'To' be earlier than 'From'. If an earlier date is typed anyway, show one short message under the field ('Please choose a date from today onwards') in the same style as the other form messages. Leave the fields optional.",
+   "severity": "Low",
+   "status": "verified",
+   "business_benefit": "Fewer enquiries and bookings that staff must correct by message before they can quote.",
+   "technical_benefit": "Cleaner date values in saved bookings; one shared rule for all date fields.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  }
+ ],
+ "overall": "This is a reliable report: I re-ran the specialist's tests on the local copy and every measured figure I checked reproduced, often to the pixel (the Umrah visa form that saves nothing, 'received' shown before the save, the 79-of-168 reach count, the 40 visa cards, the overflow widths, the StatCounter shares), and no invented figure, credential or claim about Google was found. Nothing was refuted; the corrections are overstatements in wording rather than wrong facts: the booking form does not strictly 'demand' documents and a receipt (both have a skip route), the home form's result is hidden only in some screen positions, and first screens are not without any way to act. The main thing to fix is one item under 'what is working': the bottom-bar Enquire panel is praised as showing its result, but on screens shorter than about 780 px its WhatsApp button opens below the screen (my test at 640 and 667 px; reported as A16-01), and all phone tests used the full screen size as the browser window, so first-screen findings are slightly understated. Three approvals were tightened (visa hub is an owner decision, the upload fix adds visible wording, the Back-button change is visible), one severity lowered (error messages, High to Medium), and two fixes need care not to disturb saved data: keep the 600 KB cap and the stored phone format, and check Track with an existing reference instead of creating and deleting a live booking."
 }
