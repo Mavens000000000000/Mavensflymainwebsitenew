@@ -137,3 +137,68 @@ with today-versus-proposed screenshots; nothing here goes live until the owner a
 Merge `claude/homepage-travel-redesign-lceb3b` (batch 1) first, then this branch, into `main` of
 `MavensflyHTML`. If only some pack items are approved, the commits are independent and can be taken
 one at a time. To undo: revert the merge commit.
+
+---
+
+# The two releases (3 December 2026)
+
+The owner decided on 3 December: the invisible fixes go live, A1 to A6 are approved, and the design
+B1 (Option A) and B2 to B5 is approved. The two button repairs and the three small repairs got no
+answer and are in neither release. How the releases go live and how to undo them is in
+`../RELEASES.md`. Nothing is live yet: the push to `main` was refused by the workspace's safety rule
+and waits for the owner's explicit word.
+
+## Release 1: branch `claude/release-1-lceb3b` (`dadd9e1`)
+
+Batch 1 (8 commits) + A1 to A6 (cherry-picked from the visible-fix branch, without the five
+unanswered repairs) + four more commits:
+
+| Commit | What | Why |
+|---|---|---|
+| `aa0ee09` | The new on-screen messages can never stop or change a save | Fault injection showed a missing helper could stop a booking being sent |
+| `c66d0a9` | `?v=20261203` on every stylesheet and script address | A browser must not mix old and new files after a release |
+| `4cac23f` | A stylesheet or script asked for with another release's version is answered `no-store` | The CDN keeps each file a day under its full address; two containers overlap during a deploy |
+| `25eb95a` | A record that is saved is never reported as not sent | Found by the independent forms reviewer: a missing visit counter, or a refused 'documents on WhatsApp' marker, sent the customer back to the form although the record was saved, and a second press saved a duplicate |
+
+Independent review, round 1 (three reviewers on forms and data, server and delivery, visible changes
+against the approval): no blocking problem. Their findings led to `4cac23f`, `25eb95a`, the
+preliminary step `claude/stage-a-lceb3b`, and three additions to the approval pack's A6 text (the
+leave-page question, and two messages that had not been quoted).
+
+Proof: every page before and after at phone and desktop width (336 views, only the approved
+differences); 16 normal form cases identical in what is saved (14 cases compared record by record
+by the reviewer: 0 differences); 22 injected-fault cases pass (before `25eb95a`, 6 of them saved
+the booking twice); 38 old/new mixes of scripts and stylesheet in 5 scenarios each, 190 runs, 0
+failures; every header on every published file.
+
+## Release 2: branch `claude/release-2-lceb3b` (`e513f39`)
+
+Release 1 + the approved design built on all 168 pages by `tool/enterprise_audit/design/apply_design.py`
++ gzip level 6. Version `20261203.2`.
+
+Independent quality control, round 1 (four reviewers) found, in the prototype the owner had approved:
+
+| Finding | Corrected by |
+|---|---|
+| BLOCKING: the 18-link phone menu was taller than short screens and could not scroll; WhatsApp and Call could not be reached | The open menu scrolls inside itself; hidden above 900 px where its button does not exist |
+| Footer text touched the screen edge; lone column on tablets; small tap targets | Side padding kept; two columns from 641 to 1020 px; 44 px links on touch widths |
+| 'Track my booking' and 'FAQ' nowhere above the footer from 901 to 1020 px | They stay in the top bar down to 901 px |
+| 'Install the app' could not be opened on a desktop | The link is in the footer as well |
+| First screen: buttons behind the bottom bar on short phones; facts past the edge at 320 px | Rules for narrow and for short screens; also for short laptop windows |
+| A phone spacing rule changed the height of /about and /tours | Limited to the home page |
+| First paint 0.1 s later in the lab (larger stylesheet) | gzip level 6: the stylesheet is smaller on the wire than before the design |
+| The 19 visa cards share two link texts | Each link's accessible name adds its country |
+
+Round 2 (three reviewers) and a final sign-off on the last changes followed. The approved look was
+compared with the approved pictures pixel by pixel on the approved screen sizes: identical apart
+from the footer corrections. Scope: `<head>` identical on all 174 pages apart from the version;
+`<main>` changed only on the home page and the visa hub.
+
+Kept out of release 2 although built: a dated note on the Hajj page (the owner has not seen its words).
+
+## Found in review, waiting for the owner
+
+- Branch `claude/fix-email-lceb3b` (`fa4b8bb`): the visa forms and the sign-in page refuse an email
+  address with a dot before the @. Live today; not caused by the releases. 24 test cases.
+- The trip planner says 'Plan received' whether or not the plan was saved (finding M-183). Not fixed:
+  the remedy puts new words on screen.

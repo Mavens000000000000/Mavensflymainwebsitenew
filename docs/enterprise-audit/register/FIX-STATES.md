@@ -53,3 +53,19 @@ Use these exact phrases in `fix_status` for a master finding when its fix is one
 - B3: Proof strip and package cards (what is included, price wording, solid button).
 - B4: Home page tours table cut off on phones.
 - B5: Visa hub cards only open WhatsApp and do not link to the country pages.
+
+
+## 3 December 2026: the owner's decisions, and the phrases used from now on
+
+The owner approved the invisible fixes, A1 to A6 and B1 (Option A) to B5. The phrases above that end in
+"awaiting the owner's approval" are replaced as follows; the count of fixed findings still relies on
+the word "Fixed" at the start and the count of findings waiting on the owner on the words "goes live when".
+
+- Release 1 (invisible fixes): "Fixed and tested; approved by the owner on 3 December (release 1, invisible fixes); goes live when the owner gives the go-ahead to change the live branch"
+- Release 1 (A1 to A6): "Fixed and tested; approved by the owner on 3 December (release 1, approval pack A<n>); goes live when the owner gives the go-ahead to change the live branch"
+- Release 2 (B1 to B5): "Fixed: approved by the owner on 3 December and built on every page (release 2, approval pack B<n>); tested; goes live when the owner gives the go-ahead to change the live branch"
+- Also fixed by release 2: the footer text touching the screen edge (M-085); partly, the phone menu on a sideways phone (M-129).
+- Unanswered, unchanged: the small repairs and the button repairs ("…goes live when the owner says so").
+- New on 3 December: M-182 (email field; "Fixed and tested on branch claude/fix-email-lceb3b; goes live when the owner says so"), M-183 (trip planner; Not started), M-184 to M-187 (issues added by the re-checkers; Not started).
+
+When a release is live, replace "goes live when the owner gives the go-ahead to change the live branch" with "live since <date>".

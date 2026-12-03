@@ -4,7 +4,8 @@
  "items": {
   "batch1": {
    "decision": "Put them live",
-   "status": "approved"
+   "status": "approved",
+   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
   },
   "repairs": {
    "decision": "",
@@ -20,53 +21,69 @@
   },
   "a1": {
    "decision": "Approve",
-   "status": "approved"
+   "status": "approved",
+   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
   },
   "a2": {
    "decision": "Approve",
-   "status": "approved"
+   "status": "approved",
+   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
   },
   "a3": {
    "decision": "Approve",
-   "status": "approved"
+   "status": "approved",
+   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
   },
   "a4": {
    "decision": "Approve",
-   "status": "approved"
+   "status": "approved",
+   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
   },
   "a5": {
    "decision": "Approve",
-   "status": "approved"
+   "status": "approved",
+   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
   },
   "a6": {
    "decision": "Approve",
-   "status": "approved"
+   "status": "approved",
+   "note": "Approved and ready. Checked by independent reviewers in three rounds. Waiting only for your go-ahead to change the live branch (first item on this page)."
   },
   "b1": {
    "decision": "Approve Option A",
    "status": "built",
-   "built_note": "The independent check found two slips in my prototype on small screens, now corrected: on short phone screens the spacing is a little tighter so both buttons stay above the bottom bar, and on the narrowest phones (320 px) the three facts are slightly smaller so they stay inside the screen. On the screen sizes in the approved pictures nothing differs."
+   "built_note": "The independent checks found slips in my prototype on screens I had not tried, now corrected: on short phone screens the spacing is tighter so both buttons stay above the bottom bar (tested on 26 phone sizes down to 320 by 520); on the narrowest phones the three facts are slightly smaller so they stay inside the screen; and on a short laptop window, such as a 1366 by 768 screen, the first screen is more compact so both buttons are visible without scrolling. On the four screen sizes in the approved pictures nothing differs: an independent reviewer compared them pixel by pixel.",
+   "note": "Built on every page and checked by independent reviewers in three rounds. The pictures marked Built are the final screenshots. Goes live right after the fixes, once you allow the change to the live branch."
   },
   "b2": {
    "decision": "Approve",
    "status": "built",
-   "built_note": "The independent check found a real fault in my prototype: on short phone screens the longer menu ran off the bottom and its last links, including WhatsApp and Call, could not be reached. The approved picture was taken on a tall screen, where it did not show. The built menu scrolls inside itself, and all 18 links were tested reachable on 12 screen sizes. Also corrected: footer text keeps 16 px clear of the screen edge, tablets get two tidy columns, footer links are a finger tall on phones, “Track my booking” and “FAQ” stay in the top bar until the phone menu takes over, and “Install the app” is in the footer as well, so it can be opened on a desktop. An earlier version of this page said the footer has 27 links; the picture you approved has 24, and the built footer has those 24 plus “Install the app”."
+   "built_note": "The independent checks found a real fault in my prototype: on short phone screens the longer menu ran off the bottom and its last links, including WhatsApp and Call, could not be reached. The approved picture was taken on a tall screen, where it did not show. The built menu scrolls inside itself; all 18 links were tested reachable on 22 screen sizes, including a phone turned sideways. Also corrected: footer text keeps clear of the screen edge, tablets get two tidy columns, footer links are a finger tall on touch screens, “Track my booking” and “FAQ” stay in the top bar until the phone menu takes over, “Install the app” is in the footer as well so it can be opened on a desktop, and the phone menu shows in bold which page you are on. An earlier version of this page said the footer has 27 links; the picture you approved has 24, and the built footer has those 24 plus “Install the app”.",
+   "note": "Built on every page and checked by independent reviewers in three rounds. The pictures marked Built are the final screenshots. Goes live right after the fixes, once you allow the change to the live branch."
   },
   "b3": {
    "decision": "Approve",
-   "status": "built"
+   "status": "built",
+   "note": "Built on every page and checked by independent reviewers in three rounds. The pictures marked Built are the final screenshots. Goes live right after the fixes, once you allow the change to the live branch."
   },
   "b4": {
    "decision": "Approve",
-   "status": "built"
+   "status": "built",
+   "note": "Built on every page and checked by independent reviewers in three rounds. The pictures marked Built are the final screenshots. Goes live right after the fixes, once you allow the change to the live branch."
   },
   "b5": {
    "decision": "Approve",
-   "status": "built"
+   "status": "built",
+   "note": "Built on every page and checked by independent reviewers in three rounds. The pictures marked Built are the final screenshots. Goes live right after the fixes, once you allow the change to the live branch."
   },
   "email": {
    "decision": "",
    "status": "open"
+  },
+  "golive": {
+   "decision": "",
+   "status": "open"
   }
- }
+ },
+ "part_b_note": "Built on every page exactly as approved, with your navy, blue, Montserrat and Nunito. No price, policy or claim is changed. Independent reviewers compared the built pages with the approved pictures pixel by pixel and found them identical, apart from the corrections listed under each item. The pictures marked Built are the final screenshots. Not live yet."
 }

@@ -160,6 +160,68 @@
    "approval": "none",
    "change_type": "technical",
    "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "AQC-95",
+   "title": "Visa application forms and the sign-in page refuse an email address with a dot before the @, such as first.last@gmail.com",
+   "affected": "All 19 /apply-visa/<country> pages (step 1) and /account",
+   "evidence": "Not from the re-check of this specialist: found on 3 December 2026 by the independent forms reviewer of release 1 (script review/forms/t13_email.cjs in the scratch folder, same result on today's site and on the release), then reproduced by the Chief Auditor with tool/enterprise_audit/tests/email_field.cjs at 390 px on a local copy that carries today's script: on /apply-visa/uae and /apply-visa/saudi-arabia-umrah the addresses first.last@gmail.com and m.a.khan99@yahoo.com show 'Enter a valid email' and step 2 does not open; on /account first.last@gmail.com is answered 'That email address doesn't look right.' Addresses with no dot before the @ pass. Cause: the check compares the position of the FIRST dot in the address with the position of the @.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 246,
+     "text": "if(em&&!(em.indexOf('@')>0&&em.indexOf('.')>em.indexOf('@'))){ geShowErr('eAvEmail',true); ok=false; } else geShowErr('eAvEmail',false);"
+    },
+    {
+     "root": "site",
+     "file": "assets/js/group-e.js",
+     "line": 305,
+     "text": "if(!(em.indexOf('@')>0&&em.indexOf('.')>em.indexOf('@'))){"
+    }
+   ],
+   "current": "A customer whose email address has a dot in the name part cannot pass step 1 of a visa application unless they delete the address. The field is optional, so some customers get through by leaving it empty; the form tells the others that their real address is not valid.",
+   "why": "Addresses of the form first.last@ are common. A customer who is told their own address is invalid either gives up on the application or removes the email, and staff lose a second way to reach them. Nothing tells staff this is happening, so the loss is invisible.",
+   "solution": "Compare the position of the LAST dot with the @ (lastIndexOf in place of indexOf) on both lines of assets/js/group-e.js. Done and tested on branch claude/fix-email-lceb3b of the site repository: 24 cases on two visa forms and the account page; ordinary addresses are accepted and text that is not an email address ('abc', 'a@b', 'name@gmail') is still refused. Bump the release version when it goes live so browsers fetch the corrected script.",
+   "severity": "High",
+   "status": "verified",
+   "business_benefit": "No visa applicant is turned away at the first step because of how their email address is written.",
+   "technical_benefit": "One validation rule that matches how email addresses are actually written; covered by a browser test.",
+   "effort": "S",
+   "approval": "none",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
+  },
+  {
+   "id": "AQC-96",
+   "title": "Trip planner says 'Plan received' whether or not the plan was saved",
+   "affected": "/plan (last step)",
+   "evidence": "Not from the re-check of this specialist: found on 3 December 2026 by the independent forms reviewer of release 1 (script review/forms/t8_plan_track.cjs in the scratch folder, saves simulated, same on today's site and on the release): with the save refused, the last step still shows 'Plan received' and 'Our specialist is reading your brief now'. The Chief Auditor confirmed it in the code: the save is started and its result is never used, and the confirmation is fixed text in the page. The planner also opens WhatsApp with the plan written out; if the visitor does not send that message and the save failed, staff receive nothing.",
+   "quotes": [
+    {
+     "root": "site",
+     "file": "assets/js/mf-plan.js",
+     "line": 120,
+     "text": "MF.plan.submit();"
+    },
+    {
+     "root": "site",
+     "file": "plan/index.html",
+     "line": 251,
+     "text": "<h2>Plan received</h2>"
+    }
+   ],
+   "current": "After the last step the visitor reads 'Plan received. Our specialist is reading your brief now.' This is shown even when the save to the staff console failed, and before WhatsApp has been sent.",
+   "why": "It is the same fault as the booking form had (approval pack A6), in a milder form because WhatsApp opens as well: a visitor can be told the plan was received when nobody at MavensFLY has it.",
+   "solution": "Use the three states built for the booking form: 'Sending your plan…' until the save answers, 'Plan received' only after it, and if the save fails say so and keep the WhatsApp button as the way to send the plan. The words are new for customers, so they need the owner's approval.",
+   "severity": "Medium",
+   "status": "verified",
+   "business_benefit": "No visitor believes a plan was received when it was not; staff are not asked about plans they never got.",
+   "technical_benefit": "One sending-state helper shared by booking, visa and planner; the result of the save is used.",
+   "effort": "S",
+   "approval": "owner-content",
+   "change_type": "technical",
+   "fix_repo": "MavensflyHTML"
   }
  ],
  "overall": "This is a reliable report: I re-ran every failure myself on the local copy and all nine issues reproduced, with citations that match the source and no invented figures, no claims about Google, and no advice that breaks a hard rule. Its limits are stated honestly: the saved path was simulated through the site's own test hook, never the real database. Two labels were too strong (the wrong-file-type issue is Medium, not High, because how often it happens was not measured and the pickers already filter; the Track link idea is Low), and the test-pack recommendation must add its tests folder to .dockerignore or the scripts would be published, and must not offer a live test submit under approval 'none'. Two small failures were missed and are added: the visa form confirms a receipt it discarded, and Enter does nothing in the booking and visa forms."

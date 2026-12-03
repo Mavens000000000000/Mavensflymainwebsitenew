@@ -4,7 +4,7 @@
 
 The 21 items your brief asks the final report to cover, in your order and with your words for status: Completed, Tested, Deployed, Awaiting approval, Not started, Blocked.
 
-Nothing is marked Deployed, because nothing has gone live.
+Nothing is marked Deployed, because nothing has gone live: the two releases are approved, built and tested, and wait for your go-ahead to change the live branch.
 
 ## 1. Pages audited — Completed
 
@@ -16,43 +16,42 @@ All 168 pages of the public site (174 HTML files). Each was read as source, fetc
 
 ## 3. Findings of all 20 specialists — In progress
 
-20 of 20 reports are in and 12 have been re-checked by an independent skeptic. 324 issues were raised, 0 were thrown out on re-check, and the rest are merged into 181 findings. Each specialist’s summary is under Specialists.
+20 of 20 reports are in and 16 have been re-checked by an independent skeptic. 324 issues were raised, 0 were thrown out on re-check, and the rest are merged into 187 findings. Each specialist’s summary is under Specialists.
 
 ## 4. Critical bugs identified — Completed
 
-One: the Umrah visa form that saves nothing (M-001). 34 findings are high priority. The ones that can lose a booking or a customer’s documents are M-002, M-007, M-006 and M-008.
+One: the Umrah visa form that saves nothing (M-001). 35 findings are high priority. The ones that can lose a booking or a customer’s documents are M-002, M-007, M-006 and M-008.
 
 ## 5. Bugs fixed — Tested
 
-20 findings are repaired and tested on two branches. None is live. Each change was proved by opening every page before and after: only the intended differences, no new error.
+27 findings are repaired and tested. None is live yet. Each change was proved by opening every page before and after: only the intended differences, no new error.
 
-- Invisible fixes: 8 commits, 336 page views compared, 334 identical.
-- Visible bug fixes A1 to A4: 4 commits.
-- “Book now” on the Umrah cards (A5) and two button repairs: 3 commits, 336 page views compared, 334 identical, the other 2 the restored buttons.
-- The honest sending state on the booking and visa forms (A6): 1 commit, 16 simulated cases, 336 page views compared, all identical.
-- Three more small repairs (guide links, old addresses, +92 numbers): 3 commits, 336 page views compared, 306 identical, the other 30 one corrected link each.
+- Release 1, approved by you on 3 December and ready: the invisible fixes and the bug fixes A1 to A6. 336 page views compared before and after; the forms tested in 16 normal cases and 22 injected-fault cases; three independent reviews.
+- Found and fixed during those reviews: a booking or visa application that was saved could be reported as not sent, and a second press saved a duplicate.
+- Waiting for your answer and in neither release: the two button repairs, the three small repairs (guide links, old addresses, +92 numbers), and a new one, the email field on the visa forms.
 
 ## 6. Design improvements proposed — Completed
 
 Five proposals (B1 to B5) built as a working prototype, plus the six visible bug fixes (A1 to A6). Each is shown today beside proposed at phone, tablet and desktop width, with what changes, why, and what it does for the customer, the brand, search and existing functions.
 
-## 7. Design improvements approved — Awaiting approval
+## 7. Design improvements approved — Completed
 
-None yet. Fourteen decisions wait in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um).
+All five, on 3 December: B1 as Option A, and B2 to B5. The six visible bug fixes A1 to A6 were approved the same day.
 
-## 8. Design improvements implemented — Not started
+## 8. Design improvements implemented — Tested
 
-None on the live site, by your rule. The proposals exist only as a prototype on a private copy. The real build starts from what you approve.
+Built on all 168 pages from the approved prototype and checked by independent reviewers in three rounds. The final screenshots are in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um). It is not on the live site yet: it goes out after the fixes, once you give the go-ahead to change the live branch. The reviews found a real fault in my prototype, a phone menu that could not be scrolled on short screens, and several smaller slips. All are corrected and listed in the pack under each item.
 
 ## 9. Technical SEO improvements — Tested
 
-Ready on the fix branch, not live:
+Approved on 3 December and ready in release 1, not live yet:
 
 - 23 form pages (visa forms, booking forms, sign-in) kept out of Google again.
 - Sitemap rebuilt: 132 addresses, each dated from the page’s real last change; the empty reviews page removed.
 - Three lost redirects restored, and old addresses redirect in one step.
 - The logo address given to Google now exists; share previews no longer print “&amp;amp;”.
 - The fast-notify key for Bing and Yandex restored.
+- In release 2: the new menus and footer link to every section. Pages reachable from the home page by following links rise from 80 to 111 of 168, and sitemap addresses with no link pointing at them fall from 17 to 2.
 
 Findings: M-059, M-060, M-061, M-063, M-064, M-120
 
@@ -76,11 +75,11 @@ Findings: M-100, M-060, M-165
 
 ## 13. Pre-rendering improvements — Tested
 
-The site is already fully pre-rendered: every one of the 168 pages is complete HTML before any script runs. The improvement was to stop scripts rewriting finished pages. The lists shown twice (M-058) and the deleted “Book now” button (M-047) are repaired on the branch. 31 pages still carry a second copy of their content inside scripts (M-034).
+The site is already fully pre-rendered: every one of the 168 pages is complete HTML before any script runs. The improvement was to stop scripts rewriting finished pages. The lists shown twice (M-058) and the deleted “Book now” button (M-047) are repaired in release 1. 31 pages still carry a second copy of their content inside scripts (M-034).
 
 ## 14. Performance before and after — Tested
 
-Measured in the lab for the invisible fixes. Not live, so real visitors see no change yet.
+Measured in the lab for the invisible fixes. Not live, so real visitors see no change yet. The design release was measured against release 1 on four pages: first paint and score are the same, and its stylesheet is smaller on the wire (12.0 KB against 12.4 KB) because the server now compresses harder.
 
 | Page | First paint | Main picture | Score |
 |---|---|---|---|
@@ -124,11 +123,11 @@ Findings: M-020
 
 ## 19. Remaining problems — Not started
 
-154 of the 181 findings are not started. On the Findings tab choose State: Not started to list them.
+157 of the 187 findings are not started. On the Findings tab choose State: Not started to list them.
 
 ## 20. Pending approvals — Awaiting approval
 
-Fourteen decisions in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um), and the facts and choices listed under Your decisions.
+Five answers in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um): the go-ahead to change the live branch, the email repair on the visa forms, the two button repairs, the three small repairs and the Hajj page note. And the facts and choices listed under Your decisions.
 
 ## 21. Future 30-day roadmap — Completed
 
@@ -141,14 +140,14 @@ Written. See Roadmap: weeks 2 to 5.
 | Completed | Website inventory: every page, form, button, script and connection. |
 | Completed | Evidence pack: live checks, speed tests, browser sweep, screenshots. |
 | Completed | Twenty specialist audits (20 of 20 in). |
-| In progress | Independent re-check of each specialist report (12 of 20 done). |
+| In progress | Independent re-check of each specialist report (16 of 20 done). |
 | Completed | One consolidated audit report, one roadmap, this status report. |
 | Completed | Approval pack with today-versus-proposed screenshots. |
-| Tested | Invisible technical fixes (branch `claude/homepage-travel-redesign-lceb3b` of the site repository). |
-| Tested | Visible bug fixes and button repairs (branch `claude/visible-bug-fixes-lceb3b`). |
-| Awaiting approval | Your fourteen decisions in the approval pack. |
-| Not started | Building the approved design on the real site. |
-| Tested | The honest sending state on the booking and visa forms (A6 in the approval pack; its words need your approval). |
+| Tested | Release 1: invisible fixes and bug fixes A1 to A6, approved 3 December (branch `claude/release-1-lceb3b` of the site repository). |
+| Tested | Release 2: the approved design on all 168 pages (branch `claude/release-2-lceb3b`). |
+| Blocked | Putting the releases live: this workspace needs your explicit word before I change the live branch. |
+| Tested | Five small repairs and the email repair, waiting for your answer (branches `claude/visible-bug-fixes-lceb3b` and `claude/fix-email-lceb3b`). |
+| Awaiting approval | Your five open answers in the approval pack. |
 | Not started | Content corrections that need your facts: year, Hajj page, policies, fees, registration number. |
 | Blocked | Search Console, Analytics, Tag Manager, Business Profile, Cloudflare: no access. |
 | Blocked | Database rules and backups: need your explicit go-ahead and your Firebase account. |

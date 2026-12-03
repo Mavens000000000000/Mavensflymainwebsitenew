@@ -93,7 +93,7 @@ ITEMS = [
       weak="Seven lines of white text over a detailed crowd photograph, nothing to tap, no price.",
       answers=[("What changes", "The same headline, one sentence instead of a paragraph, three facts already on your site (Umrah from PKR 285,000, 5 to 21 days, visit visas for 19 countries), two clear buttons and the line “No payment online. Bank transfer or cash at our Lahore office.” Option A keeps the words on a darker photograph. Option B puts the photograph above and the words on a navy panel, with a WhatsApp-green button."),
                ("Why", "A visitor decides in the first screen whether to stay. Today that screen gives no price and nothing to do."),
-               ("What improves", "Price, the two main actions and the payment reassurance are visible without scrolling on every phone size tested (320 to 430 px wide). The enquiry form starts in the first screen in Option A."),
+               ("What improves", "The price and the two main actions are visible without scrolling on every phone size tested, down to a 320 by 520 screen. On taller phones (from about 700 px of visible height) the payment line and the start of the enquiry form are in the first screen too. An earlier version of this page claimed that for every phone size; the independent check showed it was true only on the taller ones."),
                ("For the customer", "They see what it costs and how to reach you in two seconds."),
                ("For the brand", "Confident and uncluttered, closer to the leading travel brands, with your navy and blue unchanged."),
                ("Search and speed", "The headline text is unchanged, so search wording is kept. The paragraph that leaves the banner contains the sentence “Pakistan sends about 2 million pilgrims for Umrah every year”, which has no source on the page. Speed: not yet measured; it will be measured before release. Option B allows a much smaller banner photo on phones."),
@@ -282,6 +282,23 @@ def yes_no(i, what):
 
 
 BLOCKS = {
+ "golive": ("Your go-ahead to change the live site", f'''<section class="block" id="golive">
+  <div class="heads"><span class="tag crit">Needed first</span>{pill("golive")}</div>
+  <h2>Your go-ahead to change the live site</h2>
+  <p>Everything you approved is built and tested, and <b>nothing is live yet</b>. When I tried to put the first step live, a safety rule of this workspace stopped me: I may not change the live branch of the website (it is called <code>main</code>) without your explicit word. “Put them live” was not explicit enough for it. The site is exactly as it was.</p>
+  <p>What will happen once you say yes, in this order, with a check of the live site after each step:</p>
+  <ol class="plain">
+    <li>A small server rule that changes no page. It makes sure a deploy cannot leave an old stylesheet stored for a day.</li>
+    <li>The invisible fixes and the six bug fixes, A1 to A6.</li>
+    <li>The design, B1 to B5.</li>
+  </ol>
+  <p>Each step can be undone with one command, and I will watch the site while each one deploys.</p>
+  {decided("golive", "going live") or (
+   '<fieldset class="decide"><legend>Your decision on going live</legend>'
+   '<label><input type="radio" name="d-golive" id="d-golive-y" value="Yes, push to main"> Yes, push to main</label>'
+   '<label><input type="radio" name="d-golive" id="d-golive-p" value="open pull requests and I will press Merge"> Open pull requests, I will press Merge</label>'
+   '<label><input type="radio" name="d-golive" id="d-golive-n" value="not yet"> Not yet</label></fieldset>')}
+</section>'''),
  "batch1": ("The invisible fixes", f'''<section class="block" id="batch1">
   <div class="heads">{pill("batch1")}</div>
   <h2>The invisible fixes</h2>
@@ -340,11 +357,11 @@ BLOCKS = {
 
 CSS = open(os.path.join(HERE, "approval_pack.css"), encoding="utf-8").read()
 JS = open(os.path.join(HERE, "approval_pack.js"), encoding="utf-8").read()
-ALL = ["batch1", "repairs", "repairs2", "email", "hajj"] + [it["id"].lower() for it in ITEMS]
+ALL = ["golive", "batch1", "repairs", "repairs2", "email", "hajj"] + [it["id"].lower() for it in ITEMS]
 TITLE = {k: v[0] for k, v in BLOCKS.items()}
 TITLE.update({it["id"].lower(): it["title"] for it in ITEMS})
-NAME = {"batch1": "Fixes", "repairs": "Repairs", "repairs2": "Repairs", "email": "Email", "hajj": "Hajj"}
-TOP = ("batch1", "email", "repairs", "repairs2", "hajj")
+NAME = {"golive": "Go live", "batch1": "Fixes", "repairs": "Repairs", "repairs2": "Repairs", "email": "Email", "hajj": "Hajj"}
+TOP = ("golive", "batch1", "email", "repairs", "repairs2", "hajj")
 OPEN = [i for i in ALL if st(i)["status"] == "open"]
 count = lambda s: sum(1 for i in ALL if st(i)["status"] == s)
 nothing_decided = len(OPEN) == len(ALL)

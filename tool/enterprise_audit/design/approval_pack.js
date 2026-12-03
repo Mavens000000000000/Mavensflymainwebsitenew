@@ -7,7 +7,7 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
 // Decisions: one line per item, remembered on this device, ready to copy into the chat.
 const KEY = 'mf-approval-pack-v1';
 const out = document.getElementById('decisions');
-const NAMES = { batch1: 'Invisible fixes', repairs: 'Two button repairs', repairs2: 'Three more small repairs', hajj: 'Hajj page note', email: 'Email repair on the visa forms' };
+const NAMES = { batch1: 'Invisible fixes', repairs: 'Two button repairs', repairs2: 'Three more small repairs', hajj: 'Hajj page note', email: 'Email repair on the visa forms', golive: 'Go live' };
 const label = (id) => NAMES[id] || id.toUpperCase();
 function read() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
 function write(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private window: keep in memory only */ } }

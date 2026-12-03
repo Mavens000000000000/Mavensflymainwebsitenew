@@ -380,16 +380,16 @@
    "Which three pages should be mocked up first for your approval? I suggest the home page, the Umrah packages page and one package page, each at phone and desktop size."
   ],
   "issues_reported": 19,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
-   "reclassified": 0,
+   "confirmed": 7,
+   "corrected": 9,
+   "reclassified": 3,
    "refuted": 0,
-   "unverified": 19,
-   "added": 0
+   "unverified": 0,
+   "added": 2
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "This is a careful report: every count I re-ran matched (4,667 inline styles, 40 unreadable labels, 68 over-tall phone banners, the photo usage figures), its contrast measurements were made properly with the bottom bar hidden, and it invents no credential, review or search figure. Its weak points are four. It rates as High two things that are real but not urgent (patchy contrast and tall banners, where every comparable finding in the audit is Medium). It undercounts its own best finding: the navy-on-dark button is on 58 pages, not one, and the fallback-font button is 311 buttons, not one. Two of its build instructions for the package page would cause a script error on the three Umrah package pages if followed literally, because the page script writes to the elements it says to remove, and that same script, not the page text, is what cuts the itinerary lines. And its warm-gold palette option asks the owner to reverse his own recorded instruction of 7 July 2026 (no gold text) without telling him. Fix those and the report is safe to build from; nothing visual should ship without the owner's approved screenshots, as it says itself."
  },
  {
   "agent": "05",
@@ -570,14 +570,14 @@
   "issues_reported": 16,
   "verified_by_skeptic": false,
   "tally": {
-   "confirmed": 0,
+   "confirmed": 4,
    "corrected": 0,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 16,
+   "unverified": 12,
    "added": 0
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "(in progress)"
  },
  {
   "agent": "07",
@@ -943,16 +943,16 @@
    "Will you run the eight-question AI check on your own phone and send the screenshots (A10-11)?"
   ],
   "issues_reported": 11,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
-   "reclassified": 0,
+   "confirmed": 3,
+   "corrected": 6,
+   "reclassified": 2,
    "refuted": 0,
-   "unverified": 11,
-   "added": 0
+   "unverified": 0,
+   "added": 1
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "This is a careful and honest report: every count I re-ran against the 174 HTML files, the 26 guides, the 50 price tables and the 300 marked-up questions came out as stated or within a few words, nothing is invented, no claim is made about what Google has indexed, the licence list is correctly described as proving nothing, and no advice breaks a hard rule. Its weakness is in the fixes, not the findings: the Saudi health-ministry address it tells the owner to cite returns 404 (the working one has a hyphen), the Hajj Policy PDF does not contain the quota or prices it is offered as the source for, the stored llms.txt it calls careful has Ramadan dates ten days off the website, and the robots.txt issue tells the owner the file already keeps his text out of AI training when it allows GPTBot, ClaudeBot and Google-Extended. Two labels were adjusted (A10-02 High to Medium, A10-05 verified to recommendation), and the claims about how AI assistants choose what to quote are professional judgement that nobody measured. The main thing to fix: check each page against its official source before adding a source link, because doing that once found a requirement the health guide leaves out (A10-91); and merge A10-03 with A12-04, A10-06 with A08-16 and A13-10, A10-07 with A11-08, and A10-08 with A11-04 so the owner reads each point once."
  },
  {
   "agent": "11",
@@ -1302,16 +1302,16 @@
    "Who can review the religious guidance in the guides before they are expanded?"
   ],
   "issues_reported": 14,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
-   "reclassified": 0,
+   "confirmed": 3,
+   "corrected": 8,
+   "reclassified": 3,
    "refuted": 0,
-   "unverified": 14,
-   "added": 0
+   "unverified": 0,
+   "added": 2
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "The counting in this report is reliable: I re-ran every phrase count, price count, guide measurement and file listing at the source and they reproduce, the gov.uk fee and the Ramadan forecast were fetched again and match, and no search volume, ranking or company fact is invented. Its weakness is labelling and what it leaves out: three of four 'High' issues are Medium on the evidence, several judgements are filed as verified defects, and four findings omit facts on the same pages that soften them (the refund page does have a 15-day rule and a visa-refusal clause, the Hajj page does date its figures, the application form does explain the visa tiers, and the Umrah hub does show a price on its first screen). The FAQ count (10 of 23) does not reproduce; the page has 24 questions and A09-03's 14 of 24 is closer. The main thing to fix is to restate those four issues with the missing facts and merge A14-03, A14-09, A14-10 and A14-11 with the colleagues' issues that report the same thing."
  },
  {
   "agent": "15",
@@ -1496,12 +1496,12 @@
   "tally": {
    "confirmed": 0,
    "corrected": 0,
-   "reclassified": 0,
+   "reclassified": 1,
    "refuted": 0,
-   "unverified": 16,
+   "unverified": 15,
    "added": 0
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "Draft in progress."
  },
  {
   "agent": "17",
@@ -1799,16 +1799,16 @@
    "Do you want Urdu pages?"
   ],
   "issues_reported": 14,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 3,
-   "corrected": 4,
+   "confirmed": 5,
+   "corrected": 8,
    "reclassified": 1,
    "refuted": 0,
-   "unverified": 6,
-   "added": 0
+   "unverified": 0,
+   "added": 2
   },
-  "skeptic_overall": "PLACEHOLDER"
+  "skeptic_overall": "The report is reliable on the things that matter most: every statement about MavensFLY's own pages that I re-opened is true, every rival figure I traced is in the pages the specialist saved, displayed claims are labelled as unverified, no search volume, ranking or licence is invented, and no advice breaks a hard rule. Its weaknesses are overstatement at the edges and one blind spot. Eight of the fourteen findings needed a factual correction - above all 'the highest VIP price in the survey' (true only for trips of about a week), '14 visa pages show two different prices' (11 do, and the Schengen page is a real contradiction the specialist missed), 'two rivals publish seats left' (none does) and 'bank transfer or cash only' (the company's own quotation offers JazzCash and EasyPaisa) - and the instalment finding was a growth idea labelled as a High defect. The main thing to fix: the 'where MavensFLY is ahead' list and positioning option 1 lean on request tracking, online booking and the instalment plan, all of which colleagues found faulty or unconfirmed (A17-92, A01-05, A01-01, A01-04), so the owner should not headline them until those are closed. Tours and the Umrah visa sold alone were never compared with the market; I added both (A19-91, A19-92) from pages fetched on 3 Dec 2026. Everything rests on one reading of each rival page and a US-based search tool, so treat rival prices as a snapshot, not a survey."
  },
  {
   "agent": "QC",
@@ -1901,7 +1901,7 @@
    "reclassified": 2,
    "refuted": 0,
    "unverified": 0,
-   "added": 2
+   "added": 4
   },
   "skeptic_overall": "This is a reliable report: I re-ran every failure myself on the local copy and all nine issues reproduced, with citations that match the source and no invented figures, no claims about Google, and no advice that breaks a hard rule. Its limits are stated honestly: the saved path was simulated through the site's own test hook, never the real database. Two labels were too strong (the wrong-file-type issue is Medium, not High, because how often it happens was not measured and the pickers already filter; the Track link idea is Low), and the test-pack recommendation must add its tests folder to .dockerignore or the scripts would be published, and must not offer a live test submit under approval 'none'. Two small failures were missed and are added: the visa form confirms a receipt it discarded, and Enter does nothing in the booking and visa forms."
  }
