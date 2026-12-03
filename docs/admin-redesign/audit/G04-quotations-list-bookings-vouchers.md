@@ -254,7 +254,7 @@ Severity: blocker = staff cannot finish a task, or data can be lost or wrong, or
 ### G04-P7 — major — status-clarity [G04-S2]
 - **Where:** `lib/features/admin/quotation/admin_quotation_list.dart:652`
 - **Code / label:** `label: 'Sent to customer',`
-- **What staff experience:** The card counts Sent plus Follow-up (lines 631-635) but tapping it filters to Sent only (line 656), so the card says 5 and the table shows 3. 'Confirmed' counts four statuses — Confirmed, Partially Paid, Fully Paid, Paid Closed (line 636) — and its tap shows only Confirmed (line 664). The same follow-up quotations are counted again under 'Follow-up needed', so the four cards do not add up to anything.
+- **What staff experience:** The card counts Sent plus Follow-up (lines 631-635) but tapping it filters to Sent only (line 656), so whenever there are follow-up quotations the card's number is larger than the rows it opens (corrected after the consolidated audit's check: the earlier '5 and 3' was an illustration, not a measurement). 'Confirmed' counts four statuses — Confirmed, Partially Paid, Fully Paid, Paid Closed (line 636) — and its tap shows only Confirmed (line 664). The same follow-up quotations are counted again under 'Follow-up needed', so the four cards do not add up to anything.
 - **Fix:** Make every card's number equal the rows its tap shows (filter by the same set it counts) and count each quotation once.
 
 ### G04-P8 — major — status-clarity [G04-S2]

@@ -590,7 +590,7 @@
    "screen": "G01-S11",
    "where": "lib/features/admin/admin_dashboard.dart:450",
    "quote": "'Your account exists but hasn\\'t been assigned a '",
-   "experience": "The same 'Awaiting access' card is shown to a brand-new account and to someone whose account was switched off (admin_providers.dart:84 treats enabled != true as no record). A suspended person is told they 'haven't been assigned a department yet'. The card also sends them to 'Staff', a section that does not exist; it is called 'User Management'.",
+   "experience": "A switched-off account cannot reach the 'Awaiting access' card: by the database rules (firestore.rules:1007-1008, isStaff() at :20-24) it may not read its own staff record, so it gets the 'Could not check your access … This is a connection problem' card (G01-P1) instead; admin_providers.dart:84 would show 'Awaiting access' only if that read succeeded. A brand-new account that can read its record sees 'Awaiting access', which sends it to 'Staff', a section that does not exist; it is called 'User Management'. (corrected after the consolidated audit's check: was 'a suspended person is told they haven't been assigned a department yet')",
    "fix": "Separate 'No access yet' from 'Account suspended', and name 'User Management' exactly."
   },
   {

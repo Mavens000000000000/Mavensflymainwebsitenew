@@ -1123,7 +1123,7 @@ From [GR](audit/GR-guardrails-tests-screenshots.md), the [keep list](audit/KP-ke
 
 **Foundation studies:** [DS1 design-system tokens and components](audit/DS1-design-system-tokens-components.md) · [DS2 design-system usage and drift](audit/DS2-design-system-usage-drift.md) · [GR guardrails, tests and screenshots](audit/GR-guardrails-tests-screenshots.md) · [FA sales flow](audit/FA-flow-sales.md) · [FB procurement flow](audit/FB-flow-procurement.md) · [FC accounts and admin flows](audit/FC-flow-accounts-admin.md) · [RS best-in-class patterns](audit/RS-best-in-class-patterns.md).
 
-**Owner lists and checks:** [BF business-logic questions](audit/BF-business-flags.md) ([data](audit/BF-business-flags.json)) · [KP keep list](audit/KP-keep-list.md) ([data](audit/KP-keep-list.json)) · [GX completeness check](audit/GX-gaps.md) ([data](audit/GX-gaps.json)): nothing was missing; the aggregator's file pattern (`G[0-9][0-9]-*.json`) does not read GX, which changes no count because GX adds no screens or problems · [BL verified baseline](audit/BL-baseline.md).
+**Owner lists and checks:** [BF business-logic questions](audit/BF-business-flags.md) ([data](audit/BF-business-flags.json)) · [KP keep list](audit/KP-keep-list.md) ([data](audit/KP-keep-list.json)) · [GX completeness check](audit/GX-gaps.md) ([data](audit/GX-gaps.json)): nothing was missing; the aggregator now reads GX too (it adds no screens or problems) · [BL verified baseline](audit/BL-baseline.md).
 
 ---
 
@@ -1135,6 +1135,6 @@ From [GR](audit/GR-guardrails-tests-screenshots.md), the [keep list](audit/KP-ke
 
 **What was done.** Each correction was checked again against the code or INDEX.json before it was used. **All 23 were applied; none was rejected.** Where the same corrected claim also appeared elsewhere in the report (Booking CRM and Procurement Desk "Worst problems", and step 5 of the procurement flow), the same correction was made there too: 4 follow-on edits. The report's structure is unchanged apart from this section.
 
-**Still open.** Two group findings that this report now corrects still carry the old wording in their group files, and so in PROBLEMS.md and INDEX.json: G01-P10 (it says suspended staff see "Awaiting access"; by the database rules they see "Could not check your access") and G04-P7 (its example "the card says 5 and the table shows 3" is illustrative, not measured). They should be corrected in the G01 and G04 files and the index regenerated. Two flows still need an end-to-end study before sign-off (see the start of section 5).
+**Closed after this check.** The two group findings this report corrects (G01-P10 and G04-P7) were corrected in their group files on 3 December, and INDEX.json, INVENTORY.md and PROBLEMS.md were regenerated. Two flows still need an end-to-end study before sign-off (see the start of section 5).
 
 The full list of corrections, with the check made on each, is in [AUDIT-corrections.md](audit/AUDIT-corrections.md).
