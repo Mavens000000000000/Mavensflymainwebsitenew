@@ -195,7 +195,7 @@ ol.itin p{margin-top:1px;font-size:16px;line-height:1.55;color:var(--text)}
 }
 /* narrower phones: the bar's WhatsApp button keeps its mark and drops its word, and the tour
    button drops "Enquire on" (the link's name for screen readers is in its aria-label) */
-@media (max-width:399px){
+@media (max-width:384px){
   .c7-wa{width:48px;padding:0}
   .c7-wa svg{display:block}
   .c7-wa span{display:none}
