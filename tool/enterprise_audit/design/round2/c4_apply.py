@@ -62,9 +62,9 @@ CSS = r'''
   body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) .fee-table:has(td.num:last-child):not(:has(th:nth-child(4)),:where(.detail-grid,.table-scroll) *){width:auto;min-width:min(100%,var(--col))}
   /* questions and answers at the reading size */
   body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) .faq :is(summary,details>p){font-size:17px;line-height:1.55}
-  /* headings: even wraps; a long section heading folds into two lines over the column */
+  /* headings: even wraps; a very long section heading folds into two lines instead of running the page's width */
   body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(h2,h3){text-wrap:balance}
-  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(.container,.section-head,.hub-cat,.faq)>h2{max-width:46rem}
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(.container,.section-head,.hub-cat,.faq)>h2{max-width:58rem}
   /* guides and policies: heading beside its text, one text edge down the page (the number badge is
      not shown here; phones keep it). The policy note lines up with the cards under it. */
   .article-wrap :is(.read-sec,.legal-note){display:grid;grid-template-columns:minmax(0,1fr) var(--col);column-gap:24px;align-items:baseline;max-width:none}
