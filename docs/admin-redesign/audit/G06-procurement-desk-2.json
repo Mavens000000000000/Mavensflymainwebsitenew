@@ -111,7 +111,7 @@
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:4489",
    "reached_from": "Button 'Approve' on a quotation tile (G06-S8, :5094-5308).",
-   "permission": "none in the UI; the writes need procurement.manage (firestore.rules:380, :285).",
+   "permission": "none in the UI. The quote and request writes need procurement.manage (firestore.rules:380, :285); the final vendor-bill step needs a super admin or the Accounts department (firestore.rules:641-647, :743-744).",
    "purpose": "The last look before a supplier is chosen: what the customer will pay, what it costs, how it compares with the cheapest quote.",
    "primary_action": "Approve",
    "loading": "none",
@@ -243,7 +243,7 @@
    "kind": "tab",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:5596",
-   "reached_from": "Procurement Desk, second tab 'VENDORS' (lib/features/admin/admin_hotel_desk.dart:2386). The desk chips in the header (All, Hotels, …, Campaigns — part 1) narrow the list to suppliers serving that desk (:5615-5620).",
+   "reached_from": "Procurement Desk, second tab 'VENDORS' (lib/features/admin/admin_hotel_desk.dart:2386). The desk chips in the header ('All desks', one per service, 'Campaigns' — part 1, :527-537) narrow the list to suppliers serving that desk (:5615-5620).",
    "permission": "procurement.vendors shows 'Add vendor', 'Edit' and 'Delete vendor' (:5608-5609). 'Test connection', 'Sync this sheet now' and 'View details' show to every desk user.",
    "purpose": "The supplier book: who the agency buys from, whether each supplier's sheet connection is healthy, and how often their quotes are accepted.",
    "primary_action": "Add vendor",
@@ -273,7 +273,7 @@
    "confirms_destructive": "n/a",
    "narrow": "ok",
    "design_system": "old",
-   "redesign": "One 'Check connection' action for a vendor (see G06-P46) that shows a progress state and a result in plain words: 'Connected', 'The supplier's sheet did not accept our key — ask an admin', 'Could not check from this device'. Technical detail behind a 'Details' disclosure."
+   "redesign": "One 'Check connection' action for a vendor (see G06-P47) that shows a progress state and a result in plain words: 'Connected', 'The supplier's sheet did not accept our key — ask an admin', 'Could not check from this device'. Technical detail behind a 'Details' disclosure."
   },
   {
    "id": "G06-S15",
@@ -493,11 +493,21 @@
    "screen": "G06-S6",
    "where": "lib/features/admin/admin_hotel_desk.dart:5298",
    "quote": "'Approve failed midway: $e — check the '",
-   "experience": "Approve is a chain of separate writes made from the browser (lib/features/admin/admin_hotel_desk.dart:5157-5281): quotes approved/rejected, vendor tally, request status and customer tracker, private costing, selling price, vendor bill. If a later step fails, staff get a red bar with raw exception text telling them to 'check the quote status before retrying' — but the quote is already approved, and an approved tile shows no Approve, Reopen, Revise or Reject button (:5074-5094), so there is nothing to retry with. If the status step failed, the request has no selected quote, so 'Need booking' and 'Payment received' stay grey for good (:4109, :4131); if the last step failed, the customer has a price and the ledger has no vendor bill. The message is also a snackbar behind the dialog (G06-P4).",
+   "experience": "Approve is a chain of separate writes made from the browser (lib/features/admin/admin_hotel_desk.dart:5157-5281): quotes approved/rejected, vendor tally, request status and customer tracker, private costing, selling price, vendor bill. If a later step fails, staff get a red bar with raw exception text telling them to 'check the quote status before retrying' — but the quote is already approved, and an approved tile shows no Approve, Reopen, Revise or Reject button (:5074-5094), so there is nothing to retry with. If the status step failed, the request has no selected quote, so 'Need booking' and 'Payment received' stay grey for good (:4109, :4131); if the last step failed, the customer has a price and the ledger has no vendor bill. The message is also a snackbar behind the dialog (G06-P5). For staff outside Accounts the last step fails every time — see G06-P2.",
    "fix": "Show the approval as a visible checklist of steps with the failed step named in plain words and a 'Finish approval' action that resumes from that step; the pricing and posting rules themselves stay untouched."
   },
   {
    "id": "G06-P2",
+   "severity": "blocker",
+   "category": "error-state",
+   "screen": "G06-S6",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5296",
+   "quote": "? 'Approving needs the procurement.manage '",
+   "experience": "The last step of Approve posts the vendor bill through AdminRepo.autoPost, whose first act is to read the ledger (lib/features/admin/admin_providers.dart:1156-1161). The ledger can be read and written only by super admins and staff whose department is Accounts (firestore.rules:641-647, :743-744). So for any other desk user who holds the procurement manage right — a Hotels or Ticketing agent — that step is refused every time. By then the quote is approved, the other suppliers are rejected, and the customer's tracker shows the price. The error handler sees the words 'permission-denied' and shows, in red: 'Approving needs the procurement.manage permission — nothing was changed.' Both halves are untrue: the user has that permission, and everything was changed except the bill. No vendor bill exists and nothing on screen says so. (Read from the code and the rules; not run.) The helper's result is also ignored (:5270): when it reports that a voided bill blocked the posting, or that there was nothing to post, the success message still says 'vendor bill posted'.",
+   "fix": "Report the approval and the ledger posting as two separate outcomes, as the invoice save already does (admin_providers.dart saveInvoice): 'Approved. The vendor bill could not be posted from your account — Accounts has been flagged to post it.' Posting rules and permissions unchanged."
+  },
+  {
+   "id": "G06-P3",
    "severity": "blocker",
    "category": "error-state",
    "screen": "G06-S7",
@@ -507,7 +517,7 @@
    "fix": "Gate the three buttons on the same permission as the write (disabled with the reason), run the writes through the shared guarded-action helper so every failure is reported, and only mark the quote as revision-requested once the message is queued."
   },
   {
-   "id": "G06-P3",
+   "id": "G06-P4",
    "severity": "blocker",
    "category": "status-clarity",
    "screen": "G06-S18",
@@ -517,7 +527,7 @@
    "fix": "Save only the fields the form edits (the same rule the code already applies to Active), and write an explicit 'use default' value for the notification choice."
   },
   {
-   "id": "G06-P4",
+   "id": "G06-P5",
    "severity": "major",
    "category": "feedback",
    "screen": "G06-S5",
@@ -527,7 +537,7 @@
    "fix": "Report results inside the request detail (an inline result line and a timeline entry), and keep a toast only as a second signal drawn above dialogs."
   },
   {
-   "id": "G06-P5",
+   "id": "G06-P6",
    "severity": "major",
    "category": "responsive",
    "screen": "G06-S1",
@@ -537,17 +547,17 @@
    "fix": "Make the footer a wrapping action bar: one primary button, a 'More' menu, and a single 'Change status' menu instead of seven chips."
   },
   {
-   "id": "G06-P6",
+   "id": "G06-P7",
    "severity": "major",
    "category": "status-clarity",
    "screen": "G06-S1",
    "where": "lib/data/models/procurement.dart:98",
    "quote": "'Awaiting your confirmation'",
-   "experience": "The chips take their text from the status labels, and the label for AWAITING_CUSTOMER_CONFIRMATION is written for the customer's tracker: 'Awaiting your confirmation'. On the staff screen the chip therefore reads 'Move to: … Awaiting your confirmation', as if the agent's own confirmation were wanted. The same label is the success message ('HR-… › Awaiting your confirmation', :4188) and the audit entry.",
+   "experience": "The chips take their text from the status labels, and the label for AWAITING_CUSTOMER_CONFIRMATION is written for the customer's tracker: 'Awaiting your confirmation'. On the staff screen the chip therefore reads 'Move to: … Awaiting your confirmation', as if the agent's own confirmation were wanted. The same label is the success message ('MF-REQ-… › Awaiting your confirmation', :4188) and the audit entry.",
    "fix": "Give staff screens their own display text ('Waiting for customer') through a display map, leaving the stored status id and the customer-facing label unchanged."
   },
   {
-   "id": "G06-P7",
+   "id": "G06-P8",
    "severity": "major",
    "category": "destructive-confirm",
    "screen": "G06-S1",
@@ -557,7 +567,7 @@
    "fix": "Confirm any move the customer will see ('Tell the customer this booking is confirmed?') and offer Undo for a few seconds after a status change."
   },
   {
-   "id": "G06-P8",
+   "id": "G06-P9",
    "severity": "major",
    "category": "feedback",
    "screen": "G06-S1",
@@ -567,7 +577,7 @@
    "fix": "Show the reason on every disabled action ('Approve a quotation first', 'Needs the Procurement manage permission', 'Supplier said not available')."
   },
   {
-   "id": "G06-P9",
+   "id": "G06-P10",
    "severity": "major",
    "category": "label-jargon",
    "screen": "G06-S1",
@@ -577,7 +587,7 @@
    "fix": "Label the buttons with what they do ('Ask supplier to hold', 'Tell supplier to issue') and give the money-spending one the confirm step it already has plus a clear visual weight."
   },
   {
-   "id": "G06-P10",
+   "id": "G06-P11",
    "severity": "major",
    "category": "hierarchy",
    "screen": "G06-S1",
@@ -587,7 +597,7 @@
    "fix": "Show the request's current stage as a stepper and offer one primary next step; put manual status changes in a menu that marks the current one."
   },
   {
-   "id": "G06-P11",
+   "id": "G06-P12",
    "severity": "major",
    "category": "error-state",
    "screen": "G06-S1",
@@ -597,7 +607,7 @@
    "fix": "Report partial results in words ('Status changed here, but the customer's tracker did not update — Retry') and never show raw exception text."
   },
   {
-   "id": "G06-P12",
+   "id": "G06-P13",
    "severity": "minor",
    "category": "consistency",
    "screen": "G06-S1",
@@ -607,7 +617,7 @@
    "fix": "Use one human name for each permission everywhere, matching the User Management screen."
   },
   {
-   "id": "G06-P13",
+   "id": "G06-P14",
    "severity": "minor",
    "category": "consistency",
    "screen": "G06-S2",
@@ -617,7 +627,7 @@
    "fix": "Label the safe button 'Keep request'."
   },
   {
-   "id": "G06-P14",
+   "id": "G06-P15",
    "severity": "major",
    "category": "status-clarity",
    "screen": "G06-S3",
@@ -627,7 +637,7 @@
    "fix": "Show a warning badge and banner on the card ('Check this document — travel dates were not read') with the missing items in plain words."
   },
   {
-   "id": "G06-P15",
+   "id": "G06-P16",
    "severity": "minor",
    "category": "feedback",
    "screen": "G06-S3",
@@ -637,7 +647,7 @@
    "fix": "Confirm every copy the same way (the icon turns to a tick and a short 'Copied')."
   },
   {
-   "id": "G06-P16",
+   "id": "G06-P17",
    "severity": "major",
    "category": "destructive-confirm",
    "screen": "G06-S4",
@@ -647,7 +657,7 @@
    "fix": "Confirm before the first issue with the traveller, service and supplier reference shown; keep 'Open voucher' as a direct link afterwards. Numbering and money rules unchanged."
   },
   {
-   "id": "G06-P17",
+   "id": "G06-P18",
    "severity": "major",
    "category": "error-state",
    "screen": "G06-S4",
@@ -657,7 +667,7 @@
    "fix": "After issuing, show 'Open' and 'Download' links on the card itself and plain-language errors."
   },
   {
-   "id": "G06-P18",
+   "id": "G06-P19",
    "severity": "minor",
    "category": "status-clarity",
    "screen": "G06-S4",
@@ -667,7 +677,7 @@
    "fix": "Show the button disabled with the reason, as the mail icon does."
   },
   {
-   "id": "G06-P19",
+   "id": "G06-P20",
    "severity": "major",
    "category": "perceived-performance",
    "screen": "G06-S5",
@@ -677,7 +687,7 @@
    "fix": "Put the pressed button into a busy state and block a second send until the first has answered."
   },
   {
-   "id": "G06-P20",
+   "id": "G06-P21",
    "severity": "minor",
    "category": "status-clarity",
    "screen": "G06-S5",
@@ -687,7 +697,7 @@
    "fix": "Name the supplier and the confirmed amount in the confirmation."
   },
   {
-   "id": "G06-P21",
+   "id": "G06-P22",
    "severity": "minor",
    "category": "error-state",
    "screen": "G06-S5",
@@ -697,7 +707,7 @@
    "fix": "State what is known ('Nothing was sent' or 'The sheet may have been updated — check before retrying') in plain words."
   },
   {
-   "id": "G06-P22",
+   "id": "G06-P23",
    "severity": "major",
    "category": "form-validation",
    "screen": "G06-S7",
@@ -707,7 +717,7 @@
    "fix": "Require a message for a re-quote, with the inline text 'Tell the supplier what to change'."
   },
   {
-   "id": "G06-P23",
+   "id": "G06-P24",
    "severity": "major",
    "category": "other",
    "screen": "G06-S7",
@@ -717,7 +727,7 @@
    "fix": "Keep the internal reason and the supplier message as two separate fields; the supplier message always starts empty."
   },
   {
-   "id": "G06-P24",
+   "id": "G06-P25",
    "severity": "minor",
    "category": "empty-state",
    "screen": "G06-S7",
@@ -727,7 +737,7 @@
    "fix": "Replace with a one-line explanation, or an Undo link on the tile."
   },
   {
-   "id": "G06-P25",
+   "id": "G06-P26",
    "severity": "major",
    "category": "responsive",
    "screen": "G06-S8",
@@ -737,7 +747,7 @@
    "fix": "Make the tile a card that stacks: details, then price, then one primary button and a 'More' menu."
   },
   {
-   "id": "G06-P26",
+   "id": "G06-P27",
    "severity": "major",
    "category": "label-jargon",
    "screen": "G06-S8",
@@ -747,7 +757,7 @@
    "fix": "Show the flight block only on ticket services; for other services show just the attachment and its read status."
   },
   {
-   "id": "G06-P27",
+   "id": "G06-P28",
    "severity": "minor",
    "category": "label-jargon",
    "screen": "G06-S8",
@@ -757,7 +767,7 @@
    "fix": "Use plain words: 'Details read', 'Checked by staff', 'Please check', 'Could not read', 'Reading…', 'Attachment removed', 'Saving a copy…', 'Received {time}'."
   },
   {
-   "id": "G06-P28",
+   "id": "G06-P29",
    "severity": "minor",
    "category": "accessibility-contrast",
    "screen": "G06-S8",
@@ -767,7 +777,7 @@
    "fix": "Use the badge component at the standard caption size (11-12px) with checked contrast."
   },
   {
-   "id": "G06-P29",
+   "id": "G06-P30",
    "severity": "minor",
    "category": "hierarchy",
    "screen": "G06-S8",
@@ -777,7 +787,7 @@
    "fix": "Show availability as a badge and the other facts as labelled items; show validity with the shared validity indicator."
   },
   {
-   "id": "G06-P30",
+   "id": "G06-P31",
    "severity": "major",
    "category": "destructive-confirm",
    "screen": "G06-S8",
@@ -787,7 +797,7 @@
    "fix": "Confirm with the recipient and price, show a sending state, then 'Sent {time}' on the card."
   },
   {
-   "id": "G06-P31",
+   "id": "G06-P32",
    "severity": "minor",
    "category": "perceived-performance",
    "screen": "G06-S8",
@@ -797,7 +807,7 @@
    "fix": "Give icon actions a busy state and a reason when disabled."
   },
   {
-   "id": "G06-P32",
+   "id": "G06-P33",
    "severity": "minor",
    "category": "label-jargon",
    "screen": "G06-S8",
@@ -807,7 +817,7 @@
    "fix": "Label it 'Ask for new price'."
   },
   {
-   "id": "G06-P33",
+   "id": "G06-P34",
    "severity": "major",
    "category": "error-state",
    "screen": "G06-S9",
@@ -817,7 +827,7 @@
    "fix": "Run these writes through the shared guarded-action helper and confirm success with a toast."
   },
   {
-   "id": "G06-P34",
+   "id": "G06-P35",
    "severity": "minor",
    "category": "consistency",
    "screen": "G06-S9",
@@ -827,7 +837,7 @@
    "fix": "One destructive-confirm component: red confirm button naming the action, and a 'Keep …' dismiss button."
   },
   {
-   "id": "G06-P35",
+   "id": "G06-P36",
    "severity": "minor",
    "category": "error-state",
    "screen": "G06-S10",
@@ -837,7 +847,7 @@
    "fix": "Map failures to a short reason and what to do next."
   },
   {
-   "id": "G06-P36",
+   "id": "G06-P37",
    "severity": "major",
    "category": "form-validation",
    "screen": "G06-S11",
@@ -847,7 +857,7 @@
    "fix": "Use date and time pickers, a number stepper for stops, and inline messages on anything unreadable."
   },
   {
-   "id": "G06-P37",
+   "id": "G06-P38",
    "severity": "major",
    "category": "feedback",
    "screen": "G06-S11",
@@ -857,7 +867,7 @@
    "fix": "Rename to 'Read again from the image', warn if there are unsaved edits, and report success or failure."
   },
   {
-   "id": "G06-P38",
+   "id": "G06-P39",
    "severity": "minor",
    "category": "responsive",
    "screen": "G06-S11",
@@ -867,7 +877,7 @@
    "fix": "One column on narrow screens; title 'Flight details — {supplier}'."
   },
   {
-   "id": "G06-P39",
+   "id": "G06-P40",
    "severity": "major",
    "category": "label-jargon",
    "screen": "G06-S12",
@@ -877,7 +887,7 @@
    "fix": "Say 'Some suppliers from the old supplier list are not shown here yet' and 'Add them to this list'."
   },
   {
-   "id": "G06-P40",
+   "id": "G06-P41",
    "severity": "major",
    "category": "status-clarity",
    "screen": "G06-S12",
@@ -887,17 +897,17 @@
    "fix": "Count against the full vendor list, not the filtered one."
   },
   {
-   "id": "G06-P41",
+   "id": "G06-P42",
    "severity": "major",
    "category": "loading-state",
    "screen": "G06-S13",
    "where": "lib/features/admin/admin_hotel_desk.dart:5610",
    "quote": "final all = ref.watch(vendorsProvider).value ?? const [];",
-   "experience": "While the list is loading, and when the read fails or is refused, the tab shows 'No vendors yet — add your first supplier.' The file's own comment on the banner (:5499-5503) describes what staff conclude from an empty vendor list: that 'the supplier book has been lost'. The HOTELS tab does the same (G06-P70); the request dialog in the same file handles all three states properly (:3868-3875).",
+   "experience": "While the list is loading, and when the read fails or is refused, the tab shows 'No vendors yet — add your first supplier.' The file's own comment on the banner (:5499-5503) describes what staff conclude from an empty vendor list: that 'the supplier book has been lost'. The HOTELS tab does the same (G06-P71); the request dialog in the same file handles all three states properly (:3868-3875).",
    "fix": "Skeleton rows while loading, a designed empty state, and an explained error with 'Try again'."
   },
   {
-   "id": "G06-P42",
+   "id": "G06-P43",
    "severity": "major",
    "category": "responsive",
    "screen": "G06-S13",
@@ -907,7 +917,7 @@
    "fix": "Page header with the title, one primary 'Add vendor' button and an overflow menu for exports; row actions in a single menu."
   },
   {
-   "id": "G06-P43",
+   "id": "G06-P44",
    "severity": "major",
    "category": "label-jargon",
    "screen": "G06-S13",
@@ -917,7 +927,7 @@
    "fix": "Replace with a status badge ('Connected', 'Needs attention') and 'Last reply {time}'; keep the technical detail in the vendor's connection section."
   },
   {
-   "id": "G06-P44",
+   "id": "G06-P45",
    "severity": "major",
    "category": "status-clarity",
    "screen": "G06-S13",
@@ -927,7 +937,7 @@
    "fix": "Add a Status column with an 'Inactive' / 'Not receiving requests' badge and a Services column."
   },
   {
-   "id": "G06-P45",
+   "id": "G06-P46",
    "severity": "major",
    "category": "feedback",
    "screen": "G06-S13",
@@ -937,7 +947,7 @@
    "fix": "Hide or disable the manual sync for those vendors with the reason, and show a busy state and an honest result for the rest."
   },
   {
-   "id": "G06-P46",
+   "id": "G06-P47",
    "severity": "major",
    "category": "consistency",
    "screen": "G06-S13",
@@ -947,7 +957,7 @@
    "fix": "One 'Check connection' action with one result format, run on the server."
   },
   {
-   "id": "G06-P47",
+   "id": "G06-P48",
    "severity": "major",
    "category": "label-jargon",
    "screen": "G06-S14",
@@ -957,7 +967,7 @@
    "fix": "Plain result with one next step ('Ask an admin to reconnect this supplier's sheet'), technical text under 'Details', and a visible checking state."
   },
   {
-   "id": "G06-P48",
+   "id": "G06-P49",
    "severity": "minor",
    "category": "hierarchy",
    "screen": "G06-S13",
@@ -967,7 +977,7 @@
    "fix": "Row click opens the vendor; other actions in a row menu with Delete last and separated; add search and filters."
   },
   {
-   "id": "G06-P49",
+   "id": "G06-P50",
    "severity": "minor",
    "category": "error-state",
    "screen": "G06-S13",
@@ -977,7 +987,7 @@
    "fix": "Plain-language error messages with the technical detail available to copy."
   },
   {
-   "id": "G06-P50",
+   "id": "G06-P51",
    "severity": "minor",
    "category": "consistency",
    "screen": "G06-S13",
@@ -987,17 +997,17 @@
    "fix": "One 'Export' menu (Excel, PDF) used the same way on every list."
   },
   {
-   "id": "G06-P51",
+   "id": "G06-P52",
    "severity": "major",
    "category": "status-clarity",
    "screen": "G06-S16",
    "where": "lib/features/admin/admin_hotel_desk.dart:6141",
    "quote": "'NOT CONFIGURED — new requests will not reach them'",
-   "experience": "For a vendor set up the current way (the company creates the sheet; there is no endpoint address — the form itself says 'the old per-sheet script is no longer used', :6983) the details show, in bold red, 'Sheet endpoint: NOT CONFIGURED — new requests will not reach them'. 'Test connection' adds a red cross 'Outbound: no sheet endpoint. New requests will NOT reach this vendor.' (:5991-5994), and its reply check looks for a 'Request No' column in the sheet's first tab (:6029-6035) — which on a company-created sheet is the instructions page, as the sync function's own note says (:336-341); that function was taught to recognise it, this check was not. The export says 'not configured' (:5834). A correctly connected supplier looks broken, and the advice printed pushes staff toward the old set-up.",
+   "experience": "For a vendor set up the current way (the company creates the sheet; there is no endpoint address — the form itself says 'the old per-sheet script is no longer used', :6983) the details show, in bold red, 'Sheet endpoint: NOT CONFIGURED — new requests will not reach them'. 'Test connection' adds a red cross 'Outbound: no sheet endpoint. New requests will NOT reach this vendor.' (:5991-5994), and its reply check looks for a 'Request No' column in the sheet's first tab (:6029-6035) — which on a company-created sheet is the instructions page, as the sync function's own note says (:330-335); that function was taught to recognise it, this check was not. The export says 'not configured' (:5834). A correctly connected supplier looks broken, and the advice printed pushes staff toward the old set-up.",
    "fix": "Base the connection status on how the vendor is actually connected, and show one line: 'Connected through the company sheet' or what is missing."
   },
   {
-   "id": "G06-P52",
+   "id": "G06-P53",
    "severity": "major",
    "category": "consistency",
    "screen": "G06-S16",
@@ -1007,7 +1017,7 @@
    "fix": "Apply the same permission to 'Edit' here."
   },
   {
-   "id": "G06-P53",
+   "id": "G06-P54",
    "severity": "minor",
    "category": "label-jargon",
    "screen": "G06-S16",
@@ -1017,7 +1027,7 @@
    "fix": "Show service names."
   },
   {
-   "id": "G06-P54",
+   "id": "G06-P55",
    "severity": "minor",
    "category": "consistency",
    "screen": "G06-S16",
@@ -1027,7 +1037,7 @@
    "fix": "One detail-list component with consistent label width and all the fields the form holds."
   },
   {
-   "id": "G06-P55",
+   "id": "G06-P56",
    "severity": "minor",
    "category": "perceived-performance",
    "screen": "G06-S16",
@@ -1037,7 +1047,7 @@
    "fix": "Busy state on the button and the result inline in the connection section."
   },
   {
-   "id": "G06-P56",
+   "id": "G06-P57",
    "severity": "major",
    "category": "label-jargon",
    "screen": "G06-S17",
@@ -1047,7 +1057,7 @@
    "fix": "Two plain lines — 'We can send them requests' / 'We can read their replies' — each with one action a non-engineer can take or 'Ask an admin'."
   },
   {
-   "id": "G06-P57",
+   "id": "G06-P58",
    "severity": "major",
    "category": "form-validation",
    "screen": "G06-S18",
@@ -1057,7 +1067,7 @@
    "fix": "Required markers and inline messages for name and WhatsApp number, a phone-number format check, and one clearly labelled email field."
   },
   {
-   "id": "G06-P58",
+   "id": "G06-P59",
    "severity": "major",
    "category": "error-state",
    "screen": "G06-S18",
@@ -1067,7 +1077,7 @@
    "fix": "Saving state on the button, an inline error at the top of the form, and a 'Vendor saved' toast."
   },
   {
-   "id": "G06-P59",
+   "id": "G06-P60",
    "severity": "major",
    "category": "hierarchy",
    "screen": "G06-S18",
@@ -1077,7 +1087,7 @@
    "fix": "Split into titled sections (About, Sending, WhatsApp, Sheet connection) on a wider panel or page."
   },
   {
-   "id": "G06-P60",
+   "id": "G06-P61",
    "severity": "major",
    "category": "label-jargon",
    "screen": "G06-S18",
@@ -1087,7 +1097,7 @@
    "fix": "Plain labels ('Send new requests automatically', 'Their Google Sheet') with the technical fields under an 'Advanced' disclosure."
   },
   {
-   "id": "G06-P61",
+   "id": "G06-P62",
    "severity": "major",
    "category": "responsive",
    "screen": "G06-S18",
@@ -1097,7 +1107,7 @@
    "fix": "Put the sentence on its own line above a wrapping row of buttons."
   },
   {
-   "id": "G06-P62",
+   "id": "G06-P63",
    "severity": "major",
    "category": "consistency",
    "screen": "G06-S18",
@@ -1107,7 +1117,7 @@
    "fix": "Separate 'details you save' from 'actions that happen now', and prompt on unsaved changes."
   },
   {
-   "id": "G06-P63",
+   "id": "G06-P64",
    "severity": "minor",
    "category": "label-jargon",
    "screen": "G06-S18",
@@ -1117,7 +1127,7 @@
    "fix": "Log as 'Vendor {name}'."
   },
   {
-   "id": "G06-P64",
+   "id": "G06-P65",
    "severity": "major",
    "category": "consistency",
    "screen": "G06-S19",
@@ -1127,7 +1137,7 @@
    "fix": "Send every result from this dialog to the same inline place."
   },
   {
-   "id": "G06-P65",
+   "id": "G06-P66",
    "severity": "major",
    "category": "destructive-confirm",
    "screen": "G06-S19",
@@ -1137,7 +1147,7 @@
    "fix": "One primary action for the sheet's current state, the rest in an 'Advanced' menu, and a confirm (with the dry-run summary) before anything changes the supplier's sheet."
   },
   {
-   "id": "G06-P66",
+   "id": "G06-P67",
    "severity": "major",
    "category": "label-jargon",
    "screen": "G06-S19",
@@ -1147,7 +1157,7 @@
    "fix": "Name each action in the progress and result text, and translate results into what changed for the supplier."
   },
   {
-   "id": "G06-P67",
+   "id": "G06-P68",
    "severity": "minor",
    "category": "form-validation",
    "screen": "G06-S21",
@@ -1157,7 +1167,7 @@
    "fix": "Disable 'Revoke access' with the reason until an email is on file."
   },
   {
-   "id": "G06-P68",
+   "id": "G06-P69",
    "severity": "minor",
    "category": "form-validation",
    "screen": "G06-S20",
@@ -1167,7 +1177,7 @@
    "fix": "Six-digit input with inline validation and the result shown beside it."
   },
   {
-   "id": "G06-P69",
+   "id": "G06-P70",
    "severity": "major",
    "category": "hierarchy",
    "screen": "G06-S23",
@@ -1177,7 +1187,7 @@
    "fix": "Move the hotel directory to the website-content area; keep the same collection."
   },
   {
-   "id": "G06-P70",
+   "id": "G06-P71",
    "severity": "major",
    "category": "loading-state",
    "screen": "G06-S23",
@@ -1187,7 +1197,7 @@
    "fix": "Skeleton, designed empty state, explained error."
   },
   {
-   "id": "G06-P71",
+   "id": "G06-P72",
    "severity": "major",
    "category": "form-validation",
    "screen": "G06-S24",
@@ -1197,7 +1207,7 @@
    "fix": "Require name and city, validate the image address, and default new entries to hidden until complete."
   },
   {
-   "id": "G06-P72",
+   "id": "G06-P73",
    "severity": "major",
    "category": "error-state",
    "screen": "G06-S24",
@@ -1207,7 +1217,7 @@
    "fix": "Hide or disable editing for users who cannot save; inline error and a 'Saved' toast."
   },
   {
-   "id": "G06-P73",
+   "id": "G06-P74",
    "severity": "minor",
    "category": "consistency",
    "screen": "G06-S24",
@@ -1217,7 +1227,7 @@
    "fix": "Dropdown for category, tag inputs for lists, and a labelled 'Show on website' switch."
   },
   {
-   "id": "G06-P74",
+   "id": "G06-P75",
    "severity": "minor",
    "category": "accessibility-contrast",
    "screen": "G06-S23",
@@ -1227,7 +1237,7 @@
    "fix": "Label it 'Edit'."
   },
   {
-   "id": "G06-P75",
+   "id": "G06-P76",
    "severity": "minor",
    "category": "navigation-dead-end",
    "screen": "G06-S23",
@@ -1237,7 +1247,7 @@
    "fix": "Row menu with Edit, Hide/Show and Delete (confirmed), plus search and drag-to-order if order matters."
   },
   {
-   "id": "G06-P76",
+   "id": "G06-P77",
    "severity": "major",
    "category": "error-state",
    "screen": "G06-S25",
@@ -1247,7 +1257,7 @@
    "fix": "Add a third state: 'Could not check recent syncs' with Retry."
   },
   {
-   "id": "G06-P77",
+   "id": "G06-P78",
    "severity": "minor",
    "category": "status-clarity",
    "screen": "G06-S25",
@@ -1260,8 +1270,13 @@
  "business_flags": [
   {
    "where": "lib/features/admin/admin_hotel_desk.dart:5270",
-   "what": "Approving a quote posts a vendor bill (cost of sales debit, Accounts Payable credit) through AdminRepo.autoPost every time 'Approve' completes.",
-   "why_odd": "A rejected quote can be put back with 'Reopen' and then approved even after another supplier was approved (:5086-5094). The batch flips the first supplier to rejected (:5162-5172), but a second bill is posted and the acceptance tally is raised again; nothing here reverses the first bill. May be intended (finance reverses by hand) or a gap."
+   "what": "Approving a quote posts a vendor bill (cost of sales debit, Accounts Payable credit) through AdminRepo.autoPost, which is keyed on voucher type + request number (lib/features/admin/admin_providers.dart:1125-1215): a second approval on the same request does not add a bill, it rewrites the existing one (amount, party, description).",
+   "why_odd": "A rejected quote can be put back with 'Reopen' and then approved after another supplier was already approved (:5086-5094). The batch flips the first supplier to rejected (:5162-5172) and the one bill is re-pointed at the new supplier, but the first supplier's acceptance tally stays raised, and a bill that Accounts has already paid or voided is silently rewritten or skipped. Whether changing the approved supplier this way is allowed is a business decision."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:5270",
+   "what": "The value AdminRepo.autoPost returns (posted / resynced / unchanged / nothingToPost / blockedByVoid, admin_providers.dart:469-485) is not read; the success message always says 'vendor bill posted'. And the ledger collections are open only to super admins and the Accounts department (firestore.rules:641-647, :743-744), while approval is offered to anyone with procurement.manage.",
+   "why_odd": "Either approval is meant to be done only by Accounts or a super admin (then the Approve button's gate is wrong), or desk staff are meant to approve and the bill is meant to be posted some other way (then the posting step and its message are wrong). See G06-P2. Money rule — decide, do not guess."
   },
   {
    "where": "lib/features/admin/admin_hotel_desk.dart:5222",
@@ -1320,7 +1335,7 @@
   },
   {
    "where": "lib/features/admin/admin_hotel_desk.dart:6497",
-   "what": "Saving the vendor form writes `quotesCount` and `acceptedCount` from the copy of the vendor taken when the dialog opened, along with blank sync fields (see G06-P3).",
+   "what": "Saving the vendor form writes `quotesCount` and `acceptedCount` from the copy of the vendor taken when the dialog opened, along with blank sync fields (see G06-P4).",
    "why_odd": "Counters raised by an approval or a sync while the dialog was open are written back to their old values. The code already protects 'Active' from exactly this (:6313-6329); the same reasoning seems to apply to the rest."
   },
   {
@@ -1340,7 +1355,7 @@
   },
   {
    "where": "lib/features/admin/admin_hotel_desk.dart:5765",
-   "what": "The manual 'Sync this sheet now' adds the number of rows it just read to the vendor's `quotesCount` on every run (:401-405).",
+   "what": "The manual 'Sync this sheet now' adds the number of rows it just read to the vendor's `quotesCount` on every run (:400).",
    "why_odd": "Pressing it twice counts the same quotations twice, which lowers the '% accepted' shown on the row and in the export. May be a known limitation of the legacy sync."
   },
   {
@@ -1765,9 +1780,14 @@
    "where": "lib/features/admin/admin_hotel_desk.dart:5657"
   },
   {
-   "kind": "other",
-   "name": "Party lookup AdminRepo.partyIdFor(name, type: 'vendor') before the bill (called at admin_hotel_desk.dart:5248)",
+   "kind": "firestore-write",
+   "name": "parties: lookup by name, created if missing (AdminRepo.partyIdFor(name, type: 'vendor'), called at admin_hotel_desk.dart:5248; failures return null)",
    "where": "lib/features/admin/admin_providers.dart:1080"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "finTxns where refNo + voucher (duplicate check inside AdminRepo.autoPost) and finAccounts/{id} (seeded account check, :1050)",
+   "where": "lib/features/admin/admin_providers.dart:1156"
   }
  ],
  "refuted": []

@@ -75,8 +75,10 @@ TOP = [
              "editor no longer changes the website, and campaign pages made in the console show “Page not found” on the public site.",
      "refs": ["A17-03", "A05-18", "A05-10", "A05-03", "A05-04", "A05-91"]},
     {"title": "Phones on slow data wait for the main picture",
-     "text": "In the lab the main picture arrived in 3.9 to 7.0 seconds on a simulated slow phone, against a target of 2.5. The first repairs are "
-             "ready and cut the first paint from about 2.6 seconds to 0.8. The rest needs lighter photographs, which is a visible change for you to approve.",
+     "text": "Before the releases the main picture arrived in 3.9 to 7.0 seconds on a simulated slow phone, against a target of 2.5. Measured again "
+             "on the live site after the releases, it arrives in 2.2 to 3.7 seconds, and 9 of the 16 pages tested now meet the target. The 7 that do "
+             "not open with the heaviest photographs (the home photograph alone is 315 KB). Lighter versions of the same photographs are built and "
+             "are being measured for your approval in design round 2.",
      "refs": ["A06-03", "A06-01"]},
 ]
 
@@ -417,12 +419,19 @@ _SPEED = {"head": ["Page", "First paint", "Main picture", "Score"], "num": [1, 2
           "caption": "Before → after the invisible fixes. Lab test on local copies of the site: Lighthouse mobile, simulated slow 4G, processor slowed "
                      "four times, median of three runs. * The “before” figure on this page is unstable (3.9 to 6.3 s between runs): the banner photograph "
                      "sets the time and this batch does not change it."}
-_CWV = {"head": ["Measure", "Target", "Lab result today", "Verdict"],
-        "rows": [["Main picture (LCP), phone", "2.5 s or less", "3.9 to 7.0 s on the 16 pages tested", "Misses the target on all 16"],
-                 ["Main picture (LCP), desktop", "2.5 s or less", "1.1 to 1.7 s on 6 pages", "Meets it"],
-                 ["Response to a tap (INP)", "200 ms or less", "Cannot be measured in a lab. Blocking time 42 to 102 ms", "No sign of a problem"],
-                 ["Layout shift (CLS)", "0.1 or less", "0.000 on every phone run", "Meets it"]],
-        "caption": "Lighthouse 12 against the live site from a cloud server, 2 December 2026. Lab figures, not real visitors."}
+_CWV = {"head": ["Measure", "Target", "Before, 2 December", "After the releases, 3 December", "Verdict"],
+        "rows": [["Main picture (LCP), phone", "2.5 s or less", "3.9 to 7.0 s on the 16 pages tested", "2.2 to 3.7 s; 9 of 16 pages at 2.5 s or less", "Faster on all 16; 7 still miss"],
+                 ["Main picture (LCP), desktop", "2.5 s or less", "1.1 to 1.7 s on 6 pages", "0.5 to 0.7 s on 6 pages", "Meets it"],
+                 ["First paint, phone", "1.8 s or less", "1.8 to 3.0 s", "0.9 to 1.1 s", "Meets it"],
+                 ["Response to a tap (INP)", "200 ms or less", "Cannot be measured in a lab. Blocking time 42 to 102 ms", "Blocking time 39 to 413 ms, on a busier test machine", "Not comparable; to be repeated"],
+                 ["Layout shift (CLS)", "0.1 or less", "0.000 on every phone run", "0.000 on every phone run", "Meets it"]],
+        "caption": "Lighthouse 12 against the live site from a cloud server: 34 runs on 2 December, 64 runs on 3 December after the releases. Median per "
+                   "page. Lab figures, not real visitors. The test machine was shared with other work during the second run, which inflates blocking "
+                   "time; most of that time belongs to Google Tag Manager, which the releases did not change."}
+_LIVE = {"head": ["Page", "Main picture", "Within 2.5 s", "Score", "First paint"], "num": [1, 3, 4],
+         "rows": [["Home", "7.0 → 3.7 s", "Not yet", "71 → 88", "2.9 → 1.1 s"], ["Umrah packages", "5.7 → 3.6 s", "Not yet", "75 → 88", "2.6 → 1.1 s"], ["Economy Umrah package", "4.4 → 2.2 s", "Yes", "80 → 98", "2.9 → 1.0 s"], ["Visas", "4.5 → 2.4 s", "Yes", "80 → 97", "2.9 → 1.0 s"], ["Contact", "4.4 → 2.4 s", "Yes", "80 → 95", "2.9 → 1.0 s"], ["Travel agency in Lahore", "4.4 → 2.4 s", "Yes", "79 → 98", "2.9 → 1.0 s"], ["Booking form", "5.0 → 3.1 s", "Not yet", "77 → 90", "2.9 → 1.0 s"], ["Hajj", "5.6 → 3.5 s", "Not yet", "74 → 90", "3.0 → 1.0 s"], ["Tours", "4.6 → 2.4 s", "Yes", "78 → 97", "3.0 → 1.0 s"], ["Ihram guide", "4.8 → 3.5 s", "Not yet", "78 → 79", "2.9 → 1.0 s"], ["15-day Umrah", "4.4 → 2.2 s", "Yes", "79 → 86", "3.0 → 0.9 s"], ["Umrah visa", "5.7 → 3.6 s", "Not yet", "73 → 83", "3.0 → 1.0 s"], ["Dubai guide", "4.2 → 2.4 s", "Yes", "85 → 92", "1.8 → 1.0 s"], ["Trip planner", "4.4 → 2.8 s", "Not yet", "79 → 87", "2.9 → 1.0 s"], ["Track a booking", "4.0 → 2.5 s", "Yes", "82 → 96", "2.9 → 1.0 s"], ["FAQ", "3.9 → 2.2 s", "Yes", "83 → 98", "3.0 → 1.0 s"]],
+         "caption": "Before → after the three releases, measured on the live site with a simulated slow phone (Lighthouse mobile: slow 4G, processor "
+                    "slowed four times). Median of three or four runs per page, except the “before” figure of the last ten pages, which is a single run."}
 STATUS = [
     {"n": 1, "title": "Pages audited", "status": "Completed",
      "text": ["All 168 pages of the public site (174 HTML files). Each was read as source, fetched from the live server and opened in a real browser "
@@ -482,12 +491,17 @@ STATUS = [
               "stop scripts rewriting finished pages. The lists shown twice ({{A07-12}}) and the deleted “Book now” button ({{A06-06}}) are repaired "
               "and live. 31 pages still carry a second copy of their content inside scripts ({{A06-10}})."]},
     {"n": 14, "title": "Performance before and after", "status": "Deployed",
-     "text": ["Measured in the lab on local copies, before and after the invisible fixes, which are now live. The design release was measured "
-              "against release 1 on four pages: first paint and score are the same, and its stylesheet is smaller on the wire because the server "
-              "now compresses harder (12.3 KB as served by the live site). A fresh lab run against the live site is the next measurement to make."], "tables": [_SPEED]},
+     "text": ["Measured on the live site before the releases (2 December) and after them (3 December), on the same 16 pages. Every page is faster: "
+              "the score went from 71 to 85 up to 79 to 98, the first paint from as much as 3.0 seconds to about 1.0, and the main picture from "
+              "3.9 to 7.0 seconds down to 2.2 to 3.7.",
+              "Nine pages now show their main picture within 2.5 seconds; before, none did. The seven that do not are the pages with the heaviest "
+              "banner photographs. Lighter versions of the same photographs are the next step, for your approval.",
+              "The booking form’s search score reads 69 in this run. That is intended: release 1 keeps the booking and application forms out of "
+              "search results.",
+              "The second table is the earlier measurement on local copies, before and after the invisible fixes alone."], "tables": [_LIVE, _SPEED]},
     {"n": 15, "title": "Core Web Vitals before and after", "status": "Blocked",
      "text": ["Real-visitor figures are blocked: Google’s field data could not be retrieved, and Search Console and Cloudflare are not open to me. "
-              "Lab figures stand in for them below; they were taken on 2 December, before the releases, and are due to be repeated."], "tables": [_CWV]},
+              "Lab figures stand in for them below: taken on 2 December before the releases and repeated on 3 December after them."], "tables": [_CWV]},
     {"n": 16, "title": "Google indexing status", "status": "Blocked",
      "text": ["Not verified. I state no page as indexed or not indexed. What can be said from outside: nothing on the site blocks Google, all 167 "
               "real pages answer correctly and name their official address, and robots.txt and the sitemap are served properly. The risk is in what "

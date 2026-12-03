@@ -1,0 +1,1306 @@
+{
+  "group": "G08",
+  "title": "Booking CRM — list, detail, quick add, services",
+  "files": [
+    {
+      "path": "lib/features/admin/admin_booking_crm.dart",
+      "lines": 747,
+      "range": "1-747"
+    },
+    {
+      "path": "lib/features/admin/booking_detail.dart",
+      "lines": 1173,
+      "range": "1-1173"
+    },
+    {
+      "path": "lib/features/admin/booking_quick_add.dart",
+      "lines": 678,
+      "range": "1-678"
+    },
+    {
+      "path": "lib/features/admin/booking_service_form.dart",
+      "lines": 225,
+      "range": "1-225"
+    },
+    {
+      "path": "lib/features/admin/booking_repo.dart",
+      "lines": 358,
+      "range": "1-358"
+    },
+    {
+      "path": "lib/features/admin/booking_providers.dart",
+      "lines": 219,
+      "range": "1-219"
+    }
+  ],
+  "screens": [
+    {
+      "id": "G08-S1",
+      "name": "Booking CRM",
+      "kind": "section",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/admin_booking_crm.dart:216",
+      "reached_from": "Sidebar item 'Booking CRM' (lib/features/admin/admin_dashboard.dart:128)",
+      "permission": "bookings.view (sidebar gate); rows scoped to own department or own assignments unless Super Admin, system admin or Accounts (booking_providers.dart:164); write buttons need bookings.update",
+      "purpose": "Shows every confirmed booking the user may see and what needs doing on each before the customer travels.",
+      "primary_action": "Add booking",
+      "loading": "skeleton",
+      "empty": "designed",
+      "error": "raw",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "One page: header with the single primary button 'Add booking', a wrapping KPI strip that also acts as the saved-view selector, one filter bar with 'Clear filters', then the table. Same streams, same lens function, same permissions."
+    },
+    {
+      "id": "G08-S2",
+      "name": "Morning board tiles (DEPARTING TODAY, TOMORROW, OVERDUE TASKS, AWAITING SUPPLIER, CHECK-INS TODAY, NEXT 7 DAYS, PAYMENT OUTSTANDING, REFUND OWED, READY TO TRAVEL)",
+      "kind": "widget",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/admin_booking_crm.dart:384",
+      "reached_from": "Always shown at the top of Booking CRM in List mode",
+      "permission": "bookings.view",
+      "purpose": "Nine counts of bookings needing action; tapping one switches the list to that saved view.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Keep as the list KPI strip (must-keep), but let it wrap or collapse to a 2-column grid on phones, show which tile is selected, mute tiles at zero, and rename 'Payment outstanding' to what it counts. Counts keep coming from applyLens."
+    },
+    {
+      "id": "G08-S3",
+      "name": "Filter row (View, Service, Status, Payment, Travel)",
+      "kind": "widget",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/admin_booking_crm.dart:455",
+      "reached_from": "Always shown under the tiles in List mode",
+      "permission": "bookings.view",
+      "purpose": "Narrows the list by saved view, service type, booking status, payment position and travel date.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "One filter bar component shared with every list: chips that show when a filter is active, a 'Clear filters' link, de-duplicated service names, and filters remembered with the table's search. Filtering stays in Dart on the same list."
+    },
+    {
+      "id": "G08-S4",
+      "name": "Bookings table (search 'Booking, customer, PNR, invoice…', Columns, Export)",
+      "kind": "widget",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/admin_booking_crm.dart:353",
+      "reached_from": "Body of Booking CRM in List mode",
+      "permission": "bookings.view",
+      "purpose": "Lists the filtered bookings with days to travel, customer, number, status, services, what needs doing, selling price and progress.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "designed",
+      "error": "n/a",
+      "feedback": "snackbar",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Same shared table, restyled: money with thousands separators, a plain 'Travels in' column, row click opens the booking, the hidden search index kept out of the Columns menu, a card list below about 700px. Search index, sort keys and CSV export unchanged."
+    },
+    {
+      "id": "G08-S5",
+      "name": "Quick view",
+      "kind": "panel",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/admin_booking_crm.dart:702",
+      "reached_from": "Single click on a table row (side panel at 1180px and wider, bottom sheet below; lib/features/admin/widgets/app_table.dart:938)",
+      "permission": "bookings.view",
+      "purpose": "A short summary of one booking so staff can decide whether to open it.",
+      "primary_action": "Open",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Keep as the shared side-peek pattern with one 'Open booking' button; format money and days in words ('Travels in 3 days', 'Travelled 2 days ago')."
+    },
+    {
+      "id": "G08-S6",
+      "name": "Booking detail (title is the customer name, with booking number and status pills)",
+      "kind": "dialog",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:43",
+      "reached_from": "Row icon 'Open' and Quick view button 'Open' in the table; calendar entries; 'Save & Open' in Add booking; 'Convert to booking' on a lead; a booking notification in the bell list (admin_dashboard.dart:712)",
+      "permission": "bookings.view to read; bookings.update for every edit; bookings.cancel for 'Cancel booking'; accounts.costing or Accounts department for cost and margin",
+      "purpose": "Everything about one booking: alerts, money, services, checklist, documents, customer and history.",
+      "primary_action": "none",
+      "loading": "spinner",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "none",
+      "confirms_destructive": "yes",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "A full page (or full-height side sheet) with a sticky header: customer, number, one status control, and a single primary action; sections become tabs or anchored cards. Same live document stream and the same BookingRepo writes."
+    },
+    {
+      "id": "G08-S7",
+      "name": "Booking detail — loading / 'That booking could not be loaded.' / 'is not there any more'",
+      "kind": "dialog",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:58",
+      "reached_from": "Shown in place of Booking detail while the booking loads, when the read fails, or when the booking no longer exists",
+      "permission": "bookings.view",
+      "purpose": "Tells staff the booking is loading, failed to load, or has been removed.",
+      "primary_action": "Close",
+      "loading": "spinner",
+      "empty": "plain",
+      "error": "raw",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Skeleton of the detail page while loading; a designed 'Booking not found' state and an explained error with 'Try again', no exception text."
+    },
+    {
+      "id": "G08-S8",
+      "name": "Alert lines at the top of a booking, with 'Mark refund paid'",
+      "kind": "banner",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:174",
+      "reached_from": "Top of Booking detail when the booking has overdue tasks, near deadlines, a confirmation with no reference, or a refund owed",
+      "permission": "bookings.update for 'Mark refund paid'",
+      "purpose": "Lists what is wrong with this booking before anything else.",
+      "primary_action": "Mark refund paid",
+      "loading": "n/a",
+      "empty": "none",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "One 'Needs attention' card with severity icons and a button beside each line that fixes it (open the task, add the reference, mark refund paid)."
+    },
+    {
+      "id": "G08-S9",
+      "name": "MONEY",
+      "kind": "panel",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:254",
+      "reached_from": "Second block in Booking detail",
+      "permission": "bookings.update for 'Raise invoice'; accounts.costing or Accounts department for Cost and Margin",
+      "purpose": "Shows selling price, cost, margin, received and outstanding for the booking, read from the linked invoice.",
+      "primary_action": "Raise invoice",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A money summary card with formatted amounts, a clear paid / part-paid / unpaid state, and one button that either raises the invoice or opens the linked one. Figures stay a read-only projection."
+    },
+    {
+      "id": "G08-S10",
+      "name": "SERVICES",
+      "kind": "panel",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:343",
+      "reached_from": "Booking detail, under MONEY (and under the costing panel for users who see costs)",
+      "permission": "bookings.update to add or edit; 'Voucher' needs bookings.update, or is shown to anyone once a voucher exists",
+      "purpose": "Lists each service on the booking with its supplier status, reference, dates and voucher.",
+      "primary_action": "Add service",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "Service cards with a status pill, key facts and explicit 'Edit' and 'Voucher' buttons (voucher shows a busy state and keeps the issued number as a link). Same addComponent / updateComponent writes and the same voucher endpoint."
+    },
+    {
+      "id": "G08-S11",
+      "name": "WORK",
+      "kind": "panel",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:391",
+      "reached_from": "Booking detail, under SERVICES",
+      "permission": "bookings.update to tick or change a task",
+      "purpose": "The checklist of tasks for this booking, open first, with due dates and who completed each.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A 'Checklist' card: progress bar, 'Must be done before travel' group first, each task with a due chip and a visible status menu; failures shown inline. Same setTask write."
+    },
+    {
+      "id": "G08-S12",
+      "name": "Task menu 'Change state' (Pending, Blocked, Completed, Not required)",
+      "kind": "menu",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:684",
+      "reached_from": "Three-dots button on a task row in WORK",
+      "permission": "bookings.update",
+      "purpose": "Sets a task to pending, blocked, completed or not required.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A labelled status menu on each task ('Mark blocked', 'Mark not required…', 'Reopen') using the shared menu component; same TaskState values."
+    },
+    {
+      "id": "G08-S13",
+      "name": "Why is this not required?",
+      "kind": "dialog",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:711",
+      "reached_from": "Task menu item 'Not required'",
+      "permission": "bookings.update",
+      "purpose": "Asks for the reason a task is being waived.",
+      "primary_action": "Mark not required",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared small-form dialog with a required Reason field: the button stays disabled until a reason is typed, and the rule 'no waiver without a reason' is kept."
+    },
+    {
+      "id": "G08-S14",
+      "name": "CUSTOMER & LINKS",
+      "kind": "panel",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:431",
+      "reached_from": "Booking detail, under the documents panel",
+      "permission": "bookings.view",
+      "purpose": "Shows the customer's contact details, department, assignee and the lead, request, quotation and invoice this booking is linked to.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "none",
+      "error": "n/a",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "A customer card in the page header area with tap-to-WhatsApp and copy actions, and linked records shown as links; editing needs an owner decision because no edit exists today."
+    },
+    {
+      "id": "G08-S15",
+      "name": "HISTORY",
+      "kind": "panel",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:740",
+      "reached_from": "Last block in Booking detail",
+      "permission": "bookings.view",
+      "purpose": "The last 40 changes to the booking, newest first, with who made each.",
+      "primary_action": "none",
+      "loading": "blank",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "n/a",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "The shared activity-timeline component: date with year, action, detail, staff name; skeleton, empty and error states. Same timeline sub-collection read."
+    },
+    {
+      "id": "G08-S16",
+      "name": "Refund handed back?",
+      "kind": "dialog",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:233",
+      "reached_from": "Button 'Mark refund paid' in the alert lines of a cancelled booking that still owes a refund",
+      "permission": "bookings.update",
+      "purpose": "Confirms that the refund has been returned to the customer so the booking stops being chased.",
+      "primary_action": "Mark paid",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "snackbar",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Shared confirm dialog with the formatted amount in the title and one plain sentence that this does not post money."
+    },
+    {
+      "id": "G08-S17",
+      "name": "Cancel this booking?",
+      "kind": "dialog",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:490",
+      "reached_from": "Footer button 'Cancel booking' in Booking detail",
+      "permission": "bookings.cancel",
+      "purpose": "Cancels the booking and records the reason, the supplier penalty and the refund owed to the customer.",
+      "primary_action": "Cancel booking",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "yes",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "A destructive-confirm form: required reason, two money inputs that only accept numbers and show the formatted value, a review line, then a red 'Cancel booking'; success and failure both reported. Same repo.cancel write."
+    },
+    {
+      "id": "G08-S18",
+      "name": "Add a service / Edit <service>",
+      "kind": "dialog",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:868",
+      "reached_from": "'Add service' in SERVICES, or a click on a service row",
+      "permission": "bookings.update; the 'Cost (PKR)' field only with accounts.costing or Accounts department",
+      "purpose": "Adds a service to the booking or edits one: supplier status, reference, supplier, dates, travellers, prices, the service's own fields and deadlines.",
+      "primary_action": "Save",
+      "loading": "n/a",
+      "empty": "plain",
+      "error": "silent",
+      "feedback": "none",
+      "confirms_destructive": "no",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "One service form shared with Add booking (the shared field builder already exists): required markers, inline validation, number inputs, date pickers, a busy Save that reports failure and keeps the form open. Same component map written."
+    },
+    {
+      "id": "G08-S19",
+      "name": "Add a deadline",
+      "kind": "dialog",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_detail.dart:1075",
+      "reached_from": "'Add' beside DEADLINES inside the service dialog",
+      "permission": "bookings.update",
+      "purpose": "Adds a typed deadline (ticketing limit, free cancellation, visa submission and so on) with a date, a time and the country whose clock it was quoted in.",
+      "primary_action": "Pick the moment",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "none",
+      "feedback": "inline",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "An inline deadline row inside the service form: kind, date, time and time zone visible together, with an explicit 'Add deadline' button."
+    },
+    {
+      "id": "G08-S20",
+      "name": "Add booking",
+      "kind": "dialog",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_quick_add.dart:211",
+      "reached_from": "'Add booking' in the Booking CRM header; 'Convert to booking' on a lead in Leads & CRM (prefilled, lib/features/admin/admin_leads.dart:1645)",
+      "permission": "bookings.update (checked again on open, with a red snackbar if missing); department picker only for Super Admin, system admin and Accounts",
+      "purpose": "Records a confirmed booking in one form: customer, service, that service's own details and the selling price.",
+      "primary_action": "Save & Open",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "raw",
+      "feedback": "inline",
+      "confirms_destructive": "no",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "A full-height side sheet or page with three short sections (Customer, Service, Price), inline validation, one primary 'Save booking' and a split-button for 'Save and add another'. Same single repo.create write and the same client-minted number."
+    },
+    {
+      "id": "G08-S21",
+      "name": "ADDED IN THIS SITTING",
+      "kind": "panel",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_quick_add.dart:477",
+      "reached_from": "Right-hand side of the Add booking dialog, only when the window is 1080px or wider",
+      "permission": "bookings.update",
+      "purpose": "Lists the bookings saved since the form was opened, each with a button to reuse it as the starting point for the next one.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "plain",
+      "error": "n/a",
+      "feedback": "inline",
+      "confirms_destructive": "n/a",
+      "narrow": "ok",
+      "design_system": "old",
+      "redesign": "Keep as a 'Saved just now' list under the form on every width: each row opens the booking and has a labelled 'Use as template' button."
+    },
+    {
+      "id": "G08-S22",
+      "name": "Service detail fields and date field (shared inputs: one per field the service asks for; 'Not set' date row)",
+      "kind": "widget",
+      "nav_section": "Booking CRM",
+      "where": "lib/features/admin/booking_service_form.dart:24",
+      "reached_from": "Inside Add booking, under the SERVICE heading (the service dialog on a booking has its own separate copy)",
+      "permission": "bookings.update",
+      "purpose": "Builds the inputs each service type needs (airline, hotel, room type, visa type and so on) and the date and time picker row.",
+      "primary_action": "none",
+      "loading": "n/a",
+      "empty": "n/a",
+      "error": "none",
+      "feedback": "inline",
+      "confirms_destructive": "n/a",
+      "narrow": "risky",
+      "design_system": "old",
+      "redesign": "The one service-field builder for both forms, on the new input components: real date pickers for date fields, a clickable date input, required markers and inline errors. Field keys and values unchanged."
+    }
+  ],
+  "problems": [
+    {
+      "id": "G08-P1",
+      "severity": "blocker",
+      "category": "navigation-dead-end",
+      "screen": "G08-S6",
+      "where": "lib/features/admin/admin_booking_crm.dart:486",
+      "quote": "items: [null, ...BookingStage.values.map((s) => s.id)],",
+      "experience": "The Status filter offers Confirmed, Processing, Ready for travel, Travelling, Travel completed, Completed, On hold and Cancelled, but nothing on any screen can move a booking's status: the only writer, BookingRepo.setStage (booking_repo.dart:142), has no caller, and only 'Cancel booking' changes it. Every booking stays CONFIRMED for ever, six of the eight filter choices are always empty, a trip that finished keeps its overdue tasks on the board, and a booking cannot be put on hold or closed.",
+      "fix": "Put one status control in the booking header that calls the existing BookingRepo.setStage (asking for a reason for On hold), and show only statuses that can occur."
+    },
+    {
+      "id": "G08-P2",
+      "severity": "blocker",
+      "category": "status-clarity",
+      "screen": "G08-S9",
+      "where": "lib/features/admin/booking_detail.dart:292",
+      "quote": "onPressed: () => showInvoiceEditor(",
+      "experience": "'Raise invoice' opens the invoice editor with the customer prefilled but does not tell it which booking it is for, and no code anywhere writes the invoice number back onto the booking. After the invoice is saved the panel still reads 'No invoice raised yet…' and still offers 'Raise invoice', so a second invoice is one click away; the 'Payment outstanding' tile keeps counting the booking, the Payment filter choices 'Nothing paid', 'Part paid' and 'Paid in full' never match anything, and Outstanding always reads 'no invoice'.",
+      "fix": "After the invoice editor saves, store its number on the booking through the existing BookingRepo.save and show the linked invoice with an 'Open invoice' link (owner decision: this is one field on an existing document, not a gateway change); until then do not offer payment filters that cannot match."
+    },
+    {
+      "id": "G08-P3",
+      "severity": "blocker",
+      "category": "form-validation",
+      "screen": "G08-S17",
+      "where": "lib/features/admin/booking_detail.dart:540",
+      "quote": "refundDuePkr: int.tryParse(refund.text.trim()) ?? 0,",
+      "experience": "In 'Cancel this booking?' a refund typed as 25,000 or 25000.00, or left blank, is silently saved as 0 (same for the penalty). The helper text says 'Leaving it blank is how a refund goes unpaid' and then lets it happen: the booking never appears under 'Refund owed', and because 'Cancel booking' disappears once cancelled there is no way to correct the figure.",
+      "fix": "Number-only money inputs that format as typed, refuse anything that is not a whole number, require an explicit value, and show 'Refund owed: PKR 25,000' in a review line before the red button."
+    },
+    {
+      "id": "G08-P4",
+      "severity": "blocker",
+      "category": "form-validation",
+      "screen": "G08-S18",
+      "where": "lib/features/admin/booking_detail.dart:1160",
+      "quote": "sellPkr: int.tryParse(_sell.text.trim()) ?? 0,",
+      "experience": "In the service dialog, typing the selling price as 45,000 (or the cost, or travellers as '2 adults') saves 0 with no warning. The booking's Selling figure, margin and reports drop by that amount and nobody is told.",
+      "fix": "Use the shared money and number inputs with inline 'Enter a number' errors and block Save until they parse."
+    },
+    {
+      "id": "G08-P5",
+      "severity": "blocker",
+      "category": "error-state",
+      "screen": "G08-S18",
+      "where": "lib/features/admin/booking_detail.dart:479",
+      "quote": "await repo.addComponent(b, saved);",
+      "experience": "'Save' closes the service dialog first and writes afterwards with no error handling. If the write is refused (no connection, permission) nothing is shown, the service simply never appears, and everything typed in the form is gone. A successful save also says nothing.",
+      "fix": "Keep the dialog open with a busy 'Saving…' button, close only on success with a short confirmation, and show the reason in the form on failure."
+    },
+    {
+      "id": "G08-P6",
+      "severity": "blocker",
+      "category": "error-state",
+      "screen": "G08-S17",
+      "where": "lib/features/admin/booking_detail.dart:536",
+      "quote": "await repo.cancel(",
+      "experience": "Cancelling writes with no error handling and no feedback. If it fails, the dialog has already closed, the reason and the two amounts are lost, and the booking silently stays live; if it works, the only sign is the status pill changing.",
+      "fix": "Run the cancel inside the dialog with a busy state, then confirm 'Booking cancelled — refund owed PKR x' or show the error and keep the typed values."
+    },
+    {
+      "id": "G08-P7",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G08-S11",
+      "where": "lib/features/admin/booking_detail.dart:423",
+      "quote": "repo.setTask(b, t.code, state, waivedReason: reason)",
+      "experience": "Ticking a task or choosing a state starts a write that is neither awaited nor guarded. A refused write produces no message; the tick just does not stay.",
+      "fix": "Show the tick as pending until the write returns, and an inline 'Could not save — try again' on failure."
+    },
+    {
+      "id": "G08-P8",
+      "severity": "blocker",
+      "category": "feedback",
+      "screen": "G08-S20",
+      "where": "lib/features/admin/booking_quick_add.dart:653",
+      "quote": "final result = await repo.create(draft);",
+      "experience": "When Add booking is opened from a lead, every save in that sitting carries the same lead link. The first save works; a second save with 'Save & New' or 'Save & Duplicate' is answered by the repository with the FIRST booking ('already existed') and nothing new is written, yet the form shows the green line '<number> saved 14:03' and lists it again. The second customer's booking does not exist and nobody is told. The same happens with 'Save & Open' if a colleague converted the lead meanwhile: the typed form is discarded and the older booking opens without a word.",
+      "fix": "Read result.alreadyExisted and say 'This lead already has booking <number> — nothing new was saved'; after the first save from a lead, offer only 'Save & Open' or drop the lead link for further bookings (owner decision)."
+    },
+    {
+      "id": "G08-P9",
+      "severity": "major",
+      "category": "navigation-dead-end",
+      "screen": "G08-S1",
+      "where": "lib/features/admin/admin_booking_crm.dart:438",
+      "quote": "if (loaded < window) return const SizedBox.shrink();",
+      "experience": "The screen loads only the 300 most recently changed bookings across the whole agency. 'Load older (showing the newest 300)' appears only when the user's OWN visible count reaches 300, so for department staff, whose list is a slice of those 300, the button never shows. Their older bookings cannot be found by search, are missing from the tiles (including 'Departing today'), and nothing says more exist. This starts to bite once the agency has more than 300 bookings.",
+      "fix": "Compare the window with the number of bookings loaded before department scoping, always show 'Showing the newest N — load older' under the table, and say so in the empty search state."
+    },
+    {
+      "id": "G08-P10",
+      "severity": "major",
+      "category": "status-clarity",
+      "screen": "G08-S2",
+      "where": "lib/features/admin/admin_booking_crm.dart:47",
+      "quote": "unpaid('unpaid', 'Payment outstanding'),",
+      "experience": "The tile 'PAYMENT OUTSTANDING' (and the view of the same name) counts live bookings that have no invoice number. A booking with an invoice and nothing paid is not counted. The small caption 'no invoice raised' is the only hint.",
+      "fix": "Rename the tile and view to 'No invoice yet' (the lens logic and its tests stay as they are)."
+    },
+    {
+      "id": "G08-P11",
+      "severity": "major",
+      "category": "consistency",
+      "screen": "G08-S3",
+      "where": "lib/features/admin/admin_booking_crm.dart:49",
+      "quote": "ready('ready', 'Ready to travel'),",
+      "experience": "'View: Ready to travel' lists bookings whose blocking tasks are done; 'Status: Ready for travel' filters on the stored status, which is never set, and lists nothing. In the table the same booking shows the pill CONFIRMED with a second pill READY beside it. Two near-identical names, two different answers.",
+      "fix": "Show one readiness signal: keep the derived 'Ready to travel' badge and remove or merge the stored status of the same name."
+    },
+    {
+      "id": "G08-P12",
+      "severity": "major",
+      "category": "consistency",
+      "screen": "G08-S2",
+      "where": "lib/features/admin/admin_booking_crm.dart:394",
+      "quote": "onTap: () => setState(() => _lens = lens),",
+      "experience": "Tile numbers are counted with no filters, but tapping a tile keeps whatever Service, Status, Payment and Travel filters are set. A tile that says 7 can open a list of 2 or an empty list with 'No booking matches this view.' The tapped tile does not look selected; only the 'View:' dropdown changes.",
+      "fix": "Highlight the active tile, and either clear the other filters on a tile tap or show them as removable chips with the hidden-row count."
+    },
+    {
+      "id": "G08-P13",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G08-S4",
+      "where": "lib/features/admin/admin_booking_crm.dart:660",
+      "quote": "label: 'Reference (search)',",
+      "experience": "The hidden search index is an ordinary column to the shared table. The chip reads 'Columns · 4 hidden' on first visit, the menu lists 'Reference (search)', and ticking it adds a column of every reference and field value run together, which then goes into the CSV export.",
+      "fix": "Give the shared table a search-only column type that never appears in the Columns menu, the hidden count or an export."
+    },
+    {
+      "id": "G08-P14",
+      "severity": "major",
+      "category": "consistency",
+      "screen": "G08-S4",
+      "where": "lib/features/admin/admin_booking_crm.dart:619",
+      "quote": "return '${m.hasInvoice ? m.invoicedPkr : m.sellPkr}';",
+      "experience": "Money is printed as bare digits everywhere in these screens: 'Selling (PKR)' shows 240000, Quick view 'PKR 240000', the MONEY panel 'PKR 240000', alerts 'Refund of PKR 25000 is owed'. The rest of the console prints 'Rs 240,000' through the shared helper. A missing zero is easy to misread.",
+      "fix": "Use the shared money formatter (thousands separators, one currency style) in the table, quick view, detail, alerts and saved list."
+    },
+    {
+      "id": "G08-P15",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G08-S4",
+      "where": "lib/features/admin/admin_booking_crm.dart:529",
+      "quote": "label: 'In',",
+      "experience": "The first column is headed 'In' and holds a bare number, a dash, or the word 'gone'. A new agent has to guess it means days until travel.",
+      "fix": "Head it 'Travels in' and show '3 days', 'Today', 'Travelled' or 'No date'."
+    },
+    {
+      "id": "G08-P16",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G08-S1",
+      "where": "lib/features/admin/admin_booking_crm.dart:333",
+      "quote": "'View only — changes need \"bookings.update\".'",
+      "experience": "Staff without edit rights see a permission key in the page header instead of the 'Add booking' button. The Add booking form repeats it in a red snackbar: 'Creating a booking needs the \"bookings.update\" permission.' (booking_quick_add.dart:110).",
+      "fix": "Say 'View only. Ask an admin for permission to edit bookings.' and keep the key out of the screen."
+    },
+    {
+      "id": "G08-P17",
+      "severity": "major",
+      "category": "consistency",
+      "screen": "G08-S3",
+      "where": "lib/features/admin/admin_booking_crm.dart:480",
+      "quote": "display: (s) => s == null ? 'All' : bookingSpecFor(s).label,",
+      "experience": "Hajj and Group ticket share a form with Umrah and Air ticket, and the screen prints the form's name. The Service filter can list 'Service: Umrah package' twice and 'Service: Air ticket' twice, and a Hajj booking reads 'Umrah package' in the Services column, the quick view, the detail and the voucher subject, although Add booking offered 'Hajj package'.",
+      "fix": "Use one display-name map per service id ('Hajj package', 'Group ticket') everywhere a service is named; ids and stored values unchanged."
+    },
+    {
+      "id": "G08-P18",
+      "severity": "major",
+      "category": "consistency",
+      "screen": "G08-S18",
+      "where": "lib/features/admin/booking_detail.dart:883",
+      "quote": "DropdownMenuItem(value: e.key, child: Text(e.value.label)),",
+      "experience": "The 'Service' dropdown in 'Add a service' lists Air ticket, Air ticket, Hotel, Visa, Umrah package, Umrah package, Tour, Transport, Other service. The two pairs are really Air ticket / Group ticket and Umrah / Hajj; staff cannot tell which is which. Add booking uses different names for the same list.",
+      "fix": "Share the Add booking service list (own trade first, nine distinct names) in both forms."
+    },
+    {
+      "id": "G08-P19",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G08-S18",
+      "where": "lib/features/admin/booking_detail.dart:944",
+      "quote": "for (final f in spec.fields) _field(f),",
+      "experience": "Add booking marks required service fields with * and refuses to save without them. The service dialog on a booking draws the same fields from its own copy of the code with no * and no check, so a hotel can be added with no hotel name or city, and 'Confirmed' can be saved with an empty reference (only a helper line warns).",
+      "fix": "Use the shared field builder (booking_service_form.dart) in both forms so required markers and the missing-field check are identical."
+    },
+    {
+      "id": "G08-P20",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G08-S18",
+      "where": "lib/features/admin/booking_detail.dart:850",
+      "quote": "_choices[f.key] = v.isEmpty ? f.choices.first : v;",
+      "experience": "In the service dialog every dropdown that was left empty is pre-set to its first option. Opening a hotel to fix the room type and pressing Save also writes Meal plan 'Room only'; an air ticket gets Trip type 'One way'. Add booking leaves the same dropdowns blank. The invented answers then show on the service row.",
+      "fix": "Leave unanswered dropdowns empty with a 'Choose…' placeholder in both forms."
+    },
+    {
+      "id": "G08-P21",
+      "severity": "major",
+      "category": "empty-state",
+      "screen": "G08-S4",
+      "where": "lib/features/admin/admin_booking_crm.dart:370",
+      "quote": "'No booking matches this view.'",
+      "experience": "When filters hide everything the table says 'Nothing here' / 'No booking matches this view.' It does not say which of the five filters is responsible and there is no way to clear them in one go.",
+      "fix": "Name the active filters in the empty state and add a 'Clear filters' button; offer 'Add booking' when there are no bookings at all."
+    },
+    {
+      "id": "G08-P22",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G08-S3",
+      "where": "lib/features/admin/admin_booking_crm.dart:97",
+      "quote": "week('week', 'Next 7 days'),",
+      "experience": "'Next 7 days' appears twice: as a View and as a Travel filter. They give different lists (the View leaves out cancelled, completed and on-hold bookings and yesterday's departures; the Travel filter includes them).",
+      "fix": "Keep one travel-date control; make the saved view a preset of it."
+    },
+    {
+      "id": "G08-P23",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G08-S1",
+      "where": "lib/features/admin/admin_booking_crm.dart:225",
+      "quote": "BookingLens _lens = BookingLens.attention;",
+      "experience": "Leaving the section and coming back resets View and all four filters, but the table's search text is remembered (stateKey 'booking-crm'). Staff return to 'Needs attention' with last hour's search still applied and see 'Nothing matches …'.",
+      "fix": "Remember filters and search together for the session, and show both as visible chips."
+    },
+    {
+      "id": "G08-P24",
+      "severity": "minor",
+      "category": "hierarchy",
+      "screen": "G08-S1",
+      "where": "lib/features/admin/admin_booking_crm.dart:296",
+      "quote": "count: mine.length,",
+      "experience": "The number beside the title is all bookings the user can see, while the list below opens on 'Needs attention' and the table prints its own 'N rows'. Two different counts with no labels.",
+      "fix": "Label the header count ('128 bookings') and show 'Showing 9 that need attention' above the table."
+    },
+    {
+      "id": "G08-P25",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G08-S2",
+      "where": "lib/features/admin/admin_booking_crm.dart:397",
+      "quote": "scrollDirection: Axis.horizontal,",
+      "experience": "Nine tiles of 190px each sit in one sideways-scrolling row about 1,780px long with no scrollbar or arrow. Beside the 248px sidebar a 1440px laptop shows not quite six, so 'Payment outstanding', 'Refund owed' and 'Ready to travel' are off-screen unless staff think to drag sideways.",
+      "fix": "Let the KPI strip wrap to two rows on desktop and a two-column grid on phones, or show a scroll cue; keep every tile reachable without dragging."
+    },
+    {
+      "id": "G08-P26",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G08-S1",
+      "where": "lib/features/admin/admin_booking_crm.dart:349",
+      "quote": "child: SingleChildScrollView(",
+      "experience": "Only the table scrolls. The header, the tile row and the wrapped filters stay fixed above it, so at about 390px wide they take most of the screen and the table is left a short window; the table itself needs about 936px (eight visible columns plus the action slot) and scrolls sideways.",
+      "fix": "Scroll the whole page as one, collapse filters into a 'Filters' sheet on phones, and switch the table to cards below about 700px."
+    },
+    {
+      "id": "G08-P27",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G08-S4",
+      "where": "lib/features/admin/admin_booking_crm.dart:564",
+      "quote": "StatusPill('READY', cc.success),",
+      "experience": "The Status column is fixed at 132px and holds the status pill plus a READY pill in a row that cannot shrink. By the font sizes used, CONFIRMED + READY needs about 135px against 116px of room, so the second pill is drawn into the Services column (estimate from the code; not run).",
+      "fix": "Show readiness as a single combined badge or an icon inside the status pill."
+    },
+    {
+      "id": "G08-P28",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G08-S5",
+      "where": "lib/features/admin/admin_booking_crm.dart:727",
+      "quote": "'${b.daysToTravel(now)} days'",
+      "experience": "Quick view prints 'Travels in  -3 days' for a trip that left three days ago and '1 days' for tomorrow. The detail header has the same '1 days' pill and shows 'TRAVELLED' beside 'CONFIRMED'.",
+      "fix": "Use words: 'Travels today', 'Travels tomorrow', 'in 3 days', 'Travelled 3 days ago'."
+    },
+    {
+      "id": "G08-P29",
+      "severity": "minor",
+      "category": "hierarchy",
+      "screen": "G08-S4",
+      "where": "lib/features/admin/admin_booking_crm.dart:360",
+      "quote": "onOpen: (b) => showBookingDetail(context, b.number),",
+      "experience": "Clicking a row opens Quick view, not the booking. Opening the booking takes a second click on 'Open', or the small 15px 'open in new' icon at the far right of the row, which looks like it opens a new tab.",
+      "fix": "Row click opens the booking; keep the peek on a labelled eye icon or keyboard shortcut."
+    },
+    {
+      "id": "G08-P30",
+      "severity": "minor",
+      "category": "status-clarity",
+      "screen": "G08-S2",
+      "where": "lib/features/admin/admin_booking_crm.dart:400",
+      "quote": "tile(BookingLens.departingToday, Icons.flight_takeoff,",
+      "experience": "Four tiles (Departing today, Tomorrow, Overdue tasks, Refund owed) carry red icons whether their count is 0 or 40. A board with nothing wrong looks the same as a board on fire.",
+      "fix": "Colour a tile only when its count is above zero; show a calm 'all clear' style at zero."
+    },
+    {
+      "id": "G08-P31",
+      "severity": "major",
+      "category": "hierarchy",
+      "screen": "G08-S6",
+      "where": "lib/features/admin/booking_detail.dart:124",
+      "quote": "child: Text('Cancel booking',",
+      "experience": "The booking is a 760px pop-up holding seven or eight stacked cards in one long scroll. Its footer has two text buttons, red 'Cancel booking' and 'Close': the only action offered at the bottom of the screen is the destructive one, and it sits where other dialogs put a harmless 'Cancel'.",
+      "fix": "Make the booking a page with a sticky header and a clear primary action; move 'Cancel booking' into a 'More' menu, away from Close."
+    },
+    {
+      "id": "G08-P32",
+      "severity": "major",
+      "category": "navigation-dead-end",
+      "screen": "G08-S14",
+      "where": "lib/features/admin/booking_detail.dart:443",
+      "quote": "DetailRow('Assigned to', b.assignedTo),",
+      "experience": "Customer name, phone, email, department, assignee and notes are read-only everywhere after the booking is saved. A mistyped phone number cannot be corrected and a booking cannot be handed to a colleague (the creator's email is stored as the assignee). The phone and email are plain text with no WhatsApp or call action.",
+      "fix": "Add an 'Edit customer' form and a 'Reassign' control writing through the existing BookingRepo.save (owner decision: new behaviour), and make phone and email actionable."
+    },
+    {
+      "id": "G08-P33",
+      "severity": "major",
+      "category": "navigation-dead-end",
+      "screen": "G08-S10",
+      "where": "lib/features/admin/booking_detail.dart:357",
+      "quote": "label: const Text('Add service'),",
+      "experience": "A service added by mistake cannot be removed. The only option is to open it and set 'Status with the supplier' to Cancelled; its row and its checklist tasks stay on the booking.",
+      "fix": "Offer 'Remove service' with a confirm for services that have no voucher (owner decision on what happens to its tasks), or label the cancel path clearly."
+    },
+    {
+      "id": "G08-P34",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G08-S11",
+      "where": "lib/features/admin/booking_detail.dart:401",
+      "quote": "Text('WORK', style: AppType.eyebrow(color: cc.gold600)),",
+      "experience": "The checklist is headed 'WORK' with a summary like '92% · 2 blocking'; rows carry 'blocks travel', 'due 03/12 14:00 (set by hand)', 'OVERDUE'; the info tooltip says 'the percentage is decoration and the blockers are the answer'. None of it is the language a travel agent uses.",
+      "fix": "Call it 'Checklist', show '11 of 12 done · 2 must be done before travel', and use plain chips: 'Before travel', 'Due 3 Dec, 2:00 pm', 'Overdue'."
+    },
+    {
+      "id": "G08-P35",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G08-S9",
+      "where": "lib/features/admin/booking_detail.dart:284",
+      "quote": "'loaded window — open Invoices to see it.'",
+      "experience": "MONEY can read 'Invoice MF-INV-… is not in the loaded window — open Invoices to see it.' or 'the operator's estimate from the services'. 'Loaded window' and 'operator' are developer words, and there is no link to the invoice.",
+      "fix": "Say 'This invoice is older than the ones loaded here' with an 'Open invoice' link, and 'estimated from the service prices'."
+    },
+    {
+      "id": "G08-P36",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G08-S15",
+      "where": "lib/features/admin/booking_detail.dart:762",
+      "quote": "if (!snap.hasData) {",
+      "experience": "HISTORY shows the word 'Loading…' until data arrives and never checks for a failure. If the read is refused it says 'Loading…' for as long as the booking is open.",
+      "fix": "Use the shared timeline with a skeleton, an explained error and 'Try again'."
+    },
+    {
+      "id": "G08-P37",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G08-S15",
+      "where": "lib/features/admin/booking_detail.dart:553",
+      "quote": "String _when(DateTime utc) {",
+      "experience": "Dates in the booking (history, deadlines, service dates, task due dates) print as '03/12 14:00' with no year. Add booking prints '03/12/2026 14:00'; the rest of the console prints '3 Dec 2026'. A deadline next January looks like one from last January.",
+      "fix": "Use the console's shared date formats ('3 Dec 2026', '3 Dec, 14:00') everywhere."
+    },
+    {
+      "id": "G08-P38",
+      "severity": "major",
+      "category": "feedback",
+      "screen": "G08-S10",
+      "where": "lib/features/admin/booking_detail.dart:612",
+      "quote": "onPressed: onVoucher,",
+      "experience": "'Voucher' on a service issues a numbered voucher in one click: no confirmation of which service or traveller, and no busy state while the request runs (up to 30 seconds), so the button invites a second and third press. The voucher opens in a new tab only after the wait, which browsers may block, and afterwards the button's label becomes the bare voucher number in 11px type.",
+      "fix": "Confirm before the first issue ('Issue voucher for Hotel — Makkah?'), show a spinner on the button, and afterwards show 'Voucher MF-VOU-… · Open' as a link on the service card. Same endpoint."
+    },
+    {
+      "id": "G08-P39",
+      "severity": "minor",
+      "category": "accessibility-contrast",
+      "screen": "G08-S10",
+      "where": "lib/features/admin/booking_detail.dart:620",
+      "quote": "if (onTap != null) const Icon(Icons.edit_outlined, size: 15),",
+      "experience": "A service row is edited by clicking anywhere on it; the pencil at the end is a picture, not a button, with no label or tooltip. View-only staff see the same row with nothing to say why it does not respond.",
+      "fix": "An explicit 'Edit' button with a tooltip and keyboard focus on each service card."
+    },
+    {
+      "id": "G08-P40",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G08-S17",
+      "where": "lib/features/admin/booking_detail.dart:538",
+      "quote": "reason: reason.text.trim(),",
+      "experience": "A booking can be cancelled with the Reason left empty. The explanation above the fields ('The booking stops being chased and drops off every board — except the refund list, which is the point of asking these two numbers.') is hard to follow, and afterwards the reason and penalty are visible only as one line in HISTORY.",
+      "fix": "Require a reason, rewrite the explanation in one plain sentence, and show a 'Cancelled' summary card (reason, penalty, refund) on the booking."
+    },
+    {
+      "id": "G08-P41",
+      "severity": "minor",
+      "category": "responsive",
+      "screen": "G08-S18",
+      "where": "lib/features/admin/booking_detail.dart:941",
+      "quote": "labelText: 'Selling (PKR)', isDense: true))),",
+      "experience": "'Travellers', 'Cost (PKR)' and 'Selling (PKR)' share one row. In a phone-width dialog each gets under 90px, so the labels are cut and a six-figure price barely fits.",
+      "fix": "Stack these fields one per row below about 480px."
+    },
+    {
+      "id": "G08-P42",
+      "severity": "major",
+      "category": "label-jargon",
+      "screen": "G08-S19",
+      "where": "lib/features/admin/booking_detail.dart:1134",
+      "quote": "child: const Text('Pick the moment'),",
+      "experience": "'Add a deadline' has two dropdowns and one filled button, 'Pick the moment', which opens a date picker, then a time picker, then closes the dialog and adds the deadline with no review. If the time picker is dismissed the deadline is saved at 23:59 without saying so. 'Quoted in: Saudi Arabia' only labels the time; the time typed is kept as the computer's local time.",
+      "fix": "Show kind, date, time and time zone as visible fields with an 'Add deadline' button, and state the stored time in words ('Fri 5 Dec, 11:59 pm Saudi time')."
+    },
+    {
+      "id": "G08-P43",
+      "severity": "minor",
+      "category": "accessibility-contrast",
+      "screen": "G08-S18",
+      "where": "lib/features/admin/booking_detail.dart:1007",
+      "quote": "icon: const Icon(Icons.calendar_today_outlined, size: 15),",
+      "experience": "Four of the eight icon-only buttons in these files have no tooltip or label: the calendar button in the service dialog, the delete-deadline bin (booking_detail.dart:1064), the calendar button in Add booking (booking_service_form.dart:196) and the X that closes Add booking (booking_quick_add.dart:214). The date rows also look like fields but only the 15px icon responds.",
+      "fix": "Every icon button gets a tooltip and a semantic label; make the whole date field clickable."
+    },
+    {
+      "id": "G08-P44",
+      "severity": "minor",
+      "category": "form-validation",
+      "screen": "G08-S13",
+      "where": "lib/features/admin/booking_detail.dart:699",
+      "quote": "if (reason.trim().isEmpty) return;",
+      "experience": "In 'Why is this not required?', pressing 'Mark not required' with an empty reason closes the dialog and changes nothing, with no message. Staff think the task was waived.",
+      "fix": "Keep the rule, but disable the button until a reason is typed and mark the field required."
+    },
+    {
+      "id": "G08-P45",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G08-S12",
+      "where": "lib/features/admin/booking_detail.dart:685",
+      "quote": "tooltip: 'Change state',",
+      "experience": "The task menu is an unlabelled three-dots button whose tooltip is 'Change state'. 'Blocked' asks for no reason and shows only the word 'blocked' under the task. Ticking the checkbox of a task that was marked 'Not required' turns it into Completed and drops the recorded reason without a word.",
+      "fix": "A labelled status menu ('Mark blocked…', 'Mark not required…', 'Reopen') that asks why for Blocked as it does for Not required."
+    },
+    {
+      "id": "G08-P46",
+      "severity": "minor",
+      "category": "label-jargon",
+      "screen": "G08-S14",
+      "where": "lib/features/admin/booking_detail.dart:452",
+      "quote": ": 'From lead',",
+      "experience": "'From lead' / 'From website booking', 'Request', 'Quotation' and 'Invoice' show raw ids and numbers as plain text (the lead row is a database id). None of them opens the record it names.",
+      "fix": "Show linked records as named links ('Lead: Ahmed Khan — open', 'Quotation MFLY-… — open')."
+    },
+    {
+      "id": "G08-P47",
+      "severity": "major",
+      "category": "error-state",
+      "screen": "G08-S7",
+      "where": "lib/features/admin/booking_detail.dart:62",
+      "quote": "'That booking could not be loaded. '",
+      "experience": "A failed load prints the raw exception after the sentence (for example '[cloud_firestore/permission-denied] …'), with only 'Close' to press. Loading is a bare spinner in an otherwise empty pop-up. The list has the same habit: 'A connection problem, not lost data.' followed by the exception text.",
+      "fix": "Explained error states ('You do not have access to this booking' / 'Could not reach the server') with 'Try again', and a skeleton while loading."
+    },
+    {
+      "id": "G08-P48",
+      "severity": "major",
+      "category": "responsive",
+      "screen": "G08-S20",
+      "where": "lib/features/admin/booking_quick_add.dart:233",
+      "quote": "width: dialogWidth(context, 620),",
+      "experience": "The form column is given a fixed width (up to 620px, or the screen width minus 48px) inside a Row, but the dialog's own margins and padding leave it the screen width minus 128px. On any window narrower than about 750px the form is 80px wider than its space: at 390px the right ends of the fields stick out of the dialog and about 16px run off the screen (worked out from the layout code; the widget tests only cover 800px and wider).",
+      "fix": "Let the form take the width it is given (no fixed-width child in the Row), and make Add booking a full-screen sheet on phones."
+    },
+    {
+      "id": "G08-P49",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G08-S20",
+      "where": "lib/features/admin/booking_quick_add.dart:387",
+      "quote": "Text(_error,",
+      "experience": "Nothing is checked until a Save button is pressed, and then one problem at a time appears as a red sentence at the very bottom of the scrolling form. A missing customer name (the first field) is reported below Notes; the field itself is not marked. Email and phone are not checked at all.",
+      "fix": "Inline validation under each field as it is left, all problems shown at once on Save, and scroll to the first one."
+    },
+    {
+      "id": "G08-P50",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G08-S20",
+      "where": "lib/features/admin/booking_quick_add.dart:601",
+      "quote": "'Enter what the customer is paying. A booking saved with no '",
+      "experience": "Typing the price as 45,000 or 45000.00 is treated as no price: 'Enter what the customer is paying. A booking saved with no price is one nobody chases for money.' The agent did enter it; the message does not say only digits are accepted.",
+      "fix": "A money input that accepts and formats separators, with the message 'Enter the price in rupees, numbers only' if it still cannot be read."
+    },
+    {
+      "id": "G08-P51",
+      "severity": "major",
+      "category": "hierarchy",
+      "screen": "G08-S20",
+      "where": "lib/features/admin/booking_quick_add.dart:427",
+      "quote": "child: const Text('Save & Duplicate'),",
+      "experience": "The footer has four buttons: 'Cancel', 'Save & Duplicate', 'Save & New', 'Save & Open'. 'Save & Duplicate' sounds as if it makes two bookings; it saves one and leaves every field filled, including the customer name and supplier reference, so pressing it again saves the same customer twice. On a phone the four buttons stack into four rows.",
+      "fix": "One primary 'Save booking', a secondary 'Save and add another' with a 'Keep these details' tick, and Cancel."
+    },
+    {
+      "id": "G08-P52",
+      "severity": "major",
+      "category": "destructive-confirm",
+      "screen": "G08-S20",
+      "where": "lib/features/admin/booking_quick_add.dart:216",
+      "quote": "onPressed: _saving ? null : () => Navigator.pop(context),",
+      "experience": "The X and 'Cancel' close the form at once. A dozen typed fields are discarded without a question and there is no draft to restore. The service dialog on a booking behaves the same, and can also be closed by a stray click outside it.",
+      "fix": "Ask 'Discard this booking?' when the form has been changed, and keep an autosaved draft with restore as the quotation builder does."
+    },
+    {
+      "id": "G08-P53",
+      "severity": "minor",
+      "category": "navigation-dead-end",
+      "screen": "G08-S21",
+      "where": "lib/features/admin/booking_quick_add.dart:485",
+      "quote": "'Bookings you save here stay listed, so you can check the '",
+      "experience": "The side list promises a way to 'check the run of work', but its rows do nothing when clicked; only an unlabelled copy icon (tooltip 'Use this one as the starting point') responds. The list is hidden below 1080px, where only the one-line '<number> saved 14:02' remains.",
+      "fix": "Rows open the booking in a new view; a labelled 'Use as template' button; show the list under the form on narrow screens."
+    },
+    {
+      "id": "G08-P54",
+      "severity": "minor",
+      "category": "error-state",
+      "screen": "G08-S20",
+      "where": "lib/features/admin/booking_quick_add.dart:674",
+      "quote": "'Could not save the booking, and nothing was written. $e'",
+      "experience": "A failed save keeps the form open, which is right, but ends the message with the raw exception text.",
+      "fix": "Translate the common causes (no connection, no permission) and keep the technical text behind 'Details'."
+    },
+    {
+      "id": "G08-P55",
+      "severity": "major",
+      "category": "form-validation",
+      "screen": "G08-S22",
+      "where": "lib/features/admin/booking_service_form.dart:125",
+      "quote": "keyboardType: f.kind == BookingFieldKind.integer",
+      "experience": "Service fields that are dates ('Ticketed on', 'Submitted on', 'Issued on', 'Must enter by', 'Flight date') are plain text boxes in both forms; number fields accept any text. One agent types '5 Dec', another '05/12/26'. If the time picker for 'Departs' or 'Check-in' is dismissed the time is saved as 00:00 without saying so.",
+      "fix": "Render date fields with the date picker, number fields as numeric inputs, and show the chosen time before saving."
+    },
+    {
+      "id": "G08-P56",
+      "severity": "minor",
+      "category": "consistency",
+      "screen": "G08-S18",
+      "where": "lib/features/admin/booking_detail.dart:887",
+      "quote": "_fields.clear();",
+      "experience": "Changing 'Service' in 'Add a service' wipes every service field already typed. Add booking keeps the answers the two services share.",
+      "fix": "One shared form behaviour: keep common answers when the service changes."
+    },
+    {
+      "id": "G08-P57",
+      "severity": "minor",
+      "category": "feedback",
+      "screen": "G08-S10",
+      "where": "lib/features/admin/booking_detail.dart:378",
+      "quote": "onVoucher: canManage || b.voucherFor(c.id) != null",
+      "experience": "View-only staff are shown the voucher-number button once a voucher exists, but pressing it calls the issue endpoint, which needs vouchers.issue or bookings.update. They get a bare error snackbar instead of the voucher.",
+      "fix": "For view-only staff, link straight to the stored voucher if one exists, or hide the button; explain when access is missing."
+    }
+  ],
+  "business_flags": [
+    {
+      "where": "lib/features/admin/booking_repo.dart:142",
+      "what": "BookingRepo.setStage is the only method that moves a booking between Confirmed, Processing, Ready for travel, Travelling, Travel completed, Completed and On hold, and nothing calls it. Stage only ever changes to Cancelled.",
+      "why_odd": "It reads as an unfinished feature, but the alert engine (functions/booking-alerts.js) and the sheet mirror key on stage, so wiring a status control changes what alerts fire. Owner decision before the redesign adds the control."
+    },
+    {
+      "where": "lib/features/admin/booking_detail.dart:292",
+      "what": "'Raise invoice' calls showInvoiceEditor with name, phone, department and item only. No code in lib/, server/ or functions/ writes confirmedBookings.invoiceNumber.",
+      "why_odd": "The module's stated rule is that the Booking CRM posts nothing and money is a projection of the linked invoice, but the link is never made, so the projection always falls back to the estimate. May be deliberate caution about a second posting path, or a missing step."
+    },
+    {
+      "where": "lib/features/admin/admin_booking_crm.dart:181",
+      "what": "The 'Payment outstanding' view and tile select live bookings with an empty invoice number, not bookings with money owed. A comment says this is deliberate so the tile does not flicker while invoices load, and test/booking_lifecycle_test.dart:343 pins it.",
+      "why_odd": "The label promises unpaid money; the rule counts missing invoices. Relabel only; do not change the lens."
+    },
+    {
+      "where": "lib/features/admin/booking_quick_add.dart:620",
+      "what": "The booking number is minted in the browser as MF-BKG-YYMMDD-SSSSSR (seconds of the day plus one random digit, lib/data/doc_numbers.dart:49-74) and used as the Firestore document id.",
+      "why_odd": "Numbering format is a hard constraint. Two bookings saved in the same second by two agents collide one time in ten and the second would merge into the first (set with merge). Do not change the format; note the risk."
+    },
+    {
+      "where": "lib/features/admin/booking_repo.dart:87",
+      "what": "create() returns the existing booking, flagged alreadyExisted, when one already has the same lead id or request reference. The Add booking form ignores the flag.",
+      "why_odd": "The idempotence is intentional (a lead converts once). The effect in a 'Save & New' sitting opened from a lead is that later saves write nothing (see G08-P8)."
+    },
+    {
+      "where": "lib/features/admin/booking_quick_add.dart:641",
+      "what": "Every booking is created with its service 'On request', the creator as assignee, confirmedAt set to now, and stage Confirmed.",
+      "why_odd": "A new 'confirmed booking' immediately appears under 'Awaiting supplier' and 'Needs attention'. The code comment says this is the intended meaning: confirmed by the customer, not yet by the supplier."
+    },
+    {
+      "where": "lib/features/admin/booking_quick_add.dart:599",
+      "what": "A booking cannot be saved with a selling price of zero.",
+      "why_odd": "Blocks a complimentary service or a booking whose price is not yet agreed. The message says it is deliberate ('a booking saved with no price is one nobody chases for money')."
+    },
+    {
+      "where": "lib/features/admin/booking_detail.dart:1127",
+      "what": "A deadline's time is built from the browser's local clock and stored as UTC; the chosen 'Quoted in' country (Pakistan, Saudi Arabia, UTC) is saved only as a label. A dismissed time picker defaults to 23:59.",
+      "why_odd": "A deadline typed as 23:59 Saudi time is stored as 23:59 Pakistan time and alerts two hours early. Early is the safe direction, so this may be accepted; the info tooltip tells staff Makkah is two hours behind."
+    },
+    {
+      "where": "lib/features/admin/booking_detail.dart:1150",
+      "what": "Saving the service dialog builds a new component from the form: supplierId and tzLabel are not carried over, and any stored field key the current form does not show is dropped. Cost is carried when the cost field is hidden.",
+      "why_odd": "supplierId is documented as unused and tzLabel is always PKT today, so nothing is lost yet; it becomes a data-loss path if either is ever filled."
+    },
+    {
+      "where": "lib/features/admin/booking_repo.dart:134",
+      "what": "Every edit writes the whole booking (all tasks and services) from the copy the browser holds, with merge.",
+      "why_odd": "Two staff editing the same booking at once overwrite each other's task ticks or service edits: last save wins, silently. Possibly accepted for a small desk."
+    },
+    {
+      "where": "lib/features/admin/booking_providers.dart:164",
+      "what": "Staff see bookings of their own department or assigned to them; Super Admin, system admin and the whole Accounts department see all. The sidebar gate is bookings.view.",
+      "why_odd": "The info tooltip beside 'View' tells everyone, including admins who see everything, 'This list shows your department's bookings and any assigned to you'."
+    },
+    {
+      "where": "lib/features/admin/booking_providers.dart:206",
+      "what": "Cost, margin, margin % and the cost input are shown only to the Accounts department, Super Admin / system admin, and anyone given accounts.costing. Selling, received and outstanding are shown to all.",
+      "why_odd": "Intentional owner directive per the comment; the redesign must keep the gate, and Add booking must never ask for cost (pinned by tests)."
+    },
+    {
+      "where": "lib/features/admin/booking_providers.dart:31",
+      "what": "The list holds the 300 most recently updated bookings; tiles, filters, search and the calendar all work on that window. 'Load older' adds 300.",
+      "why_odd": "A quota rule, stated in the code. The side effect is that a booking made months ago and not touched since can be outside the window on the day it departs."
+    },
+    {
+      "where": "lib/features/admin/admin_booking_crm.dart:195",
+      "what": "'Check-ins today', the days-to-travel number and 'Departing today' compare calendar days in UTC, not Pakistan time.",
+      "why_odd": "A 02:00 Pakistan-time departure is the previous day in UTC, so it can show as today a day early. May be accepted as erring early."
+    },
+    {
+      "where": "lib/features/admin/booking_detail.dart:120",
+      "what": "Cancelling needs its own permission (bookings.cancel), cannot be undone from the console, and its refund figure cannot be edited afterwards. 'Mark refund paid' records the date only and posts no money.",
+      "why_odd": "Deliberate separation from the ledger, per the comments; but with no correction path a mistyped refund stays wrong."
+    },
+    {
+      "where": "lib/features/admin/booking_detail.dart:473",
+      "what": "A new service's id is 'c' plus the number of services plus one.",
+      "why_odd": "Safe only because services can never be removed. If the redesign adds 'Remove service' this id rule would start colliding with voucher keys."
+    },
+    {
+      "where": "lib/features/admin/admin_booking_crm.dart:112",
+      "what": "The Travel filter counts a booking that left yesterday as 'Next 7 days' (days >= -1); 'Already travelled' starts two days after departure.",
+      "why_odd": "Looks like an off-by-one but is probably a deliberate overlap so a trip does not vanish at midnight."
+    }
+  ],
+  "must_keep": [
+    {
+      "behaviour": "List KPI strip: nine tappable tiles whose counts come from the same applyLens function as the list (pinned by test/booking_lens_test.dart:241-243)",
+      "where": "lib/features/admin/admin_booking_crm.dart:384"
+    },
+    {
+      "behaviour": "The lens rules themselves (applyLens, BookingLens ids and labels) are pinned by test/booking_lens_test.dart and test/booking_lifecycle_test.dart",
+      "where": "lib/features/admin/admin_booking_crm.dart:131"
+    },
+    {
+      "behaviour": "Deep search: one search box finds a booking by PNR, supplier reference, supplier name, invoice or quotation number and any service field value, through the hidden '_deep' column; hidden by default and not exported (test/booking_crm_table_test.dart:59-125)",
+      "where": "lib/features/admin/admin_booking_crm.dart:658"
+    },
+    {
+      "behaviour": "Column ids are stable and unique, numeric columns declare a sort key, days-to-travel sorts by number with no-date last (test/booking_crm_table_test.dart:127-176)",
+      "where": "lib/features/admin/admin_booking_crm.dart:519"
+    },
+    {
+      "behaviour": "'Needs doing' column states the problem in words, not a colour (bookingProblems, test/booking_crm_table_test.dart:160-172)",
+      "where": "lib/features/admin/admin_booking_crm.dart:677"
+    },
+    {
+      "behaviour": "Per-row Open and the Quick view peek with its own Open button (shared AppTable); source pin 'showBookingDetail(context, b.number)' in test/booking_lens_test.dart:382",
+      "where": "lib/features/admin/admin_booking_crm.dart:360"
+    },
+    {
+      "behaviour": "'Load older' widens the 300-booking window (test/booking_lens_test.dart:354-355); CSV export of what is on screen",
+      "where": "lib/features/admin/admin_booking_crm.dart:436"
+    },
+    {
+      "behaviour": "Write actions hidden from view-only staff (\"staffCan(me, 'bookings.update')\" and 'if (canManage)' are pinned as source text)",
+      "where": "lib/features/admin/admin_booking_crm.dart:244"
+    },
+    {
+      "behaviour": "Reports button opens the reports drawer (source pin 'showBookingReports(context)')",
+      "where": "lib/features/admin/admin_booking_crm.dart:318"
+    },
+    {
+      "behaviour": "Voucher per service: issue once, then the button shows the voucher number and re-opens it; a not-ready answer lists what to fix (shared issueAndOpenVoucher)",
+      "where": "lib/features/admin/booking_detail.dart:378"
+    },
+    {
+      "behaviour": "The detail posts nothing to the ledger; MONEY says its figures are 'read from the invoice and the ledger' and offers the invoice editor (source pins in test/booking_lens_test.dart:312-313)",
+      "where": "lib/features/admin/booking_detail.dart:264"
+    },
+    {
+      "behaviour": "A task cannot be marked 'Not required' without a reason (source pin 'if (reason.trim().isEmpty) return;')",
+      "where": "lib/features/admin/booking_detail.dart:699"
+    },
+    {
+      "behaviour": "Deadlines are typed moments chosen with a date picker and carry a time-zone label (source pins 'showDatePicker', 'tzLabel')",
+      "where": "lib/features/admin/booking_detail.dart:1075"
+    },
+    {
+      "behaviour": "Cancelling needs bookings.cancel and records reason, penalty and refund owed; refund chase ends with 'Mark refund paid'",
+      "where": "lib/features/admin/booking_detail.dart:120"
+    },
+    {
+      "behaviour": "A booking that no longer exists says so instead of spinning (source pins 'async.hasValue && !async.hasError', 'is not there any more')",
+      "where": "lib/features/admin/booking_detail.dart:57"
+    },
+    {
+      "behaviour": "The service form is drawn from the service spec (source pins 'bookingSpecFor(_kind).fields' and 'for (final f in spec.fields) _field(f)' — a redesign that shares the field builder must update these two pins)",
+      "where": "lib/features/admin/booking_detail.dart:944"
+    },
+    {
+      "behaviour": "Cost and margin hidden unless Accounts or accounts.costing; hidden cost is carried through an edit, not zeroed",
+      "where": "lib/features/admin/booking_detail.dart:79"
+    },
+    {
+      "behaviour": "Add booking is one form and one write; labels 'Add booking', 'Customer name *', 'WhatsApp number', 'What was booked *', 'Selling price (PKR) *', 'Save & New', 'Save & Duplicate', 'Save & Open' and the service fields ('Airline *', 'Hotel *', 'City *') are found by text in test/booking_quick_add_widget_test.dart",
+      "where": "lib/features/admin/booking_quick_add.dart:211"
+    },
+    {
+      "behaviour": "Add booking never asks for cost, margin or profit (widget test finds no such text)",
+      "where": "lib/features/admin/booking_quick_add.dart:339"
+    },
+    {
+      "behaviour": "Refusals in words: 'needs a customer name', 'what the customer is paying', 'still needs:', and on failure 'nothing was written' with the form kept open (source pins)",
+      "where": "lib/features/admin/booking_quick_add.dart:593"
+    },
+    {
+      "behaviour": "'ADDED IN THIS SITTING' panel at 1080px and wider, dropped below; persistent '<number> saved HH:MM' line; reuse a saved booking as the starting point",
+      "where": "lib/features/admin/booking_quick_add.dart:477"
+    },
+    {
+      "behaviour": "Lead conversion hands the form everything the lead knows (BookingPrefill.fromLead) and keeps the lead id and request reference",
+      "where": "lib/features/admin/booking_quick_add.dart:82"
+    },
+    {
+      "behaviour": "Booking number format MF-BKG-YYMMDD-NNNNN0, minted once per save and used as the document id",
+      "where": "lib/features/admin/booking_quick_add.dart:620"
+    },
+    {
+      "behaviour": "Nights are counted from the dates, never typed; switching service keeps the answers both services share",
+      "where": "lib/features/admin/booking_service_form.dart:146"
+    }
+  ],
+  "backend": [
+    {
+      "kind": "firestore-read",
+      "name": "confirmedBookings (ordered by updatedAt desc, limit 300, widened by 300)",
+      "where": "lib/features/admin/booking_providers.dart:49"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "confirmedBookings/{number} (live single booking)",
+      "where": "lib/features/admin/booking_providers.dart:64"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "confirmedBookings/{number}/timeline (ordered by at desc, limit 40)",
+      "where": "lib/features/admin/booking_detail.dart:755"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "invoices (invoicesProvider, joined in memory for money columns)",
+      "where": "lib/features/admin/admin_booking_crm.dart:265"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "staff self record (staffSelfProvider, for permissions and department scope)",
+      "where": "lib/features/admin/admin_booking_crm.dart:243"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "confirmedBookings where leadId == x limit 1 (duplicate check before create)",
+      "where": "lib/features/admin/booking_repo.dart:67"
+    },
+    {
+      "kind": "firestore-read",
+      "name": "confirmedBookings where requestRef == x limit 1 (duplicate check before create)",
+      "where": "lib/features/admin/booking_repo.dart:76"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "confirmedBookings/{number} set merge + timeline 'Booking created' (BookingRepo.create, from Add booking)",
+      "where": "lib/features/admin/booking_repo.dart:108"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "confirmedBookings/{number} set merge + timeline entry (BookingRepo.save; used by addComponent, updateComponent, setTask, cancel, markRefundPaid)",
+      "where": "lib/features/admin/booking_repo.dart:133"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "BookingRepo.addComponent / updateComponent (service dialog Save)",
+      "where": "lib/features/admin/booking_detail.dart:479"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "BookingRepo.setTask (task tick and task menu)",
+      "where": "lib/features/admin/booking_detail.dart:423"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "BookingRepo.cancel (Cancel this booking?)",
+      "where": "lib/features/admin/booking_detail.dart:536"
+    },
+    {
+      "kind": "firestore-write",
+      "name": "BookingRepo.markRefundPaid (Mark refund paid)",
+      "where": "lib/features/admin/booking_detail.dart:243"
+    },
+    {
+      "kind": "http",
+      "name": "POST /admin/booking-voucher/{bookingNumber}/{componentId} (issueBookingVoucher; 409 = not ready with blockers)",
+      "where": "lib/features/admin/booking_detail.dart:382"
+    },
+    {
+      "kind": "other",
+      "name": "showInvoiceEditor (invoice editor from another module; writes invoices, not the booking)",
+      "where": "lib/features/admin/booking_detail.dart:292"
+    },
+    {
+      "kind": "other",
+      "name": "newBookingNumber (client-side number generator, lib/data/doc_numbers.dart:74)",
+      "where": "lib/features/admin/booking_quick_add.dart:620"
+    },
+    {
+      "kind": "other",
+      "name": "Clipboard.setData (Copy booking number)",
+      "where": "lib/features/admin/booking_detail.dart:147"
+    },
+    {
+      "kind": "other",
+      "name": "CSV export 'mavensfly-bookings-YYYY-MM-DD.csv' through the shared table's exportSheet",
+      "where": "lib/features/admin/admin_booking_crm.dart:359"
+    }
+  ],
+  "refuted": []
+}

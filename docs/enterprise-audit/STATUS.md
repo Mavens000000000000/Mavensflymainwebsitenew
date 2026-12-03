@@ -79,7 +79,34 @@ The site is already fully pre-rendered: every one of the 168 pages is complete H
 
 ## 14. Performance before and after — Deployed
 
-Measured in the lab on local copies, before and after the invisible fixes, which are now live. The design release was measured against release 1 on four pages: first paint and score are the same, and its stylesheet is smaller on the wire because the server now compresses harder (12.3 KB as served by the live site). A fresh lab run against the live site is the next measurement to make.
+Measured on the live site before the releases (2 December) and after them (3 December), on the same 16 pages. Every page is faster: the score went from 71 to 85 up to 79 to 98, the first paint from as much as 3.0 seconds to about 1.0, and the main picture from 3.9 to 7.0 seconds down to 2.2 to 3.7.
+
+Nine pages now show their main picture within 2.5 seconds; before, none did. The seven that do not are the pages with the heaviest banner photographs. Lighter versions of the same photographs are the next step, for your approval.
+
+The booking form’s search score reads 69 in this run. That is intended: release 1 keeps the booking and application forms out of search results.
+
+The second table is the earlier measurement on local copies, before and after the invisible fixes alone.
+
+| Page | Main picture | Within 2.5 s | Score | First paint |
+|---|---|---|---|---|
+| Home | 7.0 → 3.7 s | Not yet | 71 → 88 | 2.9 → 1.1 s |
+| Umrah packages | 5.7 → 3.6 s | Not yet | 75 → 88 | 2.6 → 1.1 s |
+| Economy Umrah package | 4.4 → 2.2 s | Yes | 80 → 98 | 2.9 → 1.0 s |
+| Visas | 4.5 → 2.4 s | Yes | 80 → 97 | 2.9 → 1.0 s |
+| Contact | 4.4 → 2.4 s | Yes | 80 → 95 | 2.9 → 1.0 s |
+| Travel agency in Lahore | 4.4 → 2.4 s | Yes | 79 → 98 | 2.9 → 1.0 s |
+| Booking form | 5.0 → 3.1 s | Not yet | 77 → 90 | 2.9 → 1.0 s |
+| Hajj | 5.6 → 3.5 s | Not yet | 74 → 90 | 3.0 → 1.0 s |
+| Tours | 4.6 → 2.4 s | Yes | 78 → 97 | 3.0 → 1.0 s |
+| Ihram guide | 4.8 → 3.5 s | Not yet | 78 → 79 | 2.9 → 1.0 s |
+| 15-day Umrah | 4.4 → 2.2 s | Yes | 79 → 86 | 3.0 → 0.9 s |
+| Umrah visa | 5.7 → 3.6 s | Not yet | 73 → 83 | 3.0 → 1.0 s |
+| Dubai guide | 4.2 → 2.4 s | Yes | 85 → 92 | 1.8 → 1.0 s |
+| Trip planner | 4.4 → 2.8 s | Not yet | 79 → 87 | 2.9 → 1.0 s |
+| Track a booking | 4.0 → 2.5 s | Yes | 82 → 96 | 2.9 → 1.0 s |
+| FAQ | 3.9 → 2.2 s | Yes | 83 → 98 | 3.0 → 1.0 s |
+
+Before → after the three releases, measured on the live site with a simulated slow phone (Lighthouse mobile: slow 4G, processor slowed four times). Median of three or four runs per page, except the “before” figure of the last ten pages, which is a single run.
 
 | Page | First paint | Main picture | Score |
 |---|---|---|---|
@@ -92,16 +119,17 @@ Before → after the invisible fixes. Lab test on local copies of the site: Ligh
 
 ## 15. Core Web Vitals before and after — Blocked
 
-Real-visitor figures are blocked: Google’s field data could not be retrieved, and Search Console and Cloudflare are not open to me. Lab figures stand in for them below; they were taken on 2 December, before the releases, and are due to be repeated.
+Real-visitor figures are blocked: Google’s field data could not be retrieved, and Search Console and Cloudflare are not open to me. Lab figures stand in for them below: taken on 2 December before the releases and repeated on 3 December after them.
 
-| Measure | Target | Lab result today | Verdict |
-|---|---|---|---|
-| Main picture (LCP), phone | 2.5 s or less | 3.9 to 7.0 s on the 16 pages tested | Misses the target on all 16 |
-| Main picture (LCP), desktop | 2.5 s or less | 1.1 to 1.7 s on 6 pages | Meets it |
-| Response to a tap (INP) | 200 ms or less | Cannot be measured in a lab. Blocking time 42 to 102 ms | No sign of a problem |
-| Layout shift (CLS) | 0.1 or less | 0.000 on every phone run | Meets it |
+| Measure | Target | Before, 2 December | After the releases, 3 December | Verdict |
+|---|---|---|---|---|
+| Main picture (LCP), phone | 2.5 s or less | 3.9 to 7.0 s on the 16 pages tested | 2.2 to 3.7 s; 9 of 16 pages at 2.5 s or less | Faster on all 16; 7 still miss |
+| Main picture (LCP), desktop | 2.5 s or less | 1.1 to 1.7 s on 6 pages | 0.5 to 0.7 s on 6 pages | Meets it |
+| First paint, phone | 1.8 s or less | 1.8 to 3.0 s | 0.9 to 1.1 s | Meets it |
+| Response to a tap (INP) | 200 ms or less | Cannot be measured in a lab. Blocking time 42 to 102 ms | Blocking time 39 to 413 ms, on a busier test machine | Not comparable; to be repeated |
+| Layout shift (CLS) | 0.1 or less | 0.000 on every phone run | 0.000 on every phone run | Meets it |
 
-Lighthouse 12 against the live site from a cloud server, 2 December 2026. Lab figures, not real visitors.
+Lighthouse 12 against the live site from a cloud server: 34 runs on 2 December, 64 runs on 3 December after the releases. Median per page. Lab figures, not real visitors. The test machine was shared with other work during the second run, which inflates blocking time; most of that time belongs to Google Tag Manager, which the releases did not change.
 
 ## 16. Google indexing status — Blocked
 

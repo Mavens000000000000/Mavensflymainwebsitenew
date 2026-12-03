@@ -38,7 +38,7 @@ CSS = r'''
   :root{--measure:32em}
   /* running text: paragraphs and list items outside the banner and outside forms (no specificity, so a
      component that already sets its own width keeps it) */
-  :where(main section:not(.page-hero):not(.hero)) :where(p:not(.eyebrow):not(.fact),li,dd,figcaption):not(:where(form,.wstep,.ge-step,.track-card) *){max-width:var(--measure);text-wrap:pretty}
+  :where(main section:not(.page-hero):not(.hero)) :where(p:not(.eyebrow):not(.fact),li,dd,figcaption):not(:where(form,.wstep,.ge-step,.track-card,.filters) *){max-width:var(--measure);text-wrap:pretty}
   /* widths written on the page itself (760, 720 and 620 px) give way to the measure */
   main section:not(.page-hero):not(.hero) p[style*="max-width"]{max-width:var(--measure)!important}
   .guide-row span,.ramadan-in .lede{max-width:var(--measure)}
@@ -46,7 +46,7 @@ CSS = r'''
   /* centred text stays centred */
   main section:not(.page-hero) :is(p[style*="text-align:center"],[style*="text-align:center"]>p,.empty p){margin-left:auto;margin-right:auto}
   /* notes hug their text */
-  main section :is(.pay-box,.safety-note,.pay-note,.demo-note,.legal-note):not(:where(form,.wstep,.ge-step,.track-card) *){max-width:calc(var(--measure) + 44px)}
+  main section :is(.pay-box,.safety-note,.pay-note,.demo-note,.legal-note):not(:where(form,.wstep,.ge-step,.track-card,.filters) *){max-width:calc(var(--measure) + 44px)}
   /* headings: even wraps */
   main section:not(.page-hero):not(.hero) :is(h2,h3){text-wrap:balance}
   /* reading pages: number, heading and text side by side, one text edge down the page */
@@ -55,7 +55,6 @@ CSS = r'''
   .article-wrap .read-sec h2{margin:0 30px 0 0;font-size:19px;overflow-wrap:break-word}
   .article-wrap .read-sec>:not(.read-n):not(h2){grid-column:3}
   .article-wrap .read-sec p{font-size:17px}
-  .article-wrap .read-sec p+p{margin-top:12px}
   /* tables: money lines up on the right under its heading; the caption sits on the reading edge */
   .fee-table:has(td.num:last-child) :is(th,td):last-child{text-align:right}
   .fee-table:has(td.num:last-child):has(td.num:nth-last-child(2)) :is(th,td):nth-last-child(2){text-align:right}

@@ -6,8 +6,8 @@ Usage: c5_apply.py <site_root>
 What it changes (and nothing else):
   1. Every page that holds a <table class="fee-table"> (49 tables on 46 pages on branch go-4):
      only the tags inside the table are touched. No text, value or order changes.
-       <table>        gets the class fee-rows (and fee-pair for the simple "name, detail, one short
-                      price" tables) and role="table"
+       <table>        gets role="table" and data-rows="pair" (the simple "name, detail, one short
+                      price" tables) or data-rows="ledger" (the others); its class is not touched
        <thead>/<tbody> get role="rowgroup", <tr> gets role="row", <th> gets role="columnheader"
        <td>           gets role="cell"; every cell after the first also gets data-label="<the text of
                       its column heading>", copied from the table's own header row, and data-long when
@@ -17,7 +17,8 @@ What it changes (and nothing else):
      <head> is not touched.
   2. assets/css/site.css: one block between the round 2 C5 markers (replaced if present, else appended).
 
-No script is added or edited. Tables without the class fee-rows keep today's behaviour.
+No script is added or edited. A table without data-rows keeps today's behaviour, and a table that is
+not a fee-table (another proposal's own table, for example) is left alone.
 
 The script is idempotent (a second run changes no file) and works in two phases: every page is read
 and checked first; nothing is written unless every table on the site matches the shape it expects.
@@ -58,43 +59,44 @@ CSS = r"""
    so screen readers still read it, and the visible labels come from data-label. Above 640px nothing
    here applies and the tables are the tables they were. */
 @media (max-width:640px){
-  .table-scroll:has(>.fee-rows){overflow:visible}
-  .fee-table.fee-rows{display:block;position:relative;overflow:visible;min-width:0}
-  .fee-rows thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .fee-rows caption{display:block;padding-bottom:10px;text-align:left;font-size:13.5px;font-weight:600;line-height:1.5;color:var(--text2)}
-  .fee-rows tbody{display:grid;gap:10px}
-  .fee-rows tr{display:block;position:relative;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow-e1)}
+  .table-scroll:has(>[data-rows]){overflow:visible}
+  .fee-table[data-rows]{display:block;position:relative;overflow:visible;min-width:0}
+  [data-rows] thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  [data-rows] caption{display:block;padding-bottom:10px;text-align:left;font-size:13.5px;font-weight:600;line-height:1.5;color:var(--text2)}
+  [data-rows] tbody{display:grid;gap:10px}
+  [data-rows] tr{display:block;position:relative;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow-e1)}
   /* a row with several values: the name, then one line per value, label left and value right;
      a column of long values (data-long) is shown label above value */
-  .fee-rows td{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:baseline;text-align:right;min-width:0;margin-top:5px;padding:0;border:0;font-size:15px;font-weight:600;line-height:1.45;color:var(--text);overflow-wrap:break-word}
-  .fee-rows td:first-child{display:block;margin-top:0;text-align:left;font-size:16px;font-weight:800;line-height:1.3;color:var(--ink800)}
-  .fee-rows td:first-child+td{margin-top:8px}
-  .fee-rows td[data-label]::before{content:attr(data-label);content:attr(data-label)/"";font-size:13px;font-weight:600;font-variant-numeric:normal;text-align:left;color:var(--text2)}
-  .fee-rows td[data-long]{display:block;text-align:left}
-  .fee-rows td[data-long]::before{display:block}
-  .fee-rows td.num{font-size:16px;font-weight:800;color:var(--ink500)}
+  [data-rows] td{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:baseline;text-align:right;min-width:0;margin-top:5px;padding:0;border:0;font-size:15px;font-weight:600;line-height:1.45;color:var(--text);overflow-wrap:break-word}
+  [data-rows] td:first-child{display:block;margin-top:0;text-align:left;text-wrap:balance;font-size:16px;font-weight:800;line-height:1.3;color:var(--ink800)}
+  [data-rows] td:first-child+td{margin-top:8px}
+  [data-rows] td[data-label]::before{content:attr(data-label);content:attr(data-label)/"";font-size:13px;font-weight:600;font-variant-numeric:normal;text-align:left;color:var(--text2)}
+  [data-rows] td[data-long]{display:block;text-align:left}
+  [data-rows] td[data-long]::before{display:block}
+  [data-rows] td.num{font-size:16px;font-weight:800;color:var(--ink500)}
   /* a row with one short price: name and detail on the left, price on the right under its label */
-  .fee-pair tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:center}
-  .fee-pair td,.fee-pair td:first-child+td{display:block;margin-top:0;text-align:left}
-  .fee-pair td:first-child+td:not(:last-child){font-size:13.5px;color:var(--text2)}
-  .fee-pair td:first-child+td:not(:last-child)::before{content:none}
-  .fee-pair td:last-child{grid-area:1/2/span 2/3;text-align:right;white-space:nowrap;font-size:17px}
-  .fee-pair td:last-child::before{display:block;text-align:right;font-size:11.5px;line-height:1.3}
+  [data-rows=pair] tr{display:grid;grid-template-columns:minmax(0,1fr) fit-content(62%);gap:2px 16px;align-items:center}
+  [data-rows=pair] td,[data-rows=pair] td:first-child+td{display:block;margin-top:0;text-align:left}
+  [data-rows=pair] td:first-child+td:not(:last-child){font-size:13.5px;color:var(--text2)}
+  [data-rows=pair] td:first-child+td:not(:last-child)::before{content:none}
+  [data-rows=pair] td:last-child{grid-area:1/2/span 2/3;text-align:right;font-size:17px}
+  [data-rows=pair] td:first-child+td:last-child{grid-row:1}
+  [data-rows=pair] td:last-child::before{display:block;text-align:right;font-size:11.5px;line-height:1.3}
   /* a row whose name is a link: the whole row is the link */
-  .fee-rows td:first-child a{text-decoration:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-  .fee-rows td:first-child a::before{content:"";position:absolute;inset:-1px;border-radius:14px}
-  .fee-rows td:first-child a::after{content:"\203A";content:"\203A"/"";margin-left:6px}
-  .fee-rows td:first-child a:focus-visible{outline:0}
-  .fee-rows td:first-child a:focus-visible::before{outline:3px solid var(--gold500);outline-offset:2px}
-  .fee-rows td:first-child a:active::before{background:rgba(0,69,119,.06)}
+  [data-rows] td:first-child a{text-decoration:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  [data-rows] td:first-child a::before{content:"";position:absolute;inset:-1px;border-radius:14px}
+  [data-rows] td:first-child a::after{content:"\203A";content:"\203A"/"";margin-left:6px}
+  [data-rows] td:first-child a:focus-visible{outline:0}
+  [data-rows] td:first-child a:focus-visible::before{outline:3px solid var(--gold500);outline-offset:2px}
+  [data-rows] td:first-child a:active::before{background:rgba(0,69,119,.06)}
 }
 @media (max-width:640px) and (hover:hover){
-  .fee-rows td:first-child a:hover::before{box-shadow:var(--shadow-e2)}
+  [data-rows] td:first-child a:hover::before{box-shadow:var(--shadow-e2)}
 }
 @media (max-width:340px){
-  .fee-rows tr{padding:12px 14px}
-  .fee-rows td.num{font-size:15px}
-  .fee-pair td:last-child{font-size:15.5px}
+  [data-rows] tr{padding:12px 14px}
+  [data-rows] td.num{font-size:15px}
+  [data-rows=pair] td:last-child{font-size:15.5px}
 }
 """
 
@@ -120,7 +122,7 @@ def die(msg):
 def strip(table):
     """Take this proposal's additions out of a table, giving back the table as it was."""
     t = table
-    t = re.sub(r'<table class="fee-table(?: fee-rows)?(?: fee-pair)?"(?: role="table")?>', '<table class="fee-table">', t, count=1)
+    t = re.sub(r'<table class="fee-table"(?: role="table" data-rows="(?:pair|ledger)")?>', '<table class="fee-table">', t, count=1)
     t = re.sub(r'<(thead|tbody) role="rowgroup">', r"<\1>", t)
     t = t.replace('<tr role="row">', "<tr>")
     t = t.replace('<th role="columnheader">', "<th>")
@@ -160,7 +162,7 @@ def convert(orig, where):
     # in the other tables a column with long values is stacked in every row, so a column never mixes
     long_cols = set() if pair else {k for k in range(1, len(heads)) if any(text_len(r[k][1]) >= (LONG_PRICE_MIN if r[k][0] else LONG_TEXT_MIN) for r in rows)}
     out = orig
-    out = out.replace('<table class="fee-table">', '<table class="fee-table fee-rows%s" role="table">' % (" fee-pair" if pair else ""), 1)
+    out = out.replace('<table class="fee-table">', '<table class="fee-table" role="table" data-rows="%s">' % ("pair" if pair else "ledger"), 1)
     out = out.replace("<thead><tr>", '<thead role="rowgroup"><tr role="row">', 1).replace("<tbody>", '<tbody role="rowgroup">', 1)
     out = out.replace("<th>", '<th role="columnheader">')
 
@@ -195,7 +197,7 @@ def main():
 
     # ---- phase 1: read and check everything, write nothing
     writes = {}
-    n_tables = n_pair = n_pages = 0
+    n_tables = n_pair = n_pages = n_other = 0
     for page in sorted(root.rglob("*.html")):
         rel = page.relative_to(root).as_posix()
         if rel.startswith((".git/", "node_modules/")):
@@ -206,19 +208,25 @@ def main():
         if "</head>" not in src:
             die("%s: no </head>" % rel)
         head_end = src.index("</head>")
-        counts = [0, 0]
+        counts = [0, 0, 0]
 
         def sub(m):
             if m.start() < head_end:
                 die("%s: a table inside <head>?" % rel)
+            if not re.match(r'<table class="fee-table"[ >]', m.group(0)):
+                counts[2] += 1          # not a price table: not this proposal's to touch
+                return m.group(0)
             new, pair = convert(strip(m.group(0)), rel)
             counts[0] += 1
             counts[1] += 1 if pair else 0
             return new
 
         out = TABLE_RE.sub(sub, src)
-        if out.count("<table") != counts[0]:
-            die("%s: %d <table> tags but %d tables handled" % (rel, out.count("<table"), counts[0]))
+        if out.count("<table") != counts[0] + counts[2]:
+            die("%s: %d <table> tags but %d tables seen" % (rel, out.count("<table"), counts[0] + counts[2]))
+        n_other += counts[2]
+        if not counts[0]:
+            continue
         if out[:head_end] != src[:head_end]:
             die("%s: <head> would change" % rel)
         n_tables += counts[0]
@@ -258,8 +266,9 @@ def main():
     if new_css != css:
         css_path.write_text(new_css, encoding="utf8")
         changed.append("assets/css/site.css")
-    print("c5_apply: %d tables on %d pages (%d pair rows layout, %d ledger rows layout); %s" % (
+    print("c5_apply: %d price tables on %d pages (%d pair rows, %d ledger rows)%s; %s" % (
         n_tables, n_pages, n_pair, n_tables - n_pair,
+        (", %d other tables left alone" % n_other) if n_other else "",
         ("changed %d files" % len(changed)) if changed else "nothing to change"))
 
 
