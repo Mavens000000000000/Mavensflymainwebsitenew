@@ -22,7 +22,7 @@ None of this needs a rebuild. Pages are complete before any script runs, nothing
 6. **Claims with no proof beside them.** “Government Registered” is on every page with no register or number named. “Since 2014” and “10K+ travellers” stand unproven. The reviews page is empty while all ten rival sites compared show reviews or a rating. Only you can supply the proof; nothing may be invented. (Findings: M-013, M-014)
 7. **Google and Google Maps have not been read.** Nobody knows which pages Google holds today or where the site ranks, and the Business Profile could not be checked from outside. Both need your Google account. Until then every ranking statement would be a guess, so this report makes none. (Findings: M-020, M-021)
 8. **Risks behind the scenes.** The database rules let a stranger set fields only staff should set. No backup of the customer database was found. The staff console’s automatic checks have failed on every change since 2 October. Prices are typed by hand into up to 45 files, the console’s price editor no longer changes the website, and campaign pages made in the console show “Page not found” on the public site. (Findings: M-029, M-030, M-031, M-034, M-033, M-158)
-9. **Phones on slow data wait for the main picture.** Before the releases the main picture arrived in 3.9 to 7.0 seconds on a simulated slow phone, against a target of 2.5. Measured again on the live site after the releases, it arrives in 2.2 to 3.7 seconds, and 9 of the 16 pages tested now meet the target. The 7 that do not open with the heaviest photographs (the home photograph alone is 315 KB). Lighter versions of the same photographs are built and are being measured for your approval in design round 2. (Findings: M-024, M-023)
+9. **Phones on slow data wait for the main picture.** Before the releases the main picture arrived in 3.9 to 7.0 seconds on a simulated slow phone, against a target of 2.5. Measured again on the live site after the releases, it arrives in 2.2 to 3.7 seconds, and 9 of the 16 pages tested now meet the target. The 7 that do not open with the heaviest photographs (the home photograph alone is 315 KB). Lighter versions of the same photographs are built, tested and measured, and wait for your approval as S1 in the round 2 pack. (Findings: M-024, M-023)
 
 ## Already working: keep it
 
@@ -109,7 +109,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 | M-020 | High | Needs | The site never appeared in 24 searches on 2 Dec 2026, and no Search Console reading is on record since the site was replaced | Search: technical | S | yes | Not started |
 | M-021 | High | Needs | The Google Business Profile could not be found or checked from outside: the owner must confirm it exists and complete the checklist | Local search | M | yes | Not started |
 | M-022 | High | Verified | 11 'Travel agency in <city>' pages say MavensFLY is a local agency in cities where it has no office; 88-94% of their text is repeated | Local search | M | yes | Not started |
-| M-023 | High | Verified | Photos are far bigger files than a phone needs: one size, JPEG only; the Kaaba banner is 323 KB on 33 pages | Speed | M | yes | Not started |
+| M-023 | High | Verified | Photos are far bigger files than a phone needs: one size, JPEG only; the Kaaba banner is 323 KB on 33 pages | Speed | M | yes | Built and tested in design round 2 (S1: lighter AVIF files for 10 photographs and a phone-size Kaaba banner; the JPEGs stay as the fallback); awaiting the owner's approval |
 | M-024 | High | Verified | The top picture is marked 'load last' on 166 pages, and 9 home-page pictures below the first screen all load at once | Speed | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
 | M-026 | High | Verified | Home page first screen on a 360 px phone shows no price and no button, and the main button is dark navy on a dark photograph | Visual design | S | yes | Fixed; live since 3 December 2026 (release 2, approval pack B1) |
 | M-027 | High | Verified | Nothing reaches Google Analytics or Google Ads: the Tag Manager container on every page is empty, so WhatsApp and phone taps go uncounted | Analytics and tracking | M | yes | Not started |
@@ -167,12 +167,12 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 | M-071 | Medium | Verified | No map, no 'get directions' link, no landmarks and no parking note anywhere on the site | Local search | M | yes | Not started |
 | M-072 | Medium | Verified | Opening hours are stated nowhere, and the site contradicts itself: 'walk into', 'by appointment', '24/7' | Local search | S | yes | Not started |
 | M-073 | Medium | Verified | The Google profile text the owner was told to paste says 'licensed' and '15+ countries'; both conflict with the website | Local search | S | yes | Not started |
-| M-074 | Medium | Verified | Two logo files weigh 129 KB to draw a 111x44 px logo, on every page, and are fetched before the banner photo | Speed | S | yes | Not started |
+| M-074 | Medium | Verified | Two logo files weigh 129 KB to draw a 111x44 px logo, on every page, and are fetched before the banner photo | Speed | S | yes | Built and tested in design round 2 (S1: the two logo files as lossless WebP); awaiting the owner's approval |
 | M-075 | Medium | Verified | Fonts come through a Google stylesheet that blocks first paint on all 168 pages | Speed | S | no | Fixed; live since 3 December 2026 (release 1, invisible fixes) |
 | M-076 | Medium | Verified | Scripts, styles and pictures are cached briefly under fixed names: returning visitors reload them, yet a change can take 24 hours to arrive | Speed | M | no | Not started |
 | M-077 | Medium | Verified | On the 10 package pages the price bar covers the bottom navigation on phones and leaves a blank strip at the end of the page | Mobile | S | yes | Not started |
-| M-078 | Medium | Verified | Booking form becomes wider than the phone screen from the Documents step: 26 px too wide on a 360 px phone, 66 px on a 320 px phone | Mobile | S | yes | Not started |
-| M-079 | Medium | Verified | Every text box and drop-down uses 15 px text, the size at which iPhones zoom the page in when a field is tapped | Mobile | S | yes | Not started |
+| M-078 | Medium | Verified | Booking form becomes wider than the phone screen from the Documents step: 26 px too wide on a 360 px phone, 66 px on a 320 px phone | Mobile | S | yes | Built and tested in design round 2 (C6: the booking and visa forms fit every phone); awaiting the owner's approval |
+| M-079 | Medium | Verified | Every text box and drop-down uses 15 px text, the size at which iPhones zoom the page in when a field is tapped | Mobile | S | yes | Built and tested in design round 2 (C6: text boxes 16 px on phones and tablets, so iPhones stop zooming); awaiting the owner's approval |
 | M-080 | Medium | Verified | More than half of everything tappable on a phone is under the 44 px finger size, and the smallest text on every page is 10 to 12 px | Mobile | M | yes | Not started |
 | M-081 | Medium | Verified | Price tables on Flights, Hotels and Transport run off the side of a phone with no sign that they slide; the price column is the one cut off | Mobile | M | yes | Not started |
 | M-082 | Medium | Verified | Home page shows the seven tours as a table wider than the phone: the price column is off-screen | Mobile | S | yes | Fixed; live since 3 December 2026 (release 2, approval pack B4) |
@@ -694,7 +694,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Lab LCP on the two heaviest templates moves from 6.6-7.2 s to about 2.6 s under applied slow-4G throttling; image transfer on / falls from 832 KB to 530 KB after lazy-loading and re-export.
 - **11. Estimated effort:** Medium (half a day to a day); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Not started
+- **State:** Built and tested in design round 2 (S1: lighter AVIF files for 10 photographs and a phone-size Kaaba banner; the JPEGs stay as the fallback); awaiting the owner's approval
 - **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The largest single gain in the specialist's own test: the top picture appeared 4.0 s sooner on the home page. These are lab figures, not real-visitor data. Re-exported pictures must be compared side by side before release, hence the approval.
 - **Source:** A06-01
@@ -1910,7 +1910,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** Cuts 129 KB to under 30 KB on all 168 pages; removes the two largest non-hero requests from the critical window.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Not started
+- **State:** Built and tested in design round 2 (S1: the two logo files as lossless WebP); awaiting the owner's approval
 - **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Can be done alone with right-sized files; the proper logo family is M-089.
 - **Source:** A06-04
@@ -1994,7 +1994,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** No horizontal overflow in any wizard step from 320 px upwards.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Not started
+- **State:** Built and tested in design round 2 (C6: the booking and visa forms fit every phone); awaiting the owner's approval
 - **Independent re-check:** 1 confirmed (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** Single measured report; a layout fix on the form the business depends on.
 - **Source:** A03-13
@@ -2015,7 +2015,7 @@ The 20 specialists reported 324 issues. Skeptics refuted 0, corrected 98, relabe
 - **10. Expected technical or SEO benefit:** One CSS rule; also slightly improves legibility of typed numbers on Android.
 - **11. Estimated effort:** Small (under 2 hours); fix lives in: MavensflyHTML
 - **12. Approval required:** Yes: visible change, screenshots must be approved first
-- **State:** Not started
+- **State:** Built and tested in design round 2 (C6: text boxes 16 px on phones and tablets, so iPhones stop zooming); awaiting the owner's approval
 - **Independent re-check:** 1 not yet re-checked (of 1 specialist finding merged here)
 - **Chief Auditor's ruling:** The 15 px size is measured; the zoom itself is expected iPhone behaviour and was not seen on a real device (M-083). One-pixel change.
 - **Source:** A16-04
@@ -4904,7 +4904,7 @@ Facts and choices nobody else can supply. Each one unlocks the findings beside i
 11. **The sign-in page** Sign In and Create account are live and answer “sign-in is not connected in this preview”. Remove the page until it works, or connect it? (Findings: M-053)
 12. **One spelling of the name, one set of contact details** The name is written at least seven ways, and customer quotations carry two phone numbers and a Gmail address that appear nowhere on the website. Tell me the one name, number and email to use everywhere. (Findings: M-054, M-016)
 13. **The Ramadan instalment offer** Instalments run past the trip, three hotel classes share one price and the enrolment form does not exist. Confirm the real terms or pause the offer. (Findings: M-035)
-14. **Database rules and backups** The rules let a stranger set fields only staff should set on a new record, and no backup was found. You asked that rules are not changed without approval. Do I have your go-ahead to prepare and test a correction, and to set up a backup? (Findings: M-029, M-030)
+14. **Database rules and backups** The rules let a stranger set fields only staff should set on a new record, and no backup was found. You asked that rules are not changed without approval. Do I have your go-ahead to prepare and test a correction, and to set up a backup? Checked on 3 December: the staff console’s deploy pipeline has not finished since 2 October, so neither the console’s Firebase copy nor the database rules have been published since then. A one-line repair of the check that stops it is ready on a branch. Once it passes, the pipeline publishes two months of rule changes to the live database in the same run. So the repair waits for this answer, and for a comparison with the live rules and a test away from the live database first. (Findings: M-029, M-030, M-031)
 15. **Campaign pages made in the staff console** The console’s Marketing Pages gives each campaign an address on the public site (`/promo/…`), and the public site answers “Page not found” for it. The pages work only on the staff address. If any advert or message points at one, it is losing visitors today. Should the public site serve them, or should the console stop offering those links? (Findings: M-158)
 16. **The old copies of the site** Three older copies still answer on other addresses, and an old staff console still works on two of them. May they be taken down? (Findings: M-100)
 17. **Three old addresses** `/mavensfly-umrah-packages`, `/28-days-umrah-packages` and `/donate-and-apply-umrah-for-free` used to exist. On the fix branches they forward to `/umrah-packages`. Is that the right destination, and does the free-Umrah programme still run? (Findings: M-061, M-062)
@@ -4912,9 +4912,9 @@ Facts and choices nobody else can supply. Each one unlocks the findings beside i
 
 ## Waiting for approval
 
-You answered every item of the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) on 3 December, and all of it is live. Nothing there waits for you now.
+You answered every item of the first [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) on 3 December, and all of it is live. The [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj) is new and waits for your answers.
 
 - **One real test booking**, please: Umrah Economy, your own WhatsApp number, “Send documents on WhatsApp instead”, “Cash at our Lahore office”. You should see “Sending your booking…” and then “Booking received!” with a reference, and find it in your staff console.
-- **The second design round** will come to you as today-versus-proposed screenshots, as the first did. Nothing from it goes live without your approval.
+- **The [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj)**: seven design proposals and one speed proposal, each shown today beside proposed, with a yes, change or no for each; four small follow-ups from the release review; the phone number hint on four enquiry forms; nine optional facts for the package pages; and how the approved proposals go live. Nothing from it goes live without your approval.
 - Decided on 3 December and live: the invisible fixes; **A1** to **A6**; **B1** (Option A) to **B5**; the two button repairs; the three small repairs; the email repair; the Hajj page note.
 

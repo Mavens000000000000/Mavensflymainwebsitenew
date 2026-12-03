@@ -34,9 +34,11 @@ One: the Umrah visa form that saves nothing ({{A01-01}}). {{count:High}} finding
 
 Five proposals (B1 to B5) built as a working prototype, plus the six visible bug fixes (A1 to A6). Each is shown today beside proposed at phone, tablet and desktop width, with what changes, why, and what it does for the customer, the brand, search and existing functions.
 
+Second round, 3 December: seven design proposals (C1 to C7: inner-page banners, the Umrah packages page, the phone bottom bar, easier reading on laptops, price tables on phones, forms on phones, package pages) and one speed proposal (S1: the same photographs and logo as lighter files). Each was built on its own copy of the site and passed an independent check; all eight were also combined on one copy and re-tested (336 page views: no sideways scrolling, no script error, no failed request). 164 screenshots in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj).
+
 ## 7. Design improvements approved — Completed
 
-All five, on 3 December: B1 as Option A, and B2 to B5. The six visible bug fixes A1 to A6 were approved the same day.
+All five, on 3 December: B1 as Option A, and B2 to B5. The six visible bug fixes A1 to A6 were approved the same day. The eight round 2 proposals wait for your decision in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj).
 
 ## 8. Design improvements implemented — Deployed
 
@@ -155,7 +157,9 @@ Findings: {{A08-16}}
 
 ## 20. Pending approvals — Awaiting approval
 
-Nothing in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) is waiting: you answered every item on 3 December and all of it is live. What waits now is one real test booking by you, the facts and choices listed under Your decisions, and, when it is ready, the second design round.
+Nothing in the first [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) is waiting: you answered every item on 3 December and all of it is live.
+
+Waiting for you now: the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj) (the eight proposals, four small follow-ups from the release review, a phone number hint on four enquiry forms, nine optional package facts, and how the approved proposals go live); one real test booking; and the facts and choices under Your decisions. One of those decisions now also holds up the staff console: its deploy pipeline would publish database rules that have not been published since 2 October (see Database rules and backups).
 
 ## 21. Future 30-day roadmap — Completed
 
@@ -175,8 +179,10 @@ Written. See Roadmap: weeks 2 to 5.
 | Deployed | Release 2: the approved design on all 168 pages. Live 3 December, 12:01. |
 | Deployed | Release 3: the two button repairs, the three small repairs, the email field and the Hajj note. Live 3 December, 12:04. |
 | Awaiting approval | One real test booking by you on the live site. |
-| Tested | Second design round: seven proposals being built as prototypes for your approval. |
+| Awaiting approval | Second design round: seven design proposals and one speed proposal, each independently checked, in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj). |
+| Awaiting approval | Four small follow-ups from the release review (the Copy label after a double tap, no “Copied” when nothing was copied, a stricter email check, the “&amp;” in the Short Umrah page’s WhatsApp message): tested on a branch, in the round 2 pack. |
 | Not started | Content corrections that need your facts: year, Hajj page, policies, fees, registration number. |
 | Blocked | Search Console, Analytics, Tag Manager, Business Profile, Cloudflare: no access. |
 | Blocked | Database rules and backups: need your explicit go-ahead and your Firebase account. |
-| Not started | Staff console redesign audit (your separate brief). It was interrupted twice, by a usage limit and by a machine restart, and has not been re-run; 17 baseline screenshots exist. It starts once this report is in your hands. |
+| Completed | Staff console redesign, step 1 (your separate brief): audit of every admin screen. 369 screens, dialogs and panels; 855 problems, 48 of them blockers; 144 questions about business rules that look odd but may be intended; 172 behaviours that must be kept. Each screen group was re-read against the code by a second reviewer. Nothing in the console was changed. |
+| In progress | Staff console redesign, step 2: the screen-by-screen plan, in small batches. It comes to you as its own page for approval; nothing is built before you approve it. |

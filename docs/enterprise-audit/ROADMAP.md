@@ -59,7 +59,7 @@ Build exactly what you approved, nothing else.
 | Deployed | B5 · Visa cards that open the country page. |  | M-018 |
 | Completed | Built on a branch from the approved prototype, checked by independent reviewers in three rounds, final screenshots in the approval pack. |  |  |
 | Deployed | Released on 3 December after your go-ahead: fixes first, then the design, then the repairs, each verified on the live site. |  |  |
-| Tested | Second design round: seven further proposals are being built as prototypes with the installed design skills. Nothing from it goes live without your approval. |  |  |
+| Awaiting approval | Second design round: seven design proposals (C1 to C7) and one speed proposal (S1), each built on its own copy of the site and checked by an independent reviewer, and all eight combined cleanly on one copy. Shown today beside proposed in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj). Nothing from it goes live without your approval. |  |  |
 
 ### Day 5 — Search, answers and content (Not started)
 
@@ -76,15 +76,16 @@ Correct the facts customers and search engines read. Almost every task here need
 | Blocked | Merging pages that compete with each other: Umrah durations, Umrah visa, city agency pages, services pages. | Blocked until Search Console shows which addresses already get clicks. | M-067, M-066, M-022, M-065 |
 | Not started | Google Business Profile: confirm it exists and complete the checklist. | Needs your Google account. | M-021 |
 
-### Day 6 — Speed and quality control (Not started)
+### Day 6 — Speed and quality control (In progress)
 
 Make phones on slow data see the page sooner, and prove nothing broke.
 
 | Status | Task | Waiting for | Findings |
 |---|---|---|---|
-| Not started | Lighter photographs in the right sizes and formats; lighter logo files. | A visible change: needs your approval of the pictures. | M-023, M-074 |
+| Awaiting approval | Lighter photographs in the right sizes and formats; lighter logo files. | Built and tested as S1 in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj): needs your approval of the pictures. | M-023, M-074 |
 | Not started | Longer caching with versioned file names, so returning visitors load nothing twice. |  | M-076 |
-| Not started | Phone layout repairs: booking form wider than the screen, form text that makes iPhones zoom, footer touching the edge. | Visible: screenshots first. | M-078, M-079, M-085 |
+| Awaiting approval | Phone layout repairs: booking form wider than the screen, form text that makes iPhones zoom. | Built and tested as C6 in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj): needs your approval. | M-078, M-079 |
+| Deployed | Footer text touching the edge of the phone screen: the new footer keeps at least 16 px clear of both edges (release 2). |  | M-085 |
 | Not started | A 20-minute release checklist built from the 62 scripted checks. |  | M-108 |
 | Not started | Speed measured again on the same pages with the same settings, before and after. |  |  |
 
@@ -144,8 +145,9 @@ So a mistake cannot reach customers and a failure cannot lose their data.
 | Status | Task | Waiting for | Findings |
 |---|---|---|---|
 | Not started | A staging copy of the site and the console, and written release and roll-back steps for the new site. |  | M-032 |
-| Not started | Repair the console’s automatic checks; add checks to the public site. |  | M-031, M-108 |
+| Not started | Repair the console’s automatic checks; add checks to the public site. | Confirmed on 3 December. A one-line repair is ready on a branch, but a passing run also publishes the database rules, so it waits for your decision on database rules. | M-031, M-108 |
 | Not started | One place for each price, feeding every page that shows it. |  | M-034, M-033 |
 | Not started | Take down the three old copies of the website. | Needs your Firebase and hosting accounts. | M-100 |
 | Not started | Stop others sending email in your name (DMARC), and get an alert when the site or a form stops working. |  | M-102, M-105 |
-| Not started | Staff console redesign (your separate brief): audit every admin screen, then a plan for your approval before any change. |  |  |
+| Completed | Staff console redesign (your separate brief), step 1: every admin screen audited (369 screens, dialogs and panels; 855 problems). Nothing in the console was changed. |  |  |
+| In progress | Staff console redesign, step 2: the screen-by-screen plan, for your approval before any change. |  |  |
