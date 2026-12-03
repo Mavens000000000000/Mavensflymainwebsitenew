@@ -33,7 +33,7 @@ No existing script is edited. assets/js/main.js keeps its package-list code; it 
 this page and does nothing there.
 
 The script is idempotent: a second run changes no file. It stops with an error if the page is not the
-page it expects.
+page it expects. Every check runs before anything is written, so a stop leaves the copy unchanged.
 """
 import hashlib
 import html
@@ -645,9 +645,6 @@ def main():
             continue
         if "/assets/css/r2-c2.css" in h.read_text(encoding="utf8", errors="replace"):
             die("%s links /assets/css/r2-c2.css; this script removes that file" % h.relative_to(root))
-    if out != src:
-        page.write_text(out, encoding="utf8")
-        changed.append(PAGE)
 
     # ---- the stylesheet block: banner lines, then the page's own rules, all between the C2 markers
     css = css_path.read_text(encoding="utf8")
@@ -666,6 +663,11 @@ def main():
         if "/* ==== end approved design ==== */" not in css:
             die("site.css: the approved design block was not found; this is not the stylesheet C2 builds on")
         new_css = css + ("" if css.endswith("\n") else "\n") + block
+
+    # ---- every check has passed: only now is anything written
+    if out != src:
+        page.write_text(out, encoding="utf8")
+        changed.append(PAGE)
     if new_css != css:
         css_path.write_text(new_css, encoding="utf8")
         changed.append("assets/css/site.css")

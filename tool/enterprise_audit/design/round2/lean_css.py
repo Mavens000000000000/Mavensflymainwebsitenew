@@ -9,7 +9,8 @@ where removing it would join two words).
 
 What is kept, and why (found by searching the apply scripts, tool/enterprise_audit/tests/ and the site
 repository's own files for the comment text they match):
-  * every block marker: "/* ==== ... ==== */" (the round-2 start and end markers, and the approved-design
+  * every block marker of the exact form "/* ==== X ==== */" (exactly four = signs and a space on each side:
+    the round-2 start and end markers, and the approved-design
     markers that c1, c2, c3, c4, c5, c6 and c7 check for and that apply_design.py rewrites between);
   * "/* self-hosted fonts (Montserrat, Nunito — SIL Open Font License) */": apply_fixes.py rewrites the
     font rules when this line is missing;
