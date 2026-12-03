@@ -17,6 +17,7 @@ What it changes (and nothing else):
      The roles restate what the elements already are. They are written out because some browsers stop
      treating a <table> as a table once CSS changes its display, which the phone layout does.
      <head> is not touched.
+     Above 640px the table stays a table; a linked name fills its whole cell (at least 44px tall).
   2. services/index.html only: the seven tour names in the second price table link to their existing
      /package/ pages, exactly as the same names already do on the home page. No word changes.
   3. assets/css/site.css: one block between the round 2 C5 markers (replaced if present, else appended).
@@ -109,6 +110,11 @@ CSS = r"""
   [data-rows] td:first-child a:focus-visible{outline:0}
   [data-rows] td:first-child a:focus-visible::before{outline:3px solid var(--gold500);outline-offset:2px}
   [data-rows] td:first-child a:active::before{background:rgba(0,69,119,.12)}
+}
+/* wider screens: a linked name fills its whole cell, so it is at least 44px tall (row height unchanged) */
+@media (min-width:641px){
+  [data-tap] td:first-child a{display:block;margin:-12px -14px;padding:12px 14px;-webkit-tap-highlight-color:transparent}
+  [data-tap] td:first-child a:active{background:rgba(0,69,119,.12)}
 }
 @media (max-width:640px) and (hover:hover){
   [data-rows] td:first-child a:hover::before{box-shadow:var(--shadow-e2)}

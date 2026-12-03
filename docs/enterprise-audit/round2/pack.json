@@ -36,7 +36,20 @@
   },
   "c3": {
    "tag": "Design",
-   "short": "phone bottom bar"
+   "short": "phone bottom bar",
+   "good_to_know": [
+    "On the 10 package pages the price strip now sits on top of the bar instead of covering it, so the fixed area at the bottom grows from about 75–96 px to 114–117 px (about a fifth of a small phone screen). In exchange, all five bar buttons work there.",
+    "Track and Contact move from the bar to the phone menu and the footer, where they already are.",
+    "On the tour pages the strip's WhatsApp button and the bar's WhatsApp button sit one above the other and open the same message.",
+    "A plain ‘WhatsApp us’ banner button is hidden on phones only if you also approve C1 (the bar already has WhatsApp)."
+   ],
+   "checked": "Checked by a reviewer who did not build it: ready for you, nothing blocking. Its corrections are in the text above. After the check, the tour button's words were changed to the tour pages' own ‘Enquire on WhatsApp’, and the whole build was tested again.",
+   "questions": [
+    "Now that the bar has WhatsApp and Call, may the phone menu's ‘WhatsApp us’ and ‘Call us’ buttons go? The same links stay in the bar, the top strip and the footer.",
+    "Should the fifth tab be ‘Track’ (for customers who already booked) instead of ‘Enquire’? The enquiry panel would still open from the menu.",
+    "Do you accept ‘Book now’ (Umrah) and ‘Enquire on WhatsApp’ (tours) on the package price strip?",
+    "On the 3 booking pages a button says ‘Download PDF brochure’, but it opens WhatsApp. May it say ‘Get the PDF brochure on WhatsApp’?"
+   ]
   },
   "c4": {
    "tag": "Design",
@@ -56,7 +69,13 @@
   },
   "c6": {
    "tag": "Design",
-   "short": "forms on phones"
+   "short": "forms on phones",
+   "good_to_know": [
+    "Most of the change is on the forms: booking, visa, planner, contact, and the Enquire panel.",
+    "Three new planner messages say when the plan is being sent, when it failed, and what to do then. They are listed under new words for your approval.",
+    "A few small rules reach every page: two-line button labels break evenly, form boxes use the site's font, and on touch screens a tapped button returns to normal. Nothing else on other pages moves."
+   ],
+   "checked": "Checked by a reviewer who did not build it: ready for you, nothing blocking. After the check I made the waiting button's label easier to read (5.0:1) and removed one unused rule, and re-tested both."
   },
   "c7": {
    "tag": "Design",
@@ -64,7 +83,14 @@
   },
   "s1": {
    "tag": "Speed",
-   "short": "faster first picture"
+   "short": "faster first picture",
+   "good_to_know": [
+    "Nothing moves on any page: the same photographs in the same places. Only the files are lighter.",
+    "In an enlarged close-up the Kaaba crowd is a touch softer on phones (question 1). At normal size the reviewer and I could not tell the two apart.",
+    "Older browsers that cannot read the new format get today's photographs, unchanged.",
+    "The speed figures come from the lab, on copies of the site. The live gain can only be confirmed by measuring after release."
+   ],
+   "checked": "Checked twice by reviewers who did not build it. The first found two faults (two pages downloading a photograph twice; the package list redrawing slowly after a filter) and faded colours in the Kaaba files; all three were fixed. The second confirmed the fixes, re-measured the speed table, and found it ready for you."
   }
  },
  "blocks": [
@@ -101,6 +127,24 @@
     [
      "leave as it is",
      "Leave as it is"
+    ]
+   ]
+  },
+  {
+   "id": "f3",
+   "name": "Package facts",
+   "tag": "Your input",
+   "title": "Facts only you can give, for the package pages (optional)",
+   "what": "the package facts",
+   "html": "<p>The package-page designers stopped wherever a fact was missing, because I do not invent prices, hotels or promises. These answers would let the package pages say more. None of them is needed to approve the designs. Answer any you like in the box at the end of this page, or send them on WhatsApp.</p><ol class=\"plain\"><li><b>Hotels.</b> Which hotels do you usually use in Makkah and in Madinah for each Umrah tier (to print as “… or similar”), and how far is each from the Haram? Or should the pages keep saying “No hotel name is promised on this page”?</li><li><b>Nights.</b> How many nights in Makkah and how many in Madinah for each tier?</li><li><b>Meals.</b> Which meals are included in each tier? The pages say meals are not included unless stated.</li><li><b>Room prices.</b> What are the prices for triple and double rooms, and may a page say “prices checked” with a month?</li><li><b>Dates.</b> Are there fixed departure dates you want published?</li><li><b>VIP wording.</b> The VIP Umrah page says “no rushing, no sharing”, and two lines later “quad-sharing basis”. A reader may think the room is private. Should it say what is not shared (for example the transport)?</li><li><b>“Request a quote” or “Book now”.</b> Under “Next steps” the Umrah pages say “Request a quote”, while the button says “Book now”. Is that form a booking or a quote request, and which words do you want everywhere?</li><li><b>Photographs.</b> Three tour pages show a photograph of somewhere else: the Eiffel Tower on the 4 Countries tour, Istanbul’s Galata Tower on the Baku tour, and an aeroplane wing on the Malaysia tour (each marked “representative photo”). Do you have your own photographs of these places, hotels or groups?</li><li><b>Tour day plans.</b> Would you like a day-by-day plan on the 7 tour pages, like the Umrah pages have? If so, please send the days for each tour.</li></ol>",
+   "options": [
+    [
+     "I will send the facts",
+     "I will send the facts"
+    ],
+    [
+     "keep the pages as they are",
+     "Keep the pages as they are for now"
     ]
    ]
   },

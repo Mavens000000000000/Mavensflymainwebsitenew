@@ -63,10 +63,9 @@ button,.btn,input[type="file"]{-webkit-tap-highlight-color:transparent}
   .card.dark .btn-outline:hover{background:transparent;color:var(--gold300)}
   nav.main a:hover{color:var(--ink);text-decoration:none}
   .svc a.link:hover,.crumb a:hover{text-decoration:none}
-  .foot-grid a:hover{color:var(--foot-muted);text-decoration:none}
 }
-/* a button that cannot be used yet: the same navy at 60% (white label 4.2:1); it does not react */
-.btn:disabled{opacity:.6;cursor:not-allowed;box-shadow:none;transform:none}
+/* a button that cannot be used yet: the same navy at 66% (white label 5.0:1); it does not react */
+.btn:disabled{opacity:.66;cursor:not-allowed;box-shadow:none;transform:none}
 .btn-primary:disabled:hover{background:var(--ink800);box-shadow:none}
 /* two-line labels: centred, broken evenly */
 .btn{text-align:center;text-wrap:balance}

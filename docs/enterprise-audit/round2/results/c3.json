@@ -2,18 +2,18 @@
  "id": "c3",
  "title": "Phone bottom bar: WhatsApp and Call in one tap",
  "design_read": "1 Purpose: reach a person in one tap from any page, WhatsApp first, a phone call second.\n2 Visitor: Android phone 360 to 412 px wide, one thumb, slow data, arriving from WhatsApp or Google.\n3 Main action: a WhatsApp chat that already names the package, visa or guide being read.\n4 Ranking: WhatsApp is the round button; Call is in navy; Home, Packages and Enquire are grey; one label weight for all five.\n5 Read order: places on the left, talking to us in the centre and on the right.\n6 Density: the bar stays 69 px; on package pages the bar is 53 px under the price strip.\n7 Motion: one press on the round button (scales to .96 in 100 ms; with reduced motion it dims instead).\n8 Failure: no message of its own means a plain chat link; no masks means today's look; Call is a plain link.",
- "lead": "Today the phone bar has no WhatsApp or Call button. Reaching a person takes 4 taps through the Enquire panel. On the 10 package pages the price strip covers the bar, so 0 of its 5 buttons can be tapped. Of 1,098 WhatsApp buttons, none shows the WhatsApp mark. On the package pages, 'Enquire' means two different things: the strip's 'Enquire' opens the booking form or WhatsApp, and the bar's 'Enquire' opens the enquiry panel.",
+ "lead": "Today the phone bar has no WhatsApp or Call button. Reaching a person takes 3 taps through the Enquire panel (Enquire, Check options, Continue on WhatsApp), or 2 through the Contact tab. On the 10 package pages the price strip covers the bar, so 0 of its 5 buttons can be tapped. Of the site's 539 WhatsApp buttons, only one (the home banner's 'WhatsApp us') shows the WhatsApp mark. On the package pages, 'Enquire' means two different things: the strip's 'Enquire' opens the booking form or WhatsApp, and the bar's 'Enquire' opens the enquiry panel.",
  "weakness": "The fastest way to reach a person, WhatsApp, is never one tap away on a phone, and on the package pages the bar is hidden.",
- "what_changes": "- The bottom bar on 168 pages becomes: Home, Packages, WhatsApp (the round centre button), Call, Enquire. Track and Contact move out of the bar but stay in the phone menu and the footer.\n- On 131 pages the WhatsApp button sends the page's own prepared message. On the other 37 it opens a plain chat.\n- The labels are all one weight, 12 px. WhatsApp and Call are navy, the rest grey.\n- On the 10 package pages the price strip now sits on top of the bar instead of covering it. The bar is 53 px tall there, and its WhatsApp mark sits in line with the other tabs, with no round fill.\n- The strip's button now says what it does: 'Book now' on the 3 Umrah pages and 'WhatsApp enquiry' on the 7 tours. Links are unchanged.\n- Every WhatsApp button shows one WhatsApp mark: bright green on navy, deeper green on white.\n- On phones and tablets, a plain 'WhatsApp us' button in the banner is hidden, because the bar already has one.",
+ "what_changes": "- The bottom bar on 168 pages becomes: Home, Packages, WhatsApp (the round centre button), Call, Enquire. Track and Contact move out of the bar but stay in the phone menu and the footer.\n- On 131 pages the WhatsApp button sends the page's own prepared message. On the other 37 it opens a plain chat.\n- The labels are all one weight, 12 px. WhatsApp and Call are navy, the rest grey.\n- On the 10 package pages the price strip now sits on top of the bar instead of covering it. The bar is 53 px tall there, and its WhatsApp mark sits in line with the other tabs, with no round fill.\n- The strip's button now says what it does: 'Book now' on the 3 Umrah pages, and on the 7 tours 'Enquire on WhatsApp', the words the tour pages' own buttons already use ('WhatsApp' alone on phones narrower than 390 px, where the whole label does not fit beside the price). Links are unchanged.\n- Every WhatsApp button shows one WhatsApp mark: bright green on navy, deeper green on white.\n- Only together with C1: on phones and tablets, a plain 'WhatsApp us' button in an inner-page banner is hidden, because the bar already has one. On its own, C3 hides nothing.",
  "why": "Most enquiries end in a WhatsApp chat or a call, and visitors hold the phone in one hand. One tap at the thumb, with the page's own message, removes three steps. When one word means one thing, visitors do not tap the wrong 'Enquire'. The mark shows visitors before they tap that WhatsApp will open.",
- "what_improves": "- Taps from the bar to a WhatsApp chat: 4 today, 1 proposed.\n- Bar buttons that can be tapped on package pages: 0 of 5 today, 5 of 5 proposed.\n- Fixed space at the bottom of package pages: 75 to 96 px today (bar hidden), 130 to 133 px in the first build, 114 to 116.6 px now.\n- WhatsApp buttons with the mark: 0 of 1,098 today, all proposed (weakest mark 4.9:1).\n- Package screens with two controls named 'Enquire': 10 today, 0 proposed.",
+ "what_improves": "- Taps from the bar to a WhatsApp chat: 3 today (2 through the Contact tab), 1 proposed.\n- Bar buttons that can be tapped on package pages: 0 of 5 today, 5 of 5 proposed.\n- WhatsApp buttons with the mark: 1 of 539 today, all proposed (weakest mark 4.9:1).\n- Package screens with two controls named 'Enquire': 10 today, 0 proposed.",
  "for_the_customer": "One tap at the thumb opens WhatsApp with the package or visa already named. Call is next to it. On package pages the price, the booking button and the bar are all visible and all work. Each button's name says what it does.",
  "for_the_brand": "The bar uses the approved navy, blue and fonts and adds no new colour. WhatsApp, the agency's main channel, now sits in the centre of every page. The menus, the footer and the home page stay exactly as approved; only the bar and the mark on the banner button change there.",
- "search_and_speed": "No page head, title or description changes, and no new file or download. The stylesheet grows by 6,024 bytes (1,646 compressed). My block was 4,327 bytes (1,774 compressed) in the first build and is now 6,024 bytes (2,285 compressed), because of the fixes in this pass.",
- "existing_functions": "Re-tested on 168 pages at 7 widths: no sideways scrolling, no page content changed height, no button changed size. Re-tested and working: the Enquire panel, menus, Install the app, the booking, visa, planner and track flows, and the form saves. The 22 fault cases pass with 0 failures. The automatic design checks pass 11 of 11 against today's site.",
+ "search_and_speed": "No page head, title or description changes, and no new file or download. The stylesheet grows by 4,923 bytes (1,139 compressed). The independently checked build added 6,024 bytes (1,655 compressed); this version shortens the notes inside the stylesheet and adds one line for the narrow-phone label.",
+ "existing_functions": "Re-tested on 168 pages at 7 widths (672 page loads): no sideways scrolling, no page content changed height, every bar button can be tapped, weakest WhatsApp mark 4.9:1. The only button that changes size is the price-strip button on the 7 tour pages: 132 px wide today; 133 to 138 px ('WhatsApp') on phones under 390 px and 222 px ('Enquire on WhatsApp') from 390 px; the price is never cut at any of 8 phone widths. Re-tested and working: the Enquire panel, menus, Install the app, the booking, visa, planner and track flows, and the form saves; the 22 fault cases pass with 0 failures. The automatic design checks pass 10 of 11 against the reference copy; the one difference is the Hajj note that went live on 3 December, and today's site shows the same difference.",
  "new_words": [
   "'Book now' (no arrow) in place of 'Enquire ›' in the price strip on the 3 Umrah package pages. From /umrah-packages, where the cards' 'Book now' opens the same booking form.",
-  "'WhatsApp enquiry' in place of 'Enquire ›' in the price strip on the 7 tour package pages. From the 3 Umrah package pages' own button. The tour pages themselves say 'Enquire on WhatsApp'.",
+  "'Enquire on WhatsApp' in place of 'Enquire ›' in the price strip on the 7 tour package pages ('WhatsApp' alone on phones under 390 px). The tour pages' own buttons already say 'Enquire on WhatsApp'.",
   "'Call' as a bottom-bar label on 168 pages. From 'Call us' in the phone menu.",
   "'WhatsApp' as a bottom-bar label on 168 pages. Already in the footer of every page.",
   "'Enquire' stays as a bottom-bar label on 168 pages; it now sits as an ordinary tab instead of the round button.",
@@ -32,14 +32,14 @@
  "pages_changed": "168 pages: the bottom bar on all of them, plus the price-strip button label on the 10 package pages. Plus one block in the stylesheet. No page head changes. The 6 old stand-alone pages without a bar are untouched.",
  "checkout": "/home/user/mavensflyhtml-r2-c3",
  "branch": "r2-c3",
- "commit": "046b8c5",
+ "commit": "cf97ed3",
  "base_url": "http://127.0.0.1:8213",
  "apply_script": "/home/user/Mavensflymainwebsitenew/tool/enterprise_audit/design/round2/c3_apply.py",
  "screenshots": [
   "c3-first-screen--current-mobile.jpg / --proposed-mobile.jpg: home first screen at 390, the new bar with WhatsApp and Call",
   "c3-first-screen--current-small.jpg / --proposed-small.jpg: the same at 360x640",
   "c3-bar-on-a-visa-page--current-mobile.jpg / --proposed-mobile.jpg: the bar over the UAE visa fees at 390",
-  "c3-package-price-bar--current-small.jpg / --proposed-small.jpg: Dubai tour at 360; today the strip covers the bar; proposed: strip with 'WhatsApp enquiry' on top of the 53 px bar",
+  "c3-package-price-bar--current-small.jpg / --proposed-small.jpg: Dubai tour at 360; today the strip covers the bar; proposed: strip with 'WhatsApp' (under 390 px; 'Enquire on WhatsApp' from 390 px) on top of the 53 px bar",
   "c3-package-page-end--current-mobile.jpg / --proposed-mobile.jpg: Economy Umrah page end at 390, strip 'Book now' on top of the bar",
   "c3-whatsapp-buttons--current-desktop.jpg / --proposed-desktop.jpg: the WhatsApp mark on 'Apply on WhatsApp' and the Enquire button at 1440",
   "c3-phone-menu--current-mobile.jpg / --proposed-mobile.jpg: phone menu open, its 'WhatsApp us' and 'Call us' buttons above the new bar",
@@ -75,20 +75,22 @@
   "Lead note B1, B2, B3: all done; both taste questions are in owner questions"
  ],
  "not_done": [
-  "The tour pages' own button says 'Enquire on WhatsApp'. Following B3, the strip says 'WhatsApp enquiry' (the Umrah pages' label), so it is listed as new words.",
-  "C7's current script stops on the new strip label. Its builder must keep the B3 labels.",
-  "The updated apply script is saved but not committed in the main repository."
+  "Section 4 of the stylesheet (hiding a plain 'WhatsApp us' banner button where the bar shows) only acts when C1 is also approved."
  ],
  "risks": [
+  "The fixed area at the bottom of package pages grows from 75 to 96 px today (the strip alone, with the bar hidden behind it) to 114 to 117 px (the strip on top of the 53 px bar): about 18% of a 360×640 screen. That is the cost of making all five bar buttons usable there.",
+  "On the 7 tour pages the strip's WhatsApp button and the bar's WhatsApp button sit one above the other and open the same message.",
+  "Track and Contact leave the bar, so on /track and /contact no bar tab is highlighted. Both stay in the phone menu and the footer.",
   "The round button rises 18 px above the bar. A stray tap there opens WhatsApp, where today's round button opened the Enquire panel on the same page.",
   "Call shows on tablets, many of which cannot place calls.",
-  "At 360 px the tour strip caption can take two lines (strip 63.6 px)."
+  "The bar copies each page's own prepared message, including an old fault on the Short Umrah Packages page ('5, 7 &amp; 10 Days'); the follow-ups branch repairs that page."
  ],
  "owner_questions": [
   "Now that the bar has WhatsApp and Call, may the phone menu's 'WhatsApp us' and 'Call us' buttons go? The same links stay in the bar, the top strip and the footer.",
   "Is the fifth tab better used for 'Track' (for existing customers) than for 'Enquire'? The enquiry panel would still open from the menu.",
   "On the 3 booking pages, may 'Download PDF brochure' (it opens WhatsApp) become 'Get the PDF brochure on WhatsApp'?",
-  "Do you accept 'Book now' (Umrah) and 'WhatsApp enquiry' (tours) in the package price strip?",
+  "Do you accept 'Book now' (Umrah) and 'Enquire on WhatsApp' (tours) on the package price strip?",
   "Does tablet traffic matter? If so, Call could be hidden on tablets."
- ]
+ ],
+ "lead_designer_note": "Corrected by the lead designer after the independent check (ready for the owner, 0 blocking): taps today are 3, not 4; 1 of 539 WhatsApp buttons already had a mark; nothing is hidden unless C1 is approved; the tour strip button does change width; the design checks give 10 of 11 against the reference, the difference being the live Hajj note. C3 had been briefed with an earlier wording for the tour strip ('WhatsApp enquiry'); it now uses the tour pages' own words, as decided in B3 and as C7 writes them, and the stylesheet notes were shortened. This version was re-tested in full (168 pages at 7 widths, functions, faults, design checks, combination with all seven others) and its screenshots re-taken."
 }
