@@ -261,6 +261,8 @@ title_of = {pid: (props.get(pid, {}).get("title") or (load(f"results/{pid}.json"
 title_of.update({b["id"]: b["title"] for b in PACK.get("blocks", [])})
 names.update({pid: pid.upper() for pid in present})
 count = lambda s: sum(1 for i in ALL if st(i)["status"] == s)
+# the name used in the answer text the owner copies: "C1 (inner-page banners): approve"
+short_of = lambda i: (props.get(i, {}).get("short") or title_of[i].split(":")[0]).strip().lower()
 
 rows = "".join(f'<tr><td><a href="#{i}">{html.escape(names[i])}</a></td><td>{inline(title_of[i])}</td>'
                f'<td>{html.escape(st(i)["decision"]) or "No answer yet"}</td><td>{pill(i)}</td></tr>' for i in ALL)
@@ -311,7 +313,7 @@ page = f'''<title>MavensFLY Design Round 2</title>
 </div>
 <script>
 const IDS = {json.dumps(OPEN)};
-const NAMES = {json.dumps({i: (names[i] + (" " + title_of[i] if i in present else "")) for i in ALL})};
+const NAMES = {json.dumps({i: (names[i] + (" (" + short_of(i) + ")" if i in present else "")) for i in ALL})};
 const QUESTIONS = {json.dumps([list(q) for q in QUESTIONS])};
 {JS}
 </script>

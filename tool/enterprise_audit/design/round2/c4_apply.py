@@ -38,10 +38,11 @@ CSS = r'''
   :root{--measure:32em}
   /* running text: paragraphs and list items outside the banner and outside forms (no specificity, so a
      component that already sets its own width keeps it) */
-  :where(main section:not(.page-hero):not(.hero)) :where(p:not(.eyebrow):not(.fact),li,dd):not(:where(form,.wstep,.ge-step,.track-card) *){max-width:var(--measure);text-wrap:pretty}
+  :where(main section:not(.page-hero):not(.hero)) :where(p:not(.eyebrow):not(.fact),li,dd,figcaption):not(:where(form,.wstep,.ge-step,.track-card) *){max-width:var(--measure);text-wrap:pretty}
   /* widths written on the page itself (760, 720 and 620 px) give way to the measure */
   main section:not(.page-hero):not(.hero) p[style*="max-width"]{max-width:var(--measure)!important}
   .guide-row span,.ramadan-in .lede{max-width:var(--measure)}
+  .why-fact span{display:block;max-width:var(--measure)}
   /* centred text stays centred */
   main section:not(.page-hero) :is(p[style*="text-align:center"],[style*="text-align:center"]>p,.empty p){margin-left:auto;margin-right:auto}
   /* notes hug their text */

@@ -1,0 +1,22 @@
+{
+ "group": "G07",
+ "title": "Vendor pipeline, new-request dialog, procurement settings and messaging setup",
+ "files": [
+  {"path": "lib/features/admin/vendor_pipeline_dialogs.dart", "lines": 1172, "range": "1-1172"},
+  {"path": "lib/features/admin/procurement_settings.dart", "lines": 365, "range": "1-365"},
+  {"path": "lib/features/admin/request_state.dart", "lines": 166, "range": "1-166"},
+  {"path": "lib/features/procurement/new_request_dialog.dart", "lines": 418, "range": "1-418"}
+ ],
+ "screens": [
+  {"id": "G07-S1", "name": "Procurement settings", "kind": "dialog", "nav_section": "Procurement Desk", "where": "lib/features/admin/procurement_settings.dart:179", "reached_from": "Procurement Desk toolbar button 'Settings' (admin_hotel_desk.dart:2202)", "permission": "Department.superAdmin (button gate in admin_hotel_desk.dart)", "purpose": "A hub that says which settings dialog holds which switch, plus a glossary of status words.", "primary_action": "none", "loading": "n/a", "empty": "n/a", "error": "n/a", "feedback": "n/a", "confirms_destructive": "n/a", "narrow": "risky", "design_system": "old", "redesign": "IN PROGRESS"},
+  {"id": "G07-S2", "name": "Vendor pipeline", "kind": "dialog", "nav_section": "Procurement Desk", "where": "lib/features/admin/vendor_pipeline_dialogs.dart:282", "reached_from": "'Open' on the 'Vendor pipeline' card of Procurement settings", "permission": "Department.superAdmin (hub gate)", "purpose": "Connection to supplier Google Sheets and the master switches for sending requests and notifications.", "primary_action": "Save", "loading": "blank", "empty": "n/a", "error": "raw", "feedback": "snackbar", "confirms_destructive": "partial", "narrow": "risky", "design_system": "old", "redesign": "IN PROGRESS"},
+  {"id": "G07-S3", "name": "Services registry", "kind": "dialog", "nav_section": "Procurement Desk", "where": "lib/features/admin/vendor_pipeline_dialogs.dart:33", "reached_from": "'Open' on the 'Services registry' card of Procurement settings", "permission": "Department.superAdmin (hub gate)", "purpose": "Per-service on/off, margin, reply-by hours, currency and required fields.", "primary_action": "Save", "loading": "blank", "empty": "n/a", "error": "raw", "feedback": "snackbar", "confirms_destructive": "n/a", "narrow": "risky", "design_system": "old", "redesign": "IN PROGRESS"},
+  {"id": "G07-S4", "name": "Vendor notification pipelines", "kind": "dialog", "nav_section": "Procurement Desk", "where": "lib/features/admin/vendor_pipeline_dialogs.dart:869", "reached_from": "'Open' on the 'Notification pipelines' card of Procurement settings", "permission": "Department.superAdmin (hub gate)", "purpose": "Per-service channel switches (sheet, WhatsApp, reminders, auto-send).", "primary_action": "Save", "loading": "blank", "empty": "n/a", "error": "raw", "feedback": "snackbar", "confirms_destructive": "no", "narrow": "risky", "design_system": "old", "redesign": "IN PROGRESS"},
+  {"id": "G07-S5", "name": "New procurement request", "kind": "dialog", "nav_section": "Procurement Desk", "where": "lib/features/procurement/new_request_dialog.dart:26", "reached_from": "Procurement Desk toolbar button 'New request' (admin_hotel_desk.dart:2300)", "permission": "", "purpose": "Desk staff raise a supplier request by hand for a walk-in, phone or WhatsApp customer.", "primary_action": "Raise request", "loading": "n/a", "empty": "n/a", "error": "raw", "feedback": "snackbar", "confirms_destructive": "n/a", "narrow": "breaks", "design_system": "old", "redesign": "IN PROGRESS"}
+ ],
+ "problems": [],
+ "business_flags": [],
+ "must_keep": [],
+ "backend": [],
+ "refuted": []
+}

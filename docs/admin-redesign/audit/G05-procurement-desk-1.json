@@ -1,11 +1,36 @@
 {
  "group": "G05",
- "title": "Procurement Desk (part 1 of 2) — INTERIM SAVE, reading in progress",
+ "title": "Procurement Desk (part 1 of 2): desk shell, request queue, registers, diagnostics, margins and the request dialog",
  "files": [
   {
    "path": "lib/features/admin/admin_hotel_desk.dart",
    "lines": 8145,
-   "range": "1-4100 (interim)"
+   "range": "1-4100 (assigned), continued to 5312 to finish _RequestDialog, which starts at 3849"
+  },
+  {
+   "path": "lib/features/admin/request_state.dart",
+   "lines": 166,
+   "range": "1-166 (labels shown in the 'To suppliers' / 'To customer' columns; read, not audited as a screen)"
+  },
+  {
+   "path": "lib/features/admin/widgets/app_table.dart",
+   "lines": 1047,
+   "range": "190-260, 318-345, 396-575, 812-905, 938-1000 (what the shared table adds to the REQUESTS tab)"
+  },
+  {
+   "path": "lib/features/admin/widgets/admin_ui.dart",
+   "lines": 1030,
+   "range": "339-386, 566-569, 644-672, 715-774, 800-828, 994-1018 (AsyncSection, dialogWidth, EmptyState, confirmDialog, runGuarded, DetailRow, rs, momentOf)"
+  },
+  {
+   "path": "lib/data/admin_api.dart",
+   "lines": 262,
+   "range": "29-54, 127 (adminGateway timeout, issueVoucher)"
+  },
+  {
+   "path": "lib/data/models/procurement.dart",
+   "lines": 199,
+   "range": "89-120 (RequestStatus labels)"
   }
  ],
  "screens": [
@@ -15,28 +40,123 @@
    "kind": "section",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:2114",
-   "reached_from": "Sidebar item 'Procurement Desk'",
-   "permission": "",
-   "purpose": "The request queue for suppliers: header toolbar, KPI strip, four tabs.",
+   "reached_from": "Sidebar item 'Procurement Desk' (admin_dashboard.dart section table)",
+   "permission": "Section visibility is decided by the sidebar; inside it: 'Settings' = Department.superAdmin, 'Diagnostics' = procurement.manage, 'Central Leads' and 'Booking Data' = crm.edit",
+   "purpose": "The supplier-request desk: page title, one toolbar of desk chips and action buttons, a KPI strip, and four tabs (REQUESTS, VENDORS, DELIVERY, HOTELS).",
    "primary_action": "New request",
-   "loading": "spinner",
-   "empty": "plain",
+   "loading": "skeleton",
+   "empty": "n/a",
    "error": "explained",
    "feedback": "snackbar",
-   "confirms_destructive": "partial",
+   "confirms_destructive": "n/a",
    "narrow": "breaks",
    "design_system": "old",
-   "redesign": "interim"
+   "redesign": "A page header with the title and ONE primary button ('New request'); desk chips become a segmented filter under the header; Settings, Diagnostics, Central Leads, Booking Data, Guides and the legacy sync move into one overflow menu; KPI strip and tabs stay, in a scrolling page so the table always has height."
   },
   {
    "id": "G05-S2",
+   "name": "Guides (menu: Staff guide (PDF) / Supplier guide (PDF))",
+   "kind": "menu",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2261",
+   "reached_from": "Toolbar button 'Guides'",
+   "permission": "",
+   "purpose": "Prints the two procurement manuals as PDFs.",
+   "primary_action": "none",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "silent",
+   "feedback": "none",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Move into the page overflow menu or a Help entry; show a short 'Preparing PDF' state. PDF builders (printAdminGuidebook / printVendorGuidebook) unchanged."
+  },
+  {
+   "id": "G05-S3",
+   "name": "KPI strip (TODAY, AWAITING VENDORS, QUOTES IN, AVAILABLE, NOT AVAILABLE, UNDER REVIEW, AWAITING CUSTOMER, CONFIRMED, CANCELLED, VENDORS, Availability rate, Typical reply, Quote range)",
+   "kind": "widget",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2333",
+   "reached_from": "Always visible under the toolbar of the Procurement Desk",
+   "permission": "",
+   "purpose": "Thirteen read-only tiles summarising the whole desk, computed from loaded requests and quotes.",
+   "primary_action": "none",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "silent",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Keep the strip, cut to the five or six numbers staff act on, use the shared KPI tile component at a readable label size, put the explanations in visible helper text or an info popover, and make tiles follow the selected desk chip."
+  },
+  {
+   "id": "G05-S4",
+   "name": "REQUESTS (tab)",
+   "kind": "tab",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2395",
+   "reached_from": "Tab 'REQUESTS' (first tab, open by default)",
+   "permission": "",
+   "purpose": "The request queue: status chips, search, CSV/PDF export and the sortable request table with Quick view and row actions.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "plain",
+   "error": "n/a",
+   "feedback": "snackbar",
+   "confirms_destructive": "n/a",
+   "narrow": "breaks",
+   "design_system": "old",
+   "redesign": "One filter bar (status segmented control, one search box, Columns, Export menu) that wraps; shared data table with a designed empty state per cause (no requests / filter hides everything / search hides everything); card list at phone width. Same filters, same export rows, same row actions."
+  },
+  {
+   "id": "G05-S5",
+   "name": "Quick view (request peek)",
+   "kind": "panel",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2702",
+   "reached_from": "Single click on a row of the REQUESTS table (side panel at 1180px and wider, bottom sheet below that; app_table.dart:476 and :985)",
+   "permission": "",
+   "purpose": "Shows what the row could not fit: customer, number, status pills, summary, phone, quotes count, and why the supplier and customer delivery states are what they are.",
+   "primary_action": "Open",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "n/a",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Keep as the shared side-panel / bottom-sheet pattern; show the service by its label, and put the row's actions (Send, Open) in the panel footer."
+  },
+  {
+   "id": "G05-S6",
+   "name": "More actions (request row menu)",
+   "kind": "menu",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2583",
+   "reached_from": "'...' icon button on each REQUESTS row, tooltip 'More actions'; plus the inline send icon, tooltip 'Send to vendors now'",
+   "permission": "'Delete request' only for Department.superAdmin; the rest ungated in the UI",
+   "purpose": "Per-request actions: retry customer notification, send or re-send to vendors, internal costing PDF, communications log, delete.",
+   "primary_action": "none",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "raw",
+   "feedback": "snackbar",
+   "confirms_destructive": "yes",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "A shared row-action menu with short labels ('Send to vendors', 'Refresh vendor sheet row', 'Retry customer message', 'Internal costing PDF', 'Communications log') and Delete separated at the bottom in red; restore the missing 'Refresh this row' item. Same Firestore flags and PDF call."
+  },
+  {
+   "id": "G05-S7",
    "name": "Central Leads register",
    "kind": "dialog",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:599",
    "reached_from": "Toolbar button 'Central Leads'",
    "permission": "crm.edit",
-   "purpose": "Create/connect/pause the internal master leads Google Sheet.",
+   "purpose": "Create, connect, open, test, pause or resume the internal Google Sheet that receives one row per lead.",
    "primary_action": "Create the sheet",
    "loading": "none",
    "empty": "plain",
@@ -45,17 +165,17 @@
    "confirms_destructive": "no",
    "narrow": "risky",
    "design_system": "old",
-   "redesign": "interim"
+   "redesign": "An integration settings page or side panel with a status header (Connected / Paused / Not set up), one primary action for the current state, in-dialog progress and result for every button, and a confirmation before swapping the connected sheet. Gateway actions unchanged."
   },
   {
-   "id": "G05-S3",
+   "id": "G05-S8",
    "name": "Confirmed Booking Data",
    "kind": "dialog",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:781",
    "reached_from": "Toolbar button 'Booking Data'",
    "permission": "crm.edit",
-   "purpose": "Create/connect/pause/repair the confirmed-bookings Google Sheet.",
+   "purpose": "Create, connect, open, repair, pause or resume the Google Sheet that mirrors confirmed bookings, and list bookings that failed to sync.",
    "primary_action": "Create the booking sheet",
    "loading": "none",
    "empty": "plain",
@@ -64,17 +184,17 @@
    "confirms_destructive": "no",
    "narrow": "risky",
    "design_system": "old",
-   "redesign": "interim"
+   "redesign": "Same integration panel pattern as Central Leads: status header, one primary action, in-panel progress and result, shorter explanatory copy. Gateway actions unchanged."
   },
   {
-   "id": "G05-S4",
+   "id": "G05-S9",
    "name": "Connect existing sheet",
    "kind": "dialog",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:1040",
-   "reached_from": "'Connect existing sheet' / 'Connect a different sheet' in S2 and S3",
+   "reached_from": "'Connect existing sheet' or 'Connect a different sheet' in the Central Leads register and Confirmed Booking Data dialogs",
    "permission": "crm.edit",
-   "purpose": "Paste a Google Sheet link.",
+   "purpose": "Paste a Google Sheet link so it becomes the register.",
    "primary_action": "Connect",
    "loading": "none",
    "empty": "n/a",
@@ -83,17 +203,17 @@
    "confirms_destructive": "no",
    "narrow": "ok",
    "design_system": "old",
-   "redesign": "interim"
+   "redesign": "Inline field inside the integration panel with validation under the field as the link is typed, 'Connect' disabled until it is a Sheets link, and a named confirmation when replacing an existing sheet."
   },
   {
-   "id": "G05-S5",
+   "id": "G05-S10",
    "name": "Diagnostics",
    "kind": "dialog",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:1080",
    "reached_from": "Toolbar button 'Diagnostics'",
    "permission": "procurement.manage",
-   "purpose": "Live health check of every integration.",
+   "purpose": "Runs live checks of the API server, email, AI, Sheet Gateway, WhatsApp, templates, vendors and vendor sheets and lists each result.",
    "primary_action": "none",
    "loading": "spinner",
    "empty": "n/a",
@@ -102,17 +222,17 @@
    "confirms_destructive": "n/a",
    "narrow": "risky",
    "design_system": "old",
-   "redesign": "interim"
+   "redesign": "A full-height health panel: every check listed from the start with pending / OK / problem / could-not-check states, plain-language titles with the technical detail expandable, 'Run again' and 'Copy report' in the header, and a link to the place that fixes each problem."
   },
   {
-   "id": "G05-S6",
+   "id": "G05-S11",
    "name": "Sheet codes",
    "kind": "dialog",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:1593",
-   "reached_from": "Settings hub (procurement_settings.dart) onSheetCodes",
-   "permission": "superAdmin",
-   "purpose": "Read-only list of shared codes with copy.",
+   "reached_from": "Toolbar 'Settings' > Procurement settings hub (procurement_settings.dart) > Sheet codes",
+   "permission": "Department.superAdmin",
+   "purpose": "Read-only list of the shared sheet and bank codes with a copy button per row.",
    "primary_action": "none",
    "loading": "blank",
    "empty": "plain",
@@ -121,17 +241,17 @@
    "confirms_destructive": "n/a",
    "narrow": "risky",
    "design_system": "old",
-   "redesign": "interim"
+   "redesign": "A read-only key/value list component with copy buttons, a loading state while the two settings documents are read, and an explicit 'could not load' state instead of 'not configured'."
   },
   {
-   "id": "G05-S7",
+   "id": "G05-S12",
    "name": "Margins & currency",
    "kind": "dialog",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:1724",
-   "reached_from": "Settings hub onMargins",
-   "permission": "superAdmin",
-   "purpose": "Edit margin rules and FX table.",
+   "reached_from": "Toolbar 'Settings' > Procurement settings hub (procurement_settings.dart) > Margins",
+   "permission": "Department.superAdmin",
+   "purpose": "Edit the house margin, per-service and per-supplier margins, and the currency conversion table used to price supplier quotes.",
    "primary_action": "Save",
    "loading": "none",
    "empty": "n/a",
@@ -140,55 +260,17 @@
    "confirms_destructive": "no",
    "narrow": "breaks",
    "design_system": "old",
-   "redesign": "interim"
+   "redesign": "A settings page with three sections (House default, Per service, Per supplier) and a separate Currency rates section, numeric fields with inline validation and suffixes (% / Rs), a loading state for stored rates, an unsaved-changes guard and a Save bar. Values written to settings/margins and settings/currencyRates unchanged."
   },
   {
-   "id": "G05-S8",
-   "name": "REQUESTS tab",
-   "kind": "tab",
-   "nav_section": "Procurement Desk",
-   "where": "lib/features/admin/admin_hotel_desk.dart:2395",
-   "reached_from": "Tab 'REQUESTS'",
-   "permission": "",
-   "purpose": "Filterable table of requests.",
-   "primary_action": "none",
-   "loading": "n/a",
-   "empty": "plain",
-   "error": "n/a",
-   "feedback": "n/a",
-   "confirms_destructive": "n/a",
-   "narrow": "breaks",
-   "design_system": "old",
-   "redesign": "interim"
-  },
-  {
-   "id": "G05-S9",
-   "name": "More actions (request row menu)",
-   "kind": "menu",
-   "nav_section": "Procurement Desk",
-   "where": "lib/features/admin/admin_hotel_desk.dart:2583",
-   "reached_from": "Row '…' button, tooltip 'More actions'",
-   "permission": "",
-   "purpose": "Per-request actions.",
-   "primary_action": "none",
-   "loading": "n/a",
-   "empty": "n/a",
-   "error": "raw",
-   "feedback": "snackbar",
-   "confirms_destructive": "yes",
-   "narrow": "risky",
-   "design_system": "old",
-   "redesign": "interim"
-  },
-  {
-   "id": "G05-S10",
-   "name": "Send <number> to vendors",
+   "id": "G05-S13",
+   "name": "Send <request number> to vendors / Re-send <request number> to vendors?",
    "kind": "dialog",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:3012",
-   "reached_from": "Row menu 'Send to vendors' / 'Re-send to vendors'; request dialog 'Send to vendors'",
+   "reached_from": "Row menu 'Send to vendors' / 'Re-send to vendors'; request dialog button 'Send to vendors'",
    "permission": "",
-   "purpose": "Send or re-send a request to matched vendors and show per-vendor result.",
+   "purpose": "Shows which vendors will receive the request, sends it, then shows the per-vendor delivery result.",
    "primary_action": "Send",
    "loading": "spinner",
    "empty": "plain",
@@ -197,17 +279,17 @@
    "confirms_destructive": "yes",
    "narrow": "ok",
    "design_system": "old",
-   "redesign": "interim"
+   "redesign": "Keep the flow (preview, send, per-vendor result, 45-second honest timeout); restyle as the shared confirm-and-progress dialog with plain wording and a busy state on the Send button. Same fanoutRetry write and requestFanout ledger read."
   },
   {
-   "id": "G05-S11",
-   "name": "Communications — <number>",
+   "id": "G05-S14",
+   "name": "Communications — <request number>",
    "kind": "dialog",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:3296",
-   "reached_from": "Row menu 'Communications log…'",
+   "reached_from": "Row menu 'Communications log — every sheet, WhatsApp and email touch for this request'",
    "permission": "",
-   "purpose": "Read-only log of every delivery for one request.",
+   "purpose": "Read-only log of sheet deliveries, vendor WhatsApp messages, quotations received and customer delivery for one request.",
    "primary_action": "none",
    "loading": "spinner",
    "empty": "plain",
@@ -216,36 +298,17 @@
    "confirms_destructive": "n/a",
    "narrow": "risky",
    "design_system": "old",
-   "redesign": "interim"
+   "redesign": "A timeline panel with four sections, neutral icons for 'nothing yet', vendor names instead of ids, timestamps on each line, and an error state with retry."
   },
   {
-   "id": "G05-S12",
-   "name": "<number> — complete submission",
-   "kind": "dialog",
-   "nav_section": "Procurement Desk",
-   "where": "lib/features/admin/admin_hotel_desk.dart:3566",
-   "reached_from": "Request dialog 'Complete submission & documents'",
-   "permission": "",
-   "purpose": "Full raw submission and attached documents.",
-   "primary_action": "none",
-   "loading": "blank",
-   "empty": "plain",
-   "error": "silent",
-   "feedback": "n/a",
-   "confirms_destructive": "n/a",
-   "narrow": "risky",
-   "design_system": "old",
-   "redesign": "interim"
-  },
-  {
-   "id": "G05-S13",
-   "name": "Delete <number>?",
+   "id": "G05-S15",
+   "name": "Delete <request number>?",
    "kind": "dialog",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:3757",
    "reached_from": "Row menu 'Delete request'",
-   "permission": "superAdmin",
-   "purpose": "Confirm and delete a request and everything attached.",
+   "permission": "Department.superAdmin",
+   "purpose": "Confirms, then deletes a request with its tracking entry, quotes, delivery record and attached documents.",
    "primary_action": "Delete",
    "loading": "none",
    "empty": "n/a",
@@ -254,31 +317,1418 @@
    "confirms_destructive": "yes",
    "narrow": "ok",
    "design_system": "old",
-   "redesign": "interim"
+   "redesign": "Shared destructive-confirm dialog with the same list of what is removed, a busy state on the Delete button and a plain error message."
   },
   {
-   "id": "G05-S14",
-   "name": "<number> — <customer> (request dialog)",
+   "id": "G05-S16",
+   "name": "<request number> — <customer name> (request dialog)",
    "kind": "dialog",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:3849",
-   "reached_from": "Opening a row of the REQUESTS table",
+   "reached_from": "'Open' icon on a REQUESTS row, or 'Open' in the Quick view",
    "permission": "",
-   "purpose": "Full request view: quotes, approval, status moves.",
+   "purpose": "The full request: summary, quotations with comparison and approval, supplier booking card, final rate, supplier asks and status moves.",
    "primary_action": "Set final rate",
-   "loading": "spinner",
+   "loading": "skeleton",
    "empty": "plain",
-   "error": "generic",
+   "error": "explained",
    "feedback": "mixed",
    "confirms_destructive": "partial",
    "narrow": "breaks",
    "design_system": "old",
-   "redesign": "interim"
+   "redesign": "A full-page or wide side-panel request view with a header (number, customer, status), a quotes list, and a sticky footer showing only the next step for the current status; other status moves in a 'Change status' menu that names the current status. All writes unchanged."
+  },
+  {
+   "id": "G05-S17",
+   "name": "<request number> — complete submission",
+   "kind": "dialog",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3566",
+   "reached_from": "Request dialog link 'Complete submission & documents'",
+   "permission": "",
+   "purpose": "Shows the request exactly as submitted, every stored field, and the attached documents with an image viewer.",
+   "primary_action": "none",
+   "loading": "blank",
+   "empty": "plain",
+   "error": "silent",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "A tab or section of the request view with a loading state, human field labels, internal flags hidden, and documents that open or download whatever their type."
+  },
+  {
+   "id": "G05-S18",
+   "name": "Document image viewer (no title)",
+   "kind": "dialog",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3737",
+   "reached_from": "'Open' on a document row in the complete-submission dialog",
+   "permission": "",
+   "purpose": "Shows an attached image full size with pinch and zoom.",
+   "primary_action": "none",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "none",
+   "feedback": "n/a",
+   "confirms_destructive": "n/a",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Shared lightbox with the document name, a close button and a download action."
+  },
+  {
+   "id": "G05-S19",
+   "name": "Final confirmed rate (PKR)",
+   "kind": "dialog",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4060",
+   "reached_from": "Request dialog footer button 'Set final rate'",
+   "permission": "",
+   "purpose": "Type the final selling price; saving moves the request to 'Rate selected' and publishes the price to the customer's tracker.",
+   "primary_action": "Confirm rate",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "silent",
+   "feedback": "none",
+   "confirms_destructive": "no",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "A small form dialog with a formatted Rs field, inline validation, a line saying the price goes to the customer's tracker, a busy state and a success toast. Same advanceHotelRequest write."
+  },
+  {
+   "id": "G05-S20",
+   "name": "Cancel <request number>?",
+   "kind": "dialog",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4173",
+   "reached_from": "Request dialog footer chip 'Cancelled' (after 'Move to:')",
+   "permission": "",
+   "purpose": "Confirms cancelling a request before the customer's tracker shows CANCELLED.",
+   "primary_action": "Cancel request",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "generic",
+   "feedback": "snackbar",
+   "confirms_destructive": "yes",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Keep; use the shared destructive-confirm dialog and rename the dismiss button so it does not also read 'Cancel'."
+  },
+  {
+   "id": "G05-S21",
+   "name": "Supplier booking card ('Booking filed by <vendor>' / 'ISSUED by <vendor>') with voucher row",
+   "kind": "widget",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4214",
+   "reached_from": "Shown inside the request dialog once the supplier has filed a booking or issued document",
+   "permission": "'Issue voucher' needs vouchers.issue or procurement.manage",
+   "purpose": "Shows the supplier's booking reference and document, what the AI read from it, and the customer voucher control.",
+   "primary_action": "Issue voucher",
+   "loading": "spinner",
+   "empty": "blank",
+   "error": "explained",
+   "feedback": "mixed",
+   "confirms_destructive": "n/a",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "A booking summary card in the request view with the reference, document link, extraction status as a labelled badge and the voucher button; voucher issue path (issueAndOpenVoucher) unchanged."
+  },
+  {
+   "id": "G05-S22",
+   "name": "Ask the vendor to book / Tell the vendor to issue",
+   "kind": "dialog",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4394",
+   "reached_from": "Request dialog footer buttons 'Need booking' and 'Payment received'",
+   "permission": "procurement.manage",
+   "purpose": "Confirms, with an optional instruction, the message that asks the selected supplier to hold a booking or to issue it.",
+   "primary_action": "Send booking request / Confirm payment & issue",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "explained",
+   "feedback": "snackbar",
+   "confirms_destructive": "yes",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Shared confirm dialog that names the supplier, with an in-dialog busy state and result so the button cannot be pressed twice. Gateway actions needBooking / paymentReceived unchanged."
+  },
+  {
+   "id": "G05-S23",
+   "name": "Approve this quotation?",
+   "kind": "dialog",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4485",
+   "reached_from": "'Approve' button on a quotation in the request dialog",
+   "permission": "",
+   "purpose": "Last look before a supplier is chosen: price to customer, cost and margin, difference from the cheapest, cautions, and what approval does.",
+   "primary_action": "Approve",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "raw",
+   "feedback": "snackbar",
+   "confirms_destructive": "yes",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Keep every line of content; restyle as the shared high-consequence confirm dialog with the progress and result shown in the dialog. Approval writes and pricing unchanged."
+  },
+  {
+   "id": "G05-S24",
+   "name": "Ask <vendor> to re-quote / Reject this quote / Reopen this quote",
+   "kind": "dialog",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4568",
+   "reached_from": "'Revise', 'Reject' and 'Reopen' buttons on a quotation in the request dialog",
+   "permission": "",
+   "purpose": "Records a review decision on a quote, with a note; a re-quote note is sent to the supplier on WhatsApp.",
+   "primary_action": "Send request / Reject / Reopen",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "silent",
+   "feedback": "snackbar",
+   "confirms_destructive": "partial",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Shared note dialog with a busy state and an error message; Reopen needs one line of explanation. Same hotelQuotes and vendorMessages writes."
+  },
+  {
+   "id": "G05-S25",
+   "name": "Quotation tile (vendor, BEST VALUE / CHEAPEST, price, PDF / email / WhatsApp, Revise / Reject / Approve)",
+   "kind": "widget",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4670",
+   "reached_from": "One per quotation in the request dialog's 'Quotations (N)' list",
+   "permission": "Email needs procurement.manage",
+   "purpose": "One supplier quote with its comparison verdict, the customer price, cost and margin, attachments and the review actions.",
+   "primary_action": "Approve",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "raw",
+   "feedback": "mixed",
+   "confirms_destructive": "partial",
+   "narrow": "breaks",
+   "design_system": "old",
+   "redesign": "A quote card that stacks at narrow widths: header (vendor, badges), facts, price block, then an action row with Approve as the one filled button and PDF / Email / WhatsApp / Revise / Reject in a labelled secondary group."
+  },
+  {
+   "id": "G05-S26",
+   "name": "Remove media?",
+   "kind": "dialog",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4855",
+   "reached_from": "Icon button on a quotation's attachment row, tooltip 'Remove this media from the quote'",
+   "permission": "",
+   "purpose": "Confirms detaching the supplier's file and the details read from it.",
+   "primary_action": "Remove",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "silent",
+   "feedback": "none",
+   "confirms_destructive": "yes",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Shared destructive-confirm dialog with a red confirm button, a busy state and a toast."
+  },
+  {
+   "id": "G05-S27",
+   "name": "Quotation emailed / Email not sent",
+   "kind": "dialog",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5010",
+   "reached_from": "Mail icon on an approved quotation, tooltip 'Email the quotation to <email>'",
+   "permission": "procurement.manage",
+   "purpose": "Reports whether the quotation email was sent.",
+   "primary_action": "none",
+   "loading": "none",
+   "empty": "n/a",
+   "error": "raw",
+   "feedback": "dialog",
+   "confirms_destructive": "no",
+   "narrow": "ok",
+   "design_system": "old",
+   "redesign": "Replace with a confirm step before sending ('Email the quotation to <email>?') and a toast for the result; gateway action emailQuote unchanged."
   }
  ],
- "problems": [],
- "business_flags": [],
- "must_keep": [],
- "backend": [],
+ "problems": [
+  {
+   "id": "G05-P1",
+   "severity": "blocker",
+   "category": "feedback",
+   "screen": "G05-S7",
+   "where": "lib/features/admin/admin_hotel_desk.dart:689",
+   "quote": "label: const Text('Create the sheet'),",
+   "experience": "Pressing 'Create the sheet' shows no spinner and does not disable the button; the result is a snackbar drawn on the page underneath the open dialog (the code's own comment at lines 709-723 says such a snackbar 'could not be seen'). Staff press again and a second Google Sheet is created. The Diagnostics comment at lines 1319-1323 records five sheets created in four minutes this way.",
+   "fix": "Give every button in the register panels an in-button busy state and an in-panel result line, as 'Send test row' already has."
+  },
+  {
+   "id": "G05-P2",
+   "severity": "blocker",
+   "category": "feedback",
+   "screen": "G05-S8",
+   "where": "lib/features/admin/admin_hotel_desk.dart:859",
+   "quote": "label: const Text('Create the booking sheet'),",
+   "experience": "'Create the booking sheet', 'Repair & repaint' and 'Connect a different sheet' all run through _centralAction (line 1000): no busy state, button stays enabled, success or 'Failed: ...' appears only as a snackbar under the dialog. A slow Gateway looks like a dead button.",
+   "fix": "Same in-panel busy state and result line for all Booking Data actions."
+  },
+  {
+   "id": "G05-P3",
+   "severity": "blocker",
+   "category": "error-state",
+   "screen": "G05-S7",
+   "where": "lib/features/admin/admin_hotel_desk.dart:748",
+   "quote": "label: Text(enabled ? 'Pause' : 'Resume'),",
+   "experience": "'Pause' / 'Resume' in both register dialogs call saveSettings with no try/catch (lines 749-753 and 897-901). The buttons are shown to anyone with crm.edit, but firestore.rules:833 ('allow write: if isSuperAdmin();') lets only the super admin write /settings, so for other staff the press does nothing and says nothing; the status line keeps saying 'Connected'.",
+   "fix": "Wrap the write in the shared guarded action so a refusal is shown, and only offer Pause / Resume to accounts that can change settings."
+  },
+  {
+   "id": "G05-P4",
+   "severity": "blocker",
+   "category": "form-validation",
+   "screen": "G05-S12",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1846",
+   "quote": "'value': double.tryParse(row.$2.text.trim()) ?? 0,",
+   "experience": "Margin boxes accept any text. Anything that is not a plain number, such as '12%' or '1,500', is saved as 0 without a word (also line 2069 for the house default), which means 'no margin': quotes for that service or supplier are then priced at the supplier's cost. The dialog closes with 'Margins and rates saved.'",
+   "fix": "Numeric-only fields with inline errors; block Save while any box does not parse; show the resulting example price next to each rule."
+  },
+  {
+   "id": "G05-P5",
+   "severity": "blocker",
+   "category": "form-validation",
+   "screen": "G05-S12",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2099",
+   "quote": "e.key: FieldValue.delete(),",
+   "experience": "A currency box that is blank or does not parse (for example '74,5') is saved as a deletion of that currency. The SAR, USD and AED boxes start blank and are filled by a background read (lines 1856-1881, errors swallowed by '.catchError((_) {})'), with no loading sign: pressing Save before the read lands deletes the stored rates. A deleted or unknown currency then converts at 0 and approval is refused.",
+   "fix": "Show a loading state until stored rates arrive, validate each rate inline, and make removing a currency an explicit 'Remove' action with confirmation."
+  },
+  {
+   "id": "G05-P6",
+   "severity": "blocker",
+   "category": "error-state",
+   "screen": "G05-S19",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4063",
+   "quote": "title: const Text('Final confirmed rate (PKR)'),",
+   "experience": "'Set final rate' writes the price to the request and to the customer's public tracker with no try/catch (lines 4084-4092): on success nothing is shown except the status pill changing, on failure (no permission, no connection) nothing is shown at all. Pressing 'Confirm rate' with an empty or zero box just closes the dialog. The button is not permission-gated like its neighbours.",
+   "fix": "Inline validation on the amount, a line stating the customer will see this price, a busy state, a success toast and a visible error; gate the button on the same permission as the write."
+  },
+  {
+   "id": "G05-P7",
+   "severity": "major",
+   "category": "hierarchy",
+   "screen": "G05-S1",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2323",
+   "quote": "label: const Text('Sync all vendor sheets'),",
+   "experience": "The toolbar is one Wrap holding 5 to 12 desk chips, up to five outlined buttons ('Settings', 'Diagnostics', 'Central Leads', 'Booking Data', 'Guides') and two filled buttons ('New request' and 'Sync all vendor sheets'). Filters and actions are mixed, and there are two primary-looking buttons side by side.",
+   "fix": "One primary button ('New request'); filters on their own row; everything else in an overflow menu."
+  },
+  {
+   "id": "G05-P8",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G05-S1",
+   "where": "lib/features/admin/admin_hotel_desk.dart:587",
+   "quote": "? 'Synced $total quotation${total == 1 ? '' : 's'} from all '",
+   "experience": "'Sync all vendor sheets' skips every vendor whose sheet is managed by the Gateway (lines 567-573, and syncVendorSheet returns (0, null) at line 305). On a desk where all vendors are Gateway-managed the big dark button always answers 'Synced 0 quotations from all vendor sheets.', which reads as 'no supplier has quoted'.",
+   "fix": "Say how many vendors were checked and how many are automatic ('3 vendors sync automatically; 0 manual sheets to check'), and demote the button to the overflow menu."
+  },
+  {
+   "id": "G05-P9",
+   "severity": "major",
+   "category": "responsive",
+   "screen": "G05-S1",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2162",
+   "quote": "child: Column(",
+   "experience": "The page is a fixed Column: title, toolbar Wrap, 13 KPI tiles, tab bar, then Expanded for the tab content. Nothing scrolls. At 390px the toolbar and tiles wrap to many rows and take more than the screen height, leaving the table no room. Worked out from the layout code, not seen on a device.",
+   "fix": "Make the header, KPI strip and tabs part of one scrolling page (sticky tab bar), with the KPI strip collapsing to a horizontal scroller on phones."
+  },
+  {
+   "id": "G05-P10",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G05-S1",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2129",
+   "quote": "final quotes = ref.watch(hotelQuotesProvider).value ?? const [];",
+   "experience": "Quotes and vendors are read as 'value ?? const []'. While they load, or if either stream fails, every row shows 0 in 'Quotes', the KPI tiles show 0 and 'VENDORS 0', with no loading or error sign. Staff read it as 'no quotes came back'.",
+   "fix": "Show a skeleton in the Quotes column and KPI tiles until quotes arrive, and an inline 'Quotes could not be loaded - Try again' banner on failure."
+  },
+  {
+   "id": "G05-P11",
+   "severity": "major",
+   "category": "accessibility-contrast",
+   "screen": "G05-S3",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2761",
+   "quote": ".copyWith(fontSize: 9, letterSpacing: 1.4)",
+   "experience": "KPI labels are 9px capitals in the tertiary grey; status pills are 8.5px capitals (line 3838) and the supplier / customer state pills 9.5px (line 2950). These are the words staff scan all day and they are below a readable size. A long status such as 'WAITING FOR VENDOR RESPONSE' at 8.5px also has to fit a 118px column (line 2843).",
+   "fix": "Minimum 11-12px for labels and pills, sentence case, from the shared type scale; widen or wrap the status column."
+  },
+  {
+   "id": "G05-P12",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G05-S3",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2342",
+   "quote": "_kpi('Quotes in', m.quotesReceived),",
+   "experience": "Thirteen tiles with terse labels ('QUOTES IN', 'AVAILABLE', 'NOT AVAILABLE', 'VENDORS'). What 'available' counts is only explained in hover tooltips on three tiles (lines 2362-2372), which do not exist on a phone. The tiles ignore the selected desk chip, so with 'Flights' selected the table shows flights and the tiles still count everything.",
+   "fix": "Fewer tiles, clearer names ('Quotes received', 'Suppliers said available'), visible helper text, and tiles that follow the desk filter or say 'All desks'."
+  },
+  {
+   "id": "G05-P13",
+   "severity": "major",
+   "category": "consistency",
+   "screen": "G05-S4",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2477",
+   "quote": "'Request no, customer, phone, city…',",
+   "experience": "The REQUESTS tab has two search boxes one above the other: the desk's own 'Search number, name, hotel…' (line 2413) and the table's built-in 'Request no, customer, phone, city…'. They search different fields and combine silently; a term typed in one hides rows the other would find.",
+   "fix": "One search box, in the table toolbar, covering number, customer, phone, hotel and city."
+  },
+  {
+   "id": "G05-P14",
+   "severity": "major",
+   "category": "responsive",
+   "screen": "G05-S4",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2407",
+   "quote": "const Spacer(),",
+   "experience": "The filter line is a Row of five chips ('Open', 'Quoted', 'Approved', 'Completed', 'All'), a Spacer, a 220px search box (line 2409) and two icon buttons. It cannot wrap; by estimate it overflows below about 700px of content width and the export buttons are cut off. This is also the Row-with-Spacer shape the check_toolbars guard exists to stop.",
+   "fix": "A wrapping filter bar: segmented status control that scrolls, search that takes the full width on its own row at phone size, export in a menu."
+  },
+  {
+   "id": "G05-P15",
+   "severity": "major",
+   "category": "empty-state",
+   "screen": "G05-S4",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2469",
+   "quote": "child: Text('No requests here yet.',",
+   "experience": "Whenever the status chip, desk chip or the desk search hides every row, staff see only the plain text 'No requests here yet.' The same sentence is used when the desk truly has no requests. There is no 'clear filters' action; the table's own designed empty state (with 'Clear the search') is never reached for these cases.",
+   "fix": "Three designed empty states: no requests at all (with 'New request'), filters hide everything (name the active filters, 'Clear filters'), search hides everything ('Clear search')."
+  },
+  {
+   "id": "G05-P16",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G05-S4",
+   "where": "lib/features/admin/admin_hotel_desk.dart:561",
+   "quote": "'done' => r.status.isTerminal,",
+   "experience": "The 'Completed' chip shows cancelled requests too (isTerminal is completed or cancelled, procurement.dart:111) Staff looking for finished jobs get cancelled ones mixed in.",
+   "fix": "Rename to 'Closed' or split into 'Completed' and 'Cancelled'; show a count on each chip."
+  },
+  {
+   "id": "G05-P17",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G05-S4",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2904",
+   "quote": "DateFormat('d MMM yyyy').format(r.checkIn),",
+   "experience": "The CSV and PDF exports, and the optional 'Check-in' column (line 2873), print the stored defaults for requests that have no dates or rooms: '1 Jan 2000' for check-in and check-out and '1' room on a flight or visa request (defaults at hotel_procurement.dart:294-295 and :82). The on-screen summary avoids this with hasCheckIn; the export does not.",
+   "fix": "Export and column show a blank when hasCheckIn / hasCheckOut / hasRooms / hasPax is false."
+  },
+  {
+   "id": "G05-P18",
+   "severity": "minor",
+   "category": "label-jargon",
+   "screen": "G05-S5",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2724",
+   "quote": "DetailRow('Service', r.service),",
+   "experience": "Quick view, the hidden 'Service' column (line 2852), the export and the send dialog show the stored service code ('groupTicket', 'groundHandling') instead of the service's name.",
+   "fix": "Show ServiceCategory.label everywhere a person reads it."
+  },
+  {
+   "id": "G05-P19",
+   "severity": "minor",
+   "category": "consistency",
+   "screen": "G05-S4",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2433",
+   "quote": "icon: const Icon(Icons.table_view_outlined,",
+   "experience": "Export is two unlabelled icon buttons; the CSV one uses the same icon as the 'Central Leads' toolbar button (line 2241). The PDF's filter note prints internal keys ('Filter: OPEN · desk: groupTicket').",
+   "fix": "One labelled 'Export' menu (CSV, PDF) and human filter names in the PDF note."
+  },
+  {
+   "id": "G05-P20",
+   "severity": "major",
+   "category": "navigation-dead-end",
+   "screen": "G05-S6",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2622",
+   "quote": "if (w is IconButton && w.onPressed != null)",
+   "experience": "The row menu is built by keeping only IconButton widgets from the old button strip. 'Refresh this row in the vendor sheets (no messages sent)' is wrapped in a Builder (line 3481), so it is dropped: the action that corrects a wrong cell in suppliers' sheets without messaging them can no longer be reached from anywhere. Staff must use 'Re-send to vendors', which messages every supplier again.",
+   "fix": "Define row actions as data (icon, label, handler) and list 'Refresh vendor sheet row' in the menu when the request has been delivered."
+  },
+  {
+   "id": "G05-P21",
+   "severity": "major",
+   "category": "responsive",
+   "screen": "G05-S6",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2677",
+   "quote": "tooltip: 'Internal costing sheet (PDF) — supplier costs & '",
+   "experience": "Menu items reuse hover-tooltip sentences as labels: 'Internal costing sheet (PDF) — supplier costs & margins. Never send to a customer', 'Communications log — every sheet, WhatsApp and email touch for this request'. Each item is a Row with un-wrapped text (line 2607), so the menu is extremely wide on desktop and overflows a 390px screen. 'Delete request' sits in the same list with a grey icon.",
+   "fix": "Short labels with an optional second line of help; Delete separated and red."
+  },
+  {
+   "id": "G05-P22",
+   "severity": "major",
+   "category": "consistency",
+   "screen": "G05-S6",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3516",
+   "quote": "tooltip: 'Send to vendors now',",
+   "experience": "A row can show two send controls. The inline paper-plane icon ('Send to vendors now') sends at once with no preview and no confirmation; 'Send to vendors' in the menu next to it opens a dialog that lists the vendors first. Same icon, same words, different behaviour.",
+   "fix": "One send action that always opens the preview dialog; the inline button can stay as a shortcut to that dialog."
+  },
+  {
+   "id": "G05-P23",
+   "severity": "minor",
+   "category": "responsive",
+   "screen": "G05-S4",
+   "where": "lib/features/admin/widgets/app_table.dart:200",
+   "quote": "this.actionsWidth = 76,",
+   "experience": "The table's action slot is the default 76px (the desk does not pass actionsWidth). With the inline send icon, the '...' menu and the 'Open' icon in it (about 40 + 40 + 32px on desktop density, more on touch) the slot is too narrow on rows that show the send icon. Worked out from the code, not seen on screen.",
+   "fix": "Size the action slot from its content, or keep only the menu and Open in the slot."
+  },
+  {
+   "id": "G05-P24",
+   "severity": "major",
+   "category": "label-jargon",
+   "screen": "G05-S7",
+   "where": "lib/features/admin/admin_hotel_desk.dart:985",
+   "quote": "? 'Already there — $written was not written twice. The '",
+   "experience": "Result messages use engineering words: 'The register is idempotent on the request number.', 'That row already exists (the register is idempotent).' (line 1016), 'The Gateway refused it: ...' (line 994).",
+   "fix": "Plain wording: 'That request is already in the sheet - nothing was added twice.' / 'Google Sheets did not accept the test row: <reason>'."
+  },
+  {
+   "id": "G05-P25",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G05-S7",
+   "where": "lib/features/admin/admin_hotel_desk.dart:995",
+   "quote": "'written. The row id would have been $id.';",
+   "experience": "On any error the test-row message states 'Nothing was written.' The call is wrapped in a six-minute timeout (line 978) but adminGateway itself gives up after 30 seconds (lib/data/admin_api.dart:44), and the code's own comment (lines 974-977) says a write that times out early can still land. Staff are told nothing was written when a row may be in the sheet.",
+   "fix": "On a timeout say 'No answer yet - check the sheet for <row id> before sending another'; keep 'Nothing was written' for real refusals."
+  },
+  {
+   "id": "G05-P26",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G05-S7",
+   "where": "lib/features/admin/admin_hotel_desk.dart:947",
+   "quote": "String _testStatus = '';",
+   "experience": "The test-row result is kept on the page, not the dialog: closing and reopening 'Central Leads register' later still shows the old green or red box from the earlier test as if it were current.",
+   "fix": "Clear the result when the dialog opens, or stamp it with the time of the test."
+  },
+  {
+   "id": "G05-P27",
+   "severity": "major",
+   "category": "destructive-confirm",
+   "screen": "G05-S7",
+   "where": "lib/features/admin/admin_hotel_desk.dart:697",
+   "quote": "? 'Connect a different sheet'",
+   "experience": "'Connect a different sheet' (also line 870 for Booking Data) replaces the live register after one paste and 'Connect', with no warning that new leads or bookings will stop going to the current sheet.",
+   "fix": "Confirm with the current and new sheet named: 'Leads will now go to <new>. <current> will stop updating.'"
+  },
+  {
+   "id": "G05-P28",
+   "severity": "major",
+   "category": "form-validation",
+   "screen": "G05-S9",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1069",
+   "quote": "content: Text('That is not a Google Sheet link.')));",
+   "experience": "'Connect' is enabled on an empty box. A wrong link closes the dialog first and then reports 'That is not a Google Sheet link.' in a snackbar that sits under the register dialog; the pasted text is gone and staff start again.",
+   "fix": "Validate under the field while the dialog is open; keep 'Connect' disabled until the link parses."
+  },
+  {
+   "id": "G05-P29",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G05-S10",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1457",
+   "quote": "put('Vendor sheets in Drive', null, 'could not list — $e');",
+   "experience": "A check that could not run is stored with status null, which the dialog draws as a spinner (lines 1521-1526). 'Vendor sheets in Drive  could not list - ...' and 'Suppliers needing attention  read failed - ...' (line 1313) therefore spin for ever beside their error text, and 'Copy report' prints them as still running.",
+   "fix": "A separate 'Could not check' state with its own icon and a retry."
+  },
+  {
+   "id": "G05-P30",
+   "severity": "major",
+   "category": "label-jargon",
+   "screen": "G05-S10",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1242",
+   "quote": ": 'MISSING — free-form fallback only (24h window)')",
+   "experience": "Row titles and answers are written for engineers: 'Sheet Gateway', 'Gateway config', 'Firestore reads', 'token valid', 'allow-listed by ID', 'ORPHANS', 'free-form fallback only (24h window)', '~9000/day projected ... Top: <code site> 412'. Operations staff with procurement.manage open this to learn whether suppliers are receiving requests.",
+   "fix": "Plain titles ('Supplier sheets connection', 'WhatsApp to suppliers', 'Email to customers') with a one-line verdict; technical detail behind 'Details'."
+  },
+  {
+   "id": "G05-P31",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G05-S10",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1301",
+   "quote": "'Suppliers needing attention',",
+   "experience": "Nine checks are listed from the start; five more ('Suppliers needing attention', 'Gateway can reach the vendor sheets', 'Vendors can open their sheet', 'Vendor sheet privacy', 'Vendor sheets in Drive') appear only when their call returns, so the list looks finished before the most important rows exist. There is no 'Run again'; staff close and reopen. Fix instructions name places ('open Vendor pipeline and paste it', line 1193) without a link.",
+   "fix": "List all checks up front as pending, add 'Run again', and link each problem to the screen that fixes it."
+  },
+  {
+   "id": "G05-P32",
+   "severity": "major",
+   "category": "feedback",
+   "screen": "G05-S10",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1492",
+   "quote": "content: Text('Diagnostics report copied.')));",
+   "experience": "Confirmation snackbars fired from inside dialogs appear on the page under the dialog and its dark barrier: 'Diagnostics report copied.', '<label> copied' in Sheet codes (line 1690), 'Request row copied' (line 4033), status moves, 'Approving…' and the supplier-ask results in the request dialog. The file's own comment (lines 718-723) explains that this is why a test-row button was pressed twice.",
+   "fix": "Feedback for an action taken in a dialog is shown in that dialog (inline line or a toast layered above it)."
+  },
+  {
+   "id": "G05-P33",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G05-S11",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1671",
+   "quote": "shown.isEmpty ? 'not configured' : shown,",
+   "experience": "If the two settings reads fail, the error is swallowed ('catch (_) {/* offline: empty rows say so */}', line 1611) and every row shows 'not configured', which is the same text as a value that was never set. The dialog also appears only after both reads finish, with nothing shown while waiting.",
+   "fix": "Loading state, then either the values or 'Could not load the codes - Try again'."
+  },
+  {
+   "id": "G05-P34",
+   "severity": "major",
+   "category": "responsive",
+   "screen": "G05-S12",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1828",
+   "quote": "labelText: 'Round up', isDense: true),",
+   "experience": "Each per-service and per-supplier row is a fixed 118px name (line 1793) plus an 88px dropdown (line 1799) plus two flexible boxes plus, for suppliers, a remove icon. In a dialog on a 390px screen the 'Margin' and 'Round up' boxes get about 15px each or less.",
+   "fix": "Stack each rule as a small card at narrow widths: name, type, margin, round-up on separate lines."
+  },
+  {
+   "id": "G05-P35",
+   "severity": "minor",
+   "category": "consistency",
+   "screen": "G05-S12",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1807",
+   "quote": "child: Text(k == MarginKind.percent ? '%' : 'PKR',",
+   "experience": "The same choice is labelled 'Fixed amount' / 'Percentage' as chips for the house default (line 1909) and '%' / 'PKR' in the per-row dropdown, while amounts elsewhere on the desk are written 'Rs'. Clicking outside the dialog discards every edit without asking.",
+   "fix": "One control and one wording for margin type; an unsaved-changes prompt on dismiss."
+  },
+  {
+   "id": "G05-P36",
+   "severity": "major",
+   "category": "label-jargon",
+   "screen": "G05-S13",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3095",
+   "quote": "'fan-out. Check Recent distributions, or Diagnostics if '",
+   "experience": "Messages to the operator say 'a second click is a second fan-out', 'HELD — not sent: <reason>' (line 3214) and 'FAILED: empty_requirement_payload'-style codes (line 3236); board pills read 'NO VENDOR MATCHED', 'PIPELINE OFF', 'HELD', 'DELIVERED 3' (lib/features/admin/request_state.dart:58-113) with tooltips that say 'The fan-out ran...'. 'Recent distributions' is a heading on the DELIVERY tab and 'Vendor pipeline' a panel inside Settings; neither is linked.",
+   "fix": "Plain words ('Not sent to any supplier', 'Sent to 3 suppliers', 'Waiting - missing: check-in date') and a link to the place named."
+  },
+  {
+   "id": "G05-P37",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G05-S13",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3056",
+   "quote": ".update({'fanoutRetry': true});",
+   "experience": "Pressing 'Send' first reads the delivery record (up to 10 seconds, line 3049) and then writes the flag with no try/catch and no busy state. During the wait the button looks idle and can be pressed again; if the write is refused nothing happens and nothing is said.",
+   "fix": "Disable the button and show 'Sending…' from the first press; show the refusal in the dialog."
+  },
+  {
+   "id": "G05-P38",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G05-S14",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3318",
+   "quote": "if (!snap.hasData) {",
+   "experience": "The communications log shows a spinner until its three reads return. If one fails (no connection, no permission) the FutureBuilder has no error branch, so the spinner never stops and nothing explains why.",
+   "fix": "Error state with the reason and 'Try again'."
+  },
+  {
+   "id": "G05-P39",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G05-S14",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3424",
+   "quote": "line(true, 'No quotation yet',",
+   "experience": "Icons contradict the text: a green tick beside 'No quotation yet' and 'Not yet delivered to the customer' (line 3442), a red error icon beside 'No vendor WhatsApp recorded' (line 3401) and 'No fan-out record yet' (line 3387) when nothing has gone wrong. Vendor messages are listed by stored id, 'revision › vendor <id>' (lines 3418-3419), and no line shows a time.",
+   "fix": "Three states (done, failed, nothing yet) with a neutral icon for the third; vendor names and timestamps on every line."
+  },
+  {
+   "id": "G05-P40",
+   "severity": "minor",
+   "category": "responsive",
+   "screen": "G05-S14",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3304",
+   "quote": "height: 480,",
+   "experience": "The log body is a fixed 480px tall inside a non-scrolling AlertDialog; with the title and button the dialog needs about 620px of height and overflows on a short window or a phone in landscape.",
+   "fix": "Size the body from the viewport (as Diagnostics does at lines 1502-1503)."
+  },
+  {
+   "id": "G05-P41",
+   "severity": "major",
+   "category": "loading-state",
+   "screen": "G05-S17",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3569",
+   "quote": "final results = await Future.wait([",
+   "experience": "Clicking 'Complete submission & documents' reads two things before any dialog opens, with no spinner and no try/catch. On a slow connection the link looks dead; if a read fails nothing ever opens and nothing is said.",
+   "fix": "Open the panel at once with a loading state and show an error with retry."
+  },
+  {
+   "id": "G05-P42",
+   "severity": "major",
+   "category": "label-jargon",
+   "screen": "G05-S17",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3671",
+   "quote": "section('Everything submitted', [",
+   "experience": "'Everything submitted' lists every remaining stored field under its database key (line 3676: kv(e.key, e.value)), so staff read rows such as 'fanoutRetry true', 'sellingPkr 185000', 'notifyCustomerRetry true', 'voucherNumber ...' mixed in with what the customer actually typed.",
+   "fix": "Show the customer's answers with their form labels; move system fields to a collapsed 'Record details' group with readable names."
+  },
+  {
+   "id": "G05-P43",
+   "severity": "major",
+   "category": "navigation-dead-end",
+   "screen": "G05-S17",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3748",
+   "quote": ": Text('unsupported type',",
+   "experience": "Only images get an 'Open' button. A passport or ticket uploaded as a PDF is listed with the words 'unsupported type' and cannot be opened or downloaded from the console.",
+   "fix": "Offer 'Open' or 'Download' for every attached file."
+  },
+  {
+   "id": "G05-P44",
+   "severity": "minor",
+   "category": "other",
+   "screen": "G05-S17",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3648",
+   "quote": "icon: const Icon(Icons.close)),",
+   "experience": "The close icons of the complete-submission dialog and the request dialog (line 3939) have no tooltip or label, and the image viewer (line 3739) has no title and no close control at all; it closes only by clicking outside.",
+   "fix": "Shared dialog header with a labelled close button; shared lightbox with a close button."
+  },
+  {
+   "id": "G05-P45",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G05-S16",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3882",
+   "quote": "title: 'This request is no longer on the desk',",
+   "experience": "When the request list is loading, fails, or the request has been deleted, the dialog builder returns the skeleton, the error block or the 'This request is no longer on the desk' message directly (lines 3869-3885), not inside the dialog card: no white surface, no title bar, no close button. The message says 'Go back to the queue' but offers no button to do it.",
+   "fix": "Render loading, error and not-found inside the same dialog frame, with a 'Back to the queue' button."
+  },
+  {
+   "id": "G05-P46",
+   "severity": "major",
+   "category": "responsive",
+   "screen": "G05-S16",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4142",
+   "quote": "Text('Move to:',",
+   "experience": "The dialog footer is one Row: 'Set final rate', 'Need booking', 'Payment received', the words 'Move to:' and then seven status chips in whatever width is left. The three buttons alone need about 450px, so on a phone the row overflows; on a laptop the chips wrap into a tall narrow column and squeeze the quotations list above (the dialog is capped at 640px high, line 3925). Each quotation is also a single Row of text, price, three icons and three buttons (line 4691) that cannot wrap.",
+   "fix": "Sticky footer with the next step as one button and the rest in a menu; quote cards that stack their action row under the facts."
+  },
+  {
+   "id": "G05-P47",
+   "severity": "major",
+   "category": "hierarchy",
+   "screen": "G05-S16",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4098",
+   "quote": "label: const Text('Set final rate',",
+   "experience": "The dialog has no single next step. It shows a filled 'Set final rate', a filled 'Approve' on every pending quote (line 5306), 'Need booking', 'Payment received', 'Send to vendors', 'Copy for vendor sheets' and seven 'Move to:' chips at once, whatever the request's status. The chips do not mark which status the request is in now.",
+   "fix": "Show the one action that fits the current status as the primary; group the others; show the status as a stepper with the current step marked."
+  },
+  {
+   "id": "G05-P48",
+   "severity": "major",
+   "category": "label-jargon",
+   "screen": "G05-S16",
+   "where": "lib/data/models/procurement.dart:98",
+   "quote": "'Awaiting your confirmation', 7),",
+   "experience": "The status wording written for the customer's tracker is shown to staff: the chip and pill read 'Awaiting your confirmation' (chip built at admin_hotel_desk.dart:4165), which a staff member reads as waiting for them. The KPI tile for the same status says 'AWAITING CUSTOMER' (admin_hotel_desk.dart:2347).",
+   "fix": "A staff-facing label ('Awaiting customer') in the console; the stored status id and the customer wording stay as they are."
+  },
+  {
+   "id": "G05-P49",
+   "severity": "major",
+   "category": "destructive-confirm",
+   "screen": "G05-S16",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4172",
+   "quote": "if (s == RequestStatus.cancelled) {",
+   "experience": "Only 'Cancelled' asks first. A tap on 'Completed', 'Confirmed' or 'Payment pending' immediately changes what the customer's public tracker shows and adds to the timeline, and a request can be moved backwards (Confirmed to Under review) by a stray tap. The confirmation of the move appears as a snackbar under the dialog.",
+   "fix": "Confirm any move that the customer will see, name the old and new status, and offer Undo in the result toast."
+  },
+  {
+   "id": "G05-P50",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G05-S16",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4114",
+   "quote": "label: const Text('Need booking',",
+   "experience": "'Need booking' and 'Payment received' are greyed out until a quotation is approved or when the account lacks procurement.manage, and 'Approve' is greyed out when the supplier said not available (line 5096), with no tooltip or text saying why.",
+   "fix": "Disabled buttons carry a reason ('Approve a quotation first', 'Needs the Procurement manage permission')."
+  },
+  {
+   "id": "G05-P51",
+   "severity": "minor",
+   "category": "empty-state",
+   "screen": "G05-S16",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4046",
+   "quote": "'No quotations yet. Sync vendor sheets or '",
+   "experience": "With no quotations the dialog says 'No quotations yet. Sync vendor sheets or copy the request into them.' Both instructions describe the old manual way of working; for Gateway-managed vendors quotes arrive on their own and 'Sync' does nothing. The text does not say whether the request has even been sent.",
+   "fix": "Empty state that reads the delivery state: 'Not sent to suppliers yet - Send to vendors' or 'Sent to 3 suppliers - waiting for replies'."
+  },
+  {
+   "id": "G05-P52",
+   "severity": "minor",
+   "category": "feedback",
+   "screen": "G05-S21",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4252",
+   "quote": "tooltip: 'Copy booking reference',",
+   "experience": "The copy icon on the booking card copies the reference and shows nothing; every other copy action on the desk confirms.",
+   "fix": "Same 'Copied' feedback as the other copy buttons."
+  },
+  {
+   "id": "G05-P53",
+   "severity": "major",
+   "category": "feedback",
+   "screen": "G05-S22",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4450",
+   "quote": "? 'Telling the vendor to issue…'",
+   "experience": "After 'Confirm payment & issue' or 'Send booking request' the only sign of progress is a snackbar under the request dialog; the 'Payment received' and 'Need booking' buttons stay enabled for the up-to-30-second call, so the supplier can be told twice. The final result, including 'sheet updated, but WhatsApp did NOT go out ... call them' (line 4467), is also a snackbar under the dialog that disappears after 12 seconds.",
+   "fix": "Busy state on the button, and the result kept on the request (a line on the booking card) until acknowledged."
+  },
+  {
+   "id": "G05-P54",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G05-S24",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4578",
+   "quote": "_ => 'Reopen this quote',",
+   "experience": "'Reject', 'Send request' (re-quote) and 'Reopen' write to the quote, the supplier message queue and the audit log with no try/catch (lines 4634-4661). If a write is refused nothing is shown; if the first write succeeds and the second fails the quote is marked 'Revision requested' but the supplier is never messaged, and the success message is skipped. 'Reopen this quote' opens a dialog with a title and buttons but no text.",
+   "fix": "Guarded writes with a visible error, and a sentence in the Reopen dialog saying what reopening does."
+  },
+  {
+   "id": "G05-P55",
+   "severity": "major",
+   "category": "destructive-confirm",
+   "screen": "G05-S25",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4988",
+   "quote": ": 'Email the quotation to ${r.email}',",
+   "experience": "One click on the small mail icon emails the customer straight away: no confirmation, no busy state for the up-to-30-second call, so a second click sends a second email. The result arrives as a separate dialog ('Quotation emailed' / 'Email not sent' with the raw error), unlike every other action here.",
+   "fix": "Confirm ('Email the quotation to <address>?'), disable while sending, report with the shared toast."
+  },
+  {
+   "id": "G05-P56",
+   "severity": "minor",
+   "category": "destructive-confirm",
+   "screen": "G05-S26",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4858",
+   "quote": "title: const Text('Remove media?'),",
+   "experience": "'Remove media?' cannot be undone but its confirm button 'Remove' is the default colour, the write (line 4877) is unguarded and nothing confirms it worked.",
+   "fix": "Shared destructive-confirm dialog: red button, busy state, toast, visible error."
+  },
+  {
+   "id": "G05-P57",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G05-S1",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1024",
+   "quote": ".showSnackBar(SnackBar(content: Text('Failed: $e')));",
+   "experience": "Errors are shown as raw exception text: 'Failed: Exception: ...', 'Could not queue the retry: [cloud_firestore/permission-denied] ...' (line 2660), 'NOT queued — ...' (line 3504), 'Approve failed midway: ... — check the quote status before retrying.' (line 5298), 'Delete failed: ...' (line 3819).",
+   "fix": "One error component that says what failed, whether anything was changed, and what to do next; technical text behind 'Details'."
+  },
+  {
+   "id": "G05-P58",
+   "severity": "minor",
+   "category": "hierarchy",
+   "screen": "G05-S1",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2385",
+   "quote": "Tab(text: 'REQUESTS'),",
+   "experience": "Tabs are in capitals ('REQUESTS', 'VENDORS', 'DELIVERY', 'HOTELS') in the older gold-underline style; the desk chips above them ('All desks', 'Hotels', ...) look like page-wide filters but only affect REQUESTS and VENDORS (line 2497), not DELIVERY or HOTELS.",
+   "fix": "Sentence-case tabs from the shared tab component; put each filter inside the tab it filters."
+  },
+  {
+   "id": "G05-P59",
+   "severity": "major",
+   "category": "loading-state",
+   "screen": "G05-S7",
+   "where": "lib/features/admin/admin_hotel_desk.dart:606",
+   "quote": "ref.watch(integrationSettingsProvider).value ?? const {};",
+   "experience": "Both register dialogs read the settings as 'value ?? const {}' (also line 786). Until the settings arrive, or if that read fails, an already-connected register is shown as 'Not set up yet' with the filled 'Create the sheet' / 'Create the booking sheet' button on offer; pressing it creates a second register.",
+   "fix": "Show a loading state until settings are known and an error state if they cannot be read; never offer 'Create' on unknown state."
+  }
+ ],
+ "business_flags": [
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:2238",
+   "what": "'Central Leads' and 'Booking Data' are offered to accounts with crm.edit, but their 'Pause' / 'Resume' buttons (lines 749-753, 897-901) write settings/integrations, which firestore.rules:833 reserves for the super admin.",
+   "why_odd": "Either the gate on the buttons or the rule is narrower than intended; a crm.edit user gets a silent refusal. Owner decides who may pause the registers."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:4087",
+   "what": "'Set final rate' always moves the request to RATE_SELECTED and overwrites sellingPkr and confirmedRatePkr, whatever the current status, with or without an approved quotation, and without checking a permission in the UI.",
+   "why_odd": "A request already Confirmed or Completed goes back to 'Rate selected' on the customer's tracker; may be intended (a re-price) or an oversight. Pricing rules must not change in the redesign."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:4155",
+   "what": "'Move to:' offers Under review, Rate selected, Awaiting customer, Payment pending, Confirmed, Completed and Cancelled at all times; any status can follow any other. Only Cancelled confirms.",
+   "why_odd": "No workflow order is enforced (Completed straight from New is allowed). Could be deliberate flexibility for the desk."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:5222",
+   "what": "After the approval batch, the writes of private/costing (cost and margin) and of sellingPkr on the request both end in '.catchError((_) {})', and the success message 'approved — selling ... published to the customer tracker, vendor bill posted.' is shown regardless.",
+   "why_odd": "If the sellingPkr write is refused the customer's documents keep the old price while the desk is told it was published. Pinned by tool/rules/costingprivacy.test.mjs, so the shape is deliberate; the silent swallow may not be."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:5270",
+   "what": "The result of autoPost (posted / resynced / unchanged / nothingToPost / blockedByVoid, admin_providers.dart:469-488) is ignored; the message always says 'vendor bill posted'.",
+   "why_odd": "When a voucher for this reference was voided, autoPost writes nothing by design, yet staff are told a bill was posted. Voucher money rule: do not change the posting, only the message needs an owner decision."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:5240",
+   "what": "The cost-of-sales department for the vendor bill is chosen from the service: transport, ticketing (flight, groupTicket), umrah (umrah, hajj), visas, tours, and everything else, including groundHandling, goes to 'hotels'.",
+   "why_odd": "Ground-handling bills are booked as hotel cost of sales; may be an accounting choice."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:5055",
+   "what": "The WhatsApp link turns a leading 0 into 92 and otherwise uses the digits as typed.",
+   "why_odd": "A number typed without 0 or country code (3001234567) opens a wrong wa.me address; could be accepted practice for Pakistani numbers."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:373",
+   "what": "Manual sheet sync treats any availability text not starting with 'n' (including blank with a rate) as available, and strips every non-digit from the rate ('1,500.50' becomes 150050).",
+   "why_odd": "Looks like a parsing bug but is the documented legacy vendor-sheet contract; pricing input rules are out of scope for the redesign."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:400",
+   "what": "Every manual sync adds the number of rows read to the vendor's quotesCount (FieldValue.increment(updated)), although the same quotes are re-written in place.",
+   "why_odd": "Re-syncing inflates a supplier's quote count; may be meant as 'rows processed'."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:2099",
+   "what": "A blank or unparseable currency box is saved as FieldValue.delete(); SAR, USD and AED are prefilled with 74, 278 and 76 when nothing is stored (lines 1873-1879).",
+   "why_odd": "Deliberate ('Blanked = REMOVED'), but combined with the unannounced background load it can delete stored rates. The conversion rule itself must not change."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:2087",
+   "what": "Removing a supplier deal writes it back as {'kind': 'percent', 'value': 0, 'roundTo': 0} instead of deleting it; a margin of 0 is treated as 'no rule' (line 1846 turns unparseable text into 0 as well).",
+   "why_odd": "Deliberate per the comment, but it means a real 0% deal cannot be expressed and a typo silently removes a rule."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:978",
+   "what": "The test-row call is wrapped in a six-minute timeout, but adminGateway has its own 30-second timeout (lib/data/admin_api.dart:44), so the call always fails after 30 seconds with 'Nothing was written'.",
+   "why_odd": "The comment says a short timeout reports failure for a write that then lands; the 30-second inner limit is exactly that case. API contract is fixed; only the message can change."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:3796",
+   "what": "Delete removes the request, its documents subcollection, the public status entry, the delivery ledger and its quotes. It does not remove hotelRequests/{id}/private/costing (written at line 5212) or the request's vendorMessages.",
+   "why_odd": "The supplier cost and margin document is left orphaned after a delete; may be intended as a finance record or an oversight (Firestore does not cascade)."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:561",
+   "what": "The 'Completed' filter matches isTerminal, which is completed or cancelled; 'Approved' covers Rate selected up to Confirmed; 'Open' stops before Quotations received.",
+   "why_odd": "Cancelled requests under 'Completed' looks like a bug but may be the desk's meaning of 'done'."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:2267",
+   "what": "The five PDF actions on these screens (Staff guide, Supplier guide, 'Export these N to PDF' at 2438, internal costing sheet at 2554, 'Quotation PDF (customer price only)' at 4972) build the PDF directly; none calls showPrintLanguageDialog.",
+   "why_odd": "lib/core/utils/export/print_language.dart:3-7 says every PDF action in the console asks Urdu/English first. The gate must not be changed by the redesign; whether these five should pass through it is an owner decision."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:2575",
+   "what": "_isSuperAdmin uses ref.read, not ref.watch, so 'Settings' and 'Delete request' do not appear or disappear when the account's department changes until something else rebuilds the page.",
+   "why_odd": "Minor, but the neighbouring gates deliberately watch (comment at lines 112-113)."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:2586",
+   "what": "The inline one-click send icon is shown only when the state is 'NO VENDOR MATCHED' or the request is held for a reason other than 'pipeline off'; it sends immediately without the preview.",
+   "why_odd": "Deliberate shortcut to unblock a request, but it re-runs the send to suppliers with no confirmation."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:5124",
+   "what": "Approval is refused with 'Cannot approve — <reason>' when the quote's currency has no conversion rate.",
+   "why_odd": "Intentional guard (a SAR quote was once approved as PKR); listed so the redesign keeps it."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:3827",
+   "what": "Status pill colours: Cancelled red, Completed and Confirmed green, every other status the same gold.",
+   "why_odd": "Ten different working statuses look identical; may be intended as 'in progress'."
+  }
+ ],
+ "must_keep": [
+  {
+   "behaviour": "KPI strip above the request list (13 tiles computed from loaded requests and quotes, never stored); pinned by test/admin_menu_drawer_test.dart overriding deskMetricsProvider",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2333"
+  },
+  {
+   "behaviour": "Per-row actions on the request table: row menu (retry customer message, send / re-send to vendors, internal costing PDF, communications log, delete) plus Open; restyle, never remove",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2583"
+  },
+  {
+   "behaviour": "Single click on a row opens Quick view (side panel or bottom sheet); Open is the explicit way into the request",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2487"
+  },
+  {
+   "behaviour": "CSV and PDF export follow the active status chip, desk chip and search, from one column definition (_requestHeaders / _requestRow)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2890"
+  },
+  {
+   "behaviour": "Table state key 'desk-requests' (saved search, sort, hidden columns)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2472"
+  },
+  {
+   "behaviour": "Notice when the 400-request cap is hit: 'Showing the latest 400 requests — older ones are not on this board or in its search.'",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2460"
+  },
+  {
+   "behaviour": "Loading and error state of the queue (AsyncSection: skeleton, 'Could not load the desk queue', 'Try again') so an empty queue is never shown while loading",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2121"
+  },
+  {
+   "behaviour": "Permission gates pinned by tool/rules/apigates.test.mjs: Diagnostics on procurement.manage",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2218"
+  },
+  {
+   "behaviour": "Permission gates pinned by tool/rules/apigates.test.mjs: 'Central Leads' and 'Booking Data' on crm.edit (source pattern canReach(ref, 'crm.edit') within 300 characters before 'Booking Data')",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2251"
+  },
+  {
+   "behaviour": "Permission gates pinned by tool/rules/apigates.test.mjs: 'Need booking', 'Payment received' and emailQuote on _can('procurement.manage')",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4110"
+  },
+  {
+   "behaviour": "Settings and Delete request offered to Department.superAdmin only",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2574"
+  },
+  {
+   "behaviour": "Central Leads dialog with 'Send test row' reporting inline and disabled while in flight; pinned by tool/rules/centrallead.test.mjs (/_showCentralLeads/ and /Send test row/)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:724"
+  },
+  {
+   "behaviour": "Complete submission view with 'Everything submitted', _documentTile and an image viewer (InteractiveViewer + base64Decode); pinned by tool/rules/centrallead.test.mjs",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3671"
+  },
+  {
+   "behaviour": "Diagnostics rows 'Vendor sheet privacy' / 'PUBLIC LINK on' (tool/rules/sharing.test.mjs) and 'SYNC FAILING' (tool/rules/vendorhealth.test.mjs); scrolling bounded body and 'Copy report'",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1425"
+  },
+  {
+   "behaviour": "Send-to-vendors dialog: vendor preview, re-send warning, per-vendor result streamed from requestFanout, honest 45-second timeout that never says 'failed'",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3031"
+  },
+  {
+   "behaviour": "Delete request removes the documents subcollection in the same batch; pinned by tool/rules/b2cspeed.test.mjs",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3791"
+  },
+  {
+   "behaviour": "Cancel confirmation before the customer's tracker shows CANCELLED",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4172"
+  },
+  {
+   "behaviour": "Approval confirmation showing selling price, cost, margin, difference from the cheapest and cautions; refusal when cost in rupees is unknown",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4485"
+  },
+  {
+   "behaviour": "Approval writes: cost and margin to hotelRequests/{id}/private/costing, sellingPkr on the parent; pinned by tool/rules/costingprivacy.test.mjs. Pricing math (compareQuotes, costOf, applyMargin) untouched",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5212"
+  },
+  {
+   "behaviour": "Voucher control on an issued booking: 'Issue voucher' / 'Open voucher' through issueAndOpenVoucher (not-ready list instead of an error); gate pinned by tool/rules/voucherperm.test.mjs",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4315"
+  },
+  {
+   "behaviour": "Floating-screenshot notice on a quote ('floating-image' marker, 'FLOATING over'); pinned by tool/rules/driveattach.test.mjs",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4791"
+  },
+  {
+   "behaviour": "Customer quotation PDF from a quote (printQuotationPdf, selling price only) and WhatsApp-to-customer link; document design unchanged",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4972"
+  },
+  {
+   "behaviour": "Internal costing sheet PDF (printInternalCostingPdf) from the row menu, labelled never to be sent to a customer",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2554"
+  },
+  {
+   "behaviour": "Request numbers shown exactly as stored (r.number); test rows numbered TEST-<milliseconds>",
+   "where": "lib/features/admin/admin_hotel_desk.dart:957"
+  },
+  {
+   "behaviour": "Request summary line and supplier / customer state labels pinned by test/request_summary_test.dart and test/request_state_test.dart",
+   "where": "lib/features/admin/admin_hotel_desk.dart:437"
+  },
+  {
+   "behaviour": "Urdu/English pre-print language gate: NOT invoked by any PDF action in this range today (see business flags); nothing here may alter the gate itself",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2267"
+  }
+ ],
+ "backend": [
+  {
+   "kind": "firestore-read",
+   "name": "hotelRequests (newest 400, stream)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:65"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "vendors (stream, ordered by name)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:78"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "hotelVendors (legacy, stream)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:96"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/currencyRates (stream)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:136"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/margins (stream)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:166"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/serviceRegistry (stream)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:171"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "hotelQuotes (newest 2000 by respondedAt, stream)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:192"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "hotelRequests/{id} update: status, selectedQuoteId, confirmedRatePkr, sellingPkr, timeline (advanceHotelRequest)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:251"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "hotelRequestStatus/{number} set merge: status, hotel, city, confirmedRatePkr, tentativeRatePkr, updatedAt (public tracker mirror)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:266"
+  },
+  {
+   "kind": "other",
+   "name": "AdminRepo.logChange (audit entry, action 'status')",
+   "where": "lib/features/admin/admin_hotel_desk.dart:276"
+  },
+  {
+   "kind": "http",
+   "name": "Google Sheets public CSV export via SheetsSyncService.fetchRows (manual vendor sheet sync)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:309"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "hotelQuotes/{vendorId}_{requestNumber} set merge (manual sync)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:386"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "vendors/{id} update: lastSyncAt, lastError, quotesCount",
+   "where": "lib/features/admin/admin_hotel_desk.dart:397"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "vendors/{id} update: lastSyncAt, lastError (_noteVendor)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:422"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/integrations via integrationSettingsProvider (centralLeadsSheetId, centralLeadsUrl, centralLeadsEnabled, bookingSheetId, bookingSheetUrl, bookingMirrorEnabled)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:606"
+  },
+  {
+   "kind": "gateway",
+   "name": "createCentralLeadsSheet",
+   "where": "lib/features/admin/admin_hotel_desk.dart:691"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "settings/integrations set merge {centralLeadsEnabled} (AdminRepo.saveSettings)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:750"
+  },
+  {
+   "kind": "gateway",
+   "name": "createBookingSheet",
+   "where": "lib/features/admin/admin_hotel_desk.dart:862"
+  },
+  {
+   "kind": "gateway",
+   "name": "refreshBookingSheet {sheetId}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:885"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "settings/integrations set merge {bookingMirrorEnabled} (AdminRepo.saveSettings)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:898"
+  },
+  {
+   "kind": "gateway",
+   "name": "setBookingSheet {sheetId}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:936"
+  },
+  {
+   "kind": "gateway",
+   "name": "appendCentralLead {sheetId, row}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:964"
+  },
+  {
+   "kind": "http",
+   "name": "POST /admin/gateway (adminGateway, generic caller _centralAction)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1003"
+  },
+  {
+   "kind": "gateway",
+   "name": "setCentralLeadsSheet {sheetId}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1032"
+  },
+  {
+   "kind": "http",
+   "name": "GET {kApiBase}/healthz",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1111"
+  },
+  {
+   "kind": "http",
+   "name": "GET {kApiBase}/healthz/reads?limit=3",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1138"
+  },
+  {
+   "kind": "gateway",
+   "name": "testGateway",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1163"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/integrations (get)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1180"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/notifications (get)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1196"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "vendorWaTemplates (get)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1214"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "vendors where enabled == true (get)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1258"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "vendors (get, all)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1290"
+  },
+  {
+   "kind": "gateway",
+   "name": "listVendorSheets",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1326"
+  },
+  {
+   "kind": "gateway",
+   "name": "auditVendorSheets {sheetIds}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1358"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/integrations (get, Sheet codes)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1602"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/payment (get, Sheet codes)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1607"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/currencyRates (get, Margins & currency prefill)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1859"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "settings/margins set merge {default, byService, byVendor} (AdminRepo.saveSettings)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2072"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "settings/currencyRates set merge, blank = FieldValue.delete() (AdminRepo.saveSettings)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2090"
+  },
+  {
+   "kind": "other",
+   "name": "PDF build: printAdminGuidebook (Staff guide)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2267"
+  },
+  {
+   "kind": "other",
+   "name": "PDF build: printVendorGuidebook (Supplier guide)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2274"
+  },
+  {
+   "kind": "other",
+   "name": "CSV build: exportSheet('mavensfly-requests', ...)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2428"
+  },
+  {
+   "kind": "other",
+   "name": "PDF build: exportPdf('Procurement requests', ...)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2438"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "hotelRequests/{id} and hotelRequests/{id}/private/costing (get, internal costing PDF)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2539"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/docs (get)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2551"
+  },
+  {
+   "kind": "other",
+   "name": "PDF build: printInternalCostingPdf",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2554"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "hotelRequests/{id} update {notifyCustomerRetry: true}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2653"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "requestFanout/hotelRequests_{id} (get and stream)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3041"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "hotelRequests/{id} update {fanoutRetry: true} (send dialog)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3056"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "requestFanout/hotelRequests_{id} (get, communications log)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3307"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "vendorMessages where requestRef == number (get)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3309"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "hotelQuotes where requestNumber == number (get)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3313"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "hotelRequests/{id} update {rowRepair: true}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3491"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "hotelRequests/{id} update {fanoutRetry: true} (inline send icon)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3529"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "hotelRequests/{id} (get, complete submission)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3570"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "hotelRequests/{id}/documents (get)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3571"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "hotelQuotes where requestNumber == number (get, before delete)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3784"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "batch delete: hotelRequests/{id}/documents/*, hotelRequests/{id}, hotelRequestStatus/{number}, requestFanout/hotelRequests_{id}, hotelQuotes/*",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3796"
+  },
+  {
+   "kind": "auth",
+   "name": "FirebaseAuth.instance.currentUser.email (named in the delete error)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3816"
+  },
+  {
+   "kind": "other",
+   "name": "Voucher issue: issueVoucher(requestId) (lib/data/admin_api.dart:127) through issueAndOpenVoucher",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4375"
+  },
+  {
+   "kind": "gateway",
+   "name": "needBooking {requestId, note}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4455"
+  },
+  {
+   "kind": "gateway",
+   "name": "paymentReceived {requestId, note}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4455"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "hotelQuotes/{id} update: status, reviewNote, reviewedBy, reviewedAt",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4634"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "vendorMessages add {vendorId, requestRef, kind: 'revision', body, at, sent: false}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4645"
+  },
+  {
+   "kind": "other",
+   "name": "AdminRepo.logChange (audit entry, action 'quote')",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4654"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "hotelQuotes/{id} update: attachmentUrl '', archivedUrl '', ticket delete, extractStatus 'removed', extractNote",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4877"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/payment (get, quotation PDF bank block)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4967"
+  },
+  {
+   "kind": "other",
+   "name": "PDF build: printQuotationPdf",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4972"
+  },
+  {
+   "kind": "gateway",
+   "name": "emailQuote {requestId}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5006"
+  },
+  {
+   "kind": "http",
+   "name": "https://wa.me/<number>?text=... opened in a new tab",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5064"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "hotelQuotes where requestNumber == number (get, approval)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5157"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "batch update hotelQuotes: winner status 'approved', others 'rejected'",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5163"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "vendors/{vendorId} set merge {acceptedCount: increment(1)}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5180"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "hotelRequests/{id}/private/costing set merge {costPkr, marginPkr, marginSource, at}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5212"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "hotelRequests/{id} update {sellingPkr}",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5223"
+  },
+  {
+   "kind": "other",
+   "name": "AdminRepo.partyIdFor(name, type: 'vendor')",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5248"
+  },
+  {
+   "kind": "other",
+   "name": "AdminRepo.autoPost(voucher: VoucherType.bill, ...) (vendor bill to the ledger)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5270"
+  }
+ ],
  "refuted": []
 }
