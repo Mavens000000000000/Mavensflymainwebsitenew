@@ -475,8 +475,8 @@ STATUS = [
               f"easier reading on laptops, price tables on phones, forms on phones, package pages) and one speed proposal (S1: the same "
               f"photographs and logo as lighter files). Each was built on its own copy of the site and checked by a reviewer who did not build it. "
               f"Seven were found ready; C2's second check said not ready, because C2 then loaded a style file of its own, and that file is now gone: "
-              f"C2's and C7's styles moved into the shared style file, with every page's look proven unchanged. After the pack was published, another "
-              f"reviewer read every sentence in it against the checks and found 91 points that were wrong, misleading or missing; all were corrected "
+              f"C2's and C7's styles moved into the shared style file, with every page's look proven unchanged. After the pack was published, other "
+              f"reviewers read every sentence in it against the checks and found 135 points that were wrong, misleading or missing; all were corrected "
               f"and the corrections checked again. All eight were also combined on one copy and re-tested (336 page views: no sideways scrolling, "
               f"no script error, no failed request). Measured in the lab with all eight together, the main picture came 0.6 to 2.1 seconds sooner "
               f"on 4 of 6 pages and the first text about 0.1 to 0.15 seconds later on all 6. 168 screenshots in the [round 2 pack]({PACK2})."]},
