@@ -32,25 +32,26 @@ CSS_END = '/* ==== end round 2 %s ==== */' % ID
 
 CSS = r'''
 /* Laptops and desktops only (1021 px and wider, where the site's own layouts become columns).
-   One measure for running text: 30em is about 68 characters of Nunito (0.43em a character, measured).
+   One measure for running text: 32em of Nunito holds 64 to 70 characters on a full line (measured).
    Cards, tables and forms keep their width. Nothing here animates. */
 @media (min-width:1021px){
-  :root{--measure:30em}
+  :root{--measure:32em}
   /* running text: paragraphs and list items outside the banner and outside forms (no specificity, so a
      component that already sets its own width keeps it) */
-  :where(main section:not(.page-hero):not(.hero)) :where(p,li,dd):not(:where(form,.wstep,.ge-step,.track-card) *){max-width:var(--measure);text-wrap:pretty}
+  :where(main section:not(.page-hero):not(.hero)) :where(p:not(.eyebrow):not(.fact),li,dd):not(:where(form,.wstep,.ge-step,.track-card) *){max-width:var(--measure);text-wrap:pretty}
   /* widths written on the page itself (760, 720 and 620 px) give way to the measure */
   main section:not(.page-hero):not(.hero) p[style*="max-width"]{max-width:var(--measure)!important}
+  .guide-row span,.ramadan-in .lede{max-width:var(--measure)}
   /* centred text stays centred */
-  main section:not(.page-hero) p[style*="text-align:center"],main .empty p{margin-left:auto;margin-right:auto}
+  main section:not(.page-hero) :is(p[style*="text-align:center"],[style*="text-align:center"]>p,.empty p){margin-left:auto;margin-right:auto}
   /* notes hug their text */
   main section :is(.pay-box,.safety-note,.pay-note,.demo-note,.legal-note):not(:where(form,.wstep,.ge-step,.track-card) *){max-width:calc(var(--measure) + 44px)}
   /* headings: even wraps */
-  main :is(h1,h2,h3){text-wrap:balance}
+  main section:not(.page-hero):not(.hero) :is(h2,h3){text-wrap:balance}
   /* reading pages: number, heading and text side by side, one text edge down the page */
-  .article-wrap .read-sec{display:grid;grid-template-columns:auto 200px minmax(0,1fr);align-items:baseline;padding:30px 28px}
+  .article-wrap .read-sec{display:grid;grid-template-columns:auto 226px minmax(0,1fr);align-items:baseline;padding:30px 28px}
   .article-wrap .read-sec .read-n{margin-right:14px}
-  .article-wrap .read-sec h2{margin:0 36px 0 0;font-size:19px;overflow-wrap:break-word}
+  .article-wrap .read-sec h2{margin:0 30px 0 0;font-size:19px;overflow-wrap:break-word}
   .article-wrap .read-sec>:not(.read-n):not(h2){grid-column:3}
   .article-wrap .read-sec p{font-size:17px}
   .article-wrap .read-sec p+p{margin-top:12px}

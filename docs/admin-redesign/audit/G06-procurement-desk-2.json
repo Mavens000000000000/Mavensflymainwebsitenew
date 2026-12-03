@@ -1,0 +1,31 @@
+{
+  "group": "G06",
+  "title": "Procurement Desk (part 2 of 2): request decision area, vendors, hotels",
+  "files": [ { "path": "lib/features/admin/admin_hotel_desk.dart", "lines": 8145, "range": "4100-8145" } ],
+  "screens": [
+    {
+      "id": "G06-S1",
+      "name": "Request dialog footer: 'Set final rate', 'Need booking', 'Payment received', 'Move to:'",
+      "kind": "panel",
+      "nav_section": "Procurement Desk",
+      "where": "lib/features/admin/admin_hotel_desk.dart:4056",
+      "reached_from": "Bottom of the request dialog (_RequestDialog, lib/features/admin/admin_hotel_desk.dart:3849), opened from a request row on the Procurement Desk",
+      "permission": "procurement.manage for 'Need booking' and 'Payment received' (disabled without it); status chips rely on the server refusing",
+      "purpose": "The row of buttons that moves a request forward after a supplier quote has been approved.",
+      "primary_action": "none",
+      "loading": "none",
+      "empty": "n/a",
+      "error": "generic",
+      "feedback": "snackbar",
+      "confirms_destructive": "partial",
+      "narrow": "breaks",
+      "design_system": "old",
+      "redesign": "A sticky footer with one primary next step for the request's current status and the rest in a 'More' menu; status moves in a single 'Change status' menu. Same gateway actions and Firestore writes."
+    }
+  ],
+  "problems": [],
+  "business_flags": [],
+  "must_keep": [],
+  "backend": [],
+  "refuted": []
+}

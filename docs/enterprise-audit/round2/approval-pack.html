@@ -1,0 +1,374 @@
+<title>MavensFLY Design Round 2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>
+/* Layout: a review document. Each change is one card: today beside proposed, then seven plain answers, then a decision. */
+:root{
+  --bg:#F2F6FC; --surface:#FFFFFF; --band:#E2EAF6; --ink:#102748; --text:#2E425C; --muted:#56698A; --line:#C9D7E9;
+  --accent:#0063BE; --accent-soft:#E8F2FC; --ok:#1A7A4C; --ok-soft:#E3F4EA; --warn:#8A5A00; --warn-soft:#FBF0D9;
+  --crit:#B3261E; --crit-soft:#FBE6E3; --shadow:0 1px 2px rgba(0,69,119,.07),0 1px 8px rgba(0,69,119,.06);
+  --display:'Montserrat',system-ui,-apple-system,'Segoe UI',sans-serif; --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#071221; --surface:#0E1E36; --band:#132745; --ink:#EAF2FC; --text:#C5D3E6; --muted:#93A6C2; --line:#24395A;
+  --accent:#7FBFF6; --accent-soft:#12294A; --ok:#5BD093; --ok-soft:#0F2E22; --warn:#E5B454; --warn-soft:#33270C;
+  --crit:#FF8A7A; --crit-soft:#3A1614; --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark }
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+h1,h2,h3,h4{font-family:var(--display);color:var(--ink);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(30px,6vw,44px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:800;line-height:1.2}
+h3{font-size:19px;font-weight:800;line-height:1.25}
+h4{font-family:var(--body);font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code{font-size:.9em;background:var(--band);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--display);font-size:11.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+.top{display:flex;flex-direction:column;gap:12px}
+.intro{font-size:18px}
+.chips{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chips b{color:var(--ink);font-variant-numeric:tabular-nums}
+.block,.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.block.quiet{background:transparent;box-shadow:none}
+.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+ol.plain{padding-left:22px}
+.part{margin-top:16px;font-size:26px}
+.part-note{color:var(--muted);margin-top:-14px}
+.scroll{overflow-x:auto}
+table.index{border-collapse:collapse;width:100%;min-width:560px;font-size:15px}
+table.index th,table.index td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.index th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.item-head{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.num{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:4px}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.info{background:var(--accent-soft);color:var(--accent)}
+.lead{font-size:17px;color:var(--ink)}
+.weak{border-left:3px solid var(--line);padding-left:12px;color:var(--text)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:inherit;font-size:14px;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.tab:focus-visible,.btn:focus-visible,.decide input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;min-width:0}
+.pair.narrow{grid-template-columns:repeat(2,minmax(0,320px));justify-content:start}
+.pair figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pair figcaption{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pair figcaption.today{color:var(--muted)} .pair figcaption.new{color:var(--ok)}
+.pair img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--band)}
+.pair a{display:block}
+.answers{margin:4px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.answers div{min-width:0}
+.answers dt{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.answers dd{margin:2px 0 0}
+.decide{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--bg)}
+.decide legend{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 6px}
+.decide label{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:700;color:var(--ink);cursor:pointer}
+.decide input{width:20px;height:20px;accent-color:var(--accent)}
+.heads{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:2px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.state.live{color:var(--ok)} .state.built,.state.approved{color:var(--accent)} .state.open{color:var(--warn)}
+.decided{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 0;background:var(--bg);color:var(--ink);max-width:none}
+.decided.live{border-color:var(--ok)} .decided.built,.decided.approved{border-color:var(--accent)}
+textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;resize:vertical}
+.send-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{font:inherit;font-weight:800;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);cursor:pointer}
+#copied{font-weight:700;color:var(--ok)}
+@media (max-width:640px){
+  .block,.item{padding:16px}
+  .pair{grid-template-columns:1fr}
+  .pair.narrow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .answers{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ .tab,.btn{transition:background .15s,color .15s} }
+
+/* Round 2 additions: rich answers (lists and small tables), the new-words list, questions with a field, the skills drawer. */
+.intro{display:flex;flex-direction:column;gap:10px}
+.intro p{font-size:18px}
+.lead{display:flex;flex-direction:column;gap:8px}
+.lead p{font-size:17px;color:var(--ink)}
+.answers{grid-template-columns:1fr}
+.answers dd{display:flex;flex-direction:column;gap:8px}
+.answers dd p,.answers dd .plain{max-width:72ch}
+.plain.sub{margin-top:6px}
+table.mini{border-collapse:collapse;width:100%;min-width:420px;font-size:14.5px;font-variant-numeric:tabular-nums}
+table.mini th,table.mini td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.mini th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+table.mini td:not(:first-child),table.mini th:not(:first-child){white-space:nowrap}
+.words{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--warn-soft)}
+.words h4{margin-top:0;color:var(--warn)}
+.words .plain{color:var(--ink)}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask h4{margin-top:0}
+.q{display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.q span{max-width:72ch}
+.q input{font:inherit;font-size:16px;min-height:46px;width:100%;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.q input:focus-visible,details.skills summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details.skills{border-top:1px solid var(--line);padding-top:10px}
+details.skills summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:40px;display:flex;align-items:center}
+details.skills .plain{margin-top:8px;font-size:15px}
+.skill-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.skill-list li{font-size:13.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);color:var(--ink)}
+
+</style>
+<div class="wrap">
+<header class="top">
+  <p class="eyebrow">MavensFLY Travel &amp; Tours · design round 2 · updated 3 December 2026</p>
+  <h1>Design round 2</h1>
+  <div class="intro"><p>DRAFT.</p></div>
+  <ul class="chips"><li><b>3</b> waiting for your answer</li></ul>
+</header>
+
+<section class="block">
+  <h2>What is on this page</h2>
+  <div class="scroll"><table class="index"><thead><tr><th>Item</th><th>Change</th><th>Your decision</th><th>Where it stands</th></tr></thead><tbody><tr><td><a href="#c1">C1</a></td><td>Inner-page banners: shorter, readable, with one button on the first screen</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr><tr><td><a href="#c2">C2</a></td><td>Umrah packages page: the three packages and their prices first, side by side</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr><tr><td><a href="#c3">C3</a></td><td>Phone bottom bar: WhatsApp and Call in one tap, on every page</td><td>No answer yet</td><td><span class="state open">Waiting for your answer</span></td></tr></tbody></table></div>
+</section>
+
+
+<h2 class="part">The proposals</h2>
+<p class="part-note"></p>
+<article class="item" id="c1">
+<div class="item-head"><div class="heads"><span class="tag info">Design</span><span class="state open">Waiting for your answer</span></div><h3><span class="num">C1</span> Inner-page banners: shorter, readable, with one button on the first screen</h3></div>
+<div class="lead"><p>I measured all 167 inner pages on the local copy. On a 360x640 phone the photo banner runs to the bottom of the screen on 133 pages and under the bottom bar on 151. 155 pages show nothing of their own to tap in the first screen. On 39 pages the intro is cut off by the bottom of the screen. White text over the photo falls below the readable minimum somewhere on 165 of 167 pages: the intro on 154, the fact pills on 129 of 153, and the small blue label on all 40 pages that have one. On a 320 px phone 25 headlines run to four or five lines and the News headline is cut at the edge. On a laptop the intro runs the full 1,112 px width with no button in the banner.</p></div>
+<p class="weak"><b>Weakness today.</b> Inner pages open with a tall photo and hard-to-read text, and 155 of 167 give a phone visitor nothing of the page's own to tap without scrolling.</p>
+<h4>First screen of 'Umrah packages from Lahore' at 390x844; the full intro shows below the banner</h4>
+<div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="c1x0" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="c1x0" data-view="small" aria-pressed="false">Small phone</button></div>
+<div class="pair narrow" data-view="mobile" data-group="c1x0">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c1-first-screen-umrah-lahore--current-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c1-first-screen-umrah-lahore--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c1-first-screen-umrah-lahore--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c1-first-screen-umrah-lahore--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<div class="pair narrow" data-view="small" data-group="c1x0" hidden>
+<figure><figcaption class="today">Today</figcaption><a href="r2/c1-first-screen-umrah-lahore--current-small.jpg" target="_blank" rel="noopener"><img src="r2/c1-first-screen-umrah-lahore--current-small.jpg" alt="Today, small phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c1-first-screen-umrah-lahore--proposed-small.jpg" target="_blank" rel="noopener"><img src="r2/c1-first-screen-umrah-lahore--proposed-small.jpg" alt="Proposed, small phone width" loading="lazy"></a></figure>
+</div>
+<h4>The whole banner of the Hajj page on a phone (longest intro on the site, 583 characters) with the full text below</h4>
+<div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="c1x1" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="c1x1" data-view="desktop" aria-pressed="false">Desktop</button></div>
+<div class="pair narrow" data-view="mobile" data-group="c1x1">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c1-banner-hajj--current-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c1-banner-hajj--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c1-banner-hajj--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c1-banner-hajj--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<div class="pair" data-view="desktop" data-group="c1x1" hidden>
+<figure><figcaption class="today">Today</figcaption><a href="r2/c1-banner-hajj--current-desktop.jpg" target="_blank" rel="noopener"><img src="r2/c1-banner-hajj--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c1-banner-hajj--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="r2/c1-banner-hajj--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+</div>
+<h4>UK visa page at 360x640 (pale cloud photo): chips, 'Apply on WhatsApp', credit moved under the button</h4>
+<div class="pair narrow" data-view="small" data-group="c1x2">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c1-first-screen-visa-uk--current-small.jpg" target="_blank" rel="noopener"><img src="r2/c1-first-screen-visa-uk--current-small.jpg" alt="Today, small phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c1-first-screen-visa-uk--proposed-small.jpg" target="_blank" rel="noopener"><img src="r2/c1-first-screen-visa-uk--proposed-small.jpg" alt="Proposed, small phone width" loading="lazy"></a></figure>
+</div>
+<h4>Flights page at 360x640; 'Check fares' jumps to the page's own form</h4>
+<div class="pair narrow" data-view="small" data-group="c1x3">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c1-first-screen-flights--current-small.jpg" target="_blank" rel="noopener"><img src="r2/c1-first-screen-flights--current-small.jpg" alt="Today, small phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c1-first-screen-flights--proposed-small.jpg" target="_blank" rel="noopener"><img src="r2/c1-first-screen-flights--proposed-small.jpg" alt="Proposed, small phone width" loading="lazy"></a></figure>
+</div>
+<h4>A guide at 390x844; the small label is readable and the headline is shorter</h4>
+<div class="pair narrow" data-view="mobile" data-group="c1x4">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c1-first-screen-guide--current-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c1-first-screen-guide--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c1-first-screen-guide--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c1-first-screen-guide--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<h4>Economy Umrah package at 1440x900 with 'Book this package' in the banner</h4>
+<div class="pair" data-view="desktop" data-group="c1x5">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c1-first-screen-package--current-desktop.jpg" target="_blank" rel="noopener"><img src="r2/c1-first-screen-package--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c1-first-screen-package--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="r2/c1-first-screen-package--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+</div>
+<dl class="answers"><div><dt>What changes</dt><dd><p>Every inner banner takes the look you approved on the home page: darker tint over the photo, tighter spacing, dark fact chips, one white button.</p>
+<ul class="plain"><li><b>Button:</b> 161 of 167 banners get one button, taken from the page itself.<ul class="plain sub"><li>129 open WhatsApp with that page's own prepared message, under the page's own label (for example "Get a quote on WhatsApp", "Apply on WhatsApp", "Ask our travel assistant").</li><li>3 hub pages with no message of their own (/faqs, /visas, /umrah-packages) get the plain "WhatsApp us" link from the site menu.</li><li>24 jump to the page's own form: 19 visa application pages, flights, hotels, transport, group tickets and the planner.</li><li>5 use the page's own main link: About, the Umrah visa page and the 3 Umrah package pages.</li><li>6 pages get no button because their own form or buttons start right under the banner: 3 booking pages, account, tracking and not-found.</li><li>On phones the 10 package pages keep only their fixed price bar with "Enquire"; the banner button shows from tablet width up.</li></ul></li><li><b>Intro:</b> on 92 pages the intro is longer than 155 characters. The banner shows three lines on a phone (two on wide screens) and the full paragraph is repeated directly below the banner in dark text on white. No sentence is removed.</li><li><b>Headline:</b> 26 to 28 px on phones (36 px today), 48 px at most on wide screens.</li><li><b>Small label:</b> ice blue instead of dark blue.</li><li><b>Photo credit:</b> moves from the top corner to under the button on phones and to the bottom corner on wide screens.</li><li><b>Breadcrumb:</b> stays on one line.</li></ul></dd></div><div><dt>Why</dt><dd><p>The audit's three findings (M-025, M-086, M-132) have one cause: the banner carries the whole introduction over a busy photograph, so nothing else fits and the text is hard to read. You already approved the answer on the home page. This extends it rather than starting a second look.</p></dd></div><div><dt>What improves</dt><dd><p>Measured by the same script on the same 167 pages, today against proposed.</p>
+<div class="scroll"><table class="mini"><thead><tr><th>Measure</th><th>Today</th><th>Proposed</th></tr></thead><tbody><tr><td>Pages showing an action of their own in the first screen, 360x640</td><td>12</td><td>167</td></tr><tr><td>Same, 390x844</td><td>18</td><td>167</td></tr><tr><td>Same, 320x568</td><td>10</td><td>167</td></tr><tr><td>Banner reaches the bottom bar, 360x640</td><td>151</td><td>1</td></tr><tr><td>Intro cut off by the first screen, 360x640</td><td>39</td><td>0</td></tr><tr><td>Pages with banner text under its contrast minimum, 360x640</td><td>165</td><td>0</td></tr><tr><td>Same, 1440x900</td><td>146</td><td>0</td></tr><tr><td>Median banner height, 360x640</td><td>602 px</td><td>371 px</td></tr><tr><td>Median banner height, 1440x900</td><td>430 px</td><td>406 px, now with a button</td></tr><tr><td>Headlines on four or five lines, 320 px</td><td>25</td><td>2 (none clipped)</td></tr></tbody></table></div>
+<ul class="plain"><li>The 167 at 360x640 are: 151 the new banner button, 13 the page's own price bar, form or buttons, and 3 booking pages that show the form's step header but no field yet.</li><li>Contrast is zero pages under the minimum at all seven required widths. The worst single pixel behind text is 4.5 to 1 or better.</li><li>Button: at least 44 px tall, one line, inside the screen and not covered, on every page at 15 widths from 320 to 1920 px.</li><li>Breadcrumb links are now 44 px tall.</li></ul></dd></div><div><dt>For the customer</dt><dd><p>On a phone the first screen now reads: where am I, one or two lines about it, the price or timing chips, and one button that opens WhatsApp with the right message already written, or takes them to the page's own form. The text is readable over the photo. Nothing they could read before is gone.</p></dd></div><div><dt>For the brand</dt><dd><p>All pages open the same way as the home page: one banner design across the site, navy and ice blue, Montserrat and Nunito. No new colour, font, image or animation.</p></dd></div><div><dt>Search and speed</dt><dd><ul class="plain"><li><b>Search:</b> the head of all 174 HTML files is byte-identical to the base (titles, descriptions, canonical, structured data). Every h1 keeps its words. On 92 pages the intro paragraph now appears twice in the HTML; the second copy is marked aria-hidden so screen readers do not read it twice.</li><li><b>Speed:</b> no script, no image, no font, no network request added.<ul class="plain sub"><li>Stylesheet: 66,212 to 70,811 bytes raw (+4,599); 12,293 to 13,389 bytes with gzip -6 (+1,096).</li><li>HTML: +605 bytes on average per changed page, uncompressed (largest +1,146).</li><li>Nothing shifts after load: the new band is static HTML.</li></ul></li><li><b>Lighthouse:</b> not run.</li></ul></dd></div><div><dt>Existing functions</dt><dd><ul class="plain"><li><b>Menus, footer, home first screen, top bar, "Install the app":</b> 10 of the 11 existing design checks pass. The 11th fails by design: it expects ten inner pages to keep the height they had before any redesign, and this proposal changes their banners.</li><li><b>Rest of each page:</b> on all 167 pages, everything below the banner keeps its exact height at 360, 390, 768 and 1440 px.</li><li><b>Home page:</b> identical in text, height and first-screen pixels at all four widths.</li><li><b>Booking and visa forms:</b> 16 simulated scenarios record the same results as on the base copy; 22 fault tests, 0 failures.</li><li><b>Jump buttons:</b> tested on flights, group tickets, transport, hotels and one visa application page. Each lands with the form's title below the fixed header.</li><li><b>WhatsApp buttons:</b> each carries the same address as a link the page already has, opening in a new tab as before.</li><li><b>Script errors:</b> none on any of the 167 pages at 15 widths.</li><li><b>Not re-tested by clicking:</b> package filters, the Enquire panel, the planner steps and tracking. Their pages only gained the banner insertions.</li></ul></dd></div></dl>
+<div class="words"><h4>New words your customers would read</h4><ul class="plain"><li>No word is new to the site. These labels are new on the pages named:</li><li>"Start your application" on the 19 visa application pages (today the button label on /visas/saudi-arabia-umrah)</li><li>"Plan Your Journey" on /plan (today the About page's button to the planner)</li><li>"WhatsApp us" on /faqs, /visas, /umrah-packages and /destinations (today in the site menu on every page)</li><li>"Talk to a travel consultant" on /services (the page's own button says "Talk to a travel consultant on WhatsApp"; /tours already uses the short form)</li><li>Every other button repeats the page's own button text without its arrow: Get a quote on WhatsApp; Enquire on WhatsApp; Apply on WhatsApp; Apply now on WhatsApp; Ask our travel assistant; Ask on WhatsApp; Plan on WhatsApp; Plan my trip on WhatsApp; Register your interest; Follow on WhatsApp; Enrol on WhatsApp; Enquire for Ramadan 2027; Share Your Review; Chat with us — +92 325 7359610; WhatsApp our (city) desk; Book this package; Check fares; Check hotel options; Get a transfer quote; Quote the block</li><li>On 92 pages the page's own intro paragraph is repeated in full directly below the banner; where the banner cuts it, the browser adds "…"</li></ul></div>
+<details class="skills"><summary>Design skills used on this proposal, and what each one changed</summary><ul class="plain"><li>interface-command: wrote the 8-point Design Read before any code and classed this as an existing screen, so I extended the approved banner instead of inventing a look; its rule of at most three top-tier items gave one button, not two</li><li>redesign-existing-projects: its audit line on text wider than about 65 characters capped the banner intro at 56 characters per line (it ran the full 1,112 px) and the full intro at 70; balanced headline wrapping; its font swap and added imagery were not applied because the brand rules win</li><li>impeccable: ran its detector on the build (0 new findings; stylesheet 13 before and 13 after; the only page finding is the brand font, which stays); its rule to verify contrast on the built result made me darken the tablet tint and the photo-credit chip after the first measurement failed; its ban on small labels above headings was not applied because no words may be removed</li><li>web-design-guidelines: fetched the current rules; added touch-action and a deliberate tap highlight on the button, scroll margins on the six jump targets so the fixed header does not cover the form title, and kept every action a real link</li><li>ui-refactor: 'de-emphasise to emphasise' made breadcrumb, label and credit quieter so the one white button is the only filled element; the phone headline went down from 36 px to 26 to 28 px</li><li>frontend-design: 'spend boldness in one place' kept chips and tint quiet around one strong button; 'a control says exactly what happens' means jump buttons carry the form's own button words; its call for a new typeface and one aesthetic risk was not applied because the approved language wins</li><li>hallmark: followed its redesign safety rail (insert-only, no existing tag edited); its mobile floor of no two-line button text led to the shorter /services label and smaller button type under 360 px; its headline-size-by-length rule cut 320 px headlines from five lines to at most four; theme rotation and new fonts not applied</li><li>travel-marketing-pro: 'above the fold: offer, price, call to action, one primary call to action' set the order headline, intro, price chips, button; 'answer first' kept the full intro as plain text directly under the banner instead of behind a 'read more'</li><li>web-typography: its 16 px minimum raised the phone intro from my first 15.5 px to 16 px; headline line height 1.06 to 1.1, intro 1.5 to 1.7</li></ul></details>
+<div class="ask"><h4>Questions only you can answer (optional)</h4>
+<label class="q" for="q-c1-1"><span><b>1.</b> On 92 pages the intro shows short in the banner and in full just below. Is that acceptable, or would you rather write a one-sentence banner intro for the busiest pages?</span><input type="text" id="q-c1-1" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c1-2"><span><b>2.</b> Visa application pages: is 'Start your application' the right wording for the button that jumps to the form?</span><input type="text" id="q-c1-2" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c1-3"><span><b>3.</b> Planner page: is 'Plan Your Journey' (the About page's wording) right for the button that jumps to the planner?</span><input type="text" id="q-c1-3" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c1-4"><span><b>4.</b> /faqs, /visas and /umrah-packages have no prepared WhatsApp message, so the button opens a blank chat. Do you want a prepared message for each? I need your wording</span><input type="text" id="q-c1-4" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c1-5"><span><b>5.</b> Reviews page: its own main button is 'Share Your Review', so that is what the banner shows. Would you rather lead with an enquiry there?</span><input type="text" id="q-c1-5" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c1-6"><span><b>6.</b> Package pages on phones show only the fixed price bar with 'Enquire', not a second button in the banner. Agreed?</span><input type="text" id="q-c1-6" autocomplete="off" placeholder="Your answer"></label>
+</div>
+<fieldset class="decide"><legend>Your decision on C1</legend><label><input type="radio" name="d-c1" id="d-c1-y" value="approve"> Approve</label><label><input type="radio" name="d-c1" id="d-c1-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-c1" id="d-c1-n" value="not now"> Not now</label></fieldset>
+</article>
+<article class="item" id="c2">
+<div class="item-head"><div class="heads"><span class="tag info">Design</span><span class="state open">Waiting for your answer</span></div><h3><span class="num">C2</span> Umrah packages page: the three packages and their prices first, side by side</h3></div>
+<div class="lead"><p>Today a visitor who taps "Umrah packages" on a phone sees a photo, a heading and three pills. The first package starts 1,389 px down: 2.2 screens on a 360x640 phone, 1.6 screens on a 390x844 phone, and below the first screen on a 1440x900 desktop (y = 988). The hero is 530 px tall on a phone and the search-and-filter panel another 693 px. Seven of the ten cards are tours. Tapping Lahore, Karachi or Islamabad changes nothing: the count stays "10 of 10 packages shown". The phone page is 9,437 px long.</p></div>
+<p class="weak"><b>Weakness today.</b> The page that every menu points to hides its three products behind a full-screen photo, a 693 px filter panel and a city filter that does nothing, then mixes them with seven tours.</p>
+<h4>First screen at 390x844. Today a photo and three pills; proposed shows names, prices, duration and hotels of all three packages.</h4>
+<div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="c2x0" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="c2x0" data-view="small" aria-pressed="false">Small phone</button><button type="button" class="tab" data-group="c2x0" data-view="desktop" aria-pressed="false">Desktop</button></div>
+<div class="pair narrow" data-view="mobile" data-group="c2x0">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c2-first-screen--current-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c2-first-screen--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c2-first-screen--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c2-first-screen--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<div class="pair narrow" data-view="small" data-group="c2x0" hidden>
+<figure><figcaption class="today">Today</figcaption><a href="r2/c2-first-screen--current-small.jpg" target="_blank" rel="noopener"><img src="r2/c2-first-screen--current-small.jpg" alt="Today, small phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c2-first-screen--proposed-small.jpg" target="_blank" rel="noopener"><img src="r2/c2-first-screen--proposed-small.jpg" alt="Proposed, small phone width" loading="lazy"></a></figure>
+</div>
+<div class="pair" data-view="desktop" data-group="c2x0" hidden>
+<figure><figcaption class="today">Today</figcaption><a href="r2/c2-first-screen--current-desktop.jpg" target="_blank" rel="noopener"><img src="r2/c2-first-screen--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c2-first-screen--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="r2/c2-first-screen--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+</div>
+<h4>The top 2,000 px of the page on a phone, header bars hidden. Today hero, filter panel and one card; proposed hero, comparison, folded filter and all three Umrah cards.</h4>
+<div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="c2x1" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="c2x1" data-view="desktop" aria-pressed="false">Desktop</button></div>
+<div class="pair narrow" data-view="mobile" data-group="c2x1">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c2-packages--current-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c2-packages--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c2-packages--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c2-packages--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<div class="pair" data-view="desktop" data-group="c2x1" hidden>
+<figure><figcaption class="today">Today</figcaption><a href="r2/c2-packages--current-desktop.jpg" target="_blank" rel="noopener"><img src="r2/c2-packages--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c2-packages--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="r2/c2-packages--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+</div>
+<h4>Where the tours are. Today large cards mixed into the Umrah list; proposed their own 'International tours.' section with seven compact rows and 'See all tours'.</h4>
+<div class="pair narrow" data-view="mobile" data-group="c2x2">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c2-tours--current-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c2-tours--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c2-tours--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c2-tours--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<h4>Search, filter and sort with 'Under PKR 300,000' chosen on both sides; both say '5 of 10 packages shown'.</h4>
+<div class="pair narrow" data-view="mobile" data-group="c2x3">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c2-filters--current-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c2-filters--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c2-filters--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c2-filters--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<h4>Today 'Karachi' pressed and still '10 of 10 packages shown'; proposed the twelve city links and seven duration links.</h4>
+<div class="pair narrow" data-view="mobile" data-group="c2x4">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c2-cities--current-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c2-cities--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c2-cities--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c2-cities--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<dl class="answers"><div><dt>What changes</dt><dd><p>One page changes: /umrah-packages. Top to bottom it becomes:</p>
+<ol class="plain"><li>A shorter photo header with the same heading, sentence and three pills.</li><li>A white comparison sheet that rises into the photo: Economy, Executive and VIP side by side, with rows for price, duration (days and nights), hotels and transport, a "View package" button under each, and one line listing what every package includes. It is three columns even on a 320 px phone.</li><li>"Search, filter and sort" folded into one button, with the count beside it. Opening it gives the same search box, sort menu, price and duration buttons as today.</li><li>The three Umrah cards (photo, description, "View package", "Book now"), compact on a phone.</li><li>"Departing from": twelve links to the existing city pages, replacing the dead city filter. "Umrah durations": the same seven links as today, now finger-sized.</li><li>"International tours." as its own section: the seven tours as compact rows with their text, price and a small photo, and a "See all tours" link to /tours.</li></ol>
+<p>No existing script was edited. The page gets one small new script of its own (assets/js/r2-c2.js); the old list code in main.js finds nothing to do on this page.</p></dd></div><div><dt>Why</dt><dd><p>With three products, a visitor needs the three prices, not a filter. A comparison lets a price-sensitive family see in one glance what the extra money buys. A control that does nothing teaches people the page is broken, so the city buttons now lead somewhere real. Tours under their own heading stop the page from calling a Baku holiday an Umrah package.</p></dd></div><div><dt>What improves</dt><dd><p>Measured on local copies (today = port 8201, proposed = port 8212):</p>
+<ul class="plain"><li>First phone screen, 360x640: today no package; proposed shows all three names and all three prices (price row ends at y = 518, the bottom bar starts at 571).</li><li>390x844: the sheet starts at y = 399 and names, prices, duration and hotels are in the first screen (the whole table ends at 861, the bar starts at 775). Today the first package starts at 1,389.</li><li>320x568: names and prices still fit (price row ends at 477, bar at 499).</li><li>Desktop 1440x900: the whole comparison is in the first screen (ends at 743). Today the first card starts at 988.</li><li>Laptop 1366x657: names and prices in the first screen (526).</li><li>Phone page length: 9,437 px today, 5,796 px proposed (filter folded). Height of the content area: 7,684 to 4,043 px at 390; 4,110 to 3,019 at 768; 3,463 to 2,608 at 1440.</li><li>Hero height on a phone: 530 px to 309 px.</li><li>City control: 3 dead buttons become 12 working links, all answering 200.</li><li>Duration links: 28 px tall today, 44 px proposed.</li><li>Text over the photo: lowest contrast against the lightest pixel behind it is 6.1:1 on phones and 4.5:1 on desktop (the breadcrumb).</li></ul></dd></div><div><dt>For the customer</dt><dd><p>The answer to "how much, and what do I get?" is on the first screen without scrolling. The three packages can be compared line by line, a package is one tap away, and a visitor from Karachi or Multan has a link to the page for their city. Filter choices are still there after going back from a package page.</p></dd></div><div><dt>For the brand</dt><dd><p>The most-linked sales page opens with prices, which reads as confident and honest. Nothing on it is a dummy any more. Umrah and holiday tours are kept apart. It uses the navy and white sheet, check list, cards and tour rows already approved on the home page, so it looks like the same site.</p></dd></div><div><dt>Search and speed</dt><dd><p>Search: the head of the page (title, description, canonical, structured data) is byte-identical and the h1 words are unchanged. The page gains an "International tours." h2, a real comparison table and twelve internal links to the city pages. No address changes, no redirect. Speed, bytes added:</p>
+<ul class="plain"><li>site.css: 66,212 to 79,389 bytes raw (+13,177); 12,293 to 14,994 gzip -6 (+2,701). That is about a fifth more stylesheet, which is larger than I would call small.</li><li>The page's HTML: +4,527 raw, +963 gzip.</li><li>One new same-origin script, loaded with defer, on this page only: 4,135 bytes raw, 1,771 gzip.</li></ul>
+<p>No new image, font or third-party request. The tour photos are the same files, shown small and loaded lazily. Images now carry width and height.</p></dd></div><div><dt>Existing functions</dt><dd><p>Re-tested against today's page:</p>
+<ul class="plain"><li>Search, filter and sort: 1,120 combinations (4 price x 4 duration x 5 sort x 14 search words), 0 differences in which packages show, their order inside each group, the count text and the "No packages match" message.</li><li>Both "Clear all filters" buttons reset everything.</li><li>Menu, Enquire panel (builds its WhatsApp link) and "Install the app" still open.</li><li>"Book now" still goes to /book/ for the three Umrah packages; all 34 links in the page answer 200.</li><li>Booking and visa forms: sending-state test passes; fault test 22 faults, 0 failures.</li><li>20 other pages have the same height and width as today at 390 and 1440.</li></ul>
+<p>One older test, batch3_functional.cjs, stops at its package-list step because it looks for the old list by its id; it needs updating if C2 is adopted.</p></dd></div></dl>
+<div class="words"><h4>New words your customers would read</h4><ul class="plain"><li>Row label: Hotels</li><li>Row label: Transport</li><li>Row label: Duration (the word is on the city pages)</li><li>Row label: From (per person) (from the city pages' price table)</li><li>14 nights and 9 nights (on /umrah-cost-from-pakistan today, new on this page)</li><li>Hotels in Makkah &amp; Madinah / Better hotel class / Closest hotels (from the Included list on the three package pages)</li><li>Shared transport throughout / Shared transport / Private transport (from the same lists)</li><li>Every package includes</li><li>Umrah visa · Return airfare from Pakistan · Airport transfers · Guided Ziyarat in Makkah &amp; Madinah (from the package pages)</li><li>Button: Search, filter and sort (words from the page's own opening sentence)</li><li>Label: Departing from (the label used in the Enquire panel)</li><li>City links new on this page: Faisalabad, Multan, Peshawar, Sialkot, Rawalpindi, Gujranwala, Quetta, Bahawalpur, Sargodha</li><li>Label: Umrah durations (today: 'Umrah durations:')</li><li>Heading: International tours. (the home page's heading)</li><li>Link: See all tours ›</li><li>View package (three new buttons under the comparison, no arrow)</li><li>View package ›, Book now ›, View tour › (same words as today; the arrow → becomes ›)</li><li>Tour lines joined, e.g. AZERBAIJAN · TOUR · 5 days (today on two lines)</li><li>Not visible, read by screen readers only: 'Umrah packages compared', 'View package: Economy Umrah' (and Executive, VIP)</li><li>Removed: the button label 'All cities' (it belonged to the dead filter)</li><li>Shown once instead of seven times: 'Representative photo — not a MavensFLY group.'</li></ul></div>
+<details class="skills"><summary>Design skills used on this proposal, and what each one changed</summary><ul class="plain"><li>interface-command: classed the page as an existing screen, so I wrote the 8-point Design Read before code and capped tier 1 at three things (names, prices, length); that is why the price row is the loudest line and filters dropped to tier 3.</li><li>redesign-existing-projects: its audit list drove the dead-control fix (the city filter becomes real links), tabular figures on prices, aligned rows for comparison, and 'no three equal cards as the page structure' at the top. Its font-swap and background-image advice was not followed (brand and no-new-image rules win).</li><li>impeccable: treated the page as 'Operate' not 'Persuade', so structure stays predictable; from its craft floor, no eyebrow labels were added, the chevron is a drawn SVG, and contrast and overflow were checked on the built page rather than assumed. Its ban on Unicode glyphs gave way to the brief's '›'.</li><li>web-design-guidelines: fetched the current rules; they added width and height on images, a 16 px search field (no zoom on focus), touch-action on buttons, a polite live count, and restoring filter choices after Back. Its Title Case rule was not followed (the site's headings are sentence case).</li><li>ui-refactor: 'de-emphasize to emphasize' and its label rule: row labels are small quiet bands and the data is bold; the filter became one quiet outline button instead of a 693 px panel.</li><li>frontend-design: one signature element only, the sheet rising out of the photo, with everything else kept quiet; structure encodes something true (three packages = three columns). Its call for a new display typeface was not followed.</li><li>travel-marketing-pro: 'above the fold: the offer, the price, what is included' and 'honest over hyperbolic': prices and inclusions come first, only facts already on the site are used, and no 'most popular' badge was invented.</li><li>ux-designer: its table and filter references set the collapsible filter with an always-visible result count, the kept empty state with a Clear action, 44 px targets, and the fix for 'filter resets on navigation'. I used a real table re-laid as bands on phones instead of its card-reflow pattern, so rows stay comparable.</li><li>ui-ux-pro-max-2: ran its local search; kept its 44 px target, 8 px spacing and 'no blank empty state' rules. Its style suggestion for travel agencies (aurora and glass effects) was rejected: no gradient decoration is allowed and the approved look is flat.</li></ul></details>
+<div class="ask"><h4>Questions only you can answer (optional)</h4>
+<label class="q" for="q-c2-1"><span><b>1.</b> The header pill says 'Departures from 11 cities', but the site has 12 city pages and the package pages name 12 cities. Is it 11 or 12? I left the pill as it is and listed all 12 links.</span><input type="text" id="q-c2-1" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c2-2"><span><b>2.</b> Hotels row: I used the only wording on the package pages (Economy 'Hotels in Makkah &amp; Madinah', Executive 'Better hotel class', VIP 'Closest hotels'). Is that how you want hotels compared, or will you give confirmed star class or distance for each?</span><input type="text" id="q-c2-2" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c2-3"><span><b>3.</b> Executive transport: the package page says 'shared transport', but hidden data in this page's head says 'private transfers'. I showed 'Shared transport'. Which is right?</span><input type="text" id="q-c2-3" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c2-4"><span><b>4.</b> The pill '5–21 days' sits above packages of 8, 10 and 15 days. Keep it?</span><input type="text" id="q-c2-4" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c2-5"><span><b>5.</b> Tours on this page: keep the small 'representative' photos (Baku shows an Istanbul photo today) with one caption, or drop the photos and the caption?</span><input type="text" id="q-c2-5" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c2-6"><span><b>6.</b> Are you happy for this page to link to all twelve city pages and to keep the six duration links, given the audit's open question about merging the duration pages (M-067)?</span><input type="text" id="q-c2-6" autocomplete="off" placeholder="Your answer"></label>
+</div>
+<fieldset class="decide"><legend>Your decision on C2</legend><label><input type="radio" name="d-c2" id="d-c2-y" value="approve"> Approve</label><label><input type="radio" name="d-c2" id="d-c2-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-c2" id="d-c2-n" value="not now"> Not now</label></fieldset>
+</article>
+<article class="item" id="c3">
+<div class="item-head"><div class="heads"><span class="tag info">Design</span><span class="state open">Waiting for your answer</span></div><h3><span class="num">C3</span> Phone bottom bar: WhatsApp and Call in one tap, on every page</h3></div>
+<div class="lead"><p>On a phone the bar at the bottom of every page offers Home, Packages, Enquire, Track and Contact. I measured: 0 WhatsApp links and 0 call links in it. The phone number at the top is 12 px text in a 100 by 29 px tap area and is 694 px off screen after a short scroll. From the bar, staff hear from a visitor only after 4 taps (Enquire, Check options, Continue on WhatsApp, Send). On the 10 package pages the price bar lies over the bottom bar: 0 of its 5 buttons can be tapped (the test tool could not tap Enquire at all), and 54 to 75 px of blank space follows the footer. No WhatsApp button carries a WhatsApp mark; the home banner button shows a chat bubble with three dots.</p></div>
+<p class="weak"><b>Weakness today.</b> The one control that is always on screen on a phone does not offer the two ways most customers actually contact the agency, and on package pages it cannot be used at all.</p>
+<h4>Home page first screen at 390x844; the bar with WhatsApp and Call, and the WhatsApp mark on the banner button</h4>
+<div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="c3x0" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="c3x0" data-view="small" aria-pressed="false">Small phone</button></div>
+<div class="pair narrow" data-view="mobile" data-group="c3x0">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c3-first-screen--current-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c3-first-screen--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c3-first-screen--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c3-first-screen--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<div class="pair narrow" data-view="small" data-group="c3x0" hidden>
+<figure><figcaption class="today">Today</figcaption><a href="r2/c3-first-screen--current-small.jpg" target="_blank" rel="noopener"><img src="r2/c3-first-screen--current-small.jpg" alt="Today, small phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c3-first-screen--proposed-small.jpg" target="_blank" rel="noopener"><img src="r2/c3-first-screen--proposed-small.jpg" alt="Proposed, small phone width" loading="lazy"></a></figure>
+</div>
+<h4>UAE visa page scrolled to the fee table at 390x844; the changed bar on an inner page</h4>
+<div class="pair narrow" data-view="mobile" data-group="c3x1">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c3-bar-on-a-visa-page--current-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c3-bar-on-a-visa-page--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c3-bar-on-a-visa-page--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c3-bar-on-a-visa-page--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<h4>Dubai tour page at 360x640; today the price bar hides the bottom bar, proposed shows the price strip on top of the bar, both usable</h4>
+<div class="pair narrow" data-view="small" data-group="c3x2">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c3-package-price-bar--current-small.jpg" target="_blank" rel="noopener"><img src="r2/c3-package-price-bar--current-small.jpg" alt="Today, small phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c3-package-price-bar--proposed-small.jpg" target="_blank" rel="noopener"><img src="r2/c3-package-price-bar--proposed-small.jpg" alt="Proposed, small phone width" loading="lazy"></a></figure>
+</div>
+<h4>End of the Economy Umrah page at 390x844; the blank strip after the footer is gone</h4>
+<div class="pair narrow" data-view="mobile" data-group="c3x3">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c3-package-page-end--current-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c3-package-page-end--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c3-package-page-end--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c3-package-page-end--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<h4>UAE visa page at 1440x900; the mark on 'Apply on WhatsApp' and on the header's 'Enquire' button</h4>
+<div class="pair" data-view="desktop" data-group="c3x4">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c3-whatsapp-buttons--current-desktop.jpg" target="_blank" rel="noopener"><img src="r2/c3-whatsapp-buttons--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c3-whatsapp-buttons--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="r2/c3-whatsapp-buttons--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+</div>
+<h4>Open phone menu at 390x844; Track my booking and Contact and office still there, 'WhatsApp us' with the mark, new bar below</h4>
+<div class="pair narrow" data-view="mobile" data-group="c3x5">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c3-phone-menu--current-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c3-phone-menu--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c3-phone-menu--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="r2/c3-phone-menu--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<h4>UAE visa page at 768x1024; the bar on a tablet</h4>
+<div class="pair" data-view="tablet" data-group="c3x6">
+<figure><figcaption class="today">Today</figcaption><a href="r2/c3-bar--current-tablet.jpg" target="_blank" rel="noopener"><img src="r2/c3-bar--current-tablet.jpg" alt="Today, tablet width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="r2/c3-bar--proposed-tablet.jpg" target="_blank" rel="noopener"><img src="r2/c3-bar--proposed-tablet.jpg" alt="Proposed, tablet width" loading="lazy"></a></figure>
+</div>
+<dl class="answers"><div><dt>What changes</dt><dd><ol class="plain"><li>The bar becomes Home, Packages, WhatsApp (round centre button), Call, Enquire. Same height (69 px), same white bar, same navy.</li><li>WhatsApp opens the chat in one tap. On 131 of the 168 pages it carries the page's own prepared message (for example the Economy Umrah package with its price, the UAE visa, the guide being read). On 37 pages that have no suitable message (home, forms, hubs, 404) it opens a plain chat, the same link the menu uses today.</li><li>Call dials +92 325 7359610 in one tap.</li><li>Enquire still opens the same panel, now from an ordinary tab on the right.</li><li>Track and Contact leave the bar. Both stay in the phone menu (Help) and in the footer of every page; the build script refuses to run on a page where they are missing.</li><li>On the 10 package pages the price strip now sits on top of the bar instead of over it, and is slimmer (61 to 64 px, was 75 to 96). The round button tucks into the bar there so it does not poke into the strip.</li><li>Every WhatsApp button on the site, the phone menu's 'WhatsApp us' button and the desktop header's 'Enquire' button carry one drawn WhatsApp mark (green bubble with a handset). The home banner button gets the same mark in place of its chat bubble. Buttons stay navy; no button changed size.</li></ol></dd></div><div><dt>Why</dt><dd><p>Most enquiries for this business end in a WhatsApp chat or a call, yet neither was reachable from the bar, while a place was spent on Track, a tool for people who have already booked. A WhatsApp message that already names the package or visa saves the visitor typing and saves staff asking again. On package pages, where people decide, the bar was hidden under the price bar. The green WhatsApp mark is the sign people in Pakistan recognise for 'talk to a person now'; a button that opens WhatsApp should say so, including the ones labelled only 'Enquire'.</p></dd></div><div><dt>What improves</dt><dd><p>Measured on the local copies (today = port 8201, proposed = port 8213):</p>
+<ul class="plain"><li>Taps from the bar until WhatsApp opens: 4 today, 1 proposed. Call from the bar: not offered today, 1 tap proposed.</li><li>Bar's WhatsApp link carries the page's own message on 131 of 168 pages; plain chat on 37.</li><li>Package pages (all 10, at 320, 360 and 390 px): bar buttons that can be tapped 0 of 5 today, 5 of 5 proposed; overlap between price strip and bar 0 px.</li><li>Blank space after the footer on package pages: 54 to 75 px today, 0 to 3 px proposed.</li><li>Price strip height: 75 to 96 px today, 61 to 64 px proposed. Strip plus bar together: 130 to 133 px.</li><li>WhatsApp buttons carrying the mark: 0 today; proposed every visible WhatsApp button on all 168 pages at 7 widths (1,708 measured, 0 without a mark). Lowest contrast of the mark against its button 4.9 to 1 at rest, 3.85 to 1 on hover.</li><li>Bar height 69 px before and after. Smallest tap target in the bar 57 by 56 px (on a 320 px phone).</li><li>Height of the page content: unchanged on all 168 pages at all 7 widths. Size of every WhatsApp button: unchanged.</li></ul></dd></div><div><dt>For the customer</dt><dd><p>One tap to WhatsApp and one tap to call, always at the thumb, on every page. The chat opens with the package, visa or guide already written, so the customer only presses Send. On package pages the price, its button and the bar are all usable at once. Any button that opens WhatsApp now shows it before the tap.</p></dd></div><div><dt>For the brand</dt><dd><p>The bar keeps the approved look: white bar, navy round centre button, same icons style, same fonts. The only new colour in view is the WhatsApp green that was already in the site's colour list. One mark is used for WhatsApp everywhere, so the site looks consistent and the quickest route to a sale is recognisable at a glance.</p></dd></div><div><dt>Search and speed</dt><dd><p>Search: the head of every page (title, description, canonical address, structured data) is byte-identical on all 168 pages. No heading changed. Two bar links per page (Track, Contact) are gone from the bar; both pages stay linked from the menu and footer of every page. Speed: no script added, no image, no font, no new network request. Stylesheet 66,212 to 70,539 bytes: +4,327 bytes raw, +1,190 bytes with gzip -6. Each page grows by 231 to 462 bytes raw (middle value 364), 103 to 170 bytes with gzip.</p></dd></div><div><dt>Existing functions</dt><dd><p>Re-tested on the proposed build, compared with today's copy:</p>
+<ul class="plain"><li>Enquire panel: opens from the new tab, builds the same message as today, closes with Escape, on 7 pages (home, a visa page, a package page, booking form, visa application form, track, 404). Same result as today; on the package page it is now reachable by touch, which it is not today.</li><li>'Install the app': opens from the phone menu and the desktop footer.</li><li>Phone menu: every link reachable at 12 screen sizes; 'WhatsApp us' keeps its size and stays on one line.</li><li>Active tab: Home lit on the home page, Packages on package and tour pages.</li><li>Booking and visa forms: the sending-state test gives the same result as today's copy; 22 simulated faults, 0 failures.</li><li>Package pages: the bar's WhatsApp link is the same link as the page's own 'WhatsApp enquiry' button after the page script has run.</li><li>No script error on any of the 168 pages (672 page loads).</li></ul>
+<p>Not re-tested by me: the flight, hotel, transport, group-ticket, planner and track flows beyond loading without error and keeping their height; I changed nothing inside them.</p></dd></div></dl>
+<div class="words"><h4>New words your customers would read</h4><ul class="plain"><li>Call  (bar label; the site today says 'Call us' in the phone menu)</li><li>WhatsApp  (bar label; the word is already a link in the top bar and footer, new only as a bar label)</li><li>No other new words. The prepared WhatsApp messages are each page's own existing message, copied unchanged.</li></ul></div>
+<details class="skills"><summary>Design skills used on this proposal, and what each one changed</summary><ul class="plain"><li>interface-command: wrote the 8-point Design Read before any code; classed the bar as an existing product control, so it was routed to the redesign audit and the craft floor, not to marketing-page treatment; tier 1 holds one item only (WhatsApp) and motion was capped at one moment.</li><li>redesign-existing-projects: its states audit ('no pressed feedback', 'animate only transform and opacity', 'missing focus ring') gave the press state on the round button and the scripted focus check; its 'arbitrary z-index' rule kept me from adding any new layer (strip and bar keep layers 95 and 90, only their positions changed). Its 'swap the font' and 'add imagery' advice was refused: the constraints win.</li><li>impeccable: chose its Operate mode (the visitor completes a task), so the bar is identical on every page instead of expressive; ran its detector on base and proposed pages: 17 findings on both, none added by this change; contrast was measured by script on 1,708 marks instead of asserted. Its craft-floor rule 'icons drawn in one stroke weight' set the new Call and Enquire icons in the bar's existing 1.8 line style. Its 'reach past transform and opacity' advice was refused.</li><li>web-design-guidelines: fetched the rule list; added touch-action manipulation and a deliberate tap-highlight on bar items, left and right safe-area insets on the bar, kept WhatsApp and Call as real links and Enquire as a real button, and listed 'transform' as the only transitioned property (never 'all').</li><li>ui-refactor: hierarchy by weight and colour, not size: Call is navy and bold, the navigation tabs stay grey-blue and lighter, all labels stay 11 px; 'de-emphasise to emphasise': Enquire was made an ordinary tab instead of making WhatsApp louder, so the button could stay navy.</li><li>frontend-design: 'spend boldness in one place': the round WhatsApp button is the only filled shape in the bar; 'remove one accessory': no pulse, badge or entrance animation was added. Labels name the action in the visitor's words: WhatsApp, Call.</li><li>ux-heuristics: Krug's 'each tap must be mindless': 4 taps cut to 1; 44 px minimum targets checked on every page (smallest 57 by 56); Nielsen 'consistency': one WhatsApp mark replaces the chat bubble on the home banner so the same picture means the same thing everywhere.</li><li>design-everyday-things: signifiers: a button that opens WhatsApp now shows it even when its label is only 'Enquire' (desktop header, tour price strip); mapping: left of the bar is places, centre and right is talk to us; error prevention: on pages with several prepared messages (visa hub, news) the bar opens a plain chat rather than risk sending the wrong country.</li><li>microinteractions: feedback on the element itself within 100 ms and scaled to a small action (the disc gives, no toast); a designed reduced-motion fallback (dim, no movement); simple rules with no modes: one tap, one result.</li></ul></details>
+<div class="ask"><h4>Questions only you can answer (optional)</h4>
+<label class="q" for="q-c3-1"><span><b>1.</b> Do you accept that Track and Contact leave the bottom bar? Both stay in the phone menu and in the footer of every page. Customers who track a booking need one more tap.</span><input type="text" id="q-c3-1" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c3-2"><span><b>2.</b> Is the order right for you: Home, Packages, WhatsApp, Call, Enquire?</span><input type="text" id="q-c3-2" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c3-3"><span><b>3.</b> Is +92 325 7359610 answered for voice calls during office hours? Call becomes a one-tap button on every page, so more people will ring.</span><input type="text" id="q-c3-3" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c3-4"><span><b>4.</b> On 37 pages (home, the forms, the hub pages) WhatsApp opens an empty chat. Do you want a standard first line there? If yes, please give the exact words.</span><input type="text" id="q-c3-4" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c3-5"><span><b>5.</b> On the three Umrah package pages two buttons now show the word Enquire at the same time: the price strip's (opens the booking form) and the bar's (opens the message panel). Would you like the price strip's button to say 'Book' instead? I did not change it.</span><input type="text" id="q-c3-5" autocomplete="off" placeholder="Your answer"></label>
+<label class="q" for="q-c3-6"><span><b>6.</b> The mark is WhatsApp green on the navy buttons and a deeper green on white buttons. Do you prefer that, or a plain white mark on navy?</span><input type="text" id="q-c3-6" autocomplete="off" placeholder="Your answer"></label>
+</div>
+<fieldset class="decide"><legend>Your decision on C3</legend><label><input type="radio" name="d-c3" id="d-c3-y" value="approve"> Approve</label><label><input type="radio" name="d-c3" id="d-c3-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-c3" id="d-c3-n" value="not now"> Not now</label></fieldset>
+</article>
+
+
+<section class="block" id="send">
+  <h2>Send me your answers</h2>
+  <p>Choose an answer under each item. The text below fills in as you go. Copy it and paste it into our chat.</p>
+  <label class="q" for="note"><span>Anything else you want changed (optional)</span><input type="text" id="note" autocomplete="off" placeholder="Your note"></label>
+  <textarea id="decisions" rows="8" readonly aria-label="Your decisions"></textarea>
+  <div class="send-row"><button type="button" id="copy" class="btn">Copy my answers</button><span id="copied" role="status" aria-live="polite"></span></div>
+</section>
+
+</div>
+<script>
+const IDS = ["c1", "c2", "c3"];
+const NAMES = {"c1": "C1 Inner-page banners: shorter, readable, with one button on the first screen", "c2": "C2 Umrah packages page: the three packages and their prices first, side by side", "c3": "C3 Phone bottom bar: WhatsApp and Call in one tap, on every page"};
+const QUESTIONS = [["q-c1-1", "C1 question 1"], ["q-c1-2", "C1 question 2"], ["q-c1-3", "C1 question 3"], ["q-c1-4", "C1 question 4"], ["q-c1-5", "C1 question 5"], ["q-c1-6", "C1 question 6"], ["q-c2-1", "C2 question 1"], ["q-c2-2", "C2 question 2"], ["q-c2-3", "C2 question 3"], ["q-c2-4", "C2 question 4"], ["q-c2-5", "C2 question 5"], ["q-c2-6", "C2 question 6"], ["q-c3-1", "C3 question 1"], ["q-c3-2", "C3 question 2"], ["q-c3-3", "C3 question 3"], ["q-c3-4", "C3 question 4"], ["q-c3-5", "C3 question 5"], ["q-c3-6", "C3 question 6"]];
+// Screen-width tabs: show the matching pair inside the same group.
+document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
+  const g = b.dataset.group;
+  document.querySelectorAll(`.tab[data-group="${g}"]`).forEach((t) => t.setAttribute('aria-pressed', String(t === b)));
+  document.querySelectorAll(`.pair[data-group="${g}"]`).forEach((p) => { p.hidden = p.dataset.view !== b.dataset.view; });
+}));
+// Decisions and answers: one line per item, remembered on this device, ready to copy into the chat.
+const KEY = 'mf-round2-pack-v1';
+const out = document.getElementById('decisions');
+function read() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
+function write(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private window: keep in memory only */ } }
+const state = read();
+state.d = state.d || {}; state.q = state.q || {};
+function render() {
+  if (!out) return; // nothing left to decide
+  const lines = IDS.map((id) => `${NAMES[id]}: ${state.d[id] || '(no answer yet)'}`);
+  QUESTIONS.forEach(([qid, label]) => { const v = (state.q[qid] || '').trim(); if (v) lines.push(`${label}: ${v}`); });
+  const note = (state.q.note || '').trim();
+  if (note) lines.push(`Note: ${note}`);
+  out.value = 'My decisions on MavensFLY design round 2\n' + lines.join('\n');
+}
+IDS.forEach((id) => {
+  document.querySelectorAll(`input[name="d-${id}"]`).forEach((r) => {
+    if (state.d[id] === r.value) r.checked = true;
+    r.addEventListener('change', () => { state.d[id] = r.value; write(state); render(); });
+  });
+});
+QUESTIONS.map((q) => q[0]).concat(['note']).forEach((qid) => {
+  const el = document.getElementById(qid);
+  if (!el) return;
+  if (state.q[qid]) el.value = state.q[qid];
+  el.addEventListener('input', () => { state.q[qid] = el.value; write(state); render(); });
+});
+render();
+const copyBtn = document.getElementById('copy');
+if (copyBtn) copyBtn.addEventListener('click', () => {
+  const done = (msg) => { document.getElementById('copied').textContent = msg; };
+  const fallback = () => { out.focus(); out.select(); done('Selected. Use Copy in your keyboard or menu.'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(out.value).then(() => done('Copied. Paste it into the chat.'), fallback);
+  else fallback();
+});
+
+</script>
