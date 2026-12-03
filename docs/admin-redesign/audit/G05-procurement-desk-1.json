@@ -31,6 +31,46 @@
    "path": "lib/data/models/procurement.dart",
    "lines": 199,
    "range": "89-120 (RequestStatus labels)"
+  },
+  {
+   "path": "lib/data/admin_api.dart",
+   "lines": 262,
+   "range": "1-130, 218-262 (re-read on verification: adminGateway starts a job and polls it; waits per action)"
+  },
+  {
+   "path": "lib/data/models/margin.dart",
+   "lines": 228,
+   "range": "1-228 (MarginPolicy.fromSettings, read on verification)"
+  },
+  {
+   "path": "lib/data/models/fx.dart",
+   "lines": 213,
+   "range": "1-120 (FxRates has no default rates)"
+  },
+  {
+   "path": "lib/data/models/hotel_procurement.dart",
+   "lines": 623,
+   "range": "76-84, 288-298 (defaults behind the export)"
+  },
+  {
+   "path": "lib/features/admin/admin_providers.dart",
+   "lines": 1922,
+   "range": "462-488, 1887-1900 (AutoPostResult, saveSettings)"
+  },
+  {
+   "path": "server/app.js",
+   "lines": 2479,
+   "range": "105-128, 160-225, 1484-1498, 2305-2345 (read only, to check what a repeated press does)"
+  },
+  {
+   "path": "tool/sheets/mavensfly-gateway.gs",
+   "lines": 3249,
+   "range": "2296-2345, 2740-2790 (create or adopt the registers; read only)"
+  },
+  {
+   "path": "firestore.rules",
+   "lines": 1081,
+   "range": "825-835 (settings write rule; read only)"
   }
  ],
  "screens": [
@@ -156,7 +196,7 @@
    "where": "lib/features/admin/admin_hotel_desk.dart:599",
    "reached_from": "Toolbar button 'Central Leads'",
    "permission": "crm.edit",
-   "purpose": "Create, connect, open, test, pause or resume the internal Google Sheet that receives one row per lead.",
+   "purpose": "Create, connect, open, test, pause or resume the internal Google Sheet that receives one row per lead. Create and Connect are safe to repeat: the server runs one at a time and the Gateway re-uses the registered sheet.",
    "primary_action": "Create the sheet",
    "loading": "none",
    "empty": "plain",
@@ -260,7 +300,7 @@
    "confirms_destructive": "no",
    "narrow": "breaks",
    "design_system": "old",
-   "redesign": "A settings page with three sections (House default, Per service, Per supplier) and a separate Currency rates section, numeric fields with inline validation and suffixes (% / Rs), a loading state for stored rates, an unsaved-changes guard and a Save bar. Values written to settings/margins and settings/currencyRates unchanged."
+   "redesign": "A settings page with three sections (House default, Per service, Per supplier) and a separate Currency rates section, numeric fields with inline validation and suffixes (% / Rs), a loading state for the saved margins AND the stored rates before anything can be saved, an unsaved-changes guard and a Save bar. Values written to settings/margins and settings/currencyRates unchanged."
   },
   {
    "id": "G05-S13",
@@ -296,7 +336,7 @@
    "error": "silent",
    "feedback": "n/a",
    "confirms_destructive": "n/a",
-   "narrow": "risky",
+   "narrow": "ok",
    "design_system": "old",
    "redesign": "A timeline panel with four sections, neutral icons for 'nothing yet', vendor names instead of ids, timestamps on each line, and an error state with retry."
   },
@@ -551,32 +591,32 @@
  "problems": [
   {
    "id": "G05-P1",
-   "severity": "blocker",
+   "severity": "major",
    "category": "feedback",
    "screen": "G05-S7",
    "where": "lib/features/admin/admin_hotel_desk.dart:689",
    "quote": "label: const Text('Create the sheet'),",
-   "experience": "Pressing 'Create the sheet' shows no spinner and does not disable the button; the result is a snackbar drawn on the page underneath the open dialog (the code's own comment at lines 709-723 says such a snackbar 'could not be seen'). Staff press again and a second Google Sheet is created. The Diagnostics comment at lines 1319-1323 records five sheets created in four minutes this way.",
-   "fix": "Give every button in the register panels an in-button busy state and an in-panel result line, as 'Send test row' already has."
+   "experience": "Pressing 'Create the sheet' shows no spinner and does not disable the button, and the call can run for up to three minutes (lib/data/admin_api.dart:232). The result is a snackbar drawn on the page behind the open dialog (the code's own comment at lines 709-723 says such a snackbar 'could not be seen'); the only visible change is the status line turning to 'Connected' when the server has finished. A second press is refused by the server with 'that job is already running for this target' (server/app.js:1490-1495), which again appears only as 'Failed: ...' behind the dialog. No second sheet is created: the server allows one run at a time and the Gateway re-uses the registered sheet (tool/sheets/mavensfly-gateway.gs:2311-2320).",
+   "fix": "Give every button in the register panels an in-button busy state and an in-panel result line, as 'Send test row' already has; show 'Already running' as a state, not an error."
   },
   {
    "id": "G05-P2",
-   "severity": "blocker",
+   "severity": "major",
    "category": "feedback",
    "screen": "G05-S8",
    "where": "lib/features/admin/admin_hotel_desk.dart:859",
    "quote": "label: const Text('Create the booking sheet'),",
-   "experience": "'Create the booking sheet', 'Repair & repaint' and 'Connect a different sheet' all run through _centralAction (line 1000): no busy state, button stays enabled, success or 'Failed: ...' appears only as a snackbar under the dialog. A slow Gateway looks like a dead button.",
+   "experience": "'Create the booking sheet', 'Repair & repaint' and 'Connect a different sheet' all run through _centralAction (line 1000): no busy state, button stays enabled, success or 'Failed: ...' appears only as a snackbar behind the dialog. The default wait is 90 seconds (lib/data/admin_api.dart:75-76), so a slow Gateway looks like a dead button; a second press is answered 'that job is already running for this target', also behind the dialog. Nothing is duplicated (the server runs one at a time, server/app.js:189-193).",
    "fix": "Same in-panel busy state and result line for all Booking Data actions."
   },
   {
    "id": "G05-P3",
-   "severity": "blocker",
+   "severity": "major",
    "category": "error-state",
    "screen": "G05-S7",
    "where": "lib/features/admin/admin_hotel_desk.dart:748",
    "quote": "label: Text(enabled ? 'Pause' : 'Resume'),",
-   "experience": "'Pause' / 'Resume' in both register dialogs call saveSettings with no try/catch (lines 749-753 and 897-901). The buttons are shown to anyone with crm.edit, but firestore.rules:833 ('allow write: if isSuperAdmin();') lets only the super admin write /settings, so for other staff the press does nothing and says nothing; the status line keeps saying 'Connected'.",
+   "experience": "'Pause' / 'Resume' in both register dialogs call saveSettings with no try/catch (lines 749-753 and 897-901). The buttons are shown to anyone with crm.edit, but firestore.rules:834 ('allow write: if isSuperAdmin();') lets only the super admin write /settings. For other staff saveSettings throws (admin_providers.dart:1891-1896), nothing catches it, and the press does nothing and says nothing; the status line keeps saying 'Connected'.",
    "fix": "Wrap the write in the shared guarded action so a refusal is shown, and only offer Pause / Resume to accounts that can change settings."
   },
   {
@@ -606,8 +646,8 @@
    "screen": "G05-S19",
    "where": "lib/features/admin/admin_hotel_desk.dart:4063",
    "quote": "title: const Text('Final confirmed rate (PKR)'),",
-   "experience": "'Set final rate' writes the price to the request and to the customer's public tracker with no try/catch (lines 4084-4092): on success nothing is shown except the status pill changing, on failure (no permission, no connection) nothing is shown at all. Pressing 'Confirm rate' with an empty or zero box just closes the dialog. The button is not permission-gated like its neighbours.",
-   "fix": "Inline validation on the amount, a line stating the customer will see this price, a busy state, a success toast and a visible error; gate the button on the same permission as the write."
+   "experience": "'Set final rate' writes the price to the request and to the public tracker with no try/catch (lines 4084-4092): on success nothing is shown except the status pill changing, on failure (no permission, no connection) nothing is shown at all. Pressing 'Confirm rate' with an empty or zero box just closes the dialog. Every character that is not a digit is stripped before saving (line 4078), so '185000.50' is published as Rs 18,500,050 with no second look. The button is not permission-gated like its neighbours.",
+   "fix": "Whole-rupee field with thousands separators and inline validation, a line stating that the customer will see this price, a busy state, a success toast and a visible error; gate the button on the same permission as the write."
   },
   {
    "id": "G05-P7",
@@ -666,7 +706,7 @@
    "screen": "G05-S3",
    "where": "lib/features/admin/admin_hotel_desk.dart:2342",
    "quote": "_kpi('Quotes in', m.quotesReceived),",
-   "experience": "Thirteen tiles with terse labels ('QUOTES IN', 'AVAILABLE', 'NOT AVAILABLE', 'VENDORS'). What 'available' counts is only explained in hover tooltips on three tiles (lines 2362-2372), which do not exist on a phone. The tiles ignore the selected desk chip, so with 'Flights' selected the table shows flights and the tiles still count everything.",
+   "experience": "Thirteen tiles with terse labels ('QUOTES IN', 'AVAILABLE', 'NOT AVAILABLE', 'VENDORS'). What 'available' counts is only explained in hover tooltips on two tiles (lines 2362-2372), which do not exist on a phone. The tiles ignore the selected desk chip, so with 'Air Tickets' selected the table shows air-ticket requests and the tiles still count everything.",
    "fix": "Fewer tiles, clearer names ('Quotes received', 'Suppliers said available'), visible helper text, and tiles that follow the desk filter or say 'All desks'."
   },
   {
@@ -686,7 +726,7 @@
    "screen": "G05-S4",
    "where": "lib/features/admin/admin_hotel_desk.dart:2407",
    "quote": "const Spacer(),",
-   "experience": "The filter line is a Row of five chips ('Open', 'Quoted', 'Approved', 'Completed', 'All'), a Spacer, a 220px search box (line 2409) and two icon buttons. It cannot wrap; by estimate it overflows below about 700px of content width and the export buttons are cut off. This is also the Row-with-Spacer shape the check_toolbars guard exists to stop.",
+   "experience": "The filter line is a Row of five chips ('Open', 'Quoted', 'Approved', 'Completed', 'All'), a Spacer, a 220px search box (line 2409) and two icon buttons. It cannot wrap; by estimate it overflows below about 700px of content width and the export buttons are pushed off the edge. The check_toolbars guard passes today only because it counts labelled buttons, not chips and icon buttons (tool/build/check_toolbars.mjs:63-64); the row has the same Row-with-Spacer shape the guard exists to stop.",
    "fix": "A wrapping filter bar: segmented status control that scrolls, search that takes the full width on its own row at phone size, export in a menu."
   },
   {
@@ -706,7 +746,7 @@
    "screen": "G05-S4",
    "where": "lib/features/admin/admin_hotel_desk.dart:561",
    "quote": "'done' => r.status.isTerminal,",
-   "experience": "The 'Completed' chip shows cancelled requests too (isTerminal is completed or cancelled, procurement.dart:111) Staff looking for finished jobs get cancelled ones mixed in.",
+   "experience": "The 'Completed' chip shows cancelled requests too (isTerminal is completed or cancelled, procurement.dart:111). Staff looking for finished jobs get cancelled ones mixed in.",
    "fix": "Rename to 'Closed' or split into 'Completed' and 'Cancelled'; show a count on each chip."
   },
   {
@@ -716,7 +756,7 @@
    "screen": "G05-S4",
    "where": "lib/features/admin/admin_hotel_desk.dart:2904",
    "quote": "DateFormat('d MMM yyyy').format(r.checkIn),",
-   "experience": "The CSV and PDF exports, and the optional 'Check-in' column (line 2873), print the stored defaults for requests that have no dates or rooms: '1 Jan 2000' for check-in and check-out and '1' room on a flight or visa request (defaults at hotel_procurement.dart:294-295 and :82). The on-screen summary avoids this with hasCheckIn; the export does not.",
+   "experience": "The CSV and PDF exports, and the optional 'Check-in' column (line 2873), print the stored defaults for requests that have no dates, rooms or travellers: '1 Jan 2000' for check-in and check-out, '1' room and '2' pax on a flight or visa request (defaults at lib/data/models/hotel_procurement.dart:294-298). The on-screen summary avoids this with hasCheckIn / hasRooms / hasPax; the export does not.",
    "fix": "Export and column show a blank when hasCheckIn / hasCheckOut / hasRooms / hasPax is false."
   },
   {
@@ -781,7 +821,7 @@
   },
   {
    "id": "G05-P24",
-   "severity": "major",
+   "severity": "minor",
    "category": "label-jargon",
    "screen": "G05-S7",
    "where": "lib/features/admin/admin_hotel_desk.dart:985",
@@ -791,13 +831,13 @@
   },
   {
    "id": "G05-P25",
-   "severity": "major",
+   "severity": "minor",
    "category": "error-state",
    "screen": "G05-S7",
    "where": "lib/features/admin/admin_hotel_desk.dart:995",
    "quote": "'written. The row id would have been $id.';",
-   "experience": "On any error the test-row message states 'Nothing was written.' The call is wrapped in a six-minute timeout (line 978) but adminGateway itself gives up after 30 seconds (lib/data/admin_api.dart:44), and the code's own comment (lines 974-977) says a write that times out early can still land. Staff are told nothing was written when a row may be in the sheet.",
-   "fix": "On a timeout say 'No answer yet - check the sheet for <row id> before sending another'; keep 'Nothing was written' for real refusals."
+   "experience": "On any error the test-row message is 'The Gateway refused it: <error>. Nothing was written.' When the Gateway is only slow, adminGateway stops watching after 90 seconds (lib/data/admin_api.dart:234) and its own error text is 'Still running ... It has NOT failed: check again shortly, do not re-click.' (lib/data/admin_api.dart:108). Staff then read 'refused', 'has NOT failed' and 'Nothing was written' in one red box, while the row may still land. The six-minute timeout at line 978 never applies.",
+   "fix": "When the answer is 'still running' say 'No answer yet - check the sheet for <row id> before sending another'; keep 'Nothing was written' for real refusals."
   },
   {
    "id": "G05-P26",
@@ -940,16 +980,6 @@
    "fix": "Three states (done, failed, nothing yet) with a neutral icon for the third; vendor names and timestamps on every line."
   },
   {
-   "id": "G05-P40",
-   "severity": "minor",
-   "category": "responsive",
-   "screen": "G05-S14",
-   "where": "lib/features/admin/admin_hotel_desk.dart:3304",
-   "quote": "height: 480,",
-   "experience": "The log body is a fixed 480px tall inside a non-scrolling AlertDialog; with the title and button the dialog needs about 620px of height and overflows on a short window or a phone in landscape.",
-   "fix": "Size the body from the viewport (as Diagnostics does at lines 1502-1503)."
-  },
-  {
    "id": "G05-P41",
    "severity": "major",
    "category": "loading-state",
@@ -991,12 +1021,12 @@
   },
   {
    "id": "G05-P45",
-   "severity": "major",
+   "severity": "minor",
    "category": "error-state",
    "screen": "G05-S16",
    "where": "lib/features/admin/admin_hotel_desk.dart:3882",
    "quote": "title: 'This request is no longer on the desk',",
-   "experience": "When the request list is loading, fails, or the request has been deleted, the dialog builder returns the skeleton, the error block or the 'This request is no longer on the desk' message directly (lines 3869-3885), not inside the dialog card: no white surface, no title bar, no close button. The message says 'Go back to the queue' but offers no button to do it.",
+   "experience": "When the request disappears while its dialog is open (deleted by a colleague, or pushed out of the newest 400), the dialog builder returns the 'This request is no longer on the desk' message directly (lines 3879-3885), not inside the dialog card: no white surface, no title bar, no close button. The message says 'Go back to the queue' but offers no button to do it. The loading and error branches (lines 3869-3875) are drawn the same way; they are rarely reached because the desk only opens a request after the queue has loaded.",
    "fix": "Render loading, error and not-found inside the same dialog frame, with a 'Back to the queue' button."
   },
   {
@@ -1006,7 +1036,7 @@
    "screen": "G05-S16",
    "where": "lib/features/admin/admin_hotel_desk.dart:4142",
    "quote": "Text('Move to:',",
-   "experience": "The dialog footer is one Row: 'Set final rate', 'Need booking', 'Payment received', the words 'Move to:' and then seven status chips in whatever width is left. The three buttons alone need about 450px, so on a phone the row overflows; on a laptop the chips wrap into a tall narrow column and squeeze the quotations list above (the dialog is capped at 640px high, line 3925). Each quotation is also a single Row of text, price, three icons and three buttons (line 4691) that cannot wrap.",
+   "experience": "The dialog footer is one Row: 'Set final rate', 'Need booking', 'Payment received', the words 'Move to:' and then seven status chips in whatever width is left. The three buttons and the label need about 500px, so on a phone the row overflows; in the 900px dialog the chips wrap to about three rows and take height from the quotations list above (the dialog is capped at 640px high, line 3925). Each quotation is also a single Row of text, price, three icons and three buttons (line 4691) that cannot wrap.",
    "fix": "Sticky footer with the next step as one button and the rest in a menu; quote cards that stack their action row under the facts."
   },
   {
@@ -1076,7 +1106,7 @@
    "screen": "G05-S22",
    "where": "lib/features/admin/admin_hotel_desk.dart:4450",
    "quote": "? 'Telling the vendor to issue…'",
-   "experience": "After 'Confirm payment & issue' or 'Send booking request' the only sign of progress is a snackbar under the request dialog; the 'Payment received' and 'Need booking' buttons stay enabled for the up-to-30-second call, so the supplier can be told twice. The final result, including 'sheet updated, but WhatsApp did NOT go out ... call them' (line 4467), is also a snackbar under the dialog that disappears after 12 seconds.",
+   "experience": "After 'Confirm payment & issue' or 'Send booking request' the only sign of progress is a snackbar behind the request dialog, and it disappears after 20 seconds (line 4452) while the call can run for up to two minutes (30 seconds to be accepted, then 90 seconds watching the job, lib/data/admin_api.dart:44 and :75-76). The 'Payment received' and 'Need booking' buttons stay enabled the whole time and the server does not hold back a second press for these two actions (server/app.js:179-196), so the supplier can be told twice. The final result, including 'sheet updated, but WhatsApp did NOT go out ... call them' (line 4467), is also a snackbar behind the dialog that disappears after 12 seconds.",
    "fix": "Busy state on the button, and the result kept on the request (a line on the booking card) until acknowledged."
   },
   {
@@ -1096,7 +1126,7 @@
    "screen": "G05-S25",
    "where": "lib/features/admin/admin_hotel_desk.dart:4988",
    "quote": ": 'Email the quotation to ${r.email}',",
-   "experience": "One click on the small mail icon emails the customer straight away: no confirmation, no busy state for the up-to-30-second call, so a second click sends a second email. The result arrives as a separate dialog ('Quotation emailed' / 'Email not sent' with the raw error), unlike every other action here.",
+   "experience": "One click on the small mail icon sends the quotation straight away: no confirmation and no busy state while the call runs (up to about two minutes, lib/data/admin_api.dart:44 and :75-76), so a second click sends it a second time; the server does not hold back a repeat (server/app.js:179-196). The result arrives as a separate dialog ('Quotation emailed' / 'Email not sent' with the raw error), unlike every other action here.",
    "fix": "Confirm ('Email the quotation to <address>?'), disable while sending, report with the shared toast."
   },
   {
@@ -1131,19 +1161,79 @@
   },
   {
    "id": "G05-P59",
-   "severity": "major",
+   "severity": "minor",
    "category": "loading-state",
    "screen": "G05-S7",
    "where": "lib/features/admin/admin_hotel_desk.dart:606",
    "quote": "ref.watch(integrationSettingsProvider).value ?? const {};",
-   "experience": "Both register dialogs read the settings as 'value ?? const {}' (also line 786). Until the settings arrive, or if that read fails, an already-connected register is shown as 'Not set up yet' with the filled 'Create the sheet' / 'Create the booking sheet' button on offer; pressing it creates a second register.",
+   "experience": "Both register dialogs read the settings as 'value ?? const {}' (also line 786). Until the settings arrive, or if that read fails, an already-connected register is shown as 'Not set up yet' with the filled 'Create the sheet' / 'Create the booking sheet' button on offer. Pressing it does not make a second sheet (the Gateway re-uses the registered one, tool/sheets/mavensfly-gateway.gs:2311-2320 and :2750-2764), but the server then writes the register back as enabled (server/app.js:2316-2334), which silently resumes a paused register.",
    "fix": "Show a loading state until settings are known and an error state if they cannot be read; never offer 'Create' on unknown state."
+  },
+  {
+   "id": "G05-P60",
+   "severity": "blocker",
+   "category": "loading-state",
+   "screen": "G05-S12",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1726",
+   "quote": "ref.read(marginPolicyProvider).value ?? const MarginPolicy();",
+   "experience": "The form is filled from a one-time read of the margin rules (lines 1725-1726). Nothing on the desk page keeps those rules loaded: the only place that watches them is the request dialog (line 3915). When 'Margins & currency' is opened before any request has been opened in this session (at least the first time), the read has no value yet and falls back to an empty policy: the house default and every per-service margin show blank although margins are saved. Pressing 'Save' (for example after changing one currency rate) then writes value 0 for the house default and for all eight services (lines 2073-2080), and quotes are priced at supplier cost. The file's own note on 'Sheet codes' (lines 1594-1597) records the same fault there and fixed it by reading the documents directly.",
+   "fix": "Load the saved margins before showing the form (loading state, then the values, or 'Could not load - Try again'); keep 'Save' disabled until they are known. Values written stay the same."
+  },
+  {
+   "id": "G05-P61",
+   "severity": "major",
+   "category": "loading-state",
+   "screen": "G05-S6",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2530",
+   "quote": "ref.read(marginPolicyProvider).value ?? const MarginPolicy(),",
+   "experience": "'Internal costing sheet (PDF)' builds its comparison from a one-time read of the margin rules. When no request dialog has been opened yet in this session the rules are not loaded, so the sheet is printed with no margin on any quote (selling = cost) and nothing says the figures are incomplete. The request dialog has the same fallback while its rules load or if they fail to load (line 3915): quote tiles show the supplier cost as the selling price, and 'Approve' would publish that price.",
+   "fix": "Wait for margin rules and exchange rates before pricing; show a loading state on the price block and block 'Approve' and the costing PDF until they are known, with a clear error if they cannot be read."
+  },
+  {
+   "id": "G05-P62",
+   "severity": "minor",
+   "category": "consistency",
+   "screen": "G05-S20",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4180",
+   "quote": "confirmLabel: 'Cancel request');",
+   "experience": "The 'Cancel <number>?' dialog has two buttons that both start with the word Cancel: 'Cancel' (close the dialog, lib/features/admin/widgets/admin_ui.dart:728) and the red 'Cancel request'. A hurried tap on 'Cancel' to go ahead does nothing; a tap on the red one meaning 'back out' cancels the request on the public tracker.",
+   "fix": "Label the dismiss button 'Keep request' (or 'Go back') and the confirm button 'Cancel request'."
+  },
+  {
+   "id": "G05-P63",
+   "severity": "major",
+   "category": "loading-state",
+   "screen": "G05-S1",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2293",
+   "quote": "in ref.read(marketingPagesProvider).value ??",
+   "experience": "'New request' passes the list of published campaigns from a one-time read (lines 2291-2297). The campaign list is only kept loaded by the Marketing Pages screen (lib/features/admin/admin_marketing.dart:97). If that screen has not been visited in this session the list is empty and the new-request form shows no campaign field at all (lib/features/procurement/new_request_dialog.dart:285), so a campaign lead typed in by hand cannot be attached to its campaign and nothing says why.",
+   "fix": "Load the published campaigns when the form opens (loading state in the field), and show the field with 'No published campaigns' when there are none."
+  },
+  {
+   "id": "G05-P64",
+   "severity": "minor",
+   "category": "perceived-performance",
+   "screen": "G05-S6",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2681",
+   "quote": "onPressed: () => _internalCostingPdf(r),",
+   "experience": "Slow actions started outside a dialog show nothing while they work. 'Internal costing sheet (PDF)' reads three documents before the PDF appears (lines 2539-2552); 'Staff guide (PDF)', 'Supplier guide (PDF)' (lines 2267, 2274), 'Export these N to PDF' (line 2438) and 'Quotation PDF' (line 4964) build their file with no spinner; 'Delete' closes its confirmation and then reads and deletes with no busy sign until the result message (lines 3781-3812). A PDF that fails to build says nothing.",
+   "fix": "A shared 'Preparing ...' toast or in-button busy state for every export, print and delete, with a visible error when it fails."
+  },
+  {
+   "id": "G05-P65",
+   "severity": "major",
+   "category": "form-validation",
+   "screen": "G05-S24",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4571",
+   "quote": "final note = TextEditingController(text: q.reviewNote);",
+   "experience": "The note box in 'Ask <vendor> to re-quote' opens pre-filled with the quote's last review note. If the quote was earlier rejected with an internal reason ('Why (internal)' - 'Kept on the record. Not sent anywhere.') and then reopened, that internal text is already in the box whose helper says 'The supplier will read this, word for word, on WhatsApp.'; pressing 'Send request' queues it to the supplier (line 4649). The box may also be left empty: 'Send request' then queues a message with an empty body.",
+   "fix": "Start the re-quote note empty, require text before 'Send request' is enabled, and show a preview line 'This will be sent to <vendor>'."
   }
  ],
  "business_flags": [
   {
    "where": "lib/features/admin/admin_hotel_desk.dart:2238",
-   "what": "'Central Leads' and 'Booking Data' are offered to accounts with crm.edit, but their 'Pause' / 'Resume' buttons (lines 749-753, 897-901) write settings/integrations, which firestore.rules:833 reserves for the super admin.",
+   "what": "'Central Leads' and 'Booking Data' are offered to accounts with crm.edit, but their 'Pause' / 'Resume' buttons (lines 749-753, 897-901) write settings/integrations, which firestore.rules:834 reserves for the super admin.",
    "why_odd": "Either the gate on the buttons or the rule is narrower than intended; a crm.edit user gets a silent refusal. Owner decides who may pause the registers."
   },
   {
@@ -1198,8 +1288,8 @@
   },
   {
    "where": "lib/features/admin/admin_hotel_desk.dart:978",
-   "what": "The test-row call is wrapped in a six-minute timeout, but adminGateway has its own 30-second timeout (lib/data/admin_api.dart:44), so the call always fails after 30 seconds with 'Nothing was written'.",
-   "why_odd": "The comment says a short timeout reports failure for a write that then lands; the 30-second inner limit is exactly that case. API contract is fixed; only the message can change."
+   "what": "The test-row call is wrapped in a six-minute timeout, but adminGateway stops watching an appendCentralLead job after 90 seconds (lib/data/admin_api.dart:234) and throws 'Still running ... It has NOT failed' (lib/data/admin_api.dart:108). The desk shows that under 'The Gateway refused it' and adds 'Nothing was written.'",
+   "why_odd": "The six-minute limit never applies, and a slow write that later lands is reported as refused. API contract is fixed; only the message can change."
   },
   {
    "where": "lib/features/admin/admin_hotel_desk.dart:3796",
@@ -1213,7 +1303,7 @@
   },
   {
    "where": "lib/features/admin/admin_hotel_desk.dart:2267",
-   "what": "The five PDF actions on these screens (Staff guide, Supplier guide, 'Export these N to PDF' at 2438, internal costing sheet at 2554, 'Quotation PDF (customer price only)' at 4972) build the PDF directly; none calls showPrintLanguageDialog.",
+   "what": "The five PDF actions on these screens (Staff guide, Supplier guide, 'Export these N to PDF' at 2438, internal costing sheet at 2554, 'Quotation PDF (customer price only)' at 4972) build the PDF directly; none calls showPrintLanguageDialog. A search of lib/ finds no caller of showPrintLanguageDialog at all; the quotation builder keeps its own language switch (lib/features/admin/quotation/admin_quotation_builder.dart:819).",
    "why_odd": "lib/core/utils/export/print_language.dart:3-7 says every PDF action in the console asks Urdu/English first. The gate must not be changed by the redesign; whether these five should pass through it is an owner decision."
   },
   {
@@ -1235,6 +1325,31 @@
    "where": "lib/features/admin/admin_hotel_desk.dart:3827",
    "what": "Status pill colours: Cancelled red, Completed and Confirmed green, every other status the same gold.",
    "why_odd": "Ten different working statuses look identical; may be intended as 'in progress'."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:1746",
+   "what": "The Margins form is pre-filled from the combined policy, which already folds in each service's 'Margin %' from settings/serviceRegistry (lib/data/models/margin.dart:205-216). 'Save' writes every per-service row back to settings/margins (lines 2078-2080), so a registry percentage becomes an explicit rule there.",
+   "why_odd": "After one Save, later edits to 'Margin %' in the pipeline panel are ignored for that service because an explicit rule wins (margin.dart:211). May be unnoticed; pricing rules must not change in the redesign, so the owner decides which screen owns the number."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:1726",
+   "what": "Margins & currency reads the saved rules once with ref.read; when they are not loaded yet the form is blank and Save writes value 0 for the house default and every service (problem G05-P60). The internal costing PDF (line 2530) and the request dialog (line 3915) fall back to the same empty policy.",
+   "why_odd": "Looks like a loading bug, not a pricing decision; the fix is to wait for the data, with no change to the margin maths or to what is written."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:4078",
+   "what": "'Set final rate' removes every non-digit from what was typed, so '185000.50' or '185,000.00' is saved as 18500050 and published to the public tracker.",
+   "why_odd": "Whole rupees are intended, but the stripping turns decimals into a price 100 times larger. Input handling only; the rate rule itself must not change."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:1032",
+   "what": "After createCentralLeadsSheet / setCentralLeadsSheet / createBookingSheet / setBookingSheet succeed, the server writes centralLeadsEnabled: true or bookingMirrorEnabled: true (server/app.js:2316-2334).",
+   "why_odd": "Connecting a different sheet, or pressing Create, silently resumes a register that staff had paused. Server behaviour, out of scope to change; the UI should say 'the register will be switched on'."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:4455",
+   "what": "needBooking, paymentReceived and emailQuote are not in the server's one-at-a-time list (SERIALIZED_GATEWAY_ACTIONS, server/app.js:179-196), and the desk does not disable their buttons while a call is running.",
+   "why_odd": "A double press tells the supplier twice or sends the quotation twice. The contract cannot change, so the UI must hold the button (problems G05-P53, G05-P55)."
   }
  ],
  "must_keep": [
@@ -1341,6 +1456,22 @@
   {
    "behaviour": "Urdu/English pre-print language gate: NOT invoked by any PDF action in this range today (see business flags); nothing here may alter the gate itself",
    "where": "lib/features/admin/admin_hotel_desk.dart:2267"
+  },
+  {
+   "behaviour": "'Set final rate' writes confirmedRatePkr and sellingPkr together through advanceHotelRequest; source text pinned by tool/rules/quotedoc.test.mjs (/confirmedRatePkr: rate,/ and /'sellingPkr': confirmedRatePkr,/ at line 260)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4090"
+  },
+  {
+   "behaviour": "Voucher issue goes through issueAndOpenVoucher with no local 'on VoucherNotReady catch'; pinned by tool/rules/bookingvoucher.test.mjs",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4375"
+  },
+  {
+   "behaviour": "Create / Connect / Repair for both registers stay single gateway calls; the server already refuses a second press while one runs (server/app.js:1488-1496) and the Gateway re-uses the registered sheet, so the redesign adds a busy state and must not add automatic retries",
+   "where": "lib/features/admin/admin_hotel_desk.dart:1003"
+  },
+  {
+   "behaviour": "Row action 'Refresh this row in the vendor sheets (no messages sent)' (writes rowRepair: true) exists in code but is unreachable today (problem G05-P20); the redesign restores it, it must not be deleted as dead code",
+   "where": "lib/features/admin/admin_hotel_desk.dart:3481"
   }
  ],
  "backend": [
@@ -1728,7 +1859,38 @@
    "kind": "other",
    "name": "AdminRepo.autoPost(voucher: VoucherType.bill, ...) (vendor bill to the ledger)",
    "where": "lib/features/admin/admin_hotel_desk.dart:5270"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "marketingPages via marketingPagesProvider (one-time read for the New request campaign list)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:2293"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "staff record via staffSelfProvider (permission gates canReach / _isSuperAdmin)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:115"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "gatewayJobs/{jobId} (polled by adminGateway for every gateway action)",
+   "where": "lib/data/admin_api.dart:81"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "bookingMirrorLog (newest 5, shown inside Confirmed Booking Data by _BookingSyncFailures; widget owned by part 2)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:910"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/docs via docSettingsProvider (quotation PDF footer)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4976"
   }
  ],
- "refuted": []
+ "refuted": [
+  {
+   "id": "G05-P40",
+   "why": "The 480px log body cannot overflow: AlertDialog lays its content out inside a Flexible (flutter/lib/src/material/dialog.dart:920), so the SizedBox(height: 480) at admin_hotel_desk.dart:3304 is clamped to the height that is left and the ListView inside it (line 3384) scrolls. On a short window the log gets shorter; nothing is cut off."
+  }
+ ],
+ "verified": "2026-12-03 by an independent re-read: 1 refuted, 12 corrected, 0 screens added, 6 problems added."
 }

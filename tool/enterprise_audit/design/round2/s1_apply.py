@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""Round 2, S1: lighter banner photographs.
+"""Round 2, S1: lighter photographs.
 
 The banner photograph is the largest thing a page paints. After the December
 releases it is still the reason 7 of 16 tested pages miss the 2.5 s target in
-the lab: the home photograph alone is 315 KB.
+the lab: the home photograph alone is 315 KB. The same photographs are used
+again in cards further down the pages.
 
-This script offers every banner photograph in AVIF, a modern format that all
+This script offers each of these photographs in AVIF, a modern format that all
 current browsers read, beside the JPEG that is there today:
 
-  <div class="hero-bg"><picture>
+  <picture>
      <source ... type="image/avif" srcset="/assets/NAME.avif">
      <img src="/assets/NAME.jpg" ...>          (unchanged: older browsers, share previews)
-  </picture></div>
+  </picture>
 
-Same pictures, same framing. The two heaviest photographs (the Kaaba crowd
-on the home page and on the booking pages) also get a lighter version for
-phones (screens up to 600 px wide).
+Same pictures, same framing, same place on the page. The two heaviest
+photographs (the Kaaba crowd on the home page and on the booking pages) also
+get a lighter version for phones (screens up to 600 px wide). Banner and cards
+on one page always ask for the same file, so nothing is downloaded twice.
 
-Not touched: banner images that carry an id (a script sets their address),
-every <head>, every word, every other image.
+Not touched: images that carry an id (a script sets their address), images a
+script draws after a filter is used, every <head>, every word.
 
 Usage: python3 s1_apply.py <site_root>      (safe to run twice; apply AFTER the other round-2 scripts)
 """
@@ -43,15 +45,17 @@ PHOTOS = {
     "madinah": (None, "madinah.avif"),
     "flight-wing": (None, "flight-wing.avif"),
 }
-START = "/* ==== round 2 S1: lighter banner photographs ==== */"
+START = "/* ==== round 2 S1: lighter photographs ==== */"
 END = "/* ==== end round 2 S1 ==== */"
 CSS = (START + "\n"
-       "/* the photograph now sits inside <picture>: give it the same box the image had */\n"
-       ".hero-bg picture{position:absolute;inset:0;display:block}\n"
-       ".hero-bg picture img{display:block}\n"
+       "/* a photograph now sits inside <picture>: the wrapper makes no box, so the image keeps its place and size */\n"
+       "picture{display:contents}\n"
        + END + "\n")
-# a banner image with no id: <div class="hero-bg"><img src="/assets/NAME.jpg" ...>
-IMG = re.compile(r'(<div class="hero-bg">)(<img src="/assets/([a-z0-9-]+)\.jpg"[^>]*>)')
+# an image of one of these photographs, with what stands directly before it (to see an existing wrapper)
+IMG = re.compile(r'(<picture>(?:<source[^>]*>)*)?(<img\b[^>]*\bsrc="/assets/([a-z0-9-]+)\.jpg"[^>]*>)')
+
+
+SCRIPT = re.compile(r"(<script\b[^>]*>.*?</script>)", re.S | re.I)
 
 
 def sources(name):
@@ -78,26 +82,31 @@ def main(root):
                 continue
             p = os.path.join(dp, f)
             s = open(p, encoding="utf-8").read()
-            if 'class="hero-bg"' not in s:
+            if '<img' not in s:
                 continue
-            already += s.count('<div class="hero-bg"><picture>')
-            skipped_id += len(re.findall(r'<div class="hero-bg"><img id=', s))
+            head, sep, body = s.partition("</head>")
+            if not sep:
+                continue
 
             def rep(m):
+                nonlocal already, skipped_id
                 name = m.group(3)
                 if name not in PHOTOS:
                     return m.group(0)
-                if " id=" in m.group(2):
+                if m.group(1):
+                    already += 1
+                    return m.group(0)
+                if re.search(r'\sid="', m.group(2)):
+                    skipped_id += 1
                     return m.group(0)
                 used.add(name)
-                return f"{m.group(1)}<picture>{sources(name)}{m.group(2)}</picture>"
+                return f"<picture>{sources(name)}{m.group(2)}</picture>"
 
-            t = IMG.sub(rep, s)
+            # never rewrite text held inside a <script> (page data, templates a script draws from)
+            parts = SCRIPT.split(body)
+            t = head + sep + "".join(x if SCRIPT.fullmatch(x) else IMG.sub(rep, x) for x in parts)
             if t != s:
-                # the picture must close right after the image and before the banner's </div>
                 assert t.count("<picture>") == t.count("</picture>"), p
-                head_s, head_t = s.split("</head>", 1)[0], t.split("</head>", 1)[0]
-                assert head_s == head_t, f"{p}: the <head> would change"
                 wrapped += t.count("<picture>") - s.count("<picture>")
                 open(p, "w", encoding="utf-8").write(t)
                 changed += 1
@@ -123,8 +132,8 @@ def main(root):
     css_changed = new != css
     if css_changed:
         open(cp, "w", encoding="utf-8").write(new)
-    print(f"S1: {changed} pages changed ({wrapped} banner photographs wrapped), {already} already done, "
-          f"{skipped_id} banner images with an id left alone, {copied} photograph files copied, "
+    print(f"S1: {changed} pages changed ({wrapped} photographs wrapped), {already} already done, "
+          f"{skipped_id} images with an id left alone, {copied} photograph files copied, "
           f"stylesheet {'updated' if css_changed else 'unchanged'}")
 
 

@@ -72,8 +72,8 @@
    "kind": "widget",
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:4315",
-   "reached_from": "Row inside the booking card (G06-S3), only when the supplier's document is ISSUED (:4279).",
-   "permission": "'Issue voucher' shows only with vouchers.issue or procurement.manage (:4341-4343). 'Open voucher' needs neither.",
+   "reached_from": "Row inside the booking card (G06-S3), only when the supplier's document is ISSUED (:4279). The call and its result dialogs are shared code already inventoried as G04-S19 and G04-S20 (lib/features/admin/voucher_action.dart).",
+   "permission": "'Issue voucher' shows only with vouchers.issue or procurement.manage (:4341-4343). 'Open voucher' shows to every desk user once a voucher exists, but the call behind it needs the same two rights on the server (server/app.js:926-927) — see G06-P81.",
    "purpose": "Issues the customer's travel voucher for this request, or reopens the one already issued.",
    "primary_action": "Issue voucher",
    "loading": "spinner",
@@ -263,7 +263,7 @@
    "nav_section": "Procurement Desk",
    "where": "lib/features/admin/admin_hotel_desk.dart:5893",
    "reached_from": "Row icon 'Test connection' on the VENDORS tab (G06-S13, :5750).",
-   "permission": "",
+   "permission": "none in the UI. A successful test also writes `vendors/{id}.tokenOk`, which needs procurement.vendors (firestore.rules:366-367); without it the result shown is wrong (G06-P83).",
    "purpose": "Tries the vendor's sheet web address from the browser and says whether it answered and accepted the shared token.",
    "primary_action": "Close",
    "loading": "none",
@@ -483,6 +483,25 @@
    "narrow": "ok",
    "design_system": "old",
    "redesign": "A small 'Sync health' block with three honest states (checking, all clear as of {time}, could not check + Retry) and a dated list of failures in plain words. Same one-off read of `bookingMirrorLog`."
+  },
+  {
+   "id": "G06-S26",
+   "name": "Vendor row status line: '{n} quotes · {n}% accepted · pull … · tabs …' with expandable 'error: …'",
+   "kind": "widget",
+   "nav_section": "Procurement Desk",
+   "where": "lib/features/admin/admin_hotel_desk.dart:7784",
+   "reached_from": "Second line of every vendor row on the VENDORS tab (G06-S13, :5723-5747).",
+   "permission": "",
+   "purpose": "Puts a vendor's quote count, acceptance rate and sync times on one clipped line and, when the last sync left an error, adds a red line that expands to the full text with a copy button.",
+   "primary_action": "none",
+   "loading": "n/a",
+   "empty": "n/a",
+   "error": "raw",
+   "feedback": "none",
+   "confirms_destructive": "n/a",
+   "narrow": "risky",
+   "design_system": "old",
+   "redesign": "Replace with a status badge on the row ('Connected', 'Needs attention', 'Checking…') and move the full error text, with a copy button that confirms, into the vendor's connection section. Keep both sync times and the 'no result recorded' note available there (their source text is pinned by tool/rules/vendorhealth.test.mjs)."
   }
  ],
  "problems": [
@@ -543,7 +562,7 @@
    "screen": "G06-S1",
    "where": "lib/features/admin/admin_hotel_desk.dart:4142",
    "quote": "Text('Move to:',",
-   "experience": "The footer is one Row (:4056): three buttons sized to their labels, the label 'Move to:' and an Expanded block of seven chips. The fixed part needs about 500px. On a phone (~326px inside the dialog) the chips get no width and the row overflows, so the status chips cannot be used. At the dialog's full 900px width the chips have about 370px and wrap to three or four lines, taking height from the list of quotations inside a dialog capped at 640px. tool/build/check_toolbars.mjs passes this Row because it contains an Expanded.",
+   "experience": "The footer is one Row (:4056): three buttons sized to their labels, the label 'Move to:' and an Expanded block of seven chips. The fixed part needs about 500px. On a phone (~326px inside the dialog) the chips get no width and the row overflows, so the status chips cannot be used. At the dialog's full 900px width the chips have about 370px and wrap to three or four lines, taking height from the list of quotations inside a dialog capped at 640px. tool/build/check_toolbars.mjs does not catch this Row: the guard only looks at Rows that contain a Spacer and no Expanded, Flexible or Wrap.",
    "fix": "Make the footer a wrapping action bar: one primary button, a 'More' menu, and a single 'Change status' menu instead of seven chips."
   },
   {
@@ -653,7 +672,7 @@
    "screen": "G06-S4",
    "where": "lib/features/admin/admin_hotel_desk.dart:4349",
    "quote": "label: Text(issued.isEmpty ? 'Issue voucher' : 'Open voucher',",
-   "experience": "One press of 'Issue voucher' allocates a numbered customer voucher with no summary of who it is for and no confirmation. (Pressing again is safe — the server returns the same number — but the first press cannot be taken back.) Same finding as G04-P30 for the Vouchers tab.",
+   "experience": "One press of 'Issue voucher' allocates a numbered customer voucher with no summary of who it is for and no confirmation (the shared helper's own note speaks of a 'confirmation', lib/features/admin/voucher_action.dart:28, but there is none). (Pressing again is safe — the server returns the same number — but the first press cannot be taken back.) Same finding as G04-P30 for the Vouchers tab.",
    "fix": "Confirm before the first issue with the traveller, service and supplier reference shown; keep 'Open voucher' as a direct link afterwards. Numbering and money rules unchanged."
   },
   {
@@ -663,7 +682,7 @@
    "screen": "G06-S4",
    "where": "lib/features/admin/voucher_action.dart:38",
    "quote": "openExternal(link.url);",
-   "experience": "The voucher opens in a new tab only after the network call returns, which browsers treat as an unrequested pop-up and may block; nothing on the card then gives a link to click, only 'Voucher {number}' and a snackbar behind the dialog. Any failure other than 'not ready' prints the raw exception text (lib/features/admin/voucher_action.dart:71). Shared code, already recorded as G04-P52 and G04-P53; it affects this screen the same way.",
+   "experience": "The voucher opens in a new tab only after the network call returns, which browsers treat as an unrequested pop-up and may block; the card then shows only 'Voucher {number}' and an 'Open voucher' button that repeats the same call-then-open path, plus a snackbar behind the dialog; there is no plain link to click. Any failure other than 'not ready' prints the raw exception text (lib/features/admin/voucher_action.dart:71). Shared code, already recorded as G04-P52 and G04-P53; it affects this screen the same way.",
    "fix": "After issuing, show 'Open' and 'Download' links on the card itself and plain-language errors."
   },
   {
@@ -683,7 +702,7 @@
    "screen": "G06-S5",
    "where": "lib/features/admin/admin_hotel_desk.dart:4452",
    "quote": "duration: const Duration(seconds: 20)));",
-   "experience": "After confirming, the only sign of work is a snackbar ('Telling the vendor to issue…') behind the dialog. 'Need booking' and 'Payment received' stay enabled, so an agent who sees nothing happen can open the dialog and send the supplier the same instruction again. The same is true of 'Approve' ('Approving…', :5139-5141).",
+   "experience": "After confirming, the only sign of work is a snackbar ('Telling the vendor to issue…') behind the dialog, and it leaves after 20 seconds although the call may wait up to 90 (lib/data/admin_api.dart:75-76) — for the rest of that time nothing on screen says anything is happening. 'Need booking' and 'Payment received' stay enabled, so an agent who sees nothing happen can open the dialog and send the supplier the same instruction again. The same is true of 'Approve' ('Approving…', :5139-5141).",
    "fix": "Put the pressed button into a busy state and block a second send until the first has answered."
   },
   {
@@ -703,7 +722,7 @@
    "screen": "G06-S5",
    "where": "lib/features/admin/admin_hotel_desk.dart:4475",
    "quote": "content: Text('${pay ? 'Issue request' : 'Booking request'} '",
-   "experience": "On failure the message is 'Issue request failed: ' plus the server's text. It does not say whether the supplier's sheet was already updated, so staff cannot tell whether to retry or to phone.",
+   "experience": "On failure the message is 'Issue request failed: ' plus the server's text. It does not say whether the supplier's sheet was already updated, so staff cannot tell whether to retry or to phone. When the wait simply runs out, the same heading is put in front of a message that says the opposite (G06-P82).",
    "fix": "State what is known ('Nothing was sent' or 'The sheet may have been updated — check before retrying') in plain words."
   },
   {
@@ -878,12 +897,12 @@
   },
   {
    "id": "G06-P40",
-   "severity": "major",
+   "severity": "minor",
    "category": "label-jargon",
    "screen": "G06-S12",
    "where": "lib/features/admin/admin_hotel_desk.dart:5566",
    "quote": "'Suppliers moved from \"hotelVendors\" to \"vendors\" — the '",
-   "experience": "The banner explains itself with database collection names — 'Suppliers moved from \"hotelVendors\" to \"vendors\"' — and a failure reads 'Could not migrate: ' plus raw exception text (:5537).",
+   "experience": "The banner explains itself with database collection names — 'Suppliers moved from \"hotelVendors\" to \"vendors\"' — and a failure reads 'Could not migrate: ' plus raw exception text (:5537). The heading and the button are in plain words and the banner only appears while un-moved suppliers exist, so staff can still act on it.",
    "fix": "Say 'Some suppliers from the old supplier list are not shown here yet' and 'Add them to this list'."
   },
   {
@@ -973,7 +992,7 @@
    "screen": "G06-S13",
    "where": "lib/features/admin/admin_hotel_desk.dart:5748",
    "quote": "trailing: Row(mainAxisSize: MainAxisSize.min,",
-   "experience": "Each row has five unlabelled icons in a line, with the red delete icon next to edit; clicking the row itself does nothing, unlike the REQUESTS table where a row opens. There is no search, sort or status filter on the list.",
+   "experience": "Each row has up to five icon-only buttons in a line (a tooltip is their only label), with the red delete icon next to edit; clicking the row itself does nothing, unlike the REQUESTS table where a row opens. There is no search, sort or status filter on the list.",
    "fix": "Row click opens the vendor; other actions in a row menu with Delete last and separated; add search and filters."
   },
   {
@@ -1073,7 +1092,7 @@
    "screen": "G06-S18",
    "where": "lib/features/admin/admin_hotel_desk.dart:6522",
    "quote": "content: Text('Nothing was saved: $e')));",
-   "experience": "'Save' has no busy state. On success the dialog just closes. On failure the message is a snackbar with raw exception text on the page behind the dialog — the placement this same dialog's notes call out as invisible on a short window (:6345-6347) — so a refused save can look like a dead button.",
+   "experience": "'Save' has no visible busy state (a hidden double-press guard only, :6512-6513). On success the dialog just closes. On failure the message is a snackbar with raw exception text on the page behind the dialog — the placement this same dialog's notes call out as invisible on a short window (:6345-6347) — so a refused save can look like a dead button.",
    "fix": "Saving state on the button, an inline error at the top of the form, and a 'Vendor saved' toast."
   },
   {
@@ -1213,7 +1232,7 @@
    "screen": "G06-S24",
    "where": "lib/features/admin/admin_hotel_desk.dart:8015",
    "quote": "content: Text('Nothing was saved: $e')));",
-   "experience": "'Add hotel' and the edit pencil show to every desk user, but only super admins and service departments may save (firestore.rules:347). Others fill in the form and get 'Nothing was saved: ' plus exception text as a snackbar behind the dialog. 'Save' has no busy state and no success message.",
+   "experience": "'Add hotel' and the edit pencil show to every desk user, but only super admins and service departments may save (firestore.rules:347). Others fill in the form and get 'Nothing was saved: ' plus exception text as a snackbar behind the dialog. 'Save' has no visible busy state (a hidden double-press guard only, :8005-8006) and no success message.",
    "fix": "Hide or disable editing for users who cannot save; inline error and a 'Saved' toast."
   },
   {
@@ -1265,6 +1284,126 @@
    "quote": "'${r['booking'] ?? ''} · attempt ${r['attempts'] ?? 1} · '",
    "experience": "Each failure line is '{booking} · attempt {n} · {raw error}' at 11px with no date or time, limited to five, read once with no refresh. Staff cannot tell whether a failure is from five minutes or five weeks ago.",
    "fix": "Show the time of each failure, a plain reason, and a Refresh control."
+  },
+  {
+   "id": "G06-P79",
+   "severity": "blocker",
+   "category": "status-clarity",
+   "screen": "G06-S18",
+   "where": "lib/features/admin/admin_hotel_desk.dart:7357",
+   "quote": "'Leave all unticked and this vendor hears about every '",
+   "experience": "Under the service chips the form says 'Leave all unticked and this vendor hears about every request', and the next line repeats 'This vendor hears about every request' (lib/data/vendor_urls.dart:92-93). The form then saves an empty `services` list (:6479; lib/data/models/vendor.dart:204), and the server's supplier selection gives an empty list no requests at all (functions/request-fanout.js:1054-1060; pinned by tool/rules/gateway.test.mjs:242, 'every service unticked -> NO VENDOR MATCHED'). So a vendor saved the way the form invites receives no automatic requests. The console then gives two more answers: the VENDORS list and the details dialog fall back to the old single `service` field, which this form fills with 'hotel' (:6368, :6478), so the same vendor shows only under the Hotels desk chip and its details read 'Services: hotel'. (Read from the code and the server test; not run.)",
+   "fix": "Make the words match what the system does: require at least one service (inline message 'Choose at least one service'), or offer an explicit 'All services' choice that saves every service. The server rule stays as it is."
+  },
+  {
+   "id": "G06-P80",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G06-S18",
+   "where": "lib/features/admin/admin_hotel_desk.dart:7405",
+   "quote": "helperText: 'Higher first. Blank = unranked'),",
+   "experience": "The 'Priority' box says 'Higher first. Blank = unranked'. A blank box is saved as 0 (:6486), and the server orders suppliers inside a tier by the smaller number first, treating only a missing value as last (functions/request-fanout.js:1070-1071). So a blank vendor is placed ahead of every numbered one, and a vendor given 10 to put them first comes after vendors with 1, 2 or blank — and can be the one left out when the list is capped. The helper text is wrong on both points. (Read from the code; not run. Which direction is intended is a business decision — see the flags.)",
+   "fix": "Replace the free number with a control whose meaning is stated and true (an ordered 'Send to first' list, or '1 = first'), and show the resulting order in the vendor list. Server sorting unchanged unless the business decides otherwise."
+  },
+  {
+   "id": "G06-P81",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G06-S4",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4345",
+   "quote": "onPressed: () => _issueVoucher(r),",
+   "experience": "'Open voucher' is shown to every desk user once a voucher exists (:4341), on the stated ground that opening 'needs neither' permission (:4338-4340). But the button does not open a stored link: it makes the same server call as 'Issue voucher' (:4375-4376, POST /admin/voucher/{id}), and the server refuses that call without vouchers.issue or procurement.manage (server/app.js:926-927). A staff member without either right presses 'Open voucher', sees the spinner, and gets the server's refusal as raw text in a snackbar behind the dialog (lib/features/admin/voucher_action.dart:71). The voucher never opens. (Read from the code; not run.)",
+   "fix": "Open the stored voucher link directly for staff who may view the request, or show the button disabled with 'Ask a colleague who can issue vouchers'. Server permissions unchanged."
+  },
+  {
+   "id": "G06-P82",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G06-S5",
+   "where": "lib/data/admin_api.dart:108",
+   "quote": "'Still running — the Gateway is taking longer than '",
+   "experience": "When the server has not answered within the wait (90 seconds for these actions, lib/data/admin_api.dart:75-76), the gateway client raises 'Still running — the Gateway is taking longer than usual. It has NOT failed: check again shortly, do not re-click.' Every caller in this range prints that under a failure heading: 'Issue request failed: Still running — … It has NOT failed' (lib/features/admin/admin_hotel_desk.dart:4475-4476), the dialog titled 'Email not sent' (:5030), 'Could not send the code: …' (:6567), '{action} failed: …' (:6912). Staff are told it failed and that it has not failed in one message, and 'check again shortly' has nowhere to check: the request shows no sign that the supplier was told to issue until the supplier answers.",
+   "fix": "Treat 'still running' as its own state — 'Still sending. The result will appear here.' — keep the action locked, and show the outcome on the request when it lands."
+  },
+  {
+   "id": "G06-P83",
+   "severity": "major",
+   "category": "error-state",
+   "screen": "G06-S14",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5882",
+   "quote": ".update({'tokenOk': true});",
+   "experience": "'Test connection' is offered to every desk user (:5750-5753). When the supplier's sheet answers correctly, the code records that on the vendor (`tokenOk`, :5879-5882) inside the same try block as the web request — a write that needs the vendor-management right (firestore.rules:366-367). For a user without that right the write is refused, the catch treats it as a network failure, and the dialog reads 'Unreachable from this browser ([cloud_firestore/permission-denied] …). This can be a cross-origin limit rather than a real fault …' although the connection had just been confirmed. (Read from the code and the rules; not run.)",
+   "fix": "Show the result of the check first and treat the record-keeping write as best effort; or run the check on the server."
+  },
+  {
+   "id": "G06-P84",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G06-S19",
+   "where": "lib/features/admin/admin_hotel_desk.dart:7114",
+   "quote": "'ID $id — saved on the vendor record.',",
+   "experience": "'Create sheet' is available on 'Add vendor' before the vendor has ever been saved (:7646-7651). In that case the new sheet id is only put into the form (:7061-7062); the write to the vendor record is skipped because there is no record yet (:7069-7070). The result strip still says 'Sheet created. ID … — saved on the vendor record. Shared with {email} as Editor.' If staff then press 'Cancel', or 'Save' fails, a sheet exists in Drive and is already shared with the supplier while no vendor points at it — the orphan-sheet situation the code's own notes describe (:7055-7060).",
+   "fix": "On a new vendor, save the vendor as part of 'Create sheet' (or require Save first) and say exactly what was saved; warn before closing a form that holds an unsaved sheet."
+  },
+  {
+   "id": "G06-P85",
+   "severity": "major",
+   "category": "empty-state",
+   "screen": "G06-S13",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5687",
+   "quote": "child: Text('No vendors yet — add your first supplier.',",
+   "experience": "The list is narrowed by the desk chip in the page header (:5615-5620). When no supplier serves the chosen desk — for example 'Visas' when every vendor is tagged for other services — the tab shows 'No vendors yet — add your first supplier.' and hides 'Excel' and 'PDF' (:5645), although the supplier book is full. Nothing on the tab says a desk filter is applied. With a desk chosen, the exports also hold only that desk's suppliers without saying so (:5650, :5660).",
+   "fix": "Two different states: 'No suppliers serve {desk} yet' with 'Show all suppliers' and 'Add vendor', versus the first-use empty state. Show the active filter on the tab and name it in the export."
+  },
+  {
+   "id": "G06-P86",
+   "severity": "major",
+   "category": "status-clarity",
+   "screen": "G06-S16",
+   "where": "lib/features/admin/admin_hotel_desk.dart:6164",
+   "quote": "'${q.available ? _rs(q.rate) : 'not available'}'",
+   "experience": "'RECENT QUOTES' prints each quote's rate through the rupee formatter — 'MF-REQ-… · Rs 1,500 · Twin' — but `rate` is the number the supplier typed in their own currency (:374-376). A SAR 1,500 quote is listed as 'Rs 1,500'. The approve code in this same file records that reading a SAR figure as rupees once under-priced a stay by PKR 109,500 (:5117-5120); the quotation tile avoids it by showing the converted price, this list does not.",
+   "fix": "Show the supplier's figure with its own currency ('SAR 1,500') and, where the rate is known, the rupee equivalent."
+  },
+  {
+   "id": "G06-P87",
+   "severity": "major",
+   "category": "navigation-dead-end",
+   "screen": "G06-S8",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5074",
+   "quote": "if (!approved && q.status == ReviewDecision.pending.id) ...[",
+   "experience": "Once a quotation is approved its tile has no decision button at all — 'Revise', 'Reject', 'Reopen' and 'Approve' are all hidden (:5074-5094). An approval made on the wrong supplier cannot be taken back from the screen. The only route is indirect: 'Reopen' a rival quote and approve that one, which flips the first to rejected (:5162-5171). On a request with a single quotation there is no route. Meanwhile the customer's tracker shows the price and a vendor bill has been posted (business flag 1).",
+   "fix": "Offer 'Change approved supplier' / 'Undo approval' on the approved card, with a confirmation that states what happens to the customer's price and the vendor bill. The money rule behind it needs a business decision first."
+  },
+  {
+   "id": "G06-P88",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G06-S5",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4469",
+   "quote": "backgroundColor: waOk ? null : cc.ink800,",
+   "experience": "The half-failure message ('sheet updated, but WhatsApp did NOT go out — call them.') is given its own background colour, `cc.ink800` — the same navy every ordinary snackbar already has (lib/core/theme/app_theme.dart:303). The warning looks exactly like the success message; only the words, and 12 seconds on screen instead of 5, set it apart.",
+   "fix": "Use the warning style for a partial result, with a 'Call supplier' action, and keep it on the request until dismissed."
+  },
+  {
+   "id": "G06-P89",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G06-S8",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4746",
+   "quote": "Icon(Icons.verified,",
+   "experience": "The approved quotation is marked only by a faint green tint, a green border and a 15px tick beside the supplier's name (:4672-4689, :4744-4748). The word 'Approved' is nowhere on the tile and the tick has no tooltip. A rejected quote, or one sent back for a new price, is told apart only by a small red line among the cautions — 'Rejected — {reason} (by {email})' or 'Waiting on a revised quote — …' (lib/features/procurement/quote_comparison.dart:221-226).",
+   "fix": "Put a status badge on every card: 'Approved', 'Rejected', 'New price requested', 'Awaiting review'."
+  },
+  {
+   "id": "G06-P90",
+   "severity": "minor",
+   "category": "status-clarity",
+   "screen": "G06-S26",
+   "where": "lib/features/admin/admin_hotel_desk.dart:5745",
+   "quote": "? 'unknown — retrying on the next pull'",
+   "experience": "When a vendor's last error was only a dropped connection on the agency's side, the row is meant to stay neutral (:5739-5741). It shows, in red with the expand arrow, 'error: unknown — retrying on the next pull' (:7822-7825). Staff see a red 'error' on a supplier that has nothing wrong.",
+   "fix": "Show a neutral grey note ('Last check did not finish — trying again automatically') and keep red for real faults."
   }
  ],
  "business_flags": [
@@ -1345,8 +1484,8 @@
   },
   {
    "where": "lib/features/admin/admin_hotel_desk.dart:7357",
-   "what": "A vendor with no service ticked receives every request of every service.",
-   "why_odd": "Stated in the form's helper text, so intended — but it is the default for a new vendor saved in a hurry, and the opposite of what an empty selection usually means."
+   "what": "The form tells staff that a vendor with no service ticked 'hears about every request' (:7357; lib/data/vendor_urls.dart:92-93). The form saves an empty `services` list (:6479), and the server's supplier selection gives an empty list no requests at all (functions/request-fanout.js:1054-1060; tool/rules/gateway.test.mjs:242). Only an older record with NO `services` field receives everything.",
+   "why_odd": "The on-screen statement and the server rule are opposites. (The first audit pass recorded the on-screen statement as the rule; corrected on verification.) The console's own list filter uses a third rule — it falls back to the old `service` field (lib/data/models/vendor.dart:199-200). Decide which behaviour is wanted, then make the words match. See G06-P79."
   },
   {
    "where": "lib/features/admin/admin_hotel_desk.dart:6478",
@@ -1377,6 +1516,21 @@
    "where": "lib/features/admin/admin_hotel_desk.dart:6743",
    "what": "Gateway calls from the vendor form have fixed client time limits: 7 minutes for 'Sync tabs', 5 minutes for the dry run, 45 seconds for 'Make private', 10 seconds for the sheet-id write.",
    "why_odd": "The limits and the 'STILL RUNNING after seven minutes' wording are pinned by tool/rules/migratetab.test.mjs:243-248; they look arbitrary but are deliberate."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:4109",
+   "what": "'Need booking' and 'Payment received' are enabled whenever a quotation is approved and the user holds procurement.manage (:4109-4112, :4131-4134) — before any booking is filed, after one is filed, and after the document is issued.",
+   "why_odd": "Nothing in the UI orders the two steps or stops a repeat: the supplier can be told to issue before being asked to hold, or told twice. Whether the server refuses a repeat was not checked here. The confirmation itself calls the issue step not reversible (:4411-4412)."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:6486",
+   "what": "Vendor 'Priority' is saved as a whole number, blank as 0. The model's note says 'highest first … 0 means unranked' (lib/data/models/vendor.dart:127-128) and the form says 'Higher first. Blank = unranked' (:7405); the server sorts ascending and treats only a missing value as last (functions/request-fanout.js:1070-1071).",
+   "why_odd": "The console and the server disagree about direction and about what blank means. One of them is wrong; which is a business decision, not a wording choice. See G06-P80."
+  },
+  {
+   "where": "lib/features/admin/admin_hotel_desk.dart:4341",
+   "what": "'Open voucher' is deliberately shown to staff without vouchers.issue or procurement.manage (pinned by tool/rules/voucherperm.test.mjs:96-98), but it calls POST /admin/voucher/{id}, which the server gates on those two rights (server/app.js:926-927).",
+   "why_odd": "Either reopening a voucher is meant to be open to all desk staff (then the button should not go through the gated call) or it is not (then the button should not be offered). See G06-P81."
   }
  ],
  "must_keep": [
@@ -1491,6 +1645,26 @@
   {
    "behaviour": "Build guards apply to any rewording here: every character must exist in Montserrat and Nunito (tool/build/check_glyphs.mjs; this range already uses the single chevron › and no arrow), and check_toolbars.mjs / check_contrast.mjs must stay green.",
    "where": "lib/features/admin/admin_hotel_desk.dart:5368"
+  },
+  {
+   "behaviour": "Further build guards scan this file besides the ones named in the brief: tool/build/check_dialog_actions.mjs (no Spacer or Expanded as a direct child of a dialog's `actions:` list — the vendor details dialog has four action buttons, :6174-6247), tool/build/check_density.mjs (ceilings on padding and type size) and tool/build/check_sharing.mjs.",
+   "where": "tool/build/check_dialog_actions.mjs:19"
+  },
+  {
+   "behaviour": "The email-quotation button checks procurement.manage before `'action': 'emailQuote'` and is disabled, not hidden, without it — pinned by tool/rules/apigates.test.mjs:155-156 (the check must sit within 900 characters before the action).",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4995"
+  },
+  {
+   "behaviour": "'Open voucher' stays visible without either voucher permission (`issued.isNotEmpty ||`) — pinned by tool/rules/voucherperm.test.mjs:96-98; the same test requires the console and the server to name exactly the same two permissions (:102-109). Any change to G06-P81 must keep that test in step.",
+   "where": "lib/features/admin/admin_hotel_desk.dart:4341"
+  },
+  {
+   "behaviour": "Gateway calls are asynchronous: the API answers with a job id, the client polls `gatewayJobs/{jobId}` for the per-action wait in `kGatewayWait` (default 90 seconds), and a wait that runs out is reported as 'Still running … It has NOT failed', never as a failure. Backend contract — keep the wait table and the meaning.",
+   "where": "lib/data/admin_api.dart:75"
+  },
+  {
+   "behaviour": "Server rule pinned by test: a vendor whose `services` list is empty matches no request ('every service unticked -> NO VENDOR MATCHED'). The form's wording must follow the rule, not the other way round (G06-P79).",
+   "where": "tool/rules/gateway.test.mjs:242"
   }
  ],
  "backend": [
@@ -1788,6 +1962,36 @@
    "kind": "firestore-read",
    "name": "finTxns where refNo + voucher (duplicate check inside AdminRepo.autoPost) and finAccounts/{id} (seeded account check, :1050)",
    "where": "lib/features/admin/admin_providers.dart:1156"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "gatewayJobs/{jobId} get, polled every 1.5 s by adminGateway until the job finishes or the wait runs out",
+   "where": "lib/data/admin_api.dart:80"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/serviceRegistry (second half of marginPolicyProvider, per-service margin)",
+   "where": "lib/features/admin/admin_hotel_desk.dart:171"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "settings/docs stream (docSettingsProvider — document branding for the desk quotation PDF, read at admin_hotel_desk.dart:4976)",
+   "where": "lib/data/finance_providers.dart:70"
+  },
+  {
+   "kind": "firestore-read",
+   "name": "staff record of the signed-in user (staffSelfProvider — every permission check in this range: :4110, :4318, :5609, :6289)",
+   "where": "lib/features/admin/admin_providers.dart:44"
+  },
+  {
+   "kind": "http",
+   "name": "Google Sheets API v4, then the public CSV export — fallback reads inside SheetsSyncService.fetchRows after the gateway read fails (vendor diagnosis :6019, manual sync :5765)",
+   "where": "lib/data/sheets/sheets_sync.dart:175"
+  },
+  {
+   "kind": "firestore-write",
+   "name": "activity add (AdminRepo._log 'save' / 'delete' line written by saveDoc and deleteDoc — vendor and hotel saves, vendor delete)",
+   "where": "lib/features/admin/admin_providers.dart:612"
   }
  ],
  "refuted": []
