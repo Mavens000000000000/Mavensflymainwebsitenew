@@ -210,7 +210,7 @@ CSS = r'''
 .c1-btn{background:#fff;color:var(--ink800);border-color:#fff;gap:10px;white-space:nowrap}
 .c1-btn svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--wa);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .c1-btn:hover{background:var(--gold100);border-color:var(--gold100)}
-.page-hero .hero-credit{top:auto;bottom:14px;right:24px;font-size:11px;background:rgba(5,16,31,.6)}
+.page-hero .hero-credit{top:auto;bottom:14px;right:24px;font-size:11px;color:rgba(255,255,255,.92);background:rgba(5,16,31,.78)}
 .hero-more{background:var(--surface);border-bottom:1px solid var(--line)}
 .hero-more p{max-width:70ch;padding:22px 0;font-size:17px;line-height:1.7;color:var(--text2)}
 /* a banner action that jumps to the page's own form lands below the fixed header */
@@ -223,8 +223,7 @@ main form:target{scroll-margin-top:190px}
 }
 @media (max-width:640px){
   .page-hero .hero-scrim{background:linear-gradient(180deg,rgba(5,16,31,.78) 0%,rgba(5,16,31,.84) 55%,rgba(10,27,51,.92) 100%)}
-  .page-hero .hero-in{padding:18px 20px 46px}
-  .page-hero:not(:has(.hero-credit)) .hero-in{padding-bottom:28px}
+  .page-hero .hero-in{padding:18px 20px 28px}
   .page-hero h1{font-size:clamp(26px,7.4vw,28px);line-height:1.1;max-width:none}
   .page-hero .lede{font-size:15.5px;line-height:1.5;max-width:22em;margin-top:10px}
   .page-hero:has(+ .hero-more) .lede{-webkit-line-clamp:3;line-clamp:3}
@@ -233,14 +232,21 @@ main form:target{scroll-margin-top:190px}
   .page-hero .hero-facts span{padding:6px 10px;font-size:13px}
   .page-hero .hero-cta{margin-top:16px}
   .page-hero .c1-btn{width:100%;padding:0 12px}
-  .page-hero .hero-credit{right:20px;bottom:12px}
+  /* the photo credit leaves the corner and sits in the flow under the action, so a long credit can wrap */
+  .page-hero .hero-credit{position:relative;display:block;right:auto;bottom:auto;margin:-14px 20px 10px;padding:0;background:none;border-radius:0;text-align:right;line-height:1.4}
   /* package pages keep their fixed price bar with its own Enquire button on phones */
   body.page-detail .page-hero .hero-cta{display:none}
   .hero-more p{padding:16px 0;font-size:16px;line-height:1.65}
 }
+/* very short phones (320 by 568): the action moves above the chips so it stays in the first screen */
+@media (max-width:640px) and (max-height:600px){
+  .page-hero .hero-in{display:flex;flex-direction:column;padding-top:14px}
+  .page-hero .hero-cta{order:1}
+  .page-hero .hero-facts{order:2}
+}
 @media (max-width:360px){
   .page-hero .hero-in{padding-left:16px;padding-right:16px}
-  .page-hero .hero-credit{right:16px}
+  .page-hero .hero-credit{margin-left:16px;margin-right:16px}
   .page-hero .c1-btn{font-size:15px;padding:0 8px;gap:8px}
 }
 '''
