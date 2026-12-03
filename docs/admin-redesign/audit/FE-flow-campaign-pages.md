@@ -340,7 +340,7 @@ Blockers stop the job or put wrong information in front of customers; major ones
 4. **G12-P4 / BF-91 (E8). No 'Publish changes' on a live campaign**: Pause (advert lands on "ended") then Publish is the only path.
 5. **FE-7 (E9). A visitor can be told "received" while no lead reaches Leads & CRM**; no screen reports the gap.
 
-### Major (selected, 16)
+### Major (selected, 16; 19 with the three added on verification)
 
 6. **FE-6 (E10, E14).** Leads and results are filed under the hero headline text, not the campaign; renames split, shared headlines merge.
 7. **FE-5 (E2).** A new campaign starts on the Saudi promo's headline and fares.
@@ -407,6 +407,8 @@ New, from this study (proposed for the register; not yet BF ids):
 - **Q-FE-5 (FE-4).** Should air-ticket campaigns be able to change their form questions like the others, or should the editor say that the air-ticket form is fixed?
 - **Q-FE-6 (E9).** With 'Notify the team' off, should anyone be told of a campaign lead?
 - **Q-FE-7 (FE-5).** Should a new campaign start blank, or from a chosen template?
+- [added on verification] **Q-FE-8 (FE-12).** When a campaign enquiry is held on the Procurement Desk (pipeline off, manual sending, missing answer), should the campaign's people still be told at once that a customer is waiting?
+- [added on verification] **Q-FE-9 (FE-14).** Should 'Duplicate' copy the original's own questions, or should every copy start from the standard questions for its service?
 
 ## New findings (no problem id yet)
 
@@ -431,9 +433,9 @@ New, from this study (proposed for the register; not yet BF ids):
 
 **Documents.** A campaign is two documents written in one batch: the public `marketingPages/{slug}` (readable by anyone who knows the address) and the staff-only `campaignRouting/{slug}`, built by one function, `campaignDocuments` (`lib/data/models/marketing_page.dart:249-283`), which copies the routing's service key onto the page and the page's internal name onto the routing. Save also adds the address to `marketingPages/_index` for the build-time prerenderer (`admin_marketing.dart:1044-1047`). The routing is joined into the list by a second stream (`admin_marketing.dart:37-48`) held in a file-level variable `_routingBySlug` (`:73`), which the editor reads for its initial state (`:643-645`).
 
-**Draft vs live, field by field.** `MarketingPage.toMap` (`marketing_page.dart:196-222`) writes `draft`, `published`, `campaign` (when not null), `form` (when not null), `serviceKey` (when not empty), `startAt`, `endAt` (always, even when null), `seo`, counters (removed on edit, `admin_marketing.dart:1030-1034`). Publish (`_setStatus`, `:402-409`) copies only `draft` to `published`. The renderer reads `published` for the ten `contentKeys` (`campaign_screen.dart:298-299`) and the document's top-level `campaign`, `form`, `serviceKey`, `startAt`, `seo` directly (`:139-163`). Where both exist, the campaign block wins over the page-content line (badge `:522`, subtitle `:712-714`, fare note `:551-554`, FAQ `:560-565`, terms `:566-568`). The prerenderer reads `campaign` and `status` (`tool/seo/promo.mjs:139-143`).
+**Draft vs live, field by field.** `MarketingPage.toMap` (`marketing_page.dart:196-222`) writes `draft`, `published`, `campaign` (when not null), `form` (when not null), `serviceKey` (when not empty), `startAt`, `endAt` (always, even when null), `seo`, counters (removed on edit, `admin_marketing.dart:1030-1034`). (Corrected on verification: the list left out `status`, `internalName`, `createdBy` and `updatedAt`, which are also written on every Save; the editor passes the `status` and `published` it opened with, `admin_marketing.dart:980`, `:984`, and no `createdBy`, so Save writes it blank. This is FE-13.) Publish (`_setStatus`, `:402-409`) copies only `draft` to `published`. The renderer reads `published` for the ten `contentKeys` (`campaign_screen.dart:298-299`) and the document's top-level `campaign`, `form`, `serviceKey`, `startAt`, `seo` directly (`:139-163`). Where both exist, the campaign block wins over the page-content line (badge `:522`, subtitle `:712-714`, fare note `:551-554`, FAQ `:560-565`, terms `:566-568`). The prerenderer reads `campaign` and `status` (`tool/seo/promo.mjs:139-143`).
 
-**Visibility.** `liveNow` (`marketing_page.dart:135-141`); the renderer's ended test (`campaign_screen.dart:501-505`) also lets through any document whose `campaign.countdownAtIso` is in the future, whatever its status.
+**Visibility.** `liveNow` (`marketing_page.dart:135-141`); the renderer's ended test (`campaign_screen.dart:501-505`) also lets through any document whose `campaign.countdownAtIso` is in the future, whatever its status [added on verification: and whatever its `endAt`]. [added on verification] `firestore.rules:388-395`: `match /marketingPages/{slug}` with `allow get: if true;`, so the document of a draft, paused or archived campaign is readable by anyone who has the address; the rules comment leans on the renderer to hide it.
 
 **Submission.** `submitProcurementRequest` (`lib/data/submit_request.dart:76-145`): awaited `hotelRequests.add` with a 12 s bound; `hotelRequestStatus/{number}` and the CRM `inquiries` write (`deferred`) fire after, unawaited, errors swallowed. The generic form composes both halves with `composeMarketingSubmission` (`campaign_submission.dart`), which keeps ad-platform ids out of the vendor-facing map (`vendorSafe`). The CRM lead carries `campaign` (headline), `campaignId` (address), `source`, `dept`, `formAnswers`, `attribution`. Counters through `POST /campaign/track` (`server/app.js:2366-2411`): per-IP 60 a minute, slug-to-document cached 60 s, atomic increment.
 
@@ -444,7 +446,7 @@ New, from this study (proposed for the register; not yet BF ids):
 ## Open technical questions (not checked in this study)
 
 1. **When the website is built.** The quick first view of a campaign page is prepared at build time (`tool/seo/promo.mjs:224-231`). If builds are not run after every Publish or Pause, that first view can show a fare or an offer for a moment after Pause, or nothing special for a newly published campaign. This depends on the build and hosting schedule, which this study did not read.
-2. **Whether the public may write the CRM lead in every case.** FE-7 assumes the deferred CRM write can fail; how often it does (rules, network, the visitor closing the tab) needs a look at `firestore.rules` for `inquiries` creates and at real data, neither done here.
+2. **Whether the public may write the CRM lead in every case.** FE-7 assumes the deferred CRM write can fail; how often it does (rules, network, the visitor closing the tab) needs a look at `firestore.rules` for `inquiries` creates and at real data, neither done here. [added on verification] The rules file in the repository allows any create on `inquiries` (`firestore.rules:848-849`, `allow create: if true;`), so in the file the rules are not the cause; whether the deployed rules match the file was not checked, and the remaining causes (network, closed tab) still need real data.
 3. **FE-8 timing.** How long the routing stream takes to arrive after the list on a normal connection, and whether staff can open the editor in that time, needs a browser test.
 4. **FE-2 in practice.** How many campaigns have a future 'Booking OPENS at' while paused or in draft needs a read of the live campaign records, not done (read-only on the product, no data looked up).
 
