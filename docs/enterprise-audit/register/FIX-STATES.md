@@ -33,6 +33,13 @@ Use these exact phrases in `fix_status` for a master finding when its fix is one
   `fix_status`: "Partly fixed on the visible-fix branch (button repairs): the address no longer points at a missing page; whether tours can be booked online is the owner's decision"
   (NOT fixed: the seven tours are still offered in that list; no /book/<tour> pages exist.)
 
+## Form change. One further commit on the same branch (`claude/visible-bug-fixes-lceb3b`). Tested. Not live. In the approval pack as A6.
+- Booking and visa forms say 'received' and show a reference before anything is saved; a stalled or failed save is not reported (A05-02 and the issues merged with it).
+  `fix_status`: "Fixed and tested on the visible-fix branch (approval pack A6); awaiting the owner's approval"
+- Files of the wrong kind get a green tick, then are dropped or saved empty when the booking is sent (AQC-01).
+  `fix_status`: "Partly fixed on the visible-fix branch (approval pack A6): after a save the customer is told which documents were not attached, and a wrong kind of receipt is refused with the reason; a wrong kind of file still gets a tick when it is chosen"
+  (NOT fixed: the 600 KB limit; PDFs the staff console cannot open; checking the file kind at the moment it is chosen.)
+
 ## Design proposals — working prototype, in the approval pack as B1 to B5. Not on any branch that deploys.
 `fix_status`: "Design proposal B1/B2/B3/B4/B5 in the approval pack; awaiting the owner's approval"
 - B1: Home page first screen (no price or button in the first screen on a 360 px phone; main button dark on dark; long paragraph over a photograph).

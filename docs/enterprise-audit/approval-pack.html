@@ -85,9 +85,9 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 <header class="top">
   <p class="eyebrow">MavensFLY Travel &amp; Tours · updated 3 December 2026</p>
   <h1>Approval pack</h1>
-  <p class="intro">Ten changes a visitor would see, each shown as it is today and as proposed. <b>Nothing here is live.</b> The live site has not been touched. Tap any picture to open it full size.</p>
+  <p class="intro">Eleven changes a visitor would see, each shown as it is today and as proposed. <b>Nothing here is live.</b> The live site has not been touched. Tap any picture to open it full size.</p>
   <ul class="chips">
-    <li><b>5</b> visible bug fixes, ready on a branch</li>
+    <li><b>6</b> visible bug fixes, ready on a branch</li>
     <li><b>5</b> design proposals, built as a working prototype</li>
     <li><b>1</b> batch of invisible fixes, tested, waiting for your go-ahead</li>
     <li><b>2</b> buttons that did nothing, repaired and tested</li>
@@ -125,7 +125,7 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 
 <section class="block">
   <h2>What is on this page</h2>
-  <div class="scroll"><table class="index"><thead><tr><th>ID</th><th>Change</th><th>Kind</th></tr></thead><tbody><tr><td><a href="#a1">A1</a></td><td>The Umrah visa form that saves nothing</td><td><span class="tag crit">Critical bug</span></td></tr><tr><td><a href="#a2">A2</a></td><td>Visa countries and guides are listed twice</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a3">A3</a></td><td>“Live URL” note on 166 pages, breadcrumb that cannot be tapped</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a4">A4</a></td><td>Builder’s notes inside customer text</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a5">A5</a></td><td>“Book now” disappears from the three Umrah packages</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#b1">B1</a></td><td>Home page: the first screen</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b2">B2</a></td><td>Menus and footer that reach every service</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b3">B3</a></td><td>Proof strip and package cards</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b4">B4</a></td><td>Tours readable on a phone</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b5">B5</a></td><td>Visa cards that open their own page</td><td><span class="tag info">Design</span></td></tr></tbody></table></div>
+  <div class="scroll"><table class="index"><thead><tr><th>ID</th><th>Change</th><th>Kind</th></tr></thead><tbody><tr><td><a href="#a1">A1</a></td><td>The Umrah visa form that saves nothing</td><td><span class="tag crit">Critical bug</span></td></tr><tr><td><a href="#a2">A2</a></td><td>Visa countries and guides are listed twice</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a3">A3</a></td><td>“Live URL” note on 166 pages, breadcrumb that cannot be tapped</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a4">A4</a></td><td>Builder’s notes inside customer text</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a5">A5</a></td><td>“Book now” disappears from the three Umrah packages</td><td><span class="tag warn">Bug</span></td></tr><tr><td><a href="#a6">A6</a></td><td>“Booking received!” shown before anything is saved</td><td><span class="tag crit">Serious bug</span></td></tr><tr><td><a href="#b1">B1</a></td><td>Home page: the first screen</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b2">B2</a></td><td>Menus and footer that reach every service</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b3">B3</a></td><td>Proof strip and package cards</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b4">B4</a></td><td>Tours readable on a phone</td><td><span class="tag info">Design</span></td></tr><tr><td><a href="#b5">B5</a></td><td>Visa cards that open their own page</td><td><span class="tag info">Design</span></td></tr></tbody></table></div>
 </section>
 
 <h2 class="part">Part A · Bugs your visitors can see</h2>
@@ -208,6 +208,36 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 </div>
 <dl class="answers"><div><dt>What changes</dt><dd>The finished list is no longer rebuilt when the page opens, and the script’s template now carries the same “Book now” button, so it also stays when a visitor filters or sorts.</dd></div><div><dt>Why</dt><dd>The speed specialist found it while checking what scripts change after a page has loaded. I reproduced it in a browser before fixing it: 0 “Book now” buttons before, 3 after.</dd></div><div><dt>What improves</dt><dd>One tap from the package list to the booking form for Economy, Executive and VIP Umrah.</dd></div><div><dt>For the customer</dt><dd>Someone who has already decided can book without opening the package page first.</dd></div><div><dt>For the brand</dt><dd>The page shows what it was designed to show.</dd></div><div><dt>Search and speed</dt><dd>Slightly less work for the phone when the page opens. No address changes.</dd></div><div><dt>Existing functions</dt><dd>Filters, sorting, search and the “no packages match” message were re-tested and behave as before. The seven tours keep one button, because tours have no booking page. If you would rather not offer “Book now” here, choose “Not now”.</dd></div></dl>
 <fieldset class="decide"><legend>Your decision on A5</legend><label><input type="radio" name="d-a5" id="d-a5-y" value="approve"> Approve</label><label><input type="radio" name="d-a5" id="d-a5-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-a5" id="d-a5-n" value="not now"> Not now</label></fieldset>
+</article>
+<article class="item" id="a6">
+<div class="item-head"><span class="tag crit">Serious bug</span><h3><span class="num">A6</span> “Booking received!” shown before anything is saved</h3></div>
+<p class="lead">The booking form and the 19 visa application forms show “Booking received!” or “Application received!” and a reference number the moment the fields are valid. The record is saved after that. If the connection stalls, the customer keeps that screen while nothing has been saved. If the save is refused, the booking form jumps back to the top of the page with its message far below, and the visa form goes on saying “Application received!”.</p>
+<p class="weak"><b>Weakness today.</b> A customer who has just paid by bank transfer can be told “received”, with a reference that exists nowhere, for a booking your team never gets. In the first pictures the connection has stalled: nothing is saved on either side.</p>
+<div class="tabs" role="group" aria-label="Screen width"><button type="button" class="tab" data-group="a6" data-view="mobile" aria-pressed="true">Phone</button><button type="button" class="tab" data-group="a6" data-view="tablet" aria-pressed="false">Tablet</button><button type="button" class="tab" data-group="a6" data-view="desktop" aria-pressed="false">Desktop</button></div>
+<div class="pair narrow" data-view="mobile" data-group="a6">
+<figure><figcaption class="today">Today</figcaption><a href="shots/a6-sending--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="shots/a6-sending--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<div class="pair" data-view="tablet" data-group="a6" hidden>
+<figure><figcaption class="today">Today</figcaption><a href="shots/a6-sending--current-tablet.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--current-tablet.jpg" alt="Today, tablet width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="shots/a6-sending--proposed-tablet.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--proposed-tablet.jpg" alt="Proposed, tablet width" loading="lazy"></a></figure>
+</div>
+<div class="pair" data-view="desktop" data-group="a6" hidden>
+<figure><figcaption class="today">Today</figcaption><a href="shots/a6-sending--current-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--current-desktop.jpg" alt="Today, desktop width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="shots/a6-sending--proposed-desktop.jpg" target="_blank" rel="noopener"><img src="shots/a6-sending--proposed-desktop.jpg" alt="Proposed, desktop width" loading="lazy"></a></figure>
+</div>
+<h4>When the save is refused: booking form</h4>
+<div class="pair narrow" data-view="mobile" data-group="a6x0">
+<figure><figcaption class="today">Today</figcaption><a href="shots/a6-refused--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-refused--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="shots/a6-refused--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-refused--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<h4>When the save is refused: visa application</h4>
+<div class="pair narrow" data-view="mobile" data-group="a6x1">
+<figure><figcaption class="today">Today</figcaption><a href="shots/a6-visa-refused--current-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-visa-refused--current-mobile.jpg" alt="Today, phone width" loading="lazy"></a></figure>
+<figure><figcaption class="new">Proposed</figcaption><a href="shots/a6-visa-refused--proposed-mobile.jpg" target="_blank" rel="noopener"><img src="shots/a6-visa-refused--proposed-mobile.jpg" alt="Proposed, phone width" loading="lazy"></a></figure>
+</div>
+<dl class="answers"><div><dt>What changes</dt><dd>Three states. While sending: “Sending your booking… Please keep this page open until you see your booking reference.” Once saved: “Booking received!” with the reference, exactly as today. After 20 seconds with no save: “This is taking longer than usual. Your booking is not confirmed yet. Keep this page open, or send your details to us on WhatsApp now.” If the save is refused: back to the form, everything still filled in, and beside the Submit button “We could not send your booking. Your details are still on this page. Please try again, or send them to us on WhatsApp.” After a save, any document that could not be attached is named. The visa forms say “application” in place of “booking”.</dd></div><div><dt>Why</dt><dd>Four specialists reported it and two independent re-checks reproduced it. I then tested 16 cases on both forms with the site’s own in-memory test switch: normal save, stalled connection, refused save and wrong kinds of file. Nothing touched your database.</dd></div><div><dt>What improves</dt><dd>Nobody is told “received” for a booking that was not saved, and nobody loses what they typed.</dd></div><div><dt>For the customer</dt><dd>They always know whether the booking reached you, and what to do if it did not.</dd></div><div><dt>For the brand</dt><dd>No customer arrives with a reference your staff cannot find.</dd></div><div><dt>Search and speed</dt><dd>No effect.</dd></div><div><dt>Existing functions</dt><dd>What is saved is unchanged: same records, same fields, same reference format. The form never sends twice by itself, so it cannot create a second booking. Every page was compared before and after at phone and desktop width: all 336 views identical. These words are new and customers will read them: to reword any of them, choose “Change it” and tell me.</dd></div></dl>
+<fieldset class="decide"><legend>Your decision on A6</legend><label><input type="radio" name="d-a6" id="d-a6-y" value="approve"> Approve</label><label><input type="radio" name="d-a6" id="d-a6-c" value="change it (I will say how)"> Change it</label><label><input type="radio" name="d-a6" id="d-a6-n" value="not now"> Not now</label></fieldset>
 </article>
 
 <h2 class="part">Part B · Design proposals</h2>
@@ -359,7 +389,7 @@ textarea{width:100%;font:inherit;font-size:15px;line-height:1.5;color:var(--ink)
 </section>
 </div>
 <script>
-const IDS = ["batch1", "repairs", "a1", "a2", "a3", "a4", "a5", "b1", "b2", "b3", "b4", "b5"];
+const IDS = ["batch1", "repairs", "a1", "a2", "a3", "a4", "a5", "a6", "b1", "b2", "b3", "b4", "b5"];
 // Screen-width tabs: show the matching pair inside the same group.
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   const g = b.dataset.group;

@@ -73,6 +73,18 @@ ITEMS = [
                ("For the brand", "The page shows what it was designed to show."),
                ("Search and speed", "Slightly less work for the phone when the page opens. No address changes."),
                ("Existing functions", "Filters, sorting, search and the “no packages match” message were re-tested and behave as before. The seven tours keep one button, because tours have no booking page. If you would rather not offer “Book now” here, choose “Not now”.")]),
+ dict(part="A", id="A6", tag="Serious bug", cls="crit", title="“Booking received!” shown before anything is saved",
+      lead="The booking form and the 19 visa application forms show “Booking received!” or “Application received!” and a reference number the moment the fields are valid. The record is saved after that. If the connection stalls, the customer keeps that screen while nothing has been saved. If the save is refused, the booking form jumps back to the top of the page with its message far below, and the visa form goes on saying “Application received!”.",
+      dir=FIX, shot="a6-sending", views=["mobile", "tablet", "desktop"],
+      extra_shots=[("a6-refused", "When the save is refused: booking form", ["mobile"]), ("a6-visa-refused", "When the save is refused: visa application", ["mobile"])],
+      weak="A customer who has just paid by bank transfer can be told “received”, with a reference that exists nowhere, for a booking your team never gets. In the first pictures the connection has stalled: nothing is saved on either side.",
+      answers=[("What changes", "Three states. While sending: “Sending your booking… Please keep this page open until you see your booking reference.” Once saved: “Booking received!” with the reference, exactly as today. After 20 seconds with no save: “This is taking longer than usual. Your booking is not confirmed yet. Keep this page open, or send your details to us on WhatsApp now.” If the save is refused: back to the form, everything still filled in, and beside the Submit button “We could not send your booking. Your details are still on this page. Please try again, or send them to us on WhatsApp.” After a save, any document that could not be attached is named. The visa forms say “application” in place of “booking”."),
+               ("Why", "Four specialists reported it and two independent re-checks reproduced it. I then tested 16 cases on both forms with the site’s own in-memory test switch: normal save, stalled connection, refused save and wrong kinds of file. Nothing touched your database."),
+               ("What improves", "Nobody is told “received” for a booking that was not saved, and nobody loses what they typed."),
+               ("For the customer", "They always know whether the booking reached you, and what to do if it did not."),
+               ("For the brand", "No customer arrives with a reference your staff cannot find."),
+               ("Search and speed", "No effect."),
+               ("Existing functions", "What is saved is unchanged: same records, same fields, same reference format. The form never sends twice by itself, so it cannot create a second booking. Every page was compared before and after at phone and desktop width: all 336 views identical. These words are new and customers will read them: to reword any of them, choose “Change it” and tell me.")]),
  dict(part="B", id="B1", tag="Design", cls="info", title="Home page: the first screen",
       lead="On the most common Android screen size (360 by 800) today’s first screen shows a headline and a long paragraph. There is no price and no button until the visitor scrolls. The main button is dark navy on a dark photograph.",
       dir=DES, shot="b1-home-first-screen", views=["mobile", "small", "tablet", "desktop"], option_b="b1-home-option-b",
@@ -210,9 +222,9 @@ page = f'''<title>MavensFLY Approval Pack</title>
 <header class="top">
   <p class="eyebrow">MavensFLY Travel &amp; Tours · updated 3 December 2026</p>
   <h1>Approval pack</h1>
-  <p class="intro">Ten changes a visitor would see, each shown as it is today and as proposed. <b>Nothing here is live.</b> The live site has not been touched. Tap any picture to open it full size.</p>
+  <p class="intro">Eleven changes a visitor would see, each shown as it is today and as proposed. <b>Nothing here is live.</b> The live site has not been touched. Tap any picture to open it full size.</p>
   <ul class="chips">
-    <li><b>5</b> visible bug fixes, ready on a branch</li>
+    <li><b>6</b> visible bug fixes, ready on a branch</li>
     <li><b>5</b> design proposals, built as a working prototype</li>
     <li><b>1</b> batch of invisible fixes, tested, waiting for your go-ahead</li>
     <li><b>2</b> buttons that did nothing, repaired and tested</li>

@@ -1,0 +1,320 @@
+{
+ "commit": "36bb94a",
+ "note": "Saves simulated with the site's in-memory test switch (window.__MF_FIREBASE_STUB__); nothing left the browser. writes = records the fake database received.",
+ "results": {
+  "booking_dormant": {
+   "doneShown": true,
+   "formShown": false,
+   "heading": "Booking received!",
+   "refVisible": true,
+   "ref": "MF-REQ-261203-9691",
+   "sendingNote": null,
+   "slowWa": null,
+   "error": null,
+   "docsNote": null,
+   "submitDisabled": false,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [],
+   "writeRef": null,
+   "leaveGuard": false,
+   "errors": []
+  },
+  "booking_saving": {
+   "doneShown": true,
+   "formShown": false,
+   "heading": "Sending your booking…",
+   "refVisible": false,
+   "ref": "MF-REQ-261203-4616",
+   "sendingNote": [
+    "Please keep this page open until you see your booking reference."
+   ],
+   "slowWa": null,
+   "error": null,
+   "docsNote": null,
+   "submitDisabled": true,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [],
+   "writeRef": null,
+   "leaveGuard": true
+  },
+  "booking_saved": {
+   "doneShown": true,
+   "formShown": false,
+   "heading": "Booking received!",
+   "refVisible": true,
+   "ref": "MF-REQ-261203-8416",
+   "sendingNote": null,
+   "slowWa": null,
+   "error": null,
+   "docsNote": null,
+   "submitDisabled": false,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [
+    "bookings",
+    "bookings/SIMDOC1/documents",
+    "bookings/SIMDOC1/documents",
+    "bookings/SIMDOC1/documents"
+   ],
+   "writeRef": "MF-REQ-261203-8416",
+   "leaveGuard": false,
+   "errors": []
+  },
+  "booking_stall_early": {
+   "doneShown": true,
+   "formShown": false,
+   "heading": "Sending your booking…",
+   "refVisible": false,
+   "ref": "MF-REQ-261203-8982",
+   "sendingNote": [
+    "Please keep this page open until you see your booking reference."
+   ],
+   "slowWa": null,
+   "error": null,
+   "docsNote": null,
+   "submitDisabled": true,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [],
+   "writeRef": null,
+   "leaveGuard": true
+  },
+  "booking_stall_slow": {
+   "doneShown": true,
+   "formShown": false,
+   "heading": "Sending your booking…",
+   "refVisible": false,
+   "ref": "MF-REQ-261203-8982",
+   "sendingNote": [
+    "Please keep this page open until you see your booking reference.",
+    "This is taking longer than usual. Your booking is not confirmed yet. Keep this page open, or send your details to us on WhatsApp now.",
+    "Send on WhatsApp"
+   ],
+   "slowWa": "https://wa.me/923257359610?text=Assalam o Alaikum! I am trying to book \"Economy Umrah\" on the website and it is taking a long time to send. ",
+   "error": null,
+   "docsNote": null,
+   "submitDisabled": true,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [],
+   "writeRef": null,
+   "leaveGuard": true,
+   "errors": []
+  },
+  "booking_refused": {
+   "doneShown": false,
+   "formShown": true,
+   "heading": null,
+   "refVisible": false,
+   "ref": "MF-REQ-261203-3010",
+   "sendingNote": null,
+   "slowWa": null,
+   "error": {
+    "text": "We could not send your booking. Your details are still on this page. Please try again, or send them to us on WhatsApp. Send on WhatsApp",
+    "inViewport": true,
+    "top": 515
+   },
+   "docsNote": null,
+   "submitDisabled": false,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [],
+   "writeRef": null,
+   "leaveGuard": false
+  },
+  "booking_retry_ok": {
+   "doneShown": true,
+   "formShown": false,
+   "heading": "Booking received!",
+   "refVisible": true,
+   "ref": "MF-REQ-261203-7806",
+   "sendingNote": null,
+   "slowWa": null,
+   "error": null,
+   "docsNote": null,
+   "submitDisabled": false,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [
+    "bookings",
+    "bookings/SIMDOC1/documents",
+    "bookings/SIMDOC1/documents",
+    "bookings/SIMDOC1/documents"
+   ],
+   "writeRef": "MF-REQ-261203-7806",
+   "leaveGuard": false,
+   "errors": []
+  },
+  "booking_wrong_docs": {
+   "doneShown": true,
+   "formShown": false,
+   "heading": "Booking received!",
+   "refVisible": true,
+   "ref": "MF-REQ-261203-9549",
+   "sendingNote": null,
+   "slowWa": null,
+   "error": null,
+   "docsNote": "2 documents were not attached: Passport-size photograph, Passport (front page scan). Only photos (PNG, JPG, WebP) and PDFs under 600 KB can be sent here. Please send them to us on WhatsApp with your reference.",
+   "submitDisabled": false,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [
+    "bookings",
+    "bookings/SIMDOC1/documents"
+   ],
+   "writeRef": "MF-REQ-261203-9549",
+   "leaveGuard": false
+  },
+  "booking_wrong_receipt": {
+   "doneShown": false,
+   "formShown": true,
+   "heading": null,
+   "refVisible": false,
+   "ref": "MF-REQ-261203-8145",
+   "sendingNote": null,
+   "slowWa": null,
+   "error": {
+    "text": "We could not send your booking. Your payment receipt could not be used. Please choose a photo (PNG/JPG/WebP) or a PDF. Your other details are still on this page. Send on WhatsApp",
+    "inViewport": true,
+    "top": 330
+   },
+   "docsNote": null,
+   "submitDisabled": false,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [],
+   "writeRef": null,
+   "leaveGuard": false
+  },
+  "visa_dormant": {
+   "stepShown": [
+    4
+   ],
+   "progressNow": [],
+   "heading": "Application received!",
+   "refVisible": true,
+   "ref": "MF-REQ-261203-5125",
+   "sendingNote": null,
+   "error": null,
+   "donePay": "Our visa team is reviewing your application — you will get the confirmed fee and payment details on WhatsApp or email, usually within a few working hours.",
+   "docsNote": null,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [],
+   "writeRef": null,
+   "errors": []
+  },
+  "visa_saving": {
+   "stepShown": [
+    4
+   ],
+   "progressNow": [],
+   "heading": "Sending your application…",
+   "refVisible": false,
+   "ref": "MF-REQ-261203-9793",
+   "sendingNote": [
+    "Please keep this page open until you see your application reference."
+   ],
+   "error": null,
+   "donePay": "Our visa team is reviewing your application — you will get the confirmed fee and payment details on WhatsApp or email, usually within a few working hours.",
+   "docsNote": null,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [],
+   "writeRef": null
+  },
+  "visa_saved": {
+   "stepShown": [
+    4
+   ],
+   "progressNow": [],
+   "heading": "Application received!",
+   "refVisible": true,
+   "ref": "MF-REQ-261203-3520",
+   "sendingNote": null,
+   "error": null,
+   "donePay": "Our visa team is reviewing your application — you will get the confirmed fee and payment details on WhatsApp or email, usually within a few working hours.",
+   "docsNote": null,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [
+    "bookings",
+    "bookings/SIMDOC1/documents",
+    "bookings/SIMDOC1/documents"
+   ],
+   "writeRef": "MF-REQ-261203-3520",
+   "errors": []
+  },
+  "visa_stall_slow": {
+   "stepShown": [
+    4
+   ],
+   "progressNow": [],
+   "heading": "Sending your application…",
+   "refVisible": false,
+   "ref": "MF-REQ-261203-4767",
+   "sendingNote": [
+    "Please keep this page open until you see your application reference.",
+    "This is taking longer than usual. Your application is not confirmed yet. Keep this page open, or send your details to us on WhatsApp now.",
+    "Send on WhatsApp"
+   ],
+   "error": null,
+   "donePay": "Our visa team is reviewing your application — you will get the confirmed fee and payment details on WhatsApp or email, usually within a few working hours.",
+   "docsNote": null,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [],
+   "writeRef": null
+  },
+  "visa_refused": {
+   "stepShown": [
+    3
+   ],
+   "progressNow": [
+    "3"
+   ],
+   "heading": null,
+   "refVisible": false,
+   "ref": "MF-REQ-261203-4583",
+   "sendingNote": null,
+   "error": {
+    "text": "We could not send your application. Your details are still on this page. Please try again, or send them to us on WhatsApp. Send on WhatsApp",
+    "inViewport": true,
+    "top": 330
+   },
+   "donePay": "Our visa team is reviewing your application — you will get the confirmed fee and payment details on WhatsApp or email, usually within a few working hours.",
+   "docsNote": null,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [],
+   "writeRef": null
+  },
+  "visa_retry_ok": {
+   "stepShown": [
+    4
+   ],
+   "progressNow": [],
+   "heading": "Application received!",
+   "refVisible": true,
+   "ref": "MF-REQ-261203-7767",
+   "sendingNote": null,
+   "error": null,
+   "donePay": "Our visa team is reviewing your application — you will get the confirmed fee and payment details on WhatsApp or email, usually within a few working hours.",
+   "docsNote": null,
+   "typedPhoneKept": "0300 1234567",
+   "writes": [
+    "bookings",
+    "bookings/SIMDOC1/documents"
+   ],
+   "writeRef": "MF-REQ-261203-7767",
+   "errors": []
+  },
+  "visa_wrong_doc": {
+   "stepShown": [
+    4
+   ],
+   "progressNow": [],
+   "heading": "Application received!",
+   "refVisible": true,
+   "ref": "MF-REQ-261203-4643",
+   "sendingNote": null,
+   "error": null,
+   "donePay": "Our visa team is reviewing your application — you will get the confirmed fee and payment details on WhatsApp or email, usually within a few working hours.",
+   "docsNote": "One document was not attached: Passport copy — first page (valid 6+ months). Only photos (PNG, JPG, WebP) and PDFs under 600 KB can be sent here. Please send it to us on WhatsApp with your reference.",
+   "typedPhoneKept": "0300 1234567",
+   "writes": [
+    "bookings",
+    "bookings/SIMDOC1/documents"
+   ],
+   "writeRef": "MF-REQ-261203-4643"
+  }
+ }
+}

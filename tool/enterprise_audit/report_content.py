@@ -43,8 +43,9 @@ TOP = [
              "waiting for your approval as A1 in the approval pack.",
      "refs": ["A01-01"]},
     {"title": "Booking and visa forms say “received” too early",
-     "text": "“Booking received!” and a reference appear before anything is saved. If the save fails or the connection stalls, nobody is told. The "
-             "same forms refuse photos over 600 KB, tick files of the wrong kind and then drop them, and accept PDF receipts the staff console cannot open.",
+     "text": "“Booking received!” and a reference appear before anything is saved. If the save fails or the connection stalls, nobody is told. "
+             "That part is now repaired and tested, and waits for your approval as A6. Still open: the same forms refuse photos over 600 KB, tick "
+             "files of the wrong kind, and accept PDF receipts the staff console cannot open.",
      "refs": ["A05-02", "A15-08", "AQC-01", "A17-05"]},
     {"title": "Enquiries that are never saved or counted",
      "text": "The hotel, flight, group-ticket, transport and contact forms, and the Enquire panel on every page, keep nothing unless the visitor "
@@ -97,9 +98,10 @@ DONE = [
      "text": "Eight commits covering eleven findings a visitor cannot see: security headers, one-step redirects, forms kept out of Google again, a "
              "correct sitemap, fonts served by your own site, the top picture loaded first. Every page was compared before and after at phone and "
              "desktop width: 334 of 336 views identical, the other 2 a repaired “&amp;”."},
-    {"title": "Five bugs visitors can see (A1 to A5)", "status": "Awaiting approval",
+    {"title": "Six bugs visitors can see (A1 to A6)", "status": "Awaiting approval",
      "text": "The Umrah visa form that saves nothing; visa countries and guides listed twice; the “Live URL” note on 166 pages and a breadcrumb that "
-             "could not be tapped; builder’s notes inside customer text; and “Book now” removed from the three Umrah package cards by a script."},
+             "could not be tapped; builder’s notes inside customer text; “Book now” removed from the three Umrah package cards by a script; and "
+             "booking and visa forms that said “received” before anything was saved."},
     {"title": "Two buttons that did nothing", "status": "Tested",
      "text": "The 228 “Copy” buttons beside the bank details on the 19 visa application pages (0 worked, now all 228 do), and the booking form’s "
              "Package list, which pointed the address bar at a page that does not exist."},
@@ -161,8 +163,8 @@ ROADMAP = [
      "goal": "Agree what comes first, and approve every visible change from screenshots before it is built for real.",
      "tasks": [
          {"status": "Completed", "text": "Priorities set: {{count:Critical}} critical and {{count:High}} high-priority findings."},
-         {"status": "Completed", "text": "Approval pack published: five visible bug fixes and five design proposals, each shown today beside proposed."},
-         {"status": "Awaiting approval", "text": "Your twelve decisions in the approval pack.",
+         {"status": "Completed", "text": "Approval pack published: six visible bug fixes and five design proposals, each shown today beside proposed."},
+         {"status": "Awaiting approval", "text": "Your thirteen decisions in the approval pack.",
           "need": "Needs you: open the approval pack and choose an answer under each item."},
      ]},
     {"day": 3, "title": "Core technical fixes", "status": "Partly done",
@@ -173,10 +175,10 @@ ROADMAP = [
           "need": "Needs you: “put them live”."},
          {"status": "Tested", "text": "Two button repairs: Copy on the visa application pages, and the booking form’s Package list.",
           "refs": ["AQC-03", "AQC-04"], "need": "Needs you: “put them live”."},
-         {"status": "Awaiting approval", "text": "Five visible bug fixes, A1 to A5.", "refs": ["A01-01", "A07-12", "A15-09", "A06-06"]},
-         {"status": "Not started", "text": "An honest sending state on the booking and visa forms: “Sending…” until the record is saved, “received” "
-                                           "only then, and after 30 seconds “Try again” or WhatsApp.",
-          "refs": ["A05-02"], "need": "Needs you: approve the new on-screen wording."},
+         {"status": "Awaiting approval", "text": "Six visible bug fixes, A1 to A6. A6 is the honest sending state on the booking and visa forms: "
+                                                 "“Sending…” until the record is saved, “received” only then, a plain warning if it stalls, and the "
+                                                 "reason beside the Submit button if it fails.",
+          "refs": ["A01-01", "A07-12", "A15-09", "A06-06", "A05-02"], "need": "Needs you: approve or reword the new on-screen words in A6."},
          {"status": "Not started", "text": "Uploads: shrink photos in the browser so phone pictures fit, and refuse a wrong kind of file when it is "
                                            "chosen, not after Submit.", "refs": ["A15-08", "AQC-01"]},
          {"status": "Not started", "text": "Form repairs with nothing new to look at: accept numbers typed as +92, keep “Continue on WhatsApp” on "
@@ -422,12 +424,13 @@ STATUS = [
               "and after: only the intended differences, no new error."],
      "items": ["Invisible fixes: 8 commits, 336 page views compared, 334 identical.",
                "Visible bug fixes A1 to A4: 4 commits.",
-               "“Book now” on the Umrah cards (A5) and two button repairs: 3 commits, 336 page views compared, 334 identical, the other 2 the restored buttons."]},
+               "“Book now” on the Umrah cards (A5) and two button repairs: 3 commits, 336 page views compared, 334 identical, the other 2 the restored buttons.",
+               "The honest sending state on the booking and visa forms (A6): 1 commit, 16 simulated cases, 336 page views compared, all identical."]},
     {"n": 6, "title": "Design improvements proposed", "status": "Completed",
-     "text": ["Five proposals (B1 to B5) built as a working prototype, plus the five visible bug fixes (A1 to A5). Each is shown today beside "
+     "text": ["Five proposals (B1 to B5) built as a working prototype, plus the six visible bug fixes (A1 to A6). Each is shown today beside "
               "proposed at phone, tablet and desktop width, with what changes, why, and what it does for the customer, the brand, search and existing functions."]},
     {"n": 7, "title": "Design improvements approved", "status": "Awaiting approval",
-     "text": [f"None yet. Twelve decisions wait in the [approval pack]({PACK})."]},
+     "text": [f"None yet. Thirteen decisions wait in the [approval pack]({PACK})."]},
     {"n": 8, "title": "Design improvements implemented", "status": "Not started",
      "text": ["None on the live site, by your rule. The proposals exist only as a prototype on a private copy. The real build starts from what you approve."]},
     {"n": 9, "title": "Technical SEO improvements", "status": "Tested",
@@ -473,7 +476,7 @@ STATUS = [
     {"n": 19, "title": "Remaining problems", "status": "Not started",
      "text": ["{{count:notstarted}} of the {{count:masters}} findings are not started. On the Findings tab choose State: Not started to list them."]},
     {"n": 20, "title": "Pending approvals", "status": "Awaiting approval",
-     "text": [f"Twelve decisions in the [approval pack]({PACK}), and the facts and choices listed under Your decisions."]},
+     "text": [f"Thirteen decisions in the [approval pack]({PACK}), and the facts and choices listed under Your decisions."]},
     {"n": 21, "title": "Future 30-day roadmap", "status": "Completed",
      "text": ["Written. See Roadmap: weeks 2 to 5."]},
 ]
@@ -486,9 +489,9 @@ TASKS = [
     {"status": "Completed", "text": "Approval pack with today-versus-proposed screenshots."},
     {"status": "Tested", "text": "Invisible technical fixes (branch `claude/homepage-travel-redesign-lceb3b` of the site repository)."},
     {"status": "Tested", "text": "Visible bug fixes and button repairs (branch `claude/visible-bug-fixes-lceb3b`)."},
-    {"status": "Awaiting approval", "text": "Your twelve decisions in the approval pack."},
+    {"status": "Awaiting approval", "text": "Your thirteen decisions in the approval pack."},
     {"status": "Not started", "text": "Building the approved design on the real site."},
-    {"status": "Not started", "text": "Form repairs that change wording customers read (the honest sending state)."},
+    {"status": "Tested", "text": "The honest sending state on the booking and visa forms (A6 in the approval pack; its words need your approval)."},
     {"status": "Not started", "text": "Content corrections that need your facts: year, Hajj page, policies, fees, registration number."},
     {"status": "Blocked", "text": "Search Console, Analytics, Tag Manager, Business Profile, Cloudflare: no access."},
     {"status": "Blocked", "text": "Database rules and backups: need your explicit go-ahead and your Firebase account."},
@@ -497,11 +500,12 @@ TASKS = [
 ]
 
 # ---------------------------------------------------------------------------- decisions
-APPROVALS_INTRO = [f"Twelve choices wait in the [approval pack]({PACK}). Each shows today beside proposed. Choose under each item, then copy your answers into our chat."]
+APPROVALS_INTRO = [f"Thirteen choices wait in the [approval pack]({PACK}). Each shows today beside proposed. Choose under each item, then copy your answers into our chat."]
 APPROVALS = [
     "**Invisible fixes:** put them live, or not yet.",
     "**Two button repairs:** put them live, or not yet.",
-    "**A1** Umrah visa form · **A2** lists shown twice · **A3** “Live URL” note and breadcrumb · **A4** builder’s notes · **A5** “Book now” on the Umrah cards.",
+    "**A1** Umrah visa form · **A2** lists shown twice · **A3** “Live URL” note and breadcrumb · **A4** builder’s notes · **A5** “Book now” on the Umrah "
+    "cards · **A6** “Sending…” until a booking is really saved.",
     "**B1** home first screen (two options) · **B2** menus and footer · **B3** proof strip and package cards · **B4** tours on phones · **B5** visa cards.",
 ]
 DECISIONS_INTRO = "Facts and choices nobody else can supply. Each one unlocks the findings beside it."
@@ -523,10 +527,10 @@ DECISIONS = [
      "text": "Book, Enquire and Request a quote all open a form that will not submit without a bank receipt, before any price is confirmed. And should "
              "the seven tours be bookable online at all? Today they are offered in the booking form with no booking page."},
     {"title": "The words the booking form shows while it sends", "refs": ["A05-02"],
-     "text": "Today the form says “Booking received!” before anything is saved. I propose three states. While sending: “Sending your booking… "
-             "Please keep this page open.” Once saved: “Booking received!” with the reference, as now. If it has not saved after 30 seconds: "
-             "“We could not send your booking. Your details are still on this page. Try again, or send them to us on WhatsApp.” Approve or reword "
-             "these and I will build and test the change on a branch."},
+     "text": "Built, tested and shown as A6 in the approval pack. While sending: “Sending your booking… Please keep this page open until you see "
+             "your booking reference.” After 20 seconds with no save: “This is taking longer than usual. Your booking is not confirmed yet. Keep this "
+             "page open, or send your details to us on WhatsApp now.” If the save is refused: “We could not send your booking. Your details are "
+             "still on this page. Please try again, or send them to us on WhatsApp.” Customers will read these words, so approve or reword them."},
     {"title": "The mahram rule, and the other rules stated as current", "refs": ["A09-02", "A09-08"],
      "text": "The visa page asks whether women under 45 need a mahram and does not answer; two guides say the opposite of each other. Tell me the rule "
              "you want stated and its official source."},

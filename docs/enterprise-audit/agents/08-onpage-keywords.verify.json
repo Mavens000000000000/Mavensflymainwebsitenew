@@ -18,6 +18,76 @@
    "final_status": "verified",
    "final_approval": "owner-visual",
    "corrections": {}
+  },
+  {
+   "id": "A08-03",
+   "verdict": "reclassified",
+   "note": "The counts reproduce from evidence/inventory.json: 37 real pages with '2026' in the title (20 /visas/<country>, 12 /umrah-packages/<city>, /umrah-packages, /tours, /umrah-cost-from-pakistan, /package/umrah-executive-10, /package/umrah-vip-7), 13 descriptions, 20 pages with a 'prices 2026' sub-heading, and only /ramadan-umrah-packages-2027 and /services/ramadan-umrah-2027 with '2027'. index.html line 404 and services/index.html line 198 carry the '...in 2026?' question. I fetched https://www.trips.pk/umrah/umrah-packages-lahore/ on 3 Dec 2026: its title is 'Umrah Packages from Lahore 2026–27 | Prices & Hotels', as the specialist read it. What I do not accept is the label. On 3 December 2026 a title that says 2026 is still true; it becomes stale on 1 January. 'The less clicked result' is a judgement, not a measurement - no click or ranking data exists for this site. The colleague's identical finding A01-13 was settled as Medium / recommendation and this one should carry the same label. The fix itself is sound, provided the owner confirms the 2027 prices and visa fees before any page is relabelled 2027.",
+   "final_severity": "Medium",
+   "final_status": "recommendation",
+   "final_approval": "owner-content",
+   "corrections": {
+    "why": "From 1 January 2027 a title that says 2026 will read as last year's price. People booking a January-March 2027 Umrah are searching now, and the competing pages seen already say 2026-27. Whether this costs clicks today has not been measured (no Search Console access)."
+   }
+  },
+  {
+   "id": "A08-04",
+   "verdict": "reclassified",
+   "note": "hajj-packages/index.html: the title (line 20) and main heading (line 133) say 'Hajj Packages Pakistan'; line 135 says 'Explainer only — no Hajj packages sold here'; the button on line 144 and the heading on line 157 still say 'Register your interest'. 'Monday 30 November 2026' is in the visible page four times, not three (lines 158, 163, 167 and 175, two of them inside closed question panels) and twice more in the hidden question-and-answer data on line 86. Line 163 still says to register 'now rather than after that window closes' and that the government quota 'was reported full in September 2026'. I fetched the Arab News article the specialist cites: published 4 September 2026, headline 'Pakistan sets Nov. 20 deadline to select and pay for private Hajj packages' - so the page's date is itself doubtful, and either date has passed. grep over the site: the only link to /hajj-packages is in 404.html; it is in sitemap.xml. The facts are right; High is too much for a page that no menu, footer or content page links to, and the colleague's same finding (A01-12) stands at Medium. The fix must not name a licence holder or partner unless the owner supplies one.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {
+    "evidence": "The page gives the deadline 'Monday 30 November 2026' four times in the visible text (lines 158, 163, 167, 175) and twice in the hidden question-and-answer data (line 86), not three times. Everything else in the evidence stands."
+   }
+  },
+  {
+   "id": "A08-05",
+   "verdict": "reclassified",
+   "note": "umrah-packages/index.html line 136 is the heading 'Umrah packages, all-in.'; line 138 says '5–21 days' and 'Departures from 11 cities'; line 146 suggests 'Baku' and 'Maldives'; the list on line 171 holds 10 cards (3 Umrah, 7 tours) and the earlier browser run on the local copy showed all 10 at once. 'What is the cheapest Umrah package' occurs once in the file, on line 89 inside the FAQPage block, and the rendered page had no question panels. inventory.json: 488 words, 61 content links in, 167 menu links in, no sub-heading in the page body. The page links to seven duration pages and the three package pages, to no city page, not to the cost page and not to the Ramadan page. I fetched the trips.pk Lahore page: 17 sections, a price table by duration and hotel class, named hotels, 13 questions - as described. So every fact holds. Two things do not: (1) the statement that hidden question-and-answer data 'is against Google's rules for that feature' - the colleague check on A07-10 found Google stopped showing that feature in May 2026, so the reason to act is that customers cannot read answers already written, not a Google penalty; (2) High. Nothing on the page is broken; the list, filters and package links all work, and the mixed list is deliberate (the bottom-bar tab is called 'Packages' and the filter text mentions tours). What is proposed is a content rebuild on judgement, with no measurement that the present page loses enquiries. Medium, with the three checkable defects (hidden answers, '5–21 days', '11 cities' against 12 city pages) kept as verified.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-visual",
+   "corrections": {
+    "why": "This is the page that should answer 'Umrah packages' searches and turn visitors into WhatsApp enquiries. Seven tours in the same list blur what the page is about, and six answers that are already written cannot be read by any customer. (Do not rely on a Google rule here: Google no longer shows the question-and-answer feature in results for sites like this one.)",
+    "solution": "Keep the design and the working filters. 1) Heading that says what the page is, e.g. 'Umrah Packages from Pakistan — Prices and What Is Included' (add the year only once the owner has confirmed 2027 prices). 2) Show the three Umrah packages first; before moving the seven tours to /tours, check that every tour is listed there and that the bottom-bar 'Packages' tab still makes sense. 3) Add a short comparison table and links to the 12 city pages, the Ramadan page and the cost page. 4) Show the six questions and answers on the page. 5) Correct '5–21 days' and '11 cities' to what is actually offered."
+   }
+  },
+  {
+   "id": "A08-06",
+   "verdict": "confirmed",
+   "note": "Titles checked in the files: '15-Day Umrah Package Pakistan from PKR 285,000' (/umrah-packages/15-days-umrah) against '15-Day Economy Umrah Package Pakistan — from PKR 285,000' (/package/umrah-economy-15). The 14-day page says on line 137 that it is the 15 days / 14 nights Economy package, 'which is why it is also searched as a 14-day Umrah package'. The 5-day and 7-day pages both open with the 8 days / 7 nights VIP package at PKR 695,000. INVENTORY.md lines 433, 600, 601 give 0.830, 0.523 and 0.520. The short-packages page contradicts itself: line 137 'Our shortest fixed Umrah package is the 10-day Executive', line 157 'Our shortest standard Umrah package is 8 days / 7 nights (VIP...)'. /umrah-packages/21-days-umrah line 137 says 'We do not publish a fixed 21-day Umrah package' and 'No fixed 21-day from-price is published here', while /ramadan-offer line 137 sells 'a 21-day package' at PKR 550,000. All ten pages are in sitemap.xml, each with its own canonical address. The merge plan is a business choice and is rightly sent to the owner, with the sensible condition that Search Console is checked before any redirect. 'What Google calls doorway pages' is the specialist's reading of the 14-day page, not a ruling by Google; treat it as a risk, not a fact.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A08-07",
+   "verdict": "confirmed",
+   "note": "All 12 /travel-agency-in-<city> files: line 137 reads 'MavensFly is a <City> travel agency', each has 'our <City> agency' once and 'our <City> desk' twice, and the 11 non-Lahore files each say 'Our registered office is in Lahore' (twice: once in the page, once in the hidden data). Six descriptions begin 'Best Umrah and travel agency in' - Faisalabad, Islamabad, Karachi, Lahore, Multan, Peshawar - so five of the 11 affected pages, the sixth being Lahore. I re-ran the specialist's sim.py over evidence/main_text.json: 22-25% of each agency page's five-word runs also sit on the same city's Umrah page, as stated; the colleague check on A13-02 reproduced 0.59-0.73 similarity between the non-Lahore agency pages. inventory.json: each agency page has exactly one content link in, from its own /umrah-packages/<city> page, and the reverse; all are in sitemap.xml. I fetched Google's spam-policies page today: the sentence quoted under 'Doorway abuse' is there word for word. Same subject as A13-01 and A13-02 (both High). The specialist offers two honest options and leaves the choice to the owner, which is right; the redirect targets exist.",
+   "final_severity": "High",
+   "final_status": "verified",
+   "final_approval": "owner-decision",
+   "corrections": {}
+  },
+  {
+   "id": "A08-08",
+   "verdict": "confirmed",
+   "note": "The five titles are as quoted (line 20 of each file). inventory.json: /visas/saudi-arabia-umrah has 486 words, 48 content links in and the footer link on 167 pages; /umrah-visa-assistance has 635 words, seven question panels, is in sitemap.xml and has no link from any page. The mahram wording: 'For women under 45: mahram details per current policy' is on three pages (/umrah-visa-assistance, /visas/saudi-arabia-umrah and /apply-visa/saudi-arabia-umrah); the guide says 'Women no longer require a mahram under current Saudi rules, though some airlines and agents still ask'. So it is three pages against one, not one against one, which makes the point slightly stronger. guides/umrah-visa-requirements-pakistan/index.html line 129 does show /assets/visa-paris.jpg. The specialist correctly ties the merge to the form on /visas/saudi-arabia-umrah being repaired first (A01-01) and leaves the mahram rule to the owner or a qualified person rather than stating it. Which address survives should be decided with Search Console data, as the solution says.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "owner-content",
+   "corrections": {}
+  },
+  {
+   "id": "A08-09",
+   "verdict": "confirmed",
+   "note": "grep: 25 files (19 apply-visa, 3 book, account, news, reviews) have no robots meta tag; the only noindex tags on the site are on the 404 page and the six redirect stubs. robots.txt as served allows everything except /admin, and nginx.conf sends no X-Robots-Tag, so these pages are open to indexing - whether Google has in fact indexed any of them is not known and the specialist does not claim it. sitemap.xml contains none of /apply-visa, /book, /account or /news, and does contain /reviews (line 105). inventory.json summary.near_duplicates_ge_0_5 has 179 pairs: 169 are /apply-visa pairs and 3 are /book pairs (0.943), as stated. Folder listing: forms exist for cambodia, oman, sri-lanka and vietnam with no /visas page; /visas pages exist for france, germany, greece, italy and spain with no form. apply-visa/uae/index.html line 135 holds 'This visa application page does not exist'; the earlier browser run showed it hidden. reviews/index.html says 'No reviews published yet.' The noindex tag is invisible to visitors, so approval 'none' is right for that part; the specialist correctly sends the visible part (Apply buttons, country lists) to the owner. Same ground as A07-03 and A07-16.",
+   "final_severity": "Medium",
+   "final_status": "verified",
+   "final_approval": "none",
+   "corrections": {}
   }
  ],
  "added_issues": [],

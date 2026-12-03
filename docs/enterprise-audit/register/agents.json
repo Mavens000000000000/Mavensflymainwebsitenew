@@ -93,16 +93,16 @@
    "Who can change the website today, and how long does a price change take from decision to live?"
   ],
   "issues_reported": 20,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 2,
-   "corrected": 1,
-   "reclassified": 0,
+   "confirmed": 12,
+   "corrected": 6,
+   "reclassified": 2,
    "refuted": 0,
-   "unverified": 17,
-   "added": 0
+   "unverified": 0,
+   "added": 1
   },
-  "skeptic_overall": "Check in progress: verdicts so far cover A01-01 to A01-03 only; the remaining issues are still being re-checked at source."
+  "skeptic_overall": "This is a reliable report. Every count I re-ran reproduced (148 pages with no saving script, 79 of 167 pages reachable from the home page, 40 visa cards, 204 copies of one price in 45 files, the empty Tag Manager container, the Umrah visa form that saves nothing), the calendar dates match public reports, and I found no invented figure, no claim about what Google has indexed and no licence or review stated as fact. Nothing was refuted. The corrections are overstatements and fix details rather than wrong facts: the Umrah visa payment step does carry an optional WhatsApp button, 678 (not 875) WhatsApp links open an empty chat, and 'no visitor data' should read 'nothing reaches Google'. The main things to fix are in the remedies: do not raise the 600 KB upload limit (files are stored inside database records), do not put the empty reviews page and the placeholder policies in the menu before they are mended, mend the lead source record before loading it on every page, and treat wiring the Umrah visa form to the database and the visible 'prices checked on' line as owner-approved changes rather than silent technical ones; the 2026-in-titles item is a job to do before 1 January, not a fault that exists today."
  },
  {
   "agent": "02",
@@ -179,14 +179,14 @@
   "issues_reported": 12,
   "verified_by_skeptic": false,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
+   "confirmed": 1,
+   "corrected": 1,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 12,
+   "unverified": 10,
    "added": 0
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "Draft in progress: verdicts are being added one at a time; this text is replaced when the check is complete."
  },
  {
   "agent": "03",
@@ -669,14 +669,14 @@
   "issues_reported": 22,
   "verified_by_skeptic": false,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
+   "confirmed": 12,
+   "corrected": 2,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 22,
+   "unverified": 8,
    "added": 0
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "IN PROGRESS - interim save; verdicts for the remaining issues are still being checked at the source."
  },
  {
   "agent": "08",
@@ -764,14 +764,14 @@
   "issues_reported": 18,
   "verified_by_skeptic": false,
   "tally": {
-   "confirmed": 0,
+   "confirmed": 2,
    "corrected": 0,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 18,
+   "unverified": 16,
    "added": 0
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "Draft in progress: verdicts are being added as each issue is re-checked at the source; this text is replaced when the check is complete."
  },
  {
   "agent": "09",
@@ -1123,14 +1123,14 @@
   "issues_reported": 9,
   "verified_by_skeptic": false,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
+   "confirmed": 2,
+   "corrected": 3,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 9,
+   "unverified": 4,
    "added": 0
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "DRAFT - verdicts for A12-06 to A12-09 and the missed findings are still being written."
  },
  {
   "agent": "13",
@@ -1211,16 +1211,16 @@
    "Can you supply 6–10 real photos: the building from the road, the entrance and signboard, the reception desk, the team, and real groups (with their permission)?"
   ],
   "issues_reported": 17,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 3,
-   "corrected": 2,
+   "confirmed": 10,
+   "corrected": 6,
    "reclassified": 1,
    "refuted": 0,
-   "unverified": 11,
-   "added": 0
+   "unverified": 0,
+   "added": 2
   },
-  "skeptic_overall": "IN PROGRESS — partial save; remaining verdicts follow."
+  "skeptic_overall": "This is a careful, honest report: every count I re-ran (name, address and phone variants, city-page similarity, inbound links, the broken logo address, the missing map, hours and social links) came out as stated, nothing about Google's index, rankings, reviews or licences is asserted as fact, and no advice involves fake reviews, fake addresses or new doorway pages. Its weak points are few: the 'no map' finding was rated High on an undocumented claim about how Google proves a location (now Medium), the old-address finding leans on web-index searches I could not reproduce and proposes changing a redirect on that evidence alone, and the profile checklist tells the owner to add distant cities as a service area, which Google's own guideline (about two hours' drive) does not support. The main thing to fix is that service-area advice, together with the two fixes that would lose working behaviour if applied as written (the city-page redirects that leave 11 self-pointing links, and sending profile visitors to a page with no lead-source script). Several findings repeat colleagues' work (A07-09, A07-11, A08-07, A03-18, A02-03) and should be merged, and the report missed that the staff console still holds a review queue the public page cannot show (A13-91)."
  },
  {
   "agent": "14",
@@ -1594,16 +1594,16 @@
    "Who should be the named contact if a customer or researcher reports a security problem?"
   ],
   "issues_reported": 13,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
-   "reclassified": 0,
+   "confirmed": 3,
+   "corrected": 7,
+   "reclassified": 3,
    "refuted": 0,
-   "unverified": 13,
-   "added": 0
+   "unverified": 0,
+   "added": 3
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "A careful, honest report: every factual claim I re-checked at source held, including the live headers, the nginx inheritance fault, the failure scenarios (re-run locally) and the dependency audit, and the specialist says plainly what was not tested. Its weaknesses are severity and fixes. Four of six Highs are Medium on the brief's scale (missing headers on both hosts, PDF receipts, the privacy page), and several recommended fixes would break working behaviour as written: switching off Email/Password sign-in would lock all staff out because the console has no Google sign-in, a plain copy of the Firebase files would stop every form saving, the example database rule would refuse staff-created records, and one proposed customer sentence is untrue. The free-plan quota is stated as fact although the repository contradicts itself. The main thing to fix is the sign-in assumption, and the report missed two tracker problems: a phone number alone reveals a customer's hotel, price and flight dates, and a stranger can write a false 'cancelled' status that the Track page will show."
  },
  {
   "agent": "18",
@@ -1686,16 +1686,16 @@
    "How do you count WhatsApp enquiries today: labels, a sheet, or not at all?"
   ],
   "issues_reported": 17,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 2,
-   "corrected": 0,
+   "confirmed": 11,
+   "corrected": 6,
    "reclassified": 0,
    "refuted": 0,
-   "unverified": 15,
-   "added": 0
+   "unverified": 0,
+   "added": 1
   },
-  "skeptic_overall": "In progress."
+  "skeptic_overall": "This is a reliable report: every one of the 17 issues stands, and I reproduced each High and Critical finding myself on the local copy, in the code, in the public container or with the Dart SDK. No figure, id, credential or indexing claim is invented, lab numbers are labelled as lab numbers, and what could not be seen is said plainly. Six issues need a correction rather than a change of verdict; the one that matters is A18-07, whose website fix as worded (store the time as text) would break the 30-day first-touch rule it sits beside. The gap worth closing before any tag is published is A18-91: the report advises leaving GA4 Enhanced measurement on, which would send the names and phone numbers held in the form-built WhatsApp links to Google."
  },
  {
   "agent": "19",
@@ -1801,14 +1801,14 @@
   "issues_reported": 14,
   "verified_by_skeptic": false,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
-   "reclassified": 0,
+   "confirmed": 3,
+   "corrected": 4,
+   "reclassified": 1,
    "refuted": 0,
-   "unverified": 14,
+   "unverified": 6,
    "added": 0
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "PLACEHOLDER"
  },
  {
   "agent": "QC",
@@ -1894,15 +1894,15 @@
    "Will a staging copy of the site and a test database be set up (A05-11)? Without it the real save can only be tested on the live site, which I recommend against."
   ],
   "issues_reported": 9,
-  "verified_by_skeptic": false,
+  "verified_by_skeptic": true,
   "tally": {
-   "confirmed": 0,
-   "corrected": 0,
-   "reclassified": 0,
+   "confirmed": 6,
+   "corrected": 1,
+   "reclassified": 2,
    "refuted": 0,
-   "unverified": 9,
-   "added": 0
+   "unverified": 0,
+   "added": 2
   },
-  "skeptic_overall": ""
+  "skeptic_overall": "This is a reliable report: I re-ran every failure myself on the local copy and all nine issues reproduced, with citations that match the source and no invented figures, no claims about Google, and no advice that breaks a hard rule. Its limits are stated honestly: the saved path was simulated through the site's own test hook, never the real database. Two labels were too strong (the wrong-file-type issue is Medium, not High, because how often it happens was not measured and the pickers already filter; the Track link idea is Low), and the test-pack recommendation must add its tests folder to .dockerignore or the scripts would be published, and must not offer a live test submit under approval 'none'. Two small failures were missed and are added: the visa form confirms a receipt it discarded, and Enter does nothing in the booking and visa forms."
  }
 ]

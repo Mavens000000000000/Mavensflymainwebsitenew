@@ -73,7 +73,7 @@
  {
   "mid": "M-005",
   "theme": "Lead capture and forms",
-  "title": "'Book', 'Enquire' and 'Request a quote' all open a form that will not submit without a bank receipt, before any price is confirmed",
+  "title": "'Book', 'Enquire' and 'Request a quote' all open the booking form, which wants a bank receipt or cash before any price is confirmed",
   "primary": "A15-07",
   "members": [
    "A15-07",
@@ -83,7 +83,7 @@
   "severity": "High",
   "status": "verified",
   "approval": "owner-decision",
-  "note": "Three specialists, one cause, one remedy: add a third payment choice, 'confirm the price with me first', as the visa form already has. This changes how bookings are taken, so it is the owner's decision; no price is changed.",
+  "note": "Three specialists, one cause, one remedy: add a third payment choice, 'confirm the price with me first', as the visa form already has. This changes how bookings are taken, so it is the owner's decision; no price is changed. Title corrected after the skeptics' re-checks: the form can be finished without a receipt by choosing cash at the Lahore office, and documents can be sent on WhatsApp instead; the defect is the gap between the button's words, the default path and the promise 'before you pay anything'.",
   "fix_status": "Not started"
  },
  {
@@ -97,8 +97,8 @@
   ],
   "severity": "High",
   "status": "verified",
-  "approval": "none",
-  "note": "Merged: both tested the same 600 KB limit. Accepted fix is to shrink photos in the browser before upload, which changes nothing on screen; offering 'send the receipt on WhatsApp' is a visible addition and needs separate approval. How the files are stored is M-107.",
+  "approval": "owner-content",
+  "note": "Merged: both tested the same 600 KB limit. Accepted fix is to shrink photos in the browser before upload, which changes nothing on screen; offering 'send the receipt on WhatsApp' is a visible addition and needs separate approval. How the files are stored is M-107. Approval changed on the skeptic's ruling: shrinking the photo in the browser is invisible and can be prepared first, but the new message and a WhatsApp route for the receipt are wording a visitor sees. Raising the limit is not the fix: the files are stored inside database records (M-107).",
   "fix_status": "Not started"
  },
  {
@@ -109,10 +109,10 @@
   "members": [
    "AQC-01"
   ],
-  "severity": "High",
+  "severity": "Medium",
   "status": "verified",
   "approval": "owner-content",
-  "note": "Kept separate from the 600 KB limit (M-006): different cause (the file type is not checked when chosen) and a different fix.",
+  "note": "Kept separate from the 600 KB limit (M-006): different cause (the file type is not checked when chosen) and a different fix. Lowered from High to Medium by the skeptic, who reproduced every part: how often a customer picks a refused file type was not measured, the three booking pages already filter the picker, and the 19 visa forms have no link to them today. Check the type at the moment of choosing first; test on a real iPhone and Android phone before narrowing the visa boxes.",
   "fix_status": "Not started"
  },
  {
@@ -123,10 +123,10 @@
   "members": [
    "A17-05"
   ],
-  "severity": "High",
+  "severity": "Medium",
   "status": "verified",
   "approval": "none",
-  "note": "Single report, read from the code of both sides. A fix in the staff console only; nothing a customer sees changes.",
+  "note": "Single report, read from the code of both sides. A fix in the staff console only; nothing a customer sees changes. Lowered from High to Medium by the skeptic: the code facts hold, but the file is stored, not lost, and the cost is one WhatsApp follow-up for a customer who uploads a PDF. How many do is not known.",
   "fix_status": "Not started"
  },
  {
@@ -138,16 +138,16 @@
    "A03-09",
    "A15-11"
   ],
-  "severity": "High",
+  "severity": "Medium",
   "status": "verified",
   "approval": "owner-visual",
-  "note": "Two specialists found the same faulty error rule; they rated it High and Medium. Ruled High because on the contact form a mistyped number gives a dead button with no explanation. The messages already exist on the pages; approval is asked because visitors will now see them.",
+  "note": "Two specialists found the same faulty error rule and rated it High and Medium. First ruled High; the skeptic reproduced it and lowered it to Medium, and that is adopted: only a visitor who presses with an empty or wrong field is affected, the contact page still offers Call and WhatsApp beside the form, and the visa forms are not linked from anywhere. The messages already exist on the pages; approval is asked because visitors will now see them.",
   "fix_status": "Not started"
  },
  {
   "mid": "M-010",
   "theme": "Lead capture and forms",
-  "title": "After 'Check options', 'Continue on WhatsApp' lands below the screen on the home form and Enquire panel, so the tap seems to do nothing",
+  "title": "After 'Check options', 'Continue on WhatsApp' can land below the screen on short phones and on desktop, so the tap seems to do nothing",
   "primary": "A16-01",
   "members": [
    "A16-01",
@@ -156,7 +156,7 @@
   "severity": "High",
   "status": "verified",
   "approval": "none",
-  "note": "Same two-step form, measured on the home page by one specialist and in the Enquire panel by another. The smallest fix (scroll the result into view) needs no approval; turning it into one step, 'Send on WhatsApp', is the better change but is visible and belongs with M-004.",
+  "note": "Same two-step form, measured on the home page by one specialist and in the Enquire panel by another. The smallest fix (scroll the result into view) needs no approval; turning it into one step, 'Send on WhatsApp', is the better change but is visible and belongs with M-004. Title narrowed after the skeptic's re-check: on tall phones the result is hidden only when the button rests just above the bottom bar; on a 375 by 667 phone and on desktop it is cut off as loaded.",
   "fix_status": "Not started"
  },
  {
@@ -182,15 +182,16 @@
  {
   "mid": "M-012",
   "theme": "Trust and accuracy",
-  "title": "All four policy pages (refund, terms, privacy, payment) open with a notice that their wording is a placeholder",
+  "title": "All four policy pages (refund, terms, privacy, payment) say their wording is a placeholder, and the refund policy gives no amounts",
   "primary": "A01-08",
   "members": [
-   "A01-08"
+   "A01-08",
+   "A14-02"
   ],
   "severity": "High",
   "status": "verified",
   "approval": "owner-content",
-  "note": "Split from the builder's notes (M-011) because the fix is different: the owner, with legal advice if he wishes, must approve real wording before the notice can go. Linking the policies from the footer and the payment step is part of M-017; the wording should be approved first.",
+  "note": "Split from the builder's notes (M-011) because the fix is different: the owner, with legal advice if he wishes, must approve real wording before the notice can go. Linking the policies from the footer and the payment step is part of M-017; the wording should be approved first. The content specialist adds what the placeholder hides: no service charge or deposit is stated as a number, the FAQ points to refund terms 'per fare and season' that do not exist, and the instalment offer (M-035) has no cancellation terms. It is the same job, real policy wording from the owner, so it is merged. The proposed refund table needs figures only the owner can set; none may be drafted as if decided.",
   "fix_status": "Not started"
  },
  {
@@ -218,29 +219,32 @@
   "primary": "A13-09",
   "members": [
    "A13-09",
-   "A19-02"
+   "A19-02",
+   "A13-91",
+   "A12-07"
   ],
   "severity": "High",
   "status": "verified",
   "approval": "owner-account",
-  "note": "Merged: the defect on the site and the market comparison. Accepted only as an honest routine: real reviews collected on the Google profile and quoted word for word; no written, paraphrased, selected or rewarded reviews. Depends on M-021.",
+  "note": "Merged: the defect on the site and the market comparison. Accepted only as an honest routine: real reviews collected on the Google profile and quoted word for word; no written, paraphrased, selected or rewarded reviews. Depends on M-021. Two additions. The local-search skeptic found that the staff console still collects and approves reviews which the fixed-text Reviews page can never show: the owner should count what is stored there, as a second honest source, and that console tab needs the same 'does not change the website' label as M-033. The indexing specialist's rule is adopted: no star-rating data for the agency's own reviews, which Google does not display and may penalise.",
   "fix_status": "Not started"
  },
  {
   "mid": "M-015",
   "theme": "Trust and accuracy",
-  "title": "37 page titles still say '2026' in December 2026 and only 2 say '2027'; '© 2026' is typed by hand into 168 footers",
+  "title": "37 page titles, 20 on-page headings and 5 questions still say '2026'; only 2 titles say '2027' and '© 2026' is typed into 168 footers",
   "primary": "A08-03",
   "members": [
    "A08-03",
    "A01-13",
    "A19-08",
-   "A02-09"
+   "A02-09",
+   "A14-11"
   ],
   "severity": "High",
   "status": "verified",
   "approval": "owner-content",
-  "note": "Three specialists counted the same 37 titles; the hand-typed footer year is added because it is the same year roll-over pass. Ratings were High, Medium, Medium and Low: ruled High because the date is 2 December and nearly every trip sold from now travels in 2027. The owner confirms which prices hold for 2027 before a year is printed beside them.",
+  "note": "Three specialists counted the same 37 titles; the hand-typed footer year is added because it is the same year roll-over pass. Ratings were High, Medium, Medium and Low: ruled High because the date is 2 December and nearly every trip sold from now travels in 2027. The owner confirms which prices hold for 2027 before a year is printed beside them. The content specialist adds the visible headings and questions (22 pages) and the Ramadan page's advice to book in 'October to December 2026'. Its remedy is adopted: take the year out of headings unless the year is the subject, and show freshness as a 'prices checked on' date instead (M-161). A skeptic relabelled one member (A01-13) a recommendation; the titles themselves are verified.",
   "fix_status": "Not started"
  },
  {
@@ -268,12 +272,13 @@
    "A03-04",
    "A08-01",
    "A15-15",
-   "A15-16"
+   "A15-16",
+   "A12-03"
   ],
   "severity": "High",
   "status": "verified",
   "approval": "owner-visual",
-  "note": "Four specialists crawled the site and agree (one counts 89 of 168). The policy pages and the trip planner having no links are the same cause and the same fix, so they are merged here. The planner saying 'Plan received' after a failed save belongs to M-002. The Hajj page must be corrected (M-049) before a menu points to it.",
+  "note": "Four specialists crawled the site and agree (one counts 89 of 168). The policy pages and the trip planner having no links are the same cause and the same fix, so they are merged here. The planner saying 'Plan received' after a failed save belongs to M-002. The Hajj page must be corrected (M-049) before a menu points to it. The indexing specialist, confirmed by its skeptic, adds that the About page, the only page that names a person, has no link from any live page, and that the footer links 'Track' twice. A 'Company' column in the footer belongs with proposal B2. The policy wording (M-012) is approved before those links go live.",
   "fix_status": "Design proposal B2 in the approval pack; awaiting the owner's approval"
  },
  {
@@ -287,12 +292,13 @@
    "A07-02",
    "A08-02",
    "A15-10",
-   "A19-03"
+   "A19-03",
+   "A11-07"
   ],
   "severity": "High",
   "status": "verified",
   "approval": "owner-visual",
-  "note": "Six reports of one defect, kept separate from the menus (M-017) because the fix is in the visa cards, not the navigation. The proposal links each card to its country page; printing a 'from' fee on the cards and linking the application forms wait for the owner to confirm the fees and that those forms are meant to be public. The list shown twice is M-058.",
+  "note": "Six reports of one defect, kept separate from the menus (M-017) because the fix is in the visa cards, not the navigation. The proposal links each card to its country page; printing a 'from' fee on the cards and linking the application forms wait for the owner to confirm the fees and that those forms are meant to be public. The list shown twice is M-058. The AI-readiness specialist proposes one plain table on the hub (country, fee from, processing time, date checked). Accepted as the form the fees should take once the owner has confirmed them (M-048): today the hub repeats 'confirmed on enquiry' 19 times. The skeptic relabelled the primary's approval a business decision for the fees and the public forms; the card links in proposal B5 remain a visual approval.",
   "fix_status": "Design proposal B5 in the approval pack; awaiting the owner's approval"
  },
  {
@@ -315,16 +321,18 @@
  {
   "mid": "M-020",
   "theme": "Search: technical",
-  "title": "In 24 searches on 2 Dec 2026 the site never appeared, not even for its own name; Google Pakistan and Search Console could not be checked",
+  "title": "The site never appeared in 24 searches on 2 Dec 2026, and no Search Console reading is on record since the site was replaced",
   "primary": "A08-16",
   "members": [
    "A08-16",
-   "A02-08"
+   "A02-08",
+   "A12-01",
+   "A12-09"
   ],
   "severity": "High",
   "status": "needs-owner-data",
   "approval": "owner-account",
-  "note": "Two specialists searched with a US-based tool and neither found the site; this is an unknown, not a proven fault, because Google Pakistan could not be queried. Nothing in the search findings can be ranked reliably until the owner connects Search Console.",
+  "note": "Two specialists searched with a US-based tool and neither found the site; this is an unknown, not a proven fault, because Google Pakistan could not be queried. The indexing specialist supplies the remedy, a 12-step Search Console checklist the owner can do on a phone; its skeptic corrected one point (16 November is the last reading written down in the project, not proof of when the owner last looked). Its seven-day 'indexing sprint' is accepted as the order of work, not as a separate finding: publish batch 1 first, then resubmit the sitemap and ask Google once to re-read ten key pages. Repeated requests do not help and no result can be promised.",
   "fix_status": "Not started"
  },
  {
@@ -395,10 +403,10 @@
    "A15-06",
    "A04-04"
   ],
-  "severity": "High",
-  "status": "verified",
+  "severity": "Medium",
+  "status": "recommendation",
   "approval": "owner-visual",
-  "note": "Merged because the cause and the remedy are one: the banner carries the page's whole introduction, so no button fits; a shorter banner with one main button fixes both. Both specialists rated it High. The home page's own first screen is M-026.",
+  "note": "Merged because the cause and the remedy are one: the banner carries the page's whole introduction, so no button fits; a shorter banner with one main button fixes both. Both specialists rated it High and called it verified. The skeptic confirmed the count (152 of 167 pages) but relabelled it, and that is adopted: every first screen already carries the round Enquire button and the phone link, nothing is broken, and the loss cannot be measured today, so this is a Medium recommendation. The banner measurement (68 pages) has not yet been re-checked. The home page's own first screen is M-026; the lost 'Book now' is M-047.",
   "fix_status": "Not started"
  },
  {
@@ -408,29 +416,31 @@
   "primary": "A04-01",
   "members": [
    "A04-01",
-   "A03-11"
+   "A03-11",
+   "A14-04"
   ],
   "severity": "High",
   "status": "verified",
   "approval": "owner-visual",
-  "note": "Merged: one specialist measured the button (contrast 1.17 to 1), the other that at 360 by 800 no price or usable button is on the first screen. The second report also covers inner pages, which are M-025; it was rated Medium, ruled High for the home page. The proposal offers two options.",
+  "note": "Merged: one specialist measured the button (contrast 1.17 to 1), the other that at 360 by 800 no price or usable button is on the first screen. The second report also covers inner pages, which are M-025; it was rated Medium, ruled High for the home page. The proposal offers two options. The content specialist adds the words: the opening is 54 words in two sentences, quotes 'about 2 million pilgrims' with no source and spells the name a third way (M-054). Its 33-word replacement uses only facts already on the site and is offered as the text for proposal B1; the owner confirms PKR 285,000 is still the from-price, and the unsourced figure goes unless a dated source is named.",
   "fix_status": "Design proposal B1 in the approval pack; awaiting the owner's approval"
  },
  {
   "mid": "M-027",
   "theme": "Analytics and tracking",
-  "title": "Nothing is counted: the Tag Manager container on every page is empty, so visits, WhatsApp taps and phone taps are recorded nowhere",
+  "title": "Nothing reaches Google Analytics or Google Ads: the Tag Manager container on every page is empty, so WhatsApp and phone taps go uncounted",
   "primary": "A18-01",
   "members": [
    "A18-01",
    "A01-03",
    "A15-04",
-   "A18-02"
+   "A18-02",
+   "A18-91"
   ],
   "severity": "High",
   "status": "verified",
   "approval": "owner-account",
-  "note": "Three specialists fetched the public container and found no tags; the uncounted WhatsApp and phone taps are merged here because the fastest fix is in the same container (two click triggers), in the owner's Google account. Do the privacy wording (M-052) in the same week.",
+  "note": "Three specialists fetched the public container and found no tags; the uncounted WhatsApp and phone taps are merged here because the fastest fix is in the same container (two click triggers), in the owner's Google account. Do the privacy wording (M-052) in the same week. Title corrected after the skeptic's re-check: Cloudflare's own visit counter does load (M-095), so what is established is that nothing reaches Google. A precaution from the analytics skeptic is merged: form-built WhatsApp links carry the visitor's name and number, so when the tag is published 'outbound clicks' must be switched off or the message text redacted, or personal details would be sent to Google against its terms.",
   "fix_status": "Not started"
  },
  {
@@ -458,8 +468,8 @@
   ],
   "severity": "High",
   "status": "verified",
-  "approval": "none",
-  "note": "Architecture and security specialists read the same six open rules; merged, with the security report as primary because it gives the exact rule change. Read from code and not tested against the live database (the audit rules forbid it), and the live rules may be older than the file (M-031), so it is ruled High, not Critical; it is the first security job. The larger intake-service proposal is M-143.",
+  "approval": "owner-account",
+  "note": "Architecture and security specialists read the same six open rules; merged, with the security report as primary because it gives the exact rule change. Read from code and not tested against the live database (the audit rules forbid it), and the live rules may be older than the file (M-031), so it is ruled High, not Critical; it is the first security job. The larger intake-service proposal is M-143. Approval changed: the rule change is invisible, but publishing rules and turning on App Check or Turnstile need the owner's Firebase or Cloudflare account (skeptic). The stricter field list must still accept every writer that exists today, including the campaign form (M-158); test each form on staging first.",
   "fix_status": "Not started"
  },
  {
@@ -496,12 +506,13 @@
   "title": "No staging site exists, and the written deploy and rollback steps describe the old website",
   "primary": "A05-11",
   "members": [
-   "A05-11"
+   "A05-11",
+   "A05-92"
   ],
   "severity": "High",
   "status": "verified",
   "approval": "owner-account",
-  "note": "Kept separate from the missing automatic checks (M-108): this one needs a DNS record and a second application in the owner's accounts.",
+  "note": "Kept separate from the missing automatic checks (M-108): this one needs a DNS record and a second application in the owner's accounts. Added by the skeptic: the staff console's own version file reads 'unknown' because Coolify does not pass the commit number to the build, so nobody can tell from outside which change is live or whether a rollback worked. One setting in the owner's Coolify account; do the same for the public site.",
   "fix_status": "Not started"
  },
  {
@@ -560,12 +571,13 @@
   "members": [
    "A19-01",
    "A19-04",
-   "A08-17"
+   "A08-17",
+   "A09-06"
   ],
   "severity": "High",
   "status": "verified",
   "approval": "owner-content",
-  "note": "Merged: the same missing detail on the three package pages and the Ramadan page, and the same remedy. What is verified is the absence and the comparison; the remedy needs real facts from the owner and nothing may be invented or promised that the business cannot honour. The search observation behind one report came from a US-based tool and is treated as supporting colour only.",
+  "note": "Merged: the same missing detail on the three package pages and the Ramadan page, and the same remedy. What is verified is the absence and the comparison; the remedy needs real facts from the owner and nothing may be invented or promised that the business cannot honour. The search observation behind one report came from a US-based tool and is treated as supporting colour only. The answers specialist adds that the comparison a buyer most needs, hotel distance bands for Economy, Executive and VIP, exists only in hidden data on /umrah-packages, where it also calls VIP 'five-star, Haram-view', which the VIP page declines to promise (M-050). One visible table once the owner confirms each band; until then the unconfirmed hidden figures should not stand either (M-121).",
   "fix_status": "Not started"
  },
  {
@@ -650,8 +662,8 @@
   ],
   "severity": "Medium",
   "status": "verified",
-  "approval": "none",
-  "note": "Single report; no visible change.",
+  "approval": "owner-visual",
+  "note": "Single report; no visible change. Approval changed on the skeptic's ruling: the fix alters what the Back button does and adds a 'Leave this booking?' prompt, which a visitor notices.",
   "fix_status": "Not started"
  },
  {
@@ -790,7 +802,7 @@
  {
   "mid": "M-052",
   "theme": "Trust and accuracy",
-  "title": "The privacy page promises things the system does not do: who sees receipts, where data is kept, and deletion",
+  "title": "The privacy page says receipts are seen 'only by our verification team'; every staff login with booking access can open them",
   "primary": "A17-06",
   "members": [
    "A17-06",
@@ -799,7 +811,7 @@
   "severity": "Medium",
   "status": "verified",
   "approval": "owner-content",
-  "note": "Merged with the analytics specialist's point that the page must also describe website statistics before any tag is switched on: one page, one rewrite. Downgraded from High because the page already declares itself placeholder wording and is rewritten under M-012; the retention period and who may see documents are owner decisions. This is professional advice, not legal advice.",
+  "note": "Merged with the analytics specialist's point that the page must also describe website statistics before any tag is switched on: one page, one rewrite. Downgraded from High because the page already declares itself placeholder wording and is rewritten under M-012; the retention period and who may see documents are owner decisions. This is professional advice, not legal advice. Title corrected after the skeptic's re-check: the page is silent on where data is kept, for how long and which outside services process it, which are omissions to fill, not promises broken.",
   "fix_status": "Not started"
  },
  {
@@ -938,7 +950,7 @@
  {
   "mid": "M-062",
   "theme": "Search: technical",
-  "title": "A search for the business name still lists old-site pages: two give 'Page not found' and the old About link lands on Tours",
+  "title": "Two old-site addresses that a web index still lists return 'Page not found' on the live site",
   "primary": "A13-14",
   "members": [
    "A13-14"
@@ -946,7 +958,7 @@
   "severity": "Medium",
   "status": "verified",
   "approval": "none",
-  "note": "Different addresses from M-061 and not in batch 1. The owner says whether the free-Umrah programme behind one of them still runs.",
+  "note": "Different addresses from M-061 and not in batch 1. The owner says whether the free-Umrah programme behind one of them still runs. Title corrected after the skeptic's re-check: the two missing addresses are confirmed; that a customer searching the business name on Google sees them was not reproduced.",
   "fix_status": "Not started"
  },
  {
@@ -974,7 +986,7 @@
   "severity": "Medium",
   "status": "verified",
   "approval": "none",
-  "note": "Seen when a page link is pasted into WhatsApp or Facebook.",
+  "note": "Seen when a page link is pasted into WhatsApp or Facebook. The skeptic found two cases a plain search-and-replace would miss: one page prints '&quot;' in the same way, and one breadcrumb shows '&amp;' to visitors. Check that the branch fix covers both before it goes live.",
   "fix_status": "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
  },
  {
@@ -1388,7 +1400,7 @@
  {
   "mid": "M-093",
   "theme": "Analytics and tracking",
-  "title": "The new site's lead-source rules differ from the original: tagged Facebook or Google ads are filed as 'Another website'",
+  "title": "The new site's lead-source rules differ from the original: ad links with UTM labels but no click id are filed as 'Another website'",
   "primary": "A18-06",
   "members": [
    "A18-06"
@@ -1396,7 +1408,7 @@
   "severity": "Medium",
   "status": "verified",
   "approval": "none",
-  "note": "A different defect in the same script as M-092; fix in the same change.",
+  "note": "A different defect in the same script as M-092; fix in the same change. Title narrowed after the skeptic's test: links carrying Google's or Meta's own click id are filed correctly; only hand-tagged links are not.",
   "fix_status": "Not started"
  },
  {
@@ -1532,7 +1544,7 @@
  {
   "mid": "M-103",
   "theme": "Security and reliability",
-  "title": "Staff access: accounts with no saved permissions can do everything, and two Google logins are master keys",
+  "title": "Staff access: accounts with no saved permissions can do everything, and two owner logins are master keys protected by a password only",
   "primary": "A17-11",
   "members": [
    "A17-11"
@@ -1540,7 +1552,7 @@
   "severity": "Medium",
   "status": "needs-owner-data",
   "approval": "owner-account",
-  "note": "The rule is read from code; which accounts are affected only the owner can see. About 30 minutes in the Staff screen.",
+  "note": "The rule is read from code; which accounts are affected only the owner can see. About 30 minutes in the Staff screen. Corrected by the skeptic: the console has no Google sign-in, so Google 2-step verification protects the mailbox and the password-reset route, not the console itself (M-174).",
   "fix_status": "Not started"
  },
  {
@@ -1553,14 +1565,14 @@
   ],
   "severity": "Medium",
   "status": "verified",
-  "approval": "none",
-  "note": "Accepted in its interim form (longer random part, server-stamped time). The full remedy depends on the intake service (M-143), which is not accepted yet.",
+  "approval": "owner-decision",
+  "note": "Accepted in its interim form (longer random part, server-stamped time). The full remedy depends on the intake service (M-143), which is not accepted yet. Approval changed: the skeptic found the interim fix (a longer random part) alters the shape of the booking number, which the console checks in three places. Numbering is the owner's decision.",
   "fix_status": "Not started"
  },
  {
   "mid": "M-105",
   "theme": "Security and reliability",
-  "title": "Nobody is alerted if the public website or its booking form stops working; the only monitor checks the API a few times a day",
+  "title": "No monitor in either repository watches the public website or its booking form; the only one checks the API a few times a day",
   "primary": "A05-17",
   "members": [
    "A05-17"
@@ -1568,7 +1580,7 @@
   "severity": "Medium",
   "status": "verified",
   "approval": "owner-account",
-  "note": "An outside uptime service in the owner's name; the daily test booking waits for staging (M-032).",
+  "note": "An outside uptime service in the owner's name; the daily test booking waits for staging (M-032). Title corrected after the skeptic's re-check: that 'nobody is alerted' is not established, because Coolify, Cloudflare or an outside service may send alerts and none of those dashboards could be read.",
   "fix_status": "Not started"
  },
  {

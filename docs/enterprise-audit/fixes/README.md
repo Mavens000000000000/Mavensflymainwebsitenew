@@ -68,7 +68,7 @@ To undo: revert the merge commit; the site returns to `8d59e6a`.
 
 # Visible bug fixes and button repairs — batches 2 and 3
 
-Branch `claude/visible-bug-fixes-lceb3b` of the public site repository, seven commits on top of the
+Branch `claude/visible-bug-fixes-lceb3b` of the public site repository, eight commits on top of the
 batch-1 tip (`cc69246`). **Not merged. Not deployed.** Each visible change is in the approval pack
 with today-versus-proposed screenshots; nothing here goes live until the owner approves it there.
 
@@ -81,6 +81,7 @@ with today-versus-proposed screenshots; nothing here goes live until the owner a
 | 5 | `0fde8a6` | The 228 "Copy" buttons beside the bank details on the 19 visa application pages did nothing. | "Two button repairs" | `functional-batch3.json`: 0 of 228 worked before, 228 of 228 after |
 | 6 | `92b3dfc` | A script removed "Book now" from the three Umrah package cards on `/umrah-packages` every time the page opened. | A5 | `functional-batch3.json`; `REGRESSION-batch3.md` |
 | 7 | `de12287` | Choosing a tour in the booking form's Package list pointed the address bar at `/book/<tour>`, which answers 404. | "Two button repairs" | `functional-batch3.json`: address after choosing a tour answered 404 before, 200 after |
+| 8 | `36bb94a` | The booking form and the 19 visa application forms said "received" and showed a reference before anything was saved; a stalled or refused save left the customer with a confirmation for a booking nobody had. | A6 | `functional-batch4.json` (16 simulated cases); `REGRESSION-batch4.md` |
 
 ## Proof for batch 3
 
@@ -94,12 +95,28 @@ with today-versus-proposed screenshots; nothing here goes live until the owner a
 - After the repair the package list the visitor sees on load is byte-for-byte the list the server
   sends, and the list the script rebuilds after "Clear all filters" is identical to it.
 
+## Proof for the form change (commit 8)
+
+- **Functional test** (`tool/enterprise_audit/tests/sending_state.cjs`): 16 cases on the booking form
+  and the UAE visa application form, with saves simulated by the site's own in-memory test switch
+  (`window.__MF_FIREBASE_STUB__`), so nothing leaves the browser. Covered: a copy with no database
+  wiring (must behave exactly as before); a normal save; a save that never finishes; a refused save
+  followed by a successful second try; documents of the wrong kind; a receipt of the wrong kind.
+  All 16 behave as designed, with no script error. Results in `functional-batch4.json`.
+- **Every-page regression** (`REGRESSION-batch4.md`): 336 page views, all 336 identical. The change
+  acts only after Submit, and only when a save will really be attempted.
+- **What is written to the database is unchanged**: same records, same fields, same reference format.
+  The form never sends twice by itself: the Firebase SDK keeps a pending write and sends it when the
+  connection returns, so an automatic retry could create a second booking.
+- **Not tested, and it cannot be from here**: a real save into the live database. That needs a
+  staging copy or one supervised test booking by the owner.
+
 ## What batch 3 does not do
 
 - It does not decide whether tours can be booked online. The seven tours are still offered in the
   booking form's Package list and no `/book/<tour>` page exists. That is the owner's decision.
-- It does not change the moment "Booking received!" is shown. The forms still say it before the save
-  has finished; that repair changes wording customers read and is in the roadmap for approval.
+- Files of the wrong kind still get a tick when they are chosen; commit 8 tells the customer after the
+  save which documents were not attached, and refuses a wrong kind of receipt with the reason.
 
 ## To put it live
 
