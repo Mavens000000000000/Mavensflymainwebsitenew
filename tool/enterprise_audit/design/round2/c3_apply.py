@@ -63,8 +63,8 @@ NO_BAR = {'/4-countries-tour', '/about-mavensfly', '/baku-tour-azerbaijan-travel
 PLAIN_PAGES = {'/', '/contact', '/reviews', '/news', '/visas'}
 
 CSS = r'''
-/* The WhatsApp mark is one drawn shape used as a mask, so it takes its colour from a token. The rule for
-   the round: bright green (--wa) on navy, the deeper green (--ok) on white; both are above 3 to 1. */
+/* The WhatsApp mark is one shape used as a mask, coloured by token: bright green (--wa) on navy,
+   the deeper green (--ok) on white; both above 3 to 1. */
 :root{--c3-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='__MARK__'/%3E%3C/svg%3E")}
 
 /* ---------- 1. bottom bar: Home, Packages, WhatsApp, Call, Enquire ------ */
@@ -74,7 +74,7 @@ CSS = r'''
 .tabbar .c3-enq .tab-pill{display:flex;padding:2px 10px}
 .tabbar .c3-enq svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tabbar .c3-enq:active{transform:scale(.97)}
-/* one label weight for all five tabs; the two ways to reach a person are ranked by colour alone */
+/* one label weight for all five; the two ways to reach a person are ranked by colour alone */
 .tabbar .c3-call,.tabbar .c3-wa{color:var(--ink800)}
 .tabbar .c3-wa{justify-content:flex-end;padding-bottom:3.5px}
 .tabbar .c3-disc{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin-top:-25px;border-radius:50%;background:var(--ink800);border:3px solid #fff;box-shadow:var(--shadow-e2);transition:transform var(--dur-fast) var(--ease-out)}
@@ -96,18 +96,25 @@ CSS = r'''
 @media (max-width:640px){
   .sticky-price{bottom:calc(53px + env(safe-area-inset-bottom));padding:6px 16px;gap:12px}
   .sticky-price .sp{min-width:0;line-height:1.2}
-  .sticky-price .sp b{display:block;line-height:1.15}
-  .sticky-price .sp span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sticky-price .sp b{display:block;line-height:1.15;white-space:nowrap}
+  /* the caption keeps every word; where it needs two lines, no word is left alone on the second */
+  .sticky-price .sp span{text-wrap:balance;text-wrap:pretty}
   .sticky-price .btn{flex:none;padding-left:16px;padding-right:16px}
-  body.page-detail{padding-bottom:calc(117px + env(safe-area-inset-bottom))}
-  /* under the strip the bar is slimmer (53 px, tabs 48 px) and the WhatsApp mark sits in line, unfilled,
-     so the blue pill of the current tab is the one filled shape */
+  body.page-detail{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+  /* under the strip the bar is slimmer (53 px, tabs 48 px) and the mark sits in line, unfilled */
   body.page-detail .tabbar{padding-top:2px;padding-bottom:calc(2px + env(safe-area-inset-bottom))}
-  body.page-detail .tabbar a,body.page-detail .tabbar .c3-enq{min-height:48px}
+  body.page-detail .tabbar a,body.page-detail .tabbar .c3-enq{min-height:48px;line-height:16px}
   body.page-detail .tabbar .c3-wa{justify-content:center;padding-bottom:0}
   body.page-detail .tabbar .c3-wa .c3-disc{width:auto;height:28px;margin-top:0;border:0;background:none;box-shadow:none;outline:0}
   body.page-detail .tabbar .c3-disc svg{width:26px;height:26px;fill:var(--ok)}
   body.page-detail .tabbar .c3-wa:focus-visible{outline:3px solid var(--gold500);outline-offset:2px}
+  body.page-detail .tabbar .c3-wa:active{transform:scale(.97)}
+  body.page-detail .tabbar .c3-wa:active .c3-disc{transform:none}
+}
+@media (max-width:380px){.sticky-price .btn{font-size:15px}}
+@media (max-width:340px){
+  .sticky-price{padding-left:12px;padding-right:12px;gap:8px}
+  .sticky-price .btn{font-size:14px}
 }
 
 /* ---------- 3. every WhatsApp button carries the mark, and only one ------ */
@@ -115,23 +122,20 @@ CSS = r'''
   a.btn[href*="wa.me"]::before,.mobile-nav .nav-actions .wa::before{content:"";display:inline-block;flex:none;width:20px;height:20px;background:var(--c3-ink,var(--wa));-webkit-mask:var(--c3-mark) center/contain no-repeat;mask:var(--c3-mark) center/contain no-repeat}
   /* the mark and its gap take 28 px: the side padding gives the same 28 px back, so no button grows */
   a.btn[href*="wa.me"]:not(.btn-wa){padding-left:12px;padding-right:12px}
-  /* phone menu: the label stays on one line; on the narrowest phones (under 341 px) there is no room for the mark */
+  /* phone menu: one line. Under 341 px there is no room for the mark there or in the price strip */
   .mobile-nav .nav-actions .wa{white-space:nowrap;padding:0 6px}
   .mobile-nav .nav-actions .wa::before{width:18px;height:18px;margin-right:6px}
-  @media (max-width:340px){.mobile-nav .nav-actions .wa::before{display:none}}
-  /* white buttons take the deeper green. .btn-outline fills navy under the pointer (an older rule that is
-     not limited to hover-capable screens), so the mark has to follow it the same way */
+  @media (max-width:340px){.mobile-nav .nav-actions .wa::before,.sticky-price a.btn[href*="wa.me"]::before{display:none}}
+  /* .btn-outline fills navy under the pointer (an older rule, not limited to hover screens): the mark follows */
   a.btn-outline[href*="wa.me"],a.btn-wa[href*="wa.me"]{--c3-ink:var(--ok)}
   a.btn-outline[href*="wa.me"]:hover{--c3-ink:var(--wa)}
-  /* one mark per button: a chat drawing inside a WhatsApp button (the home banner, and any banner button
-     of round 2 that carries .btn-wa) gives way to the mark */
+  /* one mark per button: a drawing inside a WhatsApp button (the home banner's, .btn-wa) gives way */
   a.btn[href*="wa.me"] svg{display:none}
   @media (max-width:352px){.hero.p-hero .btn-wa::before{width:17px;height:17px}}
 }
 
 /* ---------- 4. one WhatsApp control where two would say the same -------- */
-/* Where the bar shows, a banner button that only says "WhatsApp us" (marked data-r2-generic by the
-   banner proposal) is not shown: the bar's WhatsApp button carries the same page message. */
+/* where the bar shows, a banner button marked data-r2-generic (plain "WhatsApp us") is not shown */
 @media (max-width:900px){
   a.btn[data-r2-generic]{display:none}
   .hero-cta:has(>[data-r2-generic]:only-child){display:none}

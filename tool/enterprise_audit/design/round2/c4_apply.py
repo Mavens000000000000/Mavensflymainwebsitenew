@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """Round 2, proposal C4: reading pages on laptops.
 
-On screens 1021 px and wider, running text keeps to one reading measure (about 68 characters a line)
-on every page; the 30 reading pages (26 guides, 4 policies) set each section as number, heading and
-text side by side; notes hug their text; headings wrap evenly; money columns in tables line up.
+On screens 1021 px and wider every page except the home page gets ONE reading column, 34rem (544 px),
+set once in the stylesheet: running text is 17 px and never wider than the column (64 to 70 characters
+a line); simple price tables, notes and question cards take the same width; inside a column that is
+already narrower than 40rem nothing is capped and the 17 px size alone brings the line to length.
+The 30 reading pages (26 guides, 4 policies) set each section as heading and text side by side.
 
-This proposal is STYLESHEET ONLY. It edits no HTML file and no script, so no word, no content order
-and no <head> can change, and it cannot collide with another proposal's page edits. The one thing it
-writes is its own block in assets/css/site.css between the C4 markers (replaced if present, appended
-otherwise). Everything in the block sits inside @media (min-width:1021px): phones and tablets are
-not touched.
+What the script writes:
+  1. its own block in assets/css/site.css between the C4 markers (replaced if present, appended
+     otherwise). Everything in the block sits inside @media (min-width:1021px), is scoped off the
+     home page (body[data-page-key="home"]) and never applies inside a page another proposal owns
+     ([data-r2]).
+  2. one non-breaking space before the dash in 21 headings (1 policy heading, 1 step heading on the
+     Lahore page, the same sub-heading on 19 visa pages), so the heading never starts a line with a
+     dash. Each heading is asserted exactly; no word changes; <head> is not touched.
+No script is edited, nothing else in any HTML file is edited.
 
 Before writing, the script checks that the pages still look the way the CSS expects (fails loudly
-otherwise): the approved-design block is present, every reading card is exactly
-<span class="read-n">, <h2>, <p>, and every price table marks its money cells with td.num.
+otherwise, and then writes nothing): the approved-design block is present, every reading card is
+exactly <span class="read-n">, <h2>, <p>, and every table is a .fee-table with td.num money cells.
 
 Idempotent: a second run changes nothing.
 
@@ -31,34 +37,46 @@ CSS_START = '/* ==== round 2 %s: %s ==== */' % (ID, TITLE)
 CSS_END = '/* ==== end round 2 %s ==== */' % ID
 
 CSS = r'''
-/* Laptops and desktops only (1021 px and wider, where the site's own layouts become columns).
-   One measure for running text: 32em of Nunito holds 64 to 70 characters on a full line (measured).
-   Cards, tables and forms keep their width. Nothing here animates. */
+/* Laptops and desktops only (1021 px and wider), never the home page, never a page another proposal
+   owns ([data-r2]). ONE reading column, set once: 34rem (544 px) = 32em of the 17 px reading size =
+   64 to 70 characters of Nunito on a full line. Text, simple price tables, notes and question cards
+   take that width. In a column already narrower than 40rem (the side-by-side pages) nothing is
+   capped: the 17 px size alone brings the line to length. Nothing here animates. */
 @media (min-width:1021px){
-  :root{--measure:32em}
-  /* running text: paragraphs and list items outside the banner and outside forms (no specificity, so a
-     component that already sets its own width keeps it) */
-  :where(main section:not(.page-hero):not(.hero)) :where(p:not(.eyebrow):not(.fact),li,dd,figcaption):not(:where(form,.wstep,.ge-step,.track-card,.filters) *){max-width:var(--measure);text-wrap:pretty}
-  /* widths written on the page itself (760, 720 and 620 px) give way to the measure */
-  main section:not(.page-hero):not(.hero) p[style*="max-width"]{max-width:var(--measure)!important}
-  .guide-row span,.ramadan-in .lede{max-width:var(--measure)}
-  .why-fact span{display:block;max-width:var(--measure)}
-  /* centred text stays centred */
-  main section:not(.page-hero) :is(p[style*="text-align:center"],[style*="text-align:center"]>p,.empty p){margin-left:auto;margin-right:auto}
-  /* notes hug their text */
-  main section :is(.pay-box,.safety-note,.pay-note,.demo-note,.legal-note):not(:where(form,.wstep,.ge-step,.track-card,.filters) *){max-width:calc(var(--measure) + 44px)}
-  /* headings: even wraps */
-  main section:not(.page-hero):not(.hero) :is(h2,h3){text-wrap:balance}
-  /* reading pages: number, heading and text side by side, one text edge down the page */
-  .article-wrap .read-sec{display:grid;grid-template-columns:auto 226px minmax(0,1fr);align-items:baseline;padding:30px 28px}
-  .article-wrap .read-sec .read-n{margin-right:14px}
-  .article-wrap .read-sec h2{margin:0 30px 0 0;font-size:19px;overflow-wrap:break-word}
-  .article-wrap .read-sec>:not(.read-n):not(h2){grid-column:3}
-  .article-wrap .read-sec p{font-size:17px}
+  :root{--col:34rem}
+  /* no text runs wider than the column (no specificity: a component's own width still wins) */
+  :where(body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *)) :where(p:not(.eyebrow,.fact),li,dd,figcaption):not(:where(form,.wstep,.ge-step,.track-card,.filters,.detail-grid,.office-grid,.contact-grid) *){max-width:var(--col);text-wrap:pretty}
+  /* widths written on the page itself give way; centred text stays centred */
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) p[style*="max-width"]{max-width:var(--col)!important}
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(p[style*="text-align:center"],[style*="text-align:center"]>p,.empty p){margin-left:auto;margin-right:auto}
+  /* reading size: paragraphs and list items standing on the page itself (not in a card, table, form,
+     caption or small print) are 17 px; the sub-heading above them keeps its step (21 px) */
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(.container,.container>div:not([class],[style*=background]),.section-head,.hub-cat,:is(.detail-grid,.office-grid,.contact-grid)>div:not([class]))>p:is(.lede,:not([class])):is([style*="font-size:15"],:not([style*="font-size"])),
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(.container,.container>div:not([class],[style*=background]),.section-head,.hub-cat,:is(.detail-grid,.office-grid,.contact-grid)>div:not([class]))>:is(ul,ol):not([class])>li{font-size:17px!important;line-height:1.55!important}
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(.container,.container>div:not([class],[style*=background]),.section-head,.hub-cat,:is(.detail-grid,.office-grid,.contact-grid)>div:not([class]))>h3{font-size:21px}
+  /* a banner intro that proposal C1 moves below the banner is reading text like any other */
+  body:not([data-page-key=home]) main .page-hero+div:not([data-r2] *) p{max-width:var(--col);font-size:17px;line-height:1.55}
+  /* boxes with an edge share the column: notes and question cards... */
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(.pay-box,.safety-note,.pay-note,.demo-note,.legal-note,.faq details):not(:where(form,.wstep,.ge-step,.track-card,.filters,.detail-grid,.office-grid,.contact-grid,.article-wrap) *){max-width:var(--col)}
+  /* ...and price tables of two or three columns (wider only when their own lines need the room) */
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) .fee-table:has(td.num:last-child):not(:has(th:nth-child(4)),:where(.detail-grid,.table-scroll) *){width:auto;min-width:min(100%,var(--col))}
+  /* questions and answers at the reading size */
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) .faq :is(summary,details>p){font-size:17px;line-height:1.55}
+  /* headings: even wraps; a long section heading folds into two lines over the column */
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(h2,h3){text-wrap:balance}
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) :is(.container,.section-head,.hub-cat,.faq)>h2{max-width:46rem}
+  /* guides and policies: heading beside its text, one text edge down the page (the number badge is
+     not shown here; phones keep it). The policy note lines up with the cards under it. */
+  .article-wrap :is(.read-sec,.legal-note){display:grid;grid-template-columns:minmax(0,1fr) var(--col);column-gap:24px;align-items:baseline;max-width:none}
+  .article-wrap .read-sec{padding:30px 28px}
+  .article-wrap .legal-note{padding:14px 28px}
+  .article-wrap .read-n{display:none}
+  .article-wrap .read-sec h2{margin:0;font-size:21px;overflow-wrap:break-word}
+  .article-wrap .read-sec p{font-size:17px;line-height:1.55}
   /* tables: money lines up on the right under its heading; the caption sits on the reading edge */
-  .fee-table:has(td.num:last-child) :is(th,td):last-child{text-align:right}
-  .fee-table:has(td.num:last-child):has(td.num:nth-last-child(2)) :is(th,td):nth-last-child(2){text-align:right}
-  .fee-table caption{text-align:left;font-size:13.5px;color:var(--text2);padding-bottom:8px}
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) .fee-table:has(td.num:last-child) :is(th,td):last-child,
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) .fee-table:has(td.num:last-child):has(td.num:nth-last-child(2)) :is(th,td):nth-last-child(2){text-align:right}
+  body:not([data-page-key=home]) main section:not(.page-hero,.hero,[data-r2] *) .fee-table caption{text-align:left;font-size:13.5px;color:var(--text2);padding-bottom:8px}
 }
 '''
 
@@ -98,6 +116,34 @@ def check_pages(root):
     return pages, cards, tables
 
 
+# One non-breaking space before the dash, so a wrapped heading never starts a line with the dash.
+# (file, tag, exact heading text today). The words do not change.
+NBSP_HEADINGS = [('info/refund-policy/index.html', 'h2', 'Cancellation by you — the 15-day rule'),
+                 ('umrah-packages/lahore/index.html', 'h3', 'Passports by courier — or in person')] + [
+    ('visas/%s/index.html' % c, 'h3', 'Common refusal reasons — and how we avoid them') for c in (
+        'azerbaijan canada china egypt france germany greece indonesia italy malaysia qatar schengen '
+        'singapore spain thailand turkey uae united-kingdom united-states').split()]
+
+
+def plan_headings(root):
+    """Returns [(path, new_text)] for the files that still need the edit. Asserts every heading first."""
+    out = []
+    for rel, tag, text in NBSP_HEADINGS:
+        path = os.path.join(root, rel)
+        need(os.path.isfile(path), '%s: file not found' % rel)
+        s = open(path, encoding='utf-8').read()
+        old = '<%s>%s</%s>' % (tag, text, tag)
+        new = old.replace(' — ', '&nbsp;— ')
+        need(old.count(' — ') == 1, 'heading %r does not have exactly one dash' % text)
+        n_old, n_new = s.count(old), s.count(new)
+        need(n_old + n_new == 1, '%s: expected the heading %r exactly once, found %d' % (rel, text, n_old + n_new))
+        head_end = s.index('</head>')
+        need(s.index(old if n_old else new) > head_end, '%s: the heading match is inside <head>' % rel)
+        if n_old:
+            out.append((path, s.replace(old, new)))
+    return out
+
+
 def write_css(root, dry):
     path = os.path.join(root, 'assets', 'css', 'site.css')
     css = open(path, encoding='utf-8').read()
@@ -133,10 +179,16 @@ def main():
     root = args[0]
     need(os.path.isfile(os.path.join(root, 'assets', 'css', 'site.css')), 'not a site root: %s' % root)
     pages, cards, tables = check_pages(root)
-    changed, raw, gz = write_css(root, dry)
-    print('C4: %d reading cards on %d pages and %d price tables look as expected; 0 HTML files edited; site.css %s '
+    todo = plan_headings(root)          # every assertion runs before anything is written
+    changed, raw, gz = write_css(root, True)
+    if not dry:
+        for path, text in todo:
+            open(path, 'w', encoding='utf-8').write(text)
+        write_css(root, False)
+    print('C4: %d reading cards on %d pages and %d price tables look as expected; headings: %d of %d %s; site.css %s '
           '(C4 adds %d bytes raw, %d bytes gzip -6)'
-          % (cards, pages, tables, ('would change' if dry else 'written') if changed else 'unchanged', raw, gz))
+          % (cards, pages, tables, len(todo), len(NBSP_HEADINGS), 'would be edited' if dry else 'edited now',
+             ('would change' if dry else 'written') if changed else 'unchanged', raw, gz))
 
 
 if __name__ == '__main__':

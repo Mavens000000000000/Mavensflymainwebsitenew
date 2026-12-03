@@ -4,10 +4,12 @@
 Usage: c2_apply.py <site_root>
 
 What it changes (and nothing else):
-  1. umrah-packages/index.html  the content of <main> is rebuilt: the three Umrah packages first, as a
-     comparison sheet; search, filter and sort folded away; the dead city filter replaced by links to the
-     twelve city pages; the seven tours in their own section with a link to /tours. One <script defer>
-     tag for assets/js/r2-c2.js is added before </body>. <head> is not touched.
+  1. umrah-packages/index.html  the content of <main> is rebuilt and <main> gets data-r2="c2" (this proposal
+     owns the page, banner included): the three Umrah packages first, as a comparison sheet; search, filter
+     and sort folded away; the dead city filter replaced by links to the twelve city pages; the seven tours
+     in their own section, as the approved home tour rows, with a link to /tours. One <script defer> tag for
+     assets/js/r2-c2.js is added before </body>. <head> is not touched; nothing outside <main> is touched
+     except that one script tag, so the bottom bar may already have been rewritten by another proposal.
   2. assets/css/site.css        one block between the round 2 C2 markers (replaced if present, else appended).
   3. assets/js/r2-c2.js         written by this script (the page's own filter behaviour).
 
@@ -31,6 +33,8 @@ PAGE = "umrah-packages/index.html"
 # sha256 of the <main>...</main> block of the page this proposal was designed against (branch go-4)
 EXPECTED_MAIN_SHA = "618286e7d96d25ec7b1ab2775fc0060ad45686b4ee128bba0a03edab6a3f81b9"
 SCRIPT_SRC = "/assets/js/r2-c2.js"
+WA_PLAIN = "https://wa.me/923257359610"
+MAIN_RE = r'<main id="main"(?: data-r2="c2")?>'
 
 
 def die(msg):
@@ -63,35 +67,28 @@ UMRAH = [
          hotels="Closest hotels", transport="Private transport"),
 ]
 TOURS = [
-    dict(id="baku-tour", name="Baku Tour", days=5, nights=4, price=240000, img="/assets/tour-istanbul.jpg",
-         alt="Travel — representative photo", w=900, h=600, fact="AZERBAIJAN · TOUR",
+    dict(id="baku-tour", name="Baku Tour", days=5, nights=4, price=240000, fact="AZERBAIJAN · TOUR",
          blurb="Baku and beyond — flights, hotels and transfers arranged by our Lahore team."),
-    dict(id="4-countries-tour", name="4 Countries Tour", days=10, nights=9, price=475000, img="/assets/visa-paris.jpg",
-         alt="Travel — representative photo", w=900, h=600, fact="MULTI-COUNTRY · TOUR",
+    dict(id="4-countries-tour", name="4 Countries Tour", days=10, nights=9, price=475000, fact="MULTI-COUNTRY · TOUR",
          blurb="Four countries in one trip — flights, hotels and transfers arranged together."),
-    dict(id="turkey-tour", name="Turkey Tour", days=8, nights=7, price=320000, img="/assets/tour-istanbul.jpg",
-         alt="Galata Tower, Istanbul — representative photo", w=900, h=600, fact="TURKEY · TOUR",
+    dict(id="turkey-tour", name="Turkey Tour", days=8, nights=7, price=320000, fact="TURKEY · TOUR",
          blurb="Istanbul and Turkey — flights, hotels and transfers arranged by our Lahore team."),
-    dict(id="dubai-tour", name="Dubai Tour", days=5, nights=4, price=245000, img="/assets/hotel-resort.jpg",
-         alt="Resort — representative photo", w=900, h=600, fact="UAE · TOUR",
+    dict(id="dubai-tour", name="Dubai Tour", days=5, nights=4, price=245000, fact="UAE · TOUR",
          blurb="Dubai — flights, hotels and transfers arranged by our Lahore team."),
-    dict(id="maldives-honeymoon", name="Maldives Honeymoon", days=6, nights=5, price=385000, img="/assets/hotel-resort.jpg",
-         alt="Beach resort — representative photo", w=900, h=600, fact="MALDIVES · HONEYMOON",
+    dict(id="maldives-honeymoon", name="Maldives Honeymoon", days=6, nights=5, price=385000, fact="MALDIVES · HONEYMOON",
          blurb="Maldives honeymoon — flights, resort stay and transfers arranged together."),
-    dict(id="malaysia-tour", name="Malaysia Tour", days=7, nights=6, price=265000, img="/assets/flight-wing.jpg",
-         alt="Airplane wing above the clouds — representative photo", w=900, h=598, fact="MALAYSIA · TOUR",
+    dict(id="malaysia-tour", name="Malaysia Tour", days=7, nights=6, price=265000, fact="MALAYSIA · TOUR",
          blurb="Malaysia — flights, hotels and transfers arranged by our Lahore team."),
-    dict(id="thailand-tour", name="Thailand Tour", days=7, nights=6, price=235000, img="/assets/hotel-resort.jpg",
-         alt="Resort — representative photo", w=900, h=600, fact="THAILAND · TOUR",
+    dict(id="thailand-tour", name="Thailand Tour", days=7, nights=6, price=235000, fact="THAILAND · TOUR",
          blurb="Thailand — flights, hotels and transfers arranged by our Lahore team."),
 ]
 # the twelve city pages that exist under /umrah-packages/, in the order the package pages name the cities
 CITIES = ["Lahore", "Karachi", "Islamabad", "Faisalabad", "Multan", "Peshawar", "Sialkot", "Rawalpindi",
           "Gujranwala", "Quetta", "Bahawalpur", "Sargodha"]
-# the seven links of today's "Umrah durations" note, unchanged
+# the seven links of today's "Umrah durations" note; the last one now stands alone, so it takes a capital F
 DURATIONS = [("5 days", "5-days-umrah"), ("7 days", "7-days-umrah"), ("10 days", "10-days-umrah"),
              ("14 days", "14-days-umrah"), ("15 days", "15-days-umrah"), ("21 days", "21-days-umrah"),
-             ("family Umrah", "family-umrah")]
+             ("Family Umrah", "family-umrah")]
 INCLUDED = ["Umrah visa", "Return airfare from Pakistan", "Hotels in Makkah & Madinah", "Airport transfers",
             "Guided Ziyarat in Makkah & Madinah"]
 
@@ -103,9 +100,10 @@ def pkr(n):
 def build_main():
     o = []
     a = o.append
-    a('<main id="main">')
-    a('<div class="page page-active" id="page-packages" data-route="packages" data-r2="c2">')
-    # ---- hero: every word as before; only a class is added
+    a('<main id="main" data-r2="c2">')
+    a('<div class="page page-active" id="page-packages" data-route="packages">')
+    # ---- banner: every word as before; only a class is added. No button here: the page's WhatsApp link
+    #      sits at the foot of the comparison sheet.
     a('  <section class="page-hero c2-hero" style="padding:0">')
     a('    <div class="hero-bg"><img src="/assets/kaaba-hero.jpg" alt="Pilgrims gathered around the Kaaba in Makkah" fetchpriority="high"></div>')
     a('    <div class="hero-scrim" aria-hidden="true"></div>')
@@ -119,7 +117,7 @@ def build_main():
     a('  <section class="c2-main" style="padding-bottom:88px">')
     a('    <div class="container">')
 
-    # ---- 1. the comparison sheet
+    # ---- 1. the comparison sheet: compare, then open a package
     a('      <div class="c2-sheet">')
     a('        <table class="c2-cmp" role="table" aria-label="Umrah packages compared">')
     a('          <thead role="rowgroup"><tr role="row"><td class="c2-x" role="presentation"></td>' + "".join(
@@ -143,6 +141,8 @@ def build_main():
     a('          <p class="c2-all-k" id="c2AllK">Every package includes</p>')
     a('          <ul class="p-incl" aria-labelledby="c2AllK">' + "".join("<li>%s</li>" % esc(x) for x in INCLUDED) + '</ul>')
     a('          <p class="c2-fine">All prices are “from” rates per person on a quad-sharing basis, confirmed on enquiry.</p>')
+    # the phone menu's own link and words
+    a('          <a class="c2-wa" href="%s" target="_blank" rel="noopener">WhatsApp us</a>' % WA_PLAIN)
     a('        </div>')
     a('      </div>')
 
@@ -170,49 +170,50 @@ def build_main():
     a('                <button type="button" class="chip" data-v="b8-12" aria-pressed="false">8 – 12 nights</button>')
     a('                <button type="button" class="chip" data-v="ge13" aria-pressed="false">13+ nights</button>')
     a('              </div>')
-    a('              <div class="f-meta"><p class="c2-help">Duration filters apply to Umrah packages and tours with a fixed length.</p><button id="c2Clear" type="button">Clear all filters</button></div>')
+    a('              <p class="c2-help">Duration filters apply to Umrah packages and tours with a fixed length.</p>')
     a('            </div>')
     a('          </details>')
-    a('          <p class="c2-count" id="c2Count" aria-live="polite">10 of 10 packages shown</p>')
+    # the count (the live line) and the way out; shown while the panel is open or a choice is active
+    a('          <div class="c2-status" id="c2Status"><p class="c2-count" id="c2Count" aria-live="polite">10 of 10 packages shown</p>'
+      '<button type="button" class="c2-clear" id="c2Clear" hidden>Clear all filters</button></div>')
     a('        </div>')
     a('        <div class="empty" id="c2Empty"><h3>No packages match those filters.</h3><p>Try clearing the duration filter — tours are listed without a fixed length — or widen the price range.</p><p style="margin-top:14px"><button class="btn btn-outline" id="c2EmptyClear" type="button">Clear all filters</button></p></div>')
 
+    # ---- the three Umrah cards: the photograph, the sentence and "Book now"; the name opens the package
     a('        <div class="list-grid c2-list" id="c2Umrah">')
     for p in UMRAH:
         a('          <article class="card" data-c2="%s" data-price="%d" data-nights="%d"><img src="%s" alt="%s" loading="lazy" width="%d" height="%d">'
-          '<div class="card-body"><h3 class="c2-n">%s</h3><p class="fact c2-f">%s</p><p class="c2-b">%s</p>'
-          '<p class="fact c2-days" style="color:var(--text3)">%d days</p>'
-          '<div class="price-row"><span class="price num">%s</span><span class="price-note">from · per person</span></div>'
-          '<div class="c2-act"><a class="btn btn-outline" href="/package/%s">View package ›</a> <a class="btn btn-primary" href="/book/%s">Book now ›</a></div>'
+          '<div class="card-body"><h3><a class="c2-n" href="/package/%s">%s</a></h3><p class="fact c2-f">%s</p><p class="c2-b">%s</p>'
+          '<div class="c2-act"><div class="price-row"><span class="price num">%s</span><span class="price-note">from · per person</span></div>'
+          '<a class="btn btn-primary" href="/book/%s" aria-label="Book now: %s">Book now</a></div>'
           '</div></article>'
-          % (p["id"], p["price"], p["nights"], p["img"], esc(p["alt"]), p["w"], p["h"], esc(p["name"]), esc(p["fact"]),
-             esc(p["blurb"]), p["days"], pkr(p["price"]), p["id"], p["id"]))
+          % (p["id"], p["price"], p["nights"], p["img"], esc(p["alt"]), p["w"], p["h"], p["id"], esc(p["name"]), esc(p["fact"]),
+             esc(p["blurb"]), pkr(p["price"]), p["id"], esc(p["name"])))
     a('        </div>')
 
     # ---- 3. the city "filter" becomes links that go somewhere; the durations keep their links
     a('        <div class="c2-jump">')
-    a('          <div class="c2-jrow"><p class="c2-jk" id="c2CityK">Departing from</p><ul class="c2-links" aria-labelledby="c2CityK">' + "".join(
+    a('          <div class="c2-jrow"><p class="c2-jk" id="c2CityK">Departing from</p><ul class="c2-links c2-l6" aria-labelledby="c2CityK">' + "".join(
         '<li><a href="/umrah-packages/%s">%s</a></li>' % (c.lower(), c) for c in CITIES) + '</ul></div>')
-    a('          <div class="c2-jrow"><p class="c2-jk" id="c2DurK">Umrah durations</p><ul class="c2-links" aria-labelledby="c2DurK">' + "".join(
+    a('          <div class="c2-jrow"><p class="c2-jk" id="c2DurK">Umrah durations</p><ul class="c2-links c2-l7" aria-labelledby="c2DurK">' + "".join(
         '<li><a href="/umrah-packages/%s" data-goto="packages">%s</a></li>' % (slug, esc(t)) for t, slug in DURATIONS) + '</ul></div>')
     a('        </div>')
 
-    # ---- 4. the seven tours, on their own, with a way to the tours page
+    # ---- 4. the seven tours: the approved home tour row (name, line, price; the whole row is the link)
+    #         plus the tour's one sentence. No thumbnail: seven tours shared four photographs.
     a('        <div class="c2-tours">')
     a('          <div class="c2-th"><h2 id="c2ToursH">International tours.</h2><a class="c2-more" href="/tours">See all tours ›</a></div>')
     a('          <div class="tour-list c2-tl" id="c2Tours">')
     for p in TOURS:
         a('            <a class="tour-item c2-tour" href="/package/%s" data-c2="%s" data-price="%d" data-nights="%d">'
-          '<img src="%s" alt="%s" loading="lazy" width="%d" height="%d">'
-          '<span class="c2-tt"><span class="t c2-n" role="heading" aria-level="3">%s</span>'
-          '<span class="d"><span class="c2-f">%s</span> · %d days</span></span>'
-          '<span class="c2-b">%s</span>'
+          '<span class="t c2-n" role="heading" aria-level="3">%s</span>'
+          '<span class="d"><span class="c2-f">%s</span> · %d days</span>'
           '<span class="p"><small>from · per person</small><b>%s</b></span>'
-          '<span class="c2-go">View tour ›</span></a>'
-          % (p["id"], p["id"], p["price"], p["nights"], p["img"], esc(p["alt"]), p["w"], p["h"], esc(p["name"]),
-             esc(p["fact"]), p["days"], esc(p["blurb"]), pkr(p["price"])))
+          '<span class="c2-b">%s</span></a>'
+          % (p["id"], p["id"], p["price"], p["nights"], esc(p["name"]), esc(p["fact"]), p["days"], pkr(p["price"]), esc(p["blurb"])))
     a('          </div>')
-    a('          <p class="rep-cap c2-cap">Representative photo — not a MavensFLY group.</p>')
+    # the caption described the tour photographs; it stays in the page, out of sight with them
+    a('          <p class="rep-cap" hidden>Representative photo — not a MavensFLY group.</p>')
     a('        </div>')
     a('      </div>')
     a('    </div>')
@@ -223,17 +224,33 @@ def build_main():
 
 
 CSS = r"""
-/* The page /umrah-packages only. Builds on the approved language: the white sheet of the trust strip,
-   the check list (.p-incl), the tour rows (.tour-item), the cards. Phone first. */
-/* 1. hero: shorter, so the sheet starts in the first screen */
-.c2-hero .hero-in{padding:20px 24px 46px}
-.c2-hero h1{font-size:28px;line-height:1.1;margin-top:8px!important;text-wrap:balance}
-.c2-hero .lede{margin-top:8px;font-size:15.5px;line-height:1.5;max-width:60ch}
-.c2-hero .hero-facts{gap:6px;margin-top:12px}
-.c2-hero .hero-facts span{padding:4px 10px;font-size:12.5px;background:rgba(5,16,31,.46);border-color:rgba(255,255,255,.3)}
-.c2-hero .hero-scrim{background:linear-gradient(180deg,rgba(5,16,31,.80) 0%,rgba(5,16,31,.84) 60%,rgba(10,27,51,.90) 100%)}
+/* /umrah-packages only. Phone first. Corners from the approved set: 10, 12, 14, 16, 24. */
+/* 1. banner: the approved home banner recipe, at the weight of the site's own banner rules and no more
+   (:where), so a shared inner-banner style later in the file takes over property by property */
+.page-hero:where(.c2-hero) .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(10,27,51,.82) 46%,rgba(16,39,72,.42) 100%)}
+.page-hero:where(.c2-hero) .hero-in{padding:56px 24px 62px}
+.page-hero:where(.c2-hero) .crumb{color:rgba(255,255,255,.88)}
+.page-hero:where(.c2-hero) h1{font-size:clamp(32px,3.6vw,48px);line-height:1.06;max-width:28ch;text-wrap:balance}
+.page-hero:where(.c2-hero) .lede{max-width:56ch;font-size:18px;line-height:1.6;color:rgba(255,255,255,.95)}
+.page-hero:where(.c2-hero) .hero-facts{gap:8px;margin-top:20px}
+.page-hero:where(.c2-hero) .hero-facts span{background:rgba(5,16,31,.42);border:1px solid rgba(255,255,255,.26);border-radius:12px;padding:8px 14px;font-size:14px;line-height:1.4;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+@media (min-width:641px) and (max-width:1020px){
+  .page-hero:where(.c2-hero) .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(10,27,51,.86) 60%,rgba(16,39,72,.66) 100%)}
+  .page-hero:where(.c2-hero) .hero-in{padding:44px 24px 58px}
+}
+@media (max-width:640px){
+  .page-hero:where(.c2-hero) .hero-scrim{background:linear-gradient(180deg,rgba(5,16,31,.78) 0%,rgba(5,16,31,.84) 55%,rgba(10,27,51,.92) 100%)}
+  .page-hero:where(.c2-hero) .hero-in{padding:18px 20px 28px}
+  .page-hero:where(.c2-hero) h1{font-size:clamp(26px,7.4vw,28px);line-height:1.1;max-width:none}
+  .page-hero:where(.c2-hero) .lede{font-size:16px;line-height:1.5;max-width:22em;margin-top:10px}
+  .page-hero:where(.c2-hero) .hero-facts{gap:6px;margin-top:14px}
+  .page-hero:where(.c2-hero) .hero-facts span{padding:6px 10px;font-size:13px}
+}
+@media (max-width:360px){.page-hero:where(.c2-hero) .hero-in{padding-left:16px;padding-right:16px}}
+/* layout need, full weight: room under the chips for the sheet to rise into the photograph */
+.page-hero.c2-hero .hero-in{padding-bottom:46px}
 .c2-main{padding-top:0}
-/* 2. the comparison sheet: a real table; on a phone each row label is a band above its three values */
+/* 2. comparison sheet: a real table; on a phone each row label is a band above its three values */
 .c2-sheet{position:relative;z-index:2;margin-top:-28px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-e2);overflow:hidden}
 .c2-cmp{display:block;width:100%;border-collapse:collapse;font-size:13.5px;line-height:1.35;color:var(--ink800)}
 .c2-cmp thead,.c2-cmp tbody,.c2-cmp tfoot{display:block}
@@ -242,80 +259,88 @@ CSS = r"""
 .c2-cmp th,.c2-cmp td{text-align:left;vertical-align:top;padding:9px 10px 10px;font-weight:600;min-width:0;overflow-wrap:break-word}
 .c2-cmp th:nth-child(n+3),.c2-cmp td:nth-child(n+3){border-left:1px solid var(--ink50)}
 .c2-cmp th[scope="col"]{font-family:'Montserrat',sans-serif;font-size:14px;font-weight:800;letter-spacing:-.01em;line-height:1.2;padding:13px 10px 11px}
-.c2-cmp th[scope="row"]{grid-column:1/-1;padding:4px 10px;background:var(--ink50);font-family:'Montserrat',sans-serif;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text3)}
+.c2-cmp th[scope="row"]{grid-column:1/-1;padding:4px 10px;background:var(--ink50);font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3)}
 .c2-cmp .c2-price td{font-family:'Montserrat',sans-serif;font-size:17px;font-weight:800;letter-spacing:-.02em;line-height:1.15;white-space:nowrap}
-.c2-cmp .c2-cur{display:block;font-family:'Nunito',sans-serif;font-size:11.5px;font-weight:700;letter-spacing:.04em;color:var(--text2)}
+.c2-cmp .c2-cur{display:block;font-family:'Nunito',sans-serif;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--text2)}
 .c2-cmp .c2-d{display:block}
 .c2-cmp .c2-d+.c2-sep+.c2-d{color:var(--text2)}
 .c2-cmp .c2-sep{display:none}
 .c2-cmp tfoot td{padding:4px 6px 12px}
-.c2-cmp tfoot .btn{display:flex;width:100%;min-height:44px;padding:4px 4px;font-size:13px;line-height:1.15;text-align:center;border-width:1.5px;touch-action:manipulation}
-.c2-all{padding:12px 12px 14px;border-top:1px solid var(--ink50)}
+.c2-cmp tfoot .btn{display:flex;width:100%;min-height:44px;padding:4px 4px;font-size:13px;line-height:1.15;text-align:center;border-width:1.5px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.c2-all{padding:12px 12px 4px;border-top:1px solid var(--ink50)}
 .c2-all-k{font-size:13.5px;font-weight:800;color:var(--ink800);line-height:1.3}
-.c2-all .p-incl{margin:8px 0 0;gap:6px 14px;font-size:13px}
-.c2-fine{margin-top:10px;font-size:12.5px;line-height:1.5;color:var(--text2)}
+.c2-all .p-incl{flex-direction:column;align-items:flex-start;margin:8px 0 0;gap:6px;font-size:13.5px}
+.c2-fine{max-width:32em;margin-top:10px;font-size:12.5px;line-height:1.5;color:var(--text2)}
+/* the phone menu's own WhatsApp link, with the mark */
+.c2-wa{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-top:2px;font-size:15px;font-weight:700;color:var(--ink500);text-decoration:underline;text-underline-offset:3px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.c2-wa:active,.c2-more:active,.c2-clear:active{opacity:.6}
+@supports ((-webkit-mask-image:none) or (mask-image:none)){
+  .c2-wa::before{content:"";flex:none;width:20px;height:20px;background:var(--ok);-webkit-mask:var(--c3-mark,var(--c2-mark)) center/contain no-repeat;mask:var(--c3-mark,var(--c2-mark)) center/contain no-repeat;--c2-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 01-13.2 8L3 21l1.1-4.6A9 9 0 1121 12z'/%3E%3Cpath d='M8.5 11h.01M12 11h.01M15.5 11h.01'/%3E%3C/svg%3E")}
+}
 /* 3. search, filter and sort: folded away until wanted */
 .c2-browse [hidden]{display:none!important}
-.c2-tools{position:relative;display:grid;gap:6px;margin-top:28px}
-.c2-find summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:0 16px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font-size:15px;font-weight:700;color:var(--ink800);cursor:pointer;list-style:none;touch-action:manipulation;-webkit-tap-highlight-color:rgba(14,123,218,.12)}
+.c2-tools{position:relative;margin-top:28px}
+.c2-find summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:0 16px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-size:15px;font-weight:700;color:var(--ink800);cursor:pointer;list-style:none;scroll-margin-top:96px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .c2-find summary::-webkit-details-marker{display:none}
 .c2-find summary svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .c2-find[open] summary svg{transform:rotate(180deg)}
 .c2-find[open] summary{border-color:var(--ink800)}
+.c2-find summary:active{background:var(--gold100)}
 @media (hover:hover){.c2-find summary:hover{border-color:var(--ink400)}}
 .c2-find .filters{margin:10px 0 0;padding:16px;border-radius:16px;z-index:auto}
 .c2-find .filters label{display:block;font-size:13px;font-weight:700;margin-bottom:6px}
-.c2-find .filters input[type="search"],.c2-find .filters select{font-size:16px}
+.c2-find .filters input[type="search"],.c2-find .filters select{font-size:16px;text-overflow:ellipsis}
+.c2-find .filters input[type="search"]:focus-visible,.c2-find .filters select:focus-visible{outline:3px solid var(--gold500);outline-offset:2px}
 .c2-find .f-sort{flex:1 1 180px}
-.c2-find .f-meta{align-items:flex-start}
-.c2-help{flex:1 1 220px;font-size:13px;line-height:1.5;color:var(--text3);padding-top:11px}
-.c2-count{font-size:14px;color:var(--text2);line-height:1.4}
+.c2-help{margin-top:14px;font-size:13px;line-height:1.5;color:var(--text3)}
+/* the count line: shown while the panel is open or a choice is active; with the panel open it stays on screen */
+.c2-status{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;min-height:44px;margin-top:8px}
+.c2-count{font-size:14px;font-weight:600;color:var(--text2);line-height:1.4}
+.c2-clear{min-height:44px;padding:6px 4px;border:0;background:none;font:inherit;font-size:14px;font-weight:700;color:var(--ink500);text-decoration:underline;text-underline-offset:3px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.c2-find:not([open])~.c2-status:not(.c2-on){position:absolute;width:1px;height:1px;min-height:0;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.c2-find[open]~.c2-status{position:sticky;bottom:var(--c2-kb,12px);z-index:3;padding:2px 10px 2px 16px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-e2)}
+@media (max-width:900px){.c2-find[open]~.c2-status{bottom:var(--c2-kb,calc(96px + env(safe-area-inset-bottom)))}}
 .c2-browse .empty{margin-top:16px}
-/* 4. the three Umrah cards: compact on a phone (photo beside the name and price), three across from 700 px */
+.c2-browse .empty p{max-width:32em;margin-left:auto;margin-right:auto}
+/* 4. Umrah cards: photograph, sentence, price once, "Book now"; the name opens the package */
 .c2-list{margin-top:16px;gap:12px}
-.c2-list .card{display:grid;grid-template-columns:104px minmax(0,1fr);border-radius:16px}
-.c2-list .card img{grid-column:1;grid-row:1/5;width:104px;height:100%;min-height:112px;aspect-ratio:auto}
+.c2-list .card{display:grid;grid-template-columns:104px minmax(0,1fr)}
+.c2-list .card img{grid-column:1;grid-row:1/3;width:104px;height:0;min-height:100%;aspect-ratio:auto}
 .c2-list .card-body{display:contents}
-.c2-list .card h3{grid-column:2;grid-row:1;padding:14px 14px 0;font-size:17px}
-.c2-list .card .c2-f{grid-column:2;grid-row:2;padding:3px 14px 0;font-size:12px;line-height:1.4}
-.c2-list .card .c2-days{grid-column:2;grid-row:3;padding:1px 14px 0;font-size:12.5px;line-height:1.4}
-.c2-list .card .price-row{grid-column:2;grid-row:4;margin:0;padding:6px 14px 12px;gap:2px 6px}
-.c2-list .card .price{font-size:20px;line-height:1.2}
+.c2-list .card h3{grid-column:2;grid-row:1;padding:8px 8px 0;font-size:17px}
+.c2-list .card h3 a{display:flex;align-items:center;min-height:44px;padding:0 6px;color:inherit;text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.c2-list .card h3 a::after,.c2-links a::after{content:"\203A";content:"\203A"/"";margin-left:6px}
+@media (hover:hover){.c2-list .card h3 a:hover{text-decoration:underline;text-underline-offset:3px}}
+.c2-list .card .c2-f{grid-column:2;grid-row:2;padding:0 14px 12px;font-size:12px;line-height:1.4}
+.c2-list .card .c2-b{grid-column:1/-1;grid-row:3;padding:12px 14px 0;font-size:14.5px;line-height:1.5;color:var(--text2)}
+.c2-list .c2-act{grid-column:1/-1;grid-row:4;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px 14px}
+.c2-list .card .price-row{display:grid;gap:0;margin:0}
+.c2-list .card .price{font-size:19px;line-height:1.2}
 .c2-list .card .price-note{font-size:12px}
-.c2-list .card .c2-b{grid-column:1/-1;grid-row:5;padding:12px 14px 0;font-size:14.5px;line-height:1.5;color:var(--text2)}
-.c2-list .c2-act{grid-column:1/-1;grid-row:6;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px 14px}
-.c2-list .c2-act .btn{margin:0;padding:0 8px;font-size:15px;touch-action:manipulation}
-/* 5. cities and durations: links, not filters */
+.c2-list .c2-act .btn{flex:none;margin:0;padding:0 22px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+/* 5. cities and durations: links, each grid shaped to its count */
 .c2-jump{display:grid;gap:18px;margin-top:28px}
 .c2-jk{font-size:13.5px;font-weight:800;color:var(--ink800);line-height:1.3;margin-bottom:8px}
 .c2-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;list-style:none}
-.c2-links a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 6px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-size:14px;font-weight:700;line-height:1.2;text-align:center;color:var(--ink500);text-decoration:none;touch-action:manipulation}
-@media (hover:hover){.c2-links a:hover{border-color:var(--ink500);background:var(--gold100)}}
-.c2-links a:active{background:var(--gold100)}
-/* 6. the tours: their own section, the approved tour rows with their text and a small photo */
+.c2-l7 li:last-child{grid-column:1/-1}
+.c2-links a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 6px;border:1px solid var(--line);border-radius:10px;font-size:14px;font-weight:700;line-height:1.2;text-align:center;color:var(--ink500);text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media (hover:hover){.c2-links a:hover{border-color:var(--ink500)}}
+.c2-links a:active,.tour-item.c2-tour:active{background:rgba(14,123,218,.14)}
+/* 6. tours: the approved home tour row plus one sentence */
 .c2-tours{margin-top:44px;padding-top:32px;border-top:1px solid var(--line)}
 .c2-th{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin-bottom:14px}
 .c2-th h2{font-size:24px;line-height:1.2}
-.c2-more{display:inline-flex;align-items:center;min-height:44px;font-size:15px;font-weight:700;color:var(--ink500);text-decoration:underline;text-underline-offset:3px}
-.tour-item.c2-tour{grid-template-columns:56px minmax(0,1fr) auto;grid-template-areas:"img tt tt" "b b b" "p p go";gap:10px 12px;align-items:center;padding:14px;color:var(--ink800)}
-.c2-tour img{grid-area:img;width:56px;height:56px;border-radius:10px;object-fit:cover}
-.c2-tour .c2-tt{grid-area:tt;display:grid;gap:2px;min-width:0}
-.c2-tour .d{font-size:12.5px;letter-spacing:.02em}
-.c2-tour .c2-b{grid-area:b;font-size:14px;line-height:1.5;color:var(--text2)}
-.tour-item.c2-tour .p{grid-area:p;text-align:left;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
-.tour-item.c2-tour .p b{order:-1}
-.tour-item.c2-tour .p small{font-size:12px;white-space:nowrap}
-.c2-tour .c2-go{grid-area:go;font-size:13.5px;font-weight:700;color:var(--ink500);white-space:nowrap}
-.c2-tl[hidden]+.c2-cap{display:none}
-.rep-cap.c2-cap{padding:0;margin-top:10px}
-/* the lists answer a filter with a short fade, so the change is seen */
+.c2-more{display:inline-flex;align-items:center;min-height:44px;font-size:15px;font-weight:700;color:var(--ink500);text-decoration:underline;text-underline-offset:3px;-webkit-tap-highlight-color:transparent}
+.tour-item.c2-tour{align-items:start;align-content:start;-webkit-tap-highlight-color:transparent}
+.c2-tour .d{font-size:12.5px;letter-spacing:.02em;text-wrap:balance}
+.c2-tour .p small{font-size:12px}
+.c2-tour .c2-b{grid-column:1/-1;max-width:32em;margin-top:6px;font-size:14px;font-weight:400;line-height:1.5;color:var(--text2);text-wrap:balance}
+/* motion: the arrow turns as the panel fades in; the lists fade once after a chip, the sort menu or Clear */
 @media (prefers-reduced-motion:no-preference){
   .c2-find summary svg{transition:transform var(--dur-normal) var(--ease-out)}
-  .c2-fade{animation:c2In var(--dur-normal) var(--ease-out)}
+  .c2-fade,.c2-find[open] .filters{animation:c2In var(--dur-normal) var(--ease-out)}
 }
 @keyframes c2In{from{opacity:.3}to{opacity:1}}
-/* the site's own phone gutter */
-@media (max-width:360px){.c2-hero .hero-in{padding-left:16px;padding-right:16px}}
 /* narrowest phones */
 @media (max-width:350px){
   .c2-cmp th,.c2-cmp td{padding-left:7px;padding-right:7px}
@@ -325,17 +350,13 @@ CSS = r"""
   .c2-cmp tfoot .btn{font-size:12.5px}
   .c2-list .card{grid-template-columns:88px minmax(0,1fr)}
   .c2-list .card img{width:88px}
-  .c2-list .c2-act .btn{padding:0 4px;font-size:14px;white-space:nowrap}
   .c2-links a{font-size:13px;padding:4px 3px}
+  .c2-links a::after{margin-left:4px}
 }
-/* tablet and up: the table gets its label column back, the cards stand three across */
+/* tablet and up */
 @media (min-width:700px){
-  .c2-hero .hero-in{padding:40px 24px 80px}
-  .c2-hero h1{font-size:clamp(34px,4.2vw,48px);margin-top:12px!important}
-  .c2-hero .lede{margin-top:12px;font-size:17px;line-height:1.6;max-width:62ch}
-  .c2-hero .hero-facts{gap:10px;margin-top:18px}
-  .c2-hero .hero-facts span{padding:7px 14px;font-size:14px}
-  .c2-sheet{margin-top:-44px;border-radius:20px}
+  .page-hero.c2-hero .hero-in{padding-bottom:80px}
+  .c2-sheet{margin-top:-44px}
   .c2-cmp{display:table;table-layout:fixed;font-size:15.5px;line-height:1.4}
   .c2-cmp thead{display:table-header-group}
   .c2-cmp tbody{display:table-row-group}
@@ -346,69 +367,70 @@ CSS = r"""
   .c2-cmp th:nth-child(n+2),.c2-cmp td:nth-child(n+2){border-left:1px solid var(--ink50)}
   .c2-cmp tbody th,.c2-cmp tbody td{border-top:1px solid var(--ink50)}
   .c2-cmp th[scope="col"]{font-size:17px;padding:18px 16px 14px}
-  .c2-cmp th[scope="row"]{background:none;padding:14px 12px 14px 24px;font-family:'Nunito',sans-serif;font-size:13.5px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--text2);vertical-align:middle}
+  /* label and value share a baseline */
+  .c2-cmp th[scope="row"]{background:none;padding:16px 12px 12px 24px;font-family:'Nunito',sans-serif;font-size:13.5px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--text2)}
   .c2-cmp .c2-price td{font-size:20px;padding-top:15px;padding-bottom:15px}
+  .c2-cmp .c2-price th[scope="row"]{padding-top:20px}
   .c2-cmp .c2-cur{display:inline;font:inherit;letter-spacing:inherit;color:inherit}
   .c2-cmp .c2-d,.c2-cmp .c2-sep{display:inline}
   .c2-cmp .c2-d+.c2-sep+.c2-d{color:inherit}
   .c2-cmp tfoot td{padding:6px 16px 18px;border-top:0}
   .c2-cmp tfoot .btn{min-height:48px;font-size:15.5px;border-width:2px}
-  .c2-all{display:grid;grid-template-columns:22% minmax(0,1fr);padding:16px 20px 18px 0;align-items:start}
+  .c2-all{display:grid;grid-template-columns:22% minmax(0,1fr);padding:16px 20px 8px 0;align-items:start}
   .c2-all-k{padding:1px 12px 0 24px;font-size:13.5px;font-weight:700;color:var(--text2)}
-  .c2-all .p-incl{margin:0;padding-left:20px;font-size:14px;gap:8px 18px}
-  .c2-fine{grid-column:2;padding-left:20px;font-size:13px}
-  .c2-tools{grid-template-columns:minmax(0,1fr);margin-top:36px}
+  .c2-all .p-incl{display:grid;grid-template-columns:repeat(2,max-content);margin:0;padding-left:20px;font-size:14px;gap:8px 22px}
+  .c2-fine,.c2-wa{grid-column:2;justify-self:start;margin-left:20px}
+  .c2-fine{font-size:13px}
+  .c2-tools{margin-top:36px}
   .c2-find summary{width:max-content;margin-left:auto}
   .c2-find .filters{padding:20px}
-  .c2-count{position:absolute;left:0;top:0;height:48px;display:flex;align-items:center}
+  .c2-status{justify-content:flex-start;gap:0 16px}
+  .c2-find:not([open])~.c2-status.c2-on{position:absolute;left:0;top:0;min-height:48px;margin:0}
+  .c2-find[open]~.c2-status{width:max-content;max-width:100%}
   .c2-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-  .c2-list .card{display:flex;border-radius:var(--r-card)}
+  .c2-list .card{display:flex}
   .c2-list .card img{width:100%;height:auto;min-height:0;aspect-ratio:16/10}
-  .c2-list .card-body{display:flex;padding:20px 18px 18px;gap:8px}
-  .c2-list .card h3,.c2-list .card .c2-f,.c2-list .card .c2-days,.c2-list .card .c2-b,.c2-list .card .price-row{padding:0}
+  .c2-list .card-body{display:flex;padding:8px 18px 18px;gap:8px}
+  .c2-list .card h3,.c2-list .card .c2-f,.c2-list .card .c2-b{padding:0}
   .c2-list .card h3{font-size:19px}
-  .c2-list .card .c2-f{font-size:13px}
-  .c2-list .card .c2-days{font-size:13px}
-  .c2-list .card .c2-b{font-size:15.5px;line-height:1.6;color:inherit}
-  .c2-list .card .price-row{margin-top:6px;gap:8px}
-  .c2-list .card .price{font-size:24px}
-  .c2-list .card .price-note{font-size:13px}
-  .c2-list .c2-act{grid-template-columns:1fr;gap:10px;padding:0;margin-top:auto}
-  .c2-list .c2-act .btn{font-size:16px}
-  .c2-jump{grid-template-columns:minmax(0,1fr);gap:20px;margin-top:36px}
-  .c2-links{display:flex;flex-wrap:wrap}
-  .c2-links a{padding:4px 16px}
+  .c2-list .card h3 a{padding:0}
+  .c2-list .card .c2-f{margin-top:-6px;font-size:13px}
+  .c2-list .card .c2-b{flex:1;font-size:15.5px;line-height:1.6;color:inherit}
+  .c2-list .c2-act{flex-wrap:wrap;gap:10px 12px;padding:0;margin-top:6px}
+  .c2-list .card .price-row{display:flex;gap:2px 8px}
+  .c2-list .c2-act .btn{flex:1 1 auto}
+  .c2-jump{gap:20px;margin-top:36px}
+  .c2-l6{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .c2-l7{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,1.6fr)}
+  .c2-l7 li:last-child{grid-column:auto}
   .c2-tours{margin-top:56px;padding-top:40px}
-  .c2-tl{grid-template-columns:minmax(0,1fr)}
   .c2-th h2{font-size:28px}
-  .tour-item.c2-tour{grid-template-columns:64px minmax(0,1fr) auto;grid-template-areas:"img tt p" "b b go";padding:16px 18px}
-  .c2-tour img{width:64px;height:64px}
-  .tour-item.c2-tour .p{display:block;text-align:right}
-  .c2-tour .c2-go{justify-self:end}
 }
 @media (min-width:1021px){
-  .c2-hero .hero-scrim{background:linear-gradient(100deg,rgba(5,16,31,.92) 0%,rgba(8,22,42,.84) 60%,rgba(16,39,72,.46) 100%)}
   .c2-list{gap:24px}
-  .c2-list .card-body{padding:24px 24px 22px;gap:10px}
+  .c2-list .card-body{padding:12px 24px 22px;gap:10px}
   .c2-list .card h3{font-size:20px}
-  .c2-list .card .price{font-size:26px}
+  .c2-list .card .price-row{display:grid;gap:0}
+  .c2-list .card .price{font-size:20px}
+  .c2-list .c2-act .btn{flex:none}
   .c2-cmp th,.c2-cmp td,.c2-cmp th[scope="col"],.c2-cmp tfoot td{padding-left:20px;padding-right:20px}
   .c2-cmp th[scope="row"]{padding-left:24px;padding-right:12px}
   .c2-cmp th[scope="col"]{font-size:20px}
   .c2-cmp .c2-price td{font-size:26px}
-  .c2-tl{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .c2-cmp .c2-price th[scope="row"]{padding-top:25px}
+  .c2-all .p-incl{grid-template-columns:repeat(3,max-content)}
 }
 /* short phone screens: the price row must clear the bottom bar */
 @media (max-width:699px) and (max-height:660px){
-  .c2-hero .hero-in{padding-top:14px}
-  .c2-hero h1{font-size:26px}
-  .c2-hero .lede{font-size:15px;line-height:1.45}
+  .page-hero.c2-hero .hero-in{padding-top:14px}
+  .page-hero.c2-hero h1{font-size:26px}
+  .page-hero.c2-hero .lede{font-size:15px;line-height:1.45}
 }
 @media (max-width:350px) and (max-height:600px){
-  .c2-hero .hero-in{padding-top:10px;padding-bottom:40px}
-  .c2-hero h1{font-size:22px;margin-top:4px!important}
-  .c2-hero .lede{margin-top:6px;font-size:14.5px;line-height:1.4}
-  .c2-hero .hero-facts{margin-top:8px}
+  .page-hero.c2-hero .hero-in{padding-top:10px;padding-bottom:40px}
+  .page-hero.c2-hero h1{font-size:22px;margin-top:4px!important}
+  .page-hero.c2-hero .lede{margin-top:6px;font-size:14.5px;line-height:1.4}
+  .page-hero.c2-hero .hero-facts{margin-top:8px}
   .c2-cmp th[scope="col"]{padding-top:10px;padding-bottom:8px}
 }
 """
@@ -423,6 +445,7 @@ JS = r"""/* Round 2, C2: search, filter and sort on /umrah-packages.
   var groups=[$('c2Umrah'),$('c2Tours')];
   var items=[].slice.call(box.querySelectorAll('[data-c2]'));
   var qEl=$('c2Q'), sortEl=$('c2Sort'), countEl=$('c2Count'), emptyEl=$('c2Empty'), findEl=$('c2Find');
+  var statEl=$('c2Status'), clearEl=$('c2Clear'), sumEl=findEl.querySelector('summary'), vv=window.visualViewport;
   var KEY='mfC2', DEF={q:'',price:'all',dur:'all',sort:'rec'}, st={q:'',price:'all',dur:'all',sort:'rec'}, last='';
   items.forEach(function(el,i){
     function t(c){ var n=el.querySelector(c); return n?n.textContent:''; }
@@ -446,7 +469,15 @@ JS = r"""/* Round 2, C2: search, filter and sort on /umrah-packages.
     else if(s==='dlo') r=a._n-b._n; else if(s==='dhi') r=b._n-a._n;
     return r||a._i-b._i;
   }
-  function render(){
+  /* the count line shows while a choice is active, and carries the way out; when nothing matches and the
+     panel is shut, the message below has its own "Clear all filters" */
+  function status(){
+    var on=!!(st.q||st.price!=='all'||st.dur!=='all'||st.sort!=='rec');
+    statEl.classList.toggle('c2-on',on);
+    clearEl.hidden=!on||(emptyEl.classList.contains('show')&&!findEl.open);
+  }
+  /* quiet: while typing, the lists change without the fade (a fade on every key never settles) */
+  function render(quiet){
     var shown=0, sig='';
     groups.forEach(function(g){
       var n=0;
@@ -459,8 +490,11 @@ JS = r"""/* Round 2, C2: search, filter and sort on /umrah-packages.
     });
     countEl.textContent=shown+' of '+items.length+' packages shown';
     emptyEl.classList.toggle('show',shown===0);
-    if(last && sig!==last) groups.forEach(function(g){ g.classList.remove('c2-fade'); void g.offsetWidth; g.classList.add('c2-fade'); });
-    last=sig;
+    groups.forEach(function(g){
+      g.classList.remove('c2-fade');
+      if(!quiet && last && sig!==last){ void g.offsetWidth; g.classList.add('c2-fade'); }
+    });
+    last=sig; status();
     try{ sessionStorage.setItem(KEY,JSON.stringify(st)); }catch(e){}
   }
   function press(id,v){
@@ -473,14 +507,32 @@ JS = r"""/* Round 2, C2: search, filter and sort on /umrah-packages.
       st[key]=b.getAttribute('data-v'); press(id,st[key]); render();
     });
   }
-  function clear(){ st={q:'',price:'all',dur:'all',sort:'rec'}; show(); render(); }
+  /* the button that was pressed disappears with the filters: focus goes to "Search, filter and sort"
+     (the page does not jump for a tap or a click; a keyboard user is taken to the button) */
+  function clear(ev){
+    st={q:'',price:'all',dur:'all',sort:'rec'}; show(); render();
+    sumEl.focus({preventScroll:!!(ev&&ev.detail)});
+  }
   chips('c2Price','price'); chips('c2Dur','dur');
-  qEl.addEventListener('input',function(){ st.q=this.value.trim(); render(); });
+  qEl.addEventListener('input',function(){ st.q=this.value.trim(); render(true); });
   sortEl.addEventListener('change',function(){ st.sort=this.value; render(); });
-  $('c2Clear').addEventListener('click',clear);
+  clearEl.addEventListener('click',clear);
   $('c2EmptyClear').addEventListener('click',clear);
+  findEl.addEventListener('toggle',status);
+  /* a phone keyboard covers the bottom of the screen: while the search box has focus the count line
+     rides just above the keyboard instead of above the bottom bar */
+  function lift(){
+    var k=0;
+    if(d.activeElement===qEl && vv.scale<1.02) k=window.innerHeight-vv.height-vv.offsetTop;
+    if(k>80) statEl.style.setProperty('--c2-kb',Math.round(k+8)+'px'); else statEl.style.removeProperty('--c2-kb');
+  }
+  if(vv){
+    vv.addEventListener('resize',lift); vv.addEventListener('scroll',lift);
+    qEl.addEventListener('focus',lift); qEl.addEventListener('blur',lift);
+  }
   last=items.map(function(el){ return el.getAttribute('data-c2')+','; }).join('');
-  /* Back from a package page: put the visitor's choices back. A fresh visit always starts clear. */
+  /* Back from a package page: put the visitor's choices back; the count line and "Clear all filters"
+     say that a choice is active. A fresh visit always starts clear. */
   window.addEventListener('pageshow',function(ev){
     if(ev.persisted) return;
     var back=false, saved=null, k;
@@ -496,7 +548,7 @@ JS = r"""/* Round 2, C2: search, filter and sort on /umrah-packages.
       /* some browsers refill the search box and the sort menu by themselves: follow what the controls show */
       st.q=qEl.value.trim(); st.sort=sortEl.value||'rec';
     }
-    if(st.q||st.price!=='all'||st.dur!=='all'||st.sort!=='rec'){ findEl.open=true; render(); }
+    if(st.q||st.price!=='all'||st.dur!=='all'||st.sort!=='rec') render(true);
   });
 })();
 """
@@ -516,17 +568,18 @@ def main():
 
     # ---- the page
     src = page.read_text(encoding="utf8")
-    if src.count('<main id="main">') != 1 or src.count("</main>") != 1:
+    opens = list(re.finditer(MAIN_RE, src))
+    if len(opens) != 1 or src.count("<main") != 1 or src.count("</main>") != 1:
         die("%s: expected exactly one <main id=\"main\"> ... </main>" % PAGE)
-    a = src.index('<main id="main">')
+    a = opens[0].start()
     b = src.index("</main>") + len("</main>")
     old_main = src[a:b]
     new_main = build_main()
-    if "→" in new_main:
+    if "\u2192" in new_main or "\u2192" in CSS or "\u2192" in JS:
         die("an arrow character slipped into the new markup")
     if old_main != new_main:
         sha = hashlib.sha256(old_main.encode("utf8")).hexdigest()
-        if sha != EXPECTED_MAIN_SHA and 'data-r2="c2"' not in old_main:
+        if sha != EXPECTED_MAIN_SHA and 'data-r2="c2"' not in old_main[:160]:
             die("%s: <main> is not the block this proposal was built against (sha256 %s). "
                 "Rebuild the proposal on the new page before applying." % (PAGE, sha))
     out = src[:a] + new_main + src[b:]
