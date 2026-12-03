@@ -19,7 +19,8 @@ No script is edited, nothing else in any HTML file is edited.
 
 Before writing, the script checks that the pages still look the way the CSS expects (fails loudly
 otherwise, and then writes nothing): the approved-design block is present, every reading card is
-exactly <span class="read-n">, <h2>, <p>, and every table is a .fee-table with td.num money cells.
+exactly <span class="read-n">, <h2>, <p>, and each of the 49 .fee-table price tables has td.num money
+cells (attributes or tables added by other proposals are tolerated).
 
 Idempotent: a second run changes nothing.
 
@@ -108,8 +109,9 @@ def check_pages(root):
         if found:
             pages += 1
             need('<div class="article-wrap">' in s, '%s: reading cards outside .article-wrap' % rel)
-        for t in re.findall(r'<table[^>]*>.*?</table>', s, flags=re.S):
-            need('class="fee-table"' in t and 'class="num"' in t, '%s: a table is not a .fee-table with td.num cells' % rel)
+        # the site's own price tables (another proposal may add attributes to them, or a table of its own)
+        for t in re.findall(r'<table\b[^>]*\bclass="fee-table"[^>]*>.*?</table>', s, flags=re.S):
+            need(re.search(r'<td\b[^>]*\bclass="num"', t), '%s: a price table has no td.num money cell' % rel)
             tables += 1
     need(pages == 30 and cards == 118, 'expected 118 reading cards on 30 pages, found %d on %d' % (cards, pages))
     need(tables == 49, 'expected 49 price tables, found %d' % tables)

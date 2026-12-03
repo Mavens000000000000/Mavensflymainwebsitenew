@@ -69,14 +69,15 @@ CSS = r'''
 
 /* ---------- 1. bottom bar: Home, Packages, WhatsApp, Call, Enquire ------ */
 .tabbar{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
-.tabbar a,.tabbar .c3-enq{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.tabbar .c3-enq{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;min-height:56px;padding:0;background:none;border:0;border-radius:12px;color:var(--text2);font:inherit;font-size:11px;font-weight:600;cursor:pointer;transition:transform var(--dur-fast) var(--ease-out)}
+/* labels at 12 px (11 px before): no text of this round is under 12 px */
+.tabbar a,.tabbar .c3-enq{font-size:12px;line-height:18px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.tabbar .c3-enq{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;min-height:56px;padding:0;background:none;border:0;border-radius:12px;color:var(--text2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:transform var(--dur-fast) var(--ease-out)}
 .tabbar .c3-enq .tab-pill{display:flex;padding:2px 10px}
 .tabbar .c3-enq svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tabbar .c3-enq:active{transform:scale(.97)}
 /* one label weight for all five; the two ways to reach a person are ranked by colour alone */
 .tabbar .c3-call,.tabbar .c3-wa{color:var(--ink800)}
-.tabbar .c3-wa{justify-content:flex-end;padding-bottom:3.5px}
+.tabbar .c3-wa{justify-content:flex-end;padding-bottom:4px}
 .tabbar .c3-disc{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin-top:-25px;border-radius:50%;background:var(--ink800);border:3px solid #fff;box-shadow:var(--shadow-e2);transition:transform var(--dur-fast) var(--ease-out)}
 .tabbar .c3-disc svg{width:30px;height:30px;fill:var(--wa);stroke:none}
 /* press: the disc gives, not the whole tab; focus: the ring follows the round shape */

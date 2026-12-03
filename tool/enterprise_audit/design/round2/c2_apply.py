@@ -204,13 +204,15 @@ def build_main():
     a('        <div class="c2-tours">')
     a('          <div class="c2-th"><h2 id="c2ToursH">International tours.</h2><a class="c2-more" href="/tours">See all tours ›</a></div>')
     a('          <div class="tour-list c2-tl" id="c2Tours">')
+    # a line may break after a "·", never before one
     for p in TOURS:
         a('            <a class="tour-item c2-tour" href="/package/%s" data-c2="%s" data-price="%d" data-nights="%d">'
           '<span class="t c2-n" role="heading" aria-level="3">%s</span>'
-          '<span class="d"><span class="c2-f">%s</span> · %d days</span>'
+          '<span class="d"><span class="c2-f">%s</span>&nbsp;· %d&nbsp;days</span>'
           '<span class="p"><small>from · per person</small><b>%s</b></span>'
           '<span class="c2-b">%s</span></a>'
-          % (p["id"], p["id"], p["price"], p["nights"], esc(p["name"]), esc(p["fact"]), p["days"], pkr(p["price"]), esc(p["blurb"])))
+          % (p["id"], p["id"], p["price"], p["nights"], esc(p["name"]), esc(p["fact"]).replace(" ·", "&nbsp;·"), p["days"],
+             pkr(p["price"]), esc(p["blurb"])))
     a('          </div>')
     # the caption described the tour photographs; it stays in the page, out of sight with them
     a('          <p class="rep-cap" hidden>Representative photo — not a MavensFLY group.</p>')
@@ -266,13 +268,14 @@ CSS = r"""
 .c2-cmp .c2-d+.c2-sep+.c2-d{color:var(--text2)}
 .c2-cmp .c2-sep{display:none}
 .c2-cmp tfoot td{padding:4px 6px 12px}
-.c2-cmp tfoot .btn{display:flex;width:100%;min-height:44px;padding:4px 4px;font-size:13px;line-height:1.15;text-align:center;border-width:1.5px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.c2-cmp tfoot .btn{display:flex;width:100%;min-height:44px;padding:4px 4px;font-size:13px;line-height:1.15;text-align:center;border-width:1.5px}
 .c2-all{padding:12px 12px 4px;border-top:1px solid var(--ink50)}
 .c2-all-k{font-size:13.5px;font-weight:800;color:var(--ink800);line-height:1.3}
 .c2-all .p-incl{flex-direction:column;align-items:flex-start;margin:8px 0 0;gap:6px;font-size:13.5px}
 .c2-fine{max-width:32em;margin-top:10px;font-size:12.5px;line-height:1.5;color:var(--text2)}
 /* the phone menu's own WhatsApp link, with the mark */
-.c2-wa{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-top:2px;font-size:15px;font-weight:700;color:var(--ink500);text-decoration:underline;text-underline-offset:3px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.c2-wa{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-top:2px;font-size:15px}
+.c2-main a,.c2-main summary,.c2-clear{-webkit-tap-highlight-color:transparent}
 .c2-wa:active,.c2-more:active,.c2-clear:active{opacity:.6}
 @supports ((-webkit-mask-image:none) or (mask-image:none)){
   .c2-wa::before{content:"";flex:none;width:20px;height:20px;background:var(--ok);-webkit-mask:var(--c3-mark,var(--c2-mark)) center/contain no-repeat;mask:var(--c3-mark,var(--c2-mark)) center/contain no-repeat;--c2-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 01-13.2 8L3 21l1.1-4.6A9 9 0 1121 12z'/%3E%3Cpath d='M8.5 11h.01M12 11h.01M15.5 11h.01'/%3E%3C/svg%3E")}
@@ -280,12 +283,11 @@ CSS = r"""
 /* 3. search, filter and sort: folded away until wanted */
 .c2-browse [hidden]{display:none!important}
 .c2-tools{position:relative;margin-top:28px}
-.c2-find summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:0 16px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-size:15px;font-weight:700;color:var(--ink800);cursor:pointer;list-style:none;scroll-margin-top:96px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.c2-find summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:0 16px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-size:15px;font-weight:700;color:var(--ink800);cursor:pointer;list-style:none;scroll-margin-top:96px}
 .c2-find summary::-webkit-details-marker{display:none}
 .c2-find summary svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .c2-find[open] summary svg{transform:rotate(180deg)}
 .c2-find[open] summary{border-color:var(--ink800)}
-.c2-find summary:active{background:var(--gold100)}
 @media (hover:hover){.c2-find summary:hover{border-color:var(--ink400)}}
 .c2-find .filters{margin:10px 0 0;padding:16px;border-radius:16px;z-index:auto}
 .c2-find .filters label{display:block;font-size:13px;font-weight:700;margin-bottom:6px}
@@ -296,7 +298,7 @@ CSS = r"""
 /* the count line: shown while the panel is open or a choice is active; with the panel open it stays on screen */
 .c2-status{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;min-height:44px;margin-top:8px}
 .c2-count{font-size:14px;font-weight:600;color:var(--text2);line-height:1.4}
-.c2-clear{min-height:44px;padding:6px 4px;border:0;background:none;font:inherit;font-size:14px;font-weight:700;color:var(--ink500);text-decoration:underline;text-underline-offset:3px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.c2-clear{min-height:44px;padding:6px 4px;border:0;background:none;font:inherit;font-size:14px;cursor:pointer}
 .c2-find:not([open])~.c2-status:not(.c2-on){position:absolute;width:1px;height:1px;min-height:0;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .c2-find[open]~.c2-status{position:sticky;bottom:var(--c2-kb,12px);z-index:3;padding:2px 10px 2px 16px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-e2)}
 @media (max-width:900px){.c2-find[open]~.c2-status{bottom:var(--c2-kb,calc(96px + env(safe-area-inset-bottom)))}}
@@ -308,7 +310,7 @@ CSS = r"""
 .c2-list .card img{grid-column:1;grid-row:1/3;width:104px;height:0;min-height:100%;aspect-ratio:auto}
 .c2-list .card-body{display:contents}
 .c2-list .card h3{grid-column:2;grid-row:1;padding:8px 8px 0;font-size:17px}
-.c2-list .card h3 a{display:flex;align-items:center;min-height:44px;padding:0 6px;color:inherit;text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.c2-list .card h3 a{display:flex;align-items:center;min-height:44px;padding:0 6px;color:inherit;text-decoration:none}
 .c2-list .card h3 a::after,.c2-links a::after{content:"\203A";content:"\203A"/"";margin-left:6px}
 @media (hover:hover){.c2-list .card h3 a:hover{text-decoration:underline;text-underline-offset:3px}}
 .c2-list .card .c2-f{grid-column:2;grid-row:2;padding:0 14px 12px;font-size:12px;line-height:1.4}
@@ -317,21 +319,22 @@ CSS = r"""
 .c2-list .card .price-row{display:grid;gap:0;margin:0}
 .c2-list .card .price{font-size:19px;line-height:1.2}
 .c2-list .card .price-note{font-size:12px}
-.c2-list .c2-act .btn{flex:none;margin:0;padding:0 22px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.c2-list .c2-act .btn{flex:none;margin:0;padding:0 22px}
 /* 5. cities and durations: links, each grid shaped to its count */
 .c2-jump{display:grid;gap:18px;margin-top:28px}
 .c2-jk{font-size:13.5px;font-weight:800;color:var(--ink800);line-height:1.3;margin-bottom:8px}
 .c2-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;list-style:none}
 .c2-l7 li:last-child{grid-column:1/-1}
-.c2-links a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 6px;border:1px solid var(--line);border-radius:10px;font-size:14px;font-weight:700;line-height:1.2;text-align:center;color:var(--ink500);text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.c2-links a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 6px;border:1px solid var(--line);border-radius:10px;font-size:14px;font-weight:700;line-height:1.2;text-align:center;color:var(--ink500);text-decoration:none}
 @media (hover:hover){.c2-links a:hover{border-color:var(--ink500)}}
-.c2-links a:active,.tour-item.c2-tour:active{background:rgba(14,123,218,.14)}
+.c2-find summary:active,.c2-links a:active,.tour-item.c2-tour:active{background:rgba(14,123,218,.14)}
 /* 6. tours: the approved home tour row plus one sentence */
 .c2-tours{margin-top:44px;padding-top:32px;border-top:1px solid var(--line)}
 .c2-th{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin-bottom:14px}
 .c2-th h2{font-size:24px;line-height:1.2}
-.c2-more{display:inline-flex;align-items:center;min-height:44px;font-size:15px;font-weight:700;color:var(--ink500);text-decoration:underline;text-underline-offset:3px;-webkit-tap-highlight-color:transparent}
-.tour-item.c2-tour{align-items:start;align-content:start;-webkit-tap-highlight-color:transparent}
+.c2-more{display:inline-flex;align-items:center;min-height:44px;font-size:15px}
+.c2-wa,.c2-clear,.c2-more{font-weight:700;color:var(--ink500);text-decoration:underline;text-underline-offset:3px}
+.tour-item.c2-tour{align-items:start;align-content:start}
 .c2-tour .d{font-size:12.5px;letter-spacing:.02em;text-wrap:balance}
 .c2-tour .p small{font-size:12px}
 .c2-tour .c2-b{grid-column:1/-1;max-width:32em;margin-top:6px;font-size:14px;font-weight:400;line-height:1.5;color:var(--text2);text-wrap:balance}
@@ -450,7 +453,7 @@ JS = r"""/* Round 2, C2: search, filter and sort on /umrah-packages.
   items.forEach(function(el,i){
     function t(c){ var n=el.querySelector(c); return n?n.textContent:''; }
     el._i=i; el._p=+el.getAttribute('data-price'); el._n=+el.getAttribute('data-nights');
-    el._s=(t('.c2-n')+' '+t('.c2-b')+' '+t('.c2-f')).toLowerCase();
+    el._s=(t('.c2-n')+' '+t('.c2-b')+' '+t('.c2-f')).replace(/\u00a0/g,' ').toLowerCase();
   });
   function ok(el){
     var p=el._p, n=el._n;

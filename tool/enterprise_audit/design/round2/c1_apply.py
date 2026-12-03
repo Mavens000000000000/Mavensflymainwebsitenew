@@ -337,7 +337,7 @@ CSS = r'''
 .hero-facts .c1-dup{display:none}
 /* /contact: the phone chip is a link; it fills the chip, and its finger area is 44 px or more */
 .hero-facts .c1-tel{position:relative;display:block;margin:-8px -14px;padding:8px 14px;border-radius:11px;color:inherit;text-underline-offset:3px;-webkit-tap-highlight-color:transparent}
-.hero-facts .c1-tel::after{content:"";position:absolute;inset:-8px 0}
+.hero-facts .c1-tel::after{content:"";position:absolute;inset:-9px 0}
 .hero-facts .c1-tel:active{background:rgba(255,255,255,.16)}
 .page-hero .hero-cta{margin-top:24px}
 /* the action joins the banner's existing entrance after the chips, not before them */
