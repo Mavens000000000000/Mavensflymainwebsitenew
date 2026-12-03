@@ -1,0 +1,296 @@
+{
+ "audit": {
+  "id": "c5",
+  "pack_entry_accurate": false,
+  "problems": [
+   {
+    "where": "C5 > Why (text from results/c5.json 'why', shown unchanged on the page)",
+    "owner_reads": "Rule B4 keeps the site consistent: a raised card always opens a page and a flat list never does.",
+    "what_is_wrong": "To the owner, 'B4' is the design he approved that is now live: 'Tours readable on a phone' (the home tour rows). This rule was not part of that approval. It is decision 4 in the lead designer's internal note for this round, and the round-2 page never explains it. The owner would think he had already approved this rule, when C5 is the place where he is asked to approve it.",
+    "severity": "misleading",
+    "evidence": "docs/enterprise-audit/approval-pack.html: B4 = 'Tours readable on a phone', 'Each tour becomes one row that shows its name, length and price together and can be tapped anywhere'. docs/enterprise-audit/round2/critique/c1-c5.json combining_note, section 'B. DECISIONS OF THE LEAD DESIGNER', item 4 'One rule for rows'. In round2/approval-pack.html, 'Rule B4' appears only in this sentence.",
+    "replacement_text": "One simple rule keeps the site consistent: a raised white card always opens a page, and a plain list never does. It builds on the home page tour rows you approved in B4. The rule itself is new in this round, and it is part of what you approve here."
+   },
+   {
+    "where": "C5 > Good to know (pack.json proposals.c5.good_to_know): point missing",
+    "owner_reads": "Nothing on this point. 'What changes' only says: 'Prices come first.'",
+    "what_is_wrong": "Both checks raised this as non-blocking: on phones these lists show the prices before the other values, but screen readers used by blind visitors still read each row in today's order. It appears only in the builder's 'risks', and the page does not show 'risks'. The checks and the builder name /flights, /transport and /hotels. The same thing happens on /ramadan-umrah-packages-2027, where the price shows before the dates.",
+    "severity": "incomplete",
+    "evidence": "checks/c5-first.json non_blocking 3; checks/c5.json non_blocking 5(a); results/c5.json risks[0] (build_round2_pack.py does not render risks, tests or not_done). site.css C5 block: [data-rows] td:not(.num,:first-child){order:1}. I rendered commit 2f813be at 360 px: on-screen order differs from source order on /flights, /hotels (2 tables), /transport and /ramadan-umrah-packages-2027. None of these tables contains a link or button.",
+    "replacement_text": "On phones, the price lists on /flights, /transport, /hotels and the Ramadan Umrah page show the price first. Screen readers used by blind visitors still read each row in today's order, for example the route before the price. Nothing in these lists can be tapped, so no one gets stuck."
+   },
+   {
+    "where": "C5 > Search and speed (pack.json proposals.c5.search_and_speed), first speed sentence",
+    "owner_reads": "Speed: no new file or picture.",
+    "what_is_wrong": "True, but the second check also found something the page does not say. Because the pages get shorter on phones, two pictures already on the site now load as the page opens on a 360 px phone, instead of later: the photo on /services (99 KB) and the white logo on /visas/canada (69 KB).",
+    "severity": "incomplete",
+    "evidence": "checks/c5.json non_blocking 6. scratchpad/r2/check-c5/re2/routes.json (168 routes x 360/390/1440 on both sites): the only extra requests are /assets/visa-paris.jpg on /services and /assets/logo-white.png on /visas/canada, both at 360 px only (both already load at 390 px today). File sizes 99,116 and 68,589 bytes.",
+    "replacement_text": "Speed: no new file or picture. Because the pages get shorter, two pictures that are already on the site start loading sooner on small phones: a photo on /services (about 100 KB) and the white logo on /visas/canada (about 70 KB)."
+   },
+   {
+    "where": "C5 > Good to know, 4th point (pack.json proposals.c5.good_to_know[3])",
+    "owner_reads": "Two older wording points were noticed while testing and are not changed here: an arrow character in the flights table, and a caption on the Umrah cost page that reads like an internal note.",
+    "what_is_wrong": "This is softer than the check, which says C5 now shows these existing words more prominently: on phones they move into the cards. It also leaves something out. On /transport, C5 repeats the column titles 'Jeddah (two-way arrow) Makkah (~90km)' and 'Makkah (two-way arrow) Madinah (~450km)' in front of every price on phones, so they show 8 times instead of once each in the header. The checker counted only the one-way arrow and missed this. The owner is also not told what the caption says, or that he can ask for it to be reworded.",
+    "severity": "incomplete",
+    "evidence": "checks/c5.json non_blocking 5(c): 'words already on the site that C5 now shows more prominently'. prop transport/index.html (2f813be): 8 data-label values contain U+2194, drawn on phones by [data-rows] td[data-label]::before; visible in shots/c5-transport-table--proposed-small.jpg. /flights: U+2192 count 13 before and after. The caption reads 'Umrah cost components' followed by 'indicative PKR figures already published on this site'.",
+    "replacement_text": "Three older wording points become easier to see on phones with this change. C5 does not change any of them: the arrow sign between the cities in the flights routes; the two-way arrow sign in the transport price titles, which now appears in front of every transport price; and the caption on the Umrah cost page, 'indicative PKR figures already published on this site', which reads like an internal note. Tell me if you want them reworded. That would be a separate change."
+   },
+   {
+    "where": "C5 > Independent check (pack.json proposals.c5.checked)",
+    "owner_reads": "Checked by a reviewer who did not build it, who found the new tour links on /services too small to tap on tablets. That was fixed, and a second check found it ready for you.",
+    "what_is_wrong": "Each part is true, but it reads as if tap size was the only problem found. The first check also found six wrong figures in the description: sliding tables at 360 px, /services row heights at 360 and 320 px, the smallest card, the page split, and the count of unchanged pages. All six were corrected and re-measured by the second check. The second check found two overstatements ('50 to 52 px', and names filling their cells at every tablet width). The lead corrected both after the check, with no third check. That check also noted small points: two are missing from the page and one is softened (see the other items here).",
+    "severity": "incomplete",
+    "evidence": "checks/c5-first.json: 1 blocking, 6 non_blocking, 6 claims_wrong. checks/c5.json: ready_for_owner true, blocking [], 6 non_blocking, 2 claims_wrong. git diff 726dadc 939d38f -- results/c5.json shows the two corrections. Check files written 15:04:07, results/c5.json 15:04:14. The last sentence of the replacement is true only once the reading-order and picture points above are added.",
+    "replacement_text": "Checked by a reviewer who did not build it. The first check found that the new tour links on /services were too small to tap on tablets, and that six figures in my description were wrong. I fixed the links and corrected the figures. A second check measured everything again and found it ready for you. It found two small overstatements: the names are 50 px tall, not 50 to 52 px, and they fill their cells only from about 700 px wide. I corrected those words afterwards, without a third check. The small points it noted are all listed on this page."
+   },
+   {
+    "where": "C5 > 'Design skills used on this proposal, and what each one changed' (results/c5.json skills_applied)",
+    "owner_reads": "Four skills: make-interfaces-feel-better, web-design-guidelines, impeccable (adapt), ux-heuristics.",
+    "what_is_wrong": "The fix pass replaced the list, so it shows only that last pass. The first build and the refinement used ten more skills that shaped the cards and lists. The 'How this round was made' section promises the list of skills used on each proposal. The first line also says the name 'fills its cell' without adding 'from about 700 px wide'.",
+    "severity": "incomplete",
+    "evidence": "git show ba56153 and 3610a9c: results/c5.json skills_applied has 8 and 7 entries (interface-command, redesign-existing-projects, ui-refactor, frontend-design, ux-designer, web-typography, design-everyday-things, design-taste-frontend, steve-jobs-design-review, microinteractions, among others). 726dadc and 939d38f have only the 4 shown. how_html: 'Under each proposal you can open the list of skills used on it and what each one changed.'",
+    "replacement_text": "interface-command: a written plan first; phones get a new list, not a squeezed table. redesign-existing-projects: even-width price figures, a focus ring and press state on linked rows, no card inside a card. impeccable: tables become cards or a list on phones; tablets and laptops keep the table. web-design-guidelines: a real table kept underneath for screen readers; long names wrap safely; the 44 px finger rule on tablets too; focus ring round the whole cell. ui-refactor: prices large and blue, titles small and grey. frontend-design: only two row shapes, no decoration. ux-designer: the usual phone pattern for tables, with no sideways scrolling. web-typography: tighter line spacing in tables; nothing under 12 px. design-everyday-things: a raised card only where the row opens a page. ux-heuristics: cards copy the approved home tour row, with no arrow mark. design-taste-frontend: blue only for short prices, navy names. steve-jobs-design-review: the price title shown once, not on every row. microinteractions: a 12% tint when a card is pressed. make-interfaces-feel-better: on tablets and laptops a linked name fills its cell from about 700 px wide, and rows keep their height."
+   },
+   {
+    "where": "C5 > Search and speed (pack.json proposals.c5.search_and_speed), last sentence",
+    "owner_reads": "...and each of the 46 table pages by a few dozen bytes.",
+    "what_is_wrong": "Compressed, each page grows by 41 to 129 bytes: most by 41 to 70, but /services by 129, /umrah-cost-from-pakistan by 96, /hotels by 78, /transport by 76 and /flights by 71. Uncompressed, the growth is 165 to 1,840 bytes. 'Each ... a few dozen' understates the larger pages. This does not matter for speed, but it is not exact.",
+    "severity": "minor",
+    "evidence": "gzip -6 -c of each of the 46 pages at go-4 and at 2f813be: total +2,767 compressed and +18,616 raw, matching the summary.",
+    "replacement_text": "...and each of the 46 table pages by 41 to 129 bytes once compressed (the most on /services)."
+   },
+   {
+    "where": "C5 > headings above the pictures (captions taken from results/c5.json screenshots)",
+    "owner_reads": "'NEW pair, /services at 768 px; the tour names are now links' above the pictures that open on the Phone tab; '(retaken)' after the other five headings.",
+    "what_is_wrong": "The first heading describes the tablet pictures, but the phone pictures are what show first under it. The phone view of /services, the main change, has no heading of its own. 'NEW pair' and 'retaken' are working notes, not words for the owner.",
+    "severity": "minor",
+    "evidence": "approval-pack.html lines 376-391: the heading is followed by tabs with Phone pressed and the phone pair visible. build_round2_pack.py shot_sets takes the caption from the first screenshot line that names c5-package-rows.",
+    "replacement_text": "First heading: '/services on a phone, a tablet and a desktop. On tablets and desktops the seven tour names are now links.' Other headings: '/flights on a phone and a small phone', '/visas/uae on a phone', '/visas/germany on a phone', '/umrah-cost-from-pakistan on a phone', '/transport on a small phone'."
+   },
+   {
+    "where": "C5 > What changes, last line (results/c5.json what_changes)",
+    "owner_reads": "No words change.",
+    "what_is_wrong": "This is true of the page text, which I checked word for word. But on phones, some column titles that the rows make obvious no longer show on screen; they are kept only for screen readers. That is 'Duration' in 23 tables, and the first column title in 11 tables ('Visa type' 5 times, plus 'Airline', 'Vehicle', 'Band', 'Distance band', 'Ramadan period' and 'Component').",
+    "severity": "minor",
+    "evidence": "site.css C5 block: [data-rows] thead and [data-rows=pair] th:not(:first-child,:last-child) are clipped out of sight; pair labels are content:none; first cells have no data-label. /services rendered at 360 px: 'Duration' heading not shown. Counted over the 49 tables at 2f813be.",
+    "replacement_text": "No words change. On phones, a few column titles that the rows make obvious, such as 'Duration', are no longer shown on screen. Screen readers still read them."
+   },
+   {
+    "where": "C5 > Why, first sentence (results/c5.json why)",
+    "owner_reads": "Most visitors read prices on a phone.",
+    "what_is_wrong": "Nothing supports this: there are no visitor or device figures in the brief, the evidence pack, the summary or the checks. It is likely true, but it was never measured.",
+    "severity": "minor",
+    "evidence": "docs/enterprise-audit/BRIEF.md says only that customers are in Pakistan and that most enquiries end in a WhatsApp chat or a phone call. No device share appears in evidence/*.md or the C5 files.",
+    "replacement_text": "Many visitors read prices on a phone, and most enquiries end in a WhatsApp chat or a phone call."
+   },
+   {
+    "where": "C5 > For the brand (results/c5.json for_the_brand)",
+    "owner_reads": "The price pages now look like the approved home page. They use the same rows, colours and spacing, with no second style.",
+    "what_is_wrong": "This holds only on phones, and only for the 37 rows that open a package. Their style does match the home tour row. The other 38 tables become a plain list, which is a second look on purpose, and tablets and laptops keep today's tables.",
+    "severity": "minor",
+    "evidence": "site.css .tour-item (home) compared with the C5 [data-tap] rules: same white card, border, 14 px corners, 14x16 px padding, shadow, 16 px navy name, 13.5 px grey length, 17 px blue price. Apply script output: 11 tables of linked rows, 38 flat lists.",
+    "replacement_text": "On phones, the price rows that open a package now look like the tour rows on the approved home page: the same white card, colours and spacing. Rows that open nothing become one plain list. The prices stay exactly as they are."
+   }
+  ],
+  "post_check_changes": [
+   {
+    "change": "Summary corrected after the second check. 'fills its whole cell, so it is 50 to 52 px tall' became 'fills its cell (from about 700 px wide), so it is 50 px tall', and 'What improves' changed from '50 to 52 px' to '50 px'. An internal lead_designer_note was added. results/c5.json was written at 15:04:14, 7 s after the check files (15:04:07), and committed in 939d38f at 15:34:48. The 'tests' line inside the summary still says '50-52 px'; the owner does not see it.",
+    "disclosed_to_owner": false,
+    "independently_verified": "Only the builder/lead made the change; there was no third check. This audit confirmed the new owner-facing wording matches the second check's measurements by re-running the checker's an.py on re2/measure.json: 37 names 50 px at 700-1440 px, 50-77 px at 641."
+   },
+   {
+    "change": "The 'Independent check' sentence on the page (pack.json proposals.c5.checked) was added in commit 939d38f at 15:34:48, after the second check.",
+    "disclosed_to_owner": false,
+    "independently_verified": "Only the lead wrote it, and no checker reviewed it. This audit found it true but incomplete."
+   },
+   {
+    "change": "The pack's own wording for C5 was never in either check's scope: 'Good to know' (4 points) and the rephrased question were added in 726dadc at 15:00:11, while the second check was running (its files are dated 14:49-15:03), and the 'Search and speed' rewrite dates from 27bae65 at 14:26:42. Both checks covered the checkout and the builder's summary only.",
+    "disclosed_to_owner": false,
+    "independently_verified": "Only the lead. This audit is the first independent read: the figures are right, two checker points are missing (reading order, earlier picture loading) and one is softened (older words now more visible)."
+   },
+   {
+    "change": "Website copy: none after the second check. r2-c5 HEAD is 2f813be (14:39:53) with a clean working tree; c5_apply.py was last changed at 14:39:47. The second check (files 14:49-15:03) names 2f813be. The fix that makes C5's rule win over C6 is inside 2f813be, so it is not a post-check change, but only the builder measured it on a combined copy.",
+    "disclosed_to_owner": true,
+    "independently_verified": "The second check (checks/c5.json) covered 2f813be alone. This audit re-ran c5_apply.py on a fresh go-4 copy: 47 files changed, the second run reported 'nothing to change', and diff -rq against 2f813be was empty. The C5 plus C6 combination was verified only by the builder (fix/comb-targets.cjs, 5 pages, 22 links); COMBINE-CHECKLIST.md section 3 repeats that check at release."
+   }
+  ],
+  "claims_verified": [
+   {
+    "claim": "49 price tables change on 46 pages: 23 Umrah and package pages, 20 visa pages, and /flights, /transport and /hotels",
+    "result": "true",
+    "how": "git diff go-4 2f813be gives 47 files (46 pages plus site.css). Parsing the pages finds 49 tables, all marked, with none left untouched; the pages split 23 + 20 + 3."
+   },
+   {
+    "claim": "37 rows that open a package become white tappable cards: navy name, length under it, blue price on the right, no arrow, whole card is the button, tints when pressed",
+    "result": "true",
+    "how": "11 tables carry data-tap, with 37 linked first cells. The CSS gives a #fff card, name in var(--ink800) #102748, price in var(--ink500) #004577, a link ::before that covers the row, :active rgba(0,69,119,.12) and no arrow content. Matches shot c5-package-rows--proposed-mobile.jpg."
+   },
+   {
+    "claim": "Other tables become one flat list; each value has its column title in front of it; prices come first; simple lists show the price title once",
+    "result": "true",
+    "how": "All 229 data-label values equal their own column heading. order:1 puts non-price values after the prices, confirmed by rendering /flights, /hotels, /transport and /ramadan at 360 px. Pair tables show their heading row once."
+   },
+   {
+    "claim": "Tables that slide sideways: 5 today at 360 px, 4 at 390, 19 at 320; proposed 0 at every width (nothing slides sideways)",
+    "result": "true",
+    "how": "Re-ran the checker's an.py on re2/measure.json: today 19/5/4 (and 1 at 412), proposed 0 at all 10 widths measured. The builder's verify.log shows 0 at 13 widths."
+   },
+   {
+    "claim": "/services rows at 360 px: 78-130 today, 80-101 proposed (Malaysia 101); at 320 px: 104-156 today, 74-94 proposed; smallest card 74 px",
+    "result": "true",
+    "how": "Builder fix/claims.log row lists, plus the checker's measure.json card heights (74-94 at 320, 80-101 at 360)."
+   },
+   {
+    "claim": "Package names on tablets and laptops are 20 px tall today and 50 px proposed; each fills its cell from about 700 px wide; rows stay the same height",
+    "result": "true",
+    "how": "Checker measure.json: today 20 px at 641-1440 for the 30 existing links; proposed, all 37 are 50 px at 700-1440 and 50-77 px at 641. 0 table or row height changes at 641-1440."
+   },
+   {
+    "claim": "On /services the seven tour names now link to their tour pages, as they already do on the home page",
+    "result": "true",
+    "how": "Diff of services/index.html adds exactly 7 links. index.html links the same 7 names to the same /package/ addresses, and all 7 pages exist in the checkout."
+   },
+   {
+    "claim": "No words change",
+    "result": "true",
+    "how": "With tags, scripts and styles stripped, the text is identical on all 46 pages; apart from the 7 /services links, only role and data-* attributes were added. Caveat: on phones about 34 column titles are hidden from view (see problems)."
+   },
+   {
+    "claim": "Search: titles, descriptions and search data unchanged; prices and words in the tables stay exactly as they are",
+    "result": "true",
+    "how": "<head> is byte-identical on all 46 pages, and the h1 tags and JSON-LD blocks are identical."
+   },
+   {
+    "claim": "Speed: no new file or picture",
+    "result": "true",
+    "how": "The diff adds no file. Checker routes.json shows no new request at 390 or 1440. At 360, two existing images load sooner (not disclosed; see problems)."
+   },
+   {
+    "claim": "The shared style file grows by about 1 KB once compressed",
+    "result": "true",
+    "how": "site.css goes from 66,212 to 70,850 bytes; gzip -6 adds 1,058 bytes."
+   },
+   {
+    "claim": "Each of the 46 table pages grows by a few dozen bytes",
+    "result": "false",
+    "how": "gzip -6 -c per page adds 41 to 129 bytes (total 2,767); raw growth is 165 to 1,840 bytes (total 18,616). Five pages are over 70 bytes compressed."
+   },
+   {
+    "claim": "I re-tested every package link on 10 pages at 7 widths, and tapping a card or a name opens the right page",
+    "result": "true",
+    "how": "Builder fix/targets.log covers 37 links at 320, 360, 641, 768, 1024, 1366 and 1440. In checks/c5.json, real taps or clicks opened the correct page 90 of 90 times, and checks/c5-first.json shows all 10 /services targets answer 200."
+   },
+   {
+    "claim": "The focus ring shows round the whole card or cell",
+    "result": "true",
+    "how": "CSS draws a 3px #0E7BDA outline on the card overlay on phones. The checker's focus screenshots (re2/focus_320 to focus_1440.png) show it round the card or cell."
+   },
+   {
+    "claim": "Menus, the Enquire panel, 'Install the app', the booking and visa saves (22 of 22 faults) work as today",
+    "result": "true",
+    "how": "Taken from checks/c5.json (not re-run by me): design_checks 10 PASS including menus and Install the app, the Enquire panel on 5 pages, sending_state exit 0, 22 faults with 0 failures."
+   },
+   {
+    "claim": "The 122 pages without a table work as today and keep the same height at 360, 390 and 1440 px",
+    "result": "true",
+    "how": "Of the 174 HTML files, none of the 128 unchanged ones contains a table. Checker re2/routes.json: 168 routes, 46 changed, 122 unchanged, 0 height differences, 0 script errors, and only the 404 test route answers other than 200."
+   },
+   {
+    "claim": "On the tappable cards a visitor can no longer select a price to copy it",
+    "result": "true",
+    "how": "The full-card link overlay (a::before inset:-1px) causes it; both checks report it."
+   },
+   {
+    "claim": "Two older wording points (arrow in flights, internal-sounding caption) are not changed",
+    "result": "true",
+    "how": "The /flights U+2192 count is 13 before and after, and the caption is unchanged. But /transport now shows its U+2194 column titles 8 times on phones, and the check called these words more prominent (see problems)."
+   },
+   {
+    "claim": "Checked by a reviewer who did not build it, the tablet tap size was fixed, and a second check found it ready",
+    "result": "true",
+    "how": "Blocking item in c5-first.json; c5.json has ready_for_owner true and blocking []. The checker's separate evidence folder (scratchpad/r2/check-c5) has its own measurements that differ from the builder's (50 px vs 50-52; HTML +3,273 vs +2,767)."
+   },
+   {
+    "claim": "Rule B4 keeps the site consistent: a raised card always opens a page and a flat list never does",
+    "result": "false",
+    "how": "The owner's B4 is 'Tours readable on a phone' (docs/enterprise-audit/approval-pack.html). The rule quoted is decision 4 of the round-2 lead designer's combining note (critique/c1-c5.json)."
+   },
+   {
+    "claim": "Most visitors read prices on a phone",
+    "result": "could not check",
+    "how": "No device or visitor figures in BRIEF.md, evidence/*.md, the summary or the check files."
+   },
+   {
+    "claim": "The site's touch rule is 44 px",
+    "result": "true",
+    "how": "Audit finding M-080 uses the 44 px finger size, and both checks apply 44 px."
+   },
+   {
+    "claim": "The price pages now look like the approved home page (same rows, colours and spacing)",
+    "result": "true",
+    "how": "Holds for phones' linked rows only: .tour-item and the C5 [data-tap] rules match in card, border, corners, padding, shadow, and name, length and price styles. Flat lists and the tablet and laptop tables differ (see problems)."
+   },
+   {
+    "claim": "Intro: nothing here is live (as it applies to C5)",
+    "result": "true",
+    "how": "2f813be is not an ancestor of origin/main (c00bbbf, release 3), and go-4 has no diff from origin/main (local refs, not fetched)."
+   },
+   {
+    "claim": "How this round was made: reviewed by three critics, then measured by a reviewer who did not build it (C5)",
+    "result": "true",
+    "how": "critique/c1-c5.json has C5 findings from the craft (5), taste (3) and usability (5) critics, and there are two independent check files."
+   },
+   {
+    "claim": "Rules every proposal kept: the part Google reads for title and description untouched; no new photograph, price or claim (C5)",
+    "result": "true",
+    "how": "<head> is byte-identical on all 46 pages, no new asset files, and the visible text is identical."
+   },
+   {
+    "claim": "Summary tests: a fresh copy of go-4 plus c5_apply.py equals the checkout, and a second run changes nothing",
+    "result": "true",
+    "how": "Re-ran it in the scratchpad: 47 files changed, second run 'nothing to change', diff -rq against 2f813be empty. The checkout working tree is clean."
+   },
+   {
+    "claim": "Summary tests line (not shown to owner): name links 50-52 px at 768, 1024, 1366 and 1440",
+    "result": "false",
+    "how": "The checker measured 50 px (50.25) for all 37. The owner-facing text was corrected to 50 px, but this internal line was not."
+   },
+   {
+    "claim": "Checks and builder: the reading-order mismatch affects only /flights, /transport and /hotels",
+    "result": "false",
+    "how": "Rendered at 360 px: /ramadan-umrah-packages-2027 also shows the price before the dates, while source order is dates then price."
+   },
+   {
+    "claim": "Checker: data-label values drawn by CSS contain no arrow",
+    "result": "false",
+    "how": "True for U+2192 only. 8 /transport labels contain U+2194 and are drawn before every transport price on phones."
+   },
+   {
+    "claim": "641-699 px gap (6 /services names 50 px inside 78 px cells) is disclosed to the owner",
+    "result": "true",
+    "how": "'What changes' says the name fills its cell 'from about 700 px wide'. The checker calls the gap cosmetic, and it still meets 44 px."
+   },
+   {
+    "claim": "Points deferred to release are covered: cache stamps (first check, later withdrawn), the design-check page list (FAIL for /visas/uae and /flights at 390), and 44 px table links on the combined copy",
+    "result": "true",
+    "how": "COMBINE-CHECKLIST.md section 2 (asset_version.py re-stamp; C5 pages named for the design_checks list) and section 3 (touch targets of 44 px on the table links (C5); C5 tables inside C4's column)."
+   },
+   {
+    "claim": "Intro: where two proposals touch the same page they were built to work together (C5 with C6 and C4)",
+    "result": "could not check",
+    "how": "Builder-only evidence: the selector weight was raised inside 2f813be, and 22 links on 5 pages of a combined copy were measured (fix/comb-targets.cjs). Neither check covered the combination; it is listed for the release step."
+   }
+  ]
+ },
+ "refutes": [
+  {
+   "problem_index": 0,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right on every point I could check.\n\n1. **What \"B4\" means to the owner.** In the round-1 pack (docs/enterprise-audit/approval-pack.html), B4 is \"Tours readable on a phone\": \"Each tour becomes one row that shows its name, length and price together and can be tapped anywhere\". It is marked \"Your decision on B4, 3 December 2026: Approve\" and is now live. That approval contains no rule about raised cards versus flat lists.\n\n2. **Where \"Rule B4\" really comes from.** It is the lead designer's internal note in round2/critique/c1-c5.json: combining_note, section \"B. DECISIONS OF THE LEAD DESIGNER\", item 4 \"One rule for rows\". Item 5 of the design_read in results/c5.json carries the same shorthand (\"Rule B4: a raised card is always a link\").\n\n3. **The round-2 page never explains it.**\n   - The text \"B4\" appears only in this sentence. The other two text matches are the CSS colour #E5B454.\n   - The page never explains B-numbers. It calls round-1 work \"approved on 3 December\" or \"the approved home tour row\".\n   - The sentence just before names \"the approved home tour row\", which is the B4 design. Read together, the owner would take \"Rule B4\" to be part of what he already approved.\n   - The rule is not in \"Rules every proposal kept\". C5's only owner question is about the /services tour names. pack.json has no override for C5's \"why\", so the results text is shown word for word. Neither C5 check mentions the rule.\n\nSo the owner is in fact approving this rule here for the first time, while the page tells him it is already his.\n\n**What the build does.** The C5 build follows the rule exactly. In checkout /home/user/mavensflyhtml-r2-c5 (r2-c5, 2f813be), 11 tappable tables (37 linked rows) are raised (box-shadow --shadow-e1). The other 38 tables are flat lists and contain 0 links. C2's tour rows reuse the raised link row `.tour-item`. C7's non-link current-tier row drops its shadow, border and background.\n\n**The replacement is mostly right but needs one fix.**\n- Its claim \"a raised white card always opens a page\" is too broad. The rule the lead designer actually wrote covers rows only (\"A raised white row card always IS a link\").\n- The site has raised white cards that are not links: the home trust card (`.p-trust .trust-grid`), the home package cards (`.card`), the \"How it works\" steps (`.step`) and the visa cards (`.visa-card`). All carry --shadow-e1, and most are on the home page the owner approved.\n- \"Plain list\" should be \"flat list\", the term the page's \"What changes\" section uses.",
+    "better_replacement": "One new rule keeps these price lists consistent: a row shown as a raised white card always opens a page, and rows that open nothing sit together in one flat list. The home tour rows you approved in B4 ('Tours readable on a phone') already work this way, but the rule itself was not part of that approval. It is new in this round, and approving C5 approves it for these price tables."
+   }
+  }
+ ],
+ "complete": true
+}

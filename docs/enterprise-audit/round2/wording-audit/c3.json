@@ -1,0 +1,411 @@
+{
+ "audit": {
+  "id": "c3",
+  "pack_entry_accurate": false,
+  "problems": [
+   {
+    "where": "What changes, last point; Good to know, 4th point",
+    "owner_reads": "Only together with C1: on phones and tablets, a plain 'WhatsApp us' button in an inner-page banner is hidden, because the bar already has one. On its own, C3 hides nothing. / A plain 'WhatsApp us' banner button is hidden on phones only if you also approve C1 (the bar already has WhatsApp).",
+    "what_is_wrong": "C3's hiding rule also works with C7, not only C1. C7 adds a WhatsApp button to the price strip on the 3 Umrah package pages and marks it so that C3 hides it. C3 hides it on every screen up to 900 px wide, and the strip only appears on phones, so with C3 and C7 together that button never shows. C7's section lists it as a new button ('WhatsApp: the second price-bar button on the 3 Umrah pages') and neither section says it disappears with C3. The Good to know point also says 'on phones' when the rule covers tablets up to 900 px too.",
+    "severity": "misleading",
+    "evidence": "C3 site.css section 4: '@media (max-width:900px){a.btn[data-r2-generic]{display:none}}'. tool/enterprise_audit/design/round2/c7_apply.py line 29 ('a WhatsApp button marked data-r2-generic, which C3 hides where its bar shows') and line 398. /home/user/mavensflyhtml-r2-c7/assets/css/r2-c7.css sets no display on .c7-wa. checks/c7.json combined build: 'the strip shows Book now (Umrah, C3 hides the generic WhatsApp button)'. The built C7 section never mentions this.",
+    "replacement_text": "Together with C1, a plain 'WhatsApp us' button in an inner-page banner is hidden on phones and tablets, because the bar already has WhatsApp. Together with C7, the WhatsApp button that C7 adds to the Umrah price strip is hidden for the same reason, so on phones that strip shows only 'Book now'. On its own, C3 hides nothing."
+   },
+   {
+    "where": "For the brand",
+    "owner_reads": "The menus, the footer and the home page stay exactly as approved; only the bar and the mark on the banner button change there.",
+    "what_is_wrong": "The WhatsApp mark is also added to the phone menu's 'WhatsApp us' button (this proposal's own phone-menu screenshot shows it), to the header's 'Enquire' button on laptops and desktops (it opens WhatsApp, on every page including the home page), and to the home page's second 'WhatsApp us' button and its 'Continue on WhatsApp' buttons. So the menus and the home page change in more than the bar and the banner mark. The footer really is unchanged.",
+    "severity": "misleading",
+    "evidence": "C3 site.css section 3 selector 'a.btn[href*=\"wa.me\"]::before,.mobile-nav .nav-actions .wa::before'. Browser comparison of / on 8201 (today) and 8213 (C3): the header 'Enquire' (1440 px) and the 'WhatsApp us' btn-primary (390 and 1440 px) have no mark today and a mark in C3. shots/c3-phone-menu--proposed-mobile.jpg shows the new mark on 'WhatsApp us'. The footer WhatsApp link is plain text (no mark).",
+    "replacement_text": "The bar uses the approved navy, blue and fonts and adds no new colour. WhatsApp, the agency's main channel, now sits in the centre of the phone bar on every page. The footer does not change. In the menus and on the home page the only other change is the small WhatsApp mark on WhatsApp buttons, including the phone menu's 'WhatsApp us' and the header's 'Enquire' button on laptops."
+   },
+   {
+    "where": "Questions, question 2",
+    "owner_reads": "Should the fifth tab be 'Track' (for customers who already booked) instead of 'Enquire'? The enquiry panel would still open from the menu.",
+    "what_is_wrong": "The phone menu has no Enquire link today. The enquiry panel opens only from the bar's Enquire button. If Track replaced it, an 'Enquire' line would have to be added to the approved phone menu, or phone visitors could not open the panel at all.",
+    "severity": "misleading",
+    "evidence": "assets/js/main.js line 46 is the only code that opens #enquirySheet (from #fabEnquire, the bar button). A grep of the phone menu (nav.mobile-nav) on all 168 bar pages finds no Enquire entry. Menu markup in index.html: Track my booking, Umrah guides, FAQ, About us, Contact and office, Install the app, WhatsApp us, Call us.",
+    "replacement_text": "Should the fifth tab be 'Track' (for customers who already booked) instead of 'Enquire'? Today the enquiry panel opens only from that Enquire tab, so an 'Enquire' line would have to be added to the phone menu."
+   },
+   {
+    "where": "What improves, 4th line; Why, 3rd sentence; Design skills list (ux-heuristics)",
+    "owner_reads": "Package screens with two controls named 'Enquire': 10 today, 0 proposed. / When one word means one thing, visitors do not tap the wrong 'Enquire'. / ux-heuristics: one name per action, so 'Enquire' now means only the enquiry panel",
+    "what_is_wrong": "The reviewer measured the '0' when the tour strip button said 'WhatsApp enquiry'. After the check it became 'Enquire on WhatsApp'. On the 7 tour pages, on phones 390 px and wider (most current phones), the first screen now shows 'Enquire on WhatsApp' in the strip, which opens WhatsApp, directly above the bar's 'Enquire', which opens the enquiry panel. On laptops the header's 'Enquire' button still opens WhatsApp. So 'Enquire' does not mean only the enquiry panel, and no reviewer re-measured this after the change.",
+    "severity": "misleading",
+    "evidence": "Browser check of tappable first-screen controls on 8213: at 390 and 412 px all 7 tour pages show ['Enquire on WhatsApp','Enquire']; at 360 px only ['Enquire']; the 3 Umrah pages show only ['Enquire']. index.html header-cta 'Enquire' links to wa.me (168 pages). checks/c3.json measured the label 'WhatsApp enquiry'; commit cf97ed3 (14:05) came after the check file (13:16).",
+    "replacement_text": "What improves: Package screens with two buttons that both say just 'Enquire': 10 today, 0 proposed. On the 7 tour pages, on phones 390 px and wider, the strip's 'Enquire on WhatsApp' still sits just above the bar's 'Enquire', which opens the enquiry panel. Why: replace the sentence about the wrong 'Enquire' with 'Clearer button names help visitors tap the right one.' Skills list: 'ux-heuristics: one name per action; on phones the bar's Enquire opens only the enquiry panel.'"
+   },
+   {
+    "where": "Independent check paragraph (and the shared 'How this round was made' text: 'then measured again by a reviewer who did not build it')",
+    "owner_reads": "Checked by a reviewer who did not build it: ready for you, nothing blocking. Its corrections are in the text above. After the check, the tour button's words were changed to the tour pages' own 'Enquire on WhatsApp', and the whole build was tested again.",
+    "what_is_wrong": "Under the heading 'Independent check', 'the whole build was tested again' reads as if the reviewer re-tested. Only the builder re-tested the changed version. The reviewer's check is dated 13:16; the change was committed at 14:05. The C7 reviewer saw the new words only in the combined build, where C7 rewrites that strip with its own label and caption. Also, not all of the reviewer's corrections are in the text: the old Short Umrah message fault that the bar repeats is missing, and so is the lost highlight on the Track and Contact pages. 'Removes three steps' (Why) still rests on the 4-tap count the reviewer corrected to 3.",
+    "severity": "misleading",
+    "evidence": "ls -l checks/c3.json: 13:16:45. git -C /home/user/mavensflyhtml-r2-c3 log: cf97ed3 at 14:05:14. Builder's own re-test: scratchpad r2/c3-align/final_run.log and r2/c3/check_all.log (14:08). checks/c7.json combining note. checks/c3.json non_blocking items 5 and 7 are not in the built C3 section (grep for 'Short Umrah' and 'highlighted' finds 0).",
+    "replacement_text": "Checked by a reviewer who did not build it: ready for you, nothing blocking. Its corrections are in the text above. After that check the builder changed the tour button's words to 'Enquire on WhatsApp' ('WhatsApp' on phones under 390 px) and tested the build again. The reviewer has not checked that last change."
+   },
+   {
+    "where": "Weakness today",
+    "owner_reads": "The fastest way to reach a person, WhatsApp, is never one tap away on a phone, and on the package pages the bar is hidden.",
+    "what_is_wrong": "'Never' is not true. Today on a phone, the home page banner's 'WhatsApp us' button is on the first screen (one tap). On the 7 tour pages the price strip's button opens WhatsApp in one tap and stays at the bottom of the screen. The phone number at the top of every page calls in one tap. What is missing is a WhatsApp or Call button in the bottom bar.",
+    "severity": "misleading",
+    "evidence": "Browser check of today's site (8201) at 360x640 and 390x844, tappable first-screen links: '/' gives '+92 325 7359610' (call) and 'WhatsApp us' (WhatsApp); '/package/dubai-tour' gives '+92 325 7359610' (call) and the strip's WhatsApp link. The go-4 tour strip links are wa.me links.",
+    "replacement_text": "On a phone, the bottom bar has no WhatsApp or Call button, so from the bar or the menu WhatsApp takes 2 or 3 taps. On the package pages the bar is hidden behind the price strip."
+   },
+   {
+    "where": "Why, 2nd sentence",
+    "owner_reads": "One tap at the thumb, with the page's own message, removes three steps.",
+    "what_is_wrong": "Today it takes 3 taps through the Enquire panel or 2 through the Contact tab (the reviewer corrected the builder's earlier '4'). Going to 1 tap removes 2 steps, not 3. The sentence was left over from the corrected count.",
+    "severity": "misleading",
+    "evidence": "What improves on the same page: '3 today (2 through the Contact tab), 1 proposed'. checks/c3.json claims_wrong 1: 'I measured 3 today ... and 2 through the Contact tab'.",
+    "replacement_text": "One tap at the thumb, with the page's own message, replaces today's 2 or 3 taps."
+   },
+   {
+    "where": "Not in the C3 section (reviewer's non-blocking item 5; builder's risk not shown); Follow-ups block: 'No other link on the site has this fault.'",
+    "owner_reads": "Nothing in C3. The Follow-ups block says: No other link on the site has this fault.",
+    "what_is_wrong": "The new bar copies each page's own WhatsApp message. On the Short Umrah Packages page that message has the old fault, so the bar's button also sends '5, 7 &amp; 10 Days'. Visitors would see this. The follow-up repair changes only the page's own button. The bar gets the corrected message only if the repair goes live before C3 is built, and the combine checklist does not say so. If the owner approves C3 but not the follow-ups, the fault appears in two places.",
+    "severity": "incomplete",
+    "evidence": "/home/user/mavensflyhtml-r2-c3/umrah-packages/short-umrah-packages/index.html: the bar link contains %26amp%3B (2 in the page; today 1). The follow-up commit 4d04539 changes one line (the page button). c3_apply.py page_message() copies the page's link when it runs, and a re-run refuses a bar link that is no longer one of the page's own. COMBINE-CHECKLIST.md has no step for it.",
+    "replacement_text": "Good to know: On the Short Umrah Packages page the bar's WhatsApp button sends the page's own message, which today arrives with '&amp;' in place of '&'. If you approve the follow-up repair and it goes live before this design is built, both buttons send the corrected message; otherwise the bar repeats the fault. Follow-ups block: No other link on the site has this fault today; if C3 is built first, its bar button on that page would repeat it."
+   },
+   {
+    "where": "Good to know / Questions (builder's own risk and question, not shown)",
+    "owner_reads": "Nothing. The builder's risk 'Call shows on tablets, many of which cannot place calls' and question 'Does tablet traffic matter? If so, Call could be hidden on tablets.' are not on the page.",
+    "what_is_wrong": "The bar shows up to 900 px wide, so tablets get a Call button too. Many tablets cannot make calls. The builder flagged this for the owner, but the pack dropped both the risk and the question. The page never shows the results file's risks.",
+    "severity": "incomplete",
+    "evidence": "results/c3.json risks 5 and owner_questions 5. The builder (build_round2_pack.py) never renders 'risks', and the pack's 4 questions replace owner_questions. site.css today: '.tabbar{display:block}' under max-width 900px. The sweep at 768 px shows WhatsApp and Call in the bar on all 168 pages.",
+    "replacement_text": "The bar also shows on tablets up to 900 px wide, so tablets get the Call button too, and many tablets cannot make phone calls. If that matters, Call could be hidden on tablets."
+   },
+   {
+    "where": "Good to know, 2nd point",
+    "owner_reads": "Track and Contact move from the bar to the phone menu and the footer, where they already are.",
+    "what_is_wrong": "This leaves out a visible side effect the reviewer raised: on the Track and Contact pages no bar button is highlighted any more. Today 'Track' or 'Contact' is highlighted there.",
+    "severity": "incomplete",
+    "evidence": "checks/c3.json non_blocking 7. Browser sweep at 360 px: /track today highlights 'Track' and the proposal highlights nothing; /contact today highlights 'Contact' and the proposal highlights nothing.",
+    "replacement_text": "Track and Contact move from the bar to the phone menu and the footer, where they already are. On the Track and Contact pages no bar button is highlighted any more."
+   },
+   {
+    "where": "Existing functions",
+    "owner_reads": "The only button that changes size is the tour price-strip button, because its name is longer; the price beside it is never cut.",
+    "what_is_wrong": "The Umrah strip button changes size too: 'Book now' is narrower (132 px today, 101 to 110 px proposed). The tour button is narrower than today on the smallest phones (100 px at 320 to 340 px) and much wider from 390 px (222 px). On phones up to 380 px wide the strip button's words are also smaller (15 px, or 14 px up to 340 px, against 16 px today). The price is indeed never cut.",
+    "severity": "minor",
+    "evidence": "Browser measurement of the 10 package pages at 17 phone widths, today against C3: today 132.3 px at every width; Umrah 101.1, 105.8 and 110.4 px; tour 99.6, 132.7, 137.8 and 221.7 px; 0 prices cut. C3 site.css adds '@media (max-width:380px){.sticky-price .btn{font-size:15px}}' and the 14 px rule; neither is in go-4.",
+    "replacement_text": "Only the price-strip button on the 10 package pages changes size. 'Book now' is a little narrower than today's button. The tour button is much wider on phones 390 px and wider, where its name is longer, and narrower on the smallest phones. On phones up to 380 px wide its words are slightly smaller. The price beside it is never cut."
+   },
+   {
+    "where": "Good to know, 3rd point",
+    "owner_reads": "On the tour pages the strip's WhatsApp button and the bar's WhatsApp button sit one above the other and open the same message.",
+    "what_is_wrong": "The messages are almost the same, not identical. The bar's message adds 'Please share confirmed dates and price.'",
+    "severity": "minor",
+    "evidence": "Decoded links on all 7 tour pages in /home/user/mavensflyhtml-r2-c3, for example Dubai. Strip: '...interested in the Dubai tour (5 days / 4 nights, from PKR 245,000).' Bar: the same, plus ' Please share confirmed dates and price.'",
+    "replacement_text": "On the tour pages the strip's WhatsApp button and the bar's WhatsApp button sit one above the other and open almost the same message; the bar's adds 'Please share confirmed dates and price.'"
+   },
+   {
+    "where": "New words, first two lines",
+    "owner_reads": "'Book now' (no arrow) in place of 'Enquire ›' ... / 'Enquire on WhatsApp' in place of 'Enquire ›' ...",
+    "what_is_wrong": "Today's strip button says 'Enquire' followed by a long arrow, not the small angle shown here.",
+    "severity": "minor",
+    "evidence": "git show go-4:package/*/index.html: the strip button text is 'Enquire →' on all 10 package pages, and main.js does not change it.",
+    "replacement_text": "'Book now' in place of today's 'Enquire' button (shown with an arrow) in the price strip on the 3 Umrah package pages. 'Enquire on WhatsApp' in place of the same 'Enquire' button on the 7 tour package pages ('WhatsApp' alone on phones under 390 px)."
+   },
+   {
+    "where": "Search and speed",
+    "owner_reads": "Search: nothing a search engine reads changes.",
+    "what_is_wrong": "Page titles, descriptions and search data are unchanged. But search engines also read page text and links, and the bar's words and links change on 168 pages (Track and Contact out; WhatsApp and Call in), and so does the strip label on 10.",
+    "severity": "minor",
+    "evidence": "The <head> is byte-identical on all 174 HTML files (script comparison against go-4). The body diff changes the bar on 168 pages and the strip label on 10.",
+    "replacement_text": "Search: page titles, descriptions and search data do not change; only the words and links inside the bar change. Speed: no new file or download. The shared style file grows by about 1 KB once compressed."
+   },
+   {
+    "where": "Lead; What improves, 3rd line; What changes, 6th point",
+    "owner_reads": "Of the site's 539 WhatsApp buttons, only one ... shows the WhatsApp mark. / WhatsApp buttons with the mark: 1 of 539 today, all proposed. / Every WhatsApp button shows one WhatsApp mark.",
+    "what_is_wrong": "The 539 counts only the WhatsApp buttons inside pages. It leaves out the 168 'WhatsApp us' buttons in the phone menu, which have no mark today and get one. On phones narrower than 341 px, the phone menu's and the price strip's WhatsApp buttons show no mark.",
+    "severity": "minor",
+    "evidence": "Count in go-4: 539 a.btn wa.me links (1 with a drawing) plus 168 '.mobile-nav .nav-actions .wa' buttons. C3 site.css: '@media (max-width:340px){.mobile-nav .nav-actions .wa::before,.sticky-price a.btn[href*=\"wa.me\"]::before{display:none}}'.",
+    "replacement_text": "WhatsApp buttons with the mark: 1 of 539 today, not counting the phone menu's 168 'WhatsApp us' buttons, which have none. Proposed: all of them, the menu's included, except the menu and price-strip buttons on phones narrower than 341 px."
+   },
+   {
+    "where": "Questions, question 1",
+    "owner_reads": "Now that the bar has WhatsApp and Call, may the phone menu's 'WhatsApp us' and 'Call us' buttons go? The same links stay in the bar, the top strip and the footer.",
+    "what_is_wrong": "On phones the top strip shows only the phone number. Its WhatsApp link is hidden on screens up to 640 px wide. So on a phone, WhatsApp would stay only in the bar and the footer.",
+    "severity": "minor",
+    "evidence": "site.css in go-4 and C3: '@media (max-width:640px){ ... .topbar a[href*=\"wa.me\"]{display:none} ...}'. The first-screen check at 360 and 390 px shows only the tel link in the top strip.",
+    "replacement_text": "Now that the bar has WhatsApp and Call, may the phone menu's 'WhatsApp us' and 'Call us' buttons go? On phones the same links stay in the bar and the footer, and the phone number stays in the top strip."
+   },
+   {
+    "where": "Good to know (builder's risk, not shown)",
+    "owner_reads": "Nothing. The builder's risk 'The round button rises 18 px above the bar. A stray tap there opens WhatsApp, where today's round button opened the Enquire panel' is not on the page.",
+    "what_is_wrong": "The raised round button now opens another app (WhatsApp) instead of a panel on the same page, so a stray tap near the bar leaves the site. The owner can see that the round button changes, but not this effect.",
+    "severity": "minor",
+    "evidence": "results/c3.json risks 4. C3 site.css '.tabbar .c3-disc{... width:56px;height:56px;margin-top:-25px ...}'. shots/c3-first-screen--proposed-mobile.jpg shows the raised disc.",
+    "replacement_text": "The round centre button now opens WhatsApp instead of the Enquire panel. It rises above the bar, so a stray tap there opens WhatsApp."
+   }
+  ],
+  "post_check_changes": [
+   {
+    "change": "Tour price-strip button label changed from 'WhatsApp enquiry' to 'Enquire on WhatsApp', shown as 'WhatsApp' alone under 390 px. This means a new screen-reader name, a new rule in the stylesheet and a new apply script (commit cf97ed3, 14:05:14; check file 13:16:45). Side effect: on the 7 tour pages, from 390 px, 'Enquire on WhatsApp' now sits just above the bar's 'Enquire'.",
+    "disclosed_to_owner": true,
+    "independently_verified": "The label change is disclosed in the Independent check paragraph, What changes, New words, question 3 and the screenshot caption. The 'Enquire' repeat it causes is not. No reviewer checked C3's final version: only the builder re-tested it alone (scratchpad r2/c3-align/final_run.log, r2/c3/check_all.log). The C7 reviewer saw 'Enquire on WhatsApp'/'WhatsApp' only in the combined build, where C7 rewrites that strip. This audit then measured it against today: 10 package pages at 17 phone widths and all 168 routes at 360, 768 and 1440 px. Results: fixed bottom area 114 to 116.6 px, price never cut, labels not clipped, 5 of 5 bar buttons tappable, page end not covered, no sideways scroll, no main-height or WhatsApp-button size change elsewhere, no script errors. It also found the 'Enquire' repeat from 390 px."
+   },
+   {
+    "change": "Stylesheet notes shortened, plus the one new rule for the narrow-phone label. The C3 block went from 6,024 to 4,923 bytes; compressed growth from 1,655 to 1,139 bytes.",
+    "disclosed_to_owner": false,
+    "independently_verified": "The owner sees only the current figure ('about 1 KB once compressed'), which is correct. The change itself is mentioned only in results/c3.json, which the page does not show. It has no visible effect. This audit checked git diff 046b8c5..cf97ed3: only comment lines were removed or reworded, plus one rule. It measured site.css at 66,212 to 71,135 bytes raw and 12,306 to 13,445 bytes gzip -6."
+   },
+   {
+    "change": "All 16 C3 screenshots retaken from the changed build (shots dated 14:14, after the 14:05 commit), and the summary rewritten (results 14:08, pack.json 15:34).",
+    "disclosed_to_owner": false,
+    "independently_verified": "Retaking is mentioned only in the results file's lead_designer_note, which the page does not show. This audit viewed the proposed Dubai tour shot at 360 px ('WhatsApp' strip on the 53 px bar) and the proposed phone-menu shot; both match the build. The rewritten summary is what this audit checked; see problems."
+   }
+  ],
+  "claims_verified": [
+   {
+    "claim": "The new bar is on 168 pages; the 6 old stand-alone pages without a bar are untouched; no page head changes",
+    "result": "true",
+    "how": "git ls-files: 174 HTML files, 168 contain the bar and all 168 differ from go-4; the 6 others are unchanged; <head> is byte-identical on all 174 (script comparison)"
+   },
+   {
+    "claim": "The bar becomes Home, Packages, WhatsApp, Call, Enquire; Track and Contact stay in the phone menu and the footer",
+    "result": "true",
+    "how": "Browser sweep: same 5 labels on all 168 routes at 360 and 768 px, bar hidden at 1440; grep finds /track and /contact in the phone menu and the footer of all 168 pages"
+   },
+   {
+    "claim": "On 131 pages the bar's WhatsApp sends the page's own message; on 37 it opens a plain chat",
+    "result": "true",
+    "how": "Counted the bar links in the checkout: 131 with ?text=, 37 plain"
+   },
+   {
+    "claim": "The bar is 53 px on the 10 package pages (69 px elsewhere)",
+    "result": "true",
+    "how": "Browser sweep at 360 px: 158 pages at 69 px, 10 at 53 px"
+   },
+   {
+    "claim": "Strip says 'Book now' (3 Umrah) and 'Enquire on WhatsApp' (7 tours), 'WhatsApp' alone under 390 px; links unchanged",
+    "result": "true",
+    "how": "HTML diff and labels measured at 17 widths; strip hrefs are identical to go-4 on all 10 pages"
+   },
+   {
+    "claim": "The tour pages' own buttons already say 'Enquire on WhatsApp'",
+    "result": "true",
+    "how": "go-4: 3 such buttons on each of the 7 tour pages (followed by an arrow)"
+   },
+   {
+    "claim": "Today's strip label is 'Enquire ›'",
+    "result": "false",
+    "how": "go-4 HTML: 'Enquire →' on all 10, and main.js does not change it"
+   },
+   {
+    "claim": "Fixed bottom area grows from about 75–96 px to 114–117 px, about a fifth of a small phone screen",
+    "result": "true",
+    "how": "Measured at 17 widths: today 75.3–96.3 px, proposed 114–116.6 px; 18.2% of 360x640, 20.5% of 320x568"
+   },
+   {
+    "claim": "Bar buttons tappable on package pages: 0 of 5 today, 5 of 5 proposed",
+    "result": "true",
+    "how": "Hit test at each bar button's centre, 10 pages x 17 widths"
+   },
+   {
+    "claim": "The price beside the strip button is never cut",
+    "result": "true",
+    "how": "17 widths x 10 pages, 0 cut; button labels not clipped; page end not covered (at least 26 px clear)"
+   },
+   {
+    "claim": "The only button that changes size is the tour strip button",
+    "result": "false",
+    "how": "Umrah 'Book now' 132.3 to 101–110 px; tour button 99.6 px at 320–340 and 221.7 px from 390; smaller strip font up to 380 px"
+   },
+   {
+    "claim": "On tour pages the strip and bar WhatsApp buttons open the same message",
+    "result": "false",
+    "how": "Decoded both links on 7 pages: the bar adds 'Please share confirmed dates and price.'"
+   },
+   {
+    "claim": "Only together with C1 is anything hidden",
+    "result": "false",
+    "how": "c7_apply.py lines 29 and 398, r2-c7.css, checks/c7.json: with C7, C3 hides C7's Umrah strip WhatsApp button"
+   },
+   {
+    "claim": "Of the site's 539 WhatsApp buttons only one shows the mark today",
+    "result": "true",
+    "how": "539 a.btn wa.me links in go-4, 1 with a drawn mark; note the 168 phone-menu 'WhatsApp us' buttons are not counted"
+   },
+   {
+    "claim": "All WhatsApp buttons get the mark (weakest 4.9:1)",
+    "result": "true",
+    "how": "CSS applies it to every a.btn wa.me link and the menu button, except menu and strip buttons under 341 px; 4.9:1 from the checker and the builder's final run (colours unchanged since)"
+   },
+   {
+    "claim": "Taps from the bar to WhatsApp: 3 today (2 through Contact), 1 proposed",
+    "result": "true",
+    "how": "Panel markup: Enquire, 'Check options', 'Continue on WhatsApp'; the checker measured 3 and 2"
+   },
+   {
+    "claim": "One tap removes three steps",
+    "result": "false",
+    "how": "3 or 2 taps down to 1 removes 2 or 1"
+   },
+   {
+    "claim": "WhatsApp is never one tap away on a phone today",
+    "result": "false",
+    "how": "Today's first screens: home banner 'WhatsApp us' and the tour strip button are one tap; the top phone number calls in one tap"
+   },
+   {
+    "claim": "Package screens with two controls named 'Enquire': 10 today, 0 proposed",
+    "result": "false",
+    "how": "At 390 and 412 px all 7 tour pages show 'Enquire on WhatsApp' and 'Enquire' as tappable first-screen controls (0 only under 390 px)"
+   },
+   {
+    "claim": "Search: nothing a search engine reads changes",
+    "result": "false",
+    "how": "Heads identical, but the bar's text and links change in the body of 168 pages"
+   },
+   {
+    "claim": "No new file or download",
+    "result": "true",
+    "how": "git diff go-4..cf97ed3: only site.css besides HTML; the mark is an inline data: image"
+   },
+   {
+    "claim": "Shared style file grows by about 1 KB compressed (4,923 raw / 1,139 compressed)",
+    "result": "true",
+    "how": "66,212 to 71,135 bytes raw; 12,306 to 13,445 bytes gzip -6"
+   },
+   {
+    "claim": "Tested on all 168 pages at 7 sizes: no sideways scroll, no content moves, every bar button tappable",
+    "result": "true",
+    "how": "Builder's final run (320, 360, 390, 768, 1024, 1366, 1440 px); this audit re-ran 168 routes at 360/768/1440: 0 sideways, 0 main-height changes, 0 tap failures, 0 script errors"
+   },
+   {
+    "claim": "Enquire panel, menus, Install the app, booking, visa, planner, track pages and form sending (also on failure) work as today",
+    "result": "true",
+    "how": "Builder's final run (15/15 functions, 22 faults 0 failures) and checker on the earlier build (form pages unchanged since); planner state test gives the same 23 pass / 15 fail on today and C3"
+   },
+   {
+    "claim": "The menus, the footer and the home page stay exactly as approved; only the bar and the banner mark change",
+    "result": "false",
+    "how": "Phone menu 'WhatsApp us', header 'Enquire' (laptops) and other home-page WhatsApp buttons gain the mark (browser check and screenshot); the footer is unchanged"
+   },
+   {
+    "claim": "The bar adds no new colour",
+    "result": "true",
+    "how": "--wa #1FAD53 and --ok #1A7A4C already exist in today's site.css"
+   },
+   {
+    "claim": "Q1: the same links stay in the bar, the top strip and the footer",
+    "result": "false",
+    "how": "On phones the top strip's WhatsApp link is hidden (max-width 640px rule); only the phone number stays"
+   },
+   {
+    "claim": "Q2: the enquiry panel would still open from the menu",
+    "result": "false",
+    "how": "Only #fabEnquire (the bar) opens it; no Enquire entry in the phone menu on any of the 168 pages"
+   },
+   {
+    "claim": "Q4: on the 3 booking pages 'Download PDF brochure' opens WhatsApp",
+    "result": "true",
+    "how": "main.js line 266–267 builds it with a wa.me link on /book/*"
+   },
+   {
+    "claim": "The /umrah-packages cards' 'Book now' opens the same booking form as the strip",
+    "result": "true",
+    "how": "Both link to /book/<package id>"
+   },
+   {
+    "claim": "'Call' comes from 'Call us' in the phone menu; 'WhatsApp' is already in every footer",
+    "result": "true",
+    "how": "grep on all 168 bar pages"
+   },
+   {
+    "claim": "Independent check: ready for you, nothing blocking",
+    "result": "true",
+    "how": "checks/c3.json ready_for_owner true, blocking []; no c3-first.json exists"
+   },
+   {
+    "claim": "Its corrections are in the text above",
+    "result": "false",
+    "how": "Short Umrah fault and the Track/Contact highlight (non-blocking 5 and 7) are absent; 'removes three steps' still follows the corrected 4-tap count"
+   },
+   {
+    "claim": "After the check the whole build was tested again",
+    "result": "true",
+    "how": "Only by the builder (final_run.log 14:08–14:14); the reviewer did not re-check"
+   },
+   {
+    "claim": "Screenshots retaken after the change",
+    "result": "true",
+    "how": "Shot files dated 14:14, after the 14:05 commit; the Dubai 360 px shot shows the 'WhatsApp' strip label"
+   },
+   {
+    "claim": "How this round was made: each proposal was measured again by a reviewer who did not build it (as the last step)",
+    "result": "false",
+    "how": "For C3 the last change (14:05) came after the reviewer's check (13:16)"
+   },
+   {
+    "claim": "Follow-ups block: no other link on the site has the '&amp;' fault",
+    "result": "false",
+    "how": "True today, but in the C3 build the bar on the Short Umrah page carries the same %26amp%3B link (2 in the page against 1 today)"
+   },
+   {
+    "claim": "Most enquiries end in a WhatsApp chat or a call",
+    "result": "could not check",
+    "how": "Business data, not in the checkout"
+   }
+  ]
+ },
+ "refutes": [
+  {
+   "problem_index": 0,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right. I checked the files and ran both builds in a browser.\n\n1) The hiding rule. In C3's site.css (/home/user/mavensflyhtml-r2-c3/assets/css/site.css, section 4) the rule is '@media (max-width:900px){a.btn[data-r2-generic]{display:none}}'. In C3 alone no page carries data-r2-generic (0 pages), so 'On its own, C3 hides nothing' is true.\n\n2) Which proposals carry the marker. Two proposals put data-r2-generic on a button:\n- C1, on 38 'WhatsApp us' banner buttons (/home/user/mavensflyhtml-r2-c1).\n- C7, on 3 buttons. c7_apply.py lines 29 and 398 write '<a class=\"btn btn-wa c7-b c7-wa\" ... data-r2-generic>' into the price strip on umrah-economy-15, umrah-executive-10 and umrah-vip-7.\nr2-c7.css sets display only on the button's svg and span children, never on .c7-wa itself.\n\n3) Where things show. The base CSS shows the strip only at 640 px and below ('.sticky-price{display:flex}' inside max-width:640px). The bar shows up to 900 px.\n\n4) Measured in the combined build (/home/user/mavensflyhtml-combo-all), all 3 Umrah pages, 11 widths from 320 to 1440 px:\n- From 320 to 640 px the strip's WhatsApp button is display:none and the strip shows only 'Book now' (106x48). WhatsApp is in the bar just below.\n- From 641 px up the whole strip is hidden.\n- So with C3 and C7 together that button never appears at any width.\nIn C7 alone the same button shows: 48x48 at 320 and 360 px, 103x48 from 390 to 640 px. C3's rule is what removes it.\n\n5) The independent checks found the same thing:\n- checks/c7.json line 20: 'the strip shows Book now (Umrah, C3 hides the generic WhatsApp button)'.\n- checks/c7-first.json line 34: 'the generic WhatsApp button hides where C3's bar shows'.\n\n6) What the built page says (approval-pack.html):\n- C7's 'New words your customers would read' lists 'WhatsApp: the second price-bar button on the 3 Umrah pages'.\n- Neither the C3 text nor the C7 text says C3 removes it.\n- The only trace is an uncaptioned screenshot pair in C7. c7-with-bottom-bar--proposed-small.jpg shows only 'Book now', while c7-price-bar--proposed-mobile.jpg shows 'WhatsApp' and 'Book now'. Nothing tells the owner why they differ, so this is not a disclosure.\n\nSo 'Only together with C1' is wrong as a statement of when C3 hides something. An owner who approves C3 and C7 is promised a strip WhatsApp button that will never appear.\n\n7) The secondary point also holds. In the combined build C1's 'WhatsApp us' button is hidden at 360, 768 and 900 px and shown at 901 and 1440 px (/contact, /visas, /news). So 'on phones' in Good to know leaves out tablets up to 900 px. The What changes line's 'phones and tablets' is correct.\n\nThe auditor's replacement is accurate. It fits What changes, but it is long for the Good to know bullet, which also needs fixing. A version for each place follows.",
+    "better_replacement": "What changes (last point): \"Only together with C1 or C7 does C3 hide anything, and only a WhatsApp button the bar already covers. With C1: the plain 'WhatsApp us' button in an inner-page banner, on phones and tablets (screens up to 900 px wide). With C7: the WhatsApp button C7 adds to the price strip on the 3 Umrah package pages, so that strip shows only 'Book now', with WhatsApp in the bar just below. On its own, C3 hides nothing.\"\n\nGood to know (4th point): \"If you also approve C1, its plain 'WhatsApp us' banner buttons are hidden on phones and tablets. If you also approve C7, the 'WhatsApp' button it adds to the Umrah price strip never shows, so that strip shows only 'Book now'. In both cases WhatsApp stays one tap away in the bar.\""
+   }
+  },
+  {
+   "problem_index": 1,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right. The statement 'The menus, the footer and the home page stay exactly as approved; only the bar and the mark on the banner button change there' is on approval-pack.html line 302, under C3 'For the brand' (from results/c3.json for_the_brand). It is false for the menus and the home page. Section 3 of the C3 site.css (/home/user/mavensflyhtml-r2-c3/assets/css/site.css) adds a mark to every a.btn[href*=\"wa.me\"] and to .mobile-nav .nav-actions .wa. The home page's index.html differs from go-4 only in the bar, so these changes come from the stylesheet. Browser comparison of / on 8201 (today) and 8213 (C3) at 320, 360, 390 and 1440 px: the header 'Enquire' (btn-outline header-cta, a WhatsApp link on all 168 pages, shown above 900 px) has no mark today and a deeper-green mark in C3. The phone menu's 'WhatsApp us' has no mark today and a mark in C3 from 360 px (hidden at 340 px and below). The home 'WhatsApp us' in the 'Visit us' section and both 'Continue on WhatsApp' buttons (home enquiry result and the Enquire panel) have no mark today and a mark in C3. The banner's chat-bubble drawing is replaced by the new mark. All of these buttons are the same size in both versions. The footer 'WhatsApp' is a plain link with no mark in both, and no page has a WhatsApp button in its footer, so 'the footer does not change' is true. The proposal's own screenshots show the change: c3-phone-menu--proposed-mobile.jpg has the mark on the menu's 'WhatsApp us', and c3-whatsapp-buttons--proposed-desktop.jpg has it on the header 'Enquire'. The page's own 'What changes' says 'Every WhatsApp button shows one WhatsApp mark', so the brand sentence contradicts it, and the owner would not count 'Enquire' as a WhatsApp button. The auditor's replacement is mostly accurate: 'adds no new colour' holds because --wa #1FAD53 and --ok #1A7A4C are already colours in today's site.css. But 'on laptops' is too narrow (the header 'Enquire' shows on any screen wider than 900 px, on every page), 'every page' overstates slightly (the bar is on 168 pages and 6 old stand-alone pages have none), and it leaves out that the banner's drawing is replaced and that no button changes size.",
+    "better_replacement": "The bar uses the approved navy, blue and fonts and adds no new colour. WhatsApp, the agency's main channel, now sits in the centre of the phone bar on all 168 pages. The footer does not change. In the menus and on the home page the only other change is a small WhatsApp mark on the buttons that open WhatsApp: the phone menu's 'WhatsApp us', the header's 'Enquire' on laptops and desktops (on every page), the home page's 'WhatsApp us' in 'Visit us' and its 'Continue on WhatsApp' buttons. The banner's 'WhatsApp us' swaps today's mark for the same new one. No button changes size."
+   }
+  },
+  {
+   "problem_index": 2,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right. The pack says \"The enquiry panel would still open from the menu\", but no menu opens the panel today, in C3, or in any other round-2 build.\n\n1. Only one piece of code opens the panel. That is main.js line 46: `$('fabEnquire').addEventListener('click',function(){ openSheet($('enquirySheet')); });`. This is the same in the C3 checkout (/home/user/mavensflyhtml-r2-c3, cf97ed3), in go-4, and on the live site (origin/main c00bbbf, whose index.html and main.js are identical to go-4). No other JS file or inline script refers to #enquirySheet or #fabEnquire except as element ids.\n\n2. No phone menu (nav.mobile-nav) has an Enquire entry, on any of the 168 bar pages. I checked the C3 checkout, the live tree, every other round-2 branch (c1, c2, c4 to c7, s1, fx) and the combined build (/home/user/mavensflyhtml-combo-all). The menu holds Umrah packages … Track my booking, Umrah guides, FAQ, About us, Contact and office, Install the app, WhatsApp us, Call us. The local `main` branch has a \"WhatsApp Enquiry →\" item, but that branch is a stale 28 Nov version and the item is a plain WhatsApp link, not a panel opener.\n\n3. The header has an \"Enquire\" button, but site.css line 260 hides it at 900 px and below (`nav.main,.header-cta{display:none}`). It also links straight to wa.me, not to the panel.\n\n4. Only the home page has the inline enquiry form (#enquiryForm). It is not the panel and it is not in a menu.\n\nSo if 'Track' replaced 'Enquire' with nothing else changed, no visitor could open the panel. The pack's word \"still\" turns the critic's design idea into a statement about today. The critic wrote \"with the enquiry panel still opened from the menu?\" (critique/c1-c5.json findings[16].fix). The built page (approval-pack.html line 302) also tells the owner \"The menus, the footer and the home page stay exactly as approved\". Read together, the owner would think choosing Track costs nothing. In fact it needs a new 'Enquire' line in the approved phone menu, which has not been built.\n\nThe auditor's replacement is mostly right but has two problems:\n- \"Today the enquiry panel opens only from that Enquire tab\" is wrong about today. On the live site the panel opens from the round centre button, and today's fifth tab is Contact.\n- It does not say what happens if the menu line is not added: phone visitors could not open the panel at all. It also does not say the line has not been built.",
+    "better_replacement": "Should the fifth tab be ‘Track’ (for customers who already booked) instead of ‘Enquire’? The enquiry panel opens only from the bar's ‘Enquire’ button (the phone menu has no ‘Enquire’ line). So choosing ‘Track’ would also mean adding an ‘Enquire’ line to the approved phone menu, which is not yet built or tested. Without it, phone visitors could not open the panel at all."
+   }
+  },
+  {
+   "problem_index": 3,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor's evidence holds; I reproduced it myself.\n\n1. The '0' was measured on the old label. checks/c3.json (13:16) records the tour strip as 'WhatsApp enquiry'. Commit cf97ed3 (14:05) changed it to 'Enquire on WhatsApp'. One CSS rule, @media (max-width:389px){.c3-opt{display:none}}, hides the words 'Enquire on ' only below 390 px.\n\n2. The reviewer's own counting rule now gives 7, not 0. The reviewer's sweep.cjs counted any visible control in the first screen whose label matches /^enquire\\b/i, and its sweep.json already counted 'Enquire on WhatsApp →' that way at 768 and 1440 px. I ran the same rule on 8213, which serves files byte-identical to the cf97ed3 checkout:\n- At 390, 412 and 430 px, all 7 tour pages show 'Enquire on WhatsApp' (strip, opens wa.me) directly above 'Enquire' (bar, opens the enquiry panel). Both can be tapped.\n- From 320 to 389 px, only the bar's 'Enquire' shows.\n- The 3 Umrah pages show only 'Enquire'.\n\n3. 'Enquire' does not mean only the enquiry panel. On all 168 pages, the header's 'Enquire' (shown above 900 px) opens WhatsApp. 37 'Enquire on WhatsApp' buttons and 4 'Enquire for …' buttons also open WhatsApp.\n\n4. Nobody re-measured after the change. The tests run after 14:05 (check_all, check_fn, interact, press, combo) never count 'Enquire' controls. Items 1 and 5 in results/c3.json still say 'WhatsApp enquiry'.\n\n5. The page gives the owner no way to see this. It says 'the whole build was tested again'. The only tour screenshot is at 360 px, where the strip says just 'WhatsApp'. 'Good to know' mentions the two stacked WhatsApp buttons but not 'Enquire on WhatsApp' above 'Enquire'.\n\nThe auditor's replacement is itself inaccurate in two ways:\n- It keeps '10 today' as screens with 'two buttons that both say just Enquire'. In fact, on all 10 package pages at 320 to 640 px, at the top and scrolled, the bar's 'Enquire' is 0% visible because the strip covers it completely. Today a visitor sees only one 'Enquire' ('Enquire →', which opens WhatsApp on 7 pages and the booking form on 3).\n- It says 'still sits just above', which implies the stack exists today. It is new with this proposal.\n\nIts skills line also keeps the overclaim 'one name per action'. The same WhatsApp chat is labelled both 'Enquire on WhatsApp' and 'WhatsApp', one above the other. Its other clause ('the bar's Enquire opens only the enquiry panel') was already true today, so it describes no change.\n\nMy browser scripts and the screenshots for today and proposed at 390 px are in /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/refute-c3/.",
+    "better_replacement": "What improves, 4th line: \"Package pages where the price strip's button says only 'Enquire' but opens WhatsApp or the booking form: 10 today, 0 proposed. It becomes 'Book now' on the 3 Umrah pages and 'Enquire on WhatsApp' on the 7 tours. On the 7 tour pages, on phones 390 px and wider, the strip's 'Enquire on WhatsApp' (opens WhatsApp) will sit just above the bar's 'Enquire' (opens the enquiry panel). Today the strip hides the bar there.\" The last two sentences could go under 'Good to know before you decide' instead, next to the note about the two stacked WhatsApp buttons.\n\nWhy, 3rd sentence, replace with: \"Buttons that say where they go ('Book now', 'Enquire on WhatsApp') help visitors tap the right one.\"\n\nSkills list, ux-heuristics line: \"ux-heuristics: the price-strip button now says where it goes ('Book now', 'Enquire on WhatsApp'), so on phones a button that says only 'Enquire' always opens the enquiry panel; on laptops the header's 'Enquire' still opens WhatsApp.\""
+   }
+  },
+  {
+   "problem_index": 4,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right. I checked every piece of evidence myself.\n\n1) Timing. checks/c3.json was saved at 13:16:45, and the reviewer's working files in scratchpad r2/check-c3 date from 11:27 to 11:48. The reviewer looked at commit 046b8c5, where the tour label was still 'WhatsApp enquiry' and the stylesheet block was 6,024 B. Commit cf97ed3 (14:05:14) came after that check. It changed the label on 7 tour pages to `<span class=\"c3-opt\">Enquire on </span>WhatsApp` with an aria-label, added `@media (max-width:389px){.c3-opt{display:none}}`, and shortened the stylesheet notes. The only re-test of this version is the builder's own: r2/c3/check_all.log (14:08) and r2/c3-align/final_run.log (14:14). There is no c3-first.json and no later C3 check.\n\n2) The C7 reviewer did run the final C3 script inside the combined build. But c7_apply.py's strip() replaces the whole strip with C7's own button (c7-opt span) and its own 'from · per person' caption. So the 'Enquire on WhatsApp'/'WhatsApp' that reviewer saw is C7's label, not C3's. No reviewer has seen C3's own final label, or its under-390 px version, on their own.\n\n3) The paragraph sits under 'Independent check', and 'How this round was made' says each proposal was 'measured again by a reviewer who did not build it'. So the passive 'the whole build was tested again' reads as an independent re-test. C6 handles the same situation in the active voice ('After the check I made... and re-tested both'). The owner is never told that the version they would approve has only been tested by its builder.\n\n4) 'Its corrections are in the text above' is overstated. The reviewer's five wrong-claim corrections are in the text: 3 taps, 1 of 539, nothing hidden without C1, the button changes size, and the 11-of-11 claim is gone. But the 'Why' still says 'removes three steps'. The git history (3610a9c to f6d35d7) shows that phrase was written next to '4 today, 1 proposed' and was never updated; with 3 taps to 1 it saves two. Two of the reviewer's non-blocking notes are also missing from the C3 section: item 5 and item 7 (grep for 'Short Umrah' and 'highlight' finds 0), although results/c3.json lists both under risks.\n- Item 5: in the C3 checkout the Short Umrah page carries '%26amp%3B' twice, once in its own button and once in the bar's copy. Follow-up commit 4d04539 fixes only the button line, and F1 says 'No other link on the site has this fault'.\n- Item 7: on /track and /contact no bar tab is highlighted.\n\nThe auditor's replacement fixes the main problem, but it has two flaws:\n- It keeps 'Its corrections are in the text above', which the auditor's own evidence shows is not fully true unless the text above also changes.\n- It says 'the builder'. Per results/c3.json, the lead designer made this change and re-tested ('Corrected by the lead designer after the independent check... This version was re-tested in full'), and the pack's author voice is 'I', as in C6.\n\nSeparately, in 'Why', change 'removes three steps' to 'saves two taps' so that 'Its corrections are in the text above' becomes true.",
+    "better_replacement": "Checked by a reviewer who did not build it: ready for you, nothing blocking. Its corrections are in the text above. It also noted two small points: on the Short Umrah Packages page the bar repeats that page's old WhatsApp message fault ('&amp;' instead of '&', the fault follow-up F1 repairs), and on the Track and Contact pages no bar tab is highlighted any more. After that check I changed the tour button's words to the tour pages' own 'Enquire on WhatsApp' ('WhatsApp' alone on phones narrower than 390 px) and re-tested the whole build myself. The reviewer has not checked this last change."
+   }
+  },
+  {
+   "problem_index": 5,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right. The word 'never' is false. Port 8201 serves /home/user/mavensflyhtml-go4 (the go-4 branch). I loaded all 168 routes on it with Playwright at 320x568, 360x640, 390x844 and 412x915, then listed every wa.me and tel: link that sits on the first screen and is not covered by anything else.\n\nWhat I found today:\n(1) Home page '/': the banner's 'WhatsApp us' button (class btn-wa, a wa.me link) is on the first screen and can be tapped at all four sizes. It sits at 415 to 463 px at 360x640 and at 523 to 571 px at 390x844.\n(2) The 7 tour pages: the price-strip button 'Enquire →' is a wa.me link carrying the tour's prepared message. It is fixed to the screen, and I could tap it with the page scrolled to the top, halfway and 95% down, at both 360x640 and 390x844. So on those pages WhatsApp is always one tap away. The 3 Umrah pages' strip goes to /book/... instead.\n(3) All 168 pages have the tappable tel: link '+92 325 7359610' in the top strip on the first screen. It is not fixed, so it scrolls away. The top strip's own WhatsApp link is hidden at 640 px and below (site.css: .topbar a[href*=\"wa.me\"]{display:none}).\n\nThe pack also contradicts itself. Its own 'Today' screenshot (shots/c3-first-screen--current-small.jpg) shows 'WhatsApp us' on the first screen. Its lead says the strip's 'Enquire' opens WhatsApp. Its 'Good to know' says the tour strip's button opens the same WhatsApp message.\n\nThe second half of the statement ('on the package pages the bar is hidden') is correct. The strip has z-index 95 and the bar 90, and all 5 bar controls are fully covered at every scroll position on the package pages.\n\nThe auditor's replacement is accurate. Today's bar is Home, Packages, Enquire (it opens the panel), Track and Contact. WhatsApp takes 3 taps through the panel or 2 through Contact. Through the phone menu it takes 2 taps; at 360x640 'WhatsApp us' sits at 702 to 750 px, below the screen, so the visitor also has to scroll. The only problem is the missing comma: 'from the bar or the menu WhatsApp' can be read as 'the menu WhatsApp'. The version below adds the comma and an accurate note of where one tap already works.",
+    "better_replacement": "On a phone, the bottom bar has no WhatsApp or Call button, so from the bar or the menu, opening WhatsApp takes 2 or 3 taps. One tap works only while a WhatsApp button on the page is on screen, such as the home banner's 'WhatsApp us' or the price strip on the 7 tour pages. On the 10 package pages the price strip hides the bar."
+   }
+  },
+  {
+   "problem_index": 6,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right, so I could not refute the claim. (1) The built page approval-pack.html, line 302, shows the owner \"One tap at the thumb, with the page's own message, removes three steps.\" The same proposal's lead says reaching a person \"takes 3 taps through the Enquire panel (Enquire, Check options, Continue on WhatsApp), or 2 through the Contact tab\". Its \"What improves\" says \"3 today (2 through the Contact tab), 1 proposed\". Going from 3 to 1 saves 2 taps, and going from 2 to 1 saves 1. Neither saves 3. (2) checks/c3.json claims_wrong[0] is the reviewer's measurement: 3 taps today with the default choices, 2 through the Contact tab, 1 proposed. No c3-first.json exists for C3. (3) Git history shows the sentence is left over from the old count. In f3abd27 the builder counted 4 taps, and the fourth was 'Send' inside WhatsApp, a tap the proposed path still needs. In 7ee957e the \"why\" gained \"removes three steps\" while \"What improves\" read \"4 today, 1 proposed\" (4 minus 1 is 3). In 59e5d88 the count was corrected to 3 (2 through Contact), but the \"why\" was not changed. (4) The code in the checkout agrees with the corrected count: /home/user/mavensflyhtml-r2-c3, commit cf97ed3, against base go-4. Today's bar is Home, Packages, Enquire, Track, Contact. Enquire opens a panel with three pre-filled choices, then 'Check options →', then 'Continue on WhatsApp →'. The contact page has its own WhatsApp buttons. On phones the header's WhatsApp 'Enquire' button is hidden at 900 px and below, and the top-strip wa.me link at 640 px and below, so no other one-tap route exists today. The proposed bar has a direct wa.me link. A charitable reading, \"replaces the three named steps\", is not how \"removes three steps\" reads next to \"3 today, 1 proposed\". An owner would take it as a saving of three taps, which overstates the real saving of 2 by one (or of 1 by two, through Contact). The auditor's replacement, \"One tap at the thumb, with the page's own message, replaces today's 2 or 3 taps.\", matches the measured numbers and reads clearly, so it needs no further change. One side note: \"with the page's own message\" is true on 131 of 168 pages, but the \"What changes\" section just above says so, and the original sentence already had it."
+   }
+  }
+ ],
+ "complete": true
+}

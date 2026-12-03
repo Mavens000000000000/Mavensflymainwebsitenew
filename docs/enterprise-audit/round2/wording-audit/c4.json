@@ -1,0 +1,542 @@
+{
+ "audit": {
+  "id": "c4",
+  "pack_entry_accurate": false,
+  "problems": [
+   {
+    "where": "C4 > For the customer",
+    "owner_reads": "The text is larger, the lines are a comfortable length, and every price is right beside the package it belongs to. Nothing changes on a phone.",
+    "what_is_wrong": "On 24 price tables (19 visa fee tables, Umrah visa, flights, two hotel tables, transport) the price moves to the right edge of the table, further from its name than today. The same proposal's 'Good to know' says so. On the narrowed Umrah tables the price is closer, but still about 300 px from the name. 'Every price is right beside' is untrue.",
+    "severity": "misleading",
+    "evidence": "checks/c4.json non_blocking 3 (Egypt, Qatar, Singapore 246 to 459 px; Canada 233 to 358; UK 221-316 to 345-448) and claims_wrong 2 (Lahore gap now 307-348 px). My parse of all 49 price tables in /home/user/mavensflyhtml-r2-c4 against the C4 rules: 24 narrowed on 23 pages, 24 only moved to the right edge.",
+    "replacement_text": "On a laptop, the guides, the refund policy and the answers are easier to read: the text is larger and the lines are shorter. On the Umrah price tables the price sits closer to its package than today. On the visa, flight, hotel and transport tables it moves to the right edge, further from its name. Nothing changes on a phone."
+   },
+   {
+    "where": "C4 > lead paragraph, 'Weakness today', and the last sentence of 'Why'",
+    "owner_reads": "'The first version of this proposal fixed the line length, but it gave the page five different right edges. Price tables stayed 1,112 px wide while the text beside them was 500 px. The price also ended up about 1,000 px away from the package name.' / 'the first fix left text, tables and boxes ending at different widths.' / 'A price next to its package name is easier to compare than one 1,000 px away.' Also: 'That is about twice the comfortable length.'",
+    "what_is_wrong": "The pack shows only today and the final proposal. The owner never sees 'the first version', so the 1,000 px reads as today's distance. The reviewer found no price table today with a gap near 1,000 px (largest 604 to 646 px; Lahore 589 to 630 px, 796 px from the start of the name to the end of the price). The lead designer's own note lists 'about 1,000 px' as a figure that did not hold, but it still appears twice. 'About twice the comfortable length' overstates it: by the builder's own comfortable range of 60 to 72 letters, 92 to 122 is 1.3 to 1.7 times.",
+    "severity": "misleading",
+    "evidence": "checks/c4.json claims_wrong 2. results/c4.json lead_designer_note. critique/c1-c5.json lead note: the 1,000 px was seen on the first draft after its money column was right-aligned. git show 4b28208 in the checkout: the first draft right-aligned full-width tables. approval-pack.html C4 pictures are today versus proposed only. Builder's first summary (git 2670a56): 'Comfortable reading is 60 to 72'.",
+    "replacement_text": "Lead: 'On laptops, the text on most pages runs much wider than is comfortable to read. By the builder's count, it is 92 to 122 letters a line on guides, policies and question answers, and up to 195 in some small print. Text, price tables and boxes also end at different places down the page. On the Lahore price table, about 600 px of empty space separates each package name from its price.' Weakness today: 'On laptops the text lines are too long to read comfortably, and text, tables and boxes end at different places down the page.' Why, last sentence: 'On the Umrah price tables, a price closer to its package name is easier to compare.'"
+   },
+   {
+    "where": "C4 > What changes, 7th point",
+    "owner_reads": "A dash no longer starts a new line in 21 headings. No words change.",
+    "what_is_wrong": "None of these 21 headings starts a line with a dash today. The break appears only in the proposal, because its headings are larger, wrap evenly and, on policy pages, sit in a narrow column. The joining space prevents a fault the proposal would create. It does not repair anything on today's site.",
+    "severity": "misleading",
+    "evidence": "checks/c4.json claims_wrong 3: as many headings start a line with a dash as today, at all 8 sizes. critique/c1-c5.json lead note: 'Two headings now break before a dash' (in the proposal). shots/c4-policy--current-desktop.jpg and c4-visa-side-by-side--current-desktop.jpg show both headings on one line today. git diff go-4 r2-c4: 21 headings, one space each.",
+    "replacement_text": "In 21 headings, a joining space keeps the dash with the word before it, so the larger headings do not start a line with a dash. No words change."
+   },
+   {
+    "where": "C4 > What improves (whole list)",
+    "owner_reads": "Measured at 1440 px by the independent checker, today against proposed: ... Lahore page: ... Now they all end at x=708. ... Headings that start a line with a dash: as many as today at most widths (for example 2 at 1440 px); 21 headings that broke at a dash on laptops are mended.",
+    "what_is_wrong": "The sentence '21 headings ... are mended' was added after the check. It contradicts the reviewer's count, which is the same as today at every size, not 'at most widths'. The heading credits every figure to the reviewer, but '92 to 122 before' and '5 different places' are the builder's counts; the reviewer reported only the new line lengths. 'x=708' is a technical position, not plain words.",
+    "severity": "misleading",
+    "evidence": "checks/c4.json claims_wrong 3 and 4 (no 'before' line-length figure). Git history of results/c4.json: in 7ee957e the builder wrote 'Measured at 1440 px'. In 364188d, 22 seconds after the check file, the lead designer added 'by the independent checker' and the '21 headings' sentence.",
+    "replacement_text": "Measured at 1440 px, today against proposed. The 'before' line lengths and the Lahore '5 different places' are the builder's counts; the other figures are the reviewer's. Letters a line in the reading column: 92 to 122 before; now 55 to 76, with half of the paragraphs at 69 or fewer. Beside a side card: 73 to 87. Lahore page: text, table, notes and questions used to end at 5 different places; now they all end at the same place. Lahore price table, from the start of a package name to the end of its price: 796 px before, 514 px now. Headings that start a line with a dash: the same number as today at every screen size checked (for example 2 at 1440 px). Pages that scroll sideways: 0."
+   },
+   {
+    "where": "C4 > picture heading above the refund policy pair",
+    "owner_reads": "Refund policy: note level with the sections, heading no longer breaks before the dash",
+    "what_is_wrong": "Both halves describe changes that do not exist. Today's 'Please read' note is already as wide as the sections, and today's heading 'Cancellation by you — the 15-day rule' fits on one line. The reviewer disproved the note claim. The caption was written before the check and was never corrected.",
+    "severity": "misleading",
+    "evidence": "checks/c4.json claims_wrong 1: today the note box and every section card both run from x=290 to x=1150. shots/c4-policy--current-desktop.jpg. Caption source: results/c4.json screenshots, taken at 11:14, before the check at 11:57.",
+    "replacement_text": "Refund policy: each heading sits to the left of its text, the number badge is hidden on laptops, and 'Please read:' moves to the left of its note"
+   },
+   {
+    "where": "C4 > What changes, 6th point",
+    "owner_reads": "The 'Please read' note on policy pages now has the same width as the sections under it.",
+    "what_is_wrong": "The note already has the same width today. The real change is that the words 'Please read:' move into their own column on the left, apart from the sentence they start.",
+    "severity": "misleading",
+    "evidence": "checks/c4.json claims_wrong 1 and non_blocking 6. Compare shots/c4-policy--current-desktop.jpg with c4-policy--proposed-desktop.jpg.",
+    "replacement_text": "On the 4 policy pages, the words 'Please read:' move to the left of their note, in line with the section headings. The note keeps today's width, which already matches the sections."
+   },
+   {
+    "where": "C4 > What changes, 1st point",
+    "owner_reads": "Every page has one reading column, 544 px wide.",
+    "what_is_wrong": "C4 deliberately leaves out the photo banner. The reviewer found banner introductions still running about 150 letters a line at 1440 px (for example the Turkey tour page) and asked for this to be stated. The pack does not mention it anywhere. Pages with a side card also keep their wider column of about 625 px.",
+    "severity": "misleading",
+    "evidence": "checks/c4.json non_blocking 9. c4_apply.py: every rule skips the banner (.page-hero, .hero). results/c1.json: C1 moves 92 long introductions below the banner. In the combined build /home/user/mavensflyhtml-combo-all, C1's moved introduction sits directly after the banner, where C4's 17 px, 544 px rule applies.",
+    "replacement_text": "Below the photo banner, every page except the home page gets one reading column, 544 px wide; pages with a side card keep their own column. C4 does not change the banner: the introduction inside it can still run to about 150 letters a line on a laptop. If you also approve C1, long introductions move below the banner and into the reading column."
+   },
+   {
+    "where": "C4 > What changes, last point",
+    "owner_reads": "Nothing changes on pages that another proposal owns.",
+    "what_is_wrong": "This holds only if C2 and C7 are also approved. Those two proposals add the mark that tells C4 to leave their pages alone. Approved without them, C4 also changes the Umrah packages page and the package pages. Each proposal can be approved separately, so the owner should know this.",
+    "severity": "incomplete",
+    "evidence": "grep: no page in the C4 build carries the owner mark (data-r2). In the combined build, /umrah-packages has data-r2='c2' and the package pages have data-r2='c7'. checks/c4.json non_blocking 2: with C4 alone at 1440, /umrah-packages grows from 3,463 to 3,525 px and /package/umrah-economy-15 from 2,577 to 2,648 px.",
+    "replacement_text": "If you also approve C2 (the Umrah packages page) and C7 (the package pages), C4 leaves those pages to them. If you decline either, C4's larger text and reading column apply to those pages too."
+   },
+   {
+    "where": "C4 > Independent check",
+    "owner_reads": "Checked by a reviewer who did not build it: ready for you. Phones and tablets are unchanged on all 174 page files, nothing scrolls sideways, and the menus and forms work. Some of the builder's figures were wrong; the text above uses the reviewer's measurements.",
+    "what_is_wrong": "Not all of the text above uses the reviewer's measurements. The 1,000 px figure, the refund-policy caption and two lines of the skills list repeat claims the reviewer disproved. '21 headings mended', '92 to 122 before' and '5 different places' are not the reviewer's. 'Some figures were wrong' also understates what the reviewer found: six wrong statements, three changes the builder had not listed, and two results the builder had not reported. The corrected wording was written after the check and has not been re-checked. The reviewer measured 168 pages; the other 6 files are redirects. Use the wording below only once the other corrections are made.",
+    "severity": "misleading",
+    "evidence": "checks/c4.json: 6 claims_wrong and non_blocking 1 to 5 and 8. Timings: checks/c4.json 11:57:11; results/c4.json corrected 11:57:33 (364188d); pack.json C4 entry written 13:38 (f6d35d7) and 14:26 (27bae65). No later check file and no c4-first.json.",
+    "replacement_text": "Checked by a reviewer who did not build it: ready for you. Phones and tablets held upright are unchanged on all 168 pages, nothing scrolls sideways, and the menus and forms work. The reviewer found six of the builder's statements wrong, three changes the builder had not listed (prices further from their names on 24 tables, smaller table titles, larger headings) and two results the builder had not reported. They are corrected or listed above. That corrected wording was written after the check and has not been re-checked by the reviewer."
+   },
+   {
+    "where": "C4 > Existing functions",
+    "owner_reads": "Checked on all 174 page files at 7 screen sizes. Phones and tablets: identical to today. Laptops: nothing scrolls sideways and no page shows an error. The menus, 'Install the app', the question cards and the booking and visa forms all work, including when the connection fails. The home page is identical.",
+    "what_is_wrong": "This leaves out something the reviewer asked the owner to know. The site's automatic design check now fails on 9 more pages at 1440 px, because those pages are longer on purpose, and its reference must be updated. The builder's summary said so, but the pack replaced that text and dropped the sentence.",
+    "severity": "incomplete",
+    "evidence": "checks/c4.json non_blocking 2: 'The check's baseline needs updating, with the owner aware.' results/c4.json existing_functions, last point. pack.json proposals.c4.existing_functions overrides it. COMBINE-CHECKLIST.md section 2: the update is planned at release.",
+    "replacement_text": "Checked on all 174 page files at 7 screen sizes. Phones and tablets held upright: identical to today. Laptops: nothing scrolls sideways and no page shows an error. The menus, 'Install the app', the question cards and the booking and visa forms all work, including when the connection fails. The home page is identical. One automatic check compares page lengths with an older copy of the site. It now flags 9 more pages on laptops, because those pages are longer on purpose. Its reference will be updated when the approved proposals are put together."
+   },
+   {
+    "where": "C4 > Good to know, 3rd point, and question 3",
+    "owner_reads": "On the city, cost and duration pages the text column leaves about 570 px of empty page to its right on a wide laptop, while the headings run wider (question 3).",
+    "what_is_wrong": "The text describes only part of what happens. The same empty right side appears wherever text sits in the column; the pack's own question-card pictures show it. Besides the headings, the rows of cards, the airport box and the closing WhatsApp box still run the full width, and the airport box's text stops at the column. The reviewer listed these, but they are not told.",
+    "severity": "incomplete",
+    "evidence": "checks/c4.json non_blocking 7: 'headings (up to 1092), card grids, the airport card and the CTA still use the full 1112 px. The airport card box stays full width with its text capped at 544 px.' shots/c4-faq--proposed-desktop.jpg. The C4 width rule applies to text in every section of every page except the home page.",
+    "replacement_text": "Good to know: 'On a wide laptop the reading column leaves about 570 px of empty page to its right, on the city, cost and duration pages and wherever text sits in the column (see the question cards in the pictures). Headings, rows of cards, the airport box and the closing WhatsApp box still run the full width; the airport box keeps its width but its text stops at the column.' Question 3: 'On a wide laptop, the reading column leaves about 570 px of empty page to its right on text pages such as the city, cost and duration pages, while headings, rows of cards and the closing WhatsApp box run the full width. Shorter lines read better; the page looks less full. Keep it?'"
+   },
+   {
+    "where": "C4 > Design skills used (list the owner can open)",
+    "owner_reads": "'web-typography: one column of 34rem for the 17 px size, 64 to 70 letters, set once in rem, not per text size' and 'ux-designer key numbers: reading text 17 px on laptops; small print, card and table text keep their size'",
+    "what_is_wrong": "The reviewer disproved both statements, and the lead designer listed '64 to 70 letters' as not holding, but neither line was corrected. Lines run 55 to 76 letters (49 paragraphs over 70). Table titles shrink from 15 to 13.5 px, and card headings grow to 21 px.",
+    "severity": "misleading",
+    "evidence": "checks/c4.json claims_wrong 4 and 6. results/c4.json lead_designer_note. approval-pack.html line 364.",
+    "replacement_text": "'web-typography: one column of 34rem for the 17 px size (the reviewer measured 55 to 76 letters a line), set once in rem, not per text size' and 'ux-designer key numbers: reading text 17 px on laptops; small print, card text and form text keep their size; table titles get smaller (15 to 13.5 px) and card headings larger (21 px)'"
+   },
+   {
+    "where": "C4 > Good to know, 5th point",
+    "owner_reads": "Card and section headings grow a little (18 or 19 px to 21 px), and 10 table captions on the Umrah length pages become a little smaller and grey-blue.",
+    "what_is_wrong": "The owner is not told that headings also wrap differently on laptops. Every heading below the banner now breaks into lines of even length, so a few very long section headings take two lines instead of one. Guide and policy headings also grow from 20 to 21 px. The reviewer listed this as a change the builder had not disclosed. It appears only in the closed skills list.",
+    "severity": "incomplete",
+    "evidence": "checks/c4.json non_blocking 5. c4_apply.py: even wrapping (text-wrap:balance) on all section h2 and h3, and a 58rem limit on section h2. results/c4.json tests, Critique 10: 'the 985 px heading folds into two lines'.",
+    "replacement_text": "Card and section headings grow a little (18 or 19 px to 21 px; guide and policy headings 20 to 21 px). Headings now break into lines of even length, so a few very long section headings take two lines instead of one."
+   },
+   {
+    "where": "C4 > What changes (opening sentence) and Good to know, 1st point",
+    "owner_reads": "These changes apply on laptops only, at 1021 px wide and over. Phones and tablets do not change. / Laptops and desktops only. Phones, tablets and the home page do not change.",
+    "what_is_wrong": "The change starts at 1021 px wide, and many tablets held sideways are that wide or wider. The reviewer's 1024 by 768 test size is such a screen. Those tablets get the laptop layout, so 'tablets do not change' holds only for tablets held upright.",
+    "severity": "misleading",
+    "evidence": "c4_apply.py: every rule sits inside one 'min-width:1021px' block (parsed from site.css). checks/c4.json tested 1024x768 as a laptop size.",
+    "replacement_text": "These changes apply on screens 1021 px wide and over: laptops, desktops and many tablets held sideways. Phones and tablets held upright do not change. The home page does not change."
+   },
+   {
+    "where": "C4 > What changes, 2nd point",
+    "owner_reads": "Reading text goes from 15.5 to 17 px.",
+    "what_is_wrong": "Today's reading text is not 15.5 px everywhere. It is 16.5 px by default, 15.5 px on guides, policies and side-card pages, and 15 or 15.5 px on some city-page paragraphs.",
+    "severity": "minor",
+    "evidence": "Today's site.css: body 16.5px; .read-sec p and .detail-grid p 15.5px. The Lahore page has paragraphs with inline sizes of 15.5px and 15px. C4 sets all of them to 17px.",
+    "replacement_text": "Reading text becomes 17 px (today 15 to 16.5 px, depending on the page)."
+   },
+   {
+    "where": "C4 > What changes, 2nd point, and Good to know, 5th point",
+    "owner_reads": "The captions under 10 short price tables go from 15 to 13.5 px. / 10 table captions on the Umrah length pages become a little smaller and grey-blue.",
+    "what_is_wrong": "The captions are the small titles above the tables, not under them. They are on 9 pages: the 6 duration pages, the family and short Umrah pages, and the Umrah cost page. One of the 10 belongs to the cost-components table, which is not narrowed.",
+    "severity": "minor",
+    "evidence": "grep of caption elements in the checkout: 10 on 9 pages. No caption-side rule in site.css, so titles sit above the tables. checks/c4.json non_blocking 4.",
+    "replacement_text": "The small titles above 10 price tables (on the Umrah duration pages, the family and short Umrah pages and the Umrah cost page) become a little smaller (15 to 13.5 px) and grey-blue."
+   },
+   {
+    "where": "C4 > Good to know, 4th point",
+    "owner_reads": "On the Umrah price tables the price moves closer to the package name.",
+    "what_is_wrong": "The international tours price table on the services page is also narrowed, and its price moves closer too.",
+    "severity": "minor",
+    "evidence": "My parse of the 24 narrowed tables: 23 Umrah tables (22 Umrah pages plus one on /services) and the tours table on /services.",
+    "replacement_text": "On the Umrah price tables, and the tours price table on the services page, the price moves closer to the package name."
+   },
+   {
+    "where": "C4 > question 2",
+    "owner_reads": "On laptops, guides and policies hide the small number badge ('01', '02') beside each section heading. Phones keep it. Is that acceptable?",
+    "what_is_wrong": "Today the badge sits above each heading, not beside it.",
+    "severity": "minor",
+    "evidence": "shots/c4-guide-reading--current-desktop.jpg and c4-policy--current-desktop.jpg.",
+    "replacement_text": "On laptops, guides and policies hide the small number badge ('01', '02') above each section heading. Phones keep it. Is that acceptable?"
+   },
+   {
+    "where": "C4 > picture headings for the guide, Lahore and UK visa pairs",
+    "owner_reads": "'How to Perform Umrah sections on a phone, identical (badge kept)' (this heading also covers the Desktop tab) / 'Lahore prices: table, note and text share one column, price beside package name' / 'UK visa beside its side card: nothing narrowed, 17 px text, heading, text and fee table keep one right edge'",
+    "what_is_wrong": "The page builder keeps only the first caption for a group, so the guide heading says 'identical' over the Desktop tab, where the layout changes. On the Lahore table the price is closer but not beside its name: about 310 px apart. The UK visa caption does not mention that the fee moves to the right edge, further from its name. That side effect is visible in the pair, and the reviewer flagged it.",
+    "severity": "minor",
+    "evidence": "build_round2_pack.py shot_sets: the first caption per group wins. approval-pack.html line 329 (tabs Phone and Desktop). checks/c4.json claims_wrong 2 (Lahore gap 307-348 px) and non_blocking 3 (UK 221-316 to 345-448 px).",
+    "replacement_text": "'How to Perform Umrah sections: identical on a phone (number badge kept); on a laptop each heading sits beside larger text and the badge is hidden' / 'Lahore prices: table, note and text share one column; the price is closer to the package name' / 'UK visa beside its side card: nothing narrowed, 17 px text; the fee moves to the right edge of its table, further from its name than today'"
+   }
+  ],
+  "post_check_changes": [
+   {
+    "change": "results/c4.json was rewritten by the lead designer 22 seconds after the check file (commit 364188d at 11:57:33; checks/c4.json at 11:57:11). In 'What improves', the builder's figures were replaced with the reviewer's line lengths, Lahore distance and dash count, and the policy-note line was removed. Three previously undisclosed changes were added to 'What changes' (24 tables moved to the right edge, captions 15 to 13.5 px, headings to 21 px), plus owner question 3 (570 px of empty space).",
+    "disclosed_to_owner": true,
+    "independently_verified": "Only the builder side (lead designer); the reviewer did not re-check. This audit: the copied figures match checks/c4.json, and the table and caption counts match my parse. The heading-wrap change and the banner introductions were still not added."
+   },
+   {
+    "change": "The same edit added wording that is not the reviewer's: 'as many as today at most widths', '21 headings that broke at a dash on laptops are mended', and the label 'by the independent checker' over the builder's '92 to 122 before' and '5 different places'.",
+    "disclosed_to_owner": false,
+    "independently_verified": "Only the builder side. The reviewer's counts contradict it (the same number of dash-led headings as today at all 8 sizes). Today's pictures show the refund-policy and UK-visa headings on one line."
+   },
+   {
+    "change": "pack.json C4 entry written after the check (f6d35d7 at 13:38, 27bae65 at 14:26): 'Good to know', the 'Independent check' text, 'Search and speed' and 'Existing functions'. The new 'Existing functions' replaces the builder's text and drops its sentence about the design check flagging 9 more pages.",
+    "disclosed_to_owner": false,
+    "independently_verified": "Only the builder side. This audit: most figures match the reviewer, and the stylesheet growth matches my measurement (+1,346 bytes compressed). The dropped design-check sentence and the claim that 'the text above uses the reviewer's measurements' are problems."
+   },
+   {
+    "change": "None to C4's code or pages after the check. Checkout /home/user/mavensflyhtml-r2-c4 is at 320d208 (11:25:10) on branch r2-c4 with a clean working tree; c4_apply.py content dates from 11:11:57 (last committed 11:44:56). Screenshots were taken at 11:14 from the final script output and not retaken.",
+    "disclosed_to_owner": true,
+    "independently_verified": "This audit: git log and status, and a dry run of c4_apply.py on the checkout (0 of 21 headings to edit, stylesheet unchanged). The reviewer had already confirmed the script reproduces the checkout exactly."
+   },
+   {
+    "change": "C7 changed after the C4 check (c7_apply.py at 14:45). It now marks its 10 package pages as its own (data-r2='c7'), so C4 leaves them alone when C7 is approved. results/c4.json still says 'Today C7's script does not add the mark' in its risks and tests; those notes are out of date but are not shown to the owner.",
+    "disclosed_to_owner": false,
+    "independently_verified": "C7's independent checker (checks/c7.json, 15:30) combined all eight proposals on a fresh copy of the base: OK, and every second run changed nothing. This audit: the combined build /home/user/mavensflyhtml-combo-all carries the mark on the package pages."
+   },
+   {
+    "change": "C1, C3, C5 and C6 apply scripts changed after the C4 check (14:04 to 14:39). C4 restyles C1's moved introductions (17 px, 544 px column) and holds C5's tables inside its column.",
+    "disclosed_to_owner": false,
+    "independently_verified": "C7's checker re-ran the full combination afterwards: OK. The lead's own pre-check of all eight at 360 and 1440 px (COMBINE-CHECKLIST) is not independent. Nobody independent has looked at C4's rules on C1's moved introductions since C1's last fix round. Final pictures of C5's tables in C4's column are deferred to the release step."
+   }
+  ],
+  "claims_verified": [
+   {
+    "claim": "Checker item, non-blocking 1: the wrong figures were corrected before the owner sees the pack",
+    "result": "false",
+    "how": "Compared checks/c4.json with approval-pack.html lines 317-368. 'What improves' was corrected, but the 1,000 px figure (lead, Why), the refund-policy caption, the 'Please read' point and two skills lines still carry disproved claims."
+   },
+   {
+    "claim": "Checker item, non-blocking 2: the owner is told the design check now fails on 9 more pages at 1440 px",
+    "result": "false",
+    "how": "Not on the page. pack.json existing_functions overrides results/c4.json and drops the sentence. Only '18 text-heavy pages become 5 to 7% longer' is told."
+   },
+   {
+    "claim": "Checker item, non-blocking 3: the owner is told that on 24 tables the price moves further from its name",
+    "result": "true",
+    "how": "What changes point 4 and Good to know point 4. 'For the customer' contradicts it."
+   },
+   {
+    "claim": "Checker item, non-blocking 4: the owner is told 10 captions shrink from 15 to 13.5 px and turn grey-blue",
+    "result": "true",
+    "how": "What changes point 2 and Good to know point 5. The location wording is loose, and the skills list still says table text keeps its size."
+   },
+   {
+    "claim": "Checker item, non-blocking 5: the owner is told headings grow and wrap differently",
+    "result": "false",
+    "how": "The 18/19 to 21 px growth is told. Guide headings going from 20 to 21 px and the even wrapping (long headings folding into two lines) appear only in the closed skills list."
+   },
+   {
+    "claim": "Checker item, non-blocking 6: the owner is told the number badges are hidden and 'Please read:' moves to its own column",
+    "result": "false",
+    "how": "The badges are told (What changes, question 2). The label change is described as a width change, which the reviewer showed already exists today."
+   },
+   {
+    "claim": "Checker item, non-blocking 7: the owner is told about the 570 px empty space and what stays full width",
+    "result": "false",
+    "how": "The 570 px and the wider headings are told (Good to know 3, question 3). Card rows, the airport box and the closing box are not, and the text limits the effect to three page types."
+   },
+   {
+    "claim": "Checker item, non-blocking 8: the owner is told the stylesheet growth",
+    "result": "true",
+    "how": "'About 1.3 KB once compressed'. My measurement: +1,346 bytes gzip -6, +4,946 bytes raw."
+   },
+   {
+    "claim": "Checker item, non-blocking 9: the owner is told banner introductions are left out and still run about 150 letters a line",
+    "result": "false",
+    "how": "Not on the page. 'Every page has one reading column, 544 px wide' is unchanged."
+   },
+   {
+    "claim": "Checker item, non-blocking 10: combination fragility (exactly 49 tables and 118 cards expected) is handled without the owner",
+    "result": "true",
+    "how": "No effect on visitors. combine.py stops if any script fails, and checks/c7.json re-ran all eight after the later changes: OK. It is not named in COMBINE-CHECKLIST."
+   },
+   {
+    "claim": "Checker wrong claim 1 (policy note 370 px apart) removed",
+    "result": "false",
+    "how": "Removed from What improves, but What changes point 6 and the refund-policy caption still say the note now matches the sections."
+   },
+   {
+    "claim": "Checker wrong claim 2 (about 1,000 px) removed",
+    "result": "false",
+    "how": "What improves now says 796 to 514 px, but the lead and Why still say 1,000 px."
+   },
+   {
+    "claim": "Checker wrong claim 3 (0 dash headings at every width) corrected",
+    "result": "false",
+    "how": "It now reads 'as many as today at most widths' (the reviewer says every width) and adds an unsupported '21 headings ... mended'."
+   },
+   {
+    "claim": "Checker wrong claim 4 (64 to 70 letters) corrected",
+    "result": "false",
+    "how": "What improves says 55 to 76, but the skills list still says 64 to 70."
+   },
+   {
+    "claim": "Checker wrong claim 5 (78 to 82 beside a side card) corrected",
+    "result": "true",
+    "how": "What improves says 73 to 87."
+   },
+   {
+    "claim": "Checker wrong claim 6 (card and table text keep their size) corrected",
+    "result": "false",
+    "how": "What changes was corrected, but the skills list still says 'small print, card and table text keep their size'."
+   },
+   {
+    "claim": "Search: unchanged on every page",
+    "result": "true",
+    "how": "The sha1 of everything before </head> is identical in all 174 HTML files, go-4 against r2-c4. The only change in page bodies is 21 spaces turned into joining spaces in headings."
+   },
+   {
+    "claim": "Speed: no new file, picture or script",
+    "result": "true",
+    "how": "git diff go-4 r2-c4: 22 files modified (site.css and 21 pages), none added. The reviewer found the same requests as today."
+   },
+   {
+    "claim": "The shared style file grows by about 1.3 KB once compressed",
+    "result": "true",
+    "how": "site.css goes from 66,212 to 71,158 bytes; gzip -6 from 12,294 to 13,640 (+1,346). A dry run of c4_apply.py reports the same."
+   },
+   {
+    "claim": "These changes apply on laptops only, at 1021 px wide and over",
+    "result": "true",
+    "how": "Parsed the C4 block: every rule is inside one min-width:1021px query. The 21 heading edits are in the page files but change nothing visible on phones, per the reviewer."
+   },
+   {
+    "claim": "Phones and tablets do not change",
+    "result": "false",
+    "how": "True for phones and for tablets held upright: the reviewer found heights and text identical on 168 pages at 320 to 768 px, and the pack's three phone picture pairs are byte-identical (cmp). A tablet held sideways at 1021 px or more gets the laptop rules."
+   },
+   {
+    "claim": "The home page does not change / is identical",
+    "result": "true",
+    "how": "The rules are scoped off the home page. The reviewer found height and text identical at 1024, 1366 and 1440."
+   },
+   {
+    "claim": "Every page has one reading column, 544 px wide",
+    "result": "false",
+    "how": "34rem is 544 px, but the banner is excluded (the reviewer found banner introductions of about 150 letters at 1440), and side-card pages keep their 625 px column."
+   },
+   {
+    "claim": "24 short price tables on 23 pages are narrowed",
+    "result": "true",
+    "how": "My parse of all 49 price tables against the C4 rule: 24 tables on 23 pages (22 Umrah pages plus /services with two tables). The reviewer also confirmed it."
+   },
+   {
+    "claim": "On 24 other tables (19 visa, flights, hotels, transport, Umrah visa) the price column moves to the right",
+    "result": "true",
+    "how": "My parse: 19 visa pages, the Saudi Umrah visa page, /flights, /hotels (2 tables) and /transport."
+   },
+   {
+    "claim": "The captions under 10 short price tables go from 15 to 13.5 px",
+    "result": "true",
+    "how": "The numbers are right: grep finds 10 captions on 9 pages; price tables are 15 px today and C4 sets 13.5 px in colour #2E425C. Two details are wrong: the captions sit above the tables, and one belongs to a table that is not narrowed."
+   },
+   {
+    "claim": "Reading text goes from 15.5 to 17 px",
+    "result": "false",
+    "how": "C4 sets 17 px, but today's text is 16.5 px by default, 15.5 px on guides, policies and side-card pages, and 15 or 15.5 px inline on some city-page paragraphs (site.css, Lahore page)."
+   },
+   {
+    "claim": "Card and section sub-headings grow from 18 or 19 px to 21 px",
+    "result": "true",
+    "how": "Today h3 is 18 px and side-card h3 is 19 px; C4 sets 21 px. The reviewer counted 252 at 1440. Guide and policy headings (20 to 21 px) are not mentioned."
+   },
+   {
+    "claim": "30 guides and policies: heading beside its text, badge hidden on laptops, phones keep it",
+    "result": "true",
+    "how": "grep: 118 cards on 30 pages (26 guides, 4 policies). The badge is hidden only inside the laptop block, and the phone picture pairs are identical."
+   },
+   {
+    "claim": "The 'Please read' note on policy pages now has the same width as the sections",
+    "result": "false",
+    "how": "The reviewer found them already equal today (x=290 to 1150). shots/c4-policy--current-desktop.jpg shows the same."
+   },
+   {
+    "claim": "A dash no longer starts a new line in 21 headings / 21 headings that broke at a dash are mended",
+    "result": "false",
+    "how": "git diff confirms the 21 edits, but the reviewer counted as many dash-led headings as today at all 8 sizes. Today's pictures show the refund-policy and UK visa headings on one line, and the critique note says the breaks appeared in the proposal."
+   },
+   {
+    "claim": "Nothing changes on pages that another proposal owns",
+    "result": "false",
+    "how": "True only if C2 and C7 are also approved. No page in the C4 build carries the mark, and with C4 alone the reviewer measured /umrah-packages and /package/umrah-economy-15 getting longer at 1440."
+   },
+   {
+    "claim": "Where text sits beside a side card (visa, Hajj, package pages), nothing is narrowed",
+    "result": "true",
+    "how": "The C4 rules exclude the side-card layout from the width limit. The reviewer measured 73 to 87 letters at 625 px."
+   },
+   {
+    "claim": "Letters a line: 92 to 122 before",
+    "result": "could not check",
+    "how": "This is the builder's count, not the reviewer's; the reviewer gave only proposed lengths. The builder's own first count was 101 to 119 on guides and policies and 129 on the refund policy."
+   },
+   {
+    "claim": "Letters a line now 55 to 76 (median 69); beside a side card 73 to 87",
+    "result": "true",
+    "how": "checks/c4.json claims_wrong 4 and 5."
+   },
+   {
+    "claim": "Lahore: text, table, notes and questions now all end at x=708",
+    "result": "true",
+    "how": "The reviewer measured x=708. Check: at 1440 the content starts at 164 px (1,160 px page width, 24 px padding), and 164 + 544 = 708. The '5 different places' before is the builder's figure and could not be checked."
+   },
+   {
+    "claim": "Package name to price on the Lahore table: 796 px before, 514 px now",
+    "result": "true",
+    "how": "These are the reviewer's figures and match the Lahore picture pair."
+   },
+   {
+    "claim": "Pages that scroll sideways: 0 / nothing scrolls sideways",
+    "result": "true",
+    "how": "The reviewer checked 168 pages at 8 sizes."
+   },
+   {
+    "claim": "Every price is right beside the package it belongs to",
+    "result": "false",
+    "how": "The reviewer found the price moving further away on 24 tables (Egypt 246 to 459 px), and the Lahore gap is still 307 to 348 px."
+   },
+   {
+    "claim": "The price is about 1,000 px from the package name (lead, Why)",
+    "result": "false",
+    "how": "The reviewer found no table today near 1,000 px (largest 604 to 646 px). The figure came from a first draft that the pack does not show (critique note, git 4b28208)."
+   },
+   {
+    "claim": "18 text-heavy pages become 5 to 7% longer on laptops",
+    "result": "could not check",
+    "how": "This is the builder's 1440 px measurement (18 pages over 5%, at most 7.2%). The reviewer's examples, /about +7.0% and /visas/uae +5.2%, fit. There is no measurement at 1024 px."
+   },
+   {
+    "claim": "About 570 px of empty page to the right on a wide laptop",
+    "result": "true",
+    "how": "At 1440, 1,276 minus 708 is 568 px, and the reviewer agrees. The question-card pictures show the same on other pages."
+   },
+   {
+    "claim": "Checked by a reviewer who did not build it: ready for you",
+    "result": "true",
+    "how": "checks/c4.json has ready_for_owner true and no blocking items. There is no c4-first.json."
+   },
+   {
+    "claim": "Phones and tablets are unchanged on all 174 page files",
+    "result": "true",
+    "how": "The reviewer measured 168 pages. The other 6 files are redirect stubs that do not load the stylesheet and are untouched (grep)."
+   },
+   {
+    "claim": "The text above uses the reviewer's measurements",
+    "result": "false",
+    "how": "The 1,000 px figure, the refund-policy caption, two skills lines and '21 headings mended' are either not the reviewer's or contradict the reviewer."
+   },
+   {
+    "claim": "Menus, 'Install the app', question cards, booking and visa forms work, including when the connection fails",
+    "result": "true",
+    "how": "Reviewer: design_checks PASS for menus, top bar and 'Install the app'; sending_state exits 0; 22 faults with 0 failures; FAQ cards open."
+   },
+   {
+    "claim": "Skills list: 64 to 70 letters; small print, card and table text keep their size",
+    "result": "false",
+    "how": "The reviewer measured 55 to 76 letters, with 49 paragraphs over 70. Captions shrink from 15 to 13.5 px, and card headings grow to 21 px."
+   },
+   {
+    "claim": "Question 2: the number badge sits beside each section heading",
+    "result": "false",
+    "how": "Today's pictures show the badge above the heading."
+   },
+   {
+    "claim": "Shared rules: brand colours and fonts, no new photograph, no new claim, no sentence deleted, Google's title and description untouched",
+    "result": "true",
+    "how": "The C4 style block adds no font, image, gradient, animation or content and uses only the existing grey-blue colour. Page edits are 21 joining spaces. The reviewer found no sentence removed and no new word, and every page head is identical."
+   },
+   {
+    "claim": "Intro: the live site is as after the three releases, and the proposals are built on it",
+    "result": "true",
+    "how": "C4's base go-4 (05b058f) has the same files as origin/main c00bbbf (git diff is empty)."
+   },
+   {
+    "claim": "How it was made: three critics, then corrected, then measured by a reviewer",
+    "result": "true",
+    "how": "critique/c1-c5.json has 12 C4 findings from three critics (taste, craft, usability). The check at 11:57 followed the final build at 11:25. The summary corrections made after the check were not re-measured."
+   },
+   {
+    "claim": "Part note: measured on phones, tablets, laptops and desktops",
+    "result": "could not check",
+    "how": "The final C4 was measured only up to 1440 px, by both the builder and the reviewer. The page width is capped at 1,160 px, so wider screens should only add side margins."
+   },
+   {
+    "claim": "Risks and not-done items reach the owner where needed",
+    "result": "true",
+    "how": "The builder does not render either list. The C7 risk was resolved by C7's later change, and the older-browser risk is harmless. Of the not-done items, the page-length one is shown (Good to know 2, question 1) and the other two change nothing."
+   }
+  ]
+ },
+ "refutes": [
+  {
+   "problem_index": 0,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right. I checked the page and measured it myself.\n\n1. **What the owner reads.** The built page /home/user/Mavensflymainwebsitenew/docs/enterprise-audit/round2/approval-pack.html shows the C4 'For the customer' sentence word for word, taken from results/c4.json. In the same C4 section, 'Good to know' bullet 4 says the opposite: on 24 other price tables 'the price sits further from its name than today'.\n\n2. **The cause in the stylesheet.** In /home/user/mavensflyhtml-r2-c4/assets/css/site.css (r2-c4, commit 320d208):\n   - Lines 809-810 right-align the price column of every .fee-table whose last cell is a price.\n   - Line 796 narrows only the tables that have 3 columns or fewer and are not inside .detail-grid or .table-scroll.\n\n3. **Browser measurement.** I measured all 49 .fee-table tables in Chrome on today's site (127.0.0.1:8201, go-4) and on C4 (127.0.0.1:8214), at 1440, 1366 and 1024 px. The gap is from the end of the name text to the start of the price text.\n   - **24 tables narrowed, on 23 pages. The price is closer, but one column still sits between name and price.** At 1440:\n     - Lahore and the other 11 city pages: 590-630 px becomes 308-348 px.\n     - Duration, family, short and cost-page package tables: 604-646 px becomes 267-309 px.\n     - /services: 205-247 px and 185-369 px.\n     - Ramadan: 288-444 px.\n   - **24 tables only right-aligned, on 23 pages: 20 visa tables (including the Umrah visa), flights, 2 hotel tables and transport.** At every laptop width the gap grows on all 24. At 1440:\n     - Egypt, Qatar and Singapore: 246 px becomes 459 px.\n     - Canada: 233 px becomes 358 px.\n     - UK: 221-316 px becomes 345-448 px.\n     - The smallest increases are transport (+2 px) and France (+3 px).\n   - **1 table unchanged:** the 'Component' table on /umrah-cost-from-pakistan, where the cost sits in the middle column.\n\n   So 'every price is right beside the package it belongs to' is false. It is also misleading, because the same proposal's own bullet contradicts it.\n\n4. **The auditor's evidence holds.** It matches checks/c4.json non_blocking 3 and claims_wrong 2. checks/c4-first.json does not exist.\n\n5. **Problems in the auditor's replacement.**\n   - **'The answers... the text is larger' is wrong.** FAQ answer text (.faq p) keeps its size on all 73 pages that have answers: 15 px, or 15.5 px on side-by-side pages. Their lines get shorter (cards 714-1066 px become 498 px; 103-152 letters a line become 66-75) on only 38 of those pages: the FAQ page and the city, Umrah and similar pages. On the other 35 (visa, package, Hajj, flights, hotels, transport) the answers do not change.\n   - **'Umrah price tables' is unclear.** The Umrah visa table moves further away, the Umrah cost component table is unchanged, and the narrowed tables also include a tour-package table on /services.\n\n6. **What the replacement gets right.** Guides and policies do go from 15.5 to 17 px, and their longest lines from 101-120 letters to 64-74. Nothing changes on a phone: every C4 style rule applies only at 1021 px and wider, and the 21 dash headings break at the same places today and with C4 at 320, 360, 390, 412 and 768 px (105 checks, 0 differences).\n\nThe measurement scripts are in /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/c4-verify/, and all three widths are in tables.json in that folder.",
+    "better_replacement": "On a laptop, the guides and policies are easier to read: the text is a little larger and the lines are shorter. Answers to questions keep their text size, but on the FAQ, city and Umrah package pages their lines get shorter too. On the Umrah and tour package price tables the price sits closer to its package name than today, with one column still between them. On the visa, flight, hotel and transport tables the price moves to the right edge of the table, further from its name than today. Nothing changes on a phone."
+   }
+  },
+  {
+   "problem_index": 1,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right. The pack's first-version sentences are true as history, but the owner is choosing between today and the proposal, and these lines are misleading for that choice.\n\nWhat I checked, read-only, at 1440 px. Today is port 8201, which serves the go-4 copy. The first version is go-4 with the stylesheet from 4b28208 or ff62820 swapped in; both drafts changed only the stylesheet. The final is 8214, commit 320d208.\n\n1. **The first version is never shown.** All 16 C4 pictures in approval-pack.html are today or proposed.\n\n2. **The first-version facts are accurate.** On the Lahore page, the table stayed 1,112 px wide while text boxes were 480 to 496 px. There were five right edges: 612, 644, 660, 924 and 1276. Each price was right-aligned 876 to 916 px from the end of its package name, or 1,082 px from where the name starts. So 'about 1,000 px' fits that draft, but the owner is not deciding on it.\n\n3. **Today's figures are smaller.** The Lahore gap is 590 to 630 px, and the start of the name to the end of the price is 796 px. The pack's own 'What improves' says 796 to 514 for this same table. Across all 46 pages with price tables, the largest gap today is 713 px (the /services tours table). The largest start-to-end distance is 957 px, on the Ramadan table, which has a long price range.\n\n4. **The 'Why' sentence reads as today.** 'Than one 1,000 px away' has no 'first version' label, so the owner reads it as today's distance. It also contradicts the 796 px figure on the same page.\n\n5. **'Weakness today' describes the draft, not today.** It says 'the first fix left text, tables and boxes ending at different widths'. That was a fault of the draft. An owner who has just had three releases could take 'the first fix' to mean one of them.\n\n6. **'About twice' overstates.** I sampled today's pages: guide and policy sections run 101 to 120 letters a line, and question answers 101 to 118. Against a comfortable 60 to 72, that is 1.3 to 2.0 times, typically about 1.7.\n\nThe auditor's replacement needs three fixes:\n\n- **'About 600 px of empty space' is wrong.** The space is not empty: the Duration column ('15 days / 14 nights') sits between the name and the price. Also, a 600 px figure next to 'What improves' 796 px gives the owner two numbers for one table.\n- **'By the builder's count' is unnecessary.** It clashes with the pack's note that it uses the reviewer's figures. My measurements fit 92 to 122, and 195 on /services.\n- **'Text, tables and boxes end at different places' is true only on some pages.** It holds on the city, cost and duration pages: on the 15-days page text ends at 924, the table at 1276 and the questions at 984; on Lahore text and table end at 1276 and the questions at 924. On guides and policies the note and the sections are already level at 1150, so the sentence should name the pages it covers.",
+    "better_replacement": "Lead: 'On laptops, the text on most pages runs much wider than is comfortable to read: 92 to 122 letters a line on guides, policies and question answers, and up to 195 in some small print, where about 60 to 72 is comfortable. On the city, cost and duration pages, text, price tables and question cards also end at different places down the page. On the Lahore price table, it is 796 px from the start of each package name to the end of its price.'\n\nWeakness today: 'On laptops the text lines are too long to read comfortably, and on the city, cost and duration pages text, price tables and question cards end at different places.'\n\nWhy, last sentence: 'On the Umrah price tables, a price closer to its package name is easier to compare.'"
+   }
+  },
+  {
+   "problem_index": 2,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right about how the owner will read this point. I measured today's site (go-4 on :8201, /home/user/mavensflyhtml-go4) against the proposal (r2-c4 on :8214, /home/user/mavensflyhtml-r2-c4) for all 21 edited headings. The check scripts are in /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/c4dash/.\n\n(1) Laptops today: none of the 21 headings starts a line with a dash anywhere from 1020 to 2560 px (10 px steps, plus 1021 to 1025). The refund-policy and visa headings sit on one line. The Lahore step heading wraps as 'Passports by courier — or in | person'. The two 'current' screenshots agree.\n\n(2) The proposal itself causes the break. With the joining space removed (changed only in the browser), the proposal breaks all 21 headings before the dash at 1024 px, and 2 of them (refund policy and Lahore) at every width from 1280 to 1920. The causes are the even wrapping (text-wrap: balance) and, on the policy page, a 234 px side column with 21 px type. The visa headings also grow from 19 to 21 px. The Lahore heading stays at 18 px, so 'larger' does not explain it. This matches the lead note ('Two headings now break before a dash') and claims_wrong 3 in checks/c4.json (as many as today at all 8 sizes).\n\n(3) The 7th point sits under 'These changes apply on laptops only … Phones and tablets do not change'. 'What improves' adds '21 headings that broke at a dash on laptops are mended', and the screenshot caption says 'heading no longer breaks before the dash' next to a Today picture with the heading on one line. So the owner is told about a laptop repair that does not exist. The edit only prevents a fault the proposal would create.\n\nOne correction to the auditor: 'It does not repair anything on today's site' goes too far. The space is added in the HTML, so it applies on every screen. Today, at very narrow phone widths, all 21 headings do start a line with a dash: refund policy 273 to 297 px, Lahore 280 to 301 px, visa pages 276 to 299 px (checked at 1 px steps and again after a fresh page load at 280 and 290 px). The proposal fixes these. All checks in the pack started at 320 px, so this phone change was never reported.\n\nTwo faults in the auditor's replacement: 'the larger headings' is wrong for the Lahore heading, and it leaves out the narrow-phone effect. The same error should also be corrected in 'What improves' and in the refund-policy screenshot caption.",
+    "better_replacement": "In 21 headings, a joining space keeps the dash with the word before it. On laptops these headings do not start a line with a dash today; this stops the new heading layout from causing that. On very narrow phones (about 275 to 300 px wide) it also fixes the same break, which does happen there today. No words change."
+   }
+  },
+  {
+   "problem_index": 3,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right: the list misleads the owner. (1) The history is as the auditor says. In 7ee957e the builder wrote 'Measured at 1440 px, today against proposed'. In 364188d the lead added 'by the independent checker' and the '21 headings ... mended' clause. checks/c4.json was saved at 11:57:11 and results/c4.json at 11:57:33. There is no checks/c4-first.json. checks/c4.json gives only the new line lengths (55-76, median 69; beside a side card 73-87), the Lahore table figure 796->514, and x=708 for text, table and questions. It has no 'before' line length and no '5 places'. (2) Dash headings: I re-measured all 173 routes, today's site (port 8201, go-4 05b058f) against C4 (port 8214, 320d208). The headings that start a line with a dash are exactly the same headings at 320, 360, 390, 412, 768, 1024, 1366 and 1440 (2 and 2 at 1440). So 'at most widths' is wrong: it is the same at every width. None of the 21 headings given a no-break space breaks at a dash today, at any width from 1024 to 1920. With C4's styles and the no-break space taken out, all 21 break at 1024, and 2 break from 1280 to 1920. Those 2 are the refund-policy heading in the new 234 px side column and a Lahore step heading. The lead's own critique says 'Two headings now break before a dash' (critique/c1-c5.json, line 746), meaning C4's first version caused it. So 'mended' presents a break C4 itself would have caused as an improvement on today. (3) The auditor missed this one, and the replacement keeps it: on today's Lahore page at 1440, the text, price table, price note and link row all end at x=1276, and the questions end at 924. That is 2 places, 352 px apart, and the 'today' screenshot c4-city-prices-and-text--current-desktop.jpg shows the table and text sharing one edge. You only reach 5 by also counting the airport card (916 and 1244) and the centred closing appeal (1030). Counted that way, the proposal has 4 places (708, 740, 992, 1244), not 'all the same place'. (4) No page scrolls sideways today either (all routes checked at 1024 and 1440), so that line is not a gain. (5) '92 to 122' is the builder's figure for guides, policies and answers; I re-measured 100 to 119 there. City, cost and service pages run longer today, up to about 160. (6) 'x=708' is not plain words.",
+    "better_replacement": "Measured at 1440 px, today against proposed. The 'before' line lengths are the builder's count; the other figures were measured independently.\n- Letters a line in the reading column: 92 to 122 before on guides, policies and answers (longer on city and service pages); now 55 to 76, with half of the paragraphs at 69 or fewer. Beside a side card: 73 to 87 now.\n- Lahore page: today the text, price table and notes run the full width of the page, and the questions stop about 350 px before them. Now all four end at the same place, about half-way across the screen.\n- Lahore price table, from the start of a package name to the end of its price: 796 px before, 514 px now.\n- Headings that start a line with a dash: the same number as today at every screen size checked (for example 2 at 1440 px). The no-break space added to 21 headings does not mend anything visible today; it stops the new layout from breaking those headings at the dash.\n- Pages that scroll sideways: none, the same as today."
+   }
+  },
+  {
+   "problem_index": 4,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right on both halves. I measured /info/refund-policy/ with Playwright at 8 widths (320 to 1440) on four builds exported from /home/user/mavensflyhtml-r2-c4: today (go-4 = 05b058f, byte-identical to what port 8201 serves), C4 draft 1 (4b28208), draft 2 (ff62820) and the final (320d208, identical to port 8214).\n\n1. \"Note level with the sections\": on today's site the note box and all six section cards already share the same edges at every laptop width: 290..1150 at 1440, 253..1113 at 1366, 82..942 at 1024. The final keeps the note box at exactly those edges (.legal-note max-width:none). The \"370 px apart\" belief came from the proposal's own first drafts, where the note was capped at 290..782 against cards at 290..1150, a 368 px gap. The only real change to the note: it becomes a grid, 'Please read:' moves into its own column (x=319, level with the headings) and the note's text starts at x=577, level with the section text. Today the note text starts at 307 against 319, only 12 px off. An owner comparing two boxes that are already level would not read the caption that way.\n\n2. \"Heading no longer breaks before the dash\": today 'Cancellation by you — the 15-day rule' is on one line at 768, 1024, 1366 and 1440. At no width does any line start with the dash (320: 'Cancellation by you —' / 'the 15-day rule'). The break before the dash existed only in drafts 1 and 2 ('Cancellation by you' / '— the 15-day rule' at 1024 to 1440). The &nbsp; avoids a problem the proposal itself created. Relative to today, the heading goes from one line to two ('Cancellation by' / 'you — the 15-day rule'). 'Non-refundable services' and 'Changes to a confirmed booking' also go from one line to two.\n\n3. Timing: the screenshots are dated 11:14. The caption first appears in commit 7ee957e (11:45), together with the false '370 px apart' and 'dash 0 at every width' claims. Commit 364188d (11:57, with checks/c4.json) corrected 'what improves' but left this caption unchanged. It also left the 'What changes' bullet (\"The 'Please read' note on policy pages now has the same width as the sections under it\"), which is wrong for the same reason. For the refund-policy heading, 'what improves' (\"21 headings that broke at a dash on laptops are mended\") is also wrong: that heading never breaks at the dash on today's site. checks/c4-first.json does not exist for C4.\n\nThe auditor's replacement is mostly accurate. Headings do sit to the left of their text, and the badges are hidden on laptops while phones keep them. But \"'Please read:' moves to the left of its note\" is unclear. The label already starts the note on the left today, and it stays inside the box. The real change is that it gets its own column and the note's text lines up with the section text. The replacement also leaves out that 3 headings now take two lines and that the note box keeps today's width.\n\nMeasurement script and output: /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/c4refute-scripts/measure.cjs and out.json in the same folder.",
+    "better_replacement": "Refund policy on a laptop: each heading moves beside its text (3 of the 6 now take two lines), the number badges are hidden, and 'Please read:' gets its own column so the note's text lines up with the section text. The note box keeps today's width."
+   }
+  },
+  {
+   "problem_index": 5,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right: the pack sentence is misleading. I measured all 4 policy pages (refund, terms, payment methods, privacy) at 1024, 1366, 1440 and 1920 px, on today's site (port 8201, serving /home/user/mavensflyhtml-go4) and on C4 (port 8214, serving /home/user/mavensflyhtml-r2-c4 at 320d208).\n\n1. Today the note box is already exactly as wide as the section cards under it, at every width I measured. At 1440 the note runs from x=290 to x=1150 (860 px), and so does every section card. In the base stylesheet both are plain blocks inside the 860 px `.article-wrap`, and `.legal-note` has no max-width of its own.\n\n2. C4 does not change that width. The note is still 290 to 1150, 860 px, at every width. The rule is `.article-wrap :is(.read-sec,.legal-note){display:grid;grid-template-columns:minmax(0,1fr) var(--col);...max-width:none}`.\n\n3. What does change is inside the note. It splits into two columns:\n   - 'Please read:' sits alone in a 234 px left column at x=319, the same position as the section headings.\n   - The rest of the sentence moves about 270 px to the right, to x=577 (the section text's edge), and wraps in a narrower 538 px column instead of 807 px.\n\n   The two screenshots show exactly this: the boxes are the same width, and the label is cut off from its sentence. The check file says the same: claims_wrong 1 ('already level... no 370 px gap') and non_blocking 6 ('Please read:' in its own column).\n\n4. The 'now' in the pack sentence goes back to the first draft of C4. critique/c1-c5.json:178 says that draft shrank the note to 490 px while the cards stayed 860 px. The live site never had that problem. 'What changes' describes the difference from today's site, so the owner is told about a width fix that does nothing. The one visible change, the label separated from its sentence, is not mentioned anywhere in that list. The screenshot caption 'note level with the sections' has the same flaw.\n\nThe auditor's replacement is only partly right. 'The note keeps today's width, which already matches the sections' is correct, and so is 'in line with the section headings'. But 'the words Please read: move to the left of their note' is wrong. Those words already start the note on the left, and they move 12 px to the right. The real move is the rest of the sentence shifting right, which leaves the label standing apart. 'Move to the left of their note' could even be read as the words going outside the box. The auditor's own explanation ('their own column on the left, apart from the sentence they start') was clearer than the replacement.",
+    "better_replacement": "On the 4 policy pages, the 'Please read' note keeps today's width, which already matches the sections under it. Inside the note, the words 'Please read:' now stand alone on the left, in line with the section headings, and the rest of the sentence starts further right, in line with the section text."
+   }
+  },
+  {
+   "problem_index": 6,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right. I checked everything read-only.\n\n1) The banner is excluded. Every rule in c4_apply.py, and in the C4 block of the checkout at /home/user/mavensflyhtml-r2-c4 (commit 320d208), is scoped with section:not(.page-hero,.hero,[data-r2] *). The one exception is .page-hero+div p, which targets C1's moved intro.\n\n2) I measured at 1440 px, C4 alone (port 8214) against today's site (8201). The banner intros are identical on both: 131 pages have an intro paragraph 1112 px wide. On 104 pages its longest line is over 120 letters, and the maximum is 148. The Turkey tour lines run 142, 140 and 143 on both sites. At 1366 and 1920 the result is the same (148). At 1024 lines still reach 129.\n\n3) Pages with a side card keep a different column. On 58 pages (20 destination, 20 visa, 10 package and 8 others, including Flights, Hotels, Hajj and Plan) none of the running text is at 544 px. The text column stays 625 px wide, and the question answers inside it are 579 px.\n\n4) The reviewer flagged this exact sentence. In checks/c4.json, the 9th non-blocking item says: \"'Every page has one reading column' is true only below the banner.\" There is no c4-first.json.\n\n5) The pack says nothing about it. The C4 section of approval-pack.html never mentions the banner, the hero or the intro. Bullet 3 covers side cards only in part: it names visa, Hajj and package pages and leaves out the 20 destination pages. Meanwhile the lead and 'For the customer' tell the owner that long lines are fixed.\n\n6) C1 is what solves the banner. With C1 alone (port 8211), 92 intros move below the banner and sit at 544 px and 17 px. The short intros left in the banner are also held to 544 px, at most 68 letters a line. The all-eight build (port 8232) shows the same: 85 moved intros directly after the banner at 544 px and 17 px, and banner lines of at most 68.\n\nSo if the owner approves C4 without C1, the first paragraph on about 100 pages keeps lines of 120 to 150 letters. That is the same problem C4 says it fixes. The statement is misleading.\n\nThe auditor's replacement is accurate but a little vague. 'Keep their own column' does not say the column is wider. It also does not say that C1 holds the short banner intros to the same width, so approving C1 removes the problem entirely. The better replacement below fixes both and keeps the bullet's second sentence attached to the 544 px column.",
+    "better_replacement": "Below the photo banner, each page gets one reading column, 544 px wide: text, short price tables (two or three columns), note boxes and question cards all share its left and right edges. Pages with a side card, such as visa, destination and package pages (58 in all), keep their own wider column of about 625 px. C4 does not touch the banner: on about 100 pages the introduction inside it still runs 120 to 150 letters a line on a wide laptop, as today. If you also approve C1, these introductions fit the column too: C1 moves the long ones (92 pages) below the banner into this column and keeps the short ones in the banner to the same width."
+   }
+  },
+  {
+   "problem_index": 8,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right on the main point. The sentence \"the text above uses the reviewer's measurements\" is false, and the corrected wording was never re-checked.\n\n**Timing**\n- checks/c4.json was written at 11:57:11. The corrected results/c4.json went into the same commit, 364188d, at 11:57:33.\n- checks/c4.json has not changed since, and there is no c4-first.json.\n- The pack's \"checked\" sentence first appears in f6d35d7 (13:38) and is unchanged through 939d38f.\n\n**Text above the sentence in approval-pack.html that is not the reviewer's, or is wrong against today**\n- 'What improves' is headed \"Measured at 1440 px by the independent checker\", but \"92 to 122 before\" is the builder's figure. It is nowhere in checks/c4.json.\n- \"21 headings that broke at a dash on laptops are mended\" is not the reviewer's, and it is false against today's site. I served go-4, 4b28208 and 320d208 locally and measured them in Chrome (Playwright) at 8 widths:\n  - Today: 0 of the 21 headings break before the dash.\n  - C4's own new stylesheet without the no-break-space edits: 21 break at 1024 px and 2 at 1366/1440 px.\n  - So the edits prevent a problem C4 would create. The same goes for 'What changes' (\"A dash no longer starts a new line in 21 headings\").\n- The refund-policy caption (\"note level with the sections, heading no longer breaks before the dash\") and 'What changes' (\"note now has the same width as the sections\") compare with the first draft, not today. Today the note is x=290..1150, the same as every section; the reviewer and my measurement agree. In the first draft it was 290..782.\n- 'Why' (\"than one 1,000 px away\") reads as today's site. Today the Lahore table measures 590-630 px from name to price, 796 px from name to the price's right edge.\n- 'For the customer' still says \"every price is right beside the package\". The reviewer found 24 tables where the price moves further away.\n- \"Some figures were wrong\" understates the findings: six wrong statements, plus three visible changes the builder did not mention.\n\n**Where the auditor overstates**\n- The lead's \"about 1,000 px\" explicitly describes the first draft, and it holds for that draft: Lahore 876-916 px gap and 1,082 px from name to price in 4b28208.\n- The skills list sits below the sentence, not above it. It does still repeat two disproved claims (\"64 to 70 letters\" and \"card and table text keep their size\").\n- The reviewer re-measured \"the Lahore edges\" and did not flag \"5 different places\".\n- The 6 files beyond 168 are unedited redirect stubs, so \"174\" is not false.\n\n**Problems with the auditor's replacement**\n- \"Two results the builder had not reported\" repeats a reviewer remark that the 7ee957e results contradict. The builder did report the stylesheet growth (4,946 B, 1,346 B compressed) and a failing height check at 1440 px.\n- \"Listed above\" is not true for the height check: the C4 section never mentions that 9 more pages are flagged. The reviewer wanted the owner told.\n- \"Tablets held upright\" misses a 12.9-inch iPad, which is 1,024 px wide upright and gets the laptop layout.\n\n**Still to fix in the lines above**\n- The 21-headings line and the dash wording in 'What changes'.\n- \"92 to 122\".\n- The refund-policy caption and the note-width line.\n- 'Why'.\n- 'For the customer'.\n- Two lines of the skills list.",
+    "better_replacement": "Checked by a reviewer who did not build it: ready for you. On phones and on most tablets held upright (screens under 1,021 px wide), all 168 pages are unchanged. No page scrolls sideways at any of the 8 screen sizes tested, and the menus and forms work. The reviewer found six of the builder's statements wrong. They also found three changes the builder had not mentioned: on 24 price tables the price moves further from its name, 10 table captions get smaller, and card and section headings get larger. The text above was corrected after the check, and the reviewer has not checked it again; not every figure in it is the reviewer's. One automatic check that compares page heights now flags 9 more pages on laptops. That is expected, because the larger text makes pages longer."
+   }
+  },
+  {
+   "problem_index": 11,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right: both lines are wrong. Line 364 of approval-pack.html shows them exactly as quoted. They come from results/c4.json skills_applied, and pack.json does not override them. Three sources disprove them: checks/c4.json claims_wrong items 4 and 6, and the results/c4.json lead_designer_note, which lists '64 to 70 letters' as not holding. Both lines also contradict the same C4 section: 'What improves' says 55 to 76 (median 69), and 'What changes' and 'Good to know' say headings grow and 10 table captions shrink. No c4-first.json exists.\n\nMy own probe compared the checkout (port 8214, commit 320d208) with today's site (port 8201) on all 173 routes at 1440 px.\n- Line length: the 544 px column holds 633 full lines in 273 text blocks. They run 55 to 76 characters. Only 68% fall inside 64 to 70: 65 lines are over 70 and 137 are under 64.\n- Table captions: all 10 are on Umrah price tables. They sit above the table (caption-side top), so 'table titles' is accurate. They go from 15 px navy (#102748) to 13.5 px #2E425C.\n- Guide and policy sections: these are the 118 white boxes with a border, rounded corners and a shadow, as shown in the pack's own guide screenshot. Their text goes from 15.5 to 17 px and their headings from 20 to 21 px.\n- Sub-headings: 262 sub-headings in the plain text column, with no box around them, go from 18 or 19 px to 21 px.\n- Unchanged: table cells, form text, FAQ cards, other cards, and all 3,970 text elements under 15 px.\n\nSo 'table text keeps its size' is false, and 'card text keeps its size' is false for the 118 guide and policy boxes.\n\nThe auditor's replacement fixes the first line. Its second line still says 'card text keeps their size', which is false for those boxes. It also says 'card headings larger', but most of the headings that grow to 21 px are sub-headings in the text, not in cards; only the boxed guide and policy headings, which go from 20 to 21 px, are card headings. It should also say there are 10 titles and that they change colour.\n\nThe probe scripts are in /tmp/claude-0/-home-user-Mavensflymainwebsitenew/71c4fa58-ff2e-5b17-9922-d5d0c9dc38d7/scratchpad/refute-c4-skills/ (sizes.cjs, linelen.cjs, ctx.cjs). I wrote nothing in the repository or the checkout.",
+    "better_replacement": "'web-typography: one reading column of 34rem (544 px) for the 17 px text, set once in rem, not per text size; full lines run 55 to 76 letters (median 69), as the reviewer measured' and 'ux-designer key numbers: reading text 17 px on laptops, including the text in the guide and policy boxes; sub-headings grow from 18 or 19 px to 21 px (headings in the guide and policy boxes from 20 to 21 px); the titles above 10 Umrah price tables shrink from 15 to 13.5 px and turn grey-blue; small print, forms, table rows and other cards keep their size'"
+   }
+  },
+  {
+   "problem_index": 13,
+   "verdict": {
+    "refuted": false,
+    "reason": "The auditor is right. In the C4 checkout (/home/user/mavensflyhtml-r2-c4, commit 320d208), every C4 rule sits in one block in assets/css/site.css (lines 779-812) that applies to any screen 1021 px wide or wider, with no orientation, touch or pointer condition. Every page sets width=device-width, initial-scale=1.0, so a tablet's width is whatever it measures in the way it is held. checks/c4.json tested 8 sizes including 1024x768, but counted only 320, 360, 390, 412 and 768 as 'phones and tablets'. It treated 1024 as a laptop size: badges are hidden there, and 159 routes change height at laptop widths. 1024x768 is exactly the sideways size of the iPad mini 1-5 and the 9.7-inch iPads. The project's own mobile audit (docs/enterprise-audit/agents/16-mobile.md, line 20) counts 1024 px as a tablet. (There is no c4-first.json.) My own test loaded /info/refund-policy/ in headless Chrome from the server on port 8214, whose site.css is identical to the checkout's. C4 applied (badge hidden, 17 px text, 544 px column) at 1024x768, 1080x810, 1180x820 and 1280x800 (iPads and a 10-inch Android tablet held sideways), and also at 1024x1366 and 1032x1376 (the largest iPads held upright). It did not apply at 768x1024, 820x1180, 800x1280 or 962x601 (a small 8-inch tablet held sideways). So both pack sentences are false for most tablets held sideways, every iPad among them. The 'Good to know' point does not even mention 1021 px. A non-technical owner would believe tablet visitors see no change, and may see the change on their own iPad held sideways. The auditor's replacement is right about 'many tablets held sideways', but 'Phones and tablets held upright do not change' is wrong for 12.9- and 13-inch iPads. It also covers only the opening sentence, not the 'Good to know' point. The same claim appears in C4's 'Existing functions' ('Phones and tablets: identical to today') and the 'Independent check' line ('Phones and tablets are unchanged on all 174 page files'). Both rest only on the 768 px tablet test.",
+    "better_replacement": "What changes, opening sentence: \"These changes apply on screens 1021 px wide and over: laptops, desktops, and many tablets held sideways, including iPads. Phones do not change, and nor do most tablets held upright (the largest iPads change even upright). The home page does not change.\"  Good to know, 1st point: \"Laptops, desktops and many tablets held sideways, including iPads (screens 1021 px wide and over). Phones, most tablets held upright and the home page do not change.\"  Fix the same claim in two other places. Existing functions: replace \"Phones and tablets: identical to today.\" with \"Phones and upright tablets (tested at 768 px): identical to today. A tablet held sideways gets the laptop view, which was tested at 1024 by 768 px.\" Independent check: replace \"Phones and tablets are unchanged\" with \"Phones and upright tablets are unchanged\"."
+   }
+  }
+ ],
+ "complete": true
+}
