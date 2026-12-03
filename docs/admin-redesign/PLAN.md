@@ -2,15 +2,15 @@
 
 Phase 0d, written 3 December 2026. This is the one plan the owner approves. **Nothing in the console has been changed**; nothing under `lib/`, `test/`, `tool/`, `server/` or any configuration was edited to write it. It merges three drafts and the audit: [D1 navigation and flows](plan/D1-navigation-and-flows.md), [D2 design system v2](plan/D2-design-system-v2.md) (which stays the full design reference), [D3 screens and batches](plan/D3-screens-and-batches.md) with its data file [D3-screens.json](plan/D3-screens.json), and [AUDIT.md](AUDIT.md) with its evidence in [audit/](audit/). The short version for a phone is [PLAN-owner-summary.md](PLAN-owner-summary.md).
 
-**How ids work.** Screen ids (G04-S1), problem ids (G04-P1, written out in [PROBLEMS.md](audit/PROBLEMS.md)), keep items (KP-001, in [KP](audit/KP-keep-list.md)) and owner questions (BF-01, in [BF](audit/BF-business-flags.md)) are the audit's own. Questions raised by the drafts keep their draft ids: N1 to N12 (D1), D2-Q1 to D2-Q4 (D2), D3-Q1 to D3-Q7 (D3). One question is new here: PQ-1 (section 9). Problems found by the two late flow studies have their own ids: FD F1 to F15 ([FD](audit/FD-flow-catalogue-content.md)) and FE-1 to FE-14 ([FE](audit/FE-flow-campaign-pages.md)).
+**How ids work.** Screen ids (G04-S1), problem ids (G04-P1, written out in [PROBLEMS.md](audit/PROBLEMS.md)), keep items (KP-001, in [KP](audit/KP-keep-list.md)) and owner questions (BF-01, in [BF](audit/BF-business-flags.md)) are the audit's own. Questions raised by the drafts keep their draft ids: N1 to N12 (D1), D2-Q1 to D2-Q4 (D2), D3-Q1 to D3-Q7 (D3). Four questions are new here: PQ-1 to PQ-4 (section 9); PQ-2 to PQ-4 came out of the skeptics' check (section 10). Problems found by the two late flow studies have their own ids: FD F1 to F15 ([FD](audit/FD-flow-catalogue-content.md)) and FE-1 to FE-14 ([FE](audit/FE-flow-campaign-pages.md)).
 
-**Contents.** 1 On one phone screen · 2 Navigation and page anatomy · 3 Design system v2 · 4 What each screen becomes · 5 The flows after the redesign · 6 Delivery: the 65 batches · 7 What stays exactly as it is · 8 Risks and how each is contained · 9 Decisions for the owner
+**Contents.** 1 On one phone screen · 2 Navigation and page anatomy · 3 Design system v2 · 4 What each screen becomes · 5 The flows after the redesign · 6 Delivery: the 65 batches · 7 What stays exactly as it is · 8 Risks and how each is contained · 9 Decisions for the owner · 10 How this plan was checked
 
 ---
 
 ## 1. On one phone screen
 
-**What changes for staff.** The same 37 sections and the same permissions, grouped into five folding groups named for the work (Sales, Operations, Website, Accounts, Setup). Every page has the same shape: its name, one line saying what it is for, and **one** main button in the same place (top right on a computer, bottom of the screen on a phone). Every page and record gets its own web address, so refresh, Back and links sent to colleagues work. One search box finds any customer, phone number, PNR or document number. Records link to each other (quotation, booking, voucher, invoice, payment). Every save says "Saved" or why not; nothing is thrown away without asking; a number typed as "85,000" can never again be saved as 0. Lists become cards on a phone. One calm look: navy for action, white working surfaces, ice blue only where the eye must land, statuses as plain words.
+**What changes for staff.** The same 37 sections and the same permissions, grouped into five folding groups named for the work (Sales, Operations, Website, Accounts, Setup). Every page has the same shape: its name, one line saying what it is for, and **one** main button in the same place (top right on a computer, bottom of the screen on a phone). Every page and record gets its own web address, so refresh, Back and links sent to colleagues work. One search box finds any customer, phone number, PNR or document number. Records link to each other (quotation, booking, voucher, invoice, payment). Every save says "Saved" or why not; nothing is thrown away without asking; if you say yes to D3-Q6, a money box that would save "85,000" as 0 stops and says how to type it (what the boxes accept for good is BF-18). Lists become cards on a phone. One calm look: navy for action, white working surfaces, ice blue only where the eye must land, statuses as plain words.
 
 **What it never touches.** Quotation, booking, invoice and voucher number formats; prices and how they are worked out; voucher money rules; error codes; every request the console sends to the server; the PDF designs and the Premium and Simple themes; the Urdu or English question before printing; the brand colours and the two fonts; who may open which section. Kept and restyled, never removed: autosave with restore, the guided new-quotation popup, the validity indicator, the counts above the quotation list, the per-row Open / Edit, Download, Print, WhatsApp and Duplicate, the voucher picker, and all 172 keep items.
 
@@ -22,9 +22,10 @@ Phase 0d, written 3 December 2026. This is the one plan the owner approves. **No
 3. **D3-Q2** May the "after" pictures use obviously invented sample data marked SAMPLE?
 4. **D2-Q1** Dark mode: finish it (recommended) or remove the switch.
 5. **D3-Q4** A button someone may not use: hidden, or greyed with the reason (which buttons: **BF-54**).
-6. Safety items held for one answer each: **BF-19** (margins form), **BF-116** (booking dropdowns), **BF-142** (supplier counters), **BF-01** (the "new number" line), **D3-Q5**, **D3-Q7**; and **D2-Q2**, **D3-Q3**.
+6. Safety items held for one answer each: **BF-19** (margins form), **BF-116** (booking dropdowns), **BF-142** (supplier counters), **BF-01** (the "new number" line), **D3-Q5**, **D3-Q7**.
+7. Also before work starts: **D3-Q3** (how the seven screens that cannot be drawn offline are photographed) and **D2-Q3** (a size limit for the console's own part). Before the design system: **D2-Q2** (where the ten new colours are declared) and **D2-Q4** (two small check extensions).
 
-Then **N2** (addresses) before batch 9, **N1** (sidebar names) before batch 10, **BF-10**, **BF-17** and **BF-19** before batches 26, 27 and 34. Every other question, including 153 of the 159 BF questions, can wait: its batch ships with today's behaviour, described honestly, and changes once you answer.
+Then **N2** (addresses) before batch 9, **N1** (sidebar names) before batches 10 and 14, **BF-10**, **BF-17** and **BF-19** before batches 26, 27 and 34, and **PQ-4** (taking the console theme out of the shared files) before batch 56. Every other question, including 153 of the 159 BF questions, can wait: its batch ships with today's behaviour, described honestly, and changes once you answer.
 
 **The numbers.** 369 screens become 25 patterns; all 855 audit problems are assigned to a batch (48 blockers: 46 repaired in the safety batches, 30 at once and 16 after one answer; 2 need a business answer first, BF-84 and BF-31). 65 batches: 23 high risk, 30 medium, 12 low.
 
@@ -34,7 +35,7 @@ Then **N2** (addresses) before batch 9, **N1** (sidebar names) before batch 10, 
 
 From [D1](plan/D1-navigation-and-flows.md), which keeps the full reasoning and the code references.
 
-**In plain words.** Today the console is one long navy list of up to 37 sections under three shouted headings, with one web address for everything: a refresh drops you on Dashboard, nothing can be bookmarked, and every section opens blank, knowing nothing about the customer you were just looking at (FA counts at least 43 clicks and 16 surfaces for one Umrah package from lead to paid). Staff think in customers and trips; the console thinks in screens. The redesign makes the console match the trip.
+**In plain words.** Today the console is one long navy list of up to 37 sections under three shouted headings, with one web address for everything: a refresh drops you on Dashboard, nothing can be bookmarked, and every section opens blank, knowing nothing about the customer you were just looking at (for one Umrah package from lead to paid, FA counts 4 sidebar sections and 16 separate surfaces, and at least 43 clicks before the first service line is even typed). Staff think in customers and trips; the console thinks in screens. The redesign makes the console match the trip.
 
 ### 2.1 Seven rules every page follows
 
@@ -92,7 +93,7 @@ LIST          table on a computer, cards on a phone   | PEEK beside it from 1200
 ```
 
 1. **Page header**: title, one line ("Showing your quotations" / "Showing all staff's quotations"), the main button, and "More" for import, export, settings and guides (G05-P7, G11-P9, G12-P12). A read-only page has no main button rather than an invented one.
-2. **Sub-pages**: one row of tabs in sentence case, each with its own address; never tabs inside tabs (G04-P23). Quotations: Quotations / Bookings and vouchers / Rates (Rates hidden from people who cannot use it, G04-P48). Supplier requests: Requests / Suppliers / Delivery / Hotels / Settings (G05-P58, G07-P41). Bookings: List / Calendar. Settings: Branding / Payment details / Currency / Notifications / Website tracking.
+2. **Sub-pages**: one row of tabs in sentence case, each with its own address; never tabs inside tabs (G04-P23). Quotations: Quotations / Bookings and vouchers / Rates (until D3-Q4 is answered, Rates stays visible to everyone, as today, and opens a plain no-access page; once D3-Q4 says 'hide', it is hidden from people who cannot use it and its data is not loaded for them, G04-P48, KP-027). Supplier requests: Requests / Suppliers / Delivery / Hotels / Settings (G05-P58, G07-P41). Bookings: List / Calendar. Settings: Branding / Payment details / Currency / Notifications / Website tracking.
 3. **KPI strip** (KP-017, kept everywhere one exists): segments are saved views; the count equals the rows it opens (BF-89 for quotations); a total over a partial window says so (BF-79).
 4. **Filter bar**: one search box per page (G05-P13, G11-P9), chips that show their value, "Clear filters". A list emptied by filters says "No quotations match these filters", never "No quotations yet" (G04-P13, G13-P12).
 5. **List and record**: the shared table everywhere (search, sort, columns, export of what is on screen, 50 per page, remembered per session, KP-025). **A row click always peeks** (beside the list from 1200 px, a sheet below that, full height on a phone) with "Open" as the peek's main button; per-row actions keep their one-click rule (KP-018).
@@ -122,7 +123,7 @@ Each record shows a **Related strip**: a relative that exists is a link; a missi
 | Voucher › PDF | honest "PDF not available yet" (G04-P31) | BF-100 |
 | Quotation booking › Bookings record | "Add to Bookings" opens Add booking prefilled (FA F2, G04-P40) | N3 for writing the quotation number into the booking |
 | Bookings record › invoice | "Raise invoice" as the booking's main button; the invoice number shown when linked (G08-P2) | BF-31 for the link |
-| Quotation booking › invoice | "Raise invoice" prefilled, one line per quotation block with the total already computed; no price recalculated (FA F10) | nothing |
+| Quotation booking › invoice | "Raise invoice" opens the invoice form prefilled with the customer and the quotation number only, the way the Bookings record already prefills it (name, phone, department, and the number as the first item's description; no amounts); prefilling lines from the quotation waits for **PQ-2** (which figure goes on the invoice: the quotation's net total as one line, or one line per block, and how the quotation discount and the invoice's own discount and "Tax / fees" boxes apply) (FA F10) | PQ-2 for the lines (section 9.5) |
 | Invoice › payment | "Record payment" as the main button; until answered, "Receive the full balance" with today's posting (G11-P16) | BF-24 |
 | Invoice › the books | "Not yet in the books" status and list; "Post to ledger" for Accounts (FA F11) | BF-22 |
 | Enquiry › booking, Enquiry › invoice | kept ("Convert to booking", "Create invoice") | BF-86 (when a lead is marked Won) |
@@ -166,7 +167,7 @@ Every colour has a job; every colour that carries text was measured against ever
 | Links, small interactive text, tab underline | #0063BE | #6FB4F2 | the only brand-family blue that passes as small text (5.95:1) |
 | Focus ring, selected-row edge, chart series | ice blue #0E7BDA | #5FA6E8 | **ice blue is never text below 24 px and never under white text** (4.32:1) |
 | "Figure that matters", "in progress" | blue #004577 | #B1D0EE | |
-| Field and button edges / decorative edges | #6991B8 (3.31:1) / #C9D7E9 | #6D8FBB / #24374D | a field's edge must be findable |
+| Field and button edges / decorative edges | #6991B8 (3.31:1 on white, 3.05 on the page; on the selected-row ground #E8F2FC it is 2.92 and fails, so controls on a selected row take the existing `textMuted` #3F5875 as their edge, 6.47:1) / #C9D7E9 | #6D8FBB / #24374D | a field's edge must be findable; the selected-row pair is added to `check_contrast` |
 | Destructive confirm button | #B3442E | #FF9483 | red only inside "are you sure?" |
 | Navigation rail | navy gradient in both modes | unchanged | KP-161, KP-166 |
 
@@ -174,14 +175,14 @@ Every colour has a job; every colour that carries text was measured against ever
 
 ### 3.2 Type, spacing, corners, depth
 
-- **Two fonts by job** (bundled, no new weight): Montserrat for things you act on or look up (titles, buttons, column headings, big figures, record numbers); Nunito for things you read (body, cells, labels, messages). **Nine sizes from 11 to 24 px** replace 28 hand-typed sizes; body 14 px; nothing below 11 px (one use, the bell count); statuses and table headings rise from 8.5 and 9 px to 12 px; typed text 16 px on phones. **Sentence case everywhere**; hierarchy by weight and colour, not capitals (138 labels typed in capitals today, DS2 item 15). Money in tables is Nunito (its digits are already fixed-width, measured from the bundled files); KPI figures and the reference chip are Montserrat with tabular figures. Resolves G01-P34, G02-P6, G02-P21, G05-P11, G06-P29, G07-P81, G10-P60, G14-P14.
+- **Two fonts by job** (bundled, no new weight): Montserrat for things you act on or look up (titles, buttons, column headings, big figures, record numbers); Nunito for things you read (body, cells, labels, messages). **Nine sizes from 11 to 24 px** replace 28 hand-typed sizes; body 14 px; nothing below 11 px (one use, the bell count); statuses and table headings rise from 8.5 and 9 px to 12 px; typed text 16 px on phones. **Sentence case everywhere**, except text a test, a rule rig or `check_glossary` pins in capitals (KP-069, KP-085, KP-090, KP-093, KP-094, KP-116, KP-127, KP-149): those strings keep their exact case and words, and get their weight from the type scale. The four test-pinned KPI labels (KP-017) change case only together with their test in the same commit (D2 §2.2). Hierarchy by weight and colour, not capitals (138 labels typed in capitals today, DS2 item 15). Money in tables is Nunito (its digits are already fixed-width, measured from the bundled files); KPI figures and the reference chip are Montserrat with tabular figures. Resolves G01-P34, G02-P6, G02-P21, G05-P11, G06-P29, G07-P81, G10-P60, G14-P14.
 - **One spacing ruler**: today's `AppSpace` steps 2 to 48 px, not renamed (the density check reads the names). Page margin 24 px (16 on a phone). Controls 36 px on a computer, 44 px on a phone; table rows 40 px.
 - **Three corners**: 8 for things you press or type in, 12 for things that float, 16 for containers.
 - **One depth rule**: things on the page have a fine border and no shadow; things above it (menus, sheets, dialogs, toasts) have a soft shadow; in dark mode floating layers step one shade lighter. Borders are 1 px, 2 px for focus, 3 px for a selection edge.
 
 ### 3.3 Motion
 
-Motion only says "your click landed" or "this came from there": 110 to 200 ms, strong ease-out, exits faster than entrances, nothing grows from zero, buttons shrink to 97% when pressed. **Never animated:** keyboard actions, page changes, re-sorts, numbers. Under reduced motion: no sliding or growing, a 110 ms fade only, a still skeleton. The console's own reduced-motion helper does not use the public site's switch, which reports "reduced" for everyone today (DS1 item 20). The skeleton keeps today's pulse (KP-170).
+Motion only says "your click landed" or "this came from there": 110 to 200 ms, strong ease-out, exits faster than entrances, nothing grows from zero, buttons shrink to 97% when pressed. **Never animated:** keyboard actions, page changes, re-sorts, numbers. Under reduced motion (`ConsoleMotion.reduced`): no sliding, growing or press scale, a 110 ms fade only, a still skeleton. Because `check_motion` skips the console today, every batch that adds motion also has a widget test that pumps its parts with `MediaQuery(disableAnimations: true)` and finds no scale or slide transition. Check 8 adds one 390 px picture per screen with reduced motion emulated. Both remain until D2-Q4 (b) is approved. The console's own reduced-motion helper does not use the public site's switch, which reports "reduced" for everyone today (DS1 item 20). The skeleton keeps today's pulse (KP-170).
 
 ### 3.4 Widths
 
@@ -213,7 +214,7 @@ Every part has the same states (default, hover, keyboard focus, pressed, disable
 | Page header | title, one-line description, one main button, "More" | G05-P7, G11-P9, G12-P12 |
 | Dialog, side sheet, full-screen sheet | three sizes instead of 19 widths; a click outside never discards typing; results shown inside | G03-P4, G03-P27, G05-P32, G05-P46, G06-P5, G06-P6, G10-P12, G10-P58, G12-P6 |
 | Confirm before damage | names the record and the consequence; the safe button has focus; the red button is named for the action; "Undo" instead of a question where undo is real; a navy confirm before a number is issued | G03-P6, G03-P7, G03-P8, G04-P6, G04-P30, G09-P2, G14-P3, G14-P44 |
-| Toast and the guarded action | every action answers: progress, then a short result or a failure with "Details"; failure words from a code-to-words map, codes unchanged; shown above any open window; `Failed: $e` disappears | G02-P48, G04-P52, G05-P53, G06-P38, G07-P50, G08-P5, G08-P47, G10-P15, G12-P2, G13-P27, G14-P2 |
+| Toast and the guarded action | every action answers: progress, then a short result or a failure; the failure shows plain words from a code-to-words map **above** the code and the message exactly as received, and the gateway job id where there is one (KP-060, KP-100), all visible without opening anything; shown above any open window; a bare `Failed: $e` is replaced by these words plus the received text, never dropped | G02-P48, G04-P52, G05-P53, G06-P38, G07-P50, G08-P5, G08-P47, G10-P15, G12-P2, G13-P27, G14-P2 |
 | Inline banner | stays at the top until the situation changes (draft to restore, sample data, a job still running with seconds) | G02-P30, G04-P44, G06-P15 |
 | Empty, error and no-access states | "No quotations yet" and "Your filters hide every quotation" differ; "Couldn't load" with Try again never pretends to be empty | G04-P13, G05-P15, G06-P42, G06-P71, G06-P85, G08-P21, G10-P16, G12-P1, G12-P9, G13-P11, G13-P12, G14-P4 |
 | Skeleton | four shapes (table, cards, detail, KPI); a form opened from a saved record stays locked until its data is there | G02-P1, G03-P22, G05-P60, G10-P8 |
@@ -225,8 +226,8 @@ How the kept quotation features sit on these parts is D2 §3.23 (and section 7.2
 ### 3.7 One kit, the guards and the size budget
 
 - **One kit**: the unused "Mavens Live" classes are deleted; the older kit's working parts are upgraded in place; screens move family by family, each home-made copy deleted as its replacement lands (D2 §4). Not touched: `tokens.dart` and `typography.dart` (owner-locked; the only exception is D2-Q2 route (a), which adds a block and changes no existing line), the seven PDF files, the lines that make document numbers, `admin_providers.dart` (voucher money rules).
-- **Guards**: every check green today stays green. `check_toolbars` and `check_dialog_actions` read text and cannot see the new parts, so no part lays out buttons in a Row with a Spacer and every batch is checked by eye at 390 px; **D2-Q4** asks for two small check extensions so the toolbar and motion rules are machine-checked again (an extension, never a loosening). The ten new colours are added to `check_contrast` in the same commit (D2-Q2). Density markers live inside the parts that need generous padding. Status words written to suppliers' sheets stay literal (`check_glossary`); no field stops being shown without asking (`check_deadfields`).
-- **Size**: the first file every visitor downloads, `main.dart.js.br`, is 1,007,011 of 1,050,000 bytes (BL). **All v2 code goes into the console's own part, which loads only at `/admin`, so the first file does not grow by a byte** and shrinks a little in batch 56. The console part is 394,518 bytes with no budget; **D2-Q3** proposes a budget at today's size, lowered after each trim and never raised, with a written allowance of at most 20 KB during batches 0.3 and 0.4. Estimated end state: about −8 KB to +10 KB, measured after every batch. No new package, font, weight or illustration.
+- **Guards**: every check green today stays green. `check_toolbars` and `check_dialog_actions` read text and cannot see the new parts, so no part lays out buttons in a Row with a Spacer and every batch is checked by eye at 390 px; **D2-Q4** asks for two small check extensions: `check_toolbars` learns the new button names, and `check_motion`, which skips the console today, starts covering it and accepts `ConsoleMotion.reduced` (an extension, never a loosening). The ten new colours are added to `check_contrast` in the same commit (D2-Q2). Density markers live inside the parts that need generous padding. Status words written to suppliers' sheets stay literal (`check_glossary`); no field stops being shown without asking (`check_deadfields`).
+- **Size**: the first file every visitor downloads, `main.dart.js.br`, is 1,007,011 of 1,050,000 bytes (BL). **All v2 code goes into the console's own part, which loads only at `/admin`; the first file must not grow by a byte.** If D2-Q2 (a) puts the ten new colours in `tokens.dart`, batch 0.2 measures `main.dart.js.br` before and after that block alone. If it grows at all, the block is withdrawn and route (b) (the console's own token file, added to the check) is used instead. The first file shrinks a little in batch 56 (if PQ-4 allows it). The console part is 394,518 bytes with no budget; **D2-Q3** proposes a budget at today's size, lowered after each trim and never raised, with a written allowance of at most 20 KB during batches 0.3 and 0.4, which only shrinks after that and is paid back (the console part back at or below 394,518 B) by the end of the last screen batch (D2 §5.8, "by the end of step 5"); if a batch cannot keep within the remaining allowance, the batches are reordered so each upgrade deletes before it adds. Target end state: at or below 394,518 B. D2 estimates −8 KB to +10 KB; the upper half of that range would miss the target, so batch 56 is not done until it is met, and any batch that ends above its budget is not done. Measured after every batch. No new package, font, weight or illustration.
 
 ### 3.8 Where the drafts disagreed, and what this plan decides
 
@@ -242,7 +243,7 @@ How the kept quotation features sit on these parts is D2 §3.23 (and section 7.2
 | Safety repairs | not covered | money box "interim mode" | S1 to S5; listed after 0.4 in its table but run before 0.2 in its text | **Run S1 to S5 straight after batch 0.1**, in today's look: they need only the before pictures and they stop money being lost every day; their logic is reused by batch 0.4. |
 | What holds the sidebar batch | N1 and BF-53 | — | N1 only | **N1 only**: gates do not change whatever BF-53 says; BF-53 shapes only the permission editor (batch 50). |
 | Where new colours are declared | — | (a) a new block in `tokens.dart` | (a) | **(a), as a question (D2-Q2)**: one file stays the contrast check's only source with no tool change; GR's default (a console-only file) remains option (b). |
-| Number of owner questions | — | — | 144, and BF-145 to BF-159 "not yet placed" | **159**: the 15 from the catalogue and campaign studies are placed in batches 42 to 49 (section 4.9, section 9.5). |
+| Number of owner questions | — | — | 144, and BF-145 to BF-159 "not yet placed" | **159**: the 15 from the catalogue and campaign studies are placed in batches 14, 18 and 42 to 49 (section 4.9, section 9.6). |
 | Website catalogue and campaigns | left open until FD and FE | — | completed from FD and FE | **D3, extended**: every FD and FE problem is placed (section 4.9). |
 
 ---
@@ -397,7 +398,7 @@ Three sub-pages: Quotations, Bookings and vouchers, Rates (no second tab bar). T
 | G04-S13 | HOTEL / VISA / TRANSPORT + ZIYARAT / SERVICE CATALOG (rate… | P3 List page | none | G04-P41, G04-P44, G04-P45, G04-P46 | none | 3 |
 | G04-S14 | QUOTATION TYPES | P3 List page | none | G04-P47 | none | 3 |
 | G04-S15 | RATE CHANGE LOG | P20 Activity timeline | none | G04-P42 | none | 3 |
-| G04-S16 | Masters are admin-only | P24 Empty or no-access state | none | G04-P48 | none | 3 |
+| G04-S16 | Masters are admin-only | P24 Empty or no-access state | none | G04-P48 | D3-Q4 | 3 |
 | G04-S22 | Sample rows notice ('Sample rows for now — the live masters… | P11 Inline banner or result | none | G04-P64 | none | 3 |
 
 #### Enquiries (today: Leads & CRM) · 19 screens
@@ -677,7 +678,7 @@ Campaign list with cards, and the editor as a wide form sheet with folding secti
 |---|---|---|---|---|---|---|
 | G12-S18 | Marketing Pages | P3 List page | New campaign | G12-P10, G12-P25 | none | 48 |
 | G12-S19 | Campaign card (name, status pill, routing pill, form pill,… | P5 Section card | none (card actions named, not icon-only; Publish changes on a live ca… | G12-P4, G12-P5, G12-P13, G12-P29, G12-P30, G12-P31, G12-P44 | BF-91 | 48 |
-| G12-S20 | No campaigns yet | P24 Empty or no-access state | Create Saudi Promo campaign (only when that page does not exist, and… | **G12-P1**, G12-P19 | BF-75 | 48 (S2) |
+| G12-S20 | No campaigns yet | P24 Empty or no-access state | Create Saudi Promo campaign (only on a truly empty list; asks… | **G12-P1**, G12-P19 | BF-75 | 48 (S2) |
 | G12-S21 | Publish /promo/<slug>? | P8 Confirm before damage or before a number is issued | Publish (label kept) | none | none | 48 |
 | G12-S22 | Duplicate campaign | P7 Small dialog | Duplicate | G12-P18 | none | 48 |
 | G12-S23 | New campaign / Edit — <slug> | P6 Form sheet | Save draft (wording per BF-91; FE-1) | G12-P6, G12-P15, G12-P16, G12-P17, G12-P22, G12-P43, G12-P54, G12-P55 | none | 49 |
@@ -1013,7 +1014,7 @@ See the group introduction above.
 | G04-S18 | PDF actions (compact menu) | P9 Menu | none | none | none | 1 |
 | G04-S19 | Issue-and-open voucher (snackbar 'Voucher <number> for <sub… | P11 Inline banner or result | none (issue-and-open voucher result) | G04-P52, G04-P53 | none | 2 |
 | G04-S20 | <subject> is not ready for a voucher | P7 Small dialog | Close | none | none | 2 |
-| G10-S8 | New <voucher type> (e.g. 'New Sale Invoice') | P6 Form sheet | Save entry (today 'Save Voucher') | G10-P3, **G10-P4**, G10-P11, G10-P12, G10-P13, G10-P14, G10-P15, G10-P40, G10-P57, G10-P58 | none | 36 (S3) |
+| G10-S8 | New <voucher type> (e.g. 'New Sale Invoice') | P6 Form sheet | Save entry (today 'Save Voucher') | G10-P3, **G10-P4**, G10-P11, G10-P12, G10-P13, G10-P14, G10-P15, G10-P40, G10-P57, G10-P58 | PQ-3 | 36 (S3) |
 | G10-S11 | Import customers? / Import vendors? | P8 Confirm before damage or before a number is issued | Import <n> (label kept) | G10-P51 | none | 35 |
 | G10-S12 | New Customer / New Vendor / Edit <name> | P6 Form sheet | Save | G10-P23, G10-P24 | none | 35 |
 | G10-S13 | <party name> — Ledger | P13 Report view | Download statement | G10-P21, G10-P43 | none | 35 |
@@ -1087,7 +1088,7 @@ From D1 §4 (sales, procurement, accounts, admin) and D3 §5 with AUDIT §5.5 an
 | 8 | Customer accepts | **main button: Customer accepted**; a confirmation names the status and says "This creates a booking number", runs the existing status call once, then links the new MFLY-BKG number (G03-P8, FA F8) | **BF-82**, BF-81 |
 | 9 | Hand to operations | "Add to Bookings" opens Add booking prefilled (FA F2, G04-P40) | N3, BF-33, BF-116 |
 | 10 | Voucher | **main button: Issue voucher**, confirmed, progress in seconds, the result names the number; issued vouchers stay listed (G04-P29, G04-P30, G04-P59); voucher picker kept (KP-057); vouchers stay price-free | BF-08, BF-100, BF-87 |
-| 11 | Invoice | "Raise invoice" prefilled from the quotation booking or the Bookings record (FA F10); sales staff see "Saved. Accounts will post it to the books" and "Not yet in the books" (FA F11); amounts read back (G11-P61) | **BF-31**, **BF-22**, BF-18, BF-23 |
+| 11 | Invoice | "Raise invoice" from the Bookings record prefilled as today; from the quotation booking prefilled with the customer and the quotation number only, lines waiting for PQ-2 (FA F10); sales staff see "Saved. Accounts will post it to the books" and "Not yet in the books" (FA F11); amounts read back (G11-P61) | **BF-31**, **BF-22**, BF-18, BF-23, PQ-2 |
 | 12 | Payment | **main button on an unpaid invoice: Record payment**; until answered, "Receive the full balance" with today's posting (G11-P16); the builder's payments list labelled for what it is (G03-P37) | **BF-24**, BF-02, BF-25, BF-26, BF-54 |
 | 13 | Close the enquiry | the enquiry's Related strip shows the booking (G08-P60) | BF-86 |
 
@@ -1153,7 +1154,7 @@ From D1 §4 (sales, procurement, accounts, admin) and D3 §5 with AUDIT §5.5 an
 
 ### 5.6 Campaign pages: create › route › save › publish › leads › results › pause
 
-After the redesign: the editor is a full-height panel with sections, plain labels instead of "Slug", "H1" and "ISO date-time" (G12-P15), one date format (G12-P16), a leave check (G12-P6), the routing panel locked until loaded (FE-8), and a clear mark on every field that changes a live page at once (FE-1, BF-151); "Publish changes" on a live campaign waits for BF-91 (G12-P4); Pause and Archive are confirmed (G12-P5); the seed button appears only when the Saudi page does not exist, with a confirmation (G12-P1); cards link to their leads and results (FE-11). Kept: KP-130 to KP-132, KP-124 to KP-127, KP-129. Batches 48 and 49; problem placement in section 4.9.
+After the redesign: the editor is a full-height panel with sections, plain labels instead of "Slug", "H1" and "ISO date-time" (G12-P15), one date format (G12-P16), a leave check (G12-P6), the routing panel locked until loaded (FE-8), and a clear mark on every field that changes a live page at once (FE-1, BF-151); "Publish changes" on a live campaign waits for BF-91 (G12-P4); Pause and Archive are confirmed (G12-P5); the seed button appears only on a list that is truly empty, not merely filtered, and asks first, naming what it resets (G12-P1); whether it refuses when the Saudi page already exists is held for BF-75; cards link to their leads and results (FE-11). Kept: KP-130 to KP-132, KP-124 to KP-127, KP-129. Batches 48 and 49; problem placement in section 4.9.
 
 ---
 
@@ -1161,22 +1162,22 @@ After the redesign: the editor is a full-height panel with sections, plain label
 
 ### 6.1 How every batch is delivered
 
-**In plain words.** A batch is one screen or one flow, small enough to be photographed, checked and undone on its own. It is called done only when every check below is green and its before and after pictures and its one-sentence changelog are ready to look at on a phone. Each batch is one branch and one merge commit. **Merged is not live**: nothing reaches the live console until D3-Q1 is settled and you approve the release.
+**In plain words.** A batch is one screen or one flow, small enough to be photographed, checked and undone on its own. It is called done only when every check below is green and its before and after pictures and its one-sentence changelog are ready to look at on a phone. Each batch is one branch, merged as one commit into a redesign integration branch, never into `main`, until D3-Q1 is settled: a green run on `main` deploys the console and publishes the database rules unpublished since 2 October, and batch 0.1 carries the density repair that would make that run green (AUDIT §3). **Merged is not live**: nothing reaches the live console until D3-Q1 is settled and you approve the release.
 
 **The standard nine checks** (every batch, from D3 §2.0):
 1. `flutter analyze`: no issues.
 2. `flutter test --exclude-tags golden`: every test passes (today 1,318 pass; the 13 golden failures are excluded by the pipeline, BL).
 3. The five source guards: `check_glyphs`, `check_toolbars`, `check_contrast`, `check_motion`, `check_package_consistency`.
-4. The other pipeline checks, because a batch must be green both in the server image and in the GitHub pipeline: `check_density`, `check_dialog_actions`, `check_glossary`, `check_vouchers`, `check_deadfields`, `check_owner_docs`, `check_campaign_fields`, `check_sharing`, `check_intake`, `check_indexes`, and the 16 `tool/rules/*.test.mjs` rigs.
+4. The other pipeline checks, because a batch must be green both in the server image and in the GitHub pipeline (the server image's public-site checks `check_links`, `check_meta` and `check_schema` are not run, as in BL and AUDIT §3, because no batch touches the public site): `check_density`, `check_dialog_actions`, `check_glossary`, `check_vouchers`, `check_deadfields`, `check_owner_docs`, `check_campaign_fields`, `check_sharing`, `check_intake`, `check_indexes`, and every rig under `tool/rules/` (all 76 `*.test.mjs` files, run against the Firestore emulator exactly as the GitHub pipeline runs them; 16 of them read console source as text, and their required strings are listed before a file is touched). BL did not run the rigs, so batch 0.1 runs all 76 once to record their starting state; because batches do not merge into `main`, the pipeline will not run them for us.
 5. `check_routes_parity` and `check_spa_fallback` (no route added; the console stays at `/admin`).
 6. The release build: `flutter build web --release --no-web-resources-cdn`.
 7. Size: `precompress.mjs` then `check_bundle_size.mjs`: `main.dart.js.br` not above today's 1,007,011 bytes (budget 1,050,000, "trim, never raise"); the console part measured and written in the changelog, and held to its budget once D2-Q3 is approved.
-8. Before and after pictures at 1440×900 and 390×844, light and dark, for every screen in scope.
+8. Before and after pictures at 1440×900 and 390×844, light and dark, for every screen in scope, plus one 390 px picture per screen with reduced motion emulated (section 3.3).
 9. A look by eye at 390 px: no overflow, no sideways page scroll, the main button within reach (the toolbar and dialog guards cannot see custom parts).
 
 **Tests first, then pixels.** Before a file is touched, the strings the rule rigs and tests read from it are listed (GR item 13). Every part renders the Material widget the tests look for, so tests change only where words change on purpose, in the same commit.
 
-**Rollback.** No batch changes a stored value, a gateway action or payload, a number format or a price, so reverting a batch's merge commit restores today's screens exactly. Batches that rewrite the owner's documents or re-point test pins revert those in the same commit. Reverting a safety batch brings its silent fault back, and its changelog says so.
+**Rollback.** No batch changes a gateway action or payload, a number format or a price, and no batch changes a stored value unless an owner answer allowed it (D3-Q5, BF-142, N3, N8, BF-31, PQ-1, PQ-3 (b)). Reverting a batch's merge commit restores today's screens exactly; values already written under such an answer stay as written, and that batch's changelog says so. Batches that rewrite the owner's documents or re-point test pins revert those in the same commit. Reverting a safety batch brings its silent fault back, and its changelog says so.
 
 **Risk.** *Low*: a small read-only or rarely used screen. *Medium*: a daily screen or many pinned labels, but no write path changes. *High*: money, numbers or a chain of server calls, or many tests and rigs read the file: these get the closest reading and a second reviewer.
 
@@ -1192,7 +1193,7 @@ After the redesign: the editor is a full-height panel with sections, plain label
 |---|---|---|---|---|---|
 | S1 | G04-P1, G04-P2 | G04-S1, G04-S8 | quotation and booking lists cannot scroll past the first screen | one vertical scroller, header fixed | go ahead |
 | S1 | G03-P4 | G03-S5 | edits to a saved quotation lost on Back or Esc | leave check; shortcuts unchanged (KP-014) | go ahead |
-| S1 | G03-P3, G04-P5 | G03-S8, G04-S5 | autosave or Duplicate overwrites the unfinished draft | nothing autosaves until the person chooses "Continue the draft for <customer>" or "Start new (replaces that draft)"; autosave unchanged (KP-001) | go ahead (BF-68 later) |
+| S1 | G03-P3, G04-P5 | G03-S8, G04-S5 | autosave or Duplicate overwrites the unfinished draft | when a draft is already stored, the new or duplicated quotation is not autosaved until the person chooses "Continue the draft for <customer>" or "Start new (replaces that draft)"; otherwise autosave is unchanged (4 s, on close, slot cleared on save, KP-001) | go ahead (BF-68 later) |
 | S1 | G03-P2 | G03-S16 | the save result only at the bottom of the last step | the same result box (KP-006 words) at the top on every step, plus a toast | go ahead |
 | S1 | G03-P1 | G03-S21 | a corrected quotation gets a new number without a word | words only: "Saving these changes gives this quotation a new number." | **held: BF-01** (the line is BF-01's own option b) |
 | S1 | G04-P29 | G04-S11 | issued vouchers vanish when the tab is left | the session list survives tab switches; last voucher on its row | go ahead (BF-08 untouched) |
@@ -1203,9 +1204,9 @@ After the redesign: the editor is a full-height panel with sections, plain label
 | S2 | G09-P1 | G09-S5 | an uploaded PDF cannot be opened | Open in new tab and Download | go ahead |
 | S2 | G09-P2 | G09-S11 | one click deletes a cost line | a confirmation naming the line and amount | go ahead (BF-37 untouched) |
 | S2 | G12-P2, G12-P20 | G12-S12, G12-S16 | lead changes fail silently | each write awaited; "Saved" or the reason beside the field | go ahead |
-| S2 | G12-P1 | G12-S20 | on a filtered empty list the seed button overwrites the live Saudi page | filtered-empty message; seed only when the page does not exist, confirmed | go ahead (BF-75 untouched) |
+| S2 | G12-P1 | G12-S20 | on a filtered empty list the seed button overwrites the live Saudi page | filtered-empty message ('No campaigns match this filter' + Clear filter), so the seed button no longer appears when campaigns exist; pressing the seed now asks first and names what it resets (status, counters, routing, dates) | go ahead; **whether the seed refuses when the campaign already exists is held for BF-75** |
 | S3 | G11-P61, G11-P1, G10-P6, G13-P2, G13-P3 | G11-S8, G11-S13, G10-S16, G13-S14, G13-S8 | invoice price, tax %, cost line, website rate, group fare and seats misread as 0 | money, percent and count boxes in interim mode; a line is never dropped without a message | **held: D3-Q6** |
-| S3 | G10-P4 | G10-S8 | the cash or bank box shows one account and posts to another | the box starts on the account really used, or empty with "Choose…" | go ahead |
+| S3 | G10-P4 | G10-S8 | the cash or bank box shows one account and posts to another | the box shows the account the entry will really post to ("Cash, switched off", or "Cash, not marked as cash or bank") and a line under it saying so; whether entries may post to such an account or must choose another is a new owner question, **PQ-3** | go ahead (display only); posting rule held for PQ-3 |
 | S3 | G10-P8, G10-P2 | G10-S15 | "From Booking" looks dead; a half import says "Import failed" | skeleton and Try again; "File created, sale NOT posted" | go ahead ("Post sale now" needs BF-23) |
 | S3 | G13-P4, G13-P8, G13-P21 | G13-S3, G13-S7, G13-S29 | package save and two switches fail silently | awaited, with a toast or the reason | go ahead (BF-54, BF-64 untouched) |
 | S3 | G13-P25 | G13-S17 | a new visa at an existing address silently replaces it | "A visa at /<address> already exists. Replace it?" (KP-142 kept) | go ahead |
@@ -1224,13 +1225,13 @@ After the redesign: the editor is a full-height panel with sections, plain label
 
 ### 6.3 The batches in order
 
-The 65 batches in delivery order, generated from the batch records in [D3-screens.json](plan/D3-screens.json) (detail per batch in D3 §2.2). For each: what staff will notice, scope (screen ids), what it resolves, what must be answered first (bold in section 9) and what only shapes it later, the keep items and the tests that pin them, the checks beyond the standard nine, and the rollback. "Standard" rollback is section 6.1's.
+The 65 batches in delivery order, generated from the batch records in [D3-screens.json](plan/D3-screens.json) (detail per batch in D3 §2.2). For each: what staff will notice, scope (screen ids), what it resolves, what must be answered first (bold in section 9) and what only shapes it later, the keep items and the tests that pin them, the checks beyond the standard nine, and the rollback. The standard nine (section 6.1: analyze, tests without goldens, the five guards, the other pipeline checks, routes parity and SPA fallback, the release build, the size check, before and after pictures at 1440 and 390 px, the look by eye at 390 px) run on every batch; a batch with no "Checks beyond" line runs exactly those nine, and says so. "Standard" rollback is section 6.1's.
 
 **1. Batch 0.1 · Screenshot harness, before pictures and housekeeping** · risk low · 0 screens
 - *Staff notice:* Nothing you can see changes. We set up the camera that photographs every console screen at computer and phone width, take the "before" pictures, and tidy unused code.
 - *Scope:* no screen redesigned.
 - *Answer first:* D3-Q2, D3-Q3. *Shapes it later:* D2-Q3.
-- *Checks beyond the standard nine:* harness runs and writes docs/admin-redesign/screenshots/before/ (at least 222 images: 37 sections x 2 widths x 3 states) without a screen throwing; check_density passes after the one-line marker on quotation_new_flow.dart:139 (BL, commit f99db3c); tool/rules/ required strings extracted for every file the plan will touch (admin_hotel_desk.dart is read by 13 rigs); unused AdminColors/AdminSpacing/AdminRadius/AdminShadow/AdminType, AppMeter, MoneyText, ResponsivePage deleted with no analyzer issue.
+- *Checks beyond the standard nine:* harness runs and writes docs/admin-redesign/screenshots/before/ (at least 222 images: 37 sections x 2 widths x 3 states) without a screen throwing; check_density passes after the one-line marker on quotation_new_flow.dart:139 (BL, commit f99db3c); tool/rules/ required strings extracted for every file the plan will touch (admin_hotel_desk.dart is read by 13 rigs); unused AdminColors/AdminSpacing/AdminRadius/AdminShadow/AdminType, MoneyText and ResponsivePage deleted with no analyzer issue; AppMeter is kept until the batch that re-points test/golden_console_test.dart:124 (a golden test the analyzer still compiles), and is deleted in that same commit; all 76 tool/rules rigs run once under the Firestore emulator to record their starting state (section 6.1, check 4).
 - *Rollback:* Revert the commit. The harness lives in tool/shots/ (outside test/ and outside the app), so removing it changes nothing staff see.
 
 **2. Batch S1 · Safety repairs: quotations** · risk medium · 8 screens
@@ -1244,7 +1245,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Rollback:* Revert the commit. Note: reverting brings the silent faults back.
 
 **3. Batch S2 · Safety repairs: bookings and enquiries** · risk medium · 8 screens
-- *Staff notice:* Booking and enquiry changes no longer vanish without a word: each save waits, then says "Saved" or why not. A refund or price typed with a comma is no longer stored as 0. Uploaded PDFs open. Removing a cost line asks first.
+- *Staff notice:* Booking and enquiry changes no longer vanish without a word: each save waits, then says "Saved" or why not. With your yes to D3-Q6, a refund or price typed with a comma is no longer stored as 0. Uploaded PDFs open. Removing a cost line asks first.
 - *Scope:* G08-S17, G08-S18, G08-S20, G09-S5, G09-S11, G12-S12, G12-S16, G12-S20.
 - *Resolves:* 11 problems, blockers G08-P5, G08-P6, G08-P3, G08-P4, G08-P20, G08-P8, G09-P1, G09-P2, G12-P2, G12-P20, G12-P1.
 - *Held inside the batch until answered:* G08-P3, G08-P4, G08-P20 (for D3-Q6, BF-116).
@@ -1254,11 +1255,11 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Rollback:* Revert the commit. Note: reverting brings the silent faults back.
 
 **4. Batch S3 · Safety repairs: money boxes and silent switches in accounts and the website catalogue** · risk medium · 12 screens
-- *Staff notice:* Invoices, tax, cost lines, website rates and group fares can no longer save "85,000" as 0. The cash or bank box shows the account that will really be used. Show/hide switches and package saves say whether they worked.
+- *Staff notice:* With your yes to D3-Q6, invoices, tax, cost lines, website rates and group fares can no longer save "85,000" as 0. The cash or bank box shows the account the entry will really post to. Show/hide switches and package saves say whether they worked.
 - *Scope:* G10-S8, G10-S15, G10-S16, G11-S8, G11-S13, G13-S3, G13-S7, G13-S8, G13-S14, G13-S17, G13-S29, G13-S36.
 - *Resolves:* 13 problems, blockers G11-P61, G11-P1, G10-P6, G10-P4, G10-P8, G10-P2, G13-P2, G13-P3, G13-P4, G13-P8, G13-P21, G13-P25, G13-P1.
 - *Held inside the batch until answered:* G11-P61, G11-P1, G10-P6, G13-P2, G13-P3, G13-P1 (for D3-Q6, D3-Q7).
-- *Answer first:* D3-Q6, D3-Q7. *Shapes it later:* BF-18, BF-44, BF-90, BF-23, BF-64, BF-54.
+- *Answer first:* D3-Q6, D3-Q7. *Shapes it later:* BF-18, BF-44, BF-90, BF-23, BF-64, BF-54, PQ-3.
 - *Keeps:* KP-104, KP-105, KP-106, KP-107, KP-111, KP-118, KP-119, KP-135, KP-137, KP-138, KP-139, KP-141, KP-142, KP-143; tests kept green: import_refund_test.dart, doc_number_test.dart, booking_tax_split_test.dart, dashboard_and_aging_test.dart, finance_math_test.dart, fintxn_currency_test.dart, partymatch.test.mjs, parse_pkr_test.dart, docextract.test.mjs, b2cspeed.test.mjs, rules.test.mjs.
 - *Checks beyond the standard nine:* invoice_ledger_test, invoice_advance_test, finance_math_test pass; check_package_consistency unchanged (no sample data touched).
 - *Rollback:* Revert the commit. Note: reverting brings the silent faults back.
@@ -1271,7 +1272,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Answer first:* BF-19, BF-142, D3-Q6. *Shapes it later:* BF-18, BF-20, BF-83, BF-10, BF-12, BF-54, BF-133, BF-77.
 - *Keeps:* KP-073, KP-074, KP-079, KP-088, KP-093, KP-095, KP-096; tests kept green: fx_quote_cost_test.dart, pdf_gallery_test.dart, costingprivacy.test.mjs, vendorpull.test.mjs, quotedoc.test.mjs, gateway.test.mjs, apigates.test.mjs.
 - *Checks beyond the standard nine:* strings for admin_hotel_desk.dart extracted from the 13 tool/rules rigs before the edit; request_state_test, procurement_test, vendor_copy_test, desk_metrics_test pass; check_glossary passes.
-- *Rollback:* Revert the commit. Note: reverting brings the silent faults back.
+- *Rollback:* Revert the commit. Note: reverting brings the silent faults back. Once BF-142 is answered yes, values this batch has written under that answer stay as written after a revert, and the changelog says so.
 
 **6. Batch S5 · Safety repairs: sign-in and staff** · risk low · 4 screens
 - *Staff notice:* A new staff member stuck on "Could not check your access" can sign out; a failed staff save says what failed and what was already done; re-creating a login no longer shows a password that does not work; editing a paused sheet connection no longer switches it on.
@@ -1281,7 +1282,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Answer first:* D3-Q5. *Shapes it later:* BF-51, BF-52, BF-128.
 - *Keeps:* KP-145, KP-146, KP-160; tests kept green: permission_prereq_test.dart, booking_costs_test.dart, permissions_test.dart, phone_test.dart, staff_gate_test.dart.
 - *Checks beyond the standard nine:* staff_gate_test, console_states_test (pinned permission sentence) pass.
-- *Rollback:* Revert the commit. Note: reverting brings the silent faults back.
+- *Rollback:* Revert the commit. Note: reverting brings the silent faults back. Once D3-Q5 is answered yes, values this batch has written under that answer stay as written after a revert, and the changelog says so.
 
 **7. Batch 0.2 · Colours, type and the console theme (light and dark)** · risk medium · 8 screens
 - *Staff notice:* Every button, box, tab, menu and message in the console takes the new calm navy-and-white look at once. Dark mode keeps its shapes instead of switching to a different kit.
@@ -1319,17 +1320,18 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Staff notice:* Confirmed bookings and vouchers become one list with a "Vouchers issued" filter. Issuing a voucher asks first, shows its progress, and names the number it took. The voucher picker keeps working as today.
 - *Scope:* G04-S7, G04-S8, G04-S9, G04-S10, G04-S11, G04-S19, G04-S20.
 - *Resolves:* 25 problems, blockers G04-P2, G04-P29.
-- *Answer first:* nothing. *Shapes it later:* BF-08, BF-100, BF-87.
+- *Answer first:* nothing. *Shapes it later:* BF-08, BF-100, BF-87, PQ-2 (lines on an invoice raised from a quotation booking).
 - *Keeps:* KP-021, KP-024, KP-025, KP-026, KP-057, KP-058, KP-059, KP-060, KP-061, KP-062, KP-100; tests kept green: quotation_console_phase1_test.dart, phase1_wizard_test.dart, d09_local_pdf_test.dart, phase1_goldens_test.dart, quotation_phase2_test.dart, quotation_adapter_test.dart, document_theme_test.dart, quotationadapter.test.mjs, quotationnative2.test.mjs, quotationnative5.test.mjs, bookingvoucher.test.mjs, gateway.test.mjs, rules.test.mjs.
 - *Checks beyond the standard nine:* voucher_pdf_test, voucher_pdf_button_test, check_vouchers pass; voucher requests still carry no amounts (KP-059).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **12. Batch 3 · Quotations › Rates** · risk low · 6 screens
-- *Staff notice:* The rate lists become plain read-only tables that say the workbook is where rates change; people who cannot use them no longer see the tab.
+- *Staff notice:* The rate lists become plain read-only tables that say the workbook is where rates change; people who cannot use them see a plain no-access page, and stop seeing the tab only once you answer D3-Q4.
 - *Scope:* G04-S12, G04-S13, G04-S14, G04-S15, G04-S16, G04-S22.
 - *Resolves:* 9 problems.
-- *Answer first:* nothing. *Shapes it later:* BF-103.
-- *Keeps:* KP-012; tests kept green: phase1_goldens_test.dart, phase1_wizard_test.dart, quotation_adapter_test.dart, quotationnative.test.mjs.
+- *Answer first:* nothing. *Shapes it later:* BF-103, D3-Q4 (whether the Rates tab is hidden, KP-027).
+- *Keeps:* KP-012, KP-027; tests kept green: phase1_goldens_test.dart, phase1_wizard_test.dart, quotation_adapter_test.dart, quotationnative.test.mjs.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **13. Batch 4 · New quotation: the guided popup** · risk low · 2 screens
@@ -1427,6 +1429,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 17 problems.
 - *Answer first:* N1. *Shapes it later:* BF-118, BF-105.
 - *Keeps:* KP-124, KP-125, KP-128, KP-129; tests kept green: b2cspeed.test.mjs.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **24. Batch 15 · Enquiry record** · risk high · 7 screens
@@ -1462,6 +1465,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 8 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-112, BF-57.
 - *Keeps:* KP-132; tests kept green: marketing_perf_test.dart.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **28. Batch 19 · Bookings list and calendar** · risk medium · 10 screens
@@ -1480,7 +1484,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Answer first:* nothing. *Shapes it later:* BF-84, BF-31, BF-85, BF-70, BF-32, BF-30, N3, N6, N7.
 - *Keeps:* KP-038, KP-041, KP-042, KP-044, KP-045, KP-051, KP-062; tests kept green: booking_lens_test.dart, booking_costs_test.dart, bookingvoucher.test.mjs.
 - *Checks beyond the standard nine:* booking_crm_test, booking_lifecycle_test pass; cost and margin still hidden from people without accounts.costing (KP-047).
-- *Rollback:* standard (revert the merge commit; nothing stored changed)
+- *Rollback:* standard (revert the merge commit; nothing stored changed until N3 or BF-31 is answered). Once N3 or BF-31 is answered yes, values this batch has written under that answer stay as written after a revert, and the changelog says so.
 
 **30. Batch 21 · Booking documents and costs** · risk medium · 7 screens
 - *Staff notice:* Documents show every earlier version and open in a new tab; costs say what removing a line will do and ask first.
@@ -1542,6 +1546,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 10 problems, blockers G05-P6.
 - *Answer first:* BF-17. *Shapes it later:* BF-16, BF-18, BF-83.
 - *Keeps:* KP-072, KP-079, KP-083, KP-100; tests kept green: quotedoc.test.mjs, quotation_console_phase1_test.dart, gateway.test.mjs, rules.test.mjs.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **37. Batch 28 · Sending to suppliers, messages log, delete** · risk medium · 3 screens
@@ -1569,14 +1574,15 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Answer first:* nothing. *Shapes it later:* BF-133, BF-134, BF-142, BF-66, BF-72, BF-65, BF-135.
 - *Keeps:* KP-085, KP-086, KP-087, KP-088, KP-089, KP-090, KP-091, KP-092, KP-093; tests kept green: vendorhealth.test.mjs, staff_list_timestamp_sweep_test.dart, apigates.test.mjs, leadsheet.test.mjs, sharing.test.mjs, migratetab.test.mjs, headerplan.test.mjs, migrateexec.test.mjs, gateway.test.mjs.
 - *Checks beyond the standard nine:* vendor_copy_test, vendor_urls_test pass; sheet addresses still shown only as configured / not configured (KP-086).
-- *Rollback:* standard (revert the merge commit; nothing stored changed)
+- *Rollback:* standard (revert the merge commit; nothing stored changed until BF-142 is answered). Once BF-142 is answered yes, values this batch has written under that answer stay as written after a revert, and the changelog says so.
 
 **40. Batch 31 · Hotels** · risk low · 2 screens
 - *Staff notice:* Hotels get search and a row menu; loading no longer looks like "no hotels".
 - *Scope:* G06-S23, G06-S24.
 - *Resolves:* 7 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-122, N10.
-- *Keeps:* KP-088; tests kept green: .
+- *Keeps:* KP-088; tests kept green: none pin these items; the before and after pictures and a reviewer reading the diff hold them (section 7.2).
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **41. Batch 32 · Delivery** · risk medium · 4 screens
@@ -1585,6 +1591,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 6 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-94, BF-107.
 - *Keeps:* KP-086, KP-101; tests kept green: apigates.test.mjs, leadsheet.test.mjs, sharing.test.mjs, delivery_test.dart, fanout.test.mjs, gateway.test.mjs.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **42. Batch 33 · Procurement settings** · risk high · 7 screens
@@ -1611,16 +1618,17 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 14 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-36, N8.
 - *Keeps:* KP-111, KP-112, KP-113; tests kept green: partymatch.test.mjs, parse_pkr_test.dart, docextract.test.mjs.
-- *Rollback:* standard (revert the merge commit; nothing stored changed)
+- *Checks:* the standard nine only (section 6.1).
+- *Rollback:* standard (revert the merge commit; nothing stored changed until N8 is answered). Once N8 is answered yes, values this batch has written under that answer stay as written after a revert, and the changelog says so.
 
 **45. Batch 36 · Record a transaction and accounting entries** · risk high · 9 screens
 - *Staff notice:* Saving an accounting entry now shows its reference ("Saved as MF-VCH-…") inside the form; approving is a confirmed, reported action; the register is called "Accounting entries" so "voucher" keeps its travel meaning.
 - *Scope:* G04-S21, G10-S3, G10-S4, G10-S5, G10-S6, G10-S7, G10-S8, G10-S30, G11-S9.
 - *Resolves:* 24 problems, blockers G10-P4.
-- *Answer first:* nothing. *Shapes it later:* BF-35, BF-38, BF-39, BF-40, BF-23.
+- *Answer first:* nothing. *Shapes it later:* BF-35, BF-38, BF-39, BF-40, BF-23, PQ-3 (posting to a switched-off cash account).
 - *Keeps:* KP-063, KP-104, KP-106, KP-107, KP-108, KP-109, KP-110, KP-111; tests kept green: voucher_pdf_button_test.dart, import_refund_test.dart, doc_number_test.dart, dashboard_and_aging_test.dart, finance_math_test.dart, fintxn_currency_test.dart, rules.test.mjs, partymatch.test.mjs, parse_pkr_test.dart, docextract.test.mjs.
 - *Checks beyond the standard nine:* finance_math_test passes; MF-VCH numbering and the debit/credit map unchanged (KP-104, KP-106).
-- *Rollback:* standard (revert the merge commit; nothing stored changed)
+- *Rollback:* standard (revert the merge commit; nothing stored changed unless PQ-3 is answered (b)). Once PQ-3 is answered (b), values this batch has written under that answer stay as written after a revert, and the changelog says so.
 
 **46. Batch 37 · Statements and journal** · risk medium · 7 screens
 - *Staff notice:* Statements open as pages with a Close or Back, and say which departments they include; a journal waiting for approval is never called "posted".
@@ -1628,6 +1636,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 15 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-45, BF-39.
 - *Keeps:* KP-109, KP-113, KP-122; tests kept green: rules.test.mjs.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **47. Batch 38 · Bank and cash, matching the bank statement** · risk medium · 2 screens
@@ -1635,7 +1644,8 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G10-S2, G11-S28.
 - *Resolves:* 9 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-41, BF-42, N9.
-- *Keeps:* KP-123; tests kept green: .
+- *Keeps:* KP-123; tests kept green: none pin these items; the before and after pictures and a reviewer reading the diff hold them (section 7.2).
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **48. Batch 39 · Money overview and reports** · risk medium · 7 screens
@@ -1644,6 +1654,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 9 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-29, BF-34, BF-41, BF-57, BF-144.
 - *Keeps:* KP-102, KP-113; tests kept green: dashboard_and_aging_test.dart.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **49. Batch 40 · Booking file profit and package costs** · risk medium · 6 screens
@@ -1652,6 +1663,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 16 problems, blockers G10-P2, G10-P6, G10-P8.
 - *Answer first:* nothing. *Shapes it later:* BF-23, BF-37, BF-46, BF-28, BF-29.
 - *Keeps:* KP-103, KP-104, KP-105, KP-114; tests kept green: import_refund_test.dart, doc_number_test.dart, booking_tax_split_test.dart.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **50. Batch 41 · Accounts setup: chart of accounts, tax and charges, document wording, finance permissions** · risk high · 12 screens
@@ -1659,7 +1671,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G10-S18, G10-S19, G10-S20, G11-S10, G11-S13, G11-S14, G11-S15, G11-S16, G11-S17, G11-S18, G11-S19, G11-S20.
 - *Resolves:* 19 problems, blockers G11-P1.
 - *Answer first:* nothing. *Shapes it later:* BF-54, BF-43, BF-44, BF-55, BF-56, BF-36.
-- *Keeps:* KP-028, KP-114, KP-120, KP-121; tests kept green: .
+- *Keeps:* KP-028, KP-114, KP-120, KP-121; tests kept green: none pin these items; the before and after pictures and a reviewer reading the diff hold them (section 7.2).
 - *Checks beyond the standard nine:* document PDFs unchanged (KP-121): the nine Document Branding keys untouched.
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
@@ -1669,6 +1681,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 13 problems, blockers G13-P4.
 - *Answer first:* nothing. *Shapes it later:* BF-123, BF-64, BF-47, BF-74, BF-71.
 - *Keeps:* KP-135, KP-139, KP-140, KP-143, KP-144; tests kept green: rules.test.mjs.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **52. Batch 43 · Group fares** · risk medium · 4 screens
@@ -1677,6 +1690,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 10 problems, blockers G13-P3, G13-P8.
 - *Answer first:* nothing. *Shapes it later:* BF-90, BF-121, BF-18, BF-123, BF-59.
 - *Keeps:* KP-135, KP-136, KP-137, KP-138, KP-140, KP-143; tests kept green: rules.test.mjs.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **53. Batch 44 · Price list** · risk medium · 6 screens
@@ -1684,7 +1698,8 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G13-S10, G13-S11, G13-S12, G13-S13, G13-S14, G13-S15.
 - *Resolves:* 6 problems, blockers G13-P2.
 - *Answer first:* nothing. *Shapes it later:* BF-18, BF-123, BF-103.
-- *Keeps:* KP-140; tests kept green: .
+- *Keeps:* KP-140; tests kept green: none pin these items; the before and after pictures and a reviewer reading the diff hold them (section 7.2).
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **54. Batch 45 · Visas** · risk low · 3 screens
@@ -1692,7 +1707,8 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G13-S16, G13-S17, G13-S18.
 - *Resolves:* 5 problems, blockers G13-P25.
 - *Answer first:* nothing. *Shapes it later:* BF-73, BF-123.
-- *Keeps:* KP-140, KP-142; tests kept green: .
+- *Keeps:* KP-140, KP-142; tests kept green: none pin these items; the before and after pictures and a reviewer reading the diff hold them (section 7.2).
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **55. Batch 46 · Website content** · risk medium · 17 screens
@@ -1700,7 +1716,8 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G13-S19, G13-S20, G13-S21, G13-S22, G13-S23, G13-S24, G13-S25, G13-S26, G13-S27, G13-S28, G13-S29, G13-S30, G13-S31, G13-S32, G13-S33, G13-S34, G13-S35.
 - *Resolves:* 13 problems, blockers G13-P21.
 - *Answer first:* nothing. *Shapes it later:* BF-123, BF-126, BF-54.
-- *Keeps:* KP-140; tests kept green: .
+- *Keeps:* KP-140; tests kept green: none pin these items; the before and after pictures and a reviewer reading the diff hold them (section 7.2).
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **56. Batch 47 · Import from a file** · risk low · 2 screens
@@ -1708,7 +1725,8 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G13-S36, G13-S37.
 - *Resolves:* 2 problems, blockers G13-P1.
 - *Answer first:* D3-Q7. *Shapes it later:* BF-121.
-- *Keeps:* KP-141; tests kept green: .
+- *Keeps:* KP-141; tests kept green: none pin these items; the before and after pictures and a reviewer reading the diff hold them (section 7.2).
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **57. Batch 48 · Campaign pages: list and cards** · risk medium · 5 screens
@@ -1717,16 +1735,17 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 12 problems, blockers G12-P1.
 - *Answer first:* nothing. *Shapes it later:* BF-91, BF-75, BF-112.
 - *Keeps:* KP-130, KP-131; tests kept green: campaign_service_key_test.dart, campaign_content_keys_test.dart, rules.test.mjs.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **58. Batch 49 · Campaign page editor** · risk high · 6 screens
 - *Staff notice:* The campaign editor becomes a full-height panel with sections, asks before throwing away typing, and says which changes go live at once.
 - *Scope:* G12-S23, G12-S24, G12-S25, G12-S26, G12-S27, G12-S28.
 - *Resolves:* 20 problems.
-- *Answer first:* nothing. *Shapes it later:* BF-91, BF-119, BF-120.
+- *Answer first:* nothing. *Shapes it later:* BF-91, BF-119, BF-120, PQ-1.
 - *Keeps:* KP-130; tests kept green: campaign_service_key_test.dart, campaign_content_keys_test.dart.
 - *Checks beyond the standard nine:* campaign_form_data_test, campaign_content_keys_test, campaign_form_spec_test, check_campaign_fields pass; campaignlead and campaignseo rigs pass.
-- *Rollback:* standard (revert the merge commit; nothing stored changed)
+- *Rollback:* standard (revert the merge commit; nothing stored changed until PQ-1 is answered). Once PQ-1 is answered yes, values this batch has written under that answer stay as written after a revert, and the changelog says so.
 
 **59. Batch 50 · Staff and access** · risk high · 7 screens
 - *Staff notice:* Adding a staff member becomes one guided sequence that shows exactly what was created; suspending and deleting ask first and say what happens.
@@ -1752,6 +1771,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 17 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-126, BF-138, BF-77.
 - *Keeps:* KP-150, KP-153; tests kept green: configreport.test.mjs, rules.test.mjs.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **62. Batch 53 · Message templates (staff and supplier)** · risk medium · 6 screens
@@ -1760,6 +1780,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 25 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-92, BF-140.
 - *Keeps:* KP-099, KP-152; tests kept green: wavariables.test.mjs, server.test.mjs.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **63. Batch 54 · Lead sheets** · risk medium · 7 screens
@@ -1768,6 +1789,7 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Resolves:* 14 problems, blockers G14-P40.
 - *Answer first:* nothing. *Shapes it later:* BF-127, BF-128, BF-65.
 - *Keeps:* KP-151; tests kept green: apigates.test.mjs, leadsync.test.mjs.
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **64. Batch 55 · Activity log** · risk low · 5 screens
@@ -1775,14 +1797,15 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 - *Scope:* G02-S21, G02-S22, G02-S23, G02-S24, G02-S25.
 - *Resolves:* 9 problems.
 - *Answer first:* nothing. *Shapes it later:* BF-94, BF-107.
-- *Keeps:* KP-154; tests kept green: .
+- *Keeps:* KP-154; tests kept green: none pin these items; the before and after pictures and a reviewer reading the diff hold them (section 7.2).
+- *Checks:* the standard nine only (section 6.1).
 - *Rollback:* standard (revert the merge commit; nothing stored changed)
 
 **65. Batch 56 · Trim and lower the budgets** · risk low · 0 screens
 - *Staff notice:* Nothing changes on screen. Old code is deleted and the size limits are lowered to the new measurements.
 - *Scope:* no screen redesigned.
-- *Answer first:* nothing.
-- *Checks beyond the standard nine:* main.dart.js.br below 1,007,011 B after AppTheme.console's console block leaves the first-loaded file; console part budget lowered to the measured size (D2-Q3).
+- *Answer first:* PQ-4 (taking AppTheme.console out of lib/core/theme/app_theme.dart and lib/core/routing/app_router.dart; if refused, this batch trims only inside the console).
+- *Checks beyond the standard nine:* with PQ-4 (a): main.dart.js.br below 1,007,011 B after AppTheme.console's console block leaves the first-loaded file, test/console_theme_test.dart re-pointed in the same commit, check_routes_parity and check_spa_fallback re-run because the public router changes; console part budget lowered to the measured size (D2-Q3).
 - *Rollback:* Revert the commit; the old pieces return unused.
 
 ---
@@ -1794,18 +1817,18 @@ The 65 batches in delivery order, generated from the batch records in [D3-screen
 **Never changed, by any batch:**
 - **Numbering formats**: MFLY-<TYPE>-<YEAR>-<NNNN>, MFLY-BKG, MFLY-VCH, MF-BKG, MF-INV, MF-INV-B2B, RCP, -ADV, -TAX, -REFUND, MF-VCH, MF-VCH-BK, MF-FILE, JV, MF-IMP and the request numbers. The reference chip displays numbers exactly as issued. The lines that make document numbers are excluded from every sweep (DS2 §12). BF-09 (numbers made in the browser) is not touched by any screen batch.
 - **Pricing maths and voucher money rules**: no screen recomputes a price; vouchers stay price-free (refused if they carry amounts); `admin_providers.dart` is not touched. The money box only stops a save that would have stored a different number from the one typed.
-- **Error codes**: kept; only the words around them change, with the code behind "Details".
+- **Error codes**: kept and shown as received, with the received message and the gateway job id where there is one (KP-060, KP-100); plain words are added above them, never in their place.
 - **Backend contract**: every `POST /admin/gateway` action and payload, `POST /admin/voucher/<id>`, and the order of calls in sections 5.1 to 5.4. Status, client type, discount type, rate basis and voucher scope are sent as their display labels, so on-screen renames go through a display map, never the sent value.
 - **PDFs**: the Premium and Simple designs and themes, the seven PDF files, the invoice, statement and voucher PDFs and the nine Document wording keys. **The Urdu / English pre-print language question** (`print_language.dart`) and where it asks (KP-009).
 - **Brand**: navy #102748, blue #004577, ice blue #0E7BDA; Montserrat and Nunito from `assets/google_fonts`; English only.
 - **Permission gates**: all 37 exactly as today (D1 Appendix A); cost and margin hidden in Bookings and shown in Supplier requests; the quotation list's role scope.
-- **Scope**: `lib/features/admin/` and the console's own design files only. Not `server/`, `firestore.rules`, `tool/seo`, the public routes or the staff Android app. Two exceptions need a yes first: D2-Q2 (a new block in `tokens.dart`) and D3-Q7 (the import dialog in `lib/core/utils/export/`). D2-Q3 and D2-Q4 add to build checks, never loosen them.
+- **Scope**: `lib/features/admin/` and the console's own design files. Not `server/`, `firestore.rules`, `tool/seo`, the public routes or the staff Android app. Outside the console folder, only these, each named in its batch: tests in `test/` and rigs in `tool/rules/` re-pointed where a pinned word changes on purpose (never loosened); the screenshot harness in `tool/shots/`; the owner's two documents in `docs/` (check_owner_docs). **Need a yes first:** D2-Q2 (a new block in `lib/core/design/tokens.dart`), D3-Q7 (`lib/core/utils/export/`), D2-Q3 and D2-Q4 (additions to `tool/build/`), and **PQ-4 for batch 56: moving AppTheme.console out of `lib/core/theme/app_theme.dart` and `lib/core/routing/app_router.dart` (the public router; route parity and SPA fallback re-run); if refused, batch 56 trims only inside the console.**
 - **Guards**: `check_glyphs`, `check_toolbars`, `check_contrast`, `check_motion` and `check_package_consistency` stay green, with every other pipeline check; the first-loaded bundle stays at or below 1,007,011 bytes of its 1,050,000 budget ("trim, never raise").
 - **Business rules**: nothing that looks like a bug but might be business logic is fixed silently; it is a BF question, and until answered the screen shows today's behaviour in honest words.
 
 ### 7.2 The keep list, with the tests that pin them
 
-All 172 keep items ([KP](audit/KP-keep-list.md); per flow: Quotation 32, Booking 24, Voucher 7, Procurement 38, Accounts 22, Leads and marketing 11, Catalogue 10, Staff and settings 10, Shell 18) are restyled, never removed: the behaviour, its words and its stored values stay; only the look changes, in the batch shown. **64 have no test**; for those the before and after pictures and a reviewer reading the diff hold them, and a test is added in the batch where one is cheap. The eight the request names come first.
+All 172 keep items ([KP](audit/KP-keep-list.md); per flow: Quotation 32, Booking 24, Voucher 7, Procurement 38, Accounts 22, Leads and marketing 11, Catalogue 10, Staff and settings 10, Shell 18) are restyled, never removed: the behaviour, its words and its stored values stay; only the look changes, in the batch shown. **Deliberate exceptions, each re-pointing its pin in the same commit:** KP-155 labels (only if N1 is not (c)); KP-161 toggle moves from the top bar into the account menu (key `mf.console.dark` unchanged), and is removed only if D2-Q1 is (b), which would knowingly drop a keep item; KP-162 dialog becomes a panel (strings kept); KP-168 AdminTopBar loses its Back/Forward parameters; KP-017 labels lose their capitals; KP-027 Rates tab hidden only after D3-Q4; KP-001 autosave starts only after the draft choice when a draft already exists (S1). **64 have no test**; for those the before and after pictures and a reviewer reading the diff hold them, and a test is added in the batch where one is cheap. The eight the request names come first.
 
 | Keep item | What must stay (shortened; full text in KP) | Batch | Pinned by |
 |---|---|---|---|
@@ -2016,7 +2039,7 @@ All 172 keep items ([KP](audit/KP-keep-list.md); per flow: Quotation 32, Booking
 - **D3-Q1. How do finished batches reach the live console?** The deploy has not succeeded since 2 October, and a successful run would also publish two months of unpublished database rules. (a) **Recommended:** first compare the live rules and test away from the live database, then release batch by batch with your approval; (b) build and check now, decide releases later (nothing goes live meanwhile).
 - **D3-Q2. May the "after" pictures of filled screens use obviously invented sample data** ("Sample Customer A", amounts marked SAMPLE), kept with the camera and never in the app or the website? (a) **Recommended: yes**; (b) no: only empty, loading and error states are photographed.
 - **D3-Q3. Seven screens cannot be photographed offline** (Settings, booking detail, lead documents, campaign routing, procurement sub-dialogs, the lockout screen, sign-in). (a) **Recommended:** photograph them through a test browser, with no app change; (b) add small hooks to their code, only inside the batch that touches them anyway.
-- **D2-Q3. Add a size limit for the console's own part** at today's 394,518 bytes, lowered after each trim? (a) **Recommended: yes**, with a written allowance of at most 20 KB during batches 0.3 and 0.4; (b) no limit.
+- **D2-Q3. Add a size limit for the console's own part** at today's 394,518 bytes, lowered after each trim? (a) **Recommended: yes**, with a written allowance of at most 20 KB during batches 0.3 and 0.4, paid back by the end of the last screen batch (target end state at or below 394,518 bytes); (b) no limit.
 
 ### 9.2 Before the safety repairs (each holds only its own items)
 
@@ -2033,15 +2056,16 @@ All 172 keep items ([KP](audit/KP-keep-list.md); per flow: Quotation 32, Booking
 - **D2-Q1 (= N12). Dark mode**: (a) **Recommended: finish it** with a full dark set (it is on the keep list); (b) remove the switch.
 - **D2-Q2. Where the ten new colours are declared** so the contrast check measures them: (a) **Recommended:** a new block in the locked brand token file, changing no existing line; (b) the console's own file, added to the check.
 - **D2-Q4. Two small check extensions** so the toolbar and motion rules see the new parts: (a) **Recommended: yes**; (b) no: held by eye and pictures.
-- **D3-Q4. A button someone may not use**: (a) **Recommended:** hide what they can never do in their role; grey, with one line saying why and whom to ask, what they could do with a permission they lack; (b) always hide; (c) always grey with the reason. Which buttons fall where is BF-54.
+- **D3-Q4. A button someone may not use**: (a) **Recommended:** hide what they can never do in their role; grey, with one line saying why and whom to ask, what they could do with a permission they lack; (b) always hide; (c) always grey with the reason. Which buttons fall where is BF-54. **Whatever the answer, these keep today's form unless you name them in BF-54: KP-067 (Need booking, Payment received, email quotation: greyed, not hidden), KP-062 ('Open voucher' visible on the desk), KP-038 (Bookings write actions hidden from view-only staff). A change to any of them re-points its pinned test in the same commit.**
 
 ### 9.4 Before a specific batch (the batch waits)
 
 - **N2 (batch 9). Page addresses**: (a) **Recommended:** `/admin?s=…`, no server change; (b) `/admin/<section>`, a separate approved server change.
-- **N1 (batch 10). The sidebar**: (a) **Recommended:** five groups with the words in section 2.2; (b) five groups with your changes to the words; (c) keep today's order and names, only fold the groups.
+- **N1 (batches 10 and 14). The sidebar**: (a) **Recommended:** five groups with the words in section 2.2; (b) five groups with your changes to the words; (c) keep today's order and names, only fold the groups.
 - **BF-10 (batch 26). Who may approve a supplier quote**, given that approval also writes a bill into the accounts? (a) desk staff approve; the bill waits for Accounts to post, and the message says so; (b) only Accounts or the owner; (c) desk staff approve and the bill is posted for them (a server change).
 - **BF-17 (batch 27). "Need booking" and "Payment received"**: (a) enforce the order and once only (screen only); (b) not enforced, but a second press asks "already sent at <time>, send again?"; (c) no change.
 - **BF-19 (batch 34)**: as in 9.2.
+- **PQ-4 (batch 56, new).** The final trim would take the console's theme out of two shared files outside the console folder (`lib/core/theme/app_theme.dart` and the public router `lib/core/routing/app_router.dart`), so the file every visitor downloads gets a little smaller. (a) **Recommended: yes**, with route parity and the SPA fallback re-run and `test/console_theme_test.dart` re-pointed in the same commit; (b) no: batch 56 trims only inside the console and the first file stays as it is.
 
 ### 9.5 Before a single button or link (the batch ships without it)
 
@@ -2050,11 +2074,13 @@ All 172 keep items ([KP](audit/KP-keep-list.md); per flow: Quotation 32, Booking
 - **N6 (batch 20).** May staff correct a booking's customer details and reassign it? (a) yes; (b) owner and managers only; (c) no.
 - **N7 (batch 20).** May a service added by mistake be removed when no voucher was issued for it? (a) yes; (b) only marked Cancelled, with clearer words.
 - **N8 (batch 35).** May accounts, customers and suppliers be archived (hidden from pickers, history kept)? (a) yes; (b) no.
-- **N9 (batch 38).** May "Finish matching" a bank statement save a record (date, closing balance, ticked entries)? (a) yes; (b) no: matching stays tick by tick.
+- **N9 (batch 38).** May "Finish matching" a bank statement save a record (date, closing balance, ticked entries)? (a) yes: this needs a new stored record and a database-rule change, a separate approved change outside this redesign; batch 38 ships with (b) until it lands; (b) no: matching stays tick by tick.
 - **N10 (batch 31).** Hotels in Supplier requests: (a) delete, confirmed; (b) hide only, with search.
 - **N11 (batches 16, 17).** May invoices and receipts be sent to the customer on WhatsApp or email from the console? (a) yes, with the amount; (b) yes, without; (c) no.
 - **N5** is withdrawn (section 3.8) unless batch 1's phone pictures show the row icons do not fit.
 - **PQ-1 (batch 49, new).** Two campaign-editor faults whose repair changes what is saved: "Back to the default" does not really reset the questions (FE-3), and a Save made after a colleague paused or published puts the old status back (FE-13). Repair both as faults? (a) yes; (b) only warn on screen, as the plan does until you answer.
+- **PQ-2 (batch 2, new).** "Raise invoice" from a quotation booking opens the invoice form with the customer and the quotation number. Which money goes on the invoice? (a) the quotation's net total as one line; (b) one line per block with each block's total, and the whole-quotation discount (including "Round To Total", KP-015) as its own line; (c) no amounts: staff type the lines, as today. Either way, say whether the invoice form's own discount and "Tax / fees" boxes start empty, so nothing is counted twice. Until you answer, the form opens with no amounts.
+- **PQ-3 (batch S3 and 36, new).** When the "Cash" account is switched off or no longer marked as a cash or bank account, a receipt, payment or expense still posts to Cash today, while the box showed a different account (G10-P4). (a) keep posting to Cash, and the box says so (what batch S3 does now); (b) the entry must choose an account that is switched on, and Save waits until one is chosen. This changes where money is posted, so it waits for you.
 
 ### 9.6 Questions that shape a batch later
 
@@ -2072,6 +2098,12 @@ Answer any time; each batch shows today's behaviour in honest words until then. 
 | **BF-82** | Should "Paid Closed" create a booking, and should backwards moves stop? | (a) both (server change for the first); (b) only stop backwards moves; (c) only explain which statuses create a booking; (d) no change | batch 7 |
 | **BF-89** | Keep the quotation tile counts, and make a tap show the same rows the tile counts? | (a) yes; (b) keep exactly as today | batch 1 |
 | **BF-57** | Should ordinary staff see only their own department's money figures? | (a) own department, performance for managers and owner; (b) department totals yes, colleagues' performance no; (c) no change | batch 13 |
+| **BF-35** | Should an entry need a second person's approval even when its author can approve? | (a) yes, nobody approves their own entry; (b) keep self-approval, but record who posted every journal | batch 36 |
+| **BF-45** | Should statements open showing all departments? | (a) yes, 'Visas only' still one tap away; (b) keep 'Visas only' as the default | batch 37 |
+| **BF-51** | How should a new staff member confirm their email before first use? | (a) a confirmation link and a 'Confirm your email' step; (b) 'Forgot password?', with the console explaining it; (c) Google sign-in (outside the UI layer) | batches S5, 8 (blocker G01-P1: Sign out ships now) |
+| **BF-52** | When the email already has a login, should 'User created' say so and offer a reset link instead of showing a new password? | (a) yes; (b) no change | batches S5, 50 |
+| **BF-53** | Should the department-only sections stay department-only? | (a) yes, and the permission editor shows which sections a tick cannot open; (b) no, move them to permission ticks (database rule change, outside the UI layer) | batches 10, 50 (gates unchanged either way) |
+| **BF-55** | For the permission screens, which do you want? | (a) show only the ticks that really work, the rest 'not enforced yet'; (b) make every tick work (server checks a separate job); (c) leave as is | batches 41, 50 |
 | **BF-08** | Pressing "Issue voucher" again for the same quotation booking: | (a) return the voucher already issued; (b) a new number, but ask "Issue a replacement voucher?" | batch 2 |
 | **BF-100** | Is a printable quotation voucher needed before the redesign ships? | (a) yes (server work, separate approval); (b) later | batch 2 |
 | **BF-91** | Should a live campaign get "Publish changes" without pausing? | (a) yes; (b) no, pause first | batch 49 |
@@ -2091,4 +2123,31 @@ Answer any time; each batch shows today's behaviour in honest words until then. 
 | BF-158 | Should a campaign enquiry held on the desk still be announced at once? | (a) yes (server change, separate approval); (b) no, as today | outside the console; batch 49 says so |
 | BF-159 | Should Duplicate copy the original's questions? | (a) yes, and warn when routing cannot be read; (b) start from the standard questions, and say so | batch 48 |
 
-Every other BF question (BF-02 to BF-159 not named above) is placed in the batch it shapes: BF-01 to BF-144 in section 6.3 ("shapes it later"), BF-145 to BF-159 in section 4.9. Two are touched by no screen batch: **BF-09** (numbers made in the browser can clash; a check would be data-layer work, formats unchanged) and **BF-14** (which department an unrecognised supplier bill is booked to; it sits inside the approve chain the screens call unchanged).
+Every other BF question waits in the batch it shapes, which ships today's behaviour in honest words until you answer (full entries in [BF](audit/BF-business-flags.md); BF-145 to BF-159 are also placed in section 4.9): BF-68 (batches S1, 5); BF-32 (batches S2, 20); BF-33 (batches S2, 22); BF-37 (batches S2, 21, 40); BF-75 (batches S2, 48); BF-86 (batches S2, 15, 22); BF-118 (batches S2, 14, 15); BF-23 (batches S3, 36, 40); BF-44 (batches S3, 41); BF-64 (batches S3, 42); BF-90 (batches S3, 43); BF-12 (batches S4, 26); BF-20 (batches S4, 0.4, 34); BF-77 (batches S4, 33, 52); BF-83 (batches S4, 25, 27); BF-133 (batches S4, 30); BF-128 (batches S5, 34, 54); BF-104 (batch 0.4); BF-136 (batches 0.4, 29); BF-49, BF-50, BF-80 (batch 1); BF-58 (batches 1, 11); BF-87 (batch 2); BF-103 (batches 3, 44); BF-69 (batch 5); BF-99 (batches 5, 7); BF-03, BF-04, BF-05, BF-06 (batch 6); BF-02, BF-07, BF-81, BF-95, BF-96, BF-98 (batch 7); BF-63 (batches 8, 50); BF-108 (batches 8, 9); BF-79 (batches 11, 19, 23, 24); BF-60, BF-109, BF-125 (batches 12, 51); BF-107 (batches 12, 32, 55); BF-34 (batches 13, 39); BF-61, BF-106, BF-110, BF-111 (batch 13); BF-74 (batches 13, 42); BF-105 (batch 14); BF-101, BF-102 (batch 15); BF-25, BF-26, BF-27, BF-78 (batch 16); BF-43 (batches 17, 41); BF-112 (batches 18, 48); BF-115 (batches 19, 22); BF-30, BF-70, BF-85 (batch 20); BF-29 (batches 21, 23, 39, 40); BF-117 (batch 21); BF-113, BF-114 (batch 23); BF-88 (batches 24, 25); BF-143 (batches 24, 33); BF-11, BF-13, BF-15, BF-97, BF-130, BF-131, BF-132 (batch 26); BF-16 (batch 27); BF-94 (batches 28, 32, 55); BF-129 (batch 28); BF-134 (batches 28, 30); BF-137 (batch 29); BF-65 (batches 30, 54); BF-66, BF-72, BF-135 (batch 30); BF-122 (batch 31); BF-21 (batches 33, 34); BF-93, BF-139 (batch 33); BF-138 (batches 33, 52); BF-140 (batches 33, 53); BF-36 (batches 35, 41); BF-38, BF-40 (batch 36); BF-39 (batches 36, 37); BF-41 (batches 38, 39); BF-42 (batch 38); BF-144 (batch 39); BF-28, BF-46 (batch 40); BF-56 (batches 41, 50); BF-47, BF-71 (batch 42); BF-59 (batch 43); BF-121 (batches 43, 47); BF-73 (batch 45); BF-126 (batches 46, 52); BF-119, BF-120 (batch 49); BF-62, BF-67 (batch 50); BF-48, BF-76, BF-124, BF-141 (batch 51); BF-92 (batch 53); BF-127 (batch 54). Two are touched by no screen batch: **BF-09** (numbers made in the browser can clash; a check would be data-layer work, formats unchanged) and **BF-14** (which department an unrecognised supplier bill is booked to; it sits inside the approve chain the screens call unchanged).
+
+---
+
+## 10. How this plan was checked
+
+**In plain words.** After the plan was written, two independent reviewers ("skeptics") read it against the audit and the code and raised 30 objections. Each one was checked again here, against the cited file and line, before anything changed. 29 held as written and were applied; one was applied in part, because its deadline would have stopped work on an expected outcome (the size allowance, below). None was rejected outright. The checks found four kinds of fault, and each is now closed:
+- **Business rules the plan had decided by itself.** The Saudi seed (now held for BF-75), the money that goes on an invoice raised from a quotation booking (now **PQ-2**), and where a receipt posts when the Cash account is switched off (now **PQ-3**). The screens show today's behaviour honestly until you answer.
+- **Keep items the plan would have changed without saying so.** Buttons that tests pin as greyed or visible (KP-067, KP-062, KP-038), labels pinned in capitals, the Rates tab, the error text and job id staff read today (KP-060, KP-100). Each now keeps today's form, or is named in section 7.2 as a deliberate exception with its test re-pointed in the same commit.
+- **Checks that were weaker than they claimed.** All 76 rule rigs (not 16) run on every batch; reduced motion gets its own test and picture because `check_motion` does not look at the console; a contrast gap on the selected row is closed; a deleted part (AppMeter) that a test still uses is kept until that test moves.
+- **Gaps in what you were told.** Every one of the 159 BF questions now appears in section 9 with its batch; batches merge into a separate branch, not `main`, so nothing can publish the database rules by accident; the work outside the console folder is listed in section 7.1, with a new question (**PQ-4**) for the one change to shared files.
+
+**Nothing was built, run or compiled to write this plan.** It is a plan: nothing under `lib/`, `test/`, `tool/`, `server/` or any configuration was edited. "Checked" here means read against the code and recomputed, not executed. Every batch is still done only when the standard nine checks (section 6.1) pass on the built code.
+
+**What was recomputed or re-read for this check** (technical):
+- Contrast: the WCAG formula `check_contrast` uses (`tool/build/check_contrast.mjs:25`) gives #6991B8 on #E8F2FC = 2.92, on white 3.31, on #F2F6FC 3.05; #3F5875 on #E8F2FC = 6.47.
+- Rule rigs: `ls tool/rules/*.test.mjs` = 76; 16 of them name `features/admin`; `.github/workflows/deploy.yml` runs every rig under the Firestore emulator and triggers only on pushes to `main` and `master`.
+- `check_motion.mjs:27` skips `lib/features/admin`; `analysis_options.yaml` excludes only build, android, ios, web and windows, so `test/golden_console_test.dart:124` (`AppMeter(b.done)`) is analysed; MoneyText, ResponsivePage and the five `Admin*` token classes have no user outside their own files.
+- `firestore.rules` has no collection for a statement or reconciliation record (N9).
+- The invoice form (`admin_invoices.dart:849-907`) already takes a prefilled name, phone, department and first item, and has its own Discount %, Discount PKR, Margin / charges and Tax / fees boxes (PQ-2). The cash box (`admin_finance.dart:1110-1123`, `1424-1427`) shows the first enabled cash account while `_cashAccountId` stays `cash` (PQ-3).
+- `lib/core/routing/app_router.dart:96` uses `AppTheme.console`, read also by `test/console_theme_test.dart:38` (PQ-4).
+- The capitalised strings are pinned where KP says (`vendorhealth.test.mjs:100` and `:203`, `sharing.test.mjs:114`, `migratetab.test.mjs:246`, `request_state_test.dart:46`).
+- A script compared every BF id in section 9 with the 159 in the register: all 159 now appear, each with its batch read from section 6.3 (the skeptic's list missed BF-02 and BF-144, which the old wording "BF-02 to BF-159" had hidden from the count; both are added). The same script confirms all 65 batches in section 6.3 now state their checks and none has an empty test list.
+- `plan/D3-screens.json` still parses, with 369 screens and 65 batches; its standard checks, the four screen records concerned (G04-S16, G06-S4, G10-S8, G12-S20) and the batch records concerned (0.1, S2, S3, S4, S5, 2, 3, 20, 30, 35, 36, 49, 56) carry the same corrections.
+
+**Where the drafts now differ from this plan.** This plan wins. D1 §2.7 and the sales flow (invoice "one line per quotation block"), D2 §2.2 (sentence case), §5.8 (the size end state), and `plan/D3-screens-and-batches.md` (the AppMeter deletion, "the tool/rules rigs", the G06-S4 and G04-S16 rows) still carry the text the corrections replaced; they were not edited, since they are the drafts this plan merged.
+
+The full list, each objection with its evidence, the verdict and what changed, is [plan/PLAN-corrections.md](plan/PLAN-corrections.md).

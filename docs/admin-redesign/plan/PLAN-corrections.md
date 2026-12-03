@@ -1,0 +1,172 @@
+# Corrections to the redesign plan
+
+3 December 2026. Two skeptics reviewed [PLAN.md](../PLAN.md), [PLAN-owner-summary.md](../PLAN-owner-summary.md) and [D3-screens.json](D3-screens.json) and raised 30 objections. Each one was checked against its cited evidence (the file and line, or a recomputation) before anything was changed.
+
+**Result: 29 applied, 1 applied in part, 0 rejected.** Three new owner questions came out of the check: **PQ-2** (which money goes on an invoice raised from a quotation booking), **PQ-3** (where a receipt posts when the Cash account is switched off), **PQ-4** (may batch 56 touch two shared files outside the console). PLAN.md now ends with section 10, "How this plan was checked".
+
+Nothing was built, run or compiled. Only these three files were edited, plus this file. The drafts D1, D2 and `D3-screens-and-batches.md` were left as they are, and PLAN.md §10 lists where they now differ.
+
+Each entry below gives the verdict, what the evidence check found, and where the change was made. "As given" means the skeptic's replacement text was used word for word. "Refined" means its substance was kept with a stated adjustment.
+
+---
+
+## Applied
+
+**C1 · S2 seed button and BF-75** (breaks-constraint) · **applied as given, with knock-ons**
+- Evidence held. BF-75's question (`audit/BF-business-flags.md:1933-1941`) is word for word "should the seed refuse to run when the campaign already exists?", and G12-S20 lists BF-75 under "Waits for". "Seed only when the page does not exist" therefore answered BF-75 (a) without the owner.
+- The confirmation that stays matches BF-75 option (b). It is kept because the request itself requires "destructive actions always confirm". Option (a), refusing, stays with the owner.
+- Changed: the S2 row; §5.6 text; the G12-S20 row in §4 (PLAN) and the G12-S20 `primary_action` (JSON).
+
+**C2 · Quotation booking › invoice prefill** (breaks-constraint) · **applied, refined**
+- Evidence held. FA F10 shows no route exists today. The invoice form (`admin_invoices.dart:1095-1120`) has its own Discount %, Discount PKR, Margin / charges and "Tax / fees" boxes. KP-015 puts the discount types, including Round To Total, on the whole quotation. So "one line per block" was a new money rule.
+- Refined: the prefill reuses what the Bookings record already passes (`booking_detail.dart:295-298`: name, phone, department, first item), with the quotation number as the first item's description and no amounts. That way no new field is invented.
+- New question **PQ-2** in §9.5 (batch 2).
+- Changed: §2.7 row; §5.1 flow row 11 and its "Waits for"; batch 2 "Shapes it later" (PLAN and JSON).
+
+**C3 · G10-P4 cash or bank box** (breaks-constraint) · **applied, refined**
+- Evidence held. `admin_finance.dart:1110-1123` shows the first enabled cash account while `_cashAccountId` stays `kCashId`. Posting uses `_cashAccountId` (`:1424-1427`). Both "Choose…" and the audit's own fix would change where money posts.
+- Refined: `cashAccounts` is `isCash && enabled` (`:125-126`), so the Cash account drops out in two cases: switched off, or no longer marked as cash or bank. The label names both cases.
+- New question **PQ-3** in §9.5.
+- Changed: the S3 row; the G10-S8 row "Waits for"; batches S3 and 36 "Shapes it later"; the S3 changelog; G10-S8 `states.error` and `waits_for` (JSON).
+
+**C4 · D3-Q4 and the keep items it could break** (breaks-keep) · **applied as given, with a knock-on**
+- Evidence held. KP-067 says "disabled, not hidden". KP-062 says "'Open voucher' stays visible without either voucher right (pinned)". KP-038 says write actions are hidden, pinned by `booking_lens_test.dart:267`. GR §5.1 #15 says permission-gated controls are hidden.
+- Changed: D3-Q4 text in §9.3; a one-line plain version in the owner summary, item 5.
+- Knock-on: the G06-S4 `success` state in the JSON now says 'Open voucher' stays visible until BF-54 names it (KP-062).
+
+**C5 · Rates tab hidden before D3-Q4** (breaks-keep) · **applied as given, with knock-ons**
+- Evidence held. §2.8 says "Until answered, today's visibility stays". G04-S16 had "Waits for: none". KP-027 is the three-tab module.
+- Changed: §2.5 item 2; the G04-S16 row (waits D3-Q4); batch 3's staff notice, "Shapes it later" (D3-Q4) and keeps (KP-027) (PLAN and JSON); G04-S16 `success`, `waits_for` and `keeps` (JSON).
+
+**C6 · AppMeter is not unused** (wrong) · **applied as given**
+- Evidence held. `test/golden_console_test.dart:17` has `@Tags(['golden'])` and `:124` calls `AppMeter(b.done)`. `analysis_options.yaml` excludes only build, android, ios, web and windows. The other six classes have no user outside their own files (grep).
+- Changed: batch 0.1 checks (PLAN and JSON).
+
+**C7 · Control edge on the selected-row ground** (breaks-constraint) · **applied as given**
+- Recomputed with the formula in `check_contrast.mjs:25`: #6991B8 on #E8F2FC = 2.92 (fails 3:1); on white 3.31; on #F2F6FC 3.05; #3F5875 on #E8F2FC = 6.47.
+- D2 §2.1's pair table has no `selected` column value for `borderControl`.
+- Changed: §3.1 colour table.
+
+**C9 · Scope outside the console folder** (breaks-constraint) · **applied as given, with a new question**
+- Evidence held. `app_router.dart:96` reads `AppTheme.console` in the public router. `console_theme_test.dart:38` reads it. `check_owner_docs.mjs:47` lists the two owner documents. The harness lives in `tool/shots/`.
+- New question **PQ-4** in §9.4, and in §1's "Then…" line.
+- Changed: §7.1 Scope; batch 56 "Answer first" and checks (PLAN and JSON).
+
+**C10 · "the first file does not grow by a byte"** (unclear) · **applied as given**
+- Evidence held. D2 §5.8 itself says the core design files are imported by the first-loaded file, and D2-Q2 (a) adds a block to one of them. The headroom is 42,989 B (BL).
+- Changed: §3.7 Size.
+
+**C11 · Reduced motion incomplete and unchecked** (missing) · **applied as given**
+- Evidence held. `check_motion.mjs:27` has `SKIP = /^lib\/(features\/admin|features\/account)\//`. D2 §2.6 includes the press scale.
+- Changed: §3.3; check 8 in §6.1; the screenshot item in every batch's `verify` (JSON, 65 batches).
+
+**C12 · "machine-checked again"** (wrong) · **applied as given**
+- Evidence held. `check_motion.mjs:25-26` says "The admin console ... is out of scope here".
+- Changed: §3.7 Guards.
+
+**C13 · Sentence case vs pinned capitals** (breaks-keep) · **applied as given**
+- Pins confirmed: `vendorhealth.test.mjs:100` ("SYNC FAILING") and `:203` ("DRY RUN — nothing was changed"); `sharing.test.mjs:114` ("PUBLIC LINK on"); `migratetab.test.mjs:246` ("STILL RUNNING after seven minutes"); `request_state_test.dart:46` ("NO VENDOR MATCHED").
+- Literals confirmed: 'WHERE THIS LEAD CAME FROM' (`admin_leads.dart:1116`), "MUTED" (`admin_settings.dart:634`), 'RECEIPT' (`admin_invoices.dart:412`).
+- D2 §2.2 rule 2 exempts only the KPI labels.
+- Changed: §3.2.
+
+**C14 · Blanket "restyled, never removed"** (unclear) · **applied as given**
+- Each exception is confirmed in the plan: KP-161 toggle moved (§2.4); KP-168 constructor change (batch 9 checks); KP-162 dialog becomes a panel (§2.8); KP-155 labels (N1); KP-017 capitals; KP-027 (C5); KP-001 (C15).
+- Changed: §7.2 intro; a plain line in the owner summary under "What never changes".
+
+**C15 · S1 "autosave unchanged"** (unclear) · **applied as given**
+- Evidence held. KP-001: "autosaved every 4 seconds when it changed". The repair holds autosave while a stored draft awaits a choice.
+- Changed: the S1 row.
+
+**C16 · N9 needs a database-rule change** (breaks-constraint) · **applied as given**
+- Evidence held. The `match` list in `firestore.rules` has no reconciliation or statement collection. Ticks live on `finTxns` (KP-123).
+- Changed: N9 in §9.5.
+
+**C17 · Rollback and stored values** (wrong) · **applied as given, extended**
+- Evidence held. D3-Q5, BF-142, N3, N8 and BF-31 all write or keep stored values.
+- Extended to PQ-1 (its option (a) changes what is saved) and PQ-3 (b).
+- Each affected batch's rollback line now says so: batches S4, S5, 20, 30, 35, 36 and 49 (PLAN and JSON). PQ-1 is added to batch 49's "Shapes it later", where §9.5 already placed it.
+- Changed: §6.1 Rollback; those batch lines.
+
+**C18 · Toast hides received codes and job ids** (breaks-keep) · **applied as given, with a knock-on**
+- Evidence held. KP-060: "shown as received". KP-100: "a failed job keeps its message and job id".
+- Changed: §3.6 Toast row. Knock-on: §7.1 "Error codes" no longer says "the code behind Details".
+
+**C19 · "85,000 can never again be saved as 0"** (unclear) · **applied as given, with knock-ons**
+- Evidence held. D3-Q6 (b) leaves the boxes as they are.
+- Changed: the owner summary bullet; the same claim in PLAN §1. Knock-on: batch S2 and S3 staff notices and changelogs now start "With your yes to D3-Q6" (PLAN and JSON).
+
+**C20 · What the 43 clicks measure** (wrong) · **applied as given**
+- Evidence held. `AUDIT.md:940` and `FA-flow-sales.md:13` both say "before any service line is entered", with 4 sidebar sections and 16 surfaces.
+- Changed: §2 "In plain words".
+
+**C21 · 76 rule rigs, not 16** (wrong) · **applied as given, extended**
+- `ls tool/rules/*.test.mjs` = 76; `grep -l features/admin` = 16. `deploy.yml:313-321` runs every rig under the emulator.
+- Extended: the pipeline triggers only on `main`/`master` (`deploy.yml:23-27`), and batches no longer merge there (C23). BL never ran the rigs. So batch 0.1 now runs all 76 once to record their starting state.
+- Changed: check 4 in §6.1; batch 0.1 (PLAN and JSON); the rig item in every batch's `verify` (JSON).
+
+**C22 · Public-site checks left out without a reason** (unclear) · **applied as given**
+- Evidence held. The Dockerfile runs `check_links` (`:121`), `check_meta` (`:129`) and `check_schema` (`:136`). AUDIT §3 marks them "outside scope".
+- Changed: check 4 in §6.1; the JSON rig item.
+
+**C23 · Which branch batches merge into** (missing) · **applied as given**
+- Evidence held. BL (line 32) and AUDIT §3 say the density repair f99db3c must stay off `main` until the owner decides about the rules. Batch 0.1 carries that repair.
+- Changed: §6.1 "In plain words"; one line in the owner summary.
+
+**C24 · Wrong section and batch range for BF-145 to BF-159** (wrong) · **applied as given**
+- Evidence held. The §9.6 rows give BF-153 batches 14, 18, 48 and BF-154 batches 18, 48. §9.5 holds the N questions and PQ-1.
+- Changed: §3.8.
+
+**C25 · N1 also holds batch 14** (wrong) · **applied as given**
+- Evidence held. §6.3 batch 14: "Answer first: N1". The JSON batch 14 `other_decisions` is ["N1"].
+- Changed: §9.4; §1's "Then…" line; the owner summary's "Later…" line.
+
+**C26 · §1 item 6 mixes safety items with other questions** (wrong) · **applied as given**
+- Evidence held. D3-Q3 and D2-Q3 are in §9.1; D2-Q2 and D2-Q4 are in §9.3.
+- Changed: §1 items 6 and 7 (the owner summary already had this split).
+
+**C27 · Six bold BF questions missing from §9** (missing) · **applied as given**
+- A script found BF-35, 45, 51, 52, 53 and 55 absent from §9.
+- Their batches were confirmed from §6.3: 36; 37; S5 and 8; S5 and 50; 10 and 50; 41 and 50. The options were confirmed against `BF-business-flags.md:87-131`.
+- Changed: six rows after BF-57 in §9.6.
+
+**C28 · BF questions only pointed to §6.3** (unclear) · **applied, extended**
+- The list was regenerated independently from the "Answer first / Shapes it later / Held" lines of §6.3 and matched the skeptic's list exactly.
+- Extended: the regeneration also showed that **BF-02 (batch 7) and BF-144 (batch 39)** were missing from both lists. The old wording "BF-02 to BF-159" had made them look present to the counting script. Both are added.
+- §9 now names all 159 BF ids.
+
+**C29 · "tests kept green: ."** (unclear) · **applied as given**
+- 8 occurrences confirmed at the cited lines. §7.2 marks every one of those keep items "no test: pictures and review".
+- Changed: all 8.
+
+**C30 · 22 batches with no checks line** (unclear) · **applied, extended**
+- A script found the same 22 batches.
+- Applied: the §6.3 intro.
+- Extended: each of the 22 batches also gets "*Checks:* the standard nine only (section 6.1)", so a single entry read on its own is complete. All 65 entries now state their checks.
+
+---
+
+## Applied in part
+
+**C8 · Size allowance for the console's part** (breaks-constraint)
+- **What held:**
+  - An end state of up to +10 KB breaks D2-Q3's own budget (394,518 B, "never raised").
+  - The plan had dropped D2 §5.8's condition that the allowance is "paid back by the end of step 5".
+- **Applied:**
+  - The target end state is at or below 394,518 B.
+  - Any batch that ends above its budget is not done.
+  - The allowance only shrinks after batch 0.4.
+  - Batch 56 is not done until the target is met.
+  - If a batch cannot keep within the remaining allowance, the batches are reordered so each upgrade deletes before it adds.
+  - Changed in §3.7 Size and in D2-Q3 (§9.1).
+- **Not applied: "paid back before batch 1 starts".**
+  - D2's own estimate is +5 to +20 KB after the foundation steps. It says the deletions that pay it back (−10 to −19 KB) arrive only as screens move to the shared parts, which is step 5, the screen batches.
+  - A before-batch-1 deadline would stop batch 1 on the expected outcome, and reordering the foundation cannot bring screen deletions forward.
+  - D2's deadline, "by the end of the last screen batch", is restored instead.
+  - Two further protections remain: the allowance is written into D2-Q3 for the owner to approve, and it can only shrink.
+
+---
+
+## Rejected
+
+None.

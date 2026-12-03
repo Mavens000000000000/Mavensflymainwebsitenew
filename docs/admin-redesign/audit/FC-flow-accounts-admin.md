@@ -8,13 +8,14 @@ Scope: every line of admin_invoices, admin_finance, admin_finance_saas, finance_
 2. Money gets into the books through many routes that never cross-check each other. A sale can be posted 6 ways: the invoice's own posting, the invoice's advance payment, File Costing "From Booking", Vouchers "Sale Invoice", the six "<Dept> Sale" tiles in Posting Center, and the visa CSV import. A receipt can be posted 3 ways. Each route only stops its own duplicates; nothing stops the same sale coming in through two routes (A3). The redesign needs one route per job, and every sale must point at an invoice.
 3. BLOCKER: every invoice raised outside Accounts is saved but NOT posted to the ledger, because only the Accounts department can write ledger entries (admin_providers.dart:1267-1271). The staff member is told "ask Accounts to post it", but no screen lists these invoices or can post them: the `ledgerPending` flag is written and never read. Accounts then posts the sale by hand through another route, which is the realistic path to double revenue. The redesign needs a "Not in the books" view and a "Post to ledger" action on the invoice that calls the existing posting code (no new calculations).
 4. Part payments cannot be recorded: "Mark paid › receipt" always takes the full balance (admin_providers.dart:1826). It is also shown to sales agents, for whom it always fails. A "Record payment" action (amount, method, account) is the most-needed accounts action.
-5. Feedback is the weakest layer. Posting a voucher shows nothing, not even the new reference (admin_finance.dart:1473), and approving one is a single click with no message. 15 actions in this range give no message on success, on failure, or on both (list in C). Only two flows confirm properly: the success page after a journal entry, which shows the new reference (admin_journal.dart:174-194), and Marketing & Tracking, which reads the saved value back from the server (admin_settings.dart:786-806). Use those two as the pattern.
+5. Feedback is the weakest layer. Posting a voucher shows nothing, not even the new reference (admin_finance.dart:1473), and approving one is a single click with no message. 18 actions in this range give no message on success, on failure, or on both (list in C) (corrected on verification: was 15; the voucher save itself was missing from the list). Only two flows confirm properly: the success page after a journal entry, which shows the new reference (admin_journal.dart:174-194), and Marketing & Tracking, which reads the saved value back from the server (admin_settings.dart:786-806). Use those two as the pattern.
 6. Separation of duties (one person posts, another approves) barely exists:
    - anyone with the approve right posts entries already approved;
    - there is no queue of entries waiting for approval;
    - a member of Accounts with no Finance Users record gets full finance rights by default (admin_providers.dart:104-123);
-   - 4 of the 14 finance permissions are not checked by the screens they name (A16).
-7. Statements open with "Visas only" ON (finance_statement.dart:69), so a non-visa customer's statement shows their payments and none of their sales. Each customer row offers two different statements (A7), and vendors are missing from Statements. Default to all departments, with one statement per party.
+   - 7 of the 14 finance permissions are checked by no screen at all (A16) (corrected on verification: was "4 of the 14 finance permissions are not checked by the screens they name");
+   - [added on verification] the "Account enabled" switch on a Finance Users record changes nothing: a disabled accountant keeps every right (A16).
+7. Statements open with "Visas only" ON (finance_statement.dart:69), so a non-visa customer's statement shows their payments and none of their sales. Each customer row offers two different statements (A7), and vendors cannot be picked on the Statements screen (corrected on verification: was "vendors are missing from Statements"; a vendor row's statement icon opens the same generator, "Visas only" included, A8). Default to all departments, with one statement per party.
 8. There are four profit figures (ledger P&L, File Costing, Booking CRM costing, Service Costing) and three places where costs are stored. None says which one matches the books (A10-A13). Label each, or merge them.
 9. Bank reconciliation has no statement date, no finish step and keeps no record. "Difference" hides whether the bank is above or below the books (A6). Design a reconciliation session with a saved result.
 10. Two owner-only screens, Tax & Charges and Document Branding, sit in the Accounting group. They lock out the Accounts Admin with a message telling them to ask the Accounts Admin (admin_finance_saas.dart:658-662, 923-927). Hide screens a role cannot use, and word every lock by its real requirement.
@@ -44,7 +45,7 @@ Scope: every line of admin_invoices, admin_finance, admin_finance_saas, finance_
 
 Key numbers:
 - Screens and routes: 17 accounts screens; 9 admin screens; 6 sale routes, 3 receipt routes, 2 journal tools.
-- Problems: 7 blockers, 26 majors, 15 actions that give no message.
+- Problems: 7 blockers, 26 majors, 18 actions that give no message (corrected on verification: was 15). [added on verification] 8 more majors and 9 minors found on verification are marked in the sections below.
 - Permissions and templates: 58 + 14 permissions; 20 WhatsApp templates; 36 notification events; 8 vendor template events.
 - Duplication: 15 report cards; 4 profit figures; 5 places to check "did it go out".
 - Hand-offs to make one click: 15 (section D).
@@ -60,7 +61,7 @@ Sidebar "Invoices & Receipts" (admin_dashboard.dart:148-150), gated `_perm('invo
 - KPI strip: "Outstanding", "Collected (receipts)", "Invoices" with caption "within the loaded window" when 250+ loaded (192-208).
 - Filters: search "Search number / name / phone…" (221), "Type" All/Invoices/Receipts (225-233), "Status" Any/unpaid/partial/paid/cancelled shown as raw lower-case words (238-241), "Party" "B2C — Customers"/"B2B — Agents" (247-251).
 - AppTable with its OWN second search box "Number, customer, phone…" (278): two search fields on one screen.
-- Row action: only a trash icon "Delete" (288-294). Open = click row opens a detail dialog (282-285). Empty state "No documents yet" / "Create your first invoice — receipts are issued automatically when payments are recorded." (296-299). "Load older (showing newest $window)" (311-312).
+- Row action: only a trash icon "Delete" (288-294). Open = click row opens a detail dialog (282-285). [added on verification] A quick-view peek (`quickView: (context, d) => _invoicePeek(d)`, 286; built at 403-433) shows number, status pill, Total / Paid / Outstanding, department and up to six lines without opening the document. Empty state "No documents yet" / "Create your first invoice — receipts are issued automatically when payments are recorded." (296-299). "Load older (showing newest $window)" (311-312).
 
 ### Flow diagram
 
@@ -89,11 +90,11 @@ Sidebar "Invoices & Receipts" (admin_dashboard.dart:148-150), gated `_perm('invo
 | # | Step | Screen and exact label (path:line) | What happens | Feedback | Where staff trip |
 |---|---|---|---|---|---|
 | 1 | Start invoice | "New Invoice" (admin_invoices.dart:183) | Opens editor straight to B2C (444-446) | Dialog title "New B2C Invoice", pill "b2c — customer" (922-927) | "B2C" is jargon; the pill is lower-case |
-| 2 | Fill customer | "Customer name *", "Phone / WhatsApp", "Email", "Department", "Service / category" hint "Umrah package, Dubai visa…" (973-1031) | Free text; no link to the Customers ledger book for B2C (the "Pick from registered travel agents" picker exists only for B2B, 935-967) | none | A B2C customer typed here is matched to a ledger party later by `partyIdFor(name, phone)` (admin_providers.dart:1678, 1818); a spelling difference creates a second party (see A7) |
+| 2 | Fill customer | "Customer name *", "Phone / WhatsApp", "Email", "Department", "Service / category" hint "Umrah package, Dubai visa…" (973-1031) | Free text; no link to the Customers ledger book for B2C (the "Pick from registered travel agents" picker exists only for B2B, 935-967) | none | A B2C customer typed here is matched to a ledger party later by `partyIdFor` (called at admin_providers.dart:1453, 1668, 1817): first by normalised phone, then by normalised name, and a new party is added only when neither matches (1080-1111). So a spelling difference creates a second party when the phone is blank or typed differently (see A7) (corrected on verification: was "(admin_providers.dart:1678, 1818); a spelling difference creates a second party") |
 | 3 | Lines | "Item N description", "Qty", "Price PKR", "Add line" (1051-1085) | Lines with blank description silently dropped (1161-1169) | No running total shown in the editor at all | Staff cannot see the invoice total until after saving |
 | 4 | Adjust | "Discount %", "Discount PKR", "Margin / charges", "Tax / fees" (1095-1120) | Four numeric boxes in one Row | none | "Margin / charges" is a staff-internal word on a customer document editor; four boxes in a Row cannot fit at 390px |
 | 5 | Advance | "Paid amount (advance)" (1130) | Sets paidPkr; status becomes unpaid/partial/paid from it (1191-1208) | none | This is the ONLY way to record a part-payment: there is no "Record payment of X" action anywhere (Mark paid pays the full balance, see 8) |
-| 6 | Save | "Save invoice" / "Saving…" (1240) | Number minted once per dialog (866); doc saved; then ledger auto-post (admin_providers.dart:1284-1313) | Green 3 s "Invoice X saved and posted to the ledger." or red 10 s "Invoice X SAVED, but NOT posted to the ledger. <reason>" (1216-1227); reason text e.g. "Your account can raise invoices but cannot post to the ledger — only the Accounts department can. The invoice is saved; ask Accounts to post it." (admin_providers.dart:1320-1322) | Empty name or no lines: button does nothing, no message (1170-1172). "ask Accounts to post it": there is no "Post to ledger" button anywhere for Accounts to press (the doc is only stamped `ledgerPending: true`, admin_providers.dart:1300-1303, and nothing on screen lists or shows that flag) |
+| 6 | Save | "Save invoice" / "Saving…" (1240) | Number minted once per dialog (866); doc saved; then ledger auto-post (admin_providers.dart:1284-1313) | Green 3 s "Invoice X saved and posted to the ledger." or red 10 s "Invoice X SAVED, but NOT posted to the ledger. <reason>" (1216-1227); [added on verification] when the document itself does not save: red "Invoice not saved: <exception>" and the button re-arms (1229-1237); reason text e.g. "Your account can raise invoices but cannot post to the ledger — only the Accounts department can. The invoice is saved; ask Accounts to post it." (admin_providers.dart:1320-1322) | Empty name or no lines: button does nothing, no message (1170-1172). "ask Accounts to post it": there is no "Post to ledger" button anywhere for Accounts to press (the doc is only stamped `ledgerPending: true`, admin_providers.dart:1300-1303, and nothing on screen lists or shows that flag) |
 | 7 | Open | row click (282-285) | Detail dialog "Invoice"/"Official Receipt" with all fields, LINE ITEMS, totals (579-655) | n/a | Shows "Margin / charges" and "Tax / fees" lines (636-637) |
 | 8 | Get paid | "Mark paid › receipt" (703), only when not paid, not cancelled, balance > 0 (697-700) | "Payment received via" chooser: "Bank Transfer", "Cash", "Card" (832-841); posts a receipt voucher for the full remaining balance, writes receipt doc numbered INV to RCP, flips invoice to paid (admin_providers.dart:1748-1860) | On success: dialog closes and the receipt PDF print opens; NO success snackbar (726-728). On failure: red snackbar "X not marked paid — <reason>" (721-723) | Cannot record a partial payment amount; the method list has no "Cheque" or "Online / JazzCash"; "Card" and "Bank Transfer" post to "Bank Account", "Cash" to "Cash in Hand" (lib/data/invoice_cancel.dart:61-65); the chooser does not say so, and a second bank account cannot be chosen |
 | 9 | Cancel | "Cancel invoice" (743), needs finance 'void' (739) | Confirm text names accounts: "Its sale vouchers are voided and a refund of Rs N is posted back to <name> (Accounts Receivable › Cash/Bank), dated today..." (758-767) | runGuarded success "X cancelled — refund posted." (773-774) | Good wording, but a sales agent without the finance void right never sees Cancel and has no way to request it |
@@ -109,6 +110,8 @@ Sidebar "Invoices & Receipts" (admin_dashboard.dart:148-150), gated `_perm('invo
 - MINOR: Status filter shows raw values "unpaid", "partial" (241); pills show "UNPAID"/"PARTIAL" upper-case (527-529); detail pill lower-case (585).
 - MINOR: two search boxes (221 and 278).
 - MINOR: no invoice total visible while editing.
+- [added on verification] MINOR: after "Mark paid › receipt" the activity log and the "Payment received" notification to Accounts both state the invoice TOTAL (`'${invoice.number} PAID (PKR ${invoice.totalPkr}, $method)'`, admin_providers.dart:1848; `'Payment received — ${invoice.number}'` with `PKR ${invoice.totalPkr}`, 1850-1852) while the receipt voucher posts only the remaining balance (1826). On an invoice with an advance, staff are told more money arrived than did.
+- [added on verification] MINOR: the detail dialog's "Export this document to Excel" icon writes a .csv file (admin_invoices.dart:664-667), the same mislabel as A2.
 
 ---
 
@@ -150,6 +153,9 @@ Sidebar "Vouchers" (admin_dashboard.dart:201-203), `_accountsDept` (super admin,
 - MAJOR: no voucher detail and no edit; a wrong voucher can only be voided and re-entered.
 - MINOR: "Export to Excel (.xlsx)" writes CSV (581, 647).
 - MINOR: "Dr X / Cr Y" in every row subtitle (746) is accountant shorthand; fine for Accounts, confusing to the super admin owner.
+- [added on verification] MAJOR (posts twice risk): the voucher is written first (`db.collection('finTxns').add(map)`, admin_finance.dart:1465), then the attachment and the activity log are written (1466-1472), all inside one try. If either later write fails, the red "Voucher failed: <exception>" appears although the voucher is already in the ledger (1476-1481), the dialog stays open, and pressing "Save Voucher" again posts a second voucher under a NEW reference, because the MF-VCH number is minted inside `_save` (1434), not once per dialog as the invoice editor does (admin_invoices.dart:866).
+- [added on verification] MINOR: the date-range tooltip says "(tap to change, long-press to clear)" (admin_finance.dart:555-557) but the icon has no long-press action; clearing uses the separate "Clear date filter" icon (575).
+- [added on verification] MINOR: the empty text "No vouchers yet — use "New Voucher"..." (600-602) also shows when a type filter, search or date range simply matches nothing.
 
 ---
 
@@ -180,13 +186,14 @@ Sidebar "Posting Center" (admin_dashboard.dart:193-195). `PostingCenterScreen` (
  Statements "Import Visa Entries" (CSV)
 ```
 
-Six independent ways to post a sale and three to post a receipt. Dedupe exists only inside each door (autoPost on refNo+voucher, admin_providers.dart:1125 and the comment at 1801-1814; stableImportRef for From Booking, admin_finance.dart:2195, 2241; ledgerRefExists for the visa CSV, finance_statement.dart:625). Nothing dedupes ACROSS doors: an invoice MF-INV-... and a File Costing import MF-VCH-BK-... for the same customer and the same trip both post revenue. booking_costing.dart:5-8 states the risk in its own words: "two references for a single sale do not collide — they double the revenue."
+Six independent ways to post a sale and three to post a receipt. Dedupe exists only inside each door (autoPost on refNo+voucher, admin_providers.dart:1125 and the comment at 1801-1814; stableImportRef for From Booking, admin_finance.dart:2195, 2241; ledgerRefExists for the visa CSV, finance_statement.dart:625). Both checks look up ANY voucher with the same reference and type (admin_providers.dart:1156-1160; lib/data/import_dedupe.dart:66-75), so two doors only recognise each other by accident, when a visa CSV row's optional "Ref" is typed as the invoice's own number (finance_statement.dart:604-614); every other door mints its own number (MF-VCH, MF-VCH-BK, MF-IMP) and can never match (corrected on verification: was "Nothing dedupes ACROSS doors" without that exception). In practice nothing dedupes across doors: an invoice MF-INV-... and a File Costing import MF-VCH-BK-... for the same customer and the same trip both post revenue. booking_costing.dart:5-8 states the risk in its own words: "two references for a single sale do not collide — they double the revenue."
 
 ### Findings (Posting Center)
 - BLOCKER (posts twice): six sale doors and three receipt doors with no cross-check (above). The likeliest real double follows from A1: a sales agent's invoice is saved unposted with the instruction "ask Accounts to post it"; Accounts has no "post this invoice" button, so the accountant posts the sale through "Umrah Package Sale" (or "From Booking"); later an accountant opens the same invoice, presses "Edit" and "Save invoice" (or it is the Accounts user who raises the next revision), the invoice's own MF-INV sale voucher posts, and revenue and receivable are doubled under two references.
 - MAJOR: no approval queue; approve/void live only in the register rows.
 - MINOR: lock message says "Accounts Admin only" when the actual missing right is 'post' (39, 65).
 - MINOR: tile name and dialog title disagree ("Ticketing Sale" vs "New Sale Invoice").
+- [added on verification] MINOR: the subtitle "Every posting writes a proper double entry and updates ledgers, statements and reports instantly." (admin_finance_saas.dart:186-188) is not true for a poster without "Approve postings": their entries are PENDING and every balance, statement and reconciliation leaves them out (`isLiveTxn(FinTxn t) => !t.voided && t.approved`, lib/data/finance_providers.dart:87; finance_statement.dart:132-135; admin_reconcile.dart:47).
 
 ---
 
@@ -207,6 +214,7 @@ Sidebar "Journal Entry" (admin_dashboard.dart:173-175). `JournalEntryScreen` (ad
 - MAJOR: two journal tools with different rules: this screen (compound, success page, ref shown) and "New Voucher › Journal" / "Journal Voucher" tile (single pair, no ref shown). Each compound line appears in the Vouchers register as a separate row against "Journal Clearing" (104-117), which staff are told never to touch ("Do not post to it directly", 77-78).
 - MINOR: an empty form reads "OUT BY PKR 0" in red (334-336): it is not out, it is incomplete. The disabled "Post journal" button gives no reason.
 - MINOR: date window 2023 to +30 days here vs 2020 to +2 years in the voucher dialog.
+- [added on verification] MAJOR: the success page says "Journal JV-... posted" (`'Journal $_savedRef posted'`, admin_journal.dart:180) even when the poster lacks "Approve postings" and every line was saved as PENDING (`final canApprove = ...can('approve')`, 101; `approved: canApprove`, 116). Only the activity log line says "awaiting approval" (123). The accountant believes the journal counts; it does not until approved, and there is no queue to find it (A3).
 
 ---
 
@@ -249,6 +257,7 @@ Sidebar "Bank Reconciliation" (admin_dashboard.dart:176-178). `BankReconcileScre
 - MAJOR: "Difference" shows the absolute value (135): the accountant cannot tell whether the bank shows more or less than the books.
 - MINOR: no loading state: while vouchers load, `?? const []` (46) renders "No entries on this account yet." for a busy account.
 - MINOR: no permission check on ticking (any Accounts-department user can reconcile); reconciliation is not in the Finance Users permission list (finance_models.dart:483-498).
+- [added on verification] MINOR: only approved entries are listed (`.where((t) => !t.voided && t.approved)`, admin_reconcile.dart:47), so a PENDING voucher that is already on the bank statement cannot be ticked and the difference cannot reach zero until someone approves it; nothing on screen says why (owner question BF-42).
 
 ---
 
@@ -265,9 +274,10 @@ Sidebar "Customers", "Vendors" (admin_dashboard.dart:184-189). `_PartiesTab` (ad
 - Import: confirm "Import customers?" listing the first five, "Import N"; result snackbar from ImportTally, duplicates by phone then name skipped (1752-1817). Good.
 
 ### Findings (parties)
-- MAJOR: duplicates are created silently. Invoices match parties with `partyIdFor(name, phone)` and mint a new party on any mismatch (comment at admin_finance.dart:975-978: "that menu is largely machine-made near-duplicates nobody typed"). There is no merge tool. One customer's money then splits across two statements.
+- MAJOR: duplicates are created silently. Invoices match parties with `partyIdFor`, by normalised phone first and normalised name second, and mint a new party when neither matches (admin_providers.dart:1080-1111) (corrected on verification: was "mint a new party on any mismatch"; a name spelt differently with the same phone is matched). The comment at admin_finance.dart:975-978 still says "that menu is largely machine-made near-duplicates nobody typed". There is no merge tool. One customer's money then splits across two statements.
 - MAJOR: two statements per row (ledger dialog vs Statements generator) that disagree whenever "Visas only" is on.
 - MINOR: no page title; pencil icon has no tooltip (1673-1678); "Export to Excel (.xlsx)" writes CSV.
+- [added on verification] MINOR: "New Customer"/"New Vendor" and import need the 'parties' right (`if (perms.can('parties'))`, admin_finance.dart:1555, 1577) but the edit pencil on every row has no check (1674-1677), so a user without the right opens the edit dialog and is refused only on Save. The empty text "No customers yet..." also shows when a search matches nothing (1588-1602).
 
 ---
 
@@ -280,7 +290,7 @@ Sidebar "Statements" (admin_dashboard.dart:190-192). `PartyStatementsScreen` -> 
 - Controls (Wrap): segments "Customers" / "B2B Agents" (290-293), "Select customer…" dropdown with no search (303-318), date-range button "1 Oct 26 › 3 Dec 26" (default: first of the month two months back to today, 75-80), chip "Visas only" DEFAULT ON (69, 336-340), info hint explaining it (341-347).
 - Empty: "Select a party to build their visa statement." (355); "No visa vouchers for <name> in this period." (378).
 - Chips: "Opening", "Invoiced", "Received"/"Paid", "Closing" (366-370). Lines: date, voucher label, "ref · details", debit, credit, balance (400-460).
-- Vendors cannot be selected here at all (only Customers / B2B Agents, 290-293); a vendor statement exists only as the Vendors ledger dialog.
+- Vendors cannot be selected on this screen (only Customers / B2B Agents, 290-293), but a vendor row's "Account statement (PDF)" icon in Vendors opens this same generator locked to that vendor (admin_finance.dart:1666-1669; `showPartyStatementDialog`, finance_statement.dart:37-52; `_type = fixed.type`, 99), with "Visas only" ON, so a vendor's bills outside Visas are hidden there too (corrected on verification: was "a vendor statement exists only as the Vendors ledger dialog").
 
 ### Import Visa Entries (finance_statement.dart:476-676)
 - Dialog "Import Visa Entries (bulk)" with column list, "Download template", "Choose CSV" (484-516). Template sample row uses "Al Noor Travels" and "INV-1001" (521-530).
@@ -291,7 +301,9 @@ Sidebar "Statements" (admin_dashboard.dart:190-192). `PartyStatementsScreen` -> 
 - BLOCKER: "Visas only" is ON by default (69). An Umrah, ticketing or tour customer's statement opens showing only their payments and none of the sales, i.e. a wrong closing balance, and the PDF carries the scope label "Visa services" (247-248). An accountant who does not notice the chip sends the customer a wrong statement.
 - MAJOR: "Import Visa Entries" is a sale-posting door sitting on a statements screen (A3 map).
 - MAJOR: customer picker is a plain dropdown of every customer with no search (303-318), over a list that contains machine-made near-duplicates (A7).
-- MINOR: vendors absent from Statements.
+- MINOR: vendors cannot be picked on the Statements screen (corrected on verification: was "vendors absent from Statements"; reachable only from the Vendors row icon, above).
+- [added on verification] MINOR: the visa CSV import matches a party by exact lower-case name only (`p.name.trim().toLowerCase() == n`, finance_statement.dart:548-553), not by the normalised name and phone keys the rest of the system uses (admin_providers.dart:1080-1111), so a customer typed slightly differently is reported "not found" and the row is skipped.
+- [added on verification] MINOR: "Import Visa Entries" also appears inside the one-party statement dialog (the button is not inside `if (widget.fixedParty == null)`, 192-197 vs 285), where it imports for every party, not the one on screen.
 
 ---
 
@@ -314,7 +326,7 @@ Sidebar "Reports & Statements" (admin_dashboard.dart:213-215) — not to be conf
 
 - No title. 15 cards (3072-3163): "Profit & Loss", "Balance Sheet", "Trial Balance", "Cash Book", "Bank Book", "Daily Sales Report", "Monthly Sales Report", "Sales by Department", "B2B vs B2C Sales", "Department-wise Profit", "Service-wise Profit", "Receivables Aging", "Payables Aging", "Outstanding Receivables", "Outstanding Payables".
 - Ranged reports open the platform date-range picker first, default "1st of this month to today" (3209-3223); others open immediately. Each opens a dialog table with a bold note line (e.g. "Net profit: Rs n", "Balanced (Dr … = Cr …)" or "OUT OF BALANCE — check opening balances", 3245-3247) and "Excel", "PDF", "Close" (3557-3601).
-- "Bank Book" picks accounts whose NAME or group contains "bank" (3291-3296): an account named "Meezan Current" is left out.
+- "Bank Book" picks accounts whose NAME or group contains "bank" (3291-3296). The seeded "Cash in Hand" account sits in group "Cash & Bank" (lib/data/finance_providers.dart:388-392), so with the default chart the "Bank Book" also lists cash in hand and is the Cash Book again; "Meezan Current" is left out only if its group text lacks "bank" (corrected on verification: was "an account named "Meezan Current" is left out"; the same wording is in BF-41).
 - "B2B vs B2C Sales" is still offered (3121-3126) although the business is B2C only.
 
 ### Two profit truths
@@ -328,7 +340,7 @@ Four margin numbers for one business, none labelled as to which is the books.
 - MAJOR: reports read `ref.read(...).value ?? const []` (e.g. 3226-3227); opened before the ledger has loaded they show an empty or zero report with no loading or error message.
 - MAJOR: four separate profit figures (above).
 - MINOR: report dialogs are fixed AlertDialogs with a Table; wide tables (aging, 6 columns) are not horizontally scrollable inside `_ReportTable` (3613-3650 scrolls vertically only).
-- MINOR: "Bank Book" name heuristic; stale "B2B vs B2C Sales" card.
+- MINOR: "Bank Book" name/group heuristic (it includes "Cash in Hand", above); stale "B2B vs B2C Sales" card.
 
 ---
 
@@ -347,6 +359,7 @@ Sidebar "File Costing" (admin_dashboard.dart:207-209). `_FilesTab` / `_FileDialo
 - MAJOR: vendor costs typed here never reach the ledger (no bill voucher); "Margin" here and Vendor Bills in Vouchers are maintained twice by hand.
 - MAJOR: "Save File" has try/finally with no catch (2765-2772): a failed save re-enables the button and shows nothing. Success shows nothing either (2769). Empty customer name: nothing happens (2735).
 - MINOR: "Delete" on a file deletes the cost sheet while "Postings already made against it are not reversed" (2706-2709).
+- [added on verification] MAJOR: "From Booking" lists the newest 100 website bookings whatever their status (`.orderBy('createdAt', descending: true).limit(100)`, admin_finance.dart:2110-2113), and each row shows only package, phone, travellers, total and date (2155-2162), not the status the Booking model carries (lib/data/models/booking.dart:103). A pending or cancelled booking can be picked and, with the pre-ticked box, its sale posted.
 
 ---
 
@@ -410,12 +423,14 @@ Sidebar "Finance Users" (admin_dashboard.dart:222-224). `FinanceUsersScreen` (ad
 ### Segregation of duties: what the console actually enforces
 - Maker-checker exists only for users WITHOUT "Approve postings": their vouchers carry PENDING. A holder of approve posts already-approved (admin_finance.dart:1452; admin_journal.dart:101, 116; finance_statement.dart:619; admin_finance.dart:2280, 2307).
 - Default is OPEN: Accounts staff with no Finance Users record are full admins (admin_providers.dart:104-123; text at admin_finance_saas.dart:1306-1307). An owner who never visits this screen has no segregation at all.
-- Several rights are listed but never checked by the screens read here: "Manage chart of accounts" (Chart of Accounts has no check, A9), "Edit entries" (no edit action exists, A2), "View reports" (Reports has no check, A10), "View backend costing" (File Costing has no check, A11). The matrix promises controls the screens do not apply.
+- Seven of the 14 rights are checked nowhere in lib/ (a search for `can('<right>')` finds no use): "View dashboard, ledgers & vouchers" ('view'), "Create invoices & receipts" ('invoice'), "View reports" ('reports'), "Manage chart of accounts" ('coa'), "View backend costing" ('costingView'), "Edit entries" ('edit') and "Manage finance sub-users" ('users'; the screen checks the admin flag instead, admin_finance_saas.dart:1281). The other seven are checked: 'post', 'journal', 'approve', 'export', 'parties', 'costing', 'void' (e.g. admin_finance.dart:483, 579, 800, 809, 1555; admin_journal.dart:155; admin_finance_saas.dart:279). (corrected on verification: was four unchecked rights, "Manage chart of accounts", "Edit entries", "View reports", "View backend costing"; owner question BF-55 already lists the seven.) The matrix promises controls the screens do not apply.
+- [added on verification] The "Account enabled" switch (admin_finance_saas.dart:1453) is saved but read nowhere: `bool can(String perm) => admin || (perms[perm] ?? false);` ignores `enabled` (lib/data/models/finance_models.dart:513), `finPermsProvider` returns the record as it is (admin_providers.dart:120-122), and the database rule reads only the admin, approve and void fields (firestore.rules:668-686). Switching an accountant off in Finance Users leaves every right in place; only suspending them in User Management stops them.
 - Approver can approve any pending entry including one they created after losing approve; there is no "cannot approve own entry" rule in the approve button (admin_finance.dart:798-808).
 
 ### Findings (finance users)
 - MAJOR: two-step onboarding across two screens with names that do not match the sidebar ("Staff" vs "User Management"), and a default-open security posture.
-- MAJOR: four of fourteen permissions are not enforced in the screens they name (above).
+- MAJOR: seven of fourteen permissions are enforced nowhere (above) (corrected on verification: was "four of fourteen").
+- [added on verification] MAJOR: "Account enabled" off does not disable a finance user (above).
 
 ---
 
@@ -479,7 +494,7 @@ Sidebar "User Management" (admin_dashboard.dart:232-233), gate `_userAdmins` (su
 - Row: avatar, name, pills department, role, "suspended", "TEST — dev only"; subtitle email · job title · branch · phone "(verified)" · "reports to …" (204-255). Icons: "Send password-reset email" (257-286), "Suspend"/"Activate" toggle (287-302), "Delete" (super admin) (303-320).
 
 ### Create User dialog (`_UserEditor`, 541-840)
-Fields in order: "Full name *", "Email *" (locked when editing), "Mobile number" with live error and helper "Will be saved as +92…", switch "Verified mobile — receives WhatsApp notifications for their department" with explanatory subtitle (dead until the number is valid), "Job title", "Branch / office", "Reporting manager (email)", "Department", "Role" ("System Admin", "Department Admin", "Staff Member", permissions.dart:247-250), "Active", "Temporary password (user must change it on first login)" pre-generated "Mf@xxxxxxxx" with "Generate new" and "Copy" icons, "PERMISSION PROFILE" "Apply a preset, then fine-tune below", then 58 permission chips in 14 module groups (permissions.dart kPermCatalog), each chip with a "Needs …" tooltip for prerequisites; note "You can only grant permissions you hold yourself, inside your own department." Buttons "Cancel", "Create user" / "Save changes" / busy "Creating…".
+Fields in order: "Full name *", "Email *" (locked when editing), "Mobile number" with live error and helper "Will be saved as <number>" beside "Job title" in one Row (admin_staff.dart:567-593), then switch "Verified mobile — receives WhatsApp notifications for their department" with explanatory subtitle (dead until the number is valid, 620), "Branch / office" (corrected on verification: was "Job title" listed after the switch), "Reporting manager (email)", "Department", "Role" ("System Admin", "Department Admin", "Staff Member", permissions.dart:247-250), "Active", "Temporary password (user must change it on first login)" pre-generated "Mf@xxxxxxxx" with "Generate new" and "Copy" icons, "PERMISSION PROFILE" "Apply a preset, then fine-tune below", then 58 permission chips in 14 module groups (permissions.dart kPermCatalog), each chip with a "Needs …" tooltip for prerequisites; note "You can only grant permissions you hold yourself, inside your own department." Buttons "Cancel", "Create user" / "Save changes" / busy "Creating…".
 
 ### The full onboarding journey for an accountant (what an admin must do today)
 
@@ -520,7 +535,7 @@ Sidebar "Settings" (admin_dashboard.dart:249-250), owner only. `AdminSettingsSec
 | Card | Labels | Save behaviour | Feedback |
 |---|---|---|---|
 | Brand Logo (324-377) | "Shown in the website header, footer, mobile menu and loading screen. Use a transparent PNG, up to 600 KB.", "Upload new logo"/"Working…", "Reset to default" | immediate on file pick | inline text "Logo updated — live everywhere." / "Image is too large (max 600 KB)…" / "Upload failed: …" / "Reverted to the default logo." (276-303); reset has no confirmation and no catch (299-307) |
-| Bank Transfer Details (184-235) | "Bank name (e.g. Meezan Bank)", "Account title (MavensFly Travel And Tours Pvt Ltd)", "IBAN / Account no.", "Card payments" switch "Turn on once your PayFast merchant account is live. Off = shown as "Coming soon" at checkout." | text fields on "Save payment details"; the Card switch saves INSTANTLY on toggle (222-228) | "Payment details saved — live at checkout now." / "Save failed: …"; the switch says nothing |
+| Bank Transfer Details (184-235) | [added on verification] description "Shown to customers on the booking page. Leave empty to share details on WhatsApp instead." (188-189); "Bank name (e.g. Meezan Bank)", "Account title (MavensFly Travel And Tours Pvt Ltd)", "IBAN / Account no.", "Card payments" switch "Turn on once your PayFast merchant account is live. Off = shown as "Coming soon" at checkout." | text fields on "Save payment details"; the Card switch saves INSTANTLY on toggle (222-228) | "Payment details saved — live at checkout now." / "Save failed: …"; the switch says nothing |
 | Currency Rates (90-114) | "PKR per 1 unit — used for the "≈" display prices when visitors switch currency…", "1 USD = ? PKR", "1 SAR = ? PKR", "1 GBP = ? PKR", "1 AED = ? PKR", "Save rates" | button | "Currency rates saved — live on the site."; failure: nothing (try/finally, 51-64) |
 | WhatsApp & Push Notifications (522-709) | switches "WhatsApp notifications (Twilio)", "Mobile push notifications" ("Needs the mobile app — not live yet."), "Email notifications"; "CEO WhatsApp number (always notified)"; button "Event & channel matrix"; mute banner; "Muted event types" chips "<event> — MUTED"/"on"; "Save notification settings" | button | "Notification settings saved."; failure: nothing (try/finally, 686-704) |
 | Marketing & Tracking (841-874) | "Meta Pixel ID", "Google Tag Manager container ID", "Save tracking settings" | button, validated, read back from server | "Saved — verified on the server…", "Save NOT confirmed by the server…", "Save FAILED: …" (801-826). The best save feedback in the console |
@@ -528,10 +543,10 @@ Sidebar "Settings" (admin_dashboard.dart:249-250), owner only. `AdminSettingsSec
 
 Findings (settings):
 - MAJOR: switches and mute chips change nothing until "Save notification settings" is pressed (setState only, 539, 551, 561, 651-657), and leaving the page discards them silently; yet the Card payments switch two cards up saves instantly. Same control, two meanings.
-- MAJOR: three different places switch WhatsApp off for an event: Settings "Muted event types" (all channels), the "Event & channel matrix" dialog (per channel and an "On" switch), and WhatsApp Templates "Send on WhatsApp" (B5). The comment at 586-603 records production running silent for days because of this.
+- MAJOR: three different places switch WhatsApp off for an event: Settings "Muted event types" (all channels), the "Event & channel matrix" dialog (per channel and an "On" switch), and WhatsApp Templates "Send on WhatsApp" (B5). The comment at 586-603 records that on 23 August 2026 every mute chip was selected on production while both switches said ON, so nothing was delivered (corrected on verification: was "production running silent for days"; the comment gives the date, not a duration).
 - MAJOR: two saves fail silently (Currency, Notifications).
 - MINOR: "CEO WhatsApp number" is editable in two places: here (567) and Twilio / WhatsApp Setup (B6, 296), both writing settings/notifications ceoWhatsApp.
-- QUESTION for the redesign: card text promises effects on "the website header", "checkout" and "the site" (328-330, 157, 60). The public website has moved to static HTML (brief); whether these settings still reach anything must be confirmed before they are restyled, or they will be redesigned as live controls that change nothing.
+- QUESTION for the redesign: card text promises effects on "the website header", "checkout" and "the site" (328-330, 157, 60). The public website has moved to static HTML (brief); whether these settings still reach anything must be confirmed before they are restyled, or they will be redesigned as live controls that change nothing. [added on verification] Owner question BF-123 (widened on 3 December) now records the answer from the code: currency rates feed the "≈" prices only in the old Flutter storefront, "Card payments" toggles "Coming soon" only at that storefront's checkout, and the Meta Pixel and GTM IDs are loaded only by the Flutter app, which is now the staff console. The redesign should label these as "old storefront" settings or remove them, pending the owner's answer.
 
 ## B4. Notification matrix and "My notifications"
 
@@ -558,6 +573,7 @@ Sidebar "Vendor WA Templates" (admin_dashboard.dart:237-239), gate procurement.m
 - Row: name, "ACTIVE"/"DISABLED — sends blocked", verdict pill "META-APPROVED" / "AWAITING META APPROVAL" / "REJECTED BY META" / "SID NOT FOUND" / "CHECK FAILED" / "NOT VALIDATED", service · event · masked SID, "Meta says: …" in red (730-803); six icons "Preview — what the variables resolve to", "Validate against Twilio — does the SID exist and is it Meta-approved?", "Copy Content SID" ("SID copied."), "Send a test to the CEO WhatsApp", "Edit", "Delete" (807-879).
 - Register/Edit dialog: "Template name (for this list)", "Twilio Content SID (HX…)", "Language (as approved, e.g. en, ur)", "Service" ("All services" + 8), "Event" (8 labels: "New request", "Vendor reminder", "Quotation received", "Quotation approved", "Request updated", "Request cancelled", "Booking required", "Payment received — issue now", 37-50), "Enabled" with "Disabled = sends for this service/event are BLOCKED with a visible error, not sent free-form" (352-428). Validation "A Twilio Content SID starts with "HX" and is 34 characters." (440-444). After save the dialog closes and a follow-up snackbar arrives later: "Saved — Meta-approved, this template will deliver." / "Saved. Meta has not approved it yet — it will be re-checked automatically every morning." / "Saved, but it will NOT deliver: …" (311-329).
 - Gateway actions used (API contract, keep): testWaTemplate, validateWaTemplate, previewWaVariables, validateWaTemplates, createWaTemplates (92-279).
+- [added on verification] MINOR: the SID check accepts anything starting "HX" of 30 or more characters (`s.length < 30`, 439) while its message says "is 34 characters" (440-444); and when the automatic check after saving cannot reach Twilio, nothing at all is said (`catch (_) { // The save succeeded; only the check did not. }`, 326-328), so the person is not told the template is unverified.
 - Findings: MAJOR the Register save has no error handling (459-467): a refused write leaves the dialog open with no message; MAJOR Delete has no error handling and no success message (874-877); MINOR all results arrive as snackbars that vanish (contrast Twilio's in-card result, B7); MINOR the whole screen is Twilio/Meta vocabulary (Content SID, HX…, {{1}}) for an operations user holding procurement.manage.
 
 ## B7. Twilio / WhatsApp Setup
@@ -612,7 +628,7 @@ System Logs: sidebar "System Logs" (admin_dashboard.dart:246-248), owner only. `
 - No action from a log row: no "resend", no "open the quotation", no copy of the error.
 
 Delivery health is NOT here. It is the "DELIVERY" tab inside Procurement Desk (admin_hotel_desk.dart:2385-2388, 2499) rendering `AdminDeliveryTab` (admin_delivery.dart:171-429): "Supplier health" (per vendor: "Disabled — receives nothing", "No sheet endpoint set — requests reach them by WhatsApp only, and no quote can come back", "Unknown — the last read was cut off mid-flight…", the error, "Configured, not yet contacted", "Reachable — last read …", 249-288), "Recent distributions" (50 newest; "HELD — nothing sent: …", "FAILED: …", "N delivered · M failed · K unconfigured · master sheet …", 384-424), "Recent pulls" (40; "N suppliers checked · M new quotes", 328-363).
-- Findings (delivery): MAJOR loading, denied and empty all render the empty notes because the three streams use `?? const []` (176-180), so a person without read access is told "Nothing distributed yet. This fills in once the Cloud Functions are deployed and a request comes in." (209-211) — the exact flattening System Logs fixed. MAJOR "No suppliers yet. Add them under Vendors." (195): the sidebar "Vendors" is the ACCOUNTING party book (A7), not the procurement supplier list where `sheetWebhookUrl` lives. MINOR "The server pulls on the schedule set in Vendor pipeline › Pull every." (225-226) names a place with no sidebar entry.
+- Findings (delivery): MAJOR loading, denied and empty all render the empty notes because the three streams use `?? const []` (176-180), so a person without read access is told "Nothing distributed yet. This fills in once the Cloud Functions are deployed and a request comes in." (209-211) — the exact flattening System Logs fixed. MAJOR "No suppliers yet. Add them under Vendors." (195): the sidebar "Vendors" is the ACCOUNTING party book (A7), not the procurement supplier list where `sheetWebhookUrl` lives. MINOR "The server pulls on the schedule set in Vendor pipeline › Pull every." (225-226) names a label that does not exist: the setting is "Pull frequency" (vendor_pipeline_dialogs.dart:453) in the "Vendor pipeline" panel of Procurement Desk (procurement_settings.dart:129), which has no sidebar entry (corrected on verification: was only "names a place with no sidebar entry").
 
 "Did it go out?" is answered in five places today: System Logs (4 tabs), Procurement Desk › DELIVERY, Vendor WA Templates coverage panel, Twilio "Send test message", Email & AI "Send test email" and status line.
 
@@ -645,7 +661,7 @@ Blocker = money ends up wrong or a person cannot finish the job; Major = a perso
 - Reports read data that may not have loaded and show zero without saying so (A10).
 - Four different profit figures (ledger, files, bookings, service costing) with no label saying which is the books (A10, A11, A12, A13).
 - File Costing: costs never reach the ledger; Save File fails silently (A11).
-- Four of fourteen finance permissions are not enforced by the screens they name; default-open when no Finance Users record exists (A16).
+- Seven of fourteen finance permissions are enforced nowhere (corrected on verification: was "Four of fourteen ... not enforced by the screens they name"); default-open when no Finance Users record exists; "Account enabled" off disables nothing [added on verification] (A16).
 - Finance Dashboard shows totals but none of the waiting work (A17).
 - Suspended accounts see "Awaiting access … hasn't been assigned a department yet" (B1).
 - Forced password change can strand the person on the same screen with no message (B1).
@@ -659,9 +675,12 @@ Blocker = money ends up wrong or a person cannot finish the job; Major = a perso
 - Twilio: changing the CEO number requires re-entering the Account SID and Auth Token (B7).
 - Google Sheets: connect, map, test are three unconnected actions (B9).
 - Delivery health shows loading/denied as empty and sends people to the wrong "Vendors" (B10).
+- [added on verification] A failed write after the voucher is saved reports "Voucher failed" and a second Save posts it twice under a new number (A2).
+- [added on verification] Journal success page says "posted" for entries saved as PENDING (A4).
+- [added on verification] File Costing "From Booking" offers pending and cancelled website bookings with no status shown (A11).
 
-## Silent outcomes (no message on success, failure, or both), 15 actions
-Save File (admin_finance.dart:2765-2772), Currency Rates save (admin_settings.dart:51-64), Notification settings save (686-704), WhatsApp templates save (admin_whatsapp_templates.dart:55-78), reconciliation tick (admin_reconcile.dart:168-173), vendor template register (admin_wa_vendor_templates.dart:459-467), vendor template delete (874-877), staff record write (admin_staff.dart:851-941), forced-password flag write (admin_screen.dart:660-673), invoice detail Delete (admin_invoices.dart:790-791), logo reset (admin_settings.dart:299-307), staff suspend toggle (admin_staff.dart:298-301), voucher approve (admin_finance.dart:804-806), sheet enable toggle (admin_sheets.dart:383-388), card payments switch (admin_settings.dart:225-227).
+## Silent outcomes (no message on success, failure, or both), 18 actions (corrected on verification: was 15)
+Save File (admin_finance.dart:2765-2772), Currency Rates save (admin_settings.dart:51-64), Notification settings save (686-704), WhatsApp templates save (admin_whatsapp_templates.dart:55-78), reconciliation tick (admin_reconcile.dart:168-173), vendor template register (admin_wa_vendor_templates.dart:459-467), vendor template delete (874-877), staff record write (admin_staff.dart:851-941), forced-password flag write (admin_screen.dart:660-673), invoice detail Delete (admin_invoices.dart:790-791), logo reset (admin_settings.dart:299-307), staff suspend toggle (admin_staff.dart:298-301), voucher approve (admin_finance.dart:804-806), sheet enable toggle (admin_sheets.dart:383-388), card payments switch (admin_settings.dart:225-227). [added on verification] voucher save success (admin_finance.dart:1473, named in the Summary and A2 but missing here), customer/vendor save success (admin_finance.dart:1955), user edit success (admin_staff.dart:912-913).
 
 ## Phone width (390px) breakpoints found in this range
 Voucher toolbar Row (admin_finance.dart:482-594); Parties toolbar Row (1539-1584); Statements header Row (finance_statement.dart:183-277); Finance Dashboard two-panel Row (admin_finance.dart:278-311); Bank & Cash header Row (134-150); invoice editor four-box adjustments Row (admin_invoices.dart:1089-1122); file dialog rows with fixed 160px fields (admin_finance.dart:2552-2624); notification matrix rows (admin_notify_matrix.dart:186-262); user editor Department/Role/Active Row (admin_staff.dart:652-708); report dialogs whose tables do not scroll sideways (admin_finance.dart:3613-3650).
