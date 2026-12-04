@@ -78,6 +78,11 @@ void main() {
       // stops).
       ('0x10', true, 'Will be saved as Rs 16'),
       ('-0x10', true, 'Will be saved as (Rs 16)'),
+      // Above 2^53 - 1 a hex number cannot be read exactly everywhere.
+      ('0x20000000000000', false,
+          'This box would save Rs 9,007,199,254,740,992 for '
+              '"0x20000000000000". Type the amount in figures only, for '
+              'example 85000.'),
       // A whole number is compared digit for digit at any length: 16
       // digits below 2^53 save exactly today, and still do (B-S2-1).
       ('1234567890123456', true,

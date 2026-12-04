@@ -140,22 +140,31 @@ NumberReading readTypedNumber(
 }
 
 /// [v] written out in full when it is a whole number ("-16",
-/// "1234567890123456"), else null. Exact on every platform: a native
-/// `int` as it is held, and a whole double (every number in the browser)
-/// through BigInt, so the digits are those of the value actually stored.
+/// "1234567890123456"), else null. Exact on every platform without
+/// BigInt (which would add kilobytes to the bundle): a native `int` as it
+/// is held; in the browser, where every number is a double, the digits
+/// JavaScript prints for it (exact for a whole number below 10^21, which
+/// prints with no exponent); a whole double elsewhere through `toInt`.
 String? _wholeDigits(num v) {
+  if (v == 0) return '0';
   if (v is int && !kIsWeb) return '$v';
   if (!v.isFinite || v != v.truncateToDouble()) return null;
-  return BigInt.from(v).toString();
+  if (kIsWeb) {
+    final s = '$v';
+    return _digitsOnly.hasMatch(s) ? s : null;
+  }
+  return v.abs() < 9e18 ? v.toInt().toString() : null;
 }
+
+final _digitsOnly = RegExp(r'^-?[0-9]+$');
 
 /// The strict reading: ASCII digits, plain or grouped by commas or by
 /// single spaces (85,000 · 4,50,000 · 85 000), an optional sign, an
 /// optional decimal part; for money an optional "Rs", "Rs." or "PKR" in
-/// front and "/-" behind. A hexadecimal whole number ("0x10"), which the
-/// screens' `int.tryParse` has always read, is read as its value, so it
-/// saves as today and the line says the value (B-S2-1). Anything else is
-/// unreadable.
+/// front and "/-" behind. A hexadecimal whole number up to 2^53 - 1
+/// ("0x10"), which the screens' `int.tryParse` has always read, is read
+/// as its value, so it saves as today and the line says the value
+/// (B-S2-1). Anything else is unreadable.
 class _StrictReading {
   const _StrictReading(
       {this.sign = '',
@@ -206,9 +215,15 @@ class _StrictReading {
     const unreadable = _StrictReading();
     final hex = _hex.firstMatch(s);
     if (hex != null) {
+      // Read exactly up to 2^53 - 1 (0x1FFFFFFFFFFFFF) on every platform;
+      // a longer hex number is unreadable, and stops.
+      final h = hex[1]!.replaceFirst(RegExp('^0+(?=.)'), '');
+      if (h.length > 14 || (h.length == 14 && h.compareTo('2') >= 0)) {
+        return unreadable;
+      }
       return _StrictReading(
         sign: sign,
-        digits: BigInt.parse(hex[1]!, radix: 16).toString(),
+        digits: int.parse(h, radix: 16).toString(),
         readable: true,
       );
     }
