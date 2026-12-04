@@ -2301,10 +2301,22 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 children: [
               for (final (key, label, icon) in _serviceChips(requests))
                 ChoiceChip(
-                  avatar: Icon(icon, size: 15),
+                  avatar: Icon(icon,
+                      size: 15,
+                      color: _service == key ? Colors.white : null),
                   label: Text(label,
-                      style: const TextStyle(fontSize: 12)),
+                      style: TextStyle(
+                          fontSize: 12,
+                          color:
+                              _service == key ? Colors.white : null)),
                   selected: _service == key,
+                  // Ice fill when selected — the same accent token
+                  // the module tab bar uses. The console chip theme
+                  // sets no selectedColor, so Material's muted
+                  // default made the active desk read as grey.
+                  // No checkmark: the desk icon stays the avatar.
+                  selectedColor: cc.gold600,
+                  showCheckmark: false,
                   onSelected: (_) => setState(() => _service = key),
                 ),
               // P5 — ONE door, not five.
@@ -2604,8 +2616,16 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                       children: [
                     for (final (key, label) in _filters)
                       ChoiceChip(
-                        label: Text(label),
+                        label: Text(label,
+                            style: TextStyle(
+                                color: _filter == key
+                                    ? Colors.white
+                                    : null)),
                         selected: _filter == key,
+                        // Same ice selected state as the desk chips
+                        // above — one chip grammar on this screen.
+                        selectedColor: cc.gold600,
+                        showCheckmark: false,
                         onSelected: (_) => setState(() => _filter = key),
                       ),
                     SizedBox(

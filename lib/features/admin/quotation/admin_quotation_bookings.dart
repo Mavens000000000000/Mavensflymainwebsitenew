@@ -121,6 +121,32 @@ class AdminQuotationBookings extends StatefulWidget {
   /// bar's count. Display only — never a fetch trigger.
   final ValueChanged<int>? onBookingsLoaded;
 
+  /// Loads the bookings register for the module tab bar's count
+  /// and warms the bookings tab's session cache, so the count
+  /// shows on first landing and opening the tab within the cache
+  /// window does not re-read. This is the SAME single gateway
+  /// call the tab itself makes (`listBookings`, ~43 small rows)
+  /// — not a second read for the badge. Returns null on failure
+  /// (the badge simply stays hidden, as before).
+  static Future<int?> primeBookingsCount(
+      QuotationAdapter adapter) async {
+    final cached = _BookingsTabState._cache;
+    final at = _BookingsTabState._cacheAt;
+    if (cached != null &&
+        at != null &&
+        DateTime.now().difference(at) < const Duration(seconds: 60)) {
+      return cached.length;
+    }
+    try {
+      final rows = await adapter.listBookings();
+      _BookingsTabState._cache = rows;
+      _BookingsTabState._cacheAt = DateTime.now();
+      return rows.length;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   State<AdminQuotationBookings> createState() => _AdminQuotationBookingsState();
 }

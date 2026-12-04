@@ -190,7 +190,19 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    // The pinned summary strip mirrors the price as it is typed.
+    _sell.addListener(_onSellChanged);
+  }
+
+  void _onSellChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    _sell.removeListener(_onSellChanged);
     for (final c in [_name, _phone, _email, _sell, _supplier, _ref, _notes]) {
       c.dispose();
     }
@@ -216,6 +228,16 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
 
     return AlertDialog(
       title: Row(children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: cc.gold100,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+          ),
+          child: Icon(Icons.add_circle_outline,
+              size: 17, color: cc.gold600),
+        ),
+        const SizedBox(width: AppSpace.sm),
         const Expanded(child: Text('Add booking')),
         IconButton(
           icon: const Icon(Icons.close),
@@ -247,142 +269,173 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 // ── 1 · who ────────────────────────────────────────────
-                _heading('CUSTOMER'),
-                TextField(
-                    controller: _name,
-                    autofocus: true,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                        labelText: 'Customer name *', isDense: true)),
-                Row(children: [
-                  Expanded(
-                      child: TextField(
-                          controller: _phone,
-                          keyboardType: TextInputType.phone,
-                          decoration: const InputDecoration(
-                              labelText: 'WhatsApp number',
-                              helperText: 'Optional, but it is how the '
-                                  'desk reaches them.',
-                              helperMaxLines: 2,
-                              isDense: true))),
-                  const SizedBox(width: AppSpace.sm),
-                  Expanded(
-                      child: TextField(
-                          controller: _email,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                              labelText: 'Email', isDense: true))),
-                ]),
-                if (canPickDept)
-                  DropdownButtonFormField<String>(
-                    initialValue: _dept,
-                    decoration: const InputDecoration(
-                        labelText: 'Department that works it',
-                        isDense: true),
-                    items: [
-                      for (final d in Department.values)
-                        if (d != Department.superAdmin)
-                          DropdownMenuItem(
-                              value: d.id, child: Text(d.label)),
+                _sectionCard(
+                  icon: Icons.person_outline,
+                  title: 'Customer',
+                  children: [
+                    TextField(
+                        controller: _name,
+                        autofocus: true,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(
+                            labelText: 'Customer name *', isDense: true)),
+                    const SizedBox(height: AppSpace.sm2),
+                    Row(children: [
+                      Expanded(
+                          child: TextField(
+                              controller: _phone,
+                              keyboardType: TextInputType.phone,
+                              decoration: const InputDecoration(
+                                  labelText: 'WhatsApp number',
+                                  helperText: 'Optional, but it is how the '
+                                      'desk reaches them.',
+                                  helperMaxLines: 2,
+                                  isDense: true))),
+                      const SizedBox(width: AppSpace.sm),
+                      Expanded(
+                          child: TextField(
+                              controller: _email,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                  labelText: 'Email', isDense: true))),
+                    ]),
+                    if (canPickDept) ...[
+                      const SizedBox(height: AppSpace.sm2),
+                      DropdownButtonFormField<String>(
+                        initialValue: _dept,
+                        decoration: const InputDecoration(
+                            labelText: 'Department that works it',
+                            prefixIcon:
+                                Icon(Icons.business_outlined, size: 18),
+                            isDense: true),
+                        items: [
+                          for (final d in Department.values)
+                            if (d != Department.superAdmin)
+                              DropdownMenuItem(
+                                  value: d.id, child: Text(d.label)),
+                        ],
+                        onChanged: (v) =>
+                            setState(() => _dept = v ?? _dept),
+                      ),
                     ],
-                    onChanged: (v) => setState(() => _dept = v ?? _dept),
-                  ),
+                  ],
+                ),
 
                 // ── 2 · what ───────────────────────────────────────────
-                _heading('SERVICE'),
-                DropdownButtonFormField<String>(
-                  initialValue: _kind,
-                  decoration: const InputDecoration(
-                      labelText: 'What was booked *', isDense: true),
-                  items: [
-                    for (final e in _serviceChoices())
-                      DropdownMenuItem(
-                          value: e.$1, child: Text(e.$2)),
-                  ],
-                  onChanged: (v) {
-                    if (v == null || v == _kind) return;
-                    setState(() {
-                      _kind = v;
-                      _inputs.switchTo(bookingSpecFor(v));
-                    });
-                  },
-                ),
-                Row(children: [
-                  Expanded(
-                      child: BookingDateField(
-                    label: spec.startLabel,
-                    value: _start,
-                    onSet: (d) => setState(() => _start = d),
-                  )),
-                  if (spec.wantsEnd)
-                    Expanded(
-                        child: BookingDateField(
-                      label: spec.endLabel,
-                      value: _end,
-                      onSet: (d) => setState(() => _end = d),
-                    )),
-                ]),
-                if (nights != null && spec.wantsEnd)
-                  Text(
-                      '$nights ${nights == 1 ? "night" : "nights"} — '
-                      'counted from the dates, never typed.',
-                      style:
-                          AppType.bodySmall(color: cc.textTertiary)),
-                Row(children: [
-                  Expanded(
-                      child: TextField(
-                          controller: _supplier,
-                          decoration: const InputDecoration(
-                              labelText: 'Supplier', isDense: true))),
-                  const SizedBox(width: AppSpace.sm),
-                  Expanded(
-                      child: TextField(
-                          controller: _ref,
-                          decoration: InputDecoration(
-                              labelText: spec.refLabel, isDense: true))),
-                ]),
-                const SizedBox(height: 4),
-                // ── 3 · the service's own questions ────────────────────
-                ..._inputs.widgets(() => setState(() {})),
-
-                // ── 4 · money ──────────────────────────────────────────
-                _heading('PRICE'),
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                _sectionCard(
+                  icon: Icons.event_note_outlined,
+                  title: 'Service',
+                  children: [
+                    Text('What was booked *',
+                        style: AppType.bodySmall(color: cc.textPrimary)
+                            .copyWith(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: AppSpace.sm,
+                      runSpacing: AppSpace.sm,
                       children: [
-                        // The shared money field: commas are fine
-                        // ("150,000"), and the preview under it shows
-                        // the exact whole-rupee value Save will store.
-                        // The old plain field rejected a comma-typed
-                        // price in silence — the refusal rendered at
-                        // the bottom of the scroll, out of sight.
-                        MoneyField(
-                          key: ValueKey(_sellEpoch),
-                          label: 'Selling price (PKR) *',
-                          controller: _sell,
-                          hintText: 'e.g. 150,000',
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                            'What the customer is paying. Raise the '
-                            'invoice from the booking afterwards.',
-                            style: AppType.bodySmall(
-                                color: cc.textTertiary)),
+                        for (final e in _serviceChoices())
+                          _kindChip(e.$1, e.$2),
                       ],
                     ),
-                  ),
-                  const InfoHint(
-                      'Only the selling price is recorded here. What the '
-                      'booking cost us is entered by Accounts or Admin on '
-                      'the booking itself.'),
-                ]),
-                TextField(
-                    controller: _notes,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                        labelText: 'Notes', isDense: true)),
+                    const SizedBox(height: AppSpace.sm2),
+                    Row(children: [
+                      Expanded(
+                          child: _dateBox(BookingDateField(
+                        label: spec.startLabel,
+                        value: _start,
+                        onSet: (d) => setState(() => _start = d),
+                      ))),
+                      if (spec.wantsEnd) ...[
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                            child: _dateBox(BookingDateField(
+                          label: spec.endLabel,
+                          value: _end,
+                          onSet: (d) => setState(() => _end = d),
+                        ))),
+                      ],
+                    ]),
+                    if (nights != null && spec.wantsEnd) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                          '$nights ${nights == 1 ? "night" : "nights"} — '
+                          'counted from the dates, never typed.',
+                          style:
+                              AppType.bodySmall(color: cc.textTertiary)),
+                    ],
+                  ],
+                ),
+                // ── 3 · the service's own questions ────────────────────
+                _sectionCard(
+                  icon: Icons.route_outlined,
+                  title: 'Travel details',
+                  children: [
+                    Row(children: [
+                      Expanded(
+                          child: TextField(
+                              controller: _supplier,
+                              decoration: const InputDecoration(
+                                  labelText: 'Supplier', isDense: true))),
+                      const SizedBox(width: AppSpace.sm),
+                      Expanded(
+                          child: TextField(
+                              controller: _ref,
+                              decoration: InputDecoration(
+                                  labelText: spec.refLabel,
+                                  isDense: true))),
+                    ]),
+                    const SizedBox(height: 4),
+                    ..._inputs.widgets(() => setState(() {})),
+                  ],
+                ),
+
+                // ── 4 · money ──────────────────────────────────────────
+                _sectionCard(
+                  icon: Icons.payments_outlined,
+                  title: 'Price',
+                  children: [
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // The shared money field: commas are fine
+                            // ("150,000"), and the preview under it shows
+                            // the exact whole-rupee value Save will store.
+                            // The old plain field rejected a comma-typed
+                            // price in silence — the refusal rendered at
+                            // the bottom of the scroll, out of sight.
+                            MoneyField(
+                              key: ValueKey(_sellEpoch),
+                              label: 'Selling price (PKR) *',
+                              controller: _sell,
+                              hintText: 'e.g. 150,000',
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                                'What the customer is paying. Raise the '
+                                'invoice from the booking afterwards.',
+                                style: AppType.bodySmall(
+                                    color: cc.textTertiary)),
+                          ],
+                        ),
+                      ),
+                      const InfoHint(
+                          'Only the selling price is recorded here. What the '
+                          'booking cost us is entered by Accounts or Admin on '
+                          'the booking itself.'),
+                    ]),
+                    const SizedBox(height: AppSpace.sm2),
+                    TextField(
+                        controller: _notes,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                            labelText: 'Notes', isDense: true)),
+                  ],
+                ),
                 const SizedBox(height: AppSpace.sm),
                 if (_savedNote.isEmpty)
                   Text(
@@ -422,6 +475,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
           ],
               ]),
             ),
+            // The running summary, pinned with the actions: what is
+            // being saved and for how much, visible without scrolling
+            // back up to the price field.
+            const SizedBox(height: AppSpace.sm),
+            _summaryStrip(),
             // The error, pinned above the action bar where the
             // operator is already looking. It used to render at the
             // very bottom of the scrolling form — a failed Save
@@ -566,6 +624,191 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         padding: const EdgeInsets.only(top: AppSpace.md, bottom: 2),
         child: Text(s, style: AppType.eyebrow(color: cc.gold600)),
       );
+
+  /// One form section as a card: icon + title header, then the
+  /// section's fields. Presentation only — every field inside is
+  /// the same widget with the same controller and callbacks as
+  /// before the cards existed.
+  Widget _sectionCard({
+    required IconData icon,
+    required String title,
+    required List<Widget> children,
+  }) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: AppSpace.smd),
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: cc.gold100,
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+              ),
+              child: Icon(icon, size: 16, color: cc.gold600),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Text(title,
+                style: AppType.h3(color: cc.textPrimary)
+                    .copyWith(fontSize: 15)),
+          ]),
+          const SizedBox(height: AppSpace.smd),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  IconData _kindIcon(String id) => switch (id) {
+        'flight' => Icons.flight_outlined,
+        'hotel' => Icons.hotel_outlined,
+        'umrah' => Icons.mosque_outlined,
+        'hajj' => Icons.groups_outlined,
+        'visa' => Icons.badge_outlined,
+        'tour' => Icons.map_outlined,
+        'transport' => Icons.directions_car_outlined,
+        'groupTicket' => Icons.confirmation_number_outlined,
+        _ => Icons.category_outlined,
+      };
+
+  /// One service choice as a tappable chip — the same selection the
+  /// old dropdown made, with the same switchTo on change.
+  Widget _kindChip(String id, String label) {
+    final selected = _kind == id;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: selected ? cc.ink800 : cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: InkWell(
+          onTap: () {
+            if (id == _kind) return;
+            setState(() {
+              _kind = id;
+              _inputs.switchTo(bookingSpecFor(id));
+            });
+          },
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          hoverColor: cc.gold100.withValues(alpha: .55),
+          splashColor: cc.gold100,
+          child: AnimatedContainer(
+            duration: AppMotion.uiBase,
+            curve: Curves.easeOutCubic,
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.smd),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              border: Border.all(
+                color: selected ? cc.gold500 : cc.line,
+                width: selected ? 1.5 : 1,
+              ),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(_kindIcon(id),
+                  size: 16,
+                  color: selected ? cc.gold300 : cc.gold600),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: AppType.bodySmall(
+                  color: selected ? Colors.white : cc.textSecondary,
+                ).copyWith(
+                  fontSize: 13,
+                  fontWeight:
+                      selected ? FontWeight.w700 : FontWeight.w600,
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A date field in a bordered box, so it reads as a tappable row
+  /// beside the boxed text fields. The field itself is untouched.
+  Widget _dateBox(Widget child) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.smd),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.line),
+      ),
+      child: child,
+    );
+  }
+
+  /// The pinned summary above the actions: service, customer,
+  /// nights, and the selling price exactly as Save will store it
+  /// (same parser as the MoneyField preview). Display only.
+  Widget _summaryStrip() {
+    final parsed = parseMoneyInput(_sell.text);
+    final nights = nightsBetween(_start, _end);
+    final sub = [
+      if (_name.text.trim().isNotEmpty) _name.text.trim(),
+      if (nights != null && _spec.wantsEnd)
+        '$nights ${nights == 1 ? "night" : "nights"}',
+    ].join(' · ');
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.smd, vertical: AppSpace.sm),
+      decoration: BoxDecoration(
+        color: cc.mist,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.line),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_spec.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall(color: cc.textPrimary)
+                      .copyWith(
+                          fontSize: 13, fontWeight: FontWeight.w700)),
+              if (sub.isNotEmpty)
+                Text(sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: 11.5)),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('SELLING PRICE',
+                style: AppType.labelSmall(color: cc.textTertiary)
+                    .copyWith(letterSpacing: 1.1)),
+            Text(
+              parsed.value != null ? rs(parsed.value!) : '—',
+              style: AppType.price(color: cc.textPrimary)
+                  .copyWith(fontSize: 16),
+            ),
+          ],
+        ),
+      ]),
+    );
+  }
 
   /// The save error, pinned above the action bar. A refusal the
   /// operator cannot see is a Save button that "does nothing" —

@@ -70,6 +70,17 @@ class _AdminQuotationModuleState extends State<AdminQuotationModule>
     super.initState();
     _tabs = TabController(
         length: 3, vsync: this, initialIndex: widget.initialTab);
+    // Bookings count on first landing: prime the register through
+    // the same adapter call the bookings tab makes (cache warmed,
+    // one small gateway read) instead of waiting for the tab to
+    // be opened. Skipped when landing directly on Bookings — the
+    // tab loads and reports its own count there.
+    if (widget.initialTab != 1) {
+      AdminQuotationBookings.primeBookingsCount(widget.adapter)
+          .then((n) {
+        if (n != null) _setBookingCount(n);
+      });
+    }
   }
 
   @override

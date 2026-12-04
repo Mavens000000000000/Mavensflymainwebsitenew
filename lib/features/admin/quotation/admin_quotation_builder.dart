@@ -2020,9 +2020,75 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                 // still loading, fields do not take
                                 // input — typing now would be silently
                                 // overwritten when hydration lands.
-                                child: AbsorbPointer(
-                                  absorbing: _loadingExisting,
-                                  child: step.content,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    // Sheet header: which step this
+                                    // is, in the card itself — the
+                                    // rail says it too, but the
+                                    // working surface should name
+                                    // its own job.
+                                    Row(children: [
+                                      Container(
+                                        padding:
+                                            const EdgeInsets.all(6),
+                                        decoration: BoxDecoration(
+                                          color: cc.gold100,
+                                          borderRadius:
+                                              BorderRadius.circular(
+                                                  AppRadius.xs),
+                                        ),
+                                        child: Icon(step.icon,
+                                            size: 16,
+                                            color: cc.gold600),
+                                      ),
+                                      const SizedBox(width: AppSpace.sm),
+                                      Expanded(
+                                        child: Text(step.title,
+                                            style: AppType.h3(
+                                                    color:
+                                                        cc.textPrimary)
+                                                .copyWith(fontSize: 16)),
+                                      ),
+                                      Text(
+                                        'Step ${_step + 1} of ${steps.length}',
+                                        style: AppType.bodySmall(
+                                                color: cc.textTertiary)
+                                            .copyWith(fontSize: 11.5),
+                                      ),
+                                    ]),
+                                    const SizedBox(height: AppSpace.smd),
+                                    const Divider(height: 1),
+                                    const SizedBox(height: AppSpace.smd),
+                                    AbsorbPointer(
+                                      absorbing: _loadingExisting,
+                                      // Step-enter transition: fade
+                                      // + 8px rise at the console's
+                                      // UI token. The child is built
+                                      // once per build — no second
+                                      // copy of the fields is ever
+                                      // mounted, so controllers and
+                                      // focus are untouched.
+                                      child: TweenAnimationBuilder<double>(
+                                        key: ValueKey(_step),
+                                        tween: Tween(begin: 0, end: 1),
+                                        duration: AppMotion.uiBase,
+                                        curve: Curves.easeOutCubic,
+                                        builder: (context, t, child) =>
+                                            Opacity(
+                                          opacity: t,
+                                          child: Transform.translate(
+                                            offset:
+                                                Offset(0, 8 * (1 - t)),
+                                            child: child,
+                                          ),
+                                        ),
+                                        child: step.content,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                               if (!wide) ...[
@@ -2295,18 +2361,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _blockTitle('Quotation type'),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final t in QuotationType.values)
-              _choiceChip(
-                label: '${t.label} (${t.code})',
-                selected: _type == t,
-                onSelected: (_) => setState(() => _type = t),
-              ),
-          ],
-        ),
+        _typeTiles(),
         const SizedBox(height: 16),
         _blockTitle('Header'),
         _kv(
@@ -4534,18 +4589,49 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           style: AppType.bodySmall(color: cc.textTertiary),
                         )
                       else
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (var i = 0; i < rows.length; i++) ...[
-                                if (i > 0)
-                                  const SizedBox(width: AppSpace.smd),
-                                _masterRateCard(rows[i]),
-                              ],
-                            ],
-                          ),
+                        // Right-edge fade: the cut-off card reads as
+                        // "more to scroll", not as a broken layout.
+                        // The trailing padding lets the last card
+                        // scroll clear of the fade.
+                        Stack(
+                          children: [
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.only(
+                                  right: AppSpace.xl),
+                              child: Row(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  for (var i = 0; i < rows.length; i++) ...[
+                                    if (i > 0)
+                                      const SizedBox(width: AppSpace.smd),
+                                    _masterRateCard(rows[i]),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            Positioned(
+                              top: 0,
+                              bottom: 0,
+                              right: 0,
+                              width: 56,
+                              child: IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.centerLeft,
+                                      end: Alignment.centerRight,
+                                      colors: [
+                                        cc.surface.withValues(alpha: 0),
+                                        cc.surface,
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       // The live masters read is deploy-gated
                       // (contract §7.5): sample rows are labelled
@@ -4734,6 +4820,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   children: [
                     Text(
                       r.number,
+                      // One line, never wrapped: the right column
+                      // (pill + amount) takes its intrinsic width,
+                      // so a long number ellipsises instead of
+                      // breaking over two lines.
+                      softWrap: false,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppType.price(color: cc.textPrimary)
                           .copyWith(fontSize: 13.5),
                     ),
@@ -4770,6 +4863,129 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     padding: const EdgeInsets.only(bottom: 8),
     child: Text(t, style: AppType.h3(color: cc.textPrimary)),
   );
+
+  /// Quotation type selector as premium tiles (owner complaint
+  /// 2026-12-05: the plain pill chips read as unfinished). Same
+  /// selection logic and type codes — the H/V/T/O grammar still
+  /// drives steps and masters kinds; only the presentation changed.
+  /// 4-across on desktop, 3 at mid widths, 2 at 390px.
+  Widget _typeTiles() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final cols = w >= 560 ? 4 : (w >= 380 ? 3 : 2);
+        const gap = AppSpace.sm;
+        final tileW = (w - gap * (cols - 1)) / cols;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final t in QuotationType.values)
+              SizedBox(width: tileW, child: _typeTile(t)),
+          ],
+        );
+      },
+    );
+  }
+
+  IconData _typeIcon(QuotationType t) => switch (t) {
+        QuotationType.umrahFullPackage => Icons.mosque_outlined,
+        QuotationType.hotel => Icons.hotel_outlined,
+        QuotationType.umrahVisa => Icons.badge_outlined,
+        QuotationType.transportZiyarat => Icons.directions_bus_outlined,
+        QuotationType.tourPackage => Icons.tour_outlined,
+        QuotationType.visitVisa => Icons.public_outlined,
+        QuotationType.airTicket => Icons.confirmation_number_outlined,
+        QuotationType.customOther => Icons.category_outlined,
+      };
+
+  /// One type tile: icon chip, label, code. Selected = navy fill +
+  /// ice ring + check (the fill and ring ARE the state, colour is
+  /// never alone — the check and the semantics carry it too).
+  Widget _typeTile(QuotationType t) {
+    final selected = _type == t;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${t.label} (${t.code})',
+      child: Material(
+        color: selected ? cc.ink800 : cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: InkWell(
+          onTap: () => setState(() => _type = t),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          hoverColor: cc.gold100.withValues(alpha: .55),
+          splashColor: cc.gold100,
+          child: AnimatedContainer(
+            duration: AppMotion.uiBase,
+            curve: Curves.easeOutCubic,
+            height: 92,
+            padding: const EdgeInsets.all(AppSpace.smd),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              border: Border.all(
+                color: selected ? cc.gold500 : cc.line,
+                width: selected ? 2 : 1,
+              ),
+            ),
+            child: Stack(
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? cc.gold500.withValues(alpha: .18)
+                            : cc.gold100,
+                        borderRadius: BorderRadius.circular(AppRadius.xs),
+                      ),
+                      child: Icon(
+                        _typeIcon(t),
+                        size: 17,
+                        color: selected ? cc.gold300 : cc.gold600,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      t.label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.body(
+                        color: selected ? Colors.white : cc.textPrimary,
+                      ).copyWith(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      t.code,
+                      style: AppType.labelSmall(
+                        color: selected ? cc.gold300 : cc.textTertiary,
+                      ).copyWith(letterSpacing: 1.1),
+                    ),
+                  ],
+                ),
+                if (selected)
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: Icon(
+                      Icons.check_circle,
+                      size: 18,
+                      color: cc.gold500,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// Brand-styled choice chip: navy fill when selected, no checkmark
   /// (the fill IS the state), pill radius from the token scale.
@@ -4967,34 +5183,100 @@ class _StepRail extends StatelessWidget {
         color: cc.surface,
         border: Border(bottom: BorderSide(color: cc.line)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (var i = 0; i < steps.length; i++) ...[
-              if (i > 0)
-                Container(
-                  width: 28,
-                  height: 2,
-                  margin: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
-                  decoration: BoxDecoration(
-                    color: i <= current ? cc.ink500 : cc.line,
-                    borderRadius: BorderRadius.circular(1),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < steps.length; i++) ...[
+                  if (i > 0)
+                    Container(
+                      width: 28,
+                      height: 2,
+                      margin:
+                          const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+                      decoration: BoxDecoration(
+                        color: i <= current ? cc.ink500 : cc.line,
+                        borderRadius: BorderRadius.circular(1),
+                      ),
+                    ),
+                  _RailStep(
+                    index: i,
+                    title: steps[i].title,
+                    state: _stateAt(i),
+                    current: i == current,
+                    done: i < current &&
+                        _stateAt(i).validity == QuotationStepValidity.valid,
+                    onTap: () => onTap(i),
                   ),
-                ),
-              _RailStep(
-                index: i,
-                title: steps[i].title,
-                state: _stateAt(i),
-                current: i == current,
-                done: i < current &&
-                    _stateAt(i).validity == QuotationStepValidity.valid,
-                onTap: () => onTap(i),
-              ),
-            ],
-          ],
-        ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          _journeyProgress(),
+        ],
       ),
+    );
+  }
+
+  /// Journey progress: how much of the quotation is ready, as a
+  /// bar + caption. Reads the same per-step validity the markers
+  /// show — display only, never the save gate.
+  Widget _journeyProgress() {
+    final total = steps.length;
+    var done = 0;
+    for (var i = 0; i < total; i++) {
+      if (_stateAt(i).validity == QuotationStepValidity.valid) done++;
+    }
+    final frac = total == 0 ? 0.0 : done / total;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(children: [
+          Expanded(
+            child: Text(
+              'Step ${current + 1} of $total',
+              style: AppType.bodySmall(color: cc.textSecondary)
+                  .copyWith(fontSize: 11.5, fontWeight: FontWeight.w600),
+            ),
+          ),
+          Text(
+            '$done ready',
+            style: AppType.bodySmall(color: cc.textTertiary)
+                .copyWith(fontSize: 11.5),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            return Stack(children: [
+              Container(
+                height: 4,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: cc.mist,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              AnimatedContainer(
+                duration: AppMotion.uiBase,
+                curve: Curves.easeOutCubic,
+                height: 4,
+                width: constraints.maxWidth * frac,
+                decoration: BoxDecoration(
+                  color: cc.gold600,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ]);
+          },
+        ),
+      ],
     );
   }
 
@@ -5015,6 +5297,8 @@ class _StepRail extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _journeyProgress(),
+            const SizedBox(height: AppSpace.md),
             for (var i = 0; i < steps.length; i++) ...[
               if (i > 0)
                 Padding(

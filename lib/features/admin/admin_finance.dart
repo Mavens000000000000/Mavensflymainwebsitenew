@@ -273,10 +273,11 @@ class _OverviewTab extends ConsumerWidget {
     final salesTotal =
         salesEntries.fold(0, (acc, e) => acc + e.value);
 
-    // Slivers, not one scroll column: the panels below take whatever
-    // viewport height is left (SliverFillRemaining), so the page
-    // composes to the screen instead of ending mid-viewport with
-    // dead background under two short panels.
+    // Slivers, not one scroll column: band + cards in one sliver,
+    // the two panels in the next at NATURAL content height — the
+    // page ends after the panels instead of stretching them to
+    // the viewport (which left ~60% empty white inside each panel
+    // when the month's data was thin).
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -376,18 +377,17 @@ class _OverviewTab extends ConsumerWidget {
             ),
           ),
         ),
-        SliverFillRemaining(
-          hasScrollBody: false,
+        SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
                 AppSpace.lg, 0, AppSpace.lg, AppSpace.lg),
             // Stacks below the shared narrow breakpoint (640) via
             // AdaptiveRow — the old Row never stacked, squeezing both
-            // panels to ~175px on a phone (§2.5). Stretch so the
-            // panels fill the remaining height side by side.
+            // panels to ~175px on a phone (§2.5). Top-aligned at
+            // natural height: each panel is as tall as its rows.
             child: AdaptiveRow(
               spacing: AppSpace.md,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: _PanelCard(
