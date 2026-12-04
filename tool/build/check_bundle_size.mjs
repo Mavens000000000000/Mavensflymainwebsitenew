@@ -88,11 +88,11 @@ if (seenWasm === 0) {
 //     in the same commit, and never raised.
 //   - CONSOLE_PART_ALLOWANCE is 0 except as recorded next to the
 //     constant (S1: 1,160 B, PLAN-corrections B-S1-1, B-S1-9 and
-//     B-S1-13). Only
+//     B-S1-13; S2: 4,119 B, B-S2-4). Only
 //     batches 0.3 and 0.4 (the shared building blocks) may set it above
 //     0, to at most 20,000 B, with a written reason next to it; the lead
 //     let safety batch S1 use part of the owner's written allowance
-//     early, raised only by S1's measured growth. After 0.4 it only
+//     early, raised only by S1's and S2's measured growth. After 0.4 it only
 //     shrinks, and it is paid back (allowance 0 again, the part at or
 //     below 394,518 B) by the end of the last screen batch; any batch
 //     that ends above its limit is not done.
@@ -136,10 +136,16 @@ const CONSOLE_PART_BASE_TOOLCHAIN = 'Flutter 3.50.1 / Dart 3.14.0 (stable), loca
 // "Saving these changes gives this quotation a new number." under Save
 // quotation, words only): +15 B measured (part 395,678 B brotli, same
 // toolchain). PLAN-corrections B-S1-13.
-// Total 1,160 B of the owner's written allowance (D2-Q3 (a), at most
+// 4 Dec 2026, batch S2 (booking and enquiry safety repairs: the shared
+// interim number box and awaited write, service and cancel dialogs, Add
+// booking's existing-booking notice, PDF open and download, cost-line
+// confirmation, lead panel and inline fields, campaign filter and seed
+// confirmation): +4,119 B measured (part 399,797 B brotli against 395,678 B
+// for 5b02e42, both built here on the same toolchain). PLAN-corrections B-S2-4.
+// Total 5,279 B of the owner's written allowance (D2-Q3 (a), at most
 // 20,000 B across all batches), used early with the lead's leave; paid back
 // by the end of the last screen batch.
-const CONSOLE_PART_ALLOWANCE = 1160;
+const CONSOLE_PART_ALLOWANCE = 5279;
 const CONSOLE_PART_MAX_ALLOWANCE = 20000;
 const CONSOLE_PART_LIMIT = CONSOLE_PART_BASE + CONSOLE_PART_ALLOWANCE;
 const CONSOLE_MARKERS = ['Procurement Desk', 'Chart of Accounts', 'Booking CRM'];
