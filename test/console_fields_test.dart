@@ -73,12 +73,22 @@ void main() {
       ('۸۵۰۰۰', false,
           'This box would save Rs 0 for "۸۵۰۰۰". '
               'Type the amount in figures only, for example 85000.'),
-      // Dart reads hex: today this saved 16. The sentence says so.
-      ('0x10', false,
-          'This box would save Rs 16 for "0x10". Type the amount in '
-              'figures only, for example 85000.'),
-      ('1234567890123456', false,
-          'This box cannot check a number as long as "1234567890123456". '
+      // Dart reads hex: today this saves 16, so it still does, and the
+      // line says the value (B-S2-1: nothing that saves correctly today
+      // stops).
+      ('0x10', true, 'Will be saved as Rs 16'),
+      ('-0x10', true, 'Will be saved as (Rs 16)'),
+      // A whole number is compared digit for digit at any length: 16
+      // digits below 2^53 save exactly today, and still do (B-S2-1).
+      ('1234567890123456', true,
+          'Will be saved as Rs 1,234,567,890,123,456'),
+      // Too long for today's parse: it saved 0.
+      ('12345678901234567890', false,
+          'This box would save Rs 0 for "12345678901234567890". This box '
+              'cannot store it as typed.'),
+      // A decimal is limited to 15 significant digits.
+      ('1234567890123456.5', false,
+          'This box cannot check a number as long as "1234567890123456.5". '
               'Type at most 15 digits.'),
     ];
     for (final (typed, agrees, line) in rows) {
@@ -90,6 +100,26 @@ void main() {
             reason: 'saved is always the screen\'s own parse');
       });
     }
+
+    test('a number the browser cannot hold exactly stops (above 2^53)',
+        () {
+      // In the browser int.tryParse("9007199254740993") gives
+      // 9007199254740992: the digits differ, so the box stops.
+      num? browser(String t) => t.trim() == '9007199254740993'
+          ? 9007199254740992
+          : today(t);
+      final r = readTypedNumber('9007199254740993', screenParse: browser);
+      expect(r.agrees, isFalse);
+      expect(r.line,
+          'This box would save Rs 9,007,199,254,740,992 for '
+          '"9007199254740993". This box cannot store it as typed.');
+      // …and a whole double the parse gives exactly agrees.
+      expect(
+          readTypedNumber('9007199254740992',
+                  screenParse: (t) => double.tryParse(t.trim()))
+              .agrees,
+          isTrue);
+    });
 
     test('15 digits is still compared exactly and agrees', () {
       final r = money('123456789012345');

@@ -26,6 +26,7 @@
 /// stops.
 library;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../../core/design/console_palette.dart';
@@ -39,9 +40,12 @@ enum NumberKind { money, count }
 /// the reason itself is under the box, once (critique 8).
 const kNumberStopProblem = 'Not saved: check the numbers marked above.';
 
-/// The longest whole number compared exactly on every platform. Above
-/// 2^53 the browser's `int` is a double and loses digits, so a longer
-/// reading always stops.
+/// The most significant digits a reading WITH A FRACTION may have and
+/// still be compared exactly as a double; a longer one stops. A whole
+/// number is compared digit for digit at any length (B-S2-1): what the
+/// screen's parse gave is written out in full and must match the typed
+/// digits, so a number the browser cannot hold exactly (above 2^53)
+/// stops, and one it can hold saves as today.
 const kNumberMaxDigits = 15;
 
 /// What a box would save, compared with what was typed.
@@ -98,8 +102,7 @@ NumberReading readTypedNumber(
   }
 
   final r = _StrictReading.of(typed, kind);
-  final value = r.value;
-  if (value != null && saved != null && _same(value, saved)) {
+  if (r.saves(saved)) {
     return NumberReading(
         typed: typed, saved: saved, agrees: true, line: agreeLine());
   }
@@ -107,7 +110,7 @@ NumberReading readTypedNumber(
   final String ending;
   if (r.tooLong) {
     ending = 'Type at most $kNumberMaxDigits digits.';
-  } else if (value == null) {
+  } else if (!r.readable) {
     ending = kind == NumberKind.money
         ? 'Type the amount in figures only, for example 85000.'
         : 'Type figures only, for example 2.';
@@ -119,8 +122,7 @@ NumberReading readTypedNumber(
   } else {
     // Offered only when typing it that way would really save it.
     final plain = '${r.sign}${r.digits}';
-    final again = screenParse(plain);
-    ending = again != null && _same(value, again)
+    ending = r.saves(screenParse(plain))
         ? 'Type it as $plain.'
         : 'This box cannot store it as typed.';
   }
@@ -129,24 +131,31 @@ NumberReading readTypedNumber(
     saved: saved,
     agrees: false,
     line: r.tooLong
-        // Above 15 digits the browser cannot hold the number exactly,
-        // so the box cannot say truthfully what would be saved.
+        // A fraction with more than 15 significant digits cannot be
+        // compared exactly, so the box cannot say what would be saved.
         ? 'This box cannot check a number as long as "$typed". $ending'
         : 'This box would save ${saved == null ? 'nothing' : show(saved)} '
             'for "$typed". $ending',
   );
 }
 
-/// Exact comparison: whole numbers as integers, a decimal as a double.
-bool _same(num reading, num saved) {
-  if (reading is int && saved is int) return reading == saved;
-  return reading.toDouble() == saved.toDouble();
+/// [v] written out in full when it is a whole number ("-16",
+/// "1234567890123456"), else null. Exact on every platform: a native
+/// `int` as it is held, and a whole double (every number in the browser)
+/// through BigInt, so the digits are those of the value actually stored.
+String? _wholeDigits(num v) {
+  if (v is int && !kIsWeb) return '$v';
+  if (!v.isFinite || v != v.truncateToDouble()) return null;
+  return BigInt.from(v).toString();
 }
 
 /// The strict reading: ASCII digits, plain or grouped by commas or by
 /// single spaces (85,000 · 4,50,000 · 85 000), an optional sign, an
 /// optional decimal part; for money an optional "Rs", "Rs." or "PKR" in
-/// front and "/-" behind. Anything else is unreadable.
+/// front and "/-" behind. A hexadecimal whole number ("0x10"), which the
+/// screens' `int.tryParse` has always read, is read as its value, so it
+/// saves as today and the line says the value (B-S2-1). Anything else is
+/// unreadable.
 class _StrictReading {
   const _StrictReading(
       {this.sign = '',
@@ -163,16 +172,20 @@ class _StrictReading {
 
   bool get hasFraction => fraction.replaceAll('0', '').isNotEmpty;
 
-  /// The number read, or null when unreadable or too long to be exact.
-  num? get value {
-    if (!readable || tooLong) return null;
+  /// True when [saved] is exactly the number read: a whole number digit
+  /// for digit, a decimal as a double (at most 15 significant digits).
+  bool saves(num? saved) {
+    if (!readable || tooLong || saved == null) return false;
     if (!hasFraction) {
-      final n = int.parse(digits.isEmpty ? '0' : digits);
-      return sign == '-' ? -n : n;
+      final whole = digits.isEmpty ? '0' : digits;
+      return _wholeDigits(saved) ==
+          (sign == '-' && whole != '0' ? '-$whole' : whole);
     }
-    return double.parse('${sign == '-' ? '-' : ''}$digits.$fraction');
+    return double.parse('${sign == '-' ? '-' : ''}$digits.$fraction') ==
+        saved.toDouble();
   }
 
+  static final _hex = RegExp(r'^0[xX]([0-9a-fA-F]+)$');
   static final _prefix = RegExp(r'^(?:rs\.?|pkr)\s*', caseSensitive: false);
   static final _plain = RegExp(r'^[0-9]+$');
   static final _commas = RegExp(r'^[0-9]{1,3}(?:,[0-9]{2,3})*,[0-9]{3}$');
@@ -191,6 +204,14 @@ class _StrictReading {
       s = s.substring(1);
     }
     const unreadable = _StrictReading();
+    final hex = _hex.firstMatch(s);
+    if (hex != null) {
+      return _StrictReading(
+        sign: sign,
+        digits: BigInt.parse(hex[1]!, radix: 16).toString(),
+        readable: true,
+      );
+    }
     final parts = s.split('.');
     if (parts.length > 2) return unreadable;
     final whole = parts[0];
@@ -205,12 +226,16 @@ class _StrictReading {
     digits = digits.replaceFirst(RegExp(r'^0+(?=[0-9])'), '');
     final significant = digits.length +
         fraction.replaceFirst(RegExp(r'0+$'), '').length;
+    final read = _StrictReading(
+        sign: sign, digits: digits, fraction: fraction, readable: true);
     return _StrictReading(
       sign: sign,
       digits: digits,
       fraction: fraction,
       readable: true,
-      tooLong: significant > kNumberMaxDigits,
+      // Only a decimal is limited: a whole number is compared digit for
+      // digit at any length.
+      tooLong: read.hasFraction && significant > kNumberMaxDigits,
     );
   }
 }
