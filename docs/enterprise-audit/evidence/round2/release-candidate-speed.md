@@ -218,7 +218,7 @@ Files that differ, from the saved runs (Lighthouse transfer size with headers; "
 - **Lighthouse score:** it went up by 2 to 12 points on ten pages and stayed at 97 on `/package/umrah-economy-15`.
 - **Blocking time:** the release's median was 0 ms on every page. Single release runs reached 84 ms; single runs on today's copy reached 127 ms.
 - **Layout shift:** 0 on every page except the booking pages. On `/book/umrah-economy-15` three of five release runs shifted by 0.098, which makes that page's median 0.098. On `/book/umrah-vip-7` one of five shifted by 0.093. Today's copy did not shift on these pages (one run at 0.001). The gate does not include layout shift.
-- **Machine load:** the runs started on a quiet machine (load 0.16), with the console job paused and no other browser running. The load rose above 1.5 three times, during pairs of `/umrah-packages` and `/visas`, from Lighthouse's own processes; those pages gave the same results as in the first measurement.
+- **Machine load:** the runs started on a quiet machine (load 0.16), with the console job paused and no other browser running. The load rose above 1.5 three times, during pairs of `/umrah-packages` and `/visas`, from Lighthouse's own processes. On those two pages the largest-paint differences were close to the first measurement's (−2,100 against −2,159 ms and −600 against −480 ms), but the first-paint differences were not: +150 against +91 ms on `/umrah-packages` and +149 against +209 ms on `/visas` (see the comparison table at the end).
 - **What these numbers are:** lab numbers from local copies served over HTTP/1.1, first visits only. They are not the live site's timings.
 
 ## Per-run values, ms (gate set, run order)
