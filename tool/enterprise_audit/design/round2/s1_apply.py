@@ -20,20 +20,28 @@ phones (screens up to 600 px wide). The two Kaaba crowd files keep full colour
 detail (4:4:4), because the crowd's small colours faded in a first version.
 
 A photograph stays a plain JPEG on every page where a script also draws or sets
-that same photograph (the package list on /umrah-packages, the booking card that
-main.js draws at load on the three booking pages, the pictures with an id):
-otherwise the page would fetch it twice, once in each format, or redraw cards with
-a file it had not loaded. On a booking page only the page's own package photograph
-stays plain; the banner keeps its AVIF <picture>.
+that same photograph (the package list on /umrah-packages, the package card on the
+three booking pages, which is in the page from the start and which main.js draws
+again at load, the pictures with an id): otherwise the page would fetch it twice,
+once in each format, or redraw cards with a file it had not loaded. On a booking
+page that is the page's own package photograph. On /book/umrah-economy-15 and
+/book/umrah-vip-7 the banner keeps its AVIF <picture>. On /book/umrah-executive-10
+the page's own package photograph is the banner's Kaaba photograph
+(kaaba-card.jpg), so this rule keeps that banner a JPEG, as today.
 The two logo files get a lossless WebP copy: every pixel identical, smaller.
 
 Known limit (accepted on 4 December): on /book/umrah-economy-15 and /book/umrah-vip-7
 the banner is the Kaaba photograph as AVIF; if the visitor switches the Package list
 to Executive Umrah, main.js draws that package's card with kaaba-card.jpg, so the
 same photograph is fetched a second time (about 218 KB, once per visit). Keeping
-every package photograph a JPEG on the booking pages avoids it, but was measured on
-4 December to make every booking-page visit show its main picture about 0.73 s
-later and weigh about 112 KB more; so the rule stays the page's own photograph.
+every package photograph a JPEG on the booking pages avoids it, but costs more.
+Measured on 4 December with Lighthouse (mobile settings, 5 alternated runs per page)
+on /book/umrah-economy-15 and /book/umrah-vip-7: build d5d8bc7, which kept every
+package photograph a JPEG (banner kaaba-card.jpg), against a build of the next fix
+round with this rule (banner kaaba-card.avif). With d5d8bc7 the largest paint came
+0.62 s later on /book/umrah-economy-15 (median 3.90 against 3.29 s) and 0.90 s later
+on /book/umrah-vip-7 (4.19 against 3.29 s), and each page sent 111,437 bytes more.
+So the rule stays the page's own photograph.
 
 Not touched: images that carry an id (a script sets their address), images a
 script draws after a filter is used, every <head>, every word.

@@ -6,7 +6,8 @@
 #   origin/main (live)
 #   + merge of the four small repairs (origin/claude/followups-lceb3b, 4d04539)
 #   + f2: the phone hint on the four quick enquiry forms (f2_apply.py, committed: combine.py needs a clean checkout)
-#   + C1 to C7 and S1 (combine.py, fixed order C3 C2 C7 C1 C5 C6 C4 S1, each run twice)
+#   + C1 to C7 and S1 (combine.py, fixed order C3 C2 C7 C1 C5 C6 C4 S1, each run twice; C1's second
+#     step, the booking page's package card in the page, runs after C4 and before S1)
 #   + the release stamp on stylesheet and script addresses (asset_version.py)
 #
 # Usage: build_release.sh <site_clone> <new_worktree_dir> <branch> <version>
@@ -41,12 +42,12 @@ block in site.css (f2 markers): up to 370 px wide the hint in these four boxes i
 LOG="$(python3 "$HERE/combine.py" "$WT" c1 c2 c3 c4 c5 c6 c7 s1)"
 echo "$LOG"
 echo "$LOG" | grep -q "result: OK" || { echo "combine.py did not finish OK"; exit 1; }
-HASHES="$(cd "$HERE" && for f in c3_apply.py c2_apply.py c7_apply.py c1_apply.py c5_apply.py c6_apply.py c4_apply.py s1_apply.py combine.py f2_apply.py; do printf '  %s  %s\n' "$(sha256sum "$f" | cut -c1-12)" "$f"; done)"
+HASHES="$(cd "$HERE" && for f in c3_apply.py c2_apply.py c7_apply.py c1_apply.py c5_apply.py c6_apply.py c4_apply.py c1_card_apply.py s1_apply.py combine.py f2_apply.py; do printf '  %s  %s\n' "$(sha256sum "$f" | cut -c1-12)" "$f"; done)"
 git add -A
 git commit -q -m "Round 2: the eight approved proposals C1 to C7 and S1 (approved 3 December)
 
-Applied with combine.py in the fixed order C3, C2, C7, C1, C5, C6, C4, S1; every
-script ran twice and the second run changed nothing:
+Applied with combine.py in the fixed order C3, C2, C7, C1, C5, C6, C4, S1 (C1's second
+step, c1-card, after C4 and before S1); every script ran twice and the second run changed nothing:
 $(echo "$LOG" | sed 's/^/  /')
 
 Apply scripts used (sha256, first 12):

@@ -11,8 +11,11 @@ What it changes, and nothing else:
          600 KB" line waits until a file is too large, and the site's focus ring is drawn on it (M-078, M-009);
        - finger areas of at least 44 px for the top-bar phone number, breadcrumb links (zero weight, so a
          banner rule wins), the Umrah length row on /umrah-packages, service-card links and stand-alone
-         text links, at 900 px and narrower (M-080); with keyboard focus the top-bar links and the text links
-         take today's box again, so the focus ring stays round the words (nothing moves);
+         text links, at 900 px and narrower (M-080); with keyboard focus the top-bar links, the text links and
+         the links under every guide take today's box again, so the focus ring stays round the words (nothing
+         moves; the service-card links too); a text link in a page note (inline-block, so padding would take room: the WhatsApp number on
+         /destinations) gets the finger area from padding that a negative margin takes back, so the note keeps
+         today's height, and takes today's box under keyboard focus;
        - the visa forms' duration list (#avTier) keeps today's 15 px: its labels end with the price, which
          lost its last digit at 16 px on 360 to 412 px phones;
        - round rule B10: hover colours reset on touch screens, no grey tap flash where a press state exists;
@@ -122,7 +125,13 @@ button,.btn,input[type="file"]{-webkit-tap-highlight-color:transparent}
      across the lines above and below or off the top of the screen; nothing moves (the padding of a link inside
      a line, and the top bar's padding against its negative margin, take no room) */
   .topbar .container>a:focus-visible{padding:4px 0;margin:0}
-  :is(main br+a:not([class]),.guide-row span>a:not([class]),.contact-rows a:not([class]),.office-grid a:not([class]),.tool-note a:not([class]),.fine:not([data-r2] .fine) a[href^="tel:"]:only-of-type,main p>a[href*="wa.me"]:not([class]):only-of-type):not(.pkg-note>a):focus-visible{padding-top:0;padding-bottom:0}
+  .svc a.link:focus-visible{padding:6px 0;margin:0}
+  :is(main br+a:not([class]),.guide-row span>a:not([class]),.contact-rows a:not([class]),.office-grid a:not([class]),.tool-note a:not([class]),.fine:not([data-r2] .fine) a[href^="tel:"]:only-of-type,main p>a[href*="wa.me"]:not([class]):only-of-type,.article-wrap p:has(>a[href="/guides"]:first-child)>a):not(.pkg-note>a):focus-visible{padding-top:0;padding-bottom:0}
+  /* a link in a page note is inline-block with 4 px padding today, so padding takes room there: a negative margin
+     takes the extra 9 px back (the note keeps today's height, nothing below it moves), and with keyboard focus it
+     takes today's box again (the /destinations note's WhatsApp number) */
+  .pkg-note>a:is(main br+a:not([class]),main p>a[href*="wa.me"]:not([class]):only-of-type){margin-top:-9px;margin-bottom:-9px}
+  .pkg-note>a:is(main br+a:not([class]),main p>a[href*="wa.me"]:not([class]):only-of-type):focus-visible{padding:4px 0;margin:0}
   /* the row of Umrah lengths only (links inside sentences are left alone) */
   .pkg-note:has(>a[data-goto][href$="-days-umrah"]){line-height:44px}
   .pkg-note:has(>a[data-goto][href$="-days-umrah"])>a{display:inline;padding:12px 0;white-space:nowrap}
