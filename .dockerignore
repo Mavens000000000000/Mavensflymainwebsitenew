@@ -67,3 +67,6 @@ Thumbs.db
 
 # Logs & misc
 *.log
+
+# Console redesign pictures (docs only; no build step reads them)
+docs/admin-redesign/screenshots/

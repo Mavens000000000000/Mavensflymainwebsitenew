@@ -206,7 +206,7 @@ Found while carrying out batch 0.1 (branch `console/batch-0.1`; notes in [batche
 **B01-8 · Outbound network on the build machine**
 - The plan blocks the rigs' and the browser camera's network with `HTTPS_PROXY=HTTP_PROXY=http://127.0.0.1:9`. Direct internet egress is open on this machine, and Node's `fetch` ignores proxy variables. Every rigs run and every browser-camera run therefore also used a loopback-only network namespace (`unshare -n`). Later batches must do the same.
 
-**B01-9 · Live-host guard: one probe allowed (needs the lead's acceptance)**
+**B01-9 · Live-host guard: one probe allowed (accepted by the lead, 4 December)**
 - The vendored Firestore SDK loads `www.google.com/images/cleardot.gif` as a connectivity test when a request fails; the Settings connection-lost picture cannot be taken without it. `tool/shots/browser/guard.mjs` now classes exactly that URL shape, as a GET image request, as "probe": aborted, never answered, counted per frame. Anything else on google.com still discards the run. The live-host list is otherwise wider than plan S9 (it adds google.com, www.gstatic.com, appspot.com, firebasestorage.app, run.app and cloudfunctions.net).
 
 **B01-10 · Smaller facts the plan assumed**
@@ -228,7 +228,7 @@ Found while carrying out batch 0.1 (branch `console/batch-0.1`; notes in [batche
 
 **B01-13 · The live-host rule and the font hosts**
 - Plan S9 discards a run on any `*.googleapis.com` and also says font requests are expected to be aborted. These disagree for `fonts.googleapis.com`.
-- Holds: `fonts.googleapis.com` and `fonts.gstatic.com` are expected hosts, aborted and counted, never a reason to discard (`guard.mjs:276`, `build_index.mjs` `isLiveHost`). No kept run in batch 0.1 requested either (only `www.googletagmanager.com` was aborted). B01-9's cleardot.gif probe is still open for the lead.
+- Holds: `fonts.googleapis.com` and `fonts.gstatic.com` are expected hosts, aborted and counted, never a reason to discard (`guard.mjs:276`, `build_index.mjs` `isLiveHost`). No kept run in batch 0.1 requested either (only `www.googletagmanager.com` was aborted). B01-9's cleardot.gif probe was accepted by the lead (see B01-17).
 
 **B01-14 · A comment in `test/flutter_test_config.dart` names the deleted `admin_tokens.dart`**
 - Line 19 says the type comes "via lib/core/design/typography.dart and lib/features/admin/design/admin_tokens.dart"; the second file was deleted in 33ba655. Only a comment, nothing breaks. Batch 0.1 may not edit that file; the next batch allowed to touch it removes the mention.
@@ -238,4 +238,10 @@ Found while carrying out batch 0.1 (branch `console/batch-0.1`; notes in [batche
 
 **B01-16 · Text with no font family in the offline camera**
 - A few app styles name no font family (the Quotations row buttons, `admin_quotation_list.dart:832` and `:855`; `admin_quotation_bookings.dart:347`, `:360`). Under `flutter test` such text paints as boxes, and loading fonts cannot change it. The camera (78fe922) redraws it in the production default face and fails a shot that still has any. GR's camera notes do not mention this. Batches that restyle those buttons should name the family (or inherit the theme's), which also removes the camera's workaround for them.
+
+**B01-17 · The lead's rulings on the open batch 0.1 points (4 December)**
+- B01-9 accepted: the Firestore SDK's `www.google.com/images/cleardot.gif` connectivity probe, made only in the connection-lost frames, is aborted inside the browser and never leaves the machine; it is counted as a probe, not as a live attempt. Every other request to a live host still discards the run.
+- B01-12 accepted as recorded: the one message-of-the-day fetch happened outside the namespace while the emulator was downloaded, without credentials or project; from now on every firebase-tools command runs inside `unshare -n` (or with `CI=1`).
+- B01-13 confirmed: aborted font requests are expected and never a reason to discard a run.
+- Pictures from now on: the before set of batch 0.1 (711 pictures, about 125 MB) is kept once as the reference. Later batches commit only the pictures shown to the owner plus an index with the sha256 of every picture they took; the full sets are taken again on demand, from the base and the batch commit with the same Flutter version (the offline camera gives byte-identical pictures on the same version), so before and after are always drawn alike. `docs/admin-redesign/screenshots/` is kept out of the Docker build context (`.dockerignore`): no build step reads it.
 
