@@ -58,6 +58,20 @@ import 'quotation_draft_store.dart';
 import 'quotation_pdf_actions.dart';
 import 'quotation_step_validity.dart';
 
+/// One row of the workspace recent-quotations strip — the fields
+/// the strip renders, mapped from the adapter's list rows. A local
+/// record (not the list screen's row type) so this file does not
+/// import the list screen that imports it.
+typedef _RecentQuotation = ({
+  String number,
+  String customer,
+  QuotationType type,
+  QuotationStatus status,
+  String preparedBy,
+  double netTotalPkr,
+  DateTime date,
+});
+
 /// Builder for one quotation. `type` selects the visible blocks (H/V/T/O);
 /// `header` carries the customer's trip data; `viewer` is for scope notes.
 /// `adapter` is the data seam (Phase 1): masters, save, and Drive PDF go
@@ -328,6 +342,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   String? _mastersError;
   final Map<MasterKind, List<MasterRow>> _masters = {};
 
+  // Quotation Workspace (owner order 2026-12-05): the masters
+  // quick-pick panel and the recent-quotations strip live on this
+  // same page. Display/navigation state only — pricing, numbering
+  // and save flows never read these.
+  MasterKind? _workspaceKind;
+  bool? _mastersPanelOpen;
+
+  bool _recentLoading = true;
+  String? _recentError;
+  List<_RecentQuotation> _recent = const [];
+
   // Stable keys per line, so a field's typed text survives rebuilds and
   // stays with its line when another line is deleted (indices shift).
   int _nextLineKey = 0;
@@ -403,6 +428,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _payAmountCtrl = TextEditingController();
     _draftStore = widget.draftStore ?? QuotationDraftStore();
     _loadMasters();
+    _loadRecent();
     if (widget.initialDraft != null) {
       // Autosave restore / Duplicate: open with the given draft.
       // No server load — the draft IS the starting state.
@@ -481,6 +507,214 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         null,
         'Could not load the rate masters. You can still type each line by hand.'
       );
+    }
+  }
+
+  // ── Quotation Workspace (owner order 2026-12-05) ─────────────────
+  //
+  // The masters and the recent quotations live on this same page.
+  // Everything below is display + navigation over the SAME adapter
+  // calls and the SAME master-to-line mapping the in-line pickers
+  // already use — no pricing, numbering or save logic is added or
+  // changed.
+
+  /// Master kinds this quotation type actually has lines for — the
+  /// same H/V/T/O grammar the steps follow.
+  List<MasterKind> get _visibleKinds => [
+        if (_type.showsHotels) MasterKind.hotel,
+        if (_type.showsVisas) MasterKind.visa,
+        if (_type.showsTransport) MasterKind.transport,
+        if (_type.showsOther) MasterKind.service,
+      ];
+
+  String _kindLabel(MasterKind kind) => switch (kind) {
+        MasterKind.hotel => 'Hotels',
+        MasterKind.visa => 'Visa',
+        MasterKind.transport => 'Transport & Ziyarat',
+        MasterKind.service => 'Services',
+      };
+
+  IconData _kindIcon(MasterKind kind) => switch (kind) {
+        MasterKind.hotel => Icons.hotel_outlined,
+        MasterKind.visa => Icons.badge_outlined,
+        MasterKind.transport => Icons.directions_bus_outlined,
+        MasterKind.service => Icons.flight_outlined,
+      };
+
+  /// The master's own detail line — the same composition the
+  /// masters screen shows (city · stars · room / duration /
+  /// route · vehicle / route). Empty parts are dropped, never
+  /// rendered as dangling separators.
+  String _masterDetail(MasterRow m) => switch (m.kind) {
+        MasterKind.hotel => [
+            if (m.city.isNotEmpty) m.city,
+            if (m.stars.isNotEmpty) m.stars,
+            if (m.roomType.isNotEmpty) m.roomType,
+          ].join(' · '),
+        MasterKind.visa => m.duration,
+        MasterKind.transport => [
+            if (m.route.isNotEmpty) m.route,
+            if (m.vehicle.isNotEmpty) m.vehicle,
+          ].join(' · '),
+        MasterKind.service => m.route,
+      };
+
+  /// Step index of a kind's block, by the step's own title — the
+  /// steps are type-dependent, so the index is looked up, never
+  /// assumed. -1 when the type has no such block.
+  int _stepIndexForKind(MasterKind kind) {
+    final title = switch (kind) {
+      MasterKind.hotel => 'Hotels',
+      MasterKind.visa => 'Visas',
+      MasterKind.transport => 'Transport & Ziyarat',
+      MasterKind.service => 'Flights / Tours / Other',
+    };
+    return _steps().indexWhere((s) => s.title == title);
+  }
+
+  /// Workspace quick-pick: adds a NEW line pre-filled from a master
+  /// row with exactly the field mapping the in-line master pickers
+  /// use (name + client-type rate via [_masterRate]), then jumps to
+  /// that block's step. It prices nothing itself — the line prices
+  /// through the same live pricing as every other line, and every
+  /// field stays editable in the step.
+  void _quickPickMaster(MasterRow m) {
+    setState(() {
+      switch (m.kind) {
+        case MasterKind.hotel:
+          _hotels.add(HotelLine(
+            hotel: m.name,
+            city: m.city,
+            stars: m.stars,
+            roomType: m.roomType,
+            rateSar: _masterRate(m),
+            extraBedRatePerNightSar: m.extraBedRateSar,
+          ));
+          _hotelKeys.add(_nextLineKey++);
+        case MasterKind.visa:
+          _visas.add(VisaLine(
+            visaType: m.name,
+            duration: m.duration,
+            rateSar: _masterRate(m),
+          ));
+          _visaKeys.add(_nextLineKey++);
+        case MasterKind.transport:
+          _transport.add(TransportLine(
+            service: m.name,
+            route: m.route,
+            vehicle: m.vehicle,
+            rate: _masterRate(m),
+            currency: m.currency,
+          ));
+          _transportKeys.add(_nextLineKey++);
+        case MasterKind.service:
+          _services.add(ServiceLine(
+            service: m.name,
+            route: m.route,
+            rate: _masterRate(m),
+            currency: m.currency,
+          ));
+          _serviceKeys.add(_nextLineKey++);
+      }
+      final idx = _stepIndexForKind(m.kind);
+      if (idx >= 0) _step = idx;
+    });
+    if (_contentScrollCtrl.hasClients) _contentScrollCtrl.jumpTo(0);
+    showRootSnack('Added ${m.name} — fill the rest in the step below.');
+  }
+
+  /// Recent quotations for the workspace strip — the same adapter
+  /// call and the same viewer scope as the list screen (ADMIN sees
+  /// all, STAFF sees their own). A failure only empties the strip;
+  /// the builder itself never waits on it.
+  Future<void> _loadRecent() async {
+    try {
+      final rows = await widget.adapter.listQuotations();
+      if (!mounted) return;
+      final isAdmin = widget.viewer.department == Department.superAdmin;
+      final scoped = rows
+          .where((r) => isAdmin || r.preparedBy == widget.viewer.name)
+          .toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
+      setState(() {
+        _recentLoading = false;
+        _recentError = null;
+        _recent = [
+          for (final r in scoped.take(5))
+            (
+              number: r.number,
+              customer: r.customer,
+              type: r.type,
+              status: r.status,
+              preparedBy: r.preparedBy,
+              netTotalPkr: r.netTotalPkr,
+              date: r.date,
+            ),
+        ];
+      });
+    } on QuotationAdapterException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _recentLoading = false;
+        _recentError = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _recentLoading = false;
+        _recentError = 'Recent quotations could not load.';
+      });
+    }
+  }
+
+  /// Opens a recent quotation in its own builder — the same push
+  /// the list screen makes (header from the row; the builder
+  /// hydrates the saved record itself). Returning refreshes the
+  /// strip so a save over there shows here.
+  Future<void> _openRecent(_RecentQuotation r) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AdminQuotationBuilder(
+          viewer: widget.viewer,
+          adapter: widget.adapter,
+          type: r.type,
+          header: QuotationHeader(
+            quotationNo: r.number,
+            status: r.status,
+            customer: r.customer,
+            preparedBy: r.preparedBy,
+          ),
+          onSaved: widget.onSaved,
+          draftStore: widget.draftStore,
+        ),
+      ),
+    );
+    if (mounted) _loadRecent();
+  }
+
+  /// Status chip for the recent strip — the list screen's exact
+  /// mapping onto the console's one status grammar.
+  Widget _recentStatusChip(QuotationStatus s) {
+    switch (s) {
+      case QuotationStatus.draft:
+        return StatusChip.draft(s.label);
+      case QuotationStatus.sent:
+        return StatusChip.sent(s.label);
+      case QuotationStatus.followUp:
+        return StatusChip.followUp(s.label);
+      case QuotationStatus.confirmed:
+      case QuotationStatus.partiallyPaid:
+      case QuotationStatus.fullyPaid:
+      case QuotationStatus.paidClosed:
+        return StatusChip.confirmed(s.label);
+      case QuotationStatus.cancelled:
+        return StatusChip.cancelled(s.label);
+      case QuotationStatus.expired:
+        return StatusChip.custom(
+          s.label,
+          foreground: cc.error,
+          background: cc.error.withValues(alpha: .09),
+        );
     }
   }
 
@@ -1794,6 +2028,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                               if (!wide) ...[
                                 const SizedBox(height: AppSpace.md),
                                 _summaryPanel(isLast: isLast),
+                                const SizedBox(height: AppSpace.md),
+                                // Quotation Workspace: recent work
+                                // sits under the summary on narrow
+                                // screens (right column on wide).
+                                _recentQuotationsStrip(),
                               ],
                             ],
                           ),
@@ -1815,6 +2054,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           ),
                           _restoreBanner(),
                           _existingBanner(),
+                          // Quotation Workspace: masters quick-pick
+                          // panel pinned above the step form.
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                                AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
+                            child: _mastersWorkspacePanel(wide: false),
+                          ),
                           Expanded(child: contentScroll),
                         ],
                       );
@@ -1834,6 +2080,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                             children: [
                               _restoreBanner(),
                               _existingBanner(),
+                              // Quotation Workspace: masters
+                              // quick-pick panel pinned above the
+                              // step form, aligned with its inset.
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                    AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
+                                child: _mastersWorkspacePanel(wide: true),
+                              ),
                               Expanded(child: contentScroll),
                             ],
                           ),
@@ -1850,9 +2104,22 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           // pins its NET TOTAL block itself and
                           // only its KV block may scroll on
                           // overflow (see _summaryPanel pinned).
+                          // Quotation Workspace: the recent strip
+                          // shares this column under the summary;
+                          // the summary keeps its pinned NET block
+                          // because it still gets bounded height.
                           child: SizedBox(
                             width: 320,
-                            child: _summaryPanel(isLast: isLast, pinned: true),
+                            child: Column(
+                              children: [
+                                Expanded(
+                                  child: _summaryPanel(
+                                      isLast: isLast, pinned: true),
+                                ),
+                                const SizedBox(height: AppSpace.md),
+                                _recentQuotationsStrip(),
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -4151,6 +4418,350 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         'Masters could not load ($_mastersError). You can still type '
         'each line by hand.',
         style: AppType.bodySmall(color: cc.ink700),
+      ),
+    );
+  }
+
+  /// Quotation Workspace masters panel (owner order 2026-12-05):
+  /// the rate masters live ON this page as quick-pick cards — tap
+  /// a card and a pre-filled line lands in the quotation. Same
+  /// rows, same rates, same client-type resolution as the in-line
+  /// pickers; this panel only changes WHERE the pick happens,
+  /// never what a pick means. Pinned above the step form in both
+  /// layouts; collapsible so the form keeps its room on short
+  /// screens (open by default on wide, closed on narrow).
+  Widget _mastersWorkspacePanel({required bool wide}) {
+    final kinds = _visibleKinds;
+    if (kinds.isEmpty) return const SizedBox.shrink();
+    final selected =
+        kinds.contains(_workspaceKind) ? _workspaceKind! : kinds.first;
+    final open = _mastersPanelOpen ?? wide;
+    final rows = _masters[selected] ?? const <MasterRow>[];
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.md + 4),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: cc.gold100,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: Icon(Icons.library_books_outlined,
+                    size: 17, color: cc.gold600),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Rate masters',
+                        style: AppType.h3(color: cc.textPrimary)),
+                    Text(
+                      'Tap a card to add a pre-filled line to this quotation.',
+                      style: AppType.bodySmall(color: cc.textTertiary),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: Icon(open ? Icons.expand_less : Icons.expand_more),
+                tooltip: open ? 'Hide masters' : 'Show masters',
+                constraints:
+                    const BoxConstraints(minWidth: 44, minHeight: 44),
+                onPressed: () => setState(() => _mastersPanelOpen = !open),
+              ),
+            ],
+          ),
+          AnimatedSize(
+            duration: AppMotion.uiBase,
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: open
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: AppSpace.smd),
+                      SegmentedFilter(
+                        options: [
+                          for (final k in kinds)
+                            SegmentedOption(_kindLabel(k),
+                                // No count while loading — a 0
+                                // shown before rows land would be
+                                // a lie about an empty master.
+                                count: _mastersLoading
+                                    ? null
+                                    : (_masters[k] ?? const <MasterRow>[])
+                                        .length),
+                        ],
+                        selectedIndex: kinds.indexOf(selected),
+                        onChanged: (i) =>
+                            setState(() => _workspaceKind = kinds[i]),
+                      ),
+                      const SizedBox(height: AppSpace.smd),
+                      if (_mastersLoading)
+                        Row(children: [
+                          const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          const SizedBox(width: AppSpace.sm),
+                          Text('Loading rate masters…',
+                              style: AppType.bodySmall(
+                                  color: cc.textTertiary)),
+                        ])
+                      else if (_mastersError != null)
+                        Text(
+                          'Masters could not load ($_mastersError). '
+                          'You can still type each line by hand in the steps below.',
+                          style: AppType.bodySmall(color: cc.textTertiary),
+                        )
+                      else if (rows.isEmpty)
+                        Text(
+                          'No rows in this master yet — add lines by hand in the steps below.',
+                          style: AppType.bodySmall(color: cc.textTertiary),
+                        )
+                      else
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (var i = 0; i < rows.length; i++) ...[
+                                if (i > 0)
+                                  const SizedBox(width: AppSpace.smd),
+                                _masterRateCard(rows[i]),
+                              ],
+                            ],
+                          ),
+                        ),
+                      // The live masters read is deploy-gated
+                      // (contract §7.5): sample rows are labelled
+                      // right where the operator picks — never
+                      // presented as real workbook rates.
+                      if (widget.adapter.mastersIsMock) ...[
+                        const SizedBox(height: AppSpace.sm),
+                        Text(
+                          'Sample rows — not real workbook rates yet. '
+                          'The live masters need the approved script update.',
+                          style: AppType.bodySmall(color: cc.textTertiary),
+                        ),
+                      ],
+                    ],
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// One master rate card: name, the master's own detail line, and
+  /// the rate this quotation's client type would pre-fill —
+  /// tabular, and "—" when the master stores no rate (never an
+  /// invented price). The whole card is the tap target (44px+
+  /// both ways); the accent is spent only on the kind icon and
+  /// the "Add line" affordance.
+  Widget _masterRateCard(MasterRow m) {
+    final rate = _masterRate(m);
+    final detail = _masterDetail(m);
+    return Material(
+      color: cc.surface,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: InkWell(
+        onTap: () => _quickPickMaster(m),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: Container(
+          width: 232,
+          padding: const EdgeInsets.all(AppSpace.smd),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: Border.all(color: cc.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(_kindIcon(m.kind), size: 16, color: cc.gold600),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      m.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.body(color: cc.textPrimary).copyWith(
+                          fontSize: 14.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+              if (detail.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall(color: cc.textTertiary),
+                ),
+              ],
+              const SizedBox(height: AppSpace.sm),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Text(
+                      rate > 0 ? '${m.currency} ${_fmtNum(rate)}' : '—',
+                      style: AppType.price(color: cc.textPrimary)
+                          .copyWith(fontSize: 17),
+                    ),
+                  ),
+                  Text(
+                    rate > 0 ? '${_clientType.label} adult' : 'no rate stored',
+                    style: AppType.bodySmall(color: cc.textTertiary),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpace.sm),
+              Row(
+                children: [
+                  Icon(Icons.add_circle_outline, size: 15, color: cc.gold600),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Add line',
+                    style: AppType.bodySmall(color: cc.gold600)
+                        .copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Recent quotations on the same page (owner order 2026-12-05):
+  /// the desk's latest work, one tap from opening. Same adapter
+  /// rows and viewer scope as the list screen; display only — a
+  /// tap opens that quotation through the list's own push.
+  Widget _recentQuotationsStrip() {
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.md + 4),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Recent quotations',
+                    style: AppType.h3(color: cc.textPrimary)),
+              ),
+              IconButton(
+                icon: const Icon(Icons.refresh, size: 18),
+                tooltip: 'Refresh recent quotations',
+                constraints:
+                    const BoxConstraints(minWidth: 44, minHeight: 44),
+                onPressed: _recentLoading ? null : _loadRecent,
+              ),
+            ],
+          ),
+          if (_recentLoading)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+              child: Row(children: [
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Text('Loading…',
+                    style: AppType.bodySmall(color: cc.textTertiary)),
+              ]),
+            )
+          else if (_recentError != null)
+            Text(_recentError!,
+                style: AppType.bodySmall(color: cc.textTertiary))
+          else if (_recent.isEmpty)
+            Text(
+              'No quotations yet — this will be the first.',
+              style: AppType.bodySmall(color: cc.textTertiary),
+            )
+          else
+            for (var i = 0; i < _recent.length; i++) ...[
+              if (i > 0) const Divider(height: AppSpace.md),
+              _recentRow(_recent[i]),
+            ],
+        ],
+      ),
+    );
+  }
+
+  /// One recent-quotation row: number + customer/type on the
+  /// left, status pill + NET (tabular) on the right.
+  Widget _recentRow(_RecentQuotation r) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _openRecent(r),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      r.number,
+                      style: AppType.price(color: cc.textPrimary)
+                          .copyWith(fontSize: 13.5),
+                    ),
+                    Text(
+                      '${r.customer.isEmpty ? '—' : r.customer} · ${r.type.label}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodySmall(color: cc.textTertiary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _recentStatusChip(r.status),
+                  const SizedBox(height: 4),
+                  Text(
+                    rs(r.netTotalPkr.round()),
+                    style: AppType.price(color: cc.textPrimary)
+                        .copyWith(fontSize: 14),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
