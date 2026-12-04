@@ -294,3 +294,38 @@ Found while carrying out safety batch S1 (branch `console/batch-S1`; notes in [b
 
 **B-S1-13 · G03-P1: allowance raised by its measured growth, 15 B (total 1,160 B)**
 - The line grew the console part from 395,663 B to 395,678 B brotli (+15 B; raw 1,879,020 to 1,879,191 B; Flutter 3.50.1 / Dart 3.14.0, local release build). `CONSOLE_PART_ALLOWANCE` is now 1,160 with a dated comment; 18,840 B of the owner's 20,000 B remain. main.dart.js.br on this build: 1,006,337 B (base 1,007,011 B).
+
+## Batch S2 corrections (4 December 2026)
+
+Found while carrying out safety batch S2 (branch `console/batch-S2`; notes in [batches/batch-S2.md](../batches/batch-S2.md)). As for batches 0.1 and S1, the plan documents themselves are not edited here; each entry says what is wrong or new and what holds instead.
+
+**B-S2-1 · The stop sentence: double quotes, and said once, under its box** (S2 plan D-1, critique 8)
+- PLAN §6.2 and D3 print the stop sentence with single quotes round the typed text; the lead's instruction and D2 §3.6 as given for S2 use double quotes. Holds: `This box would save Rs 0 for "85,000". Type it as 85000.`
+- The sentence is shown once, under the box that stops (in the service dialog's three-box row, one line per stopping box, prefixed with the box's name: `Selling: This box would save Rs 0 for "45,000". Type it as 45000.`). The dialog's own problem line then says "Not saved: check the numbers marked above." D2 §3.6 does not say where the dialog-level line goes; this is where it goes for S2, S3 and S4.
+- Endings the plan did not word (S2 plan D-2, D-3, critique 7): decimals end "Type whole rupees only, without paisa, for example 85000."; text with no figures, Urdu or Arabic-Indic digits, `1e3`, `25k` and `0x10` end "Type the amount in figures only, for example 85000." (money) or "Type figures only, for example 2." (count); a reading of more than 15 digits says "This box cannot check a number as long as "…". Type at most 15 digits." `0x10` saved Rs 16 before S2 and is now stopped: the one input that "saved" before and stops now.
+- Blank is not stopped (S2 plan D-9, a deviation from D2 §3.6 step 4 "blank is never 0"): D3-Q6's answer says nothing that saves correctly today changes, so a blank refund still saves 0, and the line says so ("Will be saved as Rs 0: no refund owed").
+
+**B-S2-2 · The S2 before pictures of the booking dialogs come from 0c489da, not 5b02e42**
+- The base has no way to open the service dialog, "Cancel this booking?", Add booking's save, the document viewer or the costing panel's write offline: the booking page builds `FirebaseFirestore.instance` while it draws (`booking_detail.dart:82` at 5b02e42), the two dialogs are private to it, and the other three write through a repository built on the live database. Commit 0c489da adds four test entry points (the same dialogs, with the write handed in) and changes nothing staff see; frames F1-F8 are drawn with `lib/` at 0c489da. The enquiry frames F9-F13 need no entry point and are drawn with `lib/` at 5b02e42. Recorded in `screenshots/after-S2/INDEX.md` per picture.
+
+**B-S2-3 · Add booking ignores a second press while it saves** (critique 4)
+- `_save` in `booking_quick_add.dart` now starts `if (_saving) return;`, as every new S2 save handler does with `_busy`. A double tap could make two bookings with two numbers. The S2 double-tap tests (T1b, T13b, T20b) pass with and without the guards in the test harness, so the guards are kept as protection, not as a demonstrated repair.
+
+**B-S2-4 · Console-part allowance raised by S2's measured growth: 4,119 B (total 5,279 B)**
+- Release builds here, same toolchain (Flutter 3.50.1 / Dart 3.14.0): `lib/` at 5b02e42 gives a console part of 395,678 B brotli (raw 1,879,191 B); the S2 head (d9bd583's `lib/`) 399,797 B (raw 1,899,150 B), measured twice. `CONSOLE_PART_ALLOWANCE` 1,160 → 5,279 with a dated comment naming batch S2 (7396d5c). 14,721 B of the owner's 20,000 B remain; paid back by the end of the last screen batch.
+- The S2 plan set its own stop line at 4,000 B of growth (D-7, "stop and report before raising"). The measured growth is 119 B above it. The allowance was raised as the lead's batch instruction says (by the measured growth), in a commit of its own that can be dropped alone; the lead decides whether S2 must trim first.
+- main.dart.js.br on the head: 1,006,342 B (limit 1,007,011 B; base build 1,006,337 B).
+
+**B-S2-5 · Held for open owner questions, and a code comment left wrong**
+- G08-P20 (empty service dropdowns silently set to their first option) is not built: BF-116 is open (`answer: null`). `_choices[f.key] = v.isEmpty ? f.choices.first : v;` is unchanged (`booking_detail.dart:1035` on the head, `:850` at 5b02e42).
+- G12-P1's refusal when the Saudi campaign already exists is not built: BF-75 is not in `console-decisions.json`. The filtered-empty message and the confirmation before the seed are built; after a yes the seed still writes and resets an existing campaign, and the confirmation says so.
+- The comment above the seed's routing write (`admin_marketing.dart`) says the merge never overwrites routing somebody has configured. That is untrue (the merge writes every key `toMap` produces). It sits inside the 2,600-character slice that `campaignlead.test.mjs` reads, so S2 does not edit it; it goes with BF-75.
+
+**B-S2-6 · Pre-existing faults seen while testing and taking the S2 pictures (not S2's)**
+- Add booking, wide window, debug build: once the sitting list has a row, "RenderViewport does not support returning intrinsic dimensions" (the ListView inside the AlertDialog). Seen in the S2 test run at 0c489da and in the before pictures; release behaviour not checked. For batch 22.
+- Add booking opened by a Super Admin with no department in the prefill: the department dropdown's value (`super`) is not one of its items, and a debug build asserts. The S2 harness passes the lead's department, as a lead does. For batch 22.
+- Overflow stripes recorded per picture in `screenshots/after-S2/INDEX.md` (sources under `lib/`), with which are on both sets.
+
+**B-S2-7 · Two things the look at 390 found in S2's own lines (not fixed in this step)**
+- Add booking at 390: the notice "This lead already has booking … Nothing new was saved." sits in the form column, which is 80 px wider than the dialog at that width (`booking_quick_add.dart:240`, the same overflow at 5b02e42, `:236`). The end of the sentence is drawn past the dialog's right edge. "Open booking" and the Save buttons are inside. The fix is the form's width (batch 22) or wrapping the notice to the dialog's width; the lead decides whether S2 takes the second.
+- "Cancel this booking?" at 390, light: the read-back line under the penalty box ("Will be saved as Rs 0: no supplier penalty") wraps to two lines and its second line sits directly against the refund box's floating label (the line has 4 px above it and none below). Readable, crowded. Nit.

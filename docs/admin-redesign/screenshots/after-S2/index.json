@@ -1,0 +1,3173 @@
+{
+ "batch": "S2",
+ "harness": [
+  "tool/shots/s2/s2_common.dart",
+  "tool/shots/s2/s2_booking_frames_test.dart",
+  "tool/shots/s2/s2_enquiry_frames_test.dart"
+ ],
+ "flutter": "3.50.1 / Dart 3.14.0",
+ "before_lib": {
+  "F1-F8 (booking file)": "0c489da (5b02e42 plus four test entry points; see B-S2-2)",
+  "F9-F13 (enquiry file)": "5b02e42"
+ },
+ "after_lib": "d9bd583 (pictures taken on 7396d5c, which changes no Dart)",
+ "taken": "2026-12-04",
+ "intro": [
+  "Taken 4 December 2026 with the S2 harness `tool/shots/s2/` (the batch 0.1 camera's fonts, viewport, dark switch, reduced motion, error collector and sha256, and the S1 harness's shell chrome, around the real booking and enquiry screens; offline fake repositories that record what they receive; all data SAMPLE). Same Flutter (3.50.1, Dart 3.14.0), same harness files for both sets.",
+  "Before: the enquiry frames F9-F13 with `lib/` at 5b02e42. The booking frames F1-F8 with `lib/` at 0c489da, because 5b02e42 has no way to open those dialogs offline: 0c489da is 5b02e42 plus four test entry points that hand the write in, and changes nothing staff see (B-S2-2). After: the batch head's `lib/` (d9bd583; the pictures were taken on 7396d5c, which changes no Dart).",
+  "130 pictures were taken (13 frames x 5 variants x 2 sets: 1440x900 and 390x844, light and dark, plus 390 light with reduced motion). Per rule B01-17 only the 24 pictures shown to the owner are committed (12 before/after pairs); `index.json` lists the sha256 of every picture taken, what each fake repository received, every error nothing on the screen caught, and the source of each overflow. The full sets stay in the session scratchpad and can be retaken from the commits.",
+  "The 390 reduced-motion pictures equal the 390 light ones byte for byte, except before-F6, which prints the wall clock (\"MF-BKG-991231-0001 saved 11:11\"; the time is recorded per picture). Every overflow in the after set is also in the before set, from the same widget (sources below). F6 before at 1440 records a debug-build layout failure in Add booking once its sitting list has a row (\"RenderViewport does not support returning intrinsic dimensions\", pre-existing, B-S2-6); the after set never adds that row.",
+  "F13 is not pressed in the before set: at the base the seed publishes at once. In both sets nothing can reach a database: no Firebase app exists, asserted before the first and after the last frame."
+ ],
+ "rule": "B01-17: only the pictures shown to the owner are committed; every picture taken is listed here with its sha256",
+ "shown_to_owner": [
+  {
+   "file": "390-light/F1-service--selling-with-comma-save--before.png",
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "caption": "A service's Selling price typed as \"45,000\" and Save pressed: before, the dialog closes and Rs 0 is stored (the write received sellPkr 0), nothing said; after, the box says it would save Rs 0 and how to type it, nothing is written, the dialog stays open",
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3"
+  },
+  {
+   "file": "390-light/F1-service--selling-with-comma-save--after.png",
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "caption": "A service's Selling price typed as \"45,000\" and Save pressed: before, the dialog closes and Rs 0 is stored (the write received sellPkr 0), nothing said; after, the box says it would save Rs 0 and how to type it, nothing is written, the dialog stays open",
+   "sha256": "9860a3b5ae0e2388b3ba26d4841656e063909a62ddda05e52aee6258023bc6b2"
+  },
+  {
+   "file": "1440-light/F1-service--selling-with-comma-save--before.png",
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-light",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "caption": "The same at computer width",
+   "sha256": "96c453ef6b49bff381ceba7a92374eaa990577e18932490a599f573579f6b669"
+  },
+  {
+   "file": "1440-light/F1-service--selling-with-comma-save--after.png",
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "caption": "The same at computer width",
+   "sha256": "27ef0810f8c65e044fb458b8b597676c532b83c1c91cf5dc41e5ba874bc88f9b"
+  },
+  {
+   "file": "390-light/F3-service--save-refused--before.png",
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F3-service--save-refused",
+   "screen": "G08-S18",
+   "caption": "Save pressed and the database refuses: before, the dialog closes and nothing is said (the error goes unseen); after, \"Not saved.\" with the reason, every entry still there",
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3"
+  },
+  {
+   "file": "390-light/F3-service--save-refused--after.png",
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F3-service--save-refused",
+   "screen": "G08-S18",
+   "caption": "Save pressed and the database refuses: before, the dialog closes and nothing is said (the error goes unseen); after, \"Not saved.\" with the reason, every entry still there",
+   "sha256": "cc291a442aa16b79332642122869a014e2842ed3fd6f9b8de45dd814c1abf2c0"
+  },
+  {
+   "file": "390-light/F4-cancel--refund-with-comma--before.png",
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "caption": "\"Cancel this booking?\" with the refund typed as \"25,000\": before, the booking is cancelled with a refund of Rs 0 (the write received refundDuePkr 0); after, the refund box stops it and says how to type it",
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3"
+  },
+  {
+   "file": "390-light/F4-cancel--refund-with-comma--after.png",
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "caption": "\"Cancel this booking?\" with the refund typed as \"25,000\": before, the booking is cancelled with a refund of Rs 0 (the write received refundDuePkr 0); after, the refund box stops it and says how to type it",
+   "sha256": "67c13204602d4766eda19359ea9169aa29a0df0ec84a18651a59e150066d30bc"
+  },
+  {
+   "file": "390-dark/F5-cancel--refused--before.png",
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-dark",
+   "frame": "F5-cancel--refused",
+   "screen": "G08-S17",
+   "caption": "Cancellation refused by the database, dark mode: before, the dialog closes and nothing is said; after, the reason inside the dialog, reason, penalty and refund kept, each box saying what it will save",
+   "sha256": "57ebc6f1f9ea0a3905a00f02521398ec0b24ce50333f26f335baf9dc41d2ac9c"
+  },
+  {
+   "file": "390-dark/F5-cancel--refused--after.png",
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F5-cancel--refused",
+   "screen": "G08-S17",
+   "caption": "Cancellation refused by the database, dark mode: before, the dialog closes and nothing is said; after, the reason inside the dialog, reason, penalty and refund kept, each box saying what it will save",
+   "sha256": "a712333d79913b3cb8271ddf0c4b1f040af8ba688549086c787685dc1561c6f6"
+  },
+  {
+   "file": "390-light/F6-add-booking--lead-already-booked--before.png",
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F6-add-booking--lead-already-booked",
+   "screen": "G08-S20",
+   "caption": "Add booking from a lead that already has booking MF-BKG-991231-0001: before, green \"MF-BKG-991231-0001 saved\" as if a new booking was made, and the form is cleared; after, \"This lead already has booking ... Nothing new was saved.\" with \"Open booking\", the form kept. At 390 the line runs past the dialog's right edge (the form's 80 px overflow, present before too)",
+   "sha256": "4d83976585dcb2d52b12afdfcca2fbfe2798299ec5d8e2dc14fe0b44d569e3f0"
+  },
+  {
+   "file": "390-light/F6-add-booking--lead-already-booked--after.png",
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F6-add-booking--lead-already-booked",
+   "screen": "G08-S20",
+   "caption": "Add booking from a lead that already has booking MF-BKG-991231-0001: before, green \"MF-BKG-991231-0001 saved\" as if a new booking was made, and the form is cleared; after, \"This lead already has booking ... Nothing new was saved.\" with \"Open booking\", the form kept. At 390 the line runs past the dialog's right edge (the form's 80 px overflow, present before too)",
+   "sha256": "74f53f90ab4c79d60a32b84f6d6e3a2bbc73883e49e557e1e7844b062db5ea1d"
+  },
+  {
+   "file": "390-light/F7-document-viewer--pdf--before.png",
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F7-document-viewer--pdf",
+   "screen": "G09-S5",
+   "caption": "A stored PDF opened: before, only an icon and Close; after, \"Open in new tab\" and \"Download\"",
+   "sha256": "8169605c1f8d719e0cc88ae5e4dde96433967a8dd7ec7f37cd3ae5bd0221079f"
+  },
+  {
+   "file": "390-light/F7-document-viewer--pdf--after.png",
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F7-document-viewer--pdf",
+   "screen": "G09-S5",
+   "caption": "A stored PDF opened: before, only an icon and Close; after, \"Open in new tab\" and \"Download\"",
+   "sha256": "ec265dff15da770b37096af7f13496f7898fb2821cb6cd4f7464483639c3bf94"
+  },
+  {
+   "file": "390-light/F8-cost-line--remove--before.png",
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F8-cost-line--remove",
+   "screen": "G09-S11",
+   "caption": "The X on the cost line \"Courier\": before, the line is gone at once (gross profit changes with no question); after, \"Remove the cost \\\"Courier\\\"?\" naming the amount, with Keep cost",
+   "sha256": "f08f012867ac0f3e6440bd794ee7672ef2742df60678ab5fd9c0fd8bbf48b22c"
+  },
+  {
+   "file": "390-light/F8-cost-line--remove--after.png",
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F8-cost-line--remove",
+   "screen": "G09-S11",
+   "caption": "The X on the cost line \"Courier\": before, the line is gone at once (gross profit changes with no question); after, \"Remove the cost \\\"Courier\\\"?\" naming the amount, with Keep cost",
+   "sha256": "121b671c5ebd67d628dc8acf0e17f5794c62747804a06c29d3142bc59b0fe998"
+  },
+  {
+   "file": "390-light/F10-lead-panel--dept-refused--before.png",
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light",
+   "frame": "F10-lead-panel--dept-refused",
+   "screen": "G12-S12",
+   "caption": "An enquiry's department changed and the database refuses: before, the panel closes at once and nothing is said; after, the panel stays open, the control keeps Sales, and the line says the change is not confirmed and why",
+   "sha256": "454014e9571983e34fedda307fb1fea5168398fc6491ece86f76fec127c5fead"
+  },
+  {
+   "file": "390-light/F10-lead-panel--dept-refused--after.png",
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F10-lead-panel--dept-refused",
+   "screen": "G12-S12",
+   "caption": "An enquiry's department changed and the database refuses: before, the panel closes at once and nothing is said; after, the panel stays open, the control keeps Sales, and the line says the change is not confirmed and why",
+   "sha256": "82cf77d85fcd4d47f86d5128eba8c210665cf32e24af144ca83efceb99169f4b"
+  },
+  {
+   "file": "390-light/F11-lead-panel--deal-value-refused--before.png",
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light",
+   "frame": "F11-lead-panel--deal-value-refused",
+   "screen": "G12-S16",
+   "caption": "DEAL VALUE saved and refused: before, nothing is said (the error goes unseen); after, \"Not confirmed.\" with the reason, the value kept and Save still available",
+   "sha256": "612d9774095615b788b7954b41212cb52715e6e5af4c63de2802ebc751400408"
+  },
+  {
+   "file": "390-light/F11-lead-panel--deal-value-refused--after.png",
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F11-lead-panel--deal-value-refused",
+   "screen": "G12-S16",
+   "caption": "DEAL VALUE saved and refused: before, nothing is said (the error goes unseen); after, \"Not confirmed.\" with the reason, the value kept and Save still available",
+   "sha256": "aa4f24f64496954f88e144121bf74cd4706015fe1b4fb2cb05d352d088c30d74"
+  },
+  {
+   "file": "390-light/F12-campaigns--filter-no-match--before.png",
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light",
+   "frame": "F12-campaigns--filter-no-match",
+   "screen": "G12-S20",
+   "caption": "Five campaigns, filter \"archived\" (no match): before, \"No campaigns yet\" and the button that recreates the Saudi campaign; after, \"No campaigns match this filter\" with \"Clear filter\"",
+   "sha256": "f73f45bd63aa0b05d3b05c164cde127707593d076253565c4d6ece88559af296"
+  },
+  {
+   "file": "390-light/F12-campaigns--filter-no-match--after.png",
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F12-campaigns--filter-no-match",
+   "screen": "G12-S20",
+   "caption": "Five campaigns, filter \"archived\" (no match): before, \"No campaigns yet\" and the button that recreates the Saudi campaign; after, \"No campaigns match this filter\" with \"Clear filter\"",
+   "sha256": "cbd5e48ae9b118e7e0e167c6ac726e7a23ea514ce19c8b6124f128aa2dda340b"
+  },
+  {
+   "file": "390-dark/F13-campaigns--empty-seed--before.png",
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-dark",
+   "frame": "F13-campaigns--empty-seed",
+   "screen": "G12-S20",
+   "caption": "No campaign at all, dark mode: before, the seed button (not pressed here: at the base it publishes at once); after, pressing it first asks, naming everything it resets. The seed still runs after a yes even when the campaign exists (BF-75 open)",
+   "sha256": "06ae15786fb893fe1fc1d14eb682f6843c7994a531bc9f9717d895deb7393df3"
+  },
+  {
+   "file": "390-dark/F13-campaigns--empty-seed--after.png",
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F13-campaigns--empty-seed",
+   "screen": "G12-S20",
+   "caption": "No campaign at all, dark mode: before, the seed button (not pressed here: at the base it publishes at once); after, pressing it first asks, naming everything it resets. The seed still runs after a yes even when the campaign exists (BF-75 open)",
+   "sha256": "829ca2097e4ddaf2ce27a54cf9c1158a08c2b86bcfc89f123adbae065a5efa12"
+  }
+ ],
+ "every_picture": [
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-dark",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "bytes": 235011,
+   "sha256": "17fd1fa06f8acb6a402d5db1464572521610eb187f502dc4f422cee9b9d0d089",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 0, supplier \"SAMPLE Airline desk\")"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling typed \"45,000\", Save pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-dark",
+   "frame": "F2-service--typed-not-saved",
+   "screen": "G08-S18",
+   "bytes": 190242,
+   "sha256": "c0217c956c0c85acfcd2286361225e6eae28f82c87eeba251a88e0c0edc2939d",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Edit air ticket (SAMPLE), Travellers \"2\" and Selling \"45000\" typed, not saved"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-dark",
+   "frame": "F3-service--save-refused",
+   "screen": "G08-S18",
+   "bytes": 235011,
+   "sha256": "17fd1fa06f8acb6a402d5db1464572521610eb187f502dc4f422cee9b9d0d089",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Saudia desk\") -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Supplier and Selling \"45000\" typed, Save pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-dark",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "bytes": 235011,
+   "sha256": "17fd1fa06f8acb6a402d5db1464572521610eb187f502dc4f422cee9b9d0d089",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: customer changed dates\", penaltyPkr 0, refundDuePkr 0)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Cancel this booking?\" closed"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-dark",
+   "frame": "F5-cancel--refused",
+   "screen": "G08-S17",
+   "bytes": 235011,
+   "sha256": "17fd1fa06f8acb6a402d5db1464572521610eb187f502dc4f422cee9b9d0d089",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: visa refused\", penaltyPkr 5000, refundDuePkr 20000) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Cancel this booking?\" closed"
+   ],
+   "what": "\"Cancel this booking?\", reason, penalty 5000 and refund 20000 typed, Cancel booking pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-dark",
+   "frame": "F6-add-booking--lead-already-booked",
+   "screen": "G08-S20",
+   "bytes": 128081,
+   "sha256": "db0489fb0c9e5a0a3d4297f8975bbe0dc737da5cfe1c75e17393cd15382c04ac",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "create(SAMPLE Customer 01) -> alreadyExisted MF-BKG-991231-0001"
+   ],
+   "uncaught": [],
+   "clock_text": [
+    "MF-BKG-991231-0001 saved 11:11"
+   ],
+   "errors": [
+    "[target] rendering library: RenderViewport does not support returning intrinsic dimensions.",
+    "[target] scheduler library: 'package:flutter/src/rendering/object.dart': Failed assertion: line 5730 pos 14: '!semantics.parentDataDirty': is not true."
+   ],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "could not read the dialog after Save & New: Null check operator used on a null value"
+   ],
+   "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-dark",
+   "frame": "F7-document-viewer--pdf",
+   "screen": "G09-S5",
+   "bytes": 187358,
+   "sha256": "3b2e4aa6128d5f5fedae33aa7d5d4d65bb8e43ea00cc6f71a4b415ded7e02fd3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "A stored PDF (SAMPLE supplier confirmation) opened in the viewer"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-dark",
+   "frame": "F8-cost-line--remove",
+   "screen": "G09-S11",
+   "bytes": 192269,
+   "sha256": "dbd94793edce9407d99b2762a4fe1b5d37cf761d94488abc30eb6c4f0a2b0c43",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "save(otherCosts: Bank charge)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the line \"Courier\" is gone from the panel"
+   ],
+   "what": "The costing panel of SAMPLE booking 0009 (Courier PKR 1500, Bank charge PKR 300); the X on \"Courier\" pressed"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "1440-dark",
+   "frame": "F9-lead-panel--dept-saved",
+   "screen": "G12-S12",
+   "bytes": 277167,
+   "sha256": "0be0673fac8f3e7bf410a4eda9ea58c952a28080e57317bba6ea7325bd5d76f0",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is closed"
+   ],
+   "what": "The lead panel of SAMPLE Customer 07; Dept changed from Sales to Visa Department; the database accepts"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "1440-dark",
+   "frame": "F10-lead-panel--dept-refused",
+   "screen": "G12-S12",
+   "bytes": 277167,
+   "sha256": "0be0673fac8f3e7bf410a4eda9ea58c952a28080e57317bba6ea7325bd5d76f0",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is closed"
+   ],
+   "what": "The same change; the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "1440-dark",
+   "frame": "F11-lead-panel--deal-value-refused",
+   "screen": "G12-S16",
+   "bytes": 237016,
+   "sha256": "9b1cf37b133150cc8f53e9ccc8a6bd9c449d71ce825ed30ba860fc91e7ba1fa2",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000}) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "1440-dark",
+   "frame": "F12-campaigns--filter-no-match",
+   "screen": "G12-S20",
+   "bytes": 211923,
+   "sha256": "7c3f749f420647cb535ebf0d571d9d7d363955283ee466ad45e4fc9c0631ec46",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Marketing Pages with five SAMPLE campaigns (none archived); the \"archived\" filter chip pressed"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "1440-dark",
+   "frame": "F13-campaigns--empty-seed",
+   "screen": "G12-S20",
+   "bytes": 211761,
+   "sha256": "90732647b5c90f1cee3e99c4e278b22153737326af796f7a10d37a197363abb7",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "seed not pressed (before set)"
+   ],
+   "what": "Marketing Pages with no campaign at all; after set: \"Create Saudi Promo campaign\" pressed; before set: not pressed (at the base it writes at once)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-light",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "bytes": 237197,
+   "sha256": "96c453ef6b49bff381ceba7a92374eaa990577e18932490a599f573579f6b669",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 0, supplier \"SAMPLE Airline desk\")"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling typed \"45,000\", Save pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-light",
+   "frame": "F2-service--typed-not-saved",
+   "screen": "G08-S18",
+   "bytes": 200641,
+   "sha256": "dac54538cd76c23d36689a35fd45a49ad8a2356316f0e5f088339572fbebe44c",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Edit air ticket (SAMPLE), Travellers \"2\" and Selling \"45000\" typed, not saved"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-light",
+   "frame": "F3-service--save-refused",
+   "screen": "G08-S18",
+   "bytes": 237197,
+   "sha256": "96c453ef6b49bff381ceba7a92374eaa990577e18932490a599f573579f6b669",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Saudia desk\") -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Supplier and Selling \"45000\" typed, Save pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-light",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "bytes": 237197,
+   "sha256": "96c453ef6b49bff381ceba7a92374eaa990577e18932490a599f573579f6b669",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: customer changed dates\", penaltyPkr 0, refundDuePkr 0)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Cancel this booking?\" closed"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-light",
+   "frame": "F5-cancel--refused",
+   "screen": "G08-S17",
+   "bytes": 237197,
+   "sha256": "96c453ef6b49bff381ceba7a92374eaa990577e18932490a599f573579f6b669",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: visa refused\", penaltyPkr 5000, refundDuePkr 20000) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Cancel this booking?\" closed"
+   ],
+   "what": "\"Cancel this booking?\", reason, penalty 5000 and refund 20000 typed, Cancel booking pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-light",
+   "frame": "F6-add-booking--lead-already-booked",
+   "screen": "G08-S20",
+   "bytes": 129967,
+   "sha256": "8d55ce512a541b432b83d2ec00b4f3562982c61210ebf3645c826513ec89fade",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "create(SAMPLE Customer 01) -> alreadyExisted MF-BKG-991231-0001"
+   ],
+   "uncaught": [],
+   "clock_text": [
+    "MF-BKG-991231-0001 saved 11:11"
+   ],
+   "errors": [
+    "[target] rendering library: RenderViewport does not support returning intrinsic dimensions.",
+    "[target] scheduler library: 'package:flutter/src/rendering/object.dart': Failed assertion: line 5730 pos 14: '!semantics.parentDataDirty': is not true."
+   ],
+   "notes": [
+    "could not read the dialog after Save & New: Null check operator used on a null value"
+   ],
+   "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-light",
+   "frame": "F7-document-viewer--pdf",
+   "screen": "G09-S5",
+   "bytes": 192177,
+   "sha256": "9d951506ba3fd4cb0e67563e0fa8e85ba7aedfe95de534fc299f69c398cf98cf",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "A stored PDF (SAMPLE supplier confirmation) opened in the viewer"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "1440-light",
+   "frame": "F8-cost-line--remove",
+   "screen": "G09-S11",
+   "bytes": 193650,
+   "sha256": "be812f3e8d0003e17f94f712e0d61610f05a901f21753f90ae068cd48c2c6e28",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "save(otherCosts: Bank charge)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the line \"Courier\" is gone from the panel"
+   ],
+   "what": "The costing panel of SAMPLE booking 0009 (Courier PKR 1500, Bank charge PKR 300); the X on \"Courier\" pressed"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "1440-light",
+   "frame": "F9-lead-panel--dept-saved",
+   "screen": "G12-S12",
+   "bytes": 276795,
+   "sha256": "200489b2a6171ccbdecba2b8abab15ed5a6b74b057b323b46a84a546931b63ce",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is closed"
+   ],
+   "what": "The lead panel of SAMPLE Customer 07; Dept changed from Sales to Visa Department; the database accepts"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "1440-light",
+   "frame": "F10-lead-panel--dept-refused",
+   "screen": "G12-S12",
+   "bytes": 276795,
+   "sha256": "200489b2a6171ccbdecba2b8abab15ed5a6b74b057b323b46a84a546931b63ce",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is closed"
+   ],
+   "what": "The same change; the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "1440-light",
+   "frame": "F11-lead-panel--deal-value-refused",
+   "screen": "G12-S16",
+   "bytes": 229917,
+   "sha256": "83dde3c801dfaab4afd3cfc212d31ef00f9bcc9599a3107c8348e6cfe1ea528c",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000}) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "1440-light",
+   "frame": "F12-campaigns--filter-no-match",
+   "screen": "G12-S20",
+   "bytes": 218744,
+   "sha256": "83494484cb2aa6cf718f211417ac8f25703e9618b0834cb7b1a71474b026e3e6",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Marketing Pages with five SAMPLE campaigns (none archived); the \"archived\" filter chip pressed"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "1440-light",
+   "frame": "F13-campaigns--empty-seed",
+   "screen": "G12-S20",
+   "bytes": 218733,
+   "sha256": "65d3eb8a10ae121bf67e1db0b138cb95139b5a14a4bd9b84f3c5e3fe675364c3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "seed not pressed (before set)"
+   ],
+   "what": "Marketing Pages with no campaign at all; after set: \"Create Saudi Promo campaign\" pressed; before set: not pressed (at the base it writes at once)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-dark",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "bytes": 148185,
+   "sha256": "57ebc6f1f9ea0a3905a00f02521398ec0b24ce50333f26f335baf9dc41d2ac9c",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 0, supplier \"SAMPLE Airline desk\")"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling typed \"45,000\", Save pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-dark",
+   "frame": "F2-service--typed-not-saved",
+   "screen": "G08-S18",
+   "bytes": 125957,
+   "sha256": "1e1945149f148869977d8720edbed9706e1f3f249aacb24caaa2b0064eeaaa8d",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Edit air ticket (SAMPLE), Travellers \"2\" and Selling \"45000\" typed, not saved"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-dark",
+   "frame": "F3-service--save-refused",
+   "screen": "G08-S18",
+   "bytes": 148185,
+   "sha256": "57ebc6f1f9ea0a3905a00f02521398ec0b24ce50333f26f335baf9dc41d2ac9c",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Saudia desk\") -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Supplier and Selling \"45000\" typed, Save pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-dark",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "bytes": 148185,
+   "sha256": "57ebc6f1f9ea0a3905a00f02521398ec0b24ce50333f26f335baf9dc41d2ac9c",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: customer changed dates\", penaltyPkr 0, refundDuePkr 0)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Cancel this booking?\" closed"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-dark",
+   "frame": "F5-cancel--refused",
+   "screen": "G08-S17",
+   "bytes": 148185,
+   "sha256": "57ebc6f1f9ea0a3905a00f02521398ec0b24ce50333f26f335baf9dc41d2ac9c",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: visa refused\", penaltyPkr 5000, refundDuePkr 20000) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Cancel this booking?\" closed"
+   ],
+   "what": "\"Cancel this booking?\", reason, penalty 5000 and refund 20000 typed, Cancel booking pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-dark",
+   "frame": "F6-add-booking--lead-already-booked",
+   "screen": "G08-S20",
+   "bytes": 152787,
+   "sha256": "8cff5939b5d4886f48e72435f3910557b5c2eac630c61109b4127977c049aedd",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 80 pixels on the right. <- Row lib/features/admin/booking_quick_add.dart:236"
+   ],
+   "unreached": [],
+   "writes": [
+    "create(SAMPLE Customer 01) -> alreadyExisted MF-BKG-991231-0001"
+   ],
+   "uncaught": [],
+   "clock_text": [
+    "MF-BKG-991231-0001 saved 11:11"
+   ],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "says: MF-BKG-991231-0001 saved 11:11"
+   ],
+   "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-dark",
+   "frame": "F7-document-viewer--pdf",
+   "screen": "G09-S5",
+   "bytes": 131257,
+   "sha256": "82e9aeec720703b371d2a1a7cd7c1e8491bb0fdec174ec6cb8912f162fb9f836",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "A stored PDF (SAMPLE supplier confirmation) opened in the viewer"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-dark",
+   "frame": "F8-cost-line--remove",
+   "screen": "G09-S11",
+   "bytes": 100071,
+   "sha256": "b009b3bdcc816a6f9c882c369a16c5f9dbdba26c2833b83de1c265c38cc8d932",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 5.0 pixels on the right. <- Row lib/features/admin/booking_costing.dart:79"
+   ],
+   "unreached": [],
+   "writes": [
+    "save(otherCosts: Bank charge)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the line \"Courier\" is gone from the panel"
+   ],
+   "what": "The costing panel of SAMPLE booking 0009 (Courier PKR 1500, Bank charge PKR 300); the X on \"Courier\" pressed"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-dark",
+   "frame": "F9-lead-panel--dept-saved",
+   "screen": "G12-S12",
+   "bytes": 124126,
+   "sha256": "f8bff5de3175978765718ce77372f3201b6cf77459812d5dd961ce691449acca",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:367",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is closed"
+   ],
+   "what": "The lead panel of SAMPLE Customer 07; Dept changed from Sales to Visa Department; the database accepts"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-dark",
+   "frame": "F10-lead-panel--dept-refused",
+   "screen": "G12-S12",
+   "bytes": 124126,
+   "sha256": "f8bff5de3175978765718ce77372f3201b6cf77459812d5dd961ce691449acca",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:367",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is closed"
+   ],
+   "what": "The same change; the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-dark",
+   "frame": "F11-lead-panel--deal-value-refused",
+   "screen": "G12-S16",
+   "bytes": 162354,
+   "sha256": "6985ee0cf9c9ac8cdb5a0603d82267f6b6748be9600205d1c6c5898118582dd9",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:367",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000}) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-dark",
+   "frame": "F12-campaigns--filter-no-match",
+   "screen": "G12-S20",
+   "bytes": 135653,
+   "sha256": "80ff8e6c2f1ac3287bcc86ca593bbf7e531c02cfdeefaf7264327d8ec1eedfa2",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 68 pixels on the right. <- Row lib/features/admin/admin_marketing.dart:303",
+    "A RenderFlex overflowed by 82 pixels on the right. <- Row lib/features/admin/admin_marketing.dart:303"
+   ],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Marketing Pages with five SAMPLE campaigns (none archived); the \"archived\" filter chip pressed"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-dark",
+   "frame": "F13-campaigns--empty-seed",
+   "screen": "G12-S20",
+   "bytes": 136687,
+   "sha256": "06ae15786fb893fe1fc1d14eb682f6843c7994a531bc9f9717d895deb7393df3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "seed not pressed (before set)"
+   ],
+   "what": "Marketing Pages with no campaign at all; after set: \"Create Saudi Promo campaign\" pressed; before set: not pressed (at the base it writes at once)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "bytes": 150137,
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 0, supplier \"SAMPLE Airline desk\")"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling typed \"45,000\", Save pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F2-service--typed-not-saved",
+   "screen": "G08-S18",
+   "bytes": 137597,
+   "sha256": "69e417405aff6ea8cba5d73baad59dee1f9fe045c9f6a50e32f754f877bd9d95",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Edit air ticket (SAMPLE), Travellers \"2\" and Selling \"45000\" typed, not saved"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F3-service--save-refused",
+   "screen": "G08-S18",
+   "bytes": 150137,
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Saudia desk\") -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Supplier and Selling \"45000\" typed, Save pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "bytes": 150137,
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: customer changed dates\", penaltyPkr 0, refundDuePkr 0)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Cancel this booking?\" closed"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F5-cancel--refused",
+   "screen": "G08-S17",
+   "bytes": 150137,
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: visa refused\", penaltyPkr 5000, refundDuePkr 20000) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Cancel this booking?\" closed"
+   ],
+   "what": "\"Cancel this booking?\", reason, penalty 5000 and refund 20000 typed, Cancel booking pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F6-add-booking--lead-already-booked",
+   "screen": "G08-S20",
+   "bytes": 149986,
+   "sha256": "4d83976585dcb2d52b12afdfcca2fbfe2798299ec5d8e2dc14fe0b44d569e3f0",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 80 pixels on the right. <- Row lib/features/admin/booking_quick_add.dart:236"
+   ],
+   "unreached": [],
+   "writes": [
+    "create(SAMPLE Customer 01) -> alreadyExisted MF-BKG-991231-0001"
+   ],
+   "uncaught": [],
+   "clock_text": [
+    "MF-BKG-991231-0001 saved 11:11"
+   ],
+   "errors": [],
+   "notes": [
+    "says: MF-BKG-991231-0001 saved 11:11"
+   ],
+   "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F7-document-viewer--pdf",
+   "screen": "G09-S5",
+   "bytes": 137068,
+   "sha256": "8169605c1f8d719e0cc88ae5e4dde96433967a8dd7ec7f37cd3ae5bd0221079f",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "A stored PDF (SAMPLE supplier confirmation) opened in the viewer"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light",
+   "frame": "F8-cost-line--remove",
+   "screen": "G09-S11",
+   "bytes": 103610,
+   "sha256": "f08f012867ac0f3e6440bd794ee7672ef2742df60678ab5fd9c0fd8bbf48b22c",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 5.0 pixels on the right. <- Row lib/features/admin/booking_costing.dart:79"
+   ],
+   "unreached": [],
+   "writes": [
+    "save(otherCosts: Bank charge)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the line \"Courier\" is gone from the panel"
+   ],
+   "what": "The costing panel of SAMPLE booking 0009 (Courier PKR 1500, Bank charge PKR 300); the X on \"Courier\" pressed"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light",
+   "frame": "F9-lead-panel--dept-saved",
+   "screen": "G12-S12",
+   "bytes": 117964,
+   "sha256": "454014e9571983e34fedda307fb1fea5168398fc6491ece86f76fec127c5fead",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:367",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is closed"
+   ],
+   "what": "The lead panel of SAMPLE Customer 07; Dept changed from Sales to Visa Department; the database accepts"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light",
+   "frame": "F10-lead-panel--dept-refused",
+   "screen": "G12-S12",
+   "bytes": 117964,
+   "sha256": "454014e9571983e34fedda307fb1fea5168398fc6491ece86f76fec127c5fead",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:367",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is closed"
+   ],
+   "what": "The same change; the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light",
+   "frame": "F11-lead-panel--deal-value-refused",
+   "screen": "G12-S16",
+   "bytes": 145357,
+   "sha256": "612d9774095615b788b7954b41212cb52715e6e5af4c63de2802ebc751400408",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:367",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000}) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light",
+   "frame": "F12-campaigns--filter-no-match",
+   "screen": "G12-S20",
+   "bytes": 143295,
+   "sha256": "f73f45bd63aa0b05d3b05c164cde127707593d076253565c4d6ece88559af296",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 68 pixels on the right. <- Row lib/features/admin/admin_marketing.dart:303",
+    "A RenderFlex overflowed by 82 pixels on the right. <- Row lib/features/admin/admin_marketing.dart:303"
+   ],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Marketing Pages with five SAMPLE campaigns (none archived); the \"archived\" filter chip pressed"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light",
+   "frame": "F13-campaigns--empty-seed",
+   "screen": "G12-S20",
+   "bytes": 144287,
+   "sha256": "9689ac9d7f4c66d43838237bbb19f67555915213f989456364c553688a177e57",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "seed not pressed (before set)"
+   ],
+   "what": "Marketing Pages with no campaign at all; after set: \"Create Saudi Promo campaign\" pressed; before set: not pressed (at the base it writes at once)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light-reduced-motion",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "bytes": 150137,
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 0, supplier \"SAMPLE Airline desk\")"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling typed \"45,000\", Save pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light-reduced-motion",
+   "frame": "F2-service--typed-not-saved",
+   "screen": "G08-S18",
+   "bytes": 137597,
+   "sha256": "69e417405aff6ea8cba5d73baad59dee1f9fe045c9f6a50e32f754f877bd9d95",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Edit air ticket (SAMPLE), Travellers \"2\" and Selling \"45000\" typed, not saved"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light-reduced-motion",
+   "frame": "F3-service--save-refused",
+   "screen": "G08-S18",
+   "bytes": 150137,
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Saudia desk\") -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" closed"
+   ],
+   "what": "Edit air ticket (SAMPLE), Supplier and Selling \"45000\" typed, Save pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light-reduced-motion",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "bytes": 150137,
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: customer changed dates\", penaltyPkr 0, refundDuePkr 0)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Cancel this booking?\" closed"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light-reduced-motion",
+   "frame": "F5-cancel--refused",
+   "screen": "G08-S17",
+   "bytes": 150137,
+   "sha256": "0d1b54b661d1355537248f80374824db74c1baa5189818feecf259dd762239f3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: visa refused\", penaltyPkr 5000, refundDuePkr 20000) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Cancel this booking?\" closed"
+   ],
+   "what": "\"Cancel this booking?\", reason, penalty 5000 and refund 20000 typed, Cancel booking pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light-reduced-motion",
+   "frame": "F6-add-booking--lead-already-booked",
+   "screen": "G08-S20",
+   "bytes": 150184,
+   "sha256": "6530b738273aebfbeda5d0ec6ae19a044f4cfe25004b3f055cb62efb9fa1208a",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 80 pixels on the right. <- Row lib/features/admin/booking_quick_add.dart:236"
+   ],
+   "unreached": [],
+   "writes": [
+    "create(SAMPLE Customer 01) -> alreadyExisted MF-BKG-991231-0001"
+   ],
+   "uncaught": [],
+   "clock_text": [
+    "MF-BKG-991231-0001 saved 11:12"
+   ],
+   "errors": [],
+   "notes": [
+    "says: MF-BKG-991231-0001 saved 11:12"
+   ],
+   "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light-reduced-motion",
+   "frame": "F7-document-viewer--pdf",
+   "screen": "G09-S5",
+   "bytes": 137068,
+   "sha256": "8169605c1f8d719e0cc88ae5e4dde96433967a8dd7ec7f37cd3ae5bd0221079f",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "A stored PDF (SAMPLE supplier confirmation) opened in the viewer"
+  },
+  {
+   "set": "before",
+   "lib": "0c489da",
+   "variant": "390-light-reduced-motion",
+   "frame": "F8-cost-line--remove",
+   "screen": "G09-S11",
+   "bytes": 103610,
+   "sha256": "f08f012867ac0f3e6440bd794ee7672ef2742df60678ab5fd9c0fd8bbf48b22c",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 5.0 pixels on the right. <- Row lib/features/admin/booking_costing.dart:79"
+   ],
+   "unreached": [],
+   "writes": [
+    "save(otherCosts: Bank charge)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the line \"Courier\" is gone from the panel"
+   ],
+   "what": "The costing panel of SAMPLE booking 0009 (Courier PKR 1500, Bank charge PKR 300); the X on \"Courier\" pressed"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light-reduced-motion",
+   "frame": "F9-lead-panel--dept-saved",
+   "screen": "G12-S12",
+   "bytes": 117964,
+   "sha256": "454014e9571983e34fedda307fb1fea5168398fc6491ece86f76fec127c5fead",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:367",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is closed"
+   ],
+   "what": "The lead panel of SAMPLE Customer 07; Dept changed from Sales to Visa Department; the database accepts"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light-reduced-motion",
+   "frame": "F10-lead-panel--dept-refused",
+   "screen": "G12-S12",
+   "bytes": 117964,
+   "sha256": "454014e9571983e34fedda307fb1fea5168398fc6491ece86f76fec127c5fead",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:367",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is closed"
+   ],
+   "what": "The same change; the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light-reduced-motion",
+   "frame": "F11-lead-panel--deal-value-refused",
+   "screen": "G12-S16",
+   "bytes": 145357,
+   "sha256": "612d9774095615b788b7954b41212cb52715e6e5af4c63de2802ebc751400408",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:367",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000}) -> refused"
+   ],
+   "uncaught": [
+    "[cloud_firestore/permission-denied] Missing or insufficient permissions."
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database refuses (permission-denied)"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light-reduced-motion",
+   "frame": "F12-campaigns--filter-no-match",
+   "screen": "G12-S20",
+   "bytes": 143295,
+   "sha256": "f73f45bd63aa0b05d3b05c164cde127707593d076253565c4d6ece88559af296",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 68 pixels on the right. <- Row lib/features/admin/admin_marketing.dart:303",
+    "A RenderFlex overflowed by 82 pixels on the right. <- Row lib/features/admin/admin_marketing.dart:303"
+   ],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Marketing Pages with five SAMPLE campaigns (none archived); the \"archived\" filter chip pressed"
+  },
+  {
+   "set": "before",
+   "lib": "5b02e42",
+   "variant": "390-light-reduced-motion",
+   "frame": "F13-campaigns--empty-seed",
+   "screen": "G12-S20",
+   "bytes": 144287,
+   "sha256": "9689ac9d7f4c66d43838237bbb19f67555915213f989456364c553688a177e57",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "seed not pressed (before set)"
+   ],
+   "what": "Marketing Pages with no campaign at all; after set: \"Create Saudi Promo campaign\" pressed; before set: not pressed (at the base it writes at once)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "bytes": 201722,
+   "sha256": "a2fae54e62d14092b429f080eb4618b03ee1f7fa1555b80b2af4b08daf81aaf6",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling typed \"45,000\", Save pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F2-service--typed-not-saved",
+   "screen": "G08-S18",
+   "bytes": 196015,
+   "sha256": "d66c5a7d1108dd37515ece7165faa6993cb855ea6a4f5dc5f73706961456d8da",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Edit air ticket (SAMPLE), Travellers \"2\" and Selling \"45000\" typed, not saved"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F3-service--save-refused",
+   "screen": "G08-S18",
+   "bytes": 202725,
+   "sha256": "584ef5c6ea1012791ee06a79e9365b08003f26fcc1d1058ac50ac36e3f8fd1a0",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Saudia desk\") -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Supplier and Selling \"45000\" typed, Save pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "bytes": 221457,
+   "sha256": "3a9c2c267170bfc88ad1214afc23e5aa7410f9344324578da4920051887739b8",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Cancel this booking?\" open"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F5-cancel--refused",
+   "screen": "G08-S17",
+   "bytes": 220008,
+   "sha256": "5bde61140c73366716a5b390946532f57257df2955244ec4821b8e217a4f2981",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: visa refused\", penaltyPkr 5000, refundDuePkr 20000) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Cancel this booking?\" open"
+   ],
+   "what": "\"Cancel this booking?\", reason, penalty 5000 and refund 20000 typed, Cancel booking pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F6-add-booking--lead-already-booked",
+   "screen": "G08-S20",
+   "bytes": 198017,
+   "sha256": "850270d115806149296e39d1cff025585496530e674bf8dcf3736e06ac978a2a",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "create(SAMPLE Customer 01) -> alreadyExisted MF-BKG-991231-0001"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "says: This lead already has booking MF-BKG-991231-0001. Nothing new was saved."
+   ],
+   "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F7-document-viewer--pdf",
+   "screen": "G09-S5",
+   "bytes": 189718,
+   "sha256": "eb82a588d2429d13778cec99eaed2e110d5d8f19321c00550f46d96271cd8db3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "A stored PDF (SAMPLE supplier confirmation) opened in the viewer"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F8-cost-line--remove",
+   "screen": "G09-S11",
+   "bytes": 156941,
+   "sha256": "f9b773dbbc7cd510fff723925e778aa55d21ee6ce8f75c396a8d86b1eea7984e",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the line \"Courier\" is still listed"
+   ],
+   "what": "The costing panel of SAMPLE booking 0009 (Courier PKR 1500, Bank charge PKR 300); the X on \"Courier\" pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F9-lead-panel--dept-saved",
+   "screen": "G12-S12",
+   "bytes": 244355,
+   "sha256": "6b33d2d08eab5e37ebbe4d810f9f7b1d267fa284406cc560d9fc3547cdd20d98",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is open"
+   ],
+   "what": "The lead panel of SAMPLE Customer 07; Dept changed from Sales to Visa Department; the database accepts"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F10-lead-panel--dept-refused",
+   "screen": "G12-S12",
+   "bytes": 252269,
+   "sha256": "15ad09d4844468999e7cd65e429e96670cedb055b62a9a0a4ec1f17469766703",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is open"
+   ],
+   "what": "The same change; the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F11-lead-panel--deal-value-refused",
+   "screen": "G12-S16",
+   "bytes": 245512,
+   "sha256": "d19a189cd9f06e7851a689dc7a8289401ec0503720d011c94096ad1003f916e1",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000}) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F12-campaigns--filter-no-match",
+   "screen": "G12-S20",
+   "bytes": 204893,
+   "sha256": "c50a3373dfce6512c99009bf35275a988b99da6b40084b6006de6b7299cc6937",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Marketing Pages with five SAMPLE campaigns (none archived); the \"archived\" filter chip pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-dark",
+   "frame": "F13-campaigns--empty-seed",
+   "screen": "G12-S20",
+   "bytes": 170568,
+   "sha256": "c6accfbba0970abcc4e93ab45dc74141ae6a8d5fcfcf94e49929f2c6a2b08567",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "confirmation shown; not answered"
+   ],
+   "what": "Marketing Pages with no campaign at all; after set: \"Create Saudi Promo campaign\" pressed; before set: not pressed (at the base it writes at once)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "bytes": 208913,
+   "sha256": "27ef0810f8c65e044fb458b8b597676c532b83c1c91cf5dc41e5ba874bc88f9b",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling typed \"45,000\", Save pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F2-service--typed-not-saved",
+   "screen": "G08-S18",
+   "bytes": 205764,
+   "sha256": "ffddf4a5152601242e645465ee683a703b14d118d2ddfb8ff1d78947435c8e61",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Edit air ticket (SAMPLE), Travellers \"2\" and Selling \"45000\" typed, not saved"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F3-service--save-refused",
+   "screen": "G08-S18",
+   "bytes": 211288,
+   "sha256": "fd478d0877f3696761dfb35bde6d5342c70d5628763d4b70b5d4c96fb48cc462",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Saudia desk\") -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Supplier and Selling \"45000\" typed, Save pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "bytes": 226963,
+   "sha256": "1be6f93dd28d32d5b0b75ac892a91d9c9e5b8263c70c8c1b3f6ea62d5f614a24",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Cancel this booking?\" open"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F5-cancel--refused",
+   "screen": "G08-S17",
+   "bytes": 228563,
+   "sha256": "0d12fa26cfc0f7ba15749814a3144041dd5b0ca79769a701d563a891263f3cca",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: visa refused\", penaltyPkr 5000, refundDuePkr 20000) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Cancel this booking?\" open"
+   ],
+   "what": "\"Cancel this booking?\", reason, penalty 5000 and refund 20000 typed, Cancel booking pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F6-add-booking--lead-already-booked",
+   "screen": "G08-S20",
+   "bytes": 203346,
+   "sha256": "b9947a543de69b59ce820639469480cb36e41b27d1513cc2b868bdb86bd45fed",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "create(SAMPLE Customer 01) -> alreadyExisted MF-BKG-991231-0001"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "says: This lead already has booking MF-BKG-991231-0001. Nothing new was saved."
+   ],
+   "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F7-document-viewer--pdf",
+   "screen": "G09-S5",
+   "bytes": 192989,
+   "sha256": "490f6b04ad11e583ebbcbcdd2fbb9ef32f032c5634622dc1834c0cd2a72a6b25",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "A stored PDF (SAMPLE supplier confirmation) opened in the viewer"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F8-cost-line--remove",
+   "screen": "G09-S11",
+   "bytes": 160046,
+   "sha256": "a583e4d6cc7472426b90b14d3a0e506afb9b27940f34271077fc4c9227aa2a2c",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the line \"Courier\" is still listed"
+   ],
+   "what": "The costing panel of SAMPLE booking 0009 (Courier PKR 1500, Bank charge PKR 300); the X on \"Courier\" pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F9-lead-panel--dept-saved",
+   "screen": "G12-S12",
+   "bytes": 243394,
+   "sha256": "d694726d44696944d0dff6b25895678020aafd49d0bea467595a77a2976990d9",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel of SAMPLE Customer 07; Dept changed from Sales to Visa Department; the database accepts"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F10-lead-panel--dept-refused",
+   "screen": "G12-S12",
+   "bytes": 251897,
+   "sha256": "db312abfbad66325adb47f7edd661676710c9121b404a7d2ef5bba498612691d",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The same change; the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F11-lead-panel--deal-value-refused",
+   "screen": "G12-S16",
+   "bytes": 240977,
+   "sha256": "06ad6eff76ad5a81ca83d0860398303db7a8faf60f6c50efb00b2bf00b9fe189",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000}) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F12-campaigns--filter-no-match",
+   "screen": "G12-S20",
+   "bytes": 210466,
+   "sha256": "4a5a0bccf3ef351096b920e6a1796782535fbf02312733d712b2c95bf259d438",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Marketing Pages with five SAMPLE campaigns (none archived); the \"archived\" filter chip pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "1440-light",
+   "frame": "F13-campaigns--empty-seed",
+   "screen": "G12-S20",
+   "bytes": 178739,
+   "sha256": "e076acddc0f58c24f5630e3b0573ab83733576ad55232fe839994fc5dc819170",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "confirmation shown; not answered"
+   ],
+   "what": "Marketing Pages with no campaign at all; after set: \"Create Saudi Promo campaign\" pressed; before set: not pressed (at the base it writes at once)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "bytes": 150967,
+   "sha256": "29bfe3ccfd8fb48d5756560bfb0564d8e1469dc49946fade5f72056834af5bef",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling typed \"45,000\", Save pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F2-service--typed-not-saved",
+   "screen": "G08-S18",
+   "bytes": 135543,
+   "sha256": "b684ef9ba4221d618ebd5917db1af953fd84c692e109b7e559a42211a5c30cbe",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Edit air ticket (SAMPLE), Travellers \"2\" and Selling \"45000\" typed, not saved"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F3-service--save-refused",
+   "screen": "G08-S18",
+   "bytes": 149626,
+   "sha256": "12d3d734974fda1f1354356cb177a1ade5959b89941724234f7255a4457b5eee",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Saudia desk\") -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Supplier and Selling \"45000\" typed, Save pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "bytes": 203063,
+   "sha256": "0be412dba1b0ddc5f880aab69037aeedc4f785024e98687331396532bb054147",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Cancel this booking?\" open"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F5-cancel--refused",
+   "screen": "G08-S17",
+   "bytes": 205747,
+   "sha256": "a712333d79913b3cb8271ddf0c4b1f040af8ba688549086c787685dc1561c6f6",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: visa refused\", penaltyPkr 5000, refundDuePkr 20000) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "dialog \"Cancel this booking?\" open"
+   ],
+   "what": "\"Cancel this booking?\", reason, penalty 5000 and refund 20000 typed, Cancel booking pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F6-add-booking--lead-already-booked",
+   "screen": "G08-S20",
+   "bytes": 163347,
+   "sha256": "f58f44be0dd3e448464863018b917010df6d66512c9a339b27a47128634ec058",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 80 pixels on the right. <- Row lib/features/admin/booking_quick_add.dart:240"
+   ],
+   "unreached": [],
+   "writes": [
+    "create(SAMPLE Customer 01) -> alreadyExisted MF-BKG-991231-0001"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "says: This lead already has booking MF-BKG-991231-0001. Nothing new was saved."
+   ],
+   "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F7-document-viewer--pdf",
+   "screen": "G09-S5",
+   "bytes": 136575,
+   "sha256": "1e2d2af231c47ecd5618af620009a9e4359d28645277eb26040a1f9f11689dd4",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "A stored PDF (SAMPLE supplier confirmation) opened in the viewer"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F8-cost-line--remove",
+   "screen": "G09-S11",
+   "bytes": 129549,
+   "sha256": "9da399a209cf89af8ea3f0f54e2e13de6ca10a3f7cf2d70e91c8eb7940af0844",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 5.0 pixels on the right. <- Row lib/features/admin/booking_costing.dart:79"
+   ],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the line \"Courier\" is still listed"
+   ],
+   "what": "The costing panel of SAMPLE booking 0009 (Courier PKR 1500, Bank charge PKR 300); the X on \"Courier\" pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F9-lead-panel--dept-saved",
+   "screen": "G12-S12",
+   "bytes": 168002,
+   "sha256": "14119f4d39f7933ca53f6ca699e18147cc3cc5ded35a1896219595ecff049c13",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:368",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is open"
+   ],
+   "what": "The lead panel of SAMPLE Customer 07; Dept changed from Sales to Visa Department; the database accepts"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F10-lead-panel--dept-refused",
+   "screen": "G12-S12",
+   "bytes": 181979,
+   "sha256": "2d85e04d0cf5e17feb6ba9e69ee1ff44b5be560338c42ba6d6e9b276204abcaf",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:368",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is open"
+   ],
+   "what": "The same change; the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F11-lead-panel--deal-value-refused",
+   "screen": "G12-S16",
+   "bytes": 187785,
+   "sha256": "27811a779155f6f22bbef6c0a359baabc1a56bd28efad311e3ea7681a8ae216c",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:368",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000}) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F12-campaigns--filter-no-match",
+   "screen": "G12-S20",
+   "bytes": 117069,
+   "sha256": "ce3f9381d68949438e40a21f3912f8e7c9efb72228baa0474f676e42a6f26efa",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 68 pixels on the right. <- Row lib/features/admin/admin_marketing.dart:326",
+    "A RenderFlex overflowed by 82 pixels on the right. <- Row lib/features/admin/admin_marketing.dart:326"
+   ],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Marketing Pages with five SAMPLE campaigns (none archived); the \"archived\" filter chip pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-dark",
+   "frame": "F13-campaigns--empty-seed",
+   "screen": "G12-S20",
+   "bytes": 201898,
+   "sha256": "829ca2097e4ddaf2ce27a54cf9c1158a08c2b86bcfc89f123adbae065a5efa12",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "confirmation shown; not answered"
+   ],
+   "what": "Marketing Pages with no campaign at all; after set: \"Create Saudi Promo campaign\" pressed; before set: not pressed (at the base it writes at once)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "bytes": 153295,
+   "sha256": "9860a3b5ae0e2388b3ba26d4841656e063909a62ddda05e52aee6258023bc6b2",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling typed \"45,000\", Save pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F2-service--typed-not-saved",
+   "screen": "G08-S18",
+   "bytes": 145714,
+   "sha256": "e33c75777de2b5d07e6b576ca9628a7e95ac76e3893962c14c7ad0d3a15cc063",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Edit air ticket (SAMPLE), Travellers \"2\" and Selling \"45000\" typed, not saved"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F3-service--save-refused",
+   "screen": "G08-S18",
+   "bytes": 155911,
+   "sha256": "cc291a442aa16b79332642122869a014e2842ed3fd6f9b8de45dd814c1abf2c0",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Saudia desk\") -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Supplier and Selling \"45000\" typed, Save pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "bytes": 210859,
+   "sha256": "67c13204602d4766eda19359ea9169aa29a0df0ec84a18651a59e150066d30bc",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Cancel this booking?\" open"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F5-cancel--refused",
+   "screen": "G08-S17",
+   "bytes": 214881,
+   "sha256": "5e3077ca59a82ae8f9120cb55d825ca594fc049502a515722f4a9e6ab6407b98",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: visa refused\", penaltyPkr 5000, refundDuePkr 20000) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Cancel this booking?\" open"
+   ],
+   "what": "\"Cancel this booking?\", reason, penalty 5000 and refund 20000 typed, Cancel booking pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F6-add-booking--lead-already-booked",
+   "screen": "G08-S20",
+   "bytes": 158935,
+   "sha256": "74f53f90ab4c79d60a32b84f6d6e3a2bbc73883e49e557e1e7844b062db5ea1d",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 80 pixels on the right. <- Row lib/features/admin/booking_quick_add.dart:240"
+   ],
+   "unreached": [],
+   "writes": [
+    "create(SAMPLE Customer 01) -> alreadyExisted MF-BKG-991231-0001"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "says: This lead already has booking MF-BKG-991231-0001. Nothing new was saved."
+   ],
+   "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F7-document-viewer--pdf",
+   "screen": "G09-S5",
+   "bytes": 137840,
+   "sha256": "ec265dff15da770b37096af7f13496f7898fb2821cb6cd4f7464483639c3bf94",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "A stored PDF (SAMPLE supplier confirmation) opened in the viewer"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F8-cost-line--remove",
+   "screen": "G09-S11",
+   "bytes": 133804,
+   "sha256": "121b671c5ebd67d628dc8acf0e17f5794c62747804a06c29d3142bc59b0fe998",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 5.0 pixels on the right. <- Row lib/features/admin/booking_costing.dart:79"
+   ],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the line \"Courier\" is still listed"
+   ],
+   "what": "The costing panel of SAMPLE booking 0009 (Courier PKR 1500, Bank charge PKR 300); the X on \"Courier\" pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F9-lead-panel--dept-saved",
+   "screen": "G12-S12",
+   "bytes": 157805,
+   "sha256": "5f1d082a849b4bb383978fee4eb10e80daff458f1f7b633be5e2d34c20036fd1",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:368",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel of SAMPLE Customer 07; Dept changed from Sales to Visa Department; the database accepts"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F10-lead-panel--dept-refused",
+   "screen": "G12-S12",
+   "bytes": 175559,
+   "sha256": "82cf77d85fcd4d47f86d5128eba8c210665cf32e24af144ca83efceb99169f4b",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:368",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The same change; the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F11-lead-panel--deal-value-refused",
+   "screen": "G12-S16",
+   "bytes": 177266,
+   "sha256": "aa4f24f64496954f88e144121bf74cd4706015fe1b4fb2cb05d352d088c30d74",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:368",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000}) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F12-campaigns--filter-no-match",
+   "screen": "G12-S20",
+   "bytes": 121603,
+   "sha256": "cbd5e48ae9b118e7e0e167c6ac726e7a23ea514ce19c8b6124f128aa2dda340b",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 68 pixels on the right. <- Row lib/features/admin/admin_marketing.dart:326",
+    "A RenderFlex overflowed by 82 pixels on the right. <- Row lib/features/admin/admin_marketing.dart:326"
+   ],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Marketing Pages with five SAMPLE campaigns (none archived); the \"archived\" filter chip pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light",
+   "frame": "F13-campaigns--empty-seed",
+   "screen": "G12-S20",
+   "bytes": 203444,
+   "sha256": "321a2a6e4770606a72bbebe7d104f4a8e3723f96ef7641f81c3ce4dfebdfb72b",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "confirmation shown; not answered"
+   ],
+   "what": "Marketing Pages with no campaign at all; after set: \"Create Saudi Promo campaign\" pressed; before set: not pressed (at the base it writes at once)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F1-service--selling-with-comma-save",
+   "screen": "G08-S18",
+   "bytes": 153295,
+   "sha256": "9860a3b5ae0e2388b3ba26d4841656e063909a62ddda05e52aee6258023bc6b2",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Selling typed \"45,000\", Save pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F2-service--typed-not-saved",
+   "screen": "G08-S18",
+   "bytes": 145714,
+   "sha256": "e33c75777de2b5d07e6b576ca9628a7e95ac76e3893962c14c7ad0d3a15cc063",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Edit air ticket (SAMPLE), Travellers \"2\" and Selling \"45000\" typed, not saved"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F3-service--save-refused",
+   "screen": "G08-S18",
+   "bytes": 155911,
+   "sha256": "cc291a442aa16b79332642122869a014e2842ed3fd6f9b8de45dd814c1abf2c0",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "write(flight: pax 1, costPkr 12000, sellPkr 45000, supplier \"SAMPLE Saudia desk\") -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Edit air ticket\" open"
+   ],
+   "what": "Edit air ticket (SAMPLE), Supplier and Selling \"45000\" typed, Save pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F4-cancel--refund-with-comma",
+   "screen": "G08-S17",
+   "bytes": 210859,
+   "sha256": "67c13204602d4766eda19359ea9169aa29a0df0ec84a18651a59e150066d30bc",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Cancel this booking?\" open"
+   ],
+   "what": "\"Cancel this booking?\", a reason and Refund \"25,000\" typed, Cancel booking pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F5-cancel--refused",
+   "screen": "G08-S17",
+   "bytes": 214881,
+   "sha256": "5e3077ca59a82ae8f9120cb55d825ca594fc049502a515722f4a9e6ab6407b98",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [
+    "cancel(reason \"SAMPLE: visa refused\", penaltyPkr 5000, refundDuePkr 20000) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dialog \"Cancel this booking?\" open"
+   ],
+   "what": "\"Cancel this booking?\", reason, penalty 5000 and refund 20000 typed, Cancel booking pressed, the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F6-add-booking--lead-already-booked",
+   "screen": "G08-S20",
+   "bytes": 158935,
+   "sha256": "74f53f90ab4c79d60a32b84f6d6e3a2bbc73883e49e557e1e7844b062db5ea1d",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 80 pixels on the right. <- Row lib/features/admin/booking_quick_add.dart:240"
+   ],
+   "unreached": [],
+   "writes": [
+    "create(SAMPLE Customer 01) -> alreadyExisted MF-BKG-991231-0001"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "says: This lead already has booking MF-BKG-991231-0001. Nothing new was saved."
+   ],
+   "what": "Add booking from SAMPLE lead 01, which already has booking MF-BKG-991231-0001; Vehicle and Route typed, Save & New pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F7-document-viewer--pdf",
+   "screen": "G09-S5",
+   "bytes": 137840,
+   "sha256": "ec265dff15da770b37096af7f13496f7898fb2821cb6cd4f7464483639c3bf94",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "A stored PDF (SAMPLE supplier confirmation) opened in the viewer"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F8-cost-line--remove",
+   "screen": "G09-S11",
+   "bytes": 133804,
+   "sha256": "121b671c5ebd67d628dc8acf0e17f5794c62747804a06c29d3142bc59b0fe998",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 5.0 pixels on the right. <- Row lib/features/admin/booking_costing.dart:79"
+   ],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the line \"Courier\" is still listed"
+   ],
+   "what": "The costing panel of SAMPLE booking 0009 (Courier PKR 1500, Bank charge PKR 300); the X on \"Courier\" pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F9-lead-panel--dept-saved",
+   "screen": "G12-S12",
+   "bytes": 157805,
+   "sha256": "5f1d082a849b4bb383978fee4eb10e80daff458f1f7b633be5e2d34c20036fd1",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:368",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas)"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel of SAMPLE Customer 07; Dept changed from Sales to Visa Department; the database accepts"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F10-lead-panel--dept-refused",
+   "screen": "G12-S12",
+   "bytes": 175559,
+   "sha256": "82cf77d85fcd4d47f86d5128eba8c210665cf32e24af144ca83efceb99169f4b",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:368",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadDept(visas) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The same change; the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F11-lead-panel--deal-value-refused",
+   "screen": "G12-S16",
+   "bytes": 177266,
+   "sha256": "aa4f24f64496954f88e144121bf74cd4706015fe1b4fb2cb05d352d088c30d74",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 372 pixels on the bottom. <- Column lib/features/admin/admin_leads.dart:368",
+    "A RenderFlex overflowed by 59 pixels on the right. <- source not given"
+   ],
+   "unreached": [],
+   "writes": [
+    "setLeadFields({valuePkr: 185000}) -> refused"
+   ],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "the lead panel is open"
+   ],
+   "what": "The lead panel; DEAL VALUE (PKR) typed 185000 and its Save pressed; the database refuses (permission-denied)"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F12-campaigns--filter-no-match",
+   "screen": "G12-S20",
+   "bytes": 121603,
+   "sha256": "cbd5e48ae9b118e7e0e167c6ac726e7a23ea514ce19c8b6124f128aa2dda340b",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 68 pixels on the right. <- Row lib/features/admin/admin_marketing.dart:326",
+    "A RenderFlex overflowed by 82 pixels on the right. <- Row lib/features/admin/admin_marketing.dart:326"
+   ],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Marketing Pages with five SAMPLE campaigns (none archived); the \"archived\" filter chip pressed"
+  },
+  {
+   "set": "after",
+   "lib": "7396d5c",
+   "variant": "390-light-reduced-motion",
+   "frame": "F13-campaigns--empty-seed",
+   "screen": "G12-S20",
+   "bytes": 203444,
+   "sha256": "321a2a6e4770606a72bbebe7d104f4a8e3723f96ef7641f81c3ce4dfebdfb72b",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "writes": [],
+   "uncaught": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "confirmation shown; not answered"
+   ],
+   "what": "Marketing Pages with no campaign at all; after set: \"Create Saudi Promo campaign\" pressed; before set: not pressed (at the base it writes at once)"
+  }
+ ]
+}
