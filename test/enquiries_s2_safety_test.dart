@@ -355,6 +355,10 @@ void main() {
         'start and end dates',
         'views, WhatsApp clicks and leads',
         'lead routing',
+        'who created it',
+        'supplier limit',
+        'last sync',
+        'lead alerts, WhatsApp and sheet switches turned back on',
         'hidden from search engines',
       ]) {
         expect(find.textContaining(words), findsOneWidget, reason: words);

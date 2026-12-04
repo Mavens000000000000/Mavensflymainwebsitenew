@@ -584,13 +584,15 @@ class _AdminMarketingSectionState
     final go = await confirmDialog(context,
         title: 'Create the Saudi Promo campaign?',
         message: 'This publishes the built-in Saudi Promo Tickets campaign '
-            'at /promo/saudi-promo-tickets at once. If that campaign '
-            'already exists it is reset: its content, its status '
-            '(published), its start and end dates (cleared), its views, '
-            'WhatsApp clicks and leads (set to 0), and its lead routing '
-            '(department, assignees, suppliers, sheet, margin and reply '
-            'deadline cleared, sending to no supplier). It is also hidden '
-            'from search engines.',
+            'at once, at the address /promo/saudi-promo-tickets. If that '
+            'campaign already exists it is reset: its name and content, '
+            'its status (published), its start and end dates (cleared), '
+            'its views, WhatsApp clicks and leads (set to 0), who created '
+            'it (cleared), and its lead routing (department, assignees, '
+            'suppliers, sheet, margin, supplier limit, reply deadline and '
+            'last sync cleared, sending to no supplier, and its lead '
+            'alerts, WhatsApp and sheet switches turned back on). It is '
+            'also hidden from search engines.',
         confirmLabel: 'Create and publish',
         cancelLabel: 'Cancel',
         focusCancel: true,
