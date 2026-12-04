@@ -12,6 +12,10 @@ import os
 
 _REG = os.environ.get("MF_AUDIT_REG") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "enterprise-audit", "register"))
 _AGENTS = json.load(open(os.path.join(_REG, "agents.json"), encoding="utf-8"))
+_CLUSTERS = json.load(open(os.path.join(_REG, "clusters.json"), encoding="utf-8"))
+_FIXED = [c.get("fix_status") or "" for c in _CLUSTERS if (c.get("fix_status") or "").lower().startswith("fixed")]
+FIXED_3DEC = sum(1 for s in _FIXED if "3 December" in s)
+FIXED_4DEC = sum(1 for s in _FIXED if "4 December" in s)
 N_AGENTS = len(_AGENTS)
 N_RECHECKED = sum(1 for a in _AGENTS if a.get("verified_by_skeptic"))
 ALL_IN = N_AGENTS >= 20
@@ -23,7 +27,7 @@ CONSOLE = "https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv"
 DATE = "4 December 2026"
 PAGES_AUDITED = 168
 INTRO = ("One report for the whole public website: what was checked, what is wrong, what is already repaired and what needs you. "
-         "**Everything you approved is live:** the invisible fixes, the bug fixes A1 to A6, the design B1 to B5 and the repairs since 3 December "
+         "**Everything you approved for the website is live:** the invisible fixes, the bug fixes A1 to A6, the design B1 to B5 and the repairs since 3 December "
          "2026, and the second design round (C1 to C7, the lighter photographs S1, four small repairs and a phone hint) since 4 December. Each "
          "step was checked on the live site, file by file. What waits for you: a real test booking, the open questions of the staff console "
          "redesign, and the facts under Your decisions (see Status).")
@@ -57,11 +61,13 @@ TOP = [
              "presses Send in WhatsApp. No visit, WhatsApp tap or call tap is counted, so you cannot see where customers come from.",
      "refs": ["A15-03", "A15-05", "A18-01"]},
     {"title": "Customers cannot find most of the site",
-     "text": "Menus and footer reach 7 pages. 88 pages, including Hajj, flights, hotels and all four policies, cannot be reached from the home page. "
-             "On the visa page, 19 of 20 country cards open WhatsApp instead of the country page that shows the fee. Design proposals B2 and B5 answer both.",
+     "text": "Before 3 December the menus and footer reached 7 pages, and 88 pages, including Hajj, flights, hotels and all four policies, could not "
+             "be reached from the home page. On the visa page, 19 of 20 country cards opened WhatsApp instead of the country page that shows the fee. "
+             "B2 and B5, live since 3 December, link every section and each visa card to its country page: 111 of the 168 pages can now be "
+             "reached from the home page.",
      "refs": ["A07-01", "A03-05", "A03-15"]},
     {"title": "Customers can see that the site is unfinished or out of date",
-     "text": "Builder’s notes on 166 pages (repair ready, A3 and A4). All four policy pages open with a notice that their wording is a placeholder. "
+     "text": "Builder’s notes on 166 pages (repaired: A3 and A4, live since 3 December). All four policy pages open with a notice that their wording is a placeholder. "
              "37 titles still say 2026. The Hajj page urges registration before a deadline that passed on 30 November. 11 visa pages give two prices for "
              "one visa, the UK page quotes a government fee that is out of date, and the Umrah visa pages answer the mahram question both ways.",
      "refs": ["A15-09", "A01-08", "A08-03", "A08-04", "A19-07", "A14-01", "A09-02"]},
@@ -81,10 +87,10 @@ TOP = [
     {"title": "Phones on slow data wait for the main picture",
      "text": "Before the releases the main picture arrived in 3.9 to 7.0 seconds on a simulated slow phone, against a target of 2.5. Measured again "
              "on the live site after the releases of 3 December, it arrived in 2.2 to 3.7 seconds, and 9 of the 16 pages tested met the target. The 7 "
-             "that did not opened with the heaviest photographs (the home photograph alone was 315 KB). Lighter versions of the same photographs "
+             "that did not opened with the heaviest photographs (the home photograph alone was 323 KB). Lighter versions of the same photographs "
              "went live on 4 December (S1 in design round 2). Measured again on the live site that afternoon, the main picture arrives in 1.8 to 2.6 "
-             "seconds and 12 of the 16 pages meet the target; the 4 that do not (the home page, the Umrah packages page, the booking form and the "
-             "Ihram guide) miss it by 0.01 to 0.12 seconds.",
+             "seconds and 12 of the 16 pages meet the target (on the Hajj page the largest thing on the first screen is now its introduction text); "
+             "the 4 that do not (the home page, the Umrah packages page, the booking form and the Ihram guide) miss it by 0.01 to 0.12 seconds.",
      "refs": ["A06-03", "A06-01"]},
 ]
 
@@ -132,10 +138,12 @@ DONE = [
      "text": "One line saying the 30 November deadline has passed, approved by you and live since 3 December (release 3). The page’s own text "
              "about the deadline is unchanged and still needs the facts from you."},
     {"title": "Design round 2 (C1 to C7 and S1)", "status": "Deployed",
-     "text": "Approved by you on 3 December and live since 4 December (release 4): shorter inner-page banners with one clear WhatsApp button "
-             "(C1), the Umrah packages page with the three packages first (C2), WhatsApp and Call in one tap on phones (C3), easier reading on "
-             "laptops (C4), price tables that fit a phone (C5), forms that fit the phone and stop iPhones zooming, except one list on the visa "
-             "forms (C6), package pages with the price where you look first (C7), and the same photographs and logo as lighter files (S1). The "
+     "text": "Approved by you on 3 December and live since 4 December (release 4): shorter inner-page banners with one clear button where it "
+             "helps, ‘Get a quote on WhatsApp’ or, on the visa application pages, ‘Start your application’ (C1); the Umrah packages page with the "
+             "three packages first (C2); WhatsApp and Call in one tap on phones (C3); easier reading on laptops (C4); price tables that fit a "
+             "phone (C5); forms that fit the screen at every width checked, with 16 px fields so iPhones should no longer zoom, except one list "
+             "on the visa forms (C6); package pages with the price where you look first (C7); and the same photographs and logo as lighter files, "
+             "where no script sets the picture (S1). The "
              "combined build went through three rounds of independent release checks. On the live site afterwards, all 186 changed files that "
              "visitors load were identical to the checked build, and the new server settings were in effect."},
     {"title": "Four small repairs and the phone hint", "status": "Deployed",
@@ -265,12 +273,15 @@ ROADMAP = [
     {"day": 6, "title": "Speed and quality control", "status": "In progress",
      "goal": "Make phones on slow data see the page sooner, and prove nothing broke.",
      "tasks": [
-         {"status": "Deployed", "text": "Lighter photographs in the right sizes and formats; lighter logo files.", "refs": ["A06-01", "A06-04"],
-          "need": "Live since 4 December (S1 in design round 2). Still open: each photograph except the Kaaba banner comes in one size."},
+         {"status": "Partly done", "text": "Lighter photographs in the right sizes and formats; lighter logo files.", "refs": ["A06-01", "A06-04"],
+          "need": "Live since 4 December (S1 in design round 2): AVIF copies of 10 photographs, a phone-size Kaaba banner and lossless WebP logos. "
+                  "Still open: right-sized photographs (all except the Kaaba banner are one size) and logos, the old JPEG banner on 34 pages where "
+                  "a script sets the picture, and two photographs with no lighter file."},
          {"status": "Not started", "text": "Longer caching with versioned file names, so returning visitors load nothing twice.", "refs": ["A06-08"]},
          {"status": "Deployed", "text": "Phone layout repairs: booking form wider than the screen, form text that makes iPhones zoom.",
-          "refs": ["A03-13", "A16-04"], "need": "Live since 4 December (C6 in design round 2). One list still makes iPhones zoom: the visa forms’ "
-                                                "duration list stays 15 px, because at 16 px its labels lost the price’s last digit."},
+          "refs": ["A03-13", "A16-04"], "need": "Live since 4 December (C6 in design round 2), checked in Chromium, not yet on a real phone. One list "
+                                                "keeps 15 px text, so iPhones may still zoom into it: the visa forms’ duration list, where 16 px cut "
+                                                "the price’s last digit."},
          {"status": "Deployed", "text": "Footer text touching the edge of the phone screen: the new footer keeps at least 16 px clear of both edges (release 2).",
           "refs": ["A04-05"]},
          {"status": "Not started", "text": "A 20-minute release checklist built from the 62 scripted checks.", "refs": ["AQC-07"]},
@@ -442,8 +453,8 @@ SEARCH_SECTIONS = [
 STATUS_INTRO = [
     "The 21 items your brief asks the final report to cover, in your order and with your words for status: Completed, Tested, Deployed, Awaiting "
     "approval, Not started, Blocked.",
-    "Deployed means live on mavensflytravel.com and compared there, file by file, with the reviewed release. Everything you approved was deployed "
-    "on 3 December 2026.",
+    "Deployed means live on mavensflytravel.com and compared there, file by file, with the reviewed release. Everything you approved for the "
+    "website is deployed: the first approval pack on 3 December 2026 and design round 2 on 4 December 2026.",
 ]
 _SPEED = {"head": ["Page", "First paint", "Main picture", "Score"], "num": [1, 2, 3],
           "rows": [["Home", "2.61 s → 0.76 s", "7.44 s → 5.26 s", "72 → 80"],
@@ -465,7 +476,7 @@ _CWV = {"head": ["Measure", "Target", "Before, 2 December", "After the releases,
                    "did not change. During the 4 December run the other work on the machine was paused."}
 _LIVE = {"head": ["Page", "Main picture", "Within 2.5 s", "Score", "First paint"], "num": [1, 3, 4],
          "rows": [["Home", "7.0 → 3.7 → 2.6 s", "Not yet", "71 → 88 → 97", "2.9 → 1.1 → 1.4 s"], ["Umrah packages", "5.7 → 3.6 → 2.6 s", "Not yet", "75 → 88 → 97", "2.6 → 1.1 → 1.2 s"], ["Economy Umrah package", "4.4 → 2.2 → 2.3 s", "Yes", "80 → 98 → 98", "2.9 → 1.0 → 1.2 s"], ["Visas", "4.5 → 2.4 → 1.9 s", "Yes", "80 → 97 → 99", "2.9 → 1.0 → 1.2 s"], ["Contact", "4.4 → 2.4 → 1.9 s", "Yes", "80 → 95 → 99", "2.9 → 1.0 → 1.2 s"], ["Travel agency in Lahore", "4.4 → 2.4 → 2.1 s", "Yes", "79 → 98 → 99", "2.9 → 1.0 → 1.2 s"], ["Booking form", "5.0 → 3.1 → 2.6 s", "Not yet", "77 → 90 → 96", "2.9 → 1.0 → 1.2 s"], ["Hajj", "5.6 → 3.5 → 2.48 s", "Yes", "74 → 90 → 97", "3.0 → 1.0 → 1.2 s"], ["Tours", "4.6 → 2.4 → 2.1 s", "Yes", "78 → 97 → 99", "3.0 → 1.0 → 1.2 s"], ["Ihram guide", "4.8 → 3.5 → 2.51 s", "Not yet", "78 → 79 → 97", "2.9 → 1.0 → 1.2 s"], ["15-day Umrah", "4.4 → 2.2 → 2.0 s", "Yes", "79 → 86 → 99", "3.0 → 0.9 → 1.2 s"], ["Umrah visa", "5.7 → 3.6 → 2.49 s", "Yes", "73 → 83 → 97", "3.0 → 1.0 → 1.2 s"], ["Dubai guide", "4.2 → 2.4 → 2.1 s", "Yes", "85 → 92 → 99", "1.8 → 1.0 → 1.2 s"], ["Trip planner", "4.4 → 2.8 → 2.2 s", "Yes", "79 → 87 → 98", "2.9 → 1.0 → 1.2 s"], ["Track a booking", "4.0 → 2.5 → 2.2 s", "Yes", "82 → 96 → 97", "2.9 → 1.0 → 1.2 s"], ["FAQ", "3.9 → 2.2 → 1.8 s", "Yes", "83 → 98 → 99", "3.0 → 1.0 → 1.2 s"]],
-         "caption": "2 December (before the releases) → 3 December (after the three releases) → 4 December (after design round 2), measured on the live site with a simulated slow phone (Lighthouse mobile: slow 4G, processor slowed four times). Median of three or four runs per page, except the 2 December figure of the last ten pages, which is a single run. “Within 2.5 s” is for 4 December."}
+         "caption": "2 December (before the releases) → 3 December (after the three releases) → 4 December (after design round 2), measured on the live site with a simulated slow phone (Lighthouse mobile: slow 4G, processor slowed four times). Median of three or four runs per page, except the 2 December figure of the last ten pages, which is a single run. “Within 2.5 s” is for 4 December. On 4 December the largest thing on the Hajj page’s first screen is its introduction text (C1), so its figure times that text."}
 STATUS = [
     {"n": 1, "title": "Pages audited", "status": "Completed",
      "text": ["All 168 pages of the public site (174 HTML files). Each was read as source, fetched from the live server and opened in a real browser "
@@ -482,13 +493,17 @@ STATUS = [
      "text": ["One: the Umrah visa form that saves nothing ({{A01-01}}). {{count:High}} findings are high priority. The ones that can lose a booking "
               "or a customer’s documents are {{A05-02}}, {{AQC-01}}, {{A15-08}} and {{A17-05}}."]},
     {"n": 5, "title": "Bugs fixed", "status": "Deployed",
-     "text": ["{{count:fixed}} findings are repaired and live since 3 December. Each change was proved by opening every page before and after: "
-              "only the intended differences, no new error. Still to prove, by you: one real test booking."],
+     "text": [f"{{{{count:fixed}}}} findings are repaired and live: {FIXED_3DEC} since 3 December and {FIXED_4DEC} since 4 December (release 4); "
+              f"others are partly repaired, each with what is still open. Each change was proved by opening every page before and after: only the "
+              f"intended differences, no new error. Still to prove, by you: one real test booking."],
      "items": ["Release 1: the invisible fixes and the bug fixes A1 to A6. 336 page views compared before and after; the forms tested in 16 normal "
                "cases and 22 injected-fault cases; three independent reviews.",
                "Found and fixed during those reviews: a booking or visa application that was saved could be reported as not sent, and a second press saved a duplicate.",
                "Release 3: the two button repairs, the three small repairs (guide links, old addresses, +92 numbers), the email field on the visa "
-               "forms and the dated note on the Hajj page. 304 of 336 page views identical; the other 32 are the corrected links and the note."]},
+               "forms and the dated note on the Hajj page. 304 of 336 page views identical; the other 32 are the corrected links and the note.",
+               "Release 4 (4 December): design round 2 (C1 to C7 and S1), the four small repairs and the phone hint. Every page checked at 8 widths "
+               "from 320 to 1440 px, the forms with 22 injected faults, three rounds of release checks; on the live site afterwards the 186 changed "
+               "files that visitors load were identical to the checked build."]},
     {"n": 6, "title": "Design improvements proposed", "status": "Completed",
      "text": ["Five proposals (B1 to B5) built as a working prototype, plus the six visible bug fixes (A1 to A6). Each is shown today beside "
               "proposed at phone, tablet and desktop width, with what changes, why, and what it does for the customer, the brand, search and existing functions.",
@@ -550,14 +565,17 @@ STATUS = [
               "picture within 2.5 seconds. Against 3 December it came sooner on 15 of the 16 pages, by 0.17 to 1.10 seconds, and 0.11 seconds "
               "later on the Economy Umrah package page. Scores are 96 to 99, and 15 of the 16 pages are lighter, the home page by 43 percent. The "
               "first text appears 0.07 to 0.30 seconds later than on 3 December (0.18 seconds in the middle of the 16 pages), because the shared "
-              "style file roughly doubled; at 1.2 to 1.4 seconds it is still well within the 1.8-second target. Details: "
-              "`evidence/LIGHTHOUSE-after-release4.md`.",
+              "style file roughly doubled; at 1.2 to 1.4 seconds it is still well within the 1.8-second target. On 3 of the 16 pages (home +0.30 s, "
+              "15-day Umrah +0.26 s, Tours +0.23 s) that is more than the 0.2 seconds agreed for the lab check before release; the home page’s "
+              "three runs spread from 1.15 to 1.69 seconds. On the Hajj page the largest thing on the first screen is now its introduction text, "
+              "so its figure times that text. Details: `evidence/LIGHTHOUSE-after-release4.md`.",
               "The booking form’s search score reads 69 in this run. That is intended: release 1 keeps the booking and application forms out of "
               "search results.",
               "The second table is the earlier measurement on local copies, before and after the invisible fixes alone."], "tables": [_LIVE, _SPEED]},
     {"n": 15, "title": "Core Web Vitals before and after", "status": "Blocked",
      "text": ["Real-visitor figures are blocked: Google’s field data could not be retrieved, and Search Console and Cloudflare are not open to me. "
-              "Lab figures stand in for them below: taken on 2 December before the releases and repeated on 3 December after them."], "tables": [_CWV]},
+              "Lab figures stand in for them below: taken on 2 December before the releases, on 3 December after them, and on 4 December after "
+              "design round 2."], "tables": [_CWV]},
     {"n": 16, "title": "Google indexing status", "status": "Blocked",
      "text": ["Not verified. I state no page as indexed or not indexed. What can be said from outside: nothing on the site blocks Google, all 167 "
               "real pages answer correctly and name their official address, and robots.txt and the sitemap are served properly. The risk is in what "
@@ -573,10 +591,16 @@ STATUS = [
     {"n": 19, "title": "Remaining problems", "status": "Not started",
      "text": ["{{count:notstarted}} of the {{count:masters}} findings are not started. On the Findings tab choose State: Not started to list them."]},
     {"n": 20, "title": "Pending approvals", "status": "Awaiting approval",
-     "text": [f"Nothing in the first [approval pack]({PACK}) or the [round 2 pack]({PACK2}) is waiting: you answered every item, and all of "
-              f"it is live. Only the optional package facts in the round 2 pack are still yours to send.",
+     "text": [f"Nothing in the first [approval pack]({PACK}) is waiting. In the [round 2 pack]({PACK2}) you approved all eight proposals as "
+              f"built, and they are live; that answered its questions about what was built. Seven of its questions asked for a fact or offered "
+              f"a change that was not built, and stay open, with nothing changed for them: 11 or 12 departure cities (the Umrah packages page "
+              f"still says 11 and lists 12), one hotel fact per package, the home banner’s photo credit on phones, whether the phone menu’s "
+              f"WhatsApp and Call buttons go, ‘Track’ instead of ‘Enquire’ in the bar, ‘Get the PDF brochure on WhatsApp’, and the bar’s Call "
+              f"button on tablets. The optional package facts are still yours to send too.",
               f"Waiting for you now: one real test booking; the 21 staff console questions that had no recommended answer, on its "
-              f"[approval page]({CONSOLE}); and the facts and choices under Your decisions. You approved the console plan on 3 December; its "
+              f"[approval page]({CONSOLE}), and the business questions it left for later, each of which keeps today’s behaviour in the batch it "
+              f"shapes until you answer (for example BF-75, which holds the campaign-seed refusal in batch S2); and the facts and choices under "
+              f"Your decisions. You approved the console plan on 3 December; its "
               f"batches are being built and checked away from the live console, and none reaches the live console before the database rules "
               f"its deploy pipeline would publish (unpublished since 2 October) are compared with the live ones and tested away from the live "
               f"database, which needs your Firebase access (see Database rules and backups)."]},
@@ -615,13 +639,16 @@ TASKS = [
 ]
 
 # ---------------------------------------------------------------------------- decisions
-APPROVALS_INTRO = [f"You answered every item of the first [approval pack]({PACK}) and of the [round 2 pack]({PACK2}), and all of it is live. "
-                   f"You approved the staff console [approval page]({CONSOLE}) on 3 December; the questions it left open are below."]
+APPROVALS_INTRO = [f"You answered every item of the first [approval pack]({PACK}), and you approved all eight proposals of the [round 2 pack]({PACK2}) "
+                   f"as built; all of it is live. You approved the staff console [approval page]({CONSOLE}) on 3 December. What is still open is below."]
 APPROVALS = [
     "**One real test booking**, please: Umrah Economy, your own WhatsApp number, “Send documents on WhatsApp instead”, “Cash at our Lahore office”. "
     "You should see “Sending your booking…” and then “Booking received!” with a reference, and find it in your staff console.",
     f"**The package facts** asked in the [round 2 pack]({PACK2}) (optional): hotels, nights, meals, room prices, dates and the VIP wording "
     f"for the package pages. Nothing on those pages was invented while they are missing.",
+    f"**Seven small questions left from round 2** (optional, listed at the end of the [round 2 pack]({PACK2})): 11 or 12 departure cities, one "
+    f"hotel fact per package, the home banner’s photo credit on phones, the phone menu’s WhatsApp and Call buttons, ‘Track’ instead of "
+    f"‘Enquire’ in the bar, the PDF brochure label, and the bar’s Call button on tablets. Nothing changes for them until you answer.",
     f"**The staff console [approval page]({CONSOLE})**: 21 questions had no recommended answer and stay open; each holds only the items the "
     f"page names, and the screens keep today’s behaviour, described honestly, until you answer. Your Firebase access is also needed before any "
     f"console batch can go live (see Database rules and backups).",

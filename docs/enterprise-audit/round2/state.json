@@ -8,7 +8,8 @@
    "note": "Live; checked on the live site file by file.",
    "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
    "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
-   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED",
+   "live_note": "Changed during the release checks: the package card on the booking pages is part of the page from the start, so the form no longer jumps; banner introductions avoid ending on one word alone (in browsers that support it); keyboard focus rings stay round the breadcrumb words."
   },
   "c2": {
    "decision": "Approve",
@@ -16,7 +17,8 @@
    "note": "Live; checked on the live site file by file.",
    "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
    "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
-   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED",
+   "live_note": "Changed during the release checks: the line “5 of 10 packages shown” sits under the filter box instead of floating at the bottom of the screen."
   },
   "c3": {
    "decision": "Approve",
@@ -32,7 +34,8 @@
    "note": "Live; checked on the live site file by file.",
    "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
    "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
-   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED",
+   "live_note": "Changed during the release checks: on laptops the policy note keeps “Please read:” with its sentence."
   },
   "c5": {
    "decision": "Approve",
@@ -48,7 +51,8 @@
    "note": "Live; checked on the live site file by file.",
    "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
    "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
-   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED",
+   "live_note": "Changed during the release checks: the visa forms' duration list kept 15 px text, because at 16 px the price lost its last digit, so iPhones may still zoom into that one list; keyboard focus rings stay round the words. Checked in Chromium, not on a real phone."
   },
   "c7": {
    "decision": "Approve",
@@ -64,7 +68,8 @@
    "note": "Live; checked on the live site file by file.",
    "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
    "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
-   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED",
+   "live_note": "As released: where a script sets the banner photograph (34 pages, such as the visa application pages), the old JPEG stays; on the three booking pages the page's own package photograph stays a JPEG; and on two booking pages, switching the Package list to Executive Umrah downloads the Kaaba photograph a second time (about 218 KB, once)."
   },
   "f1": {
    "decision": "Put them live",
@@ -80,7 +85,8 @@
    "note": "Live; checked on the live site file by file.",
    "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
    "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
-   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED",
+   "live_note": "Changed during the release checks: up to 370 px wide the hint is 13 px (smaller still under 320 px), so the whole wording fits."
   },
   "golive2": {
    "decision": "Go live",

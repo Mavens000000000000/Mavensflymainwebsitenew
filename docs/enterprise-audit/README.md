@@ -50,6 +50,7 @@ Public site repository (`MavensflyHTML`). `main` is at `496c0a0` and is what is 
 | `claude/release-1-lceb3b` | Release 1: invisible fixes and bug fixes A1 to A6 | Live 3 December (merge `f30e1bc`) |
 | `claude/release-2-lceb3b` | Release 2: the approved design B1 (Option A) and B2 to B5 | Live 3 December (merge `2760f15`) |
 | `claude/release-3-lceb3b` | Release 3: two button repairs, three small repairs, the email field, the Hajj note | Live 3 December (merge `c00bbbf`) |
+| `claude/followups-lceb3b` | The four small follow-ups (f1), built on release 3 | Released in release 4 (merge `496c0a0`) |
 | `claude/release-4-lceb3b` | Release 4: design round 2 (C1 to C7 and S1), the four small follow-ups (f1) and the phone hint (f2); built by `tool/enterprise_audit/design/round2/build_release.sh` | Live 4 December (merge `496c0a0`) |
 | `claude/visible-bug-fixes-lceb3b`, `claude/fix-email-lceb3b`, `claude/homepage-travel-redesign-lceb3b` | Earlier working branches | Superseded by the releases |
 | `r2-c1` to `r2-c7` (local only) | Prototypes of the second design round | Superseded by release 4 |

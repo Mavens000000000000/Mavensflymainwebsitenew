@@ -114,10 +114,11 @@ Facts and choices nobody else can supply. Each one unlocks the findings beside i
 
 ## Waiting for approval
 
-You answered every item of the first [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) and of the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj), and all of it is live. You approved the staff console [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv) on 3 December; the questions it left open are below.
+You answered every item of the first [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um), and you approved all eight proposals of the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj) as built; all of it is live. You approved the staff console [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv) on 3 December. What is still open is below.
 
 - **One real test booking**, please: Umrah Economy, your own WhatsApp number, “Send documents on WhatsApp instead”, “Cash at our Lahore office”. You should see “Sending your booking…” and then “Booking received!” with a reference, and find it in your staff console.
 - **The package facts** asked in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj) (optional): hotels, nights, meals, room prices, dates and the VIP wording for the package pages. Nothing on those pages was invented while they are missing.
+- **Seven small questions left from round 2** (optional, listed at the end of the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj)): 11 or 12 departure cities, one hotel fact per package, the home banner’s photo credit on phones, the phone menu’s WhatsApp and Call buttons, ‘Track’ instead of ‘Enquire’ in the bar, the PDF brochure label, and the bar’s Call button on tablets. Nothing changes for them until you answer.
 - **The staff console [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv)**: 21 questions had no recommended answer and stay open; each holds only the items the page names, and the screens keep today’s behaviour, described honestly, until you answer. Your Firebase access is also needed before any console batch can go live (see Database rules and backups).
 - Decided on 3 December and live since 3 December: the invisible fixes; **A1** to **A6**; **B1** (Option A) to **B5**; the two button repairs; the three small repairs; the email repair; the Hajj page note.
 - Decided on 3 December and live since 4 December: **C1** to **C7** and **S1**; the four small repairs; the phone hint on the four quick enquiry forms.

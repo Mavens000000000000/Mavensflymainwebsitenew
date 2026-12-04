@@ -113,7 +113,7 @@ git revert -m 1 <merge commit of step 4>     # back to release 3 exactly
 git revert -m 1 <merge commit of step 3>     # back to release 2 exactly
 git revert -m 1 <merge commit of step 2>     # back to release 1 exactly
 git revert -m 1 <merge commit of step 1>     # back to step 0 exactly (only after step 2 is undone)
-git revert d1f20fd                            # back to today's site exactly
+git revert d1f20fd                            # back to the site of 28 November exactly
 git push origin HEAD:main
 ```
 
@@ -161,16 +161,17 @@ answered 200 on every poll.
 | 3 release 3 (repairs) | 07:03:34 | 07:03:55 | 07:04:47 | `c00bbbf` (merge) | 21 pages, 16 versioned files and 11 further changed files byte-identical to the reviewed release; the six old addresses redirect in one step; the Hajj note is on the page; a destination guide's visa link opens the country page; all 168 pages requested. 0 problems. |
 | 4 release 4 (design round 2), 4 December | 12:28:01 | 12:29:07 | 12:30:00 | `496c0a0` (merge) | The 186 changed files that visitors load byte-identical to the reviewed release (stylesheet and scripts asked with `?v=20261203.4`; the not-found page through an unknown address); the changed `nginx.conf` not served (404) and in effect (see the cache rule); all 173 page addresses of the release requested: 167 answer 200 and the six old addresses forward in one step (301) to the right page; six security headers present once each; this release's stylesheet answered `public, max-age=86400`, another version `no-store`; the 11 AVIF pictures served as `image/avif` and the 2 WebP logos as `image/webp`. 0 problems. Evidence: `evidence/round2/release4-live-check.json` and `release4-go-live-polls.txt`. |
 
-Steps 0 to 3 took 21 to 37 seconds from push to first sight and step 4 took 66 seconds; the site
+Steps 0 to 3 took 21 to 46 seconds from push to first sight and step 4 took 66 seconds; the site
 answered 200 on every poll.
 
 Independent review before release: release 1, three reviewers plus a final re-check; release 2, four
 reviewers, a re-check by three and a final acceptance; release 3, one reviewer on all seven repairs
 and the release mechanics; release 4, three rounds of release checks by independent checkers on the
 combined build, with every problem they found fixed in the owning script and checked again
-(`round2/COMBINE-CHECKLIST.md`), and a lab speed check against the live site of the day
-(`evidence/round2/release-candidate-speed.md`). None found a blocking problem in what was released;
-what they did find was corrected first (see `fixes/README.md` and the checklist).
+(`round2/COMBINE-CHECKLIST.md`), and a lab speed check against a local copy of the live release
+(`c00bbbf`; `evidence/round2/release-candidate-speed.md`). None found a blocking problem in what was
+released; what they did find was corrected first or, in release 4, accepted as listed below (see
+`fixes/README.md` and the checklist).
 
 Known and accepted, from the reviews of 3 December (none blocks; release 4 repaired the first and
 the third, and the hint of the second):
@@ -185,7 +186,8 @@ the third, and the hint of the second):
 - On a phone held sideways the home page buttons are below the first screen (older, improved).
 - The Hajj page's own text still states the deadline in four places; only the dated note is new.
 
-Known and accepted in release 4 (shown to the owner on the release page before the go-live):
+Known and accepted in release 4 (the first four were shown to the owner on the release page before the
+go-live; the live speed figures were measured afterwards):
 
 - In the lab before release, the first text appeared 0.09 to 0.21 seconds later on every page
   measured, because the shared stylesheet grows from about 12 KB to 25 KB as sent.
@@ -198,9 +200,12 @@ Known and accepted in release 4 (shown to the owner on the release page before t
   the 16 pages now show it within 2.5 s (9 after 3 December).
 - On `/book/umrah-economy-15` and `/book/umrah-vip-7`, switching the Package list to Executive Umrah
   downloads the Kaaba photograph a second time (about 218 KB, once per visit).
-- The visa forms' duration list (`#avTier`) keeps 15 px text, because at 16 px its labels lost the
-  price's last digit on 360 to 412 px phones; iPhones still zoom into that one list, as before.
-- Banner introductions avoid a last word alone only in browsers that support `text-wrap: pretty`.
+- The visa forms' duration list (`#avTier`) keeps 15 px text, because at 16 px the price's last digit
+  was cut on some visa forms where 15 px shows it; iPhones may still zoom into that one list, as
+  before. On 10 of the 19 visa forms the price in that list is cut on narrow phones even at 15 px, an
+  older problem.
+- Banner introductions avoid a last word alone only in browsers that support `text-wrap: pretty`
+  (seen in Chromium); other browsers keep the old line breaks.
 - Every browser check of release 4 ran in Chromium; no real phone and no Safari.
 
 Still to confirm by the owner: one real test booking (see above).

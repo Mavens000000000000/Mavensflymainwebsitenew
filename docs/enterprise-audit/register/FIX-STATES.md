@@ -2,6 +2,9 @@
 
 Use these exact phrases in `fix_status` for a master finding when its fix is one of the following. Anything not listed is `Not started`.
 
+The batch headers below describe the state on 2 December ("Tested. Not live."). Every batch went live on 3 December; the
+phrases used since then are in the two sections at the end.
+
 ## Batch 1 — invisible fixes. Branch `claude/homepage-travel-redesign-lceb3b` of the site repository. Tested. Not live.
 `fix_status`: "Fixed and tested on the fix branch (batch 1); goes live when the owner says so"
 - No security headers on the public site (public site only; the staff console's headers are NOT fixed).
@@ -73,9 +76,13 @@ When a release is live, replace "goes live when the owner gives the go-ahead to 
 ## 4 December 2026: design round 2 live (release 4)
 
 The owner approved all eight round-2 proposals, the four small follow-ups and the phone hint on 3 December and gave the go-live on
-4 December ("GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"). Release 4 (merge `496c0a0`) has been live since 12:29 UTC. The four findings
-that round 2 answers now read:
+4 December ("GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"). Release 4 (merge `496c0a0`) has been live since 12:29 UTC. The findings
+that round 2 answers now read (corrected after the independent check of the records; each state names what is still open):
 
-- M-074 (logo files, A06-04) and M-078 (booking form wider than the phone, A03-13): "Fixed; live since 4 December 2026 (release 4, design round 2 S1 / C6: …)".
-- M-023 (photographs, A06-01): "Partly fixed, live since 4 December 2026 (release 4, design round 2 S1): …"; each photograph except the Kaaba banner still comes in one size, and on the three booking pages the page's own package photograph stays a JPEG.
-- M-079 (15 px fields, A16-04): "Partly fixed, live since 4 December 2026 (release 4, design round 2 C6): …"; the visa forms' duration list stays 15 px.
+- Fixed, live since 4 December (release 4): M-078 (booking form wider than the phone, A03-13; measured in Chromium, not on a real phone),
+  M-131 (buttons and fields in the phone's own font, A16-10) and M-183 (the trip planner said "Plan received" before saving, AQC-96).
+- Partly fixed, live since 4 December (release 4): M-023 (photographs, A06-01: AVIF for 10 of 12 photographs and a phone-size Kaaba
+  banner; still one size each, and the old JPEG banner on 34 pages where a script sets it), M-074 (logo files, A06-04: lossless WebP,
+  71 KB instead of 129 KB, but the same pixel size), M-079 (15 px fields, A16-04: 16 px up to 900 px wide except the visa forms'
+  duration list; not tried on an iPhone), M-080 (finger areas, A16-06: 44 px on the main link types; not measured again) and M-009
+  (error messages, A03-09: only the early "larger than 600 KB" line on the visa forms).

@@ -1,8 +1,8 @@
 # Safe technical fixes — batch 1
 
 Branch `claude/homepage-travel-redesign-lceb3b` of the public site repository (`MavensflyHTML`),
-eight commits on top of `main` (`8d59e6a`). **Not merged. Not deployed.** The live site is unchanged
-until the owner says to merge.
+eight commits on top of `main` (`8d59e6a`). Written on 2 December, when it was not merged or deployed.
+**Live since 3 December 2026 (release 1, merge `f30e1bc`).**
 
 Nothing in this batch changes what a visitor sees, with one exception that is a text bug fix
 (the breadcrumb on one page printed `&amp;` instead of `&`).
@@ -69,8 +69,9 @@ To undo: revert the merge commit; the site returns to `8d59e6a`.
 # Visible bug fixes and button repairs — batches 2 and 3
 
 Branch `claude/visible-bug-fixes-lceb3b` of the public site repository, eleven commits on top of the
-batch-1 tip (`cc69246`). **Not merged. Not deployed.** Each visible change is in the approval pack
-with today-versus-proposed screenshots; nothing here goes live until the owner approves it there.
+batch-1 tip (`cc69246`). Written on 2 December, before the owner's approval. **Live since 3 December
+2026: A1 to A6 in release 1 (merge `f30e1bc`), the button repairs and the later repairs in release 3
+(merge `c00bbbf`).**
 
 | # | Commit | What it fixes | Pack item | How it was checked |
 |---|---|---|---|---|
@@ -140,7 +141,7 @@ one at a time. To undo: revert the merge commit.
 
 ---
 
-# The two releases (3 December 2026)
+# The releases of 3 and 4 December 2026
 
 The owner decided on 3 December: the invisible fixes go live, A1 to A6 are approved, and the design
 B1 (Option A) and B2 to B5 is approved. The two button repairs and the three small repairs got no
@@ -196,12 +197,13 @@ from the footer corrections. Scope: `<head>` identical on all 174 pages apart fr
 
 Kept out of release 2 although built: a dated note on the Hajj page (the owner has not seen its words).
 
-## Found in review, waiting for the owner
+## Found in review (both repaired since)
 
-- Branch `claude/fix-email-lceb3b` (`fa4b8bb`): the visa forms and the sign-in page refuse an email
-  address with a dot before the @. Live today; not caused by the releases. 24 test cases.
-- The trip planner says 'Plan received' whether or not the plan was saved (finding M-183). Not fixed:
-  the remedy puts new words on screen.
+- Branch `claude/fix-email-lceb3b` (`fa4b8bb`): the visa forms and the sign-in page refused an email
+  address with a dot before the @ (not caused by the releases). 24 test cases. Live since 3 December
+  (release 3).
+- The trip planner said 'Plan received' whether or not the plan was saved (finding M-183). Repaired by
+  C6 in design round 2, after the owner approved its new words: live since 4 December (release 4).
 
 ## Release 3: branch `claude/release-3-lceb3b` (`05b058f`), live 3 December
 
@@ -211,3 +213,14 @@ Proof: `email_field.cjs` 24 cases; `small_repairs.cjs`; `batch3_functional.cjs` 
 buttons); 22 fault cases; every page against release 2 at phone and desktop width: 304 of 336 views
 identical, the other 32 the 15 corrected links and the Hajj note; one independent reviewer on all
 seven repairs and the merge and undo mechanics: no blocking problem.
+
+## Release 4: branch `claude/release-4-lceb3b` (`539b8b9`), live 4 December
+
+Design round 2 (C1 to C7 and S1), the four small follow-ups from the release review (branch
+`claude/followups-lceb3b`) and the phone hint on the four quick enquiry forms, approved on 3 December and
+put live on 4 December after the owner's "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED". Built by
+`tool/enterprise_audit/design/round2/build_release.sh` + version `20261203.4`. The checks, what changed
+during them and the accepted limits are in `../round2/COMBINE-CHECKLIST.md`; the release log, the live
+check and the undo command in `../RELEASES.md`; the lab speed before release in
+`../evidence/round2/release-candidate-speed.md` and on the live site after it in
+`../evidence/LIGHTHOUSE-after-release4.md`.

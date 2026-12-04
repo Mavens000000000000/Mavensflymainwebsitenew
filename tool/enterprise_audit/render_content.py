@@ -16,6 +16,10 @@ REG = os.environ.get("MF_AUDIT_REG") or os.path.abspath(os.path.join(HERE, "..",
 sys.path.insert(0, HERE)
 import report_content as C  # noqa: E402
 
+# the same rule as build_report.py's {{count:awaiting}}, so the Markdown heading matches the phone page's
+_AWAITING = sum(1 for c in C._CLUSTERS if "awaiting" in (c.get("fix_status") or "Not started").lower()
+                or "goes live when" in (c.get("fix_status") or "Not started").lower())
+
 
 def refs(ids, label="Findings"):
     return f" ({label}: {{{{{', '.join(ids)}}}}})" if ids else ""
@@ -52,7 +56,7 @@ L += ["## What matters most", ""]
 for n, t in enumerate(C.TOP, 1):
     L.append(f"{n}. **{t['title']}.** {t['text']}{refs(t.get('refs'))}")
 L += ["", "## Already working: keep it", ""] + [f"- {x}" for x in C.KEEP]
-L += ["", "## Already repaired, waiting for your go-ahead", "", C.DONE_INTRO, ""]
+L += ["", "## Already repaired, waiting for your go-ahead" if _AWAITING else "## Done and live", "", C.DONE_INTRO, ""]
 L += [f"- **{d['title']}** ({d['status']}). {d['text']}" for d in C.DONE]
 L += ["", "## What could not be checked", "", C.LIMITS_INTRO, ""] + [f"- {x}" for x in C.LIMITS]
 L += ["", "## How this audit was done", ""]

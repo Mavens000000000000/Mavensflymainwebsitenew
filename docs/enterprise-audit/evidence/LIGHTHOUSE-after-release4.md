@@ -4,7 +4,7 @@ Lighthouse 12.8.2 against the live site https://mavensflytravel.com from a cloud
 
 "2 Dec" is `LIGHTHOUSE.md` (before the releases, 34 runs), "3 Dec" is `LIGHTHOUSE-after.md` (after releases 1 to 3, 64 runs). Median per page (the lower middle value when the number of runs is even, as the tool computes it); the 2 December value of the last ten pages is a single run.
 
-**These are lab numbers, not field data.** Machine during the runs: the console build work on the same machine was paused by its gate (`SPEED_RUNNING`) for the whole run, and no Flutter or Dart process appeared among the three busiest processes in any of the 42 load samples; 1-minute load median 0.98 (0.65 to 1.65). Lighthouse benchmark index 1,124 to 2,528 (3 December: 1,138 to 2,176).
+**These are lab numbers, not field data.** Machine during the runs: the console build work on the same machine was paused by its gate (`SPEED_RUNNING`) for the whole run, and no Flutter or Dart process appeared among the three busiest processes in any of the 42 load samples; 1-minute load median 0.98 (0.65 to 1.65). Lighthouse benchmark index 1,124 to 2,528 (3 December: 1,138 to 2,176). The run times and load samples are in `round2/release4-speed-run.log`.
 
 | Page | Runs 2 Dec > 3 Dec > 4 Dec | Score | First paint s | Main picture (LCP) s | Blocking ms | Layout shift | Weight KB |
 |---|---|---|---|---|---|---|---|
@@ -31,7 +31,7 @@ Against 3 December: the main picture came sooner on 15 of 16 pages, by 0.17 to 1
 
 Per-page first-paint difference against 3 December (ms, medians): `/` +300, `/umrah-packages` +72, `/package/umrah-economy-15` +182, `/visas` +157, `/contact` +198, `/travel-agency-in-lahore` +178, `/book/umrah-economy-15` +146, `/hajj-packages` +160, `/tours` +227, `/guides/ihram-guide` +181, `/umrah-packages/15-days-umrah` +257, `/visas/saudi-arabia-umrah` +187, `/destinations/dubai` +168, `/plan` +193, `/track` +180, `/faqs` +144.
 
-Weight: 15 of 16 pages are lighter than on 3 December; `/package/umrah-economy-15` is 24 KB heavier (one more picture, 11 KB, and the larger stylesheet, 13 KB). On `/hajj-packages` the largest element painted is now the introduction paragraph (C1), not the banner photograph.
+Weight: 15 of 16 pages are lighter than on 3 December; `/package/umrah-economy-15` is 24 KB heavier: one more picture (11 KB), the larger stylesheet (12 KB) and about 1 KB in the page and scripts. On `/hajj-packages` the largest element painted is now the introduction paragraph (C1), not the banner photograph.
 
 Desktop preset, one run each on six pages (2 Dec > 3 Dec > 4 Dec):
 

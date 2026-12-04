@@ -4,7 +4,7 @@
 
 The 21 items your brief asks the final report to cover, in your order and with your words for status: Completed, Tested, Deployed, Awaiting approval, Not started, Blocked.
 
-Deployed means live on mavensflytravel.com and compared there, file by file, with the reviewed release. Everything you approved was deployed on 3 December 2026.
+Deployed means live on mavensflytravel.com and compared there, file by file, with the reviewed release. Everything you approved for the website is deployed: the first approval pack on 3 December 2026 and design round 2 on 4 December 2026.
 
 ## 1. Pages audited — Completed
 
@@ -24,11 +24,12 @@ One: the Umrah visa form that saves nothing ({{A01-01}}). {{count:High}} finding
 
 ## 5. Bugs fixed — Deployed
 
-{{count:fixed}} findings are repaired and live since 3 December. Each change was proved by opening every page before and after: only the intended differences, no new error. Still to prove, by you: one real test booking.
+{{count:fixed}} findings are repaired and live: 27 since 3 December and 3 since 4 December (release 4); others are partly repaired, each with what is still open. Each change was proved by opening every page before and after: only the intended differences, no new error. Still to prove, by you: one real test booking.
 
 - Release 1: the invisible fixes and the bug fixes A1 to A6. 336 page views compared before and after; the forms tested in 16 normal cases and 22 injected-fault cases; three independent reviews.
 - Found and fixed during those reviews: a booking or visa application that was saved could be reported as not sent, and a second press saved a duplicate.
 - Release 3: the two button repairs, the three small repairs (guide links, old addresses, +92 numbers), the email field on the visa forms and the dated note on the Hajj page. 304 of 336 page views identical; the other 32 are the corrected links and the note.
+- Release 4 (4 December): design round 2 (C1 to C7 and S1), the four small repairs and the phone hint. Every page checked at 8 widths from 320 to 1440 px, the forms with 22 injected faults, three rounds of release checks; on the live site afterwards the 186 changed files that visitors load were identical to the checked build.
 
 ## 6. Design improvements proposed — Completed
 
@@ -87,7 +88,7 @@ Measured on the live site before the releases (2 December) and after them (3 Dec
 
 Nine pages then showed their main picture within 2.5 seconds; before, none did. The seven that did not were the pages with the heaviest banner photographs. Lighter versions of the same photographs went live on 4 December (S1).
 
-Measured again on the live site on 4 December, after design round 2, with the same 64 runs: 12 of the 16 pages show their main picture within 2.5 seconds. Against 3 December it came sooner on 15 of the 16 pages, by 0.17 to 1.10 seconds, and 0.11 seconds later on the Economy Umrah package page. Scores are 96 to 99, and 15 of the 16 pages are lighter, the home page by 43 percent. The first text appears 0.07 to 0.30 seconds later than on 3 December (0.18 seconds in the middle of the 16 pages), because the shared style file roughly doubled; at 1.2 to 1.4 seconds it is still well within the 1.8-second target. Details: `evidence/LIGHTHOUSE-after-release4.md`.
+Measured again on the live site on 4 December, after design round 2, with the same 64 runs: 12 of the 16 pages show their main picture within 2.5 seconds. Against 3 December it came sooner on 15 of the 16 pages, by 0.17 to 1.10 seconds, and 0.11 seconds later on the Economy Umrah package page. Scores are 96 to 99, and 15 of the 16 pages are lighter, the home page by 43 percent. The first text appears 0.07 to 0.30 seconds later than on 3 December (0.18 seconds in the middle of the 16 pages), because the shared style file roughly doubled; at 1.2 to 1.4 seconds it is still well within the 1.8-second target. On 3 of the 16 pages (home +0.30 s, 15-day Umrah +0.26 s, Tours +0.23 s) that is more than the 0.2 seconds agreed for the lab check before release; the home page’s three runs spread from 1.15 to 1.69 seconds. On the Hajj page the largest thing on the first screen is now its introduction text, so its figure times that text. Details: `evidence/LIGHTHOUSE-after-release4.md`.
 
 The booking form’s search score reads 69 in this run. That is intended: release 1 keeps the booking and application forms out of search results.
 
@@ -112,7 +113,7 @@ The second table is the earlier measurement on local copies, before and after th
 | Track a booking | 4.0 → 2.5 → 2.2 s | Yes | 82 → 96 → 97 | 2.9 → 1.0 → 1.2 s |
 | FAQ | 3.9 → 2.2 → 1.8 s | Yes | 83 → 98 → 99 | 3.0 → 1.0 → 1.2 s |
 
-2 December (before the releases) → 3 December (after the three releases) → 4 December (after design round 2), measured on the live site with a simulated slow phone (Lighthouse mobile: slow 4G, processor slowed four times). Median of three or four runs per page, except the 2 December figure of the last ten pages, which is a single run. “Within 2.5 s” is for 4 December.
+2 December (before the releases) → 3 December (after the three releases) → 4 December (after design round 2), measured on the live site with a simulated slow phone (Lighthouse mobile: slow 4G, processor slowed four times). Median of three or four runs per page, except the 2 December figure of the last ten pages, which is a single run. “Within 2.5 s” is for 4 December. On 4 December the largest thing on the Hajj page’s first screen is its introduction text (C1), so its figure times that text.
 
 | Page | First paint | Main picture | Score |
 |---|---|---|---|
@@ -125,7 +126,7 @@ Before → after the invisible fixes. Lab test on local copies of the site: Ligh
 
 ## 15. Core Web Vitals before and after — Blocked
 
-Real-visitor figures are blocked: Google’s field data could not be retrieved, and Search Console and Cloudflare are not open to me. Lab figures stand in for them below: taken on 2 December before the releases and repeated on 3 December after them.
+Real-visitor figures are blocked: Google’s field data could not be retrieved, and Search Console and Cloudflare are not open to me. Lab figures stand in for them below: taken on 2 December before the releases, on 3 December after them, and on 4 December after design round 2.
 
 | Measure | Target | Before, 2 December | After the releases, 3 December | After design round 2, 4 December | Verdict |
 |---|---|---|---|---|---|
@@ -161,9 +162,9 @@ Findings: {{A08-16}}
 
 ## 20. Pending approvals — Awaiting approval
 
-Nothing in the first [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) or the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj) is waiting: you answered every item, and all of it is live. Only the optional package facts in the round 2 pack are still yours to send.
+Nothing in the first [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) is waiting. In the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj) you approved all eight proposals as built, and they are live; that answered its questions about what was built. Seven of its questions asked for a fact or offered a change that was not built, and stay open, with nothing changed for them: 11 or 12 departure cities (the Umrah packages page still says 11 and lists 12), one hotel fact per package, the home banner’s photo credit on phones, whether the phone menu’s WhatsApp and Call buttons go, ‘Track’ instead of ‘Enquire’ in the bar, ‘Get the PDF brochure on WhatsApp’, and the bar’s Call button on tablets. The optional package facts are still yours to send too.
 
-Waiting for you now: one real test booking; the 21 staff console questions that had no recommended answer, on its [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv); and the facts and choices under Your decisions. You approved the console plan on 3 December; its batches are being built and checked away from the live console, and none reaches the live console before the database rules its deploy pipeline would publish (unpublished since 2 October) are compared with the live ones and tested away from the live database, which needs your Firebase access (see Database rules and backups).
+Waiting for you now: one real test booking; the 21 staff console questions that had no recommended answer, on its [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv), and the business questions it left for later, each of which keeps today’s behaviour in the batch it shapes until you answer (for example BF-75, which holds the campaign-seed refusal in batch S2); and the facts and choices under Your decisions. You approved the console plan on 3 December; its batches are being built and checked away from the live console, and none reaches the live console before the database rules its deploy pipeline would publish (unpublished since 2 October) are compared with the live ones and tested away from the live database, which needs your Firebase access (see Database rules and backups).
 
 ## 21. Future 30-day roadmap — Completed
 

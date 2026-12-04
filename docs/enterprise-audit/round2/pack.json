@@ -307,7 +307,7 @@
    "tag": "Small repairs",
    "title": "4 small repairs: 3 from the release review and 1 found in this round",
    "what": "the four repairs",
-   "html": "<p>The reviewer of the third release found three small faults that were not worth holding the release for, and a checker in this round found a fourth. All four are repaired and tested on a branch, and <b>not live</b>. A visitor sees only small changes. A Copy button no longer gets stuck, and it no longer says “Copied” when nothing was copied. A plainly broken email address now gets an error message. One WhatsApp message reads correctly.</p><ul class=\"plain\"><li><b>Copy button tapped twice.</b> If someone tapped it twice within two seconds, it kept the label “Copied” until the page was reloaded. Now it returns to “Copy”.</li><li><b>“Copied” when nothing was copied.</b> If the phone’s browser refused to copy, the button still said “Copied”. Now it tries the older way of copying, and if that fails too it leaves the label alone.</li><li><b>Email check on the visa forms and the sign-in page.</b> It still accepted plainly broken addresses: two @ signs, a space, a dot at either end. Those are now refused; ordinary addresses, including a dot before the @, are accepted.</li><li><b>A WhatsApp message with “&amp;amp;” in it.</b> The WhatsApp button on the Short Umrah Packages page prepares the message “…from Pakistan — 5, 7 &amp;amp; 10 Days package”, so your chat receives those characters. It now reads “5, 7 &amp; 10 Days”. No other link on the live site has this fault. If you also approve C3, its new WhatsApp button in the bottom bar copies this page’s message when C3 is built; these repairs then go in first, so the bar gets the corrected message. If you approve C3 but answer “Not yet” here, the WhatsApp button in C3's bottom bar on that page sends the faulty message too.</li></ul><p>Tested with 10 Copy cases and 40 email cases. The booking and visa forms pass their 22 fault tests unchanged. The repaired message was checked by decoding the link.</p>",
+   "html": "<p>The reviewer of the third release found three small faults that were not worth holding the release for, and a checker in this round found a fourth. All four were repaired, tested and released with round 2: <b>live since 4 December</b>. A visitor sees only small changes. A Copy button no longer gets stuck, and it no longer says “Copied” when nothing was copied. A plainly broken email address now gets an error message. One WhatsApp message reads correctly.</p><ul class=\"plain\"><li><b>Copy button tapped twice.</b> If someone tapped it twice within two seconds, it kept the label “Copied” until the page was reloaded. Now it returns to “Copy”.</li><li><b>“Copied” when nothing was copied.</b> If the phone’s browser refused to copy, the button still said “Copied”. Now it tries the older way of copying, and if that fails too it leaves the label alone.</li><li><b>Email check on the visa forms and the sign-in page.</b> It still accepted plainly broken addresses: two @ signs, a space, a dot at either end. Those are now refused; ordinary addresses, including a dot before the @, are accepted.</li><li><b>A WhatsApp message with “&amp;amp;” in it.</b> The WhatsApp button on the Short Umrah Packages page prepared the message “…from Pakistan — 5, 7 &amp;amp; 10 Days package”, so your chat received those characters. It now reads “5, 7 &amp; 10 Days”. No other link on the site had this fault. These repairs went in before C3, so C3's WhatsApp button in the bottom bar copies the corrected message.</li></ul><p>Tested with 10 Copy cases and 40 email cases. The booking and visa forms pass their 22 fault tests unchanged. The repaired message was checked by decoding the link.</p>",
    "options": [
     [
      "put them live",
@@ -325,7 +325,7 @@
    "tag": "Wording",
    "title": "Phone number hint on four enquiry forms",
    "what": "the phone hint",
-   "html": "<p>Since the third release the flight, hotel, transport and group-ticket forms accept +92 numbers. The grey hint inside the box still shows only <code>03xx xxxxxxx</code>, and the error message still says “Please enter a valid WhatsApp number (03xx xxxxxxx).”</p><p>Your booking form already uses <code>03xx xxxxxxx or +92 3xx xxxxxxx</code>. I propose the same words on these four forms, in the box and in the error message. No new words on the site, only words that are new on these four pages.</p><p>2 more forms show the same short hint and also accept +92 numbers: the Umrah visa form and the contact form. This choice leaves them as they are. Tell me if you want them changed too.</p>",
+   "html": "<p>Since the third release the flight, hotel, transport and group-ticket forms accept +92 numbers. Before round 2 the grey hint inside the box showed only <code>03xx xxxxxxx</code>, and the error message said “Please enter a valid WhatsApp number (03xx xxxxxxx).” Since 4 December these four forms use the booking form's words, in the box and in the error message.</p><p>Your booking form already used <code>03xx xxxxxxx or +92 3xx xxxxxxx</code>; you chose the same words for these four forms. No new words on the site, only words that are new on these four pages.</p><p>2 more forms show the same short hint and also accept +92 numbers: the Umrah visa form and the contact form. This choice left them as they are. Tell me if you want them changed too.</p>",
    "options": [
     [
      "use the booking form's wording",
@@ -336,6 +336,24 @@
      "Leave as it is"
     ]
    ]
+  },
+  {
+   "id": "q2",
+   "name": "Questions left",
+   "tag": "Your input",
+   "title": "Seven small questions left from round 2 (optional)",
+   "what": "the questions left from round 2",
+   "options": [
+    [
+     "I will answer below",
+     "I will answer them in the box at the end"
+    ],
+    [
+     "keep things as they are",
+     "Keep things as they are for now"
+    ]
+   ],
+   "html": "<p>You approved all eight proposals as built, and that answered the questions about what was built. These seven asked for a fact or offered a change that was not built. Nothing changed for them; answer any you like in the box “Anything else you want to tell me” at the end of this page, or on WhatsApp.</p><ol class=\"plain\"><li><b>C2 · Departure cities.</b> Do you fly from 11 or 12 cities? The Umrah packages banner says ‘Departures from 11 cities’ and the city list below it has 12. I will correct the one that is wrong.</li><li><b>C2 · One hotel fact per package.</b> May the comparison show one hotel fact per package, such as the distance to the Haram? If yes, please send the facts.</li><li><b>C1 · Home banner photo credit.</b> On phones the home banner still hides its photo credit. Should it show it under the button, as the inner pages now do?</li><li><b>C3 · Phone menu buttons.</b> Now that the bottom bar has WhatsApp and Call, may the phone menu's ‘WhatsApp us’ and ‘Call us’ buttons go?</li><li><b>C3 · ‘Track’ or ‘Enquire’.</b> Should the bar's fifth button be ‘Track’ instead of ‘Enquire’? That would also need an ‘Enquire’ line in the phone menu, which is not built yet.</li><li><b>C3 · Brochure button.</b> On the 3 booking pages a button says ‘Download PDF brochure’ but opens WhatsApp. May it say ‘Get the PDF brochure on WhatsApp’?</li><li><b>C3 · Call on tablets.</b> Should the bar's Call button be hidden on tablets, which often cannot make an ordinary call?</li></ol>"
   },
   {
    "id": "f3",

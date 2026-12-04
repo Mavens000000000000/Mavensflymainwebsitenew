@@ -84,22 +84,22 @@ figcaption.new{color:var(--ink)}
   <div class="wrap">
     <div>
       <h1>Round 2 is live</h1>
-      <p>Everything you approved on 3 December is on mavensflytravel.com since 12:29 UTC on 4 December (5:29 pm in Lahore): the eight design proposals, the four small repairs and the phone hint. It was checked three times before release, with every problem found fixed and checked again.</p>
+      <p>Everything you approved for the website in round 2 has been on mavensflytravel.com since 12:29 UTC on 4 December (5:29 pm in Lahore): the eight design proposals, the four small repairs and the phone hint. It was checked three times before release. Every problem found was fixed and checked again, except a few trade-offs accepted and listed below.</p>
       <div class="ask"><b>Checked on the live site</b><span>All 186 changed files that visitors load are byte for byte the checked release, the new server settings are in effect, every page answers, the six old addresses forward, the new picture files are served in their own formats, and the security headers are in place. One step puts the previous site back if ever needed.</span></div>
     </div>
     <div class="figs">
-      <div class="fig"><strong>13 of 14</strong><span>pages show their main picture sooner, by up to 2.1 seconds</span></div>
-      <div class="fig"><strong>−575 KB</strong><span>at most, less to download per page; 13 of 14 pages are lighter</span></div>
-      <div class="fig warn"><strong>+0.1 s</strong><span>first words appear about 0.1 to 0.2 s later on every page</span></div>
+      <div class="fig"><strong>12 of 16</strong><span>pages show their largest item within 2.5 s on the live site (9 before round 2)</span></div>
+      <div class="fig"><strong>−480 KB</strong><span>on the home page (1,114 to 634 KB); 15 of 16 pages are lighter</span></div>
+      <div class="fig warn"><strong>+0.18 s</strong><span>typical delay of the first words on the live site (0.07 to 0.30 s)</span></div>
     </div>
   </div>
 </header>
 
 <section class="band">
   <div class="wrap">
-    <h2>The main picture arrives sooner on 13 of 14 pages</h2>
+    <h2>In the lab before release: the main picture arrived sooner on 13 of 14 pages</h2>
     <p class="lede">Seconds until the largest picture or text block on the first screen has appeared, on a simulated slow phone, first visit. On one page, the Economy Umrah package, it is 0.08 s later. On every page, the first words appear 0.09 to 0.21 s later.</p>
-    <div class="key"><span><i style="border:3px solid var(--today);width:12px;height:12px"></i>Today</span><span><i style="background:var(--good)"></i>Round 2, sooner</span><span><i style="background:var(--late)"></i>Round 2, later</span></div>
+    <div class="key"><span><i style="border:3px solid var(--today);width:12px;height:12px"></i>Before round 2</span><span><i style="background:var(--good)"></i>Round 2, sooner</span><span><i style="background:var(--late)"></i>Round 2, later</span></div>
     <ul class="chart" id="chart"></ul>
     <div class="axis"><span></span><div><span>0 s</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6 s</span></div><span></span></div>
     <p class="note">Why the first words come a little later: the one style file every page loads before it can show text roughly doubles, from 12 KB to 25 KB as sent, so a phone needs one more exchange with the server before the first words. The pictures that make up most of each page are much lighter, so the page as a whole arrives sooner. The limit agreed in your approval page was “first words no more than 0.2 s later”. The VIP Umrah booking page measured 0.208 s in one set of runs and 0.145 s in a repeat set straight afterwards; the simulator moves in steps of about 0.06 s. Lab figures from Lighthouse, 5 runs each, on local copies: the booking pages, /destinations, a guide, the home page and /visas on the final build, the other pages on the build just before it, whose pages differ only by a 152-byte larger style file.</p>
@@ -109,14 +109,14 @@ figcaption.new{color:var(--ink)}
 <section class="band alt">
   <div class="wrap cols">
     <div>
-      <h2>What goes live</h2>
+      <h2>What went live</h2>
       <ul class="list">
         <li><b>Inner-page banners</b><span>Shorter, darker banners with one clear WhatsApp button where it helps; long introductions become the page's first paragraph.</span></li>
         <li><b>Umrah packages page</b><span>The three packages and their prices first; search, filter and sort folded into one box.</span></li>
         <li><b>Phone bottom bar</b><span>WhatsApp and Call in one tap on every page.</span></li>
         <li><b>Easier reading on laptops</b><span>One tidy text column, a little larger.</span></li>
         <li><b>Price tables on phones</b><span>Readable without sliding sideways.</span></li>
-        <li><b>Forms on phones</b><span>They fit the screen, iPhones no longer zoom in, larger tap areas.</span></li>
+        <li><b>Forms on phones</b><span>They fit the screen at every width checked; iPhones should no longer zoom in, except in the visa forms' price list (not tried on an iPhone); larger tap areas.</span></li>
         <li><b>Package pages</b><span>The price where you look first, plainly named buttons, the full Umrah day plan.</span></li>
         <li><b>Lighter photographs</b><span>The same photos and logo as smaller files (13 new picture files go live with the pages).</span></li>
         <li><b>Four small repairs and the phone hint</b><span>Copy buttons, the email check, the Short Umrah WhatsApp message, and “03xx xxxxxxx or +92 3xx xxxxxxx” on the four quick forms.</span></li>
@@ -131,7 +131,7 @@ figcaption.new{color:var(--ink)}
         <li><b>Phone hint</b><span>Slightly smaller on the narrowest phones so the whole hint fits.</span></li>
         <li><b>Keyboard outline</b><span>The outline around links when someone uses the Tab key stays round the words.</span></li>
         <li><b>One known small cost</b><span>On two booking pages, the Kaaba photo downloads a second time (about 0.2 MB, once) only if a visitor switches the package to Executive Umrah. Keeping the faster photo for every visit was the better trade.</span></li>
-        <li><b>Small text touches</b><span>Banner introductions no longer end with one word alone (in Chrome and Edge; other browsers as today), and the refund policy note keeps “Please read:” with its sentence.</span></li>
+        <li><b>Small text touches</b><span>Banner introductions no longer end with one word alone (in browsers that support it, seen in Chromium; other browsers keep the old line breaks), and the refund policy note keeps “Please read:” with its sentence.</span></li>
       </ul>
     </div>
   </div>
@@ -139,8 +139,8 @@ figcaption.new{color:var(--ink)}
 
 <section class="band">
   <div class="wrap">
-    <h2>Today and round 2, side by side</h2>
-    <p class="lede">Phones 390 px wide, laptops 1440 px wide. On each pair, today is first.</p>
+    <h2>Before and after round 2, side by side</h2>
+    <p class="lede">Phones 390 px wide, laptops 1440 px wide. On each pair, the site before round 2 is first.</p>
     <div class="pairs" id="pairs"></div>
   </div>
 </section>
@@ -154,7 +154,7 @@ figcaption.new{color:var(--ink)}
         <li><b>Forms</b><span>Booking and visa sending, 22 simulated faults, the trip planner, copy buttons, the email check and the quick forms all pass.</span></li>
         <li><b>Search</b><span>The hidden top part of every page is unchanged, so search results stay as they are.</span></li>
         <li><b>Keyboard and touch</b><span>Outlines, tap areas and the filter box checked with real key presses and taps.</span></li>
-        <li><b>Rebuilt from scratch</b><span>Three independent rebuilds gave exactly the same files.</span></li>
+        <li><b>Rebuilt from scratch</b><span>Each build checked was rebuilt from the scripts by a checker; the final release build was rebuilt once and gave exactly the same files.</span></li>
       </ul>
     </div>
     <div>
@@ -175,16 +175,16 @@ figcaption.new{color:var(--ink)}
     <div>
       <h2>How it went live</h2>
       <ol class="steps">
-        <li>You replied “GO LIVE” on 4 December.</li>
+        <li>You replied “GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED” on 4 December.</li>
         <li>Round 2 went to the live site in one step at 12:28 UTC; the new pages were served from 12:29 and steady from 12:30.</li>
         <li>Every changed file was checked on the live site: the 186 that visitors load are identical to the checked release, the new server settings are in effect, and every page answers.</li>
         <li>If anything ever looks wrong, one step puts the previous site back.</li>
       </ol>
       <h2>Measured on the live site afterwards</h2>
       <ul class="list">
-        <li><b>12 of 16 pages within 2.5 s</b><span>The main picture appears within the 2.5-second target on a simulated slow phone on 12 of the 16 pages tested: 9 after 3 December, none before the December releases.</span></li>
-        <li><b>Main picture sooner on 15 of 16</b><span>By 0.17 to 1.10 s against 3 December: the home page 3.7 to 2.6 s, Umrah packages 3.6 to 2.6 s, Hajj 3.5 to 2.5 s. On the Economy Umrah package page it is 0.11 s later.</span></li>
-        <li><b>First words a little later</b><span>0.07 to 0.30 s later than after 3 December (0.18 s typical), at 1.2 to 1.4 s, still within the 1.8-second target.</span></li>
+        <li><b>12 of 16 pages within 2.5 s</b><span>The largest item on the first screen appears within the 2.5-second target on a simulated slow phone on 12 of the 16 pages tested: 9 after 3 December, none before the December releases. On the Hajj page that item is now the introduction text, not the photograph.</span></li>
+        <li><b>Main picture sooner on 15 of 16</b><span>By 0.17 to 1.10 s against 3 December: the home page 3.7 to 2.6 s, Umrah packages 3.6 to 2.6 s, Hajj 3.5 to 2.5 s (the introduction text). On the Economy Umrah package page it is 0.11 s later.</span></li>
+        <li><b>First words a little later</b><span>0.07 to 0.30 s later than after 3 December (0.18 s typical), at 1.2 to 1.4 s, still within the 1.8-second target. On 3 of the 16 pages (home +0.30 s, 15-day Umrah +0.26 s, Tours +0.23 s) that is more than the 0.2 s agreed for the lab check before release; the home page's three runs ranged from 1.15 to 1.69 s.</span></li>
         <li><b>Lighter pages</b><span>15 of 16 pages download less; the home page 1,114 to 634 KB. Phone scores 96 to 99 out of 100.</span></li>
       </ul>
       <p class="note">Same 16 pages and same 64 lab runs as on 3 December, on 4 December from 12:44 to 12:58 UTC. Lab figures, not real visitors.</p>
@@ -193,6 +193,8 @@ figcaption.new{color:var(--ink)}
       <h2>Still waiting on your side</h2>
       <ul class="list">
         <li><b>One real test booking</b><span>After release 1, please make one real booking on the live site so we see it arrive in the staff console. Every save in testing was simulated.</span></li>
+        <li><b>Seven small questions (optional)</b><span>Left from the round 2 page, nothing changed for them: 11 or 12 departure cities (the Umrah packages page says 11 and lists 12), one hotel fact per package, the home banner's photo credit on phones, the phone menu's WhatsApp and Call buttons, ‘Track’ instead of ‘Enquire’ in the bar, ‘Get the PDF brochure on WhatsApp’, and the bar's Call button on tablets.</span></li>
+        <li><b>Package facts (optional)</b><span>Hotels, nights, meals, room prices and dates for the package pages, as asked at the end of the round 2 page.</span></li>
       </ul>
       <p class="foot">Live since 4 December 2026, 12:29 UTC: release 4 (merge 496c0a0 of build 539b8b9). Before it, the live site was release 3 (c00bbbf).</p>
     </div>
@@ -249,7 +251,7 @@ figcaption.new{color:var(--ink)}
   const label = { phone: 'phone', laptop: 'laptop', 'phone-320': '320 px phone' };
   document.getElementById('pairs').innerHTML = P.map(([id, title, text, views, wide]) => {
     const rows = views.map((v) => '<div class="duo ' + (v === 'laptop' ? 'lap' : 'ph') + '">' + ['today', 'release'].map((w) =>
-      '<figure><img loading="lazy" src="shots/' + id + '--' + w + '-' + v + '.jpg" alt="' + esc(title) + ', ' + (w === 'today' ? 'today' : 'round 2') + ', ' + label[v] + '"><figcaption' + (w === 'release' ? ' class="new"' : '') + '>' + (w === 'today' ? 'Today' : 'Round 2') + (views.length > 1 ? ', ' + label[v] : '') + '</figcaption></figure>').join('') + '</div>').join('');
+      '<figure><img loading="lazy" src="shots/' + id + '--' + w + '-' + v + '.jpg" alt="' + esc(title) + ', ' + (w === 'today' ? 'before round 2' : 'round 2') + ', ' + label[v] + '"><figcaption' + (w === 'release' ? ' class="new"' : '') + '>' + (w === 'today' ? 'Before' : 'Round 2') + (views.length > 1 ? ', ' + label[v] : '') + '</figcaption></figure>').join('') + '</div>').join('');
     return '<article class="pair' + (wide ? ' wide' : '') + '"><h3>' + esc(title) + '</h3><p>' + esc(text) + '</p>' + rows + '</article>';
   }).join('');
 }

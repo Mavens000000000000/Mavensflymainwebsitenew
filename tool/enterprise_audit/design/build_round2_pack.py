@@ -170,7 +170,8 @@ def decided(i, what):
     s = st(i)
     if s["status"] == "open":
         return None
-    stands = {"live": f'Live on mavensflytravel.com since {s.get("since", STATE.get("updated", ""))}.',
+    stands = {"live": f'Live on mavensflytravel.com since {s.get("since", STATE.get("updated", ""))}.'
+                      + (f' {html.escape(s["live_note"])}' if s.get("live_note") else ''),
               "built": s.get("note", "Built and tested. Not live yet."),
               "approved": s.get("note", "Approved. Being prepared for release.")}[s["status"]]
     return (f'<p class="decided {s["status"]}"><b>Your decision on {what}, {s.get("decided_on", STATE.get("decided_on", ""))}:</b> {html.escape(s["decision"])}.<br>'
