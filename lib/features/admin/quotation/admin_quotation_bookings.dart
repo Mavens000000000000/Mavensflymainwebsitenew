@@ -101,6 +101,20 @@ class AdminVoucher {
 /// picks instead of typing, and issued vouchers stay visible for the
 /// session. The full voucher history needs a server read action
 /// that does not exist yet — the tab says so instead of faking it.
+/// Vouchers issued since this page was opened, per signed-in person
+/// (G04-P29, batch S1). Held above both tab sets, so switching tabs no
+/// longer drops them; gone on reload. The full log is the server's
+/// (no read action exists yet, BF-100). Keyed by lower-cased email, so
+/// another person signing in on the same open page sees none of them.
+final Map<String, List<QuotationVoucherResult>> _issuedThisSession = {};
+
+List<QuotationVoucherResult> _issuedBy(StaffMember viewer) =>
+    _issuedThisSession.putIfAbsent(viewer.email.toLowerCase(), () => []);
+
+/// Tests only: forget every session's issued vouchers.
+@visibleForTesting
+void resetIssuedThisSession() => _issuedThisSession.clear();
+
 class AdminQuotationBookings extends StatefulWidget {
   AdminQuotationBookings({
     required this.viewer,
@@ -167,7 +181,11 @@ class _AdminQuotationBookingsState extends State<AdminQuotationBookings>
                   _tabs.animateTo(1);
                 },
               ),
-              _VouchersTab(adapter: widget.adapter, prefill: _voucherPrefill),
+              _VouchersTab(
+                adapter: widget.adapter,
+                prefill: _voucherPrefill,
+                issued: _issuedBy(widget.viewer),
+              ),
             ],
           ),
         ),
@@ -267,11 +285,39 @@ class _BookingsTabState extends State<_BookingsTab> {
     if (mounted) _load();
   }
 
+  /// Today's text for the booking number; under it, the last voucher
+  /// issued for the booking this session, if any.
+  Widget _bookingNo(AdminBooking b, List<QuotationVoucherResult> issued) {
+    final number = Text(b.number,
+        overflow: TextOverflow.ellipsis,
+        style: AppType.bodyDense(color: cc.textPrimary));
+    for (final v in issued) {
+      if (v.quotationNo != b.quotationNo) continue;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          number,
+          // The column cuts the number short at every width, so the
+          // tooltip carries it whole.
+          Tooltip(
+            message: 'Voucher ${v.voucherNo} issued this session',
+            child: Text(v.voucherNo,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.bodyDense(color: cc.success)),
+          ),
+        ],
+      );
+    }
+    return number;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
       return const ConsoleTableSkeleton();
     }
+    final issued = _issuedBy(widget.viewer);
     if (_error != null) {
       return Padding(
         padding: const EdgeInsets.all(16),
@@ -286,7 +332,10 @@ class _BookingsTabState extends State<_BookingsTab> {
         ),
       );
     }
-    return Padding(
+    // G04-P2 (batch S1): the intro and the table scroll together, so
+    // every booking and the pager can be reached at any window height;
+    // the module header and the tab bar above stay put.
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,110 +360,111 @@ class _BookingsTabState extends State<_BookingsTab> {
             ],
           ),
           const SizedBox(height: 12),
-          Expanded(
-            child: AppTable<AdminBooking>(
-              stateKey: 'admin.quotation.bookings',
-              rows: _rows,
-              rowId: (b) => b.number,
-              searchHint: 'Search bookings',
-              actionsWidth: 420,
-              emptyTitle: 'No bookings yet',
-              emptyHint:
-                  'Confirmed quotations appear here as '
-                  'MFLY-BKG-YYYY-NNNN bookings.',
-              onOpen: _openQuotation,
-              // Row actions (Phase 2, item 11): open the quotation,
-              // or jump to issuing its voucher — no builder
-              // round-trip, no retyped numbers.
-              rowActions: (ctx, b) => [
-                SizedBox(
-                  width: 380,
-                  child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () => _openQuotation(b),
-                        icon: const Icon(Icons.open_in_new_outlined, size: 15),
-                        label: const Text('Open quotation'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: const TextStyle(fontSize: 12.5),
-                        ),
+          AppTable<AdminBooking>(
+            stateKey: 'admin.quotation.bookings',
+            rows: _rows,
+            rowId: (b) => b.number,
+            searchHint: 'Search bookings',
+            actionsWidth: 420,
+            emptyTitle: 'No bookings yet',
+            emptyHint:
+                'Confirmed quotations appear here as '
+                'MFLY-BKG-YYYY-NNNN bookings.',
+            onOpen: _openQuotation,
+            // Row actions (Phase 2, item 11): open the quotation,
+            // or jump to issuing its voucher — no builder
+            // round-trip, no retyped numbers.
+            rowActions: (ctx, b) => [
+              SizedBox(
+                width: 380,
+                child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _openQuotation(b),
+                      icon: const Icon(Icons.open_in_new_outlined, size: 15),
+                      label: const Text('Open quotation'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: const TextStyle(fontSize: 12.5),
                       ),
-                      const SizedBox(width: 6),
-                      FilledButton.icon(
-                        onPressed: () => widget.onIssueVoucher(b.quotationNo),
-                        icon: const Icon(Icons.receipt_long_outlined, size: 15),
-                        label: const Text('Issue voucher'),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: const TextStyle(fontSize: 12.5),
-                        ),
+                    ),
+                    const SizedBox(width: 6),
+                    FilledButton.icon(
+                      onPressed: () => widget.onIssueVoucher(b.quotationNo),
+                      icon: const Icon(Icons.receipt_long_outlined, size: 15),
+                      label: const Text('Issue voucher'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: const TextStyle(fontSize: 12.5),
                       ),
-                    ],
-                  ),
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-              columns: [
-                AppColumn<AdminBooking>(
-                  id: 'number',
-                  label: 'Booking No',
-                  text: (b) => b.number,
-                  sortKey: (b) => b.number,
                 ),
-                AppColumn<AdminBooking>(
-                  id: 'quotation',
-                  label: 'Quotation',
-                  text: (b) => b.quotationNo,
-                  sortKey: (b) => b.quotationNo,
-                ),
-                AppColumn<AdminBooking>(
-                  id: 'customer',
-                  label: 'Customer',
-                  text: (b) => b.customer,
-                  flex: 2,
-                ),
-                AppColumn<AdminBooking>(
-                  id: 'type',
-                  label: 'Type',
-                  text: (b) => b.type.label,
-                ),
-                AppColumn<AdminBooking>(
-                  id: 'pax',
-                  label: 'Pax',
-                  text: (b) => '${b.totalPax}',
-                  numeric: true,
-                  sortKey: (b) => b.totalPax,
-                ),
-                AppColumn<AdminBooking>(
-                  id: 'takeoff',
-                  label: 'Take-off',
-                  text: (b) => dayOf(b.takeOff),
-                  sortKey: (b) => b.takeOff,
-                ),
-                AppColumn<AdminBooking>(
-                  id: 'return',
-                  label: 'Return',
-                  text: (b) => dayOf(b.returnDate),
-                  sortKey: (b) => b.returnDate,
-                ),
-                AppColumn<AdminBooking>(
-                  id: 'status',
-                  label: 'Status',
-                  text: (b) => b.status.label,
-                ),
-              ],
-            ),
+              ),
+            ],
+            columns: [
+              AppColumn<AdminBooking>(
+                id: 'number',
+                label: 'Booking No',
+                text: (b) => b.number,
+                sortKey: (b) => b.number,
+                // The last voucher issued for this booking since the
+                // page opened sits under its number (G04-S8, batch S1).
+                cell: (_, b) => _bookingNo(b, issued),
+              ),
+              AppColumn<AdminBooking>(
+                id: 'quotation',
+                label: 'Quotation',
+                text: (b) => b.quotationNo,
+                sortKey: (b) => b.quotationNo,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'customer',
+                label: 'Customer',
+                text: (b) => b.customer,
+                flex: 2,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'type',
+                label: 'Type',
+                text: (b) => b.type.label,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'pax',
+                label: 'Pax',
+                text: (b) => '${b.totalPax}',
+                numeric: true,
+                sortKey: (b) => b.totalPax,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'takeoff',
+                label: 'Take-off',
+                text: (b) => dayOf(b.takeOff),
+                sortKey: (b) => b.takeOff,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'return',
+                label: 'Return',
+                text: (b) => dayOf(b.returnDate),
+                sortKey: (b) => b.returnDate,
+              ),
+              AppColumn<AdminBooking>(
+                id: 'status',
+                label: 'Status',
+                text: (b) => b.status.label,
+              ),
+            ],
           ),
         ],
       ),
@@ -423,9 +473,16 @@ class _BookingsTabState extends State<_BookingsTab> {
 }
 
 class _VouchersTab extends StatefulWidget {
-  const _VouchersTab({required this.adapter, required this.prefill});
+  const _VouchersTab({
+    required this.adapter,
+    required this.prefill,
+    required this.issued,
+  });
 
   final QuotationAdapter adapter;
+
+  /// This person's vouchers issued since the page opened (newest first).
+  final List<QuotationVoucherResult> issued;
 
   /// A booking row's "Issue voucher" lands its quotation number here.
   final ValueNotifier<String?> prefill;
@@ -453,8 +510,8 @@ class _VouchersTabState extends State<_VouchersTab> {
   /// Vouchers issued in this session (Phase 2, item 13). The full
   /// history lives in the server voucher log; the console has no
   /// read action for it yet, so this list is session-scoped and
-  /// labelled as such.
-  final List<QuotationVoucherResult> _sessionIssued = [];
+  /// labelled as such. Kept above the tabs since batch S1.
+  List<QuotationVoucherResult> get _sessionIssued => widget.issued;
 
   @override
   void initState() {
@@ -666,7 +723,8 @@ class _VouchersTabState extends State<_VouchersTab> {
               const SizedBox(height: 4),
               Text(
                 'Vouchers issued here stay listed for re-download and '
-                'sharing. The full voucher log stays in the system '
+                'sharing until this page is reloaded. The full voucher log '
+                'stays in the system '
                 'record — a console history view needs a read action '
                 'that does not exist yet.',
                 style: AppType.bodySmall(color: cc.textSecondary),

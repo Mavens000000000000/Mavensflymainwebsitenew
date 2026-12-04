@@ -1,0 +1,3737 @@
+{
+ "batch": "S1",
+ "harness": "tool/shots/s1/s1_frames_test.dart",
+ "flutter": "3.50.1 / Dart 3.14.0",
+ "before_commit": "886afab",
+ "after_commit": "4bb3a7a",
+ "taken": "2026-12-04",
+ "rule": "B01-17: only the pictures shown to the owner are committed; every picture taken is listed here with its sha256",
+ "shown_to_owner": [
+  {
+   "file": "390-light/F1b-quotations-list--end--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "caption": "Quotations list (60 rows, two table pages) scrolled to the end: before, the table stops under an overflow band; after, the end of page 1 with its pager (at 390 the table also scrolls sideways to the pager, inside its own box), and the page header stays **before: not reached at this width: the pager under row 50 (the picture shows where the person is left).**",
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "sha256": "c3f89b6a43b9adb77f3ca57fc8276957ec3e4ddcc471946a679301ed9502f2ea"
+  },
+  {
+   "file": "390-light/F1b-quotations-list--end--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "caption": "Quotations list (60 rows, two table pages) scrolled to the end: before, the table stops under an overflow band; after, the end of page 1 with its pager (at 390 the table also scrolls sideways to the pager, inside its own box), and the page header stays **before: not reached at this width: the pager under row 50 (the picture shows where the person is left).**",
+   "unreached": [],
+   "sha256": "ec5fdcd3709c538ae687bbd85a794ccb996978b2fce9013a51c4fbcf9cea4e99"
+  },
+  {
+   "file": "1440-light/F1b-quotations-list--end--before.png",
+   "set": "before",
+   "variant": "1440-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "caption": "The same at computer width **before: not reached at this width: the pager under row 50 (the picture shows where the person is left).**",
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "sha256": "c59dda5ad09bdba0d462f9a387f971166ebade3e7154c790c509f55cd1226f55"
+  },
+  {
+   "file": "1440-light/F1b-quotations-list--end--after.png",
+   "set": "after",
+   "variant": "1440-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "caption": "The same at computer width **before: not reached at this width: the pager under row 50 (the picture shows where the person is left).**",
+   "unreached": [],
+   "sha256": "24743f07790691ec1980b503b958aaa73fac53d79d393beae3c1c44e50a4193c"
+  },
+  {
+   "file": "390-light/F1c-quotations-list--page2-end--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F1c-quotations-list--page2-end",
+   "screen": "G04-S1",
+   "caption": "Then \"Next page\" and the end of page 2: before, the pager cannot be reached; after, row 60 **before: not reached at this width: the pager under row 50; row 60 on page 2 (the picture shows where the person is left).**",
+   "unreached": [
+    "the pager under row 50",
+    "row 60 on page 2"
+   ],
+   "sha256": "a45b22ea33460623e4f5bc7583084b91f4e09aa79e6bd02db462c94f4bdd1aca"
+  },
+  {
+   "file": "390-light/F1c-quotations-list--page2-end--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F1c-quotations-list--page2-end",
+   "screen": "G04-S1",
+   "caption": "Then \"Next page\" and the end of page 2: before, the pager cannot be reached; after, row 60 **before: not reached at this width: the pager under row 50; row 60 on page 2 (the picture shows where the person is left).**",
+   "unreached": [],
+   "sha256": "fb5c8e4f360b14fb2c3eebbc9af1d04418a02ae7fac42a60ff5b61cacc074a8d"
+  },
+  {
+   "file": "390-light/F2b-confirmed-bookings--end--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "caption": "Confirmed bookings scrolled to the end: before, cut off; after, the end of page 1 with its pager **before: not reached at this width: the pager under row 50 (the picture shows where the person is left).**",
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "sha256": "e36535a2036151368ecfe269ad0645993ba90ae08e86478e2c64c2536ecaf555"
+  },
+  {
+   "file": "390-light/F2b-confirmed-bookings--end--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "caption": "Confirmed bookings scrolled to the end: before, cut off; after, the end of page 1 with its pager **before: not reached at this width: the pager under row 50 (the picture shows where the person is left).**",
+   "unreached": [],
+   "sha256": "3ce8e2a4c94a91564b3a539ee347d0d12e2fb9f04e1df5226491b4157cde748e"
+  },
+  {
+   "file": "390-light/F2c-confirmed-bookings--page2-end--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F2c-confirmed-bookings--page2-end",
+   "screen": "G04-S8",
+   "caption": "Then \"Next page\" and the end of page 2: before, the pager cannot be reached; after, the last booking **before: not reached at this width: the pager under row 50; row 60 on page 2 (the picture shows where the person is left).**",
+   "unreached": [
+    "the pager under row 50",
+    "row 60 on page 2"
+   ],
+   "sha256": "9acce7cb58c8f39645b19aa5a2d83e3d3f94ae1a5eea6e1a6f2c24930148dca8"
+  },
+  {
+   "file": "390-light/F2c-confirmed-bookings--page2-end--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F2c-confirmed-bookings--page2-end",
+   "screen": "G04-S8",
+   "caption": "Then \"Next page\" and the end of page 2: before, the pager cannot be reached; after, the last booking **before: not reached at this width: the pager under row 50; row 60 on page 2 (the picture shows where the person is left).**",
+   "unreached": [],
+   "sha256": "a3f4bc44db5042b939ca3dc6873c57f8879d7e3cc023c24e8bdbd0be83fd94db"
+  },
+  {
+   "file": "390-light/F3-builder-leave--esc-after-edit--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "caption": "A saved quotation is edited and Esc is pressed: before, the edit is gone and the list shows; after, \"Leave without saving?\"",
+   "unreached": [],
+   "sha256": "1434f354151e1231e7c77dda4e8432c9e0a2aaa0999eea01bf2dd74546bd6621"
+  },
+  {
+   "file": "390-light/F3-builder-leave--esc-after-edit--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "caption": "A saved quotation is edited and Esc is pressed: before, the edit is gone and the list shows; after, \"Leave without saving?\"",
+   "unreached": [],
+   "sha256": "4987b217648e44bee4df7ae8c6c11d9a7f673dcf37a746246276d09f60278b2e"
+  },
+  {
+   "file": "390-dark/F3-builder-leave--esc-after-edit--before.png",
+   "set": "before",
+   "variant": "390-dark",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "caption": "The same in the console's dark mode: after, the leave dialog in the console's dark colours",
+   "unreached": [],
+   "sha256": "027fc691bbe8e1e9b0ad54624fe8d31f804eb74ab3af6ec05d4e56c33b78e3bc"
+  },
+  {
+   "file": "390-dark/F3-builder-leave--esc-after-edit--after.png",
+   "set": "after",
+   "variant": "390-dark",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "caption": "The same in the console's dark mode: after, the leave dialog in the console's dark colours",
+   "unreached": [],
+   "sha256": "2e5663a4d889bedc9a8c4678b778ae35cb2c48cbc81f19ceb1d6f0f1618ad298"
+  },
+  {
+   "file": "390-light/F4b-restore-banner--list-after-close--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "caption": "With an unfinished draft for SAMPLE Draft A, a new quotation is started and closed: before, the draft was silently replaced by SAMPLE New Customer; after, SAMPLE Draft A is still there",
+   "unreached": [],
+   "sha256": "27bd9f9a041055dfbb88312899e2460d8d2944f2b3687bf92256fdc4d18c7d88"
+  },
+  {
+   "file": "390-light/F4b-restore-banner--list-after-close--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "caption": "With an unfinished draft for SAMPLE Draft A, a new quotation is started and closed: before, the draft was silently replaced by SAMPLE New Customer; after, SAMPLE Draft A is still there",
+   "unreached": [],
+   "sha256": "0a28a8889160cca9f1d1e546212102e88dc89ad8685fa6584a6f6a90b475ea36"
+  },
+  {
+   "file": "390-dark/F4a-restore-banner--new-quotation--before.png",
+   "set": "before",
+   "variant": "390-dark",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "caption": "The new quotation with the draft waiting, dark mode: after, the offer and both buttons readable",
+   "unreached": [],
+   "sha256": "4ca23d17f8c61141d50c9ea9acefdc3698bfefee22f46a47365319e91c95e788"
+  },
+  {
+   "file": "390-dark/F4a-restore-banner--new-quotation--after.png",
+   "set": "after",
+   "variant": "390-dark",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "caption": "The new quotation with the draft waiting, dark mode: after, the offer and both buttons readable",
+   "unreached": [],
+   "sha256": "e6fce4c84da37284864f69b296e7750f1b36c125ddb9e6ebbdff7c6ce3e84591"
+  },
+  {
+   "file": "1440-light/F5-duplicate--with-stored-draft--before.png",
+   "set": "before",
+   "variant": "1440-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "caption": "Duplicate with an unfinished draft waiting: before, the copy opens with \"Autosave on\" and no warning; after, the choice is offered and autosave waits",
+   "unreached": [],
+   "sha256": "1f942a4fd52dc39fb13f7d4ccbb688386f799863816fedaa2c61c07f8c3a275d"
+  },
+  {
+   "file": "1440-light/F5-duplicate--with-stored-draft--after.png",
+   "set": "after",
+   "variant": "1440-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "caption": "Duplicate with an unfinished draft waiting: before, the copy opens with \"Autosave on\" and no warning; after, the choice is offered and autosave waits",
+   "unreached": [],
+   "sha256": "fede20d6e7f1b727b87399fad7dc033643a78c85497313b3488e35f5a7f9d784"
+  },
+  {
+   "file": "390-light/F5-duplicate--with-stored-draft--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "caption": "The same at phone width **before: not reached at this width: the builder (the row action Duplicate) (the picture shows where the person is left).**",
+   "unreached": [
+    "the builder (the row action Duplicate)"
+   ],
+   "sha256": "90178e94da8ec708f2738b7c70c11e5f18fb642d1a8937add2d65271c02eb014"
+  },
+  {
+   "file": "390-light/F5-duplicate--with-stored-draft--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "caption": "The same at phone width **before: not reached at this width: the builder (the row action Duplicate) (the picture shows where the person is left).**",
+   "unreached": [],
+   "sha256": "cb75345817c5011149f83f0932d495ce86bb2cb13251f55ff7973ca7a09c282d"
+  },
+  {
+   "file": "390-light/F6a-save-result--step2-upsert-failed--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "caption": "Ctrl+S on step 2 and the number was issued but the save did not land: before, nothing shows on this step; after, the reason and \"Retry save with the SAME number\" at the top, the toast above the action bar",
+   "unreached": [],
+   "sha256": "fae0ee79901ca48b764730a2df0f155359790e9a6469c8a0bf4dfb8b1a794c4f"
+  },
+  {
+   "file": "390-light/F6a-save-result--step2-upsert-failed--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "caption": "Ctrl+S on step 2 and the number was issued but the save did not land: before, nothing shows on this step; after, the reason and \"Retry save with the SAME number\" at the top, the toast above the action bar",
+   "unreached": [],
+   "sha256": "ae1f52cb1730bc0dbdc51cd02754cf3b84353d83f58cc00bae2b92543c503bc2"
+  },
+  {
+   "file": "390-light/F6b-save-result--last-step-saved--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "caption": "Saved on the last step: before, the result is below the fold; after, it is at the top, and the toast sits above the action bar",
+   "unreached": [],
+   "sha256": "b87a8cd6b9341699c2ffd9e74d038c03a3302599158e9cd3a7d21ac62d1120b1"
+  },
+  {
+   "file": "390-light/F6b-save-result--last-step-saved--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "caption": "Saved on the last step: before, the result is below the fold; after, it is at the top, and the toast sits above the action bar",
+   "unreached": [],
+   "sha256": "1ebf6996a60dc975d7d3f7583c5149a8cd77d83649b1be2f9ef7fad4f9c1856b"
+  },
+  {
+   "file": "390-light/F7-pre-vouchers--issued-end--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F7-pre-vouchers--issued-end",
+   "screen": "G04-S11",
+   "caption": "A voucher is issued (no tab switch yet): both sets list it under \"Issued this session\"",
+   "unreached": [],
+   "sha256": "ee930deb01cc7d001e43cfea1bf0b44713def22a32d4b4067fdf9f8ef45b2eb8"
+  },
+  {
+   "file": "390-light/F7-pre-vouchers--issued-end--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F7-pre-vouchers--issued-end",
+   "screen": "G04-S11",
+   "caption": "A voucher is issued (no tab switch yet): both sets list it under \"Issued this session\"",
+   "unreached": [],
+   "sha256": "0e3897b200798ac3a713cfb861a1394c2bb909de5596452142bc2ce1c60afbab"
+  },
+  {
+   "file": "390-light/F7a-vouchers--after-tab-switch-end--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "caption": "Then the tab is switched away and back: before, the issued list is gone; after, it is still listed",
+   "unreached": [],
+   "sha256": "355f333621ccfd4576e746c0428732f3ca35b536c9ee7908c1888fc1b70336bb"
+  },
+  {
+   "file": "390-light/F7a-vouchers--after-tab-switch-end--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "caption": "Then the tab is switched away and back: before, the issued list is gone; after, it is still listed",
+   "unreached": [],
+   "sha256": "5d803d2f9f7148aacd1ea159382e29e13e1b471a159e276e9b55ad64e624ac3f"
+  },
+  {
+   "file": "390-light/F8-new-number-line--saved-last-step--before.png",
+   "set": "before",
+   "variant": "390-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "caption": "A quotation opened with Open / Edit, on the last step (Payments & review), not saved: before, nothing says what Save quotation will do; after, \"Saving these changes gives this quotation a new number.\" under the button (G03-P1, BF-01-now)",
+   "unreached": [],
+   "sha256": "072f935bbb61e16a417218bc824b569197ae6c46a5ef856c96795b4aede4d367",
+   "commit": "886afab"
+  },
+  {
+   "file": "390-light/F8-new-number-line--saved-last-step--after.png",
+   "set": "after",
+   "variant": "390-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "caption": "A quotation opened with Open / Edit, on the last step (Payments & review), not saved: before, nothing says what Save quotation will do; after, \"Saving these changes gives this quotation a new number.\" under the button (G03-P1, BF-01-now)",
+   "unreached": [],
+   "sha256": "9fe1911ba4a2b66b44d83bd5f48468d41a696a182d6f393d57d82891222486c0",
+   "commit": "a07303a"
+  },
+  {
+   "file": "1440-light/F8-new-number-line--saved-last-step--before.png",
+   "set": "before",
+   "variant": "1440-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "caption": "The same at computer width",
+   "unreached": [],
+   "sha256": "a0903c06fa7db89a0cedc35dae119b1df16aa8079621318ec4088619f9fdb4ef",
+   "commit": "886afab"
+  },
+  {
+   "file": "1440-light/F8-new-number-line--saved-last-step--after.png",
+   "set": "after",
+   "variant": "1440-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "caption": "The same at computer width",
+   "unreached": [],
+   "sha256": "50a98ef12c4c8f472e38b57366f63bc8f13be0645638b50cefb74d6ceb147e7e",
+   "commit": "a07303a"
+  }
+ ],
+ "every_picture": [
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 326752,
+   "sha256": "ff4df2e9f2c43a54d95b922f119a42115f315db51bc7815b5468c2765837c3db",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Quotations, 60 SAMPLE rows (two table pages), first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 337654,
+   "sha256": "eee691cc2b5e6bc27978f92fbb2147650b28062731ace4c3598890b0181a7084",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "NOT REACHED: the pager under row 50",
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F1c-quotations-list--page2-end",
+   "screen": "G04-S1",
+   "bytes": 326752,
+   "sha256": "ff4df2e9f2c43a54d95b922f119a42115f315db51bc7815b5468c2765837c3db",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50",
+    "row 60 on page 2"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "NOT REACHED: the pager under row 50",
+    "NOT REACHED: row 60 on page 2",
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 345677,
+   "sha256": "b1df4b796c34714df28b07fcfe12ed0f0d6086e768e9f873a0db9bc4ef59128c",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Bookings & vouchers, confirmed bookings, 60 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 363003,
+   "sha256": "cb57260b35ba2db5dce8a1b5cad3d83aa1ceb189c61d1ba7a7a29202a2762b63",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "NOT REACHED: the pager under row 50",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F2c-confirmed-bookings--page2-end",
+   "screen": "G04-S8",
+   "bytes": 345677,
+   "sha256": "b1df4b796c34714df28b07fcfe12ed0f0d6086e768e9f873a0db9bc4ef59128c",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50",
+    "row 60 on page 2"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "NOT REACHED: the pager under row 50",
+    "NOT REACHED: row 60 on page 2",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 337654,
+   "sha256": "eee691cc2b5e6bc27978f92fbb2147650b28062731ace4c3598890b0181a7084",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 116367,
+   "sha256": "b0960f440d021ebb40ec3ab3bf06b52810ee130ada3a929d5d388ca5f309302a",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2096 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 307361,
+   "sha256": "3292bf75e71faf301b36654c9506b4d1e2b193cb161e8359cb34fb4d4eeee666",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2096 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 108052,
+   "sha256": "99f40e73da0b2577d9a80fea446d14d46c86b838cc50ac9d02108f6bd89b7325",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2096 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 58174,
+   "sha256": "3e824abb36dd5964522b9f3fa7cd14fffe97c7b379fff0d4b358cfb5a36b4448",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2096 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 08:57"
+   ],
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 95784,
+   "sha256": "2d4f8c8e84dc7f5dabb1309a6a3a0e1458144bfd9075ca84653fa58b78a81713",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2096 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 08:57"
+   ],
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F7-pre-vouchers--issued-end",
+   "screen": "G04-S11",
+   "bytes": 281536,
+   "sha256": "1785d52c7f95f669f2f5b28c93888a3d8123bb24080509455a46a35375ecf92f",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 346 (viewport 221..884)",
+    "0 -> 5560 (viewport -13..205)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, scrolled to the end, BEFORE any tab switch (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 275660,
+   "sha256": "af0c824d0305e0cde5a1a87a828ec29569016cd666ca908172064279781b08c0",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 5560 (viewport 333..551)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-dark",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 345677,
+   "sha256": "b1df4b796c34714df28b07fcfe12ed0f0d6086e768e9f873a0db9bc4ef59128c",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 329784,
+   "sha256": "fb7a813d8c4dd475ae293a86e9b4230e3cb8f9a34bb2c8daa5640e36cea8f19c",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Quotations, 60 SAMPLE rows (two table pages), first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 335921,
+   "sha256": "c59dda5ad09bdba0d462f9a387f971166ebade3e7154c790c509f55cd1226f55",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the pager under row 50",
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F1c-quotations-list--page2-end",
+   "screen": "G04-S1",
+   "bytes": 329784,
+   "sha256": "fb7a813d8c4dd475ae293a86e9b4230e3cb8f9a34bb2c8daa5640e36cea8f19c",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50",
+    "row 60 on page 2"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the pager under row 50",
+    "NOT REACHED: row 60 on page 2",
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 345104,
+   "sha256": "8800251c19fddef2f534feb622cacdada352427e99badcb17083cfba28eeeadf",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Bookings & vouchers, confirmed bookings, 60 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 355154,
+   "sha256": "53fe7e9554a43df63e01a09cd56c75195a628ed4f54e690fb9bad58266a08f56",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the pager under row 50",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F2c-confirmed-bookings--page2-end",
+   "screen": "G04-S8",
+   "bytes": 345104,
+   "sha256": "8800251c19fddef2f534feb622cacdada352427e99badcb17083cfba28eeeadf",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50",
+    "row 60 on page 2"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the pager under row 50",
+    "NOT REACHED: row 60 on page 2",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 335921,
+   "sha256": "c59dda5ad09bdba0d462f9a387f971166ebade3e7154c790c509f55cd1226f55",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 119215,
+   "sha256": "9fee62f3784a119cd71a249307bf34b91fcb8e527bf12b58e3f8bf26d5b55e8c",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2096 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 308989,
+   "sha256": "3d8c4bd84c5c51a2657bdec0b0f8e2d6a2ebdca99529aa439a75c7a1d74e5f91",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2096 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 109378,
+   "sha256": "1f942a4fd52dc39fb13f7d4ccbb688386f799863816fedaa2c61c07f8c3a275d",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2096 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 59914,
+   "sha256": "aad55b3db667236e1813ecc65f833644f40008ee5a86e167cb82f51e449a795f",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2096 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 08:56"
+   ],
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 100693,
+   "sha256": "f059cdb42da95654ad51877efd76015e93271b7dadcad1e14a54b390cc693344",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2096 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 08:56"
+   ],
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F7-pre-vouchers--issued-end",
+   "screen": "G04-S11",
+   "bytes": 287046,
+   "sha256": "80012737aa80c2912f8a0134a382579f7972abfc037208a9f02ce9660ed24f2e",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 346 (viewport 221..884)",
+    "0 -> 5560 (viewport -13..205)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, scrolled to the end, BEFORE any tab switch (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 280149,
+   "sha256": "4024befec8f1a42cc5368fd1ed2fc3a5b1b362c3f1062862ae84932f4f2d3d57",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 5560 (viewport 333..551)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 345104,
+   "sha256": "8800251c19fddef2f534feb622cacdada352427e99badcb17083cfba28eeeadf",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1556 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 190996,
+   "sha256": "6d7b941153e065e663cebc8015bd963c363955ca3a22d76dd449cb99e7d0dde5",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Quotations, 60 SAMPLE rows (two table pages), first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 184682,
+   "sha256": "5af9b66060442a2480b5633ef19869bc11022422547a5ac45fefbfd896cd86cd",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "NOT REACHED: the pager under row 50",
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F1c-quotations-list--page2-end",
+   "screen": "G04-S1",
+   "bytes": 190996,
+   "sha256": "6d7b941153e065e663cebc8015bd963c363955ca3a22d76dd449cb99e7d0dde5",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50",
+    "row 60 on page 2"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "NOT REACHED: the pager under row 50",
+    "NOT REACHED: row 60 on page 2",
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 232193,
+   "sha256": "a0185d13eed447a5084c9e2ec2a585e68a206af86372abe73de4b1b19a42856c",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Bookings & vouchers, confirmed bookings, 60 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 242613,
+   "sha256": "98a426fa1b8dcb1dafddcf9f699a0d8f3cdb8de3794117ef6252f3990fb8c149",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "NOT REACHED: the pager under row 50",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F2c-confirmed-bookings--page2-end",
+   "screen": "G04-S8",
+   "bytes": 232193,
+   "sha256": "a0185d13eed447a5084c9e2ec2a585e68a206af86372abe73de4b1b19a42856c",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50",
+    "row 60 on page 2"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "NOT REACHED: the pager under row 50",
+    "NOT REACHED: row 60 on page 2",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 184700,
+   "sha256": "027fc691bbe8e1e9b0ad54624fe8d31f804eb74ab3af6ec05d4e56c33b78e3bc",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 122352,
+   "sha256": "4ca23d17f8c61141d50c9ea9acefdc3698bfefee22f46a47365319e91c95e788",
+   "overflows": 9,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396",
+    "A RenderFlex overflowed by 34 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 184363,
+   "sha256": "cf426c22d6f77de035a13d68e631318f7c9b8c77e80df375e68619a713cc285d",
+   "overflows": 9,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396",
+    "A RenderFlex overflowed by 34 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 182892,
+   "sha256": "13c4f31c998f2afbfcd71be533110008426ddca6f648597ea64d27cfb09cb065",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396"
+   ],
+   "unreached": [
+    "the builder (the row action Duplicate)"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "NOT REACHED: the builder (the row action Duplicate)"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 91214,
+   "sha256": "de02604923c99ba94857d9330149a405e310db66141e868753e1f5f72a0d3271",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 08:59"
+   ],
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 139016,
+   "sha256": "107d440e7ce52d7dd091aaeb1739f1d683ae5d889f220befb8bb814ace891aef",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 66 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_builder.dart:2210"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 08:59"
+   ],
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F7-pre-vouchers--issued-end",
+   "screen": "G04-S11",
+   "bytes": 211288,
+   "sha256": "fdd18699d149ae3497c4233a35ebf857ebc62354690744957e8a4562ec3e13f3",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:687"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "164 -> 838 (viewport 221..828)",
+    "0 -> 7874 (viewport -481..-263)",
+    "7874 -> 8740 (viewport -481..-263)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, scrolled to the end, BEFORE any tab switch (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 209419,
+   "sha256": "879673db83839128d6877993ded57a7d716706f4ea224396ba02ff1bce38b774",
+   "overflows": 4,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:687",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 164 (viewport 221..828)",
+    "0 -> 7874 (viewport 193..411)",
+    "7874 -> 8740 (viewport 193..411)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-dark",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 232193,
+   "sha256": "a0185d13eed447a5084c9e2ec2a585e68a206af86372abe73de4b1b19a42856c",
+   "overflows": 4,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:687",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 194928,
+   "sha256": "a45b22ea33460623e4f5bc7583084b91f4e09aa79e6bd02db462c94f4bdd1aca",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Quotations, 60 SAMPLE rows (two table pages), first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 188620,
+   "sha256": "c3f89b6a43b9adb77f3ca57fc8276957ec3e4ddcc471946a679301ed9502f2ea",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the pager under row 50",
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F1c-quotations-list--page2-end",
+   "screen": "G04-S1",
+   "bytes": 194928,
+   "sha256": "a45b22ea33460623e4f5bc7583084b91f4e09aa79e6bd02db462c94f4bdd1aca",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50",
+    "row 60 on page 2"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the pager under row 50",
+    "NOT REACHED: row 60 on page 2",
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 236782,
+   "sha256": "9acce7cb58c8f39645b19aa5a2d83e3d3f94ae1a5eea6e1a6f2c24930148dca8",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Bookings & vouchers, confirmed bookings, 60 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 231877,
+   "sha256": "e36535a2036151368ecfe269ad0645993ba90ae08e86478e2c64c2536ecaf555",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the pager under row 50",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F2c-confirmed-bookings--page2-end",
+   "screen": "G04-S8",
+   "bytes": 236782,
+   "sha256": "9acce7cb58c8f39645b19aa5a2d83e3d3f94ae1a5eea6e1a6f2c24930148dca8",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50",
+    "row 60 on page 2"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the pager under row 50",
+    "NOT REACHED: row 60 on page 2",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 188896,
+   "sha256": "1434f354151e1231e7c77dda4e8432c9e0a2aaa0999eea01bf2dd74546bd6621",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 128610,
+   "sha256": "5366e7459e39f22111abf2e16ec51fe5b2b6bfe46b254c45de4799e0f387a358",
+   "overflows": 9,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396",
+    "A RenderFlex overflowed by 34 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 183680,
+   "sha256": "27bd9f9a041055dfbb88312899e2460d8d2944f2b3687bf92256fdc4d18c7d88",
+   "overflows": 9,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396",
+    "A RenderFlex overflowed by 34 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 184249,
+   "sha256": "90178e94da8ec708f2738b7c70c11e5f18fb642d1a8937add2d65271c02eb014",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396"
+   ],
+   "unreached": [
+    "the builder (the row action Duplicate)"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the builder (the row action Duplicate)"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 94967,
+   "sha256": "fae0ee79901ca48b764730a2df0f155359790e9a6469c8a0bf4dfb8b1a794c4f",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 08:58"
+   ],
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 149579,
+   "sha256": "b87a8cd6b9341699c2ffd9e74d038c03a3302599158e9cd3a7d21ac62d1120b1",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 66 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_builder.dart:2210"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 08:58"
+   ],
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F7-pre-vouchers--issued-end",
+   "screen": "G04-S11",
+   "bytes": 199246,
+   "sha256": "ee930deb01cc7d001e43cfea1bf0b44713def22a32d4b4067fdf9f8ef45b2eb8",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:687"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "164 -> 894 (viewport 221..828)",
+    "0 -> 7874 (viewport -537..-319)",
+    "7874 -> 8703 (viewport -537..-319)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, scrolled to the end, BEFORE any tab switch (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 214954,
+   "sha256": "355f333621ccfd4576e746c0428732f3ca35b536c9ee7908c1888fc1b70336bb",
+   "overflows": 4,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:687",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 164 (viewport 221..828)",
+    "0 -> 7874 (viewport 193..411)",
+    "7874 -> 8703 (viewport 193..411)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 236782,
+   "sha256": "9acce7cb58c8f39645b19aa5a2d83e3d3f94ae1a5eea6e1a6f2c24930148dca8",
+   "overflows": 4,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:687",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 194928,
+   "sha256": "a45b22ea33460623e4f5bc7583084b91f4e09aa79e6bd02db462c94f4bdd1aca",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Quotations, 60 SAMPLE rows (two table pages), first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 188620,
+   "sha256": "c3f89b6a43b9adb77f3ca57fc8276957ec3e4ddcc471946a679301ed9502f2ea",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the pager under row 50",
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F1c-quotations-list--page2-end",
+   "screen": "G04-S1",
+   "bytes": 194928,
+   "sha256": "a45b22ea33460623e4f5bc7583084b91f4e09aa79e6bd02db462c94f4bdd1aca",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50",
+    "row 60 on page 2"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the pager under row 50",
+    "NOT REACHED: row 60 on page 2",
+    "again after the face redraw: "
+   ],
+   "what": "Quotations, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 236782,
+   "sha256": "9acce7cb58c8f39645b19aa5a2d83e3d3f94ae1a5eea6e1a6f2c24930148dca8",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Bookings & vouchers, confirmed bookings, 60 SAMPLE rows, first view"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 231877,
+   "sha256": "e36535a2036151368ecfe269ad0645993ba90ae08e86478e2c64c2536ecaf555",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the pager under row 50",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F2c-confirmed-bookings--page2-end",
+   "screen": "G04-S8",
+   "bytes": 236782,
+   "sha256": "9acce7cb58c8f39645b19aa5a2d83e3d3f94ae1a5eea6e1a6f2c24930148dca8",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [
+    "the pager under row 50",
+    "row 60 on page 2"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the pager under row 50",
+    "NOT REACHED: row 60 on page 2",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 188896,
+   "sha256": "1434f354151e1231e7c77dda4e8432c9e0a2aaa0999eea01bf2dd74546bd6621",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 128610,
+   "sha256": "5366e7459e39f22111abf2e16ec51fe5b2b6bfe46b254c45de4799e0f387a358",
+   "overflows": 9,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396",
+    "A RenderFlex overflowed by 34 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 183680,
+   "sha256": "27bd9f9a041055dfbb88312899e2460d8d2944f2b3687bf92256fdc4d18c7d88",
+   "overflows": 9,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396",
+    "A RenderFlex overflowed by 34 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 184249,
+   "sha256": "90178e94da8ec708f2738b7c70c11e5f18fb642d1a8937add2d65271c02eb014",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396"
+   ],
+   "unreached": [
+    "the builder (the row action Duplicate)"
+   ],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "NOT REACHED: the builder (the row action Duplicate)"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 94910,
+   "sha256": "872406f473e103fd8b559d056803dbf376a338924df003c6518f7e9de9813f86",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 09:00"
+   ],
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 149518,
+   "sha256": "eeed38c39feeb0e29a492d39b9d747786ddb0f66927506547386782b2939cd0c",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 172 pixels on the bottom. <- Column lib/features/admin/quotation/admin_quotation_list.dart:396",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 66 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_builder.dart:2210"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 09:00"
+   ],
+   "errors": [
+    "[target] animation library: setState() or markNeedsBuild() called during build."
+   ],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F7-pre-vouchers--issued-end",
+   "screen": "G04-S11",
+   "bytes": 199246,
+   "sha256": "ee930deb01cc7d001e43cfea1bf0b44713def22a32d4b4067fdf9f8ef45b2eb8",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:687"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "164 -> 894 (viewport 221..828)",
+    "0 -> 7874 (viewport -537..-319)",
+    "7874 -> 8703 (viewport -537..-319)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, scrolled to the end, BEFORE any tab switch (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 214954,
+   "sha256": "355f333621ccfd4576e746c0428732f3ca35b536c9ee7908c1888fc1b70336bb",
+   "overflows": 4,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:687",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 164 (viewport 221..828)",
+    "0 -> 7874 (viewport 193..411)",
+    "7874 -> 8703 (viewport 193..411)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light-reduced-motion",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 236782,
+   "sha256": "9acce7cb58c8f39645b19aa5a2d83e3d3f94ae1a5eea6e1a6f2c24930148dca8",
+   "overflows": 4,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:687",
+    "A RenderFlex overflowed by 1730 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 324037,
+   "sha256": "6d832082922a7ba91c8a309d3809e0766f28423c0cd36594fd768e16704e5f2e",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Quotations, 60 SAMPLE rows (two table pages), first view"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 358389,
+   "sha256": "32298e17fcbdcd81610edea805a155fdc0192b54160b563e8961183610fc1e42",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 1922 (viewport 183..900)",
+    "again after the face redraw: 1922 -> 2051"
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F1c-quotations-list--page2-end",
+   "screen": "G04-S1",
+   "bytes": 324699,
+   "sha256": "ff65f6fb4645075bdd63dc601d6689b46280859e35880ac8a6b20f9e5fdf9d2d",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 1922 (viewport 183..900)",
+    "again after the face redraw: 81 -> 107"
+   ],
+   "what": "Quotations, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 340660,
+   "sha256": "3dede556743940fcd4fb927c8c605ced099357ccfbd52aa801fb83c2cb98830c",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Bookings & vouchers, confirmed bookings, 60 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 358386,
+   "sha256": "fa4c03e9e08268ae957fd49d3c07104b1c97e2f40d13a38e99f7f5b17bfa5867",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 1556 (viewport 205..900)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F2c-confirmed-bookings--page2-end",
+   "screen": "G04-S8",
+   "bytes": 308222,
+   "sha256": "f15da476ca7b467bf4bb5e31f2afeaca36fe8e14b72aa629a042284896cc58c7",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 1556 (viewport 205..900)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 111443,
+   "sha256": "e9eb8854efe67e313f61c4548ee847b634b8ab0d500753d342e3df145e6ccb98",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 118019,
+   "sha256": "e59435e5237014a44da9983d940cad2170d0c7a0ff46905455648bf50f8436a2",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 305364,
+   "sha256": "34e9818d0ced4a97bfc7e3be01460c8f7333f5dcc8c787ffe3cb4a8a8073a507",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 116481,
+   "sha256": "a76855fe40cc8ad495147946cc8cabdb582bb4a86894110cc7b975f07057b2ee",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 79490,
+   "sha256": "43eab38367cb818dd87c5c65c78aaf30d902911e7718912f6a2951ff690c485f",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 09:06"
+   ],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 105000,
+   "sha256": "f0a33bdacee23752f012637e42290760302bb62564989f4c82eef3b39396d544",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 09:06"
+   ],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F7-pre-vouchers--issued-end",
+   "screen": "G04-S11",
+   "bytes": 283873,
+   "sha256": "559d5fbd0dbcf97fe71da182bf0f7d0ccc2c1fad3d08b4ad8df2db613fd8978d",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 346 (viewport 221..884)",
+    "0 -> 5560 (viewport -13..205)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, scrolled to the end, BEFORE any tab switch (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 284141,
+   "sha256": "b0b9c810155437a9fca2f5540fd24b71a90ed8ae4c7717d3580404e16b7c20a0",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 385 (viewport 221..884)",
+    "0 -> 5560 (viewport -52..166)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-dark",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 310016,
+   "sha256": "e8d40c4fc0de178b3e99ba648ce70efc29244c629f1b10c90f269dae18f5f991",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 327561,
+   "sha256": "b9d89ad0e687951c6f6572f57d045396c641b24432e414cd45f1ffdea296242f",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Quotations, 60 SAMPLE rows (two table pages), first view"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 355695,
+   "sha256": "24743f07790691ec1980b503b958aaa73fac53d79d393beae3c1c44e50a4193c",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 1922 (viewport 183..900)",
+    "again after the face redraw: 1922 -> 2051"
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F1c-quotations-list--page2-end",
+   "screen": "G04-S1",
+   "bytes": 328350,
+   "sha256": "1d2a80feeeded7e5d0b083c86f11b4236f7457f919b14301ee6b6144307671cb",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 1922 (viewport 183..900)",
+    "again after the face redraw: 81 -> 107"
+   ],
+   "what": "Quotations, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 342001,
+   "sha256": "75e58e7551996b858c2ce0c5e323c85c6f6fcbfb3ede08d55f310bc1988c2921",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Bookings & vouchers, confirmed bookings, 60 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 348102,
+   "sha256": "e92c0aef401b86f9d85c94f618b8c9146b7dece02cd34f42211c34feb8fa143b",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 1556 (viewport 205..900)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F2c-confirmed-bookings--page2-end",
+   "screen": "G04-S8",
+   "bytes": 308225,
+   "sha256": "9806f85f00f3992631e7b2d29575e85da4224032f0c5168d20bfd11dcc232a14",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 1556 (viewport 205..900)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 114847,
+   "sha256": "00ebe131abe3c68686eb4265fce9c66d1e5b93e745ac10016693c9916932d5d1",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 118691,
+   "sha256": "9087980de8fdf7f93322b153fab5872682cbfc95becf88860509edcd355805ed",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 307475,
+   "sha256": "3ca77f59edc2445560de1e901f01fcad30b924804866e448a4f41973a784cf48",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 118864,
+   "sha256": "fede20d6e7f1b727b87399fad7dc033643a78c85497313b3488e35f5a7f9d784",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 81398,
+   "sha256": "65ffa6f616edb893fdf58b768806fab1784cf3282b84112bdf56800a30099f8e",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 09:05"
+   ],
+   "errors": [],
+   "notes": [],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 109444,
+   "sha256": "e1b0910634a1c843f75530b592f0c7666b74d36b19289bd752c6d1fb41c85435",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 09:06"
+   ],
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F7-pre-vouchers--issued-end",
+   "screen": "G04-S11",
+   "bytes": 289438,
+   "sha256": "902c173841093e8b66e27b87ee7e1bfc50539809f3add0d6cb4e78839247f1d9",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 346 (viewport 221..884)",
+    "0 -> 5560 (viewport -13..205)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, scrolled to the end, BEFORE any tab switch (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 289376,
+   "sha256": "7ff13bb72d5cda54f1fd2b5ed2aa39a60b7b8765a8823a3a47b1262720c5468f",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 385 (viewport 221..884)",
+    "0 -> 5560 (viewport -52..166)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "1440-light",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 309979,
+   "sha256": "c33c1c62e0544529d633e2a8e58eefe031513093c9a0310f2c6790d1784f8172",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 188668,
+   "sha256": "19c1fb27d4a9dcf50e2f68836e23c08662a18df559cca3fb29e3361ac6af36f8",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Quotations, 60 SAMPLE rows (two table pages), first view"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 184214,
+   "sha256": "25ed6c9955c7a4bdbe6d6fb892ad9a72149bdac9e63f2222ad381f57dffd9377",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 2321 (viewport 281..844)",
+    "again after the face redraw: 2321 -> 2450"
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F1c-quotations-list--page2-end",
+   "screen": "G04-S1",
+   "bytes": 190803,
+   "sha256": "9888b62ed691cf1fa6ea856a254d9b690c13fb5e0cd06db60ee28618ea99e6e0",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 2321 (viewport 281..844)",
+    "again after the face redraw: 480 -> 506"
+   ],
+   "what": "Quotations, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 229106,
+   "sha256": "f40cb531fe3e309e93609c5cec892f25ff81cc14ed0b0b467e31c35f25f972a2",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Bookings & vouchers, confirmed bookings, 60 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 245711,
+   "sha256": "b18c1586c24c1f04d938f71cab7d2a91e7071d6332f99874d876795e9bdff26a",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 1730 (viewport 205..844)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F2c-confirmed-bookings--page2-end",
+   "screen": "G04-S8",
+   "bytes": 208169,
+   "sha256": "55fcb3dcbe37292a16ca65fb14599ddd49b11ebfa0a4083dc4736c00ed4e9b2b",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 1730 (viewport 205..844)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 148822,
+   "sha256": "2e5663a4d889bedc9a8c4678b778ae35cb2c48cbc81f19ceb1d6f0f1618ad298",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 170394,
+   "sha256": "e6fce4c84da37284864f69b296e7750f1b36c125ddb9e6ebbdff7c6ce3e84591",
+   "overflows": 8,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 34 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 179537,
+   "sha256": "6d05eac0831e87f32bf7783d02328d5c5704fd2ab0a76a2d7115286889a34909",
+   "overflows": 8,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 34 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 166006,
+   "sha256": "61cc24b732d9b96c1d17bd70c08fc649e623fdfc2d34fe79bc5a22afe2e61aac",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 146336,
+   "sha256": "27f5c05993efde02fc78b95ddfb75e7a8f2cc16d981e1373fe225d5205558cb3",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 09:08"
+   ],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 155795,
+   "sha256": "cbdf1a8e0f98e83b0c2759d2ed8a12a723b466c621a072218f053d8a933c2bc2",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 66 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_builder.dart:2502"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 09:08"
+   ],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F7-pre-vouchers--issued-end",
+   "screen": "G04-S11",
+   "bytes": 210502,
+   "sha256": "7e7a676734698636029964f377a19fdb07fadab359af745c578ed4f21d86918f",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "164 -> 862 (viewport 221..828)",
+    "0 -> 7874 (viewport -505..-287)",
+    "7874 -> 8740 (viewport -505..-287)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, scrolled to the end, BEFORE any tab switch (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 190743,
+   "sha256": "14333a0cf22fa6199d7d8a7337a8d6c70a06b61792579d916e19f37a917272fa",
+   "overflows": 4,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame",
+    "0 -> 925 (viewport 221..828)",
+    "0 -> 7874 (viewport -568..-350)",
+    "7874 -> 8740 (viewport -568..-350)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-dark",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 235115,
+   "sha256": "d087c0d2b458de326adcb8c6d6cab49689ffb1fba5fb45501a96d3a8522be7ae",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
+   ],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 193125,
+   "sha256": "88829b846ecb92aef5f2becd67cbed91a36918f3160694cad98aafaff6d77a37",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Quotations, 60 SAMPLE rows (two table pages), first view"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 177037,
+   "sha256": "ec5fdcd3709c538ae687bbd85a794ccb996978b2fce9013a51c4fbcf9cea4e99",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 2321 (viewport 281..844)",
+    "again after the face redraw: 2321 -> 2450"
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F1c-quotations-list--page2-end",
+   "screen": "G04-S1",
+   "bytes": 191482,
+   "sha256": "fb5c8e4f360b14fb2c3eebbc9af1d04418a02ae7fac42a60ff5b61cacc074a8d",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 2321 (viewport 281..844)",
+    "again after the face redraw: 480 -> 506"
+   ],
+   "what": "Quotations, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 234374,
+   "sha256": "a300c7eb2061808866de4954ddfddc8442ba09958134e853aa735de6a185d201",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Bookings & vouchers, confirmed bookings, 60 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 221998,
+   "sha256": "3ce8e2a4c94a91564b3a539ee347d0d12e2fb9f04e1df5226491b4157cde748e",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 1730 (viewport 205..844)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F2c-confirmed-bookings--page2-end",
+   "screen": "G04-S8",
+   "bytes": 212850,
+   "sha256": "a3f4bc44db5042b939ca3dc6873c57f8879d7e3cc023c24e8bdbd0be83fd94db",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 1730 (viewport 205..844)",
+    "106 -> 106 (viewport 205..844)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 150882,
+   "sha256": "4987b217648e44bee4df7ae8c6c11d9a7f673dcf37a746246276d09f60278b2e",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 175101,
+   "sha256": "55b793bfe236405c6419c0c8711fa37f336fff86d2e697cfb0df525c5f927fc4",
+   "overflows": 8,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 34 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 180834,
+   "sha256": "0a28a8889160cca9f1d1e546212102e88dc89ad8685fa6584a6f6a90b475ea36",
+   "overflows": 8,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 34 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 162104,
+   "sha256": "cb75345817c5011149f83f0932d495ce86bb2cb13251f55ff7973ca7a09c282d",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 150340,
+   "sha256": "ae1f52cb1730bc0dbdc51cd02754cf3b84353d83f58cc00bae2b92543c503bc2",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 09:07"
+   ],
+   "errors": [],
+   "notes": [],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 166121,
+   "sha256": "1ebf6996a60dc975d7d3f7583c5149a8cd77d83649b1be2f9ef7fad4f9c1856b",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 66 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_builder.dart:2502"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 09:07"
+   ],
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F7-pre-vouchers--issued-end",
+   "screen": "G04-S11",
+   "bytes": 198965,
+   "sha256": "0e3897b200798ac3a713cfb861a1394c2bb909de5596452142bc2ce1c60afbab",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "164 -> 918 (viewport 221..828)",
+    "0 -> 7874 (viewport -561..-343)",
+    "7874 -> 8703 (viewport -561..-343)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, scrolled to the end, BEFORE any tab switch (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 163081,
+   "sha256": "5d803d2f9f7148aacd1ea159382e29e13e1b471a159e276e9b55ad64e624ac3f",
+   "overflows": 4,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 1037 (viewport 221..828)",
+    "0 -> 7874 (viewport -680..-462)",
+    "7874 -> 8703 (viewport -680..-462)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 240571,
+   "sha256": "a573f3a3051ebd3a9a03b4ef81f920c4335bc44372322239c1e8684f5a18e1f6",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F1a-quotations-list--first",
+   "screen": "G04-S1",
+   "bytes": 193125,
+   "sha256": "88829b846ecb92aef5f2becd67cbed91a36918f3160694cad98aafaff6d77a37",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Quotations, 60 SAMPLE rows (two table pages), first view"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F1b-quotations-list--end",
+   "screen": "G04-S1",
+   "bytes": 177037,
+   "sha256": "ec5fdcd3709c538ae687bbd85a794ccb996978b2fce9013a51c4fbcf9cea4e99",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 2321 (viewport 281..844)",
+    "again after the face redraw: 2321 -> 2450"
+   ],
+   "what": "Quotations, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F1c-quotations-list--page2-end",
+   "screen": "G04-S1",
+   "bytes": 191482,
+   "sha256": "fb5c8e4f360b14fb2c3eebbc9af1d04418a02ae7fac42a60ff5b61cacc074a8d",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 2321 (viewport 281..844)",
+    "again after the face redraw: 480 -> 506"
+   ],
+   "what": "Quotations, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F2a-confirmed-bookings--first",
+   "screen": "G04-S8",
+   "bytes": 234374,
+   "sha256": "a300c7eb2061808866de4954ddfddc8442ba09958134e853aa735de6a185d201",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Bookings & vouchers, confirmed bookings, 60 SAMPLE rows, first view"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F2b-confirmed-bookings--end",
+   "screen": "G04-S8",
+   "bytes": 221998,
+   "sha256": "3ce8e2a4c94a91564b3a539ee347d0d12e2fb9f04e1df5226491b4157cde748e",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 1730 (viewport 205..844)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, every vertical scroller dragged to its end (page 1: row 50 and the pager)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F2c-confirmed-bookings--page2-end",
+   "screen": "G04-S8",
+   "bytes": 212850,
+   "sha256": "a3f4bc44db5042b939ca3dc6873c57f8879d7e3cc023c24e8bdbd0be83fd94db",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 1730 (viewport 205..844)",
+    "106 -> 106 (viewport 205..844)",
+    "again after the face redraw: "
+   ],
+   "what": "Confirmed bookings, scrolled to the pager, \"Next page\", then scrolled to the end (page 2: row 60)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F3-builder-leave--esc-after-edit",
+   "screen": "G03-S5",
+   "bytes": 150882,
+   "sha256": "4987b217648e44bee4df7ae8c6c11d9a7f673dcf37a746246276d09f60278b2e",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Open / Edit on a saved SAMPLE quotation, customer edited, Esc on step 1"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F4a-restore-banner--new-quotation",
+   "screen": "G03-S8",
+   "bytes": 175101,
+   "sha256": "55b793bfe236405c6419c0c8711fa37f336fff86d2e697cfb0df525c5f927fc4",
+   "overflows": 8,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 34 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then New quotation for SAMPLE New Customer"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F4b-restore-banner--list-after-close",
+   "screen": "G03-S8",
+   "bytes": 180834,
+   "sha256": "0a28a8889160cca9f1d1e546212102e88dc89ad8685fa6584a6f6a90b475ea36",
+   "overflows": 8,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 34 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649",
+    "A RenderFlex overflowed by 33 pixels on the bottom. <- Column lib/features/admin/quotation/quotation_new_flow.dart:649"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "As F4a, 5 s later the back arrow (and \"Leave without saving\" if asked): the list's continue card"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F5-duplicate--with-stored-draft",
+   "screen": "G04-S5",
+   "bytes": 162104,
+   "sha256": "cb75345817c5011149f83f0932d495ce86bb2cb13251f55ff7973ca7a09c282d",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "Stored draft \"SAMPLE Draft A\", then the row action Duplicate"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F6a-save-result--step2-upsert-failed",
+   "screen": "G03-S21",
+   "bytes": 150600,
+   "sha256": "4728efdbb9ade37761b4e00e3a590a7806625a74272358fe0d68cb6cbb55d05a",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 09:09"
+   ],
+   "errors": [],
+   "notes": [],
+   "what": "Continue building a complete SAMPLE draft, step 2, Ctrl+S; the save answers upsert_failed (number issued, save did not land)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F6b-save-result--last-step-saved",
+   "screen": "G03-S16",
+   "bytes": 166547,
+   "sha256": "40407aa2bde4897671a7e2c16eae9f11141bc915c0e76aed1ec7340e9c5eaee5",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 66 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_builder.dart:2502"
+   ],
+   "unreached": [],
+   "clock_text": [
+    "Autosaved 09:09"
+   ],
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Continue building a complete SAMPLE draft, Ctrl+Enter to the last step (Payments & review), Ctrl+S succeeds"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F7-pre-vouchers--issued-end",
+   "screen": "G04-S11",
+   "bytes": 198965,
+   "sha256": "0e3897b200798ac3a713cfb861a1394c2bb909de5596452142bc2ce1c60afbab",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "164 -> 918 (viewport 221..828)",
+    "0 -> 7874 (viewport -561..-343)",
+    "7874 -> 8703 (viewport -561..-343)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, scrolled to the end, BEFORE any tab switch (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F7a-vouchers--after-tab-switch-end",
+   "screen": "G04-S11",
+   "bytes": 163081,
+   "sha256": "5d803d2f9f7148aacd1ea159382e29e13e1b471a159e276e9b55ad64e624ac3f",
+   "overflows": 4,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "0 -> 1037 (viewport 221..828)",
+    "0 -> 7874 (viewport -680..-462)",
+    "7874 -> 8703 (viewport -680..-462)",
+    "again after the face redraw: "
+   ],
+   "what": "Issue voucher from the first booking row, then CONFIRMED BOOKINGS and back to VOUCHERS, scrolled to the end (where \"Issued this session\" is listed)"
+  },
+  {
+   "set": "after",
+   "commit": "4bb3a7a",
+   "variant": "390-light-reduced-motion",
+   "frame": "F7b-vouchers--booking-row",
+   "screen": "G04-S8",
+   "bytes": 240571,
+   "sha256": "a573f3a3051ebd3a9a03b4ef81f920c4335bc44372322239c1e8684f5a18e1f6",
+   "overflows": 3,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745",
+    "A RenderFlex overflowed by 98 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_bookings.dart:745"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [],
+   "what": "As F7a, then CONFIRMED BOOKINGS: the booking row the voucher was issued for"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "390-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "bytes": 147350,
+   "sha256": "072f935bbb61e16a417218bc824b569197ae6c46a5ef856c96795b4aede4d367",
+   "overflows": 2,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 2321 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406",
+    "A RenderFlex overflowed by 66 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_builder.dart:2210"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, Ctrl+Enter to the last step (Payments & review), not saved: under Save quotation"
+  },
+  {
+   "set": "before",
+   "commit": "886afab",
+   "variant": "1440-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "bytes": 97977,
+   "sha256": "a0903c06fa7db89a0cedc35dae119b1df16aa8079621318ec4088619f9fdb4ef",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 1922 pixels on the bottom. <- Column lib/features/admin/widgets/app_table.dart:406"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, Ctrl+Enter to the last step (Payments & review), not saved: under Save quotation"
+  },
+  {
+   "set": "after",
+   "commit": "a07303a",
+   "variant": "390-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "bytes": 154927,
+   "sha256": "9fe1911ba4a2b66b44d83bd5f48468d41a696a182d6f393d57d82891222486c0",
+   "overflows": 1,
+   "overflow_sources": [
+    "A RenderFlex overflowed by 66 pixels on the right. <- Row lib/features/admin/quotation/admin_quotation_builder.dart:2506"
+   ],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, Ctrl+Enter to the last step (Payments & review), not saved: under Save quotation"
+  },
+  {
+   "set": "after",
+   "commit": "a07303a",
+   "variant": "1440-light",
+   "frame": "F8-new-number-line--saved-last-step",
+   "screen": "G03-S21",
+   "bytes": 99236,
+   "sha256": "50a98ef12c4c8f472e38b57366f63bc8f13be0645638b50cefb74d6ceb147e7e",
+   "overflows": 0,
+   "overflow_sources": [],
+   "unreached": [],
+   "clock_text": [],
+   "errors": [],
+   "notes": [
+    "Ctrl+Enter 1",
+    "Ctrl+Enter 2",
+    "Ctrl+Enter 3",
+    "Ctrl+Enter 4",
+    "Ctrl+Enter 5",
+    "Ctrl+Enter 6"
+   ],
+   "what": "Open / Edit on a saved SAMPLE quotation, Ctrl+Enter to the last step (Payments & review), not saved: under Save quotation"
+  }
+ ],
+ "added": [
+  {
+   "item": "G03-P1 (BF-01-now)",
+   "frame": "F8-new-number-line--saved-last-step",
+   "before_commit": "886afab",
+   "after_commit": "a07303a",
+   "note": "One pair at 390 and 1440 light, taken after the review round with the same harness and Flutter; before with lib/ at 886afab, after on a07303a"
+  }
+ ]
+}

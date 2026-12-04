@@ -245,3 +245,52 @@ Found while carrying out batch 0.1 (branch `console/batch-0.1`; notes in [batche
 - B01-13 confirmed: aborted font requests are expected and never a reason to discard a run.
 - Pictures from now on: the before set of batch 0.1 (711 pictures, about 125 MB) is kept once as the reference. Later batches commit only the pictures shown to the owner plus an index with the sha256 of every picture they took; the full sets are taken again on demand, from the base and the batch commit with the same Flutter version (the offline camera gives byte-identical pictures on the same version), so before and after are always drawn alike. `docs/admin-redesign/screenshots/` is kept out of the Docker build context (`.dockerignore`): no build step reads it.
 
+
+## Batch S1 corrections (4 December 2026)
+
+Found while carrying out safety batch S1 (branch `console/batch-S1`; notes in [batches/batch-S1.md](../batches/batch-S1.md)). As for batch 0.1, the plan documents themselves are not edited here; each entry says what is wrong or new and what holds instead.
+
+**B-S1-1 · Console-part allowance used early: 849 B**
+- The S1 repairs grew the console part from 394,518 B to 395,367 B brotli (Flutter 3.50.1 / Dart 3.14.0, local release build). No honest trim was found in the touched files.
+- With the lead's leave, `CONSOLE_PART_ALLOWANCE` in `tool/build/check_bundle_size.mjs` is 849 (exactly the measured growth), with a dated comment naming batch S1; the rule comment above it now says S1 used part of the owner's written allowance (D2-Q3 (a), at most 20,000 B across all batches) early. 19,151 B remain. It is paid back by the end of the last screen batch, as the rule says.
+- main.dart.js.br is 1,006,617 B on the S1 head (base 1,007,011 B). It moves with any console change because dart2js names and deferred-part hashes are whole-program (only those differ); on the intermediate commit c9f5ddb it was 1,007,034 B. Measure the head that is merged.
+
+**B-S1-2 · "Header fixed" on the S1 lists means the page header** (D-1)
+- G04-P1's fix text says "table body scrolls, header and toolbar stay" (G04 md:222). S1 keeps the Quotations page header (title, Status/Type/Client filters, Refresh, New quotation) fixed; the KPI strip, continue card, numbering notice and the table, including its own search and Columns bar and column titles, scroll together. On Confirmed bookings the tab's intro sentence and its Refresh scroll with the table (about six lines at 390 px); the module header and the tab bar stay. Sticky column titles are Table v2 (batch 0.3, `app_table.dart`).
+
+**B-S1-3 · The leave check covers the app-bar back arrow and Esc on step 1 only** (D-3)
+- D3's G03-S5 row says "Esc and browser Back". The builder is pushed without an address, so the browser's Back (also a phone's back button: the console is web-only) is handled by the router without asking the page. Catching it needs `lib/core/routing/app_router.dart` (main.dart.js) and is batch 9's job ("addresses, top bar, account menu, leave check").
+
+**B-S1-4 · Wording of the draft choice and of the leave note** (D-2)
+- PLAN §6.2 words the choice "Continue the draft for <customer>" / "Start new (replaces that draft)"; PLAN §6.3 item 2, D3 §2.2 and `quotation_phase2_test.dart:587-591` keep "Restore draft". Holds: the banner sentence names the customer ("You have an autosaved draft for <customer> (<type>, saved <age>). This quotation is not autosaved until you choose."), and the buttons read "Start new (replaces that draft)" and "Restore draft".
+- PLAN §2.8's shared leave wording says "Your draft is kept". S1's note is "Your autosaved draft for <customer> is kept." on purpose: it names whose draft.
+
+**B-S1-5 · The save result is moved to the top, not also shown there** (D-4)
+- D3's G03-S27 row says the result is "also shown at the top". Tests pin one copy of "Saved. Quotation number: …", "Not saved." and "Retry save with the SAME number" (`phase1_wizard_test.dart`, `quotation_console_phase1_test.dart`), so the box is moved above the step content; a toast confirms in other words.
+
+**B-S1-6 · KP-001's "slot cleared on save", refined** (D-6)
+- A save clears the autosave slot only when the slot is this quotation's own draft: not while a stored draft is still being offered, and never from a builder opened on a saved quotation (Open / Edit, or a booking's "Open quotation"). The second case was a defect the audit did not list: saving an existing quotation deleted the person's unfinished new draft (`_finishAutosave` cleared the slot on every successful save). For a new quotation with nothing pending, the slot is cleared on save exactly as before.
+
+**B-S1-7 · BF-01-now: recorded "Yes", held by the lead**
+- `console-decisions.json` records BF-01-now ("may the screen say under the Save button 'Saving these changes gives this quotation a new number'?") as answered "Yes" (3 December 2026). The lead's instruction for S1 holds G03-P1 for BF-01. S1 did not build the line. The lead reconciles the two; if the answer stands, the line is a small separate commit with its own test.
+
+**B-S1-8 · The 4-second autosave now also notices payload-less header fields** (new, from the S1 critique)
+- The autosave tick compared only `QuotationDraft.toJson()`, which does not carry remarks, agent, agent code or document title (the draft store keeps them separately as `headerExtras`), nor theme and language. A change to any of those alone was never autosaved, not even on close. The tick now compares the same fingerprint the leave check uses. Only when the tick writes changes; the slot key, envelope, 4-second timing, on-close write and slot clearing do not. It is its own commit (4780f3d) so the lead can drop it alone.
+
+**B-S1-9 · Review fixes: allowance raised by their measured growth, 296 B (total 1,145 B)**
+- The three S1 reviews (behaviour, checks, pictures) found faults in S1's own new UI. The fixes (no leaving while a save runs; the restore offer, Sheets notice and save result scrolling in their own box once the step would keep less than 200 px, or two thirds of a region under 300 px; the save toast floating above the action bar; the console's dark theme for the leave dialog, the restore offer and the save result; the full voucher number in the booking-row tooltip) grew the console part from 395,367 B to 395,663 B brotli (+296 B; same toolchain, local release build). No honest trim was found.
+- `CONSOLE_PART_ALLOWANCE` is now 1,145 (849 + 296), with a dated comment naming batch S1's review fixes; the rule comment above it now says "0 except as recorded next to the constant". 18,855 B of the owner's 20,000 B remain. main.dart.js.br on this build: 1,006,473 B (base 1,007,011 B).
+
+**B-S1-10 · `admin_redesign_golden_test.dart` cannot be "kept green"** (from the S1 checks review)
+- PLAN §6.3 item 2 lists the admin_redesign golden tests among the tests S1 keeps green. The file's 9 reference images (`goldens/redesign-*.png`) do not exist, so all 9 fail on the base and on every head alike and detect nothing. The other 4 golden failures are pixel differences of 0.02-0.11%, identical on base and head. Holds: the S1 kept-green list counts `phase1_goldens_test.dart` (passes) and not `admin_redesign_golden_test.dart`; the lead decides whether a later batch renders its references on the pinned SDK (`--update-goldens`) or drops the file.
+
+**B-S1-11 · Two behaviours the plan did not spell out, added by the S1 review fixes**
+- While a quotation save is running, the builder does not close by its back arrow or by Esc on step 1; it shows "Still saving. You can leave once the result shows at the top of the page." until the save answers (the gateway's own limit is 30 seconds). Before, a new quotation closed and lost the work since the last autosave tick, and a saved one claimed the changes "will be lost" although the save still landed.
+- `confirmDialog` (shared, `widgets/admin_ui.dart`) builds its dialog under `consoleTheme(cc, …)`. In light, and anywhere inside the console, that is the theme the dialog already had; in the console's dark mode a confirmation opened from a page pushed above the console (today the quotation builder) is now dark like the console's own instead of light with pale text. The builder's restore offer and save result take the same theme. This is the console's existing dark theme applied where it was missing, not a new look; the rest of the builder's dark-mode faults stay with batch 0.2.
+
+**B-S1-12 · G03-P1 built under BF-01-now (B-S1-7 settled)**
+- The hold recorded in B-S1-7 was a mistake: `console-decisions.json` records BF-01-now as "Yes" (3 December 2026), and PLAN §6.2 gives the repair. Built in a07303a: "Saving these changes gives this quotation a new number." directly under "Save quotation", on the step that has it, in the builder's small-note style (`AppType.bodySmall`, `cc.warning`), right-aligned with the button.
+- What the plan left open, and what holds: the line shows whenever the quotation has a number (opened with one, or saved in this sitting, from the moment the save succeeds), because every press of "Save quotation" then takes a new number (FA step 5, both engines). It does not show on a new quotation before its first save lands, also not while a same-number retry waits after `upsert_failed` (that retry reuses the issued number, and the quotation has none yet); it shows once the retry lands. It does not show on the other steps, which have no "Save quotation" (Ctrl+S and the three-dot menu still save from there; the save result at the top shows the number taken). Words only; BF-01 itself stays open.
+
+**B-S1-13 · G03-P1: allowance raised by its measured growth, 15 B (total 1,160 B)**
+- The line grew the console part from 395,663 B to 395,678 B brotli (+15 B; raw 1,879,020 to 1,879,191 B; Flutter 3.50.1 / Dart 3.14.0, local release build). `CONSOLE_PART_ALLOWANCE` is now 1,160 with a dated comment; 18,840 B of the owner's 20,000 B remain. main.dart.js.br on this build: 1,006,337 B (base 1,007,011 B).

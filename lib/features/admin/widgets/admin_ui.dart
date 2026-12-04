@@ -712,20 +712,32 @@ class AdminPanel extends StatelessWidget {
 }
 
 /// Simple confirmation dialog; resolves true when confirmed.
+/// [focusCancel] puts the keyboard focus on the cancel button, so
+/// Enter keeps the safe choice (the leave check, batch S1).
 Future<bool> confirmDialog(BuildContext context,
     {required String title,
     required String message,
     String confirmLabel = 'Delete',
+    String cancelLabel = 'Cancel',
+    bool focusCancel = false,
     bool destructive = true}) async {
   final ok = await showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
+    // In the console's dark mode a page pushed above the console (the
+    // quotation builder) has the application's light Material theme, so
+    // the dialog came up light with the console's pale text on it. The
+    // console's own theme fixes that; in light, and inside the console,
+    // it is the theme the dialog already had (batch S1).
+    builder: (context) => Theme(
+      data: consoleTheme(cc, Theme.of(context)),
+      child: AlertDialog(
       title: Text(title),
       content: Text(message, style: AppType.body()),
       actions: [
         TextButton(
+            autofocus: focusCancel,
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel')),
+            child: Text(cancelLabel)),
         FilledButton(
           style: destructive
               ? FilledButton.styleFrom(backgroundColor: cc.error)
@@ -735,9 +747,23 @@ Future<bool> confirmDialog(BuildContext context,
         ),
       ],
     ),
+    ),
   );
   return ok ?? false;
 }
+
+/// The shared leave check (PLAN §2.8; batch S1 first, reused by later
+/// batches): resolves true when the person chooses to leave and lose
+/// the unsaved changes to [what]. Esc, a tap outside and Enter all
+/// keep editing.
+Future<bool> confirmLeave(BuildContext context, String what,
+        {String note = ''}) =>
+    confirmDialog(context,
+        title: 'Leave without saving?',
+        message: 'Your changes to $what will be lost.$note',
+        confirmLabel: 'Leave without saving',
+        cancelLabel: 'Keep editing',
+        focusCancel: true);
 
 /// Runs a write with honest feedback: success is quiet, a permission
 /// denial names the missing right in plain words, and any other

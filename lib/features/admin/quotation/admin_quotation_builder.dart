@@ -32,6 +32,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -76,6 +77,7 @@ class AdminQuotationBuilder extends StatefulWidget {
     this.initialStep = 0,
     this.onSaved,
     this.draftStore,
+    this.resumesAutosave = false,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
 
@@ -103,6 +105,12 @@ class AdminQuotationBuilder extends StatefulWidget {
   /// Autosave store (Phase 2, item 9). Injectable for tests; defaults
   /// to the localStorage-backed store.
   final QuotationDraftStore? draftStore;
+
+  /// True when [initialDraft] IS the autosaved draft ("Continue
+  /// building"): no restore offer then. Any other new quotation that
+  /// opens while a draft is stored (fresh, or a Duplicate) is offered
+  /// it and autosaves nothing until the person chooses (batch S1).
+  final bool resumesAutosave;
 
   @override
   State<AdminQuotationBuilder> createState() => _AdminQuotationBuilderState();
@@ -152,11 +160,82 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   String? _lastAutosaveJson;
   DateTime? _autosavedAt;
 
-  /// A draft found in the store when this builder opened fresh —
-  /// offered via the restore banner, never applied silently.
+  /// A draft found in the store when this builder opened as a new
+  /// quotation (fresh or Duplicate) — offered via the restore banner,
+  /// never applied silently. While it is pending nothing autosaves,
+  /// so the stored draft cannot be replaced unseen (G03-P3, G04-P5).
   AutosavedQuotationDraft? _restoreOffer;
 
+  /// Set when a save succeeded while the offer was pending: the slot
+  /// still holds the other draft and nothing was autosaved here, so
+  /// the autosave chip is hidden instead of claiming "Autosave on".
+  bool _savedWhileOffered = false;
+
+  /// "an unnamed customer" or the stored draft's customer.
+  static String _offerWho(AutosavedQuotationDraft offer) {
+    final name = offer.draft.header.customer.trim();
+    return name.isEmpty ? 'an unnamed customer' : name;
+  }
+
   bool get _autosaveEnabled => widget.header.quotationNo.isEmpty;
+
+  // Leave check (G03-P4, batch S1). [_baseline] is what "no unsaved
+  // change" means: taken when the builder opens, when a saved record
+  // has loaded, and after each successful save. The fingerprint is
+  // the save payload plus what it does not carry but the PDF prints
+  // (theme, language and the four header extras the draft store also
+  // keeps). A status change is stored by the server at once and is
+  // not an unsaved change.
+  late String _baseline;
+
+  String _fingerprint([QuotationDraft? draft]) {
+    final d = draft ?? _draft();
+    final h = d.header;
+    return '${d.toJson()}|${d.theme.code}|${d.language.code}|'
+        '${h.remarks}|${h.agentOrAgency}|${h.agentCode}|${h.documentTitle}';
+  }
+
+  /// True when leaving loses nothing the on-close autosave would not
+  /// keep: a new quotation, not yet saved, autosaving, with no issued
+  /// number waiting for a same-number retry (KP-005), and no save
+  /// running (the on-close autosave skips while one runs, and a result
+  /// that lands after the builder closed is never shown).
+  bool get _autosaveKeepsWork =>
+      !_saving &&
+      _autosaveEnabled &&
+      _saved == null &&
+      _retryNumber == null &&
+      _restoreOffer == null;
+
+  /// What the leave dialog calls this quotation.
+  String get _leaveWhat => _header.quotationNo.isNotEmpty
+      ? _header.quotationNo
+      : (_retryNumber ?? 'this new quotation');
+
+  /// The app-bar back arrow and Esc on step 1 both arrive here (they
+  /// pop through the navigator). The browser's Back is not caught:
+  /// the builder has no address yet (batch 9).
+  Future<void> _onPopBlocked(bool didPop, Object? _) async {
+    if (didPop) return;
+    // A save is running: its result (the number, or the reason and the
+    // same-number retry) only shows here, so the builder stays until it
+    // returns (the gateway gives up after 30 seconds).
+    if (_saving) {
+      _toast(_stillSavingToast);
+      return;
+    }
+    final nav = Navigator.of(context);
+    // A pending same-number retry is unsaved work even when no field
+    // changed since the builder opened.
+    final offer = _restoreOffer;
+    if ((_retryNumber == null && _fingerprint() == _baseline) ||
+        await confirmLeave(context, _leaveWhat,
+            note: offer == null
+                ? ''
+                : ' Your autosaved draft for ${_offerWho(offer)} is kept.')) {
+      if (mounted && nav.canPop()) nav.pop();
+    }
+  }
 
   void _startAutosave() {
     if (!_autosaveEnabled) return;
@@ -167,9 +246,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   void _autosaveTick({bool updateUi = true}) {
-    if (!mounted || _saving) return;
+    if (!mounted || _saving || _restoreOffer != null) return;
     final draft = _draft();
-    final json = draft.toJson().toString();
+    // The same fingerprint as the leave check, so a change to a field
+    // the save payload does not carry (remarks, agent, agent code,
+    // document title, theme, language) is autosaved too (batch S1).
+    final json = _fingerprint(draft);
     if (json == _lastAutosaveJson) return;
     if (_draftStore.save(widget.viewer.name, draft, step: _step)) {
       _lastAutosaveJson = json;
@@ -183,11 +265,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   /// Autosave is done once the quotation is real: clear the slot so
-  /// the list never offers to "continue" a saved quotation.
-  void _finishAutosave() {
+  /// the list never offers to "continue" a saved quotation. [clearSlot]
+  /// is false when the slot is not this quotation's: a saved
+  /// quotation's builder never autosaves, and a pending offer means
+  /// the slot holds another draft (batch S1).
+  void _finishAutosave({bool clearSlot = true}) {
     _autosaveTimer?.cancel();
     _autosaveTimer = null;
-    _draftStore.clear(widget.viewer.name);
+    if (clearSlot) _draftStore.clear(widget.viewer.name);
   }
 
   // Staged save progress (Console UX Phase 1, item 3): which stage
@@ -333,6 +418,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       // No server load — the draft IS the starting state.
       _applyDraft(widget.initialDraft!);
       _step = widget.initialStep;
+      // A Duplicate (or any draft that is not the stored one) must
+      // not replace the stored draft unseen: offer it first.
+      if (_autosaveEnabled && !widget.resumesAutosave) {
+        _restoreOffer = _draftStore.load(widget.viewer.name);
+      }
     } else if (widget.header.quotationNo.isNotEmpty) {
       _loadExisting();
     } else if (_autosaveEnabled) {
@@ -341,6 +431,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       // started this one on purpose, e.g. via the popup flow).
       _restoreOffer = _draftStore.load(widget.viewer.name);
     }
+    _baseline = _fingerprint();
     _startAutosave();
   }
 
@@ -444,6 +535,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           _newStatus = saved.status;
           _header = _header.copyWith(status: saved.status);
         }
+        _baseline = _fingerprint();
       });
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
@@ -560,6 +652,137 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
+  /// The restore offer, the Sheets-record notice and the save result,
+  /// between the step rail and the step content. They take the height
+  /// they need, but the step always keeps 200 px of the height between
+  /// the rail and the action bar (two thirds of it when that height is
+  /// under 300 px): past that they scroll in their own box (batch S1).
+  /// The offer and
+  /// the result take the console's theme: a page pushed above the
+  /// console has the application's light theme, which in the console's
+  /// dark mode drew their buttons navy on navy (in light it is the same
+  /// theme).
+  Widget _notices(double height) {
+    final existing = _existingBanner();
+    final result = _saving || _saveError != null || _saved != null;
+    if (_restoreOffer == null && existing is SizedBox && !result) {
+      return const SizedBox.shrink();
+    }
+    final console = consoleTheme(cc, Theme.of(context));
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: math.max(height / 3, height - 200)),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_restoreOffer != null)
+              Theme(data: console, child: _restoreBanner()),
+            existing,
+            if (result) Theme(data: console, child: _saveResultBox()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The save result (KP-006 words, unchanged): progress, the honest
+  /// error with the same-number retry, or the saved number. Drawn above
+  /// the step content, outside its scroll, so a save started from any
+  /// step (Ctrl+S, the menu) shows its result where the person is
+  /// (G03-P2, batch S1). Moved here from the last step, not copied:
+  /// the words appear once.
+  Widget _saveResultBox() {
+    if (!_saving && _saveError == null && _saved == null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_saving)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _busyLabel(_saveStage),
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
+                  const SizedBox(height: 6),
+                  const LinearProgressIndicator(),
+                ],
+              ),
+            ),
+          if (_saveError != null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: cc.error.withValues(alpha: .08),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: cc.error.withValues(alpha: .4)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Not saved. ${_saveError!}',
+                    style: AppType.bodySmall(color: cc.error),
+                  ),
+                  // The number was issued but the save failed: retry with
+                  // the SAME number, never mint a second one (M-4).
+                  if (_retryNumber != null) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => _save(retryNo: _retryNumber),
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Retry save with the SAME number'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          if (_saved != null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: cc.success.withValues(alpha: .1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: cc.success.withValues(alpha: .4)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Saved. Quotation number: ${_saved!.quotationNo}',
+                    style: AppType.bodySmall(
+                      color: cc.success,
+                    ).copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  // The save landed but the PDF render failed (M-3): the
+                  // save stands — say so, and point at the retry.
+                  if (_saved!.pdfError != null)
+                    Text(
+                      'Saved, but the PDF could not be rendered: '
+                      '${_saved!.pdfError}. Tap Save PDF to Drive to try again.',
+                      style: AppType.bodySmall(color: cc.warning),
+                    ),
+                  if (_saved!.pdfUrl != null)
+                    SelectableText(
+                      'PDF: ${_saved!.pdfUrl}',
+                      style: AppType.bodySmall(color: cc.textPrimary),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// The pre-fill rate for a master row: B2B quotations use the B2B rate.
   double _masterRate(MasterRow m) =>
       _clientType == QuotationClientType.b2b ? m.rateB2BAdult : m.rateB2CAdult;
@@ -644,17 +867,22 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         },
       );
       if (!mounted) return;
+      final held = _restoreOffer != null;
       setState(() {
         _saving = false;
         _saveStage = null;
         _saved = result;
+        _restoreOffer = null;
+        _savedWhileOffered = held;
         _retryNumber = null;
         _header = _header.copyWith(quotationNo: result.quotationNo);
+        _baseline = _fingerprint();
       });
       // The draft is a real quotation now: drop the autosave slot
       // and tell the list so its row updates without a blank reload
       // (Phase 2, item 7).
-      _finishAutosave();
+      _finishAutosave(clearSlot: _autosaveEnabled && !held);
+      _toast('Quotation saved as ${result.quotationNo}.');
       widget.onSaved?.call(_draft(), result);
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
@@ -665,6 +893,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         // Only an `upsert_failed` failure carries a number to retry.
         _retryNumber = e.code == 'upsert_failed' ? e.issuedNumber : null;
       });
+      _toast(_saveFailedToast);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -675,9 +904,34 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             'Check the connection and try again.';
         _retryNumber = null;
       });
+      _toast(_saveFailedToast);
     } finally {
       _stopBusyTimer();
     }
+  }
+
+  static const _saveFailedToast =
+      'Save failed. The reason is at the top of the page.';
+
+  static const _stillSavingToast =
+      'Still saving. You can leave once the result shows at the top of '
+      'the page.';
+
+  /// The sticky action bar, measured so a toast floats above it.
+  final _actionBarKey = GlobalKey();
+
+  /// A short toast for a save result; never repeats the result box's
+  /// words (tests pin those to one copy). It floats above the action bar
+  /// (the theme's floating toast, lifted by the bar's height), so Next
+  /// and Save quotation stay in reach while it shows.
+  void _toast(String message) {
+    final bar = _actionBarKey.currentContext?.findRenderObject();
+    final lift = bar is RenderBox && bar.hasSize ? bar.size.height : 0.0;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text(message),
+      behavior: SnackBarBehavior.floating,
+      margin: EdgeInsets.fromLTRB(15, 5, 15, 10 + lift),
+    ));
   }
 
   /// Change the quotation's status through the adapter. A confirmed
@@ -1052,29 +1306,42 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// Autosave on"). Only on new quotations — a saved record needs no
   /// autosave promise.
   Widget _autosaveChip() {
-    if (!_autosaveEnabled) return const SizedBox.shrink();
+    if (!_autosaveEnabled || _savedWhileOffered) {
+      return const SizedBox.shrink();
+    }
     final at = _autosavedAt;
-    final label = at == null
-        ? 'Autosave on'
-        : 'Autosaved ${at.hour.toString().padLeft(2, '0')}:'
-            '${at.minute.toString().padLeft(2, '0')}';
+    // Paused while a stored draft waits for the person's choice: drawn
+    // in the restore banner's neutral colours, never the "done" green.
+    final paused = _restoreOffer != null;
+    final ink = paused ? cc.ink700 : cc.success;
+    final label = paused
+        ? 'Autosave paused'
+        : at == null
+            ? 'Autosave on'
+            : 'Autosaved ${at.hour.toString().padLeft(2, '0')}:'
+                '${at.minute.toString().padLeft(2, '0')}';
     return Padding(
       padding: const EdgeInsets.only(right: AppSpace.sm),
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: cc.success.withValues(alpha: .12),
+            color: paused ? cc.ink50 : cc.success.withValues(alpha: .12),
             borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.cloud_done_outlined, size: 14, color: cc.success),
+              Icon(
+                  paused
+                      ? Icons.pause_circle_outline
+                      : Icons.cloud_done_outlined,
+                  size: 14,
+                  color: ink),
               const SizedBox(width: 5),
               Text(
                 label,
-                style: AppType.bodySmall(color: cc.success)
+                style: AppType.bodySmall(color: ink)
                     .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
               ),
             ],
@@ -1085,15 +1352,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   /// Restore offer for an autosaved draft found on open (item 9).
-  /// Restore applies it (and its step); Discard drops the slot. The
-  /// offer is never applied silently.
+  /// Restore applies it (and its step); "Start new" drops the slot and
+  /// lets this quotation autosave. The offer is never applied silently,
+  /// and nothing autosaves while it waits (batch S1).
   Widget _restoreBanner() {
     final offer = _restoreOffer;
     if (offer == null) return const SizedBox.shrink();
     final d = offer.draft;
-    final who = d.header.customer.trim().isEmpty
-        ? 'an unnamed customer'
-        : d.header.customer.trim();
     return Container(
       margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1102,34 +1367,49 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: cc.ink500.withValues(alpha: .45)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.history_outlined, size: 16, color: cc.ink700),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'You have an autosaved draft for $who '
-              '(${d.type.label}, saved '
-              '${autosaveAgeLabel(offer.savedAt, DateTime.now())}). '
-              'Restore it, or discard it and start fresh.',
-              style: AppType.bodySmall(color: cc.textPrimary),
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.history_outlined, size: 16, color: cc.ink700),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'You have an autosaved draft for ${_offerWho(offer)} '
+                  '(${d.type.label}, saved '
+                  '${autosaveAgeLabel(offer.savedAt, DateTime.now())}). '
+                  'This quotation is not autosaved until you choose.',
+                  style: AppType.bodySmall(color: cc.textPrimary),
+                ),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () => setState(() {
-              _restoreOffer = null;
-              _draftStore.clear(widget.viewer.name);
-            }),
-            child: const Text('Discard'),
-          ),
-          FilledButton(
-            onPressed: () => setState(() {
-              _restoreOffer = null;
-              _applyDraft(offer.draft);
-              _step = offer.step;
-              _lastAutosaveJson = null;
-            }),
-            child: const Text('Restore draft'),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              TextButton(
+                onPressed: () => setState(() {
+                  _restoreOffer = null;
+                  _lastAutosaveJson = null;
+                  _draftStore.clear(widget.viewer.name);
+                }),
+                child: const Text('Start new (replaces that draft)'),
+              ),
+              FilledButton(
+                onPressed: () => setState(() {
+                  _restoreOffer = null;
+                  _applyDraft(offer.draft);
+                  _step = offer.step;
+                  _lastAutosaveJson = null;
+                }),
+                child: const Text('Restore draft'),
+              ),
+            ],
           ),
         ],
       ),
@@ -1141,7 +1421,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final steps = _steps();
     final step = steps[_step.clamp(0, steps.length - 1)];
     final isLast = _step == steps.length - 1;
-    return Scaffold(
+    return PopScope(
+      canPop: _autosaveKeepsWork,
+      onPopInvokedWithResult: _onPopBlocked,
+      child: Scaffold(
       backgroundColor: cc.paper,
       appBar: AppBar(
         backgroundColor: cc.surface,
@@ -1193,32 +1476,40 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             current: _step,
             onTap: (i) => setState(() => _step = i),
           ),
-          _restoreBanner(),
-          _existingBanner(),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpace.md),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 880),
-                  // E1: the working surface sits ON the page.
-                  child: Container(
-                    padding: const EdgeInsets.all(AppSpace.md),
-                    decoration: BoxDecoration(
-                      color: cc.surface,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(color: cc.line),
-                      boxShadow: AppShadows.e1,
-                    ),
-                    child: step.content,
+            child: LayoutBuilder(
+              builder: (context, box) => Column(
+                children: [
+                  _notices(box.maxHeight),
+                  Expanded(
+                    child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(AppSpace.md),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 880),
+                            // E1: the working surface sits ON the page.
+                            child: Container(
+                              padding: const EdgeInsets.all(AppSpace.md),
+                              decoration: BoxDecoration(
+                                color: cc.surface,
+                                borderRadius: BorderRadius.circular(AppRadius.md),
+                                border: Border.all(color: cc.line),
+                                boxShadow: AppShadows.e1,
+                              ),
+                              child: step.content,
+                            ),
+                          ),
+                        ),
+                      ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
           // Sticky action bar (E2): the quotation's actions are always
           // one tap away, never scrolled out of reach.
           _ActionBar(
+            key: _actionBarKey,
             canGoBack: _step > 0,
             onBack: () => setState(() => _step--),
             isLast: isLast,
@@ -1230,6 +1521,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             // last — staff learn what is missing while they can
             // still fix it in place.
             saveHint: _saveHint,
+            // G03-P1 (BF-01-now): a quotation that already has a number
+            // (opened from the list, or saved in this sitting) takes a
+            // new one on the next save, on both quotation engines.
+            savesNewNumber: _header.quotationNo.isNotEmpty,
             onSave: _save,
             onPreviewPdf: _previewPdf,
             onPrintPdf: _printPdf,
@@ -1243,6 +1538,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -2666,84 +2962,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               style: AppType.bodySmall(color: cc.warning),
             ),
           ),
-        if (_saving)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _busyLabel(_saveStage),
-                  style: AppType.bodySmall(color: cc.textSecondary),
-                ),
-                const SizedBox(height: 6),
-                const LinearProgressIndicator(),
-              ],
-            ),
-          ),
-        if (_saveError != null)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: cc.error.withValues(alpha: .08),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: cc.error.withValues(alpha: .4)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Not saved. ${_saveError!}',
-                  style: AppType.bodySmall(color: cc.error),
-                ),
-                // The number was issued but the save failed: retry with
-                // the SAME number, never mint a second one (M-4).
-                if (_retryNumber != null) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => _save(retryNo: _retryNumber),
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('Retry save with the SAME number'),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        if (_saved != null)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: cc.success.withValues(alpha: .1),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: cc.success.withValues(alpha: .4)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Saved. Quotation number: ${_saved!.quotationNo}',
-                  style: AppType.bodySmall(
-                    color: cc.success,
-                  ).copyWith(fontWeight: FontWeight.w700),
-                ),
-                // The save landed but the PDF render failed (M-3): the
-                // save stands — say so, and point at the retry.
-                if (_saved!.pdfError != null)
-                  Text(
-                    'Saved, but the PDF could not be rendered: '
-                    '${_saved!.pdfError}. Tap Save PDF to Drive to try again.',
-                    style: AppType.bodySmall(color: cc.warning),
-                  ),
-                if (_saved!.pdfUrl != null)
-                  SelectableText(
-                    'PDF: ${_saved!.pdfUrl}',
-                    style: AppType.bodySmall(color: cc.textPrimary),
-                  ),
-              ],
-            ),
-          ),
         Text(
           'Save sends this quotation to the web app. The web app issues '
           'the MFLY number and stores it. Download PDF saves the same '
@@ -3607,6 +3825,7 @@ class _RailStep extends StatelessWidget {
 /// preview.
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
+    super.key,
     required this.canGoBack,
     required this.onBack,
     required this.isLast,
@@ -3615,6 +3834,7 @@ class _ActionBar extends StatelessWidget {
     required this.saving,
     required this.savingLabel,
     required this.saveHint,
+    required this.savesNewNumber,
     required this.onSave,
     required this.onPreviewPdf,
     required this.onPrintPdf,
@@ -3636,6 +3856,10 @@ class _ActionBar extends StatelessWidget {
   /// Stage + elapsed while saving ("Rendering PDF… (12s)").
   final String savingLabel;
   final String? saveHint;
+
+  /// The next save gives this quotation a new number (G03-P1): said
+  /// under Save quotation until the owner answers BF-01.
+  final bool savesNewNumber;
   final VoidCallback onSave;
   final VoidCallback onPreviewPdf;
   final VoidCallback onPrintPdf;
@@ -3647,6 +3871,10 @@ class _ActionBar extends StatelessWidget {
 
   /// Stage + elapsed while storing to Drive.
   final String driveLabel;
+
+  /// PLAN §6.2 (G03-P1), the owner's answer BF-01-now.
+  static const _newNumberNote =
+      'Saving these changes gives this quotation a new number.';
 
   @override
   Widget build(BuildContext context) {
@@ -3816,6 +4044,17 @@ class _ActionBar extends StatelessWidget {
               ),
             ],
           ),
+          // Words only (BF-01-now): directly under Save quotation, on the
+          // step that has it.
+          if (isLast && savesNewNumber)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _newNumberNote,
+                textAlign: TextAlign.end,
+                style: AppType.bodySmall(color: cc.warning),
+              ),
+            ),
           // Plain-words reason Save is off, right under the buttons —
           // on every step (item 10), not only the last.
           if (saveHint != null)
