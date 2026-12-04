@@ -12,9 +12,11 @@
 ///   * T7-T9   G08-P6, G08-P3: "Cancel this booking?" the same way.
 ///   * T10-T13 G08-P8: Add booking says when the lead or request already
 ///             has a booking, and saves nothing new.
+///   * T14     G09-P1: a stored PDF opens in a new tab or downloads.
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/material.dart';
@@ -26,6 +28,8 @@ import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/booking_detail.dart';
+import 'package:mavensfly/features/admin/booking_documents.dart';
+import 'package:mavensfly/features/admin/booking_documents_panel.dart';
 import 'package:mavensfly/features/admin/booking_quick_add.dart';
 import 'package:mavensfly/features/admin/booking_repo.dart';
 
@@ -485,6 +489,64 @@ void main() {
       await t.tap(find.text('Save & New'), warnIfMissed: false);
       await t.pumpAndSettle();
       expect(repo.created.length, 1);
+    });
+  });
+
+  // ── T14 · the document viewer (G09-S5) ───────────────────────────────
+  group('the document viewer', () {
+    const doc = BookingDocument(
+        id: 'd1',
+        slot: 'confirmation',
+        label: 'Supplier confirmation',
+        fileName: 'Saudia / PNR: 6X2.pdf',
+        mime: 'application/pdf');
+    final pdf = Uint8List.fromList([37, 80, 68, 70, 45, 49]);
+
+    Future<(List<(Uint8List, String)>, List<(Uint8List, String)>)> view(
+        WidgetTester t, String data) async {
+      final opened = <(Uint8List, String)>[];
+      final saved = <(Uint8List, String)>[];
+      await _openWith(
+          t,
+          (c) => showBookingDocumentData(c, doc, data,
+              open: (b, n) async => opened.add((b, n)),
+              download: (b, n) async => saved.add((b, n))));
+      return (opened, saved);
+    }
+
+    testWidgets('T14 a PDF opens in a new tab or downloads, from the bytes '
+        'already fetched, under a safe file name', (t) async {
+      final (opened, saved) =
+          await view(t, 'data:application/pdf;base64,${base64Encode(pdf)}');
+      expect(find.text('Open in new tab'), findsOneWidget);
+      expect(find.text('Download'), findsOneWidget);
+      await t.tap(find.text('Open in new tab'));
+      await t.pump();
+      await t.tap(find.text('Download'));
+      await t.pump();
+      expect(opened.length, 1);
+      expect(saved.length, 1);
+      expect(opened.single.$1, pdf);
+      expect(saved.single.$1, pdf);
+      expect(opened.single.$2, 'Saudia-PNR-6X2.pdf');
+      expect(saved.single.$2, 'Saudia-PNR-6X2.pdf');
+    });
+
+    testWidgets('T14b a file that cannot be read says so', (t) async {
+      final (opened, _) = await view(t, 'data:application/pdf;base64,@@@');
+      await t.tap(find.text('Open in new tab'));
+      await t.pump();
+      expect(opened, isEmpty);
+      expect(find.text('This file could not be read.'), findsOneWidget);
+    });
+
+    testWidgets('T14c a missing file offers nothing to open', (t) async {
+      await view(t, '');
+      expect(find.text('This file could not be found in storage.'),
+          findsOneWidget);
+      expect(find.text('Open in new tab'), findsNothing);
+      expect(find.text('Download'), findsNothing);
+      expect(find.text('Close'), findsOneWidget);
     });
   });
 }
