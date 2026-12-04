@@ -541,7 +541,22 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
               ), _any,
           group: 'OVERVIEW'),
       _Section(Icons.request_quote_outlined, 'Quotations',
-          () => AdminQuotationModule(viewer: me), _any,
+          () => AdminQuotationModule(
+              key: const ValueKey('quotations-module'), viewer: me), _any,
+          group: 'OVERVIEW'),
+      // Bookings & Vouchers (redesign B6, spec §2/§4.4): a daily
+      // driver gets its own door into the same module, landing on
+      // the BOOKINGS & VOUCHERS tab. Same `_any` gate as Quotations
+      // — the module screens are role-aware internally, so nobody
+      // gains or loses access. The distinct keys matter: the body
+      // is `visible[index].builder()`, so without them switching
+      // between the two entries would reuse the mounted module and
+      // the initial tab would never change.
+      _Section(Icons.confirmation_number_outlined, 'Bookings & Vouchers',
+          () => AdminQuotationModule(
+              key: const ValueKey('bookings-vouchers-module'),
+              viewer: me,
+              initialTab: 1), _any,
           group: 'OVERVIEW'),
       ..._sections.skip(1),
     ];

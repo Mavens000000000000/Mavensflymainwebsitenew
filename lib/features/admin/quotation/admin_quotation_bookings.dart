@@ -20,6 +20,7 @@ import '../../../core/design/typography.dart';
 import '../../../data/models/cms_models.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/app_table.dart';
+import '../widgets/console_components.dart';
 import 'admin_quotation_builder.dart';
 import 'admin_quotation_list.dart';
 import 'admin_quotation_models.dart';
@@ -123,6 +124,15 @@ class _AdminQuotationBookingsState extends State<AdminQuotationBookings>
   /// pre-fills its quotation number from this.
   final _voucherPrefill = ValueNotifier<String?>(null);
 
+  /// Vouchers issued in this session (Phase 2, item 13; S1 case 13).
+  /// Held HERE, above the TabBarView, so switching between the
+  /// bookings and vouchers tabs can never dispose the list — the
+  /// vouchers tab's own state is recreated on every tab switch. The
+  /// full history lives in the server voucher log; the console has
+  /// no read action for it yet, so this list is session-scoped and
+  /// labelled as such.
+  final List<QuotationVoucherResult> _sessionIssued = [];
+
   @override
   void initState() {
     super.initState();
@@ -167,7 +177,13 @@ class _AdminQuotationBookingsState extends State<AdminQuotationBookings>
                   _tabs.animateTo(1);
                 },
               ),
-              _VouchersTab(adapter: widget.adapter, prefill: _voucherPrefill),
+              _VouchersTab(
+                adapter: widget.adapter,
+                prefill: _voucherPrefill,
+                sessionIssued: _sessionIssued,
+                onIssued: (r) =>
+                    setState(() => _sessionIssued.insert(0, r)),
+              ),
             ],
           ),
         ),
@@ -318,6 +334,10 @@ class _BookingsTabState extends State<_BookingsTab> {
               rowId: (b) => b.number,
               searchHint: 'Search bookings',
               actionsWidth: 420,
+              // Sticky header + pinned pager (redesign B6, spec §3,
+              // mirroring B4): a long register never loses its column
+              // names or its pager (S1's reachable-pager rule).
+              stickyHeader: true,
               emptyTitle: 'No bookings yet',
               emptyHint:
                   'Confirmed quotations appear here as '
@@ -412,6 +432,11 @@ class _BookingsTabState extends State<_BookingsTab> {
                   id: 'status',
                   label: 'Status',
                   text: (b) => b.status.label,
+                  // Spec §4.4: the status reads as a StatusChip (B2),
+                  // the same mapping the quotations list uses (B4) —
+                  // one status grammar across the console. `text`
+                  // still carries the label for search/export.
+                  cell: (ctx, b) => _bookingStatusChip(b.status),
                 ),
               ],
             ),
@@ -422,13 +447,57 @@ class _BookingsTabState extends State<_BookingsTab> {
   }
 }
 
+/// Statuses mapped onto the redesign spec's StatusChip states
+/// (console_components.dart) — the same mapping the quotations list
+/// uses (B4, `admin_quotation_list.dart`): draft = raised,
+/// untouched; sent = with the customer, working; followUp =
+/// stopped, awaiting a person; the confirmed/paid family = finished
+/// as intended; cancelled = over, not a result; expired = finished
+/// as it should not have (the red pair, named custom so the code
+/// does not call an expiry a cancellation).
+Widget _bookingStatusChip(QuotationStatus s) {
+  switch (s) {
+    case QuotationStatus.draft:
+      return StatusChip.draft(s.label);
+    case QuotationStatus.sent:
+      return StatusChip.sent(s.label);
+    case QuotationStatus.followUp:
+      return StatusChip.followUp(s.label);
+    case QuotationStatus.confirmed:
+    case QuotationStatus.partiallyPaid:
+    case QuotationStatus.fullyPaid:
+    case QuotationStatus.paidClosed:
+      return StatusChip.confirmed(s.label);
+    case QuotationStatus.cancelled:
+      return StatusChip.cancelled(s.label);
+    case QuotationStatus.expired:
+      return StatusChip.custom(
+        s.label,
+        foreground: cc.error,
+        background: cc.error.withValues(alpha: .09),
+      );
+  }
+}
+
 class _VouchersTab extends StatefulWidget {
-  const _VouchersTab({required this.adapter, required this.prefill});
+  const _VouchersTab({
+    required this.adapter,
+    required this.prefill,
+    required this.sessionIssued,
+    required this.onIssued,
+  });
 
   final QuotationAdapter adapter;
 
   /// A booking row's "Issue voucher" lands its quotation number here.
   final ValueNotifier<String?> prefill;
+
+  /// Vouchers issued this session — owned by the parent tab set so
+  /// the list survives tab switches (S1 case 13).
+  final List<QuotationVoucherResult> sessionIssued;
+
+  /// Reports a fresh issuance to the parent, which owns the list.
+  final void Function(QuotationVoucherResult) onIssued;
 
   @override
   State<_VouchersTab> createState() => _VouchersTabState();
@@ -449,12 +518,6 @@ class _VouchersTabState extends State<_VouchersTab> {
   List<QuotationRow> _confirmed = const [];
   List<AdminBooking> _bookings = const [];
   String _pickQuery = '';
-
-  /// Vouchers issued in this session (Phase 2, item 13). The full
-  /// history lives in the server voucher log; the console has no
-  /// read action for it yet, so this list is session-scoped and
-  /// labelled as such.
-  final List<QuotationVoucherResult> _sessionIssued = [];
 
   @override
   void initState() {
@@ -531,8 +594,8 @@ class _VouchersTabState extends State<_VouchersTab> {
       setState(() {
         _busy = false;
         _issued = result;
-        _sessionIssued.insert(0, result);
       });
+      widget.onIssued(result);
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -557,15 +620,32 @@ class _VouchersTabState extends State<_VouchersTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Pick a confirmed quotation', style: AppType.h3()),
-            const SizedBox(height: 4),
-            Text(
-              'Pick from confirmed quotations and bookings — no need '
-              'to type the number by hand.',
-              style: AppType.bodySmall(color: cc.textSecondary),
+            // "Pick a confirmed quotation" card (redesign B6, spec
+            // §4.4): the picker is the primary path — a confirmed
+            // quotation is picked, never hand-typed. The number
+            // field below stays as the fallback.
+            Container(
+              padding: const EdgeInsets.all(AppSpace.md),
+              decoration: BoxDecoration(
+                color: cc.surface,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                border: Border.all(color: cc.line),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Pick a confirmed quotation', style: AppType.h3()),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Pick from confirmed quotations and bookings — no need '
+                    'to type the number by hand.',
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
+                  const SizedBox(height: 8),
+                  _picker(),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            _picker(),
             const SizedBox(height: 16),
             Text('Quotation number', style: AppType.h3()),
             const SizedBox(height: 8),
@@ -586,17 +666,17 @@ class _VouchersTabState extends State<_VouchersTab> {
             const SizedBox(height: 12),
             Text('Voucher scope', style: AppType.h3()),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final s in VoucherScope.values)
-                  ConsoleSelectCard(
-                    label: s.label,
-                    selected: _scope == s,
-                    stretch: false,
-                    onSelected: (_) => setState(() => _scope = s),
-                  ),
+            // Scope pills (redesign B6, spec §4.4): the B2
+            // SegmentedFilter — one scope is always selected, and
+            // the track scrolls sideways on a phone instead of
+            // clipping the last scope.
+            SegmentedFilter(
+              options: [
+                for (final s in VoucherScope.values) SegmentedOption(s.label),
               ],
+              selectedIndex: VoucherScope.values.indexOf(_scope),
+              onChanged: (i) =>
+                  setState(() => _scope = VoucherScope.values[i]),
             ),
             const SizedBox(height: 12),
             Container(
@@ -660,7 +740,7 @@ class _VouchersTabState extends State<_VouchersTab> {
                   ],
                 ),
               ),
-            if (_sessionIssued.isNotEmpty) ...[
+            if (widget.sessionIssued.isNotEmpty) ...[
               const SizedBox(height: 20),
               Text('Issued this session', style: AppType.h3()),
               const SizedBox(height: 4),
@@ -672,7 +752,7 @@ class _VouchersTabState extends State<_VouchersTab> {
                 style: AppType.bodySmall(color: cc.textSecondary),
               ),
               const SizedBox(height: 8),
-              for (final v in _sessionIssued)
+              for (final v in widget.sessionIssued)
                 Container(
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(AppSpace.md),
@@ -692,7 +772,7 @@ class _VouchersTabState extends State<_VouchersTab> {
                                 .copyWith(fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(width: 8),
-                          StatusPill.tone(v.scope.label, StatusTone.good),
+                          StatusChip.confirmed(v.scope.label),
                           const SizedBox(width: 8),
                           Text(
                             'for ${v.quotationNo}',
@@ -769,10 +849,23 @@ class _VouchersTabState extends State<_VouchersTab> {
           ),
         ),
         const SizedBox(height: 8),
-        if (rows.isEmpty)
-          Text(
-            'No confirmed quotations match — type the number below.',
-            style: AppType.bodySmall(color: cc.textSecondary),
+        // Empty states (redesign B6, spec §3 / S2 rule): "none
+        // exist" and "none match" are different events and must not
+        // read as one. No create action in either — issuing needs
+        // an existing confirmed quotation, and the typed-number
+        // fallback below stays the way forward.
+        if (rows.isEmpty && _confirmed.isEmpty && _bookings.isEmpty)
+          const EmptyState.noneExist(
+            icon: Icons.inbox_outlined,
+            title: 'No confirmed quotations yet',
+            message: 'Confirm a quotation first — it will appear here '
+                'for voucher issue. You can also type its number below.',
+          )
+        else if (rows.isEmpty)
+          const EmptyState.noMatch(
+            title: 'No matches',
+            message: 'No confirmed quotations match your search. Try a '
+                'different search, or type the number below.',
           )
         else
           Container(

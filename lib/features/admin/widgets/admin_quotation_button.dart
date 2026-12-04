@@ -27,20 +27,31 @@ import '../quotation/quotation_adapter.dart';
 /// The full quotation module: list + bookings/vouchers + masters tabs.
 /// One widget so the chrome agent has a single entry point.
 /// `adapter` is the data seam (Phase 1), shared by all three tabs.
+///
+/// `initialTab` (redesign B6) lets a second nav entry land straight
+/// on a tab — "Bookings & Vouchers" opens the module at tab 1 —
+/// without a second copy of the module. It is honoured when the
+/// module mounts; callers that switch between two module entries
+/// give each a distinct [Key] so the tab actually changes.
 class AdminQuotationModule extends StatelessWidget {
   AdminQuotationModule({
     required this.viewer,
     QuotationAdapter? adapter,
+    this.initialTab = 0,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
 
   final StaffMember viewer;
   final QuotationAdapter adapter;
 
+  /// 0 = QUOTATIONS, 1 = BOOKINGS & VOUCHERS, 2 = MASTERS.
+  final int initialTab;
+
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 3,
+      initialIndex: initialTab,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

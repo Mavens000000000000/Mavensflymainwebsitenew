@@ -32,6 +32,9 @@
 /// the owner-ordered addition (every user gets a quotation button —
 /// permissionKey 'any') and is wired by the coordinator to the
 /// quotation-module screen built from the Sheets-system study.
+/// `'bookingsVouchers'` (redesign B6) is a second door into that
+/// same module, landing on its BOOKINGS & VOUCHERS tab — same
+/// 'any' gate, so no login gains or loses a destination.
 library;
 
 import 'package:flutter/material.dart';
@@ -82,9 +85,10 @@ const kAdminNavGroups = <String>[
   'CONTENT & SYSTEM',
 ];
 
-/// All 37 console destinations (the 36 dashboard sections plus the
-/// owner-ordered 'Quotations' entry, wired by the coordinator),
-/// listed in sidebar group order; within a group, dashboard order.
+/// All 38 console destinations (the 36 dashboard sections plus the
+/// owner-ordered 'Quotations' entry and its B6 sibling 'Bookings &
+/// Vouchers', both wired by the coordinator), listed in sidebar
+/// group order; within a group, dashboard order.
 ///
 /// Icons and labels are copied verbatim from
 /// `admin_dashboard.dart::_sections` — the sidebar must not rename,
@@ -106,6 +110,15 @@ const kAdminNavItems = <AdminNavItem>[
       icon: Icons.request_quote_outlined,
       label: 'Quotations',
       builderKey: 'quotations',
+      permissionKey: 'any',
+      group: 'OVERVIEW'),
+  // Redesign B6 (spec §2): the bookings register + voucher desk get
+  // their own sidebar door, landing on the quotation module's
+  // BOOKINGS & VOUCHERS tab. Same module, same 'any' gate.
+  AdminNavItem(
+      icon: Icons.confirmation_number_outlined,
+      label: 'Bookings & Vouchers',
+      builderKey: 'bookingsVouchers',
       permissionKey: 'any',
       group: 'OVERVIEW'),
   AdminNavItem(
