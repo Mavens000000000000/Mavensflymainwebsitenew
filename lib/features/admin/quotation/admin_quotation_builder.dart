@@ -196,8 +196,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   /// True when leaving loses nothing the on-close autosave would not
   /// keep: a new quotation, not yet saved, autosaving, with no issued
-  /// number waiting for a same-number retry (KP-005).
+  /// number waiting for a same-number retry (KP-005), and no save
+  /// running (the on-close autosave skips while one runs, and a result
+  /// that lands after the builder closed is never shown).
   bool get _autosaveKeepsWork =>
+      !_saving &&
       _autosaveEnabled &&
       _saved == null &&
       _retryNumber == null &&
@@ -213,6 +216,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// the builder has no address yet (batch 9).
   Future<void> _onPopBlocked(bool didPop, Object? _) async {
     if (didPop) return;
+    // A save is running: its result (the number, or the reason and the
+    // same-number retry) only shows here, so the builder stays until it
+    // returns (the gateway gives up after 30 seconds).
+    if (_saving) {
+      _toast(_stillSavingToast);
+      return;
+    }
     final nav = Navigator.of(context);
     // A pending same-number retry is unsaved work even when no field
     // changed since the builder opened.
@@ -641,6 +651,38 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
+  /// The restore offer, the Sheets-record notice and the save result,
+  /// between the step rail and the step content. Together they never
+  /// take more than a third of the height between the rail and the
+  /// action bar: past that they scroll in their own box, so the step
+  /// keeps two thirds even on a short screen (batch S1). The offer and
+  /// the result take the console's theme: a page pushed above the
+  /// console has the application's light theme, which in the console's
+  /// dark mode drew their buttons navy on navy (in light it is the same
+  /// theme).
+  Widget _notices(double height) {
+    final existing = _existingBanner();
+    final result = _saving || _saveError != null || _saved != null;
+    if (_restoreOffer == null && existing is SizedBox && !result) {
+      return const SizedBox.shrink();
+    }
+    final console = consoleTheme(cc, Theme.of(context));
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: height / 3),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_restoreOffer != null)
+              Theme(data: console, child: _restoreBanner()),
+            existing,
+            if (result) Theme(data: console, child: _saveResultBox()),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// The save result (KP-006 words, unchanged): progress, the honest
   /// error with the same-number retry, or the saved number. Drawn above
   /// the step content, outside its scroll, so a save started from any
@@ -869,10 +911,26 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   static const _saveFailedToast =
       'Save failed. The reason is at the top of the page.';
 
+  static const _stillSavingToast =
+      'Still saving. You can leave once the result shows at the top of '
+      'the page.';
+
+  /// The sticky action bar, measured so a toast floats above it.
+  final _actionBarKey = GlobalKey();
+
   /// A short toast for a save result; never repeats the result box's
-  /// words (tests pin those to one copy).
-  void _toast(String message) => ScaffoldMessenger.maybeOf(context)
-      ?.showSnackBar(SnackBar(content: Text(message)));
+  /// words (tests pin those to one copy). It floats above the action bar
+  /// (the theme's floating toast, lifted by the bar's height), so Next
+  /// and Save quotation stay in reach while it shows.
+  void _toast(String message) {
+    final bar = _actionBarKey.currentContext?.findRenderObject();
+    final lift = bar is RenderBox && bar.hasSize ? bar.size.height : 0.0;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text(message),
+      behavior: SnackBarBehavior.floating,
+      margin: EdgeInsets.fromLTRB(15, 5, 15, 10 + lift),
+    ));
+  }
 
   /// Change the quotation's status through the adapter. A confirmed
   /// status creates the booking (MFLY-BKG-…); the result carries it.
@@ -1416,33 +1474,40 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             current: _step,
             onTap: (i) => setState(() => _step = i),
           ),
-          _restoreBanner(),
-          _existingBanner(),
-          _saveResultBox(),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpace.md),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 880),
-                  // E1: the working surface sits ON the page.
-                  child: Container(
-                    padding: const EdgeInsets.all(AppSpace.md),
-                    decoration: BoxDecoration(
-                      color: cc.surface,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(color: cc.line),
-                      boxShadow: AppShadows.e1,
-                    ),
-                    child: step.content,
+            child: LayoutBuilder(
+              builder: (context, box) => Column(
+                children: [
+                  _notices(box.maxHeight),
+                  Expanded(
+                    child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(AppSpace.md),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 880),
+                            // E1: the working surface sits ON the page.
+                            child: Container(
+                              padding: const EdgeInsets.all(AppSpace.md),
+                              decoration: BoxDecoration(
+                                color: cc.surface,
+                                borderRadius: BorderRadius.circular(AppRadius.md),
+                                border: Border.all(color: cc.line),
+                                boxShadow: AppShadows.e1,
+                              ),
+                              child: step.content,
+                            ),
+                          ),
+                        ),
+                      ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
           // Sticky action bar (E2): the quotation's actions are always
           // one tap away, never scrolled out of reach.
           _ActionBar(
+            key: _actionBarKey,
             canGoBack: _step > 0,
             onBack: () => setState(() => _step--),
             isLast: isLast,
@@ -3754,6 +3819,7 @@ class _RailStep extends StatelessWidget {
 /// preview.
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
+    super.key,
     required this.canGoBack,
     required this.onBack,
     required this.isLast,

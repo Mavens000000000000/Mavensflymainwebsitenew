@@ -723,7 +723,14 @@ Future<bool> confirmDialog(BuildContext context,
     bool destructive = true}) async {
   final ok = await showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
+    // In the console's dark mode a page pushed above the console (the
+    // quotation builder) has the application's light Material theme, so
+    // the dialog came up light with the console's pale text on it. The
+    // console's own theme fixes that; in light, and inside the console,
+    // it is the theme the dialog already had (batch S1).
+    builder: (context) => Theme(
+      data: consoleTheme(cc, Theme.of(context)),
+      child: AlertDialog(
       title: Text(title),
       content: Text(message, style: AppType.body()),
       actions: [
@@ -739,6 +746,7 @@ Future<bool> confirmDialog(BuildContext context,
           child: Text(confirmLabel),
         ),
       ],
+    ),
     ),
   );
   return ok ?? false;

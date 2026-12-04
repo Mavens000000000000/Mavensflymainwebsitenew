@@ -298,8 +298,10 @@ class _BookingsTabState extends State<_BookingsTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           number,
+          // The column cuts the number short at every width, so the
+          // tooltip carries it whole.
           Tooltip(
-            message: 'Voucher issued this session',
+            message: 'Voucher ${v.voucherNo} issued this session',
             child: Text(v.voucherNo,
                 overflow: TextOverflow.ellipsis,
                 style: AppType.bodyDense(color: cc.success)),

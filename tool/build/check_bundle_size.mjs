@@ -86,15 +86,15 @@ if (seenWasm === 0) {
 // The rule, in full:
 //   - CONSOLE_PART_BASE is LOWERED to the measured size after each trim,
 //     in the same commit, and never raised.
-//   - CONSOLE_PART_ALLOWANCE is 0. Only batches 0.3 and 0.4 (the shared
-//     building blocks) may set it above 0, to at most 20,000 B, with a
-//     written reason next to it; the lead let safety batch S1 use part of
-//     the owner's written allowance early (4 Dec 2026, PLAN-corrections
-//     B-S1-1), raised only by S1's measured growth. After 0.4 it only
-//     shrinks, and it is
-//     paid back (allowance 0 again, the part at or below 394,518 B) by
-//     the end of the last screen batch; any batch that ends above its
-//     limit is not done.
+//   - CONSOLE_PART_ALLOWANCE is 0 except as recorded next to the
+//     constant (S1: 1,120 B, PLAN-corrections B-S1-1 and B-S1-9). Only
+//     batches 0.3 and 0.4 (the shared building blocks) may set it above
+//     0, to at most 20,000 B, with a written reason next to it; the lead
+//     let safety batch S1 use part of the owner's written allowance
+//     early, raised only by S1's measured growth. After 0.4 it only
+//     shrinks, and it is paid back (allowance 0 again, the part at or
+//     below 394,518 B) by the end of the last screen batch; any batch
+//     that ends above its limit is not done.
 //   - main.dart.js.br keeps its own budget above (the first file every
 //     visitor downloads; "trim, never raise").
 //
@@ -120,14 +120,21 @@ const CONSOLE_PART_BASE = 394518; // B, brotli; BL-baseline.md:39
 // version here); a failure on a different toolchain is first a toolchain
 // question, then a growth question.
 const CONSOLE_PART_BASE_TOOLCHAIN = 'Flutter 3.50.1 / Dart 3.14.0 (stable), local release build, 3 Dec 2026';
-// D2-Q3: 0 B; batches 0.3 and 0.4 only may raise it, to <= 20,000 B, with a reason.
+// D2-Q3: 0 B, except as recorded here; batches 0.3 and 0.4 may raise it,
+// to <= 20,000 B, with a reason, and the lead let batch S1 use some early.
 // 4 Dec 2026, batch S1 (quotation safety repairs: lists scroll, leave check,
 // stored-draft hold, save result on every step, issued vouchers kept):
-// +849 B measured (part 395,367 B brotli on the S1 head, Flutter 3.50.1 /
-// Dart 3.14.0 local release build). The owner's written allowance (D2-Q3 (a),
-// at most 20,000 B across all batches) used early with the lead's leave; paid
-// back by the end of the last screen batch. PLAN-corrections B-S1-1.
-const CONSOLE_PART_ALLOWANCE = 849;
+// +849 B measured (part 395,367 B brotli, Flutter 3.50.1 / Dart 3.14.0 local
+// release build). PLAN-corrections B-S1-1.
+// 4 Dec 2026, batch S1 review fixes (no leaving while a save runs, notices
+// capped at a third of the builder's height, toast above the action bar,
+// console dark theme for the leave dialog and the new buttons, full voucher
+// number in the booking-row tooltip): +271 B measured (part 395,638 B
+// brotli, same toolchain). PLAN-corrections B-S1-9.
+// Total 1,120 B of the owner's written allowance (D2-Q3 (a), at most
+// 20,000 B across all batches), used early with the lead's leave; paid back
+// by the end of the last screen batch.
+const CONSOLE_PART_ALLOWANCE = 1120;
 const CONSOLE_PART_MAX_ALLOWANCE = 20000;
 const CONSOLE_PART_LIMIT = CONSOLE_PART_BASE + CONSOLE_PART_ALLOWANCE;
 const CONSOLE_MARKERS = ['Procurement Desk', 'Chart of Accounts', 'Booking CRM'];

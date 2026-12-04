@@ -16,14 +16,25 @@
 ///   * T14     G04-P29: vouchers issued this session stay listed across
 ///             tab switches, per signed-in person, and show on their
 ///             booking row.
+///   * T19-T23 review fixes: no leaving while a save runs; the notices
+///             above the step keep two thirds of a short screen for
+///             the step; the toast floats above the action bar; the
+///             leave dialog and the new buttons are readable in the
+///             console's dark mode.
 ///
 /// Every number, payload and price the fake returns is the fake's own;
 /// nothing here changes what the console sends.
 library;
 
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/design/console_palette.dart'
+    show ConsolePalette, consoleBrightness;
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_bookings.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_builder.dart';
@@ -174,6 +185,24 @@ class _Fake implements QuotationAdapter {
   int get lastBookingsSkipped => 0;
 }
 
+/// A save that waits until the test lets it answer.
+class _HangingFake extends _Fake {
+  _HangingFake({super.saved});
+
+  final gate = Completer<void>();
+
+  @override
+  Future<QuotationSaveResult> saveQuotation(
+    QuotationDraft draft, {
+    String? retryQuotationNo,
+    void Function(QuotationSaveStage stage)? onStage,
+  }) async {
+    await gate.future;
+    return super.saveQuotation(draft,
+        retryQuotationNo: retryQuotationNo, onStage: onStage);
+  }
+}
+
 const _staff = StaffMember(
   email: 'test@example.com',
   name: 'Test User',
@@ -281,8 +310,11 @@ final _vertical = find.byWidgetPredicate(
   (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
 );
 
-Future<void> _scrollTo(WidgetTester tester, Finder target) =>
-    tester.scrollUntilVisible(target, 200, scrollable: _vertical.first);
+Future<void> _scrollTo(WidgetTester tester, Finder target) {
+  // A missing scroller reads as what it means, not as "No element".
+  expect(_vertical, findsWidgets, reason: 'the page cannot scroll');
+  return tester.scrollUntilVisible(target, 200, scrollable: _vertical.first);
+}
 
 /// A host page that pushes [page], as the list and the bookings tab do.
 Future<void> _pumpHost(
@@ -1023,7 +1055,8 @@ void main() {
     await tester.tap(find.text('CONFIRMED BOOKINGS'));
     await tester.pumpAndSettle();
     expect(find.text('MFLY-VCH-2026-0001'), findsOneWidget);
-    expect(find.byTooltip('Voucher issued this session'), findsOneWidget);
+    expect(find.byTooltip('Voucher MFLY-VCH-2026-0001 issued this session'),
+        findsOneWidget);
 
     // Away to another module tab and back: still listed.
     await tester.tap(find.text('QUOTATIONS'));
@@ -1052,9 +1085,227 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Voucher issued this session'), findsNothing);
+    expect(find.byTooltip('Voucher MFLY-VCH-2026-0001 issued this session'),
+        findsNothing);
     await tester.tap(find.text('VOUCHERS'));
     await tester.pumpAndSettle();
     expect(find.text('Issued this session'), findsNothing);
+  });
+
+  // ── T19-T23 · review fixes ───────────────────────────────────────────
+
+  const stillSaving =
+      'Still saving. You can leave once the result shows at the top of '
+      'the page.';
+
+  testWidgets(
+      'T19 new quotation: while a save runs, the back arrow and Esc do not '
+      'leave and say why; after the save answers, leaving works as before',
+      (tester) async {
+    final store = _memStore({});
+    final fake = _HangingFake();
+    final ready = _draft(customer: 'Hanging Customer');
+    await _pumpHost(
+      tester,
+      () => AdminQuotationBuilder(
+        viewer: _staff,
+        adapter: fake,
+        header: ready.header,
+        initialDraft: ready,
+        draftStore: store,
+      ),
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Host page'), findsNothing);
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(find.text(stillSaving), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Host page'), findsNothing);
+
+    fake.gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Saved. Quotation number: MFLY-UMR-2026-0013'),
+        findsOneWidget);
+    expect(store.load('Test User'), isNull); // KP-001: cleared on save
+    await _backArrow(tester);
+    expect(find.text('Host page'), findsOneWidget);
+  });
+
+  testWidgets(
+      'T20 saved quotation: while its save runs, back neither leaves nor '
+      'claims the changes "will be lost"', (tester) async {
+    final fake = _HangingFake(saved: {_savedNo: _savedRecord()});
+    await _pumpHost(tester, _savedBuilder(fake, _memStore({})));
+    await tester.enterText(_customerField, 'Corrected Customer');
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    await tester.tap(find.byType(BackButton));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(find.textContaining('will be lost'), findsNothing);
+    expect(find.text(stillSaving), findsOneWidget);
+    expect(find.text('Host page'), findsNothing);
+
+    fake.gate.complete();
+    await tester.pumpAndSettle();
+    expect(fake.savedDrafts.single.header.customer, 'Corrected Customer');
+    await _backArrow(tester); // saved and unchanged: leaves at once
+    expect(find.text('Host page'), findsOneWidget);
+  });
+
+  /// The step's own scroller: the one holding the step content.
+  double stepArea(WidgetTester tester, Finder inStep) => tester
+      .getSize(find
+          .ancestor(of: inStep, matching: find.byType(SingleChildScrollView))
+          .first)
+      .height;
+
+  for (final size in const [Size(390, 640), Size(390, 844), Size(844, 390)]) {
+    testWidgets(
+        'T21 at ${size.width.toInt()}x${size.height.toInt()}: the stored-'
+        'draft offer and a same-number retry together leave the step two '
+        'thirds of the height; the retry stays reachable', (tester) async {
+      final store = storedOld({});
+      final fake = _Fake(saveMode: SaveMode.upsertFailedThenSuccess);
+      final ready = _draft(customer: 'New Customer');
+      await _pumpHost(
+        tester,
+        () => AdminQuotationBuilder(
+          viewer: _staff,
+          adapter: fake,
+          header: ready.header,
+          initialDraft: ready,
+          draftStore: store,
+        ),
+      );
+      _size(tester, size);
+      await tester.pumpAndSettle();
+      final probe = find.text('Customer name');
+      await _keys(tester, LogicalKeyboardKey.keyS, control: true);
+      ScaffoldMessenger.of(tester.element(probe)).removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(find.text('Restore draft'), findsOneWidget);
+      final retry = find.text('Retry save with the SAME number');
+      expect(retry, findsOneWidget);
+      final step = stepArea(tester, probe);
+      final notices = stepArea(tester, find.text('Restore draft'));
+      // The notices take at most a third of the region between the step
+      // rail and the action bar; the step keeps the rest.
+      expect(notices, lessThanOrEqualTo((step + notices) / 3 + 0.5),
+          reason: 'notices $notices, step $step');
+      if (size.height >= 640) expect(step, greaterThanOrEqualTo(200));
+      await tester.ensureVisible(retry);
+      await tester.pumpAndSettle();
+      expect(retry.hitTestable(), findsOneWidget);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(fake.saveRetries, [null, 'MFLY-UMR-2026-0007']);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  for (final size in const [Size(390, 844), Size(1440, 900)]) {
+    testWidgets(
+        'T22 at ${size.width.toInt()}: the save toast floats above the '
+        'action bar, so its buttons stay in reach', (tester) async {
+      await pumpReady(tester);
+      _size(tester, size);
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
+      // The toast's own surface (the SnackBar widget spans its margin).
+      final toast = find
+          .descendant(
+              of: find.byType(SnackBar), matching: find.byType(Material))
+          .first;
+      expect(find.text('Quotation saved as MFLY-UMR-2026-0013.'),
+          findsOneWidget);
+      final next = find.widgetWithText(FilledButton, 'Next');
+      expect(tester.getRect(toast).bottom,
+          lessThanOrEqualTo(tester.getRect(next).top));
+      expect(next.hitTestable(), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+  }
+
+  double luminance(Color c) {
+    double ch(double v) => v <= 0.03928
+        ? v / 12.92
+        : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+    return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+  }
+
+  double contrast(Color a, Color b) {
+    final la = luminance(a), lb = luminance(b);
+    return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
+  }
+
+  Color ink(WidgetTester tester, Finder text) =>
+      tester.renderObject<RenderParagraph>(text).text.style!.color!;
+
+  testWidgets(
+      'T23 console dark mode: the leave dialog, "Start new (replaces that '
+      'draft)" and "Retry save with the SAME number" read at 4.5:1 or '
+      'better', (tester) async {
+    consoleBrightness.value = true;
+    addTearDown(() => consoleBrightness.value = false);
+    const night = ConsolePalette.night;
+    final store = storedOld({});
+    final fake = _Fake(saveMode: SaveMode.upsertFailedThenSuccess);
+    final ready = _draft(customer: 'New Customer');
+    await _pumpHost(
+      tester,
+      () => AdminQuotationBuilder(
+        viewer: _staff,
+        adapter: fake,
+        header: ready.header,
+        initialDraft: ready,
+        draftStore: store,
+      ),
+    );
+    await _keys(tester, LogicalKeyboardKey.keyS, control: true);
+    final startNew = find.text('Start new (replaces that draft)');
+    expect(contrast(ink(tester, startNew), night.ink50),
+        greaterThanOrEqualTo(4.5));
+    final retry = find.text('Retry save with the SAME number');
+    final errorGround =
+        Color.alphaBlend(night.error.withValues(alpha: .08), night.paper);
+    expect(contrast(ink(tester, retry), errorGround),
+        greaterThanOrEqualTo(4.5));
+
+    await _backArrow(tester);
+    expect(find.text(_leaveTitle), findsOneWidget);
+    final dialogGround = tester
+        .widget<Material>(find
+            .descendant(
+                of: find.byType(AlertDialog), matching: find.byType(Material))
+            .first)
+        .color!;
+    final body = find.textContaining('will be lost');
+    expect(contrast(ink(tester, body), dialogGround),
+        greaterThanOrEqualTo(4.5));
+    expect(contrast(ink(tester, find.text(_leaveTitle)), dialogGround),
+        greaterThanOrEqualTo(4.5));
+    expect(contrast(ink(tester, find.text('Keep editing')), dialogGround),
+        greaterThanOrEqualTo(4.5));
+    expect(
+        contrast(ink(tester, find.text('Leave without saving')), night.error),
+        greaterThanOrEqualTo(4.5));
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
