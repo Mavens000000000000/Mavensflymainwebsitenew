@@ -13,6 +13,9 @@
 ///             quotation never deletes it.
 ///   * T12, T13, T15b   G03-P2: the save result shows on every step,
 ///             with a toast that never repeats the result's words.
+///   * T14     G04-P29: vouchers issued this session stay listed across
+///             tab switches, per signed-in person, and show on their
+///             booking row.
 ///
 /// Every number, payload and price the fake returns is the fake's own;
 /// nothing here changes what the console sends.
@@ -29,6 +32,7 @@ import 'package:mavensfly/features/admin/quotation/admin_quotation_models.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_models.dart';
 import 'package:mavensfly/features/admin/quotation/quotation_adapter.dart';
 import 'package:mavensfly/features/admin/quotation/quotation_draft_store.dart';
+import 'package:mavensfly/features/admin/widgets/admin_quotation_button.dart';
 import 'package:mavensfly/features/admin/widgets/app_table.dart';
 
 // ── Fakes ────────────────────────────────────────────────────────────────
@@ -368,7 +372,10 @@ const _leaveTitle = 'Leave without saving?';
 void main() {
   // Tables remember their page per state key (KP-025); every test
   // starts from a fresh memory.
-  setUp(resetTableMemory);
+  setUp(() {
+    resetTableMemory();
+    resetIssuedThisSession();
+  });
 
   // ── T1, T2 · G04-P1: the quotations list reaches every row ───────────
 
@@ -977,5 +984,77 @@ void main() {
       }
     }
     await tester.pumpAndSettle();
+  });
+
+  // ── T14 · G04-P29: issued vouchers stay listed ───────────────────────
+
+  testWidgets(
+      'T14 a voucher issued here stays listed after switching tabs and '
+      'modules, shows on its booking row, and is not shown to another '
+      'person', (tester) async {
+    _size(tester, const Size(1600, 1100));
+    final fake = _Fake(bookingsRows: _sixtyBookings);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AdminQuotationModule(viewer: _staff, adapter: fake),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('BOOKINGS & VOUCHERS'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Issue voucher').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Issue voucher').last);
+    await tester.pumpAndSettle();
+    expect(fake.voucherCalls, 1);
+    expect(find.text('Issued this session'), findsOneWidget);
+    expect(
+      find.text('Vouchers issued here stay listed for re-download and '
+          'sharing until this page is reloaded. The full voucher log '
+          'stays in the system record — a console history view needs a '
+          'read action that does not exist yet.'),
+      findsOneWidget,
+    );
+
+    // The booking row shows the voucher under its number.
+    await tester.tap(find.text('CONFIRMED BOOKINGS'));
+    await tester.pumpAndSettle();
+    expect(find.text('MFLY-VCH-2026-0001'), findsOneWidget);
+    expect(find.byTooltip('Voucher issued this session'), findsOneWidget);
+
+    // Away to another module tab and back: still listed.
+    await tester.tap(find.text('QUOTATIONS'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('BOOKINGS & VOUCHERS'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('VOUCHERS'));
+    await tester.pumpAndSettle();
+    expect(find.text('Issued this session'), findsOneWidget);
+    expect(find.text('MFLY-VCH-2026-0001'), findsWidgets);
+
+    // Another person on the same open page sees none of them.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AdminQuotationBookings(
+            viewer: const StaffMember(
+              email: 'other@example.com',
+              name: 'Other User',
+              department: Department.superAdmin,
+            ),
+            adapter: fake,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Voucher issued this session'), findsNothing);
+    await tester.tap(find.text('VOUCHERS'));
+    await tester.pumpAndSettle();
+    expect(find.text('Issued this session'), findsNothing);
   });
 }
