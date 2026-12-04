@@ -42,7 +42,7 @@ The final build **`539b8b9`** (tree `fbcbcd56…`, local branch `release-r2`) wa
 | Saved runs (10:21:07 to 10:23:42) | 8 | 0.56 [0.42-0.74] | 0 / 0 | 14 |
 | Extra set, `/book/umrah-vip-7` (10:24:42 to 10:26:32) | 6 | 0.94 [0.27-1.04] | 1 / 0 | 15 |
 
-- **The load peak:** 4.69 at 10:17:11, falling to 1.03 by 10:19:11. It was read just after pair 4 of `/guides/rawdah-permit`, and the load stayed at or above 1.5 through pair 5 of that page and pairs 1 to 4 of `/` (until 10:18:31). The process sample at 10:17:18 showed nothing busy and a single Chrome process; the cause was not found.
+- **The load peak:** 4.69 at 10:17:11, falling to 1.03 by 10:19:11. It was read just after pair 4 of `/guides/rawdah-permit`, and the load stayed at or above 1.5 through pair 5 of that page and pairs 1 to 3 of `/` (until 10:18:31). The process sample at 10:17:18 showed nothing busy and a single Chrome process; the cause was not found.
 - **The `/book/umrah-vip-7` pairs** ran with the load at 1.15 to 1.70, higher than for the other pages apart from the peak. During the extra set it was 0.27 to 1.04.
 
 ### Results: today (8201) against the final build (8270), 5 runs each
@@ -145,7 +145,7 @@ Four of these pages were in the 11-page gate set above. Medians, release minus t
 
 - **Today's copy** gave the same bytes in both sets. Its medians moved between sets: first paint on `/` 0.75 then 0.81 s, on `/book/umrah-vip-7` 0.81 then 0.75 s; largest paint on `/book/umrah-economy-15` 3.98 s both times, on `/book/umrah-vip-7` 4.33 then 4.20 s.
 - **The release's medians:** `/book/umrah-economy-15` largest paint 3.38 then 3.23 s, with a narrower spread (3.15-3.58 then 3.23-3.53 s). `/book/umrah-vip-7` 3.23 then 3.29 s (3.15-3.98 then 3.23-3.29 s). `/` and `/visas` within 7 ms.
-- **Bytes against `dfb076e`:** +151 B on `/` and `/visas` (the larger `site.css`), +479 B on `/book/umrah-economy-15` and +455 B on `/book/umrah-vip-7` (`site.css` and the card markup). The 'Later build' section gives +310 and +286 B for these two pages, from two other local copies (8271 and 8272); the cause of the difference was not looked into.
+- **Bytes against `dfb076e`:** +151 B on `/` and `/visas` (the larger `site.css`), +479 B on `/book/umrah-economy-15` and +455 B on `/book/umrah-vip-7` (`site.css` and the card markup). The 'Later build' section gives +310 and +286 B for these two pages, from two other local copies (8271 and 8272); 8272's server sent different cache headers (see 'Later build'), which explains the difference.
 - **`/book/umrah-executive-10`, `/destinations` and `/guides/rawdah-permit`** were not in the 11-page set. For `/book/umrah-executive-10`, the third fix round's pairs gave `dfb076e` and `539b8b9` the same medians (first paint 0.90 s, largest paint 3.68 s), with a layout shift of 0.098 in two of five `dfb076e` runs.
 - **`/destinations` and `/guides/rawdah-permit`:** their HTML is the same in `dfb076e` and `539b8b9`; only `site.css` differs.
 
@@ -173,7 +173,7 @@ node $SP/r2/release4/lh-work/saved.mjs $SP/r2/release4/lh/saved <the same 7 page
 
 The gate above measured `dfb076e`. The next build, **`539b8b9`** (tree `fbcbcd56…`, local branch `release-r2`; `dfb076e` is kept as `release-r2-build4`), differs from it in five files only: the three booking pages (the package card is in the page from the start), `main.js` (the card photograph gets `loading="lazy"`) and `site.css` (C6 focus and spacing rules; 24,805 to 24,957 B as sent, +152 B). Only the three booking pages were measured again; the other eight pages of the gate were not.
 
-- **Tool and settings:** Lighthouse 12.8.2, default mobile settings, performance only, `$SP/r2/fix3/lh/lhpair.mjs` (Chrome resolves no host but 127.0.0.1; the same 5 analytics patterns blocked). 5 alternated pairs per page, `dfb076e` (port 8271) first in each pair, `539b8b9` (port 8272, the same tree) second.
+- **Tool and settings:** Lighthouse 12.8.2, default mobile settings, performance only, `$SP/r2/fix3/lh/lhpair.mjs` (Chrome resolves no host but 127.0.0.1; the same 5 analytics patterns blocked). 5 alternated pairs per page, `dfb076e` (port 8271) first in each pair, `539b8b9` (port 8272, serving the same files, but with its server set up from an `nginx.conf` that still named release version 20261203.3, so it sent the versioned stylesheet and scripts with `Cache-Control: no-store`; this explains the byte differences against the final measurement on 8270) second.
 - **Quiet machine:** pause file `$SP/console/b01/SPEED_RUNNING` created at 09:11:00 and removed at 09:20:27; the runs started after two 1-minute load readings under 1.0 (0.40 and 0.15).
 
 | Page | Largest paint, median: dfb076e / 539b8b9 | Per run, dfb076e | Per run, 539b8b9 | First paint, median | Layout shift per run, dfb076e | Layout shift per run, 539b8b9 |
