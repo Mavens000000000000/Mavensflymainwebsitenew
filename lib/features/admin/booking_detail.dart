@@ -29,6 +29,7 @@ import '../../data/admin_api.dart';
 import 'booking_repo.dart';
 import 'voucher_action.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 Future<void> showBookingDetail(BuildContext context, String number) =>
     showDialog<void>(
@@ -418,9 +419,16 @@ class BookingDetailDialog extends ConsumerWidget {
             _TaskTile(
               task: t,
               now: now,
+              // Awaited through runGuarded: the setTask future used
+              // to be discarded by the tile, so a failed tick
+              // vanished without a word (audit H-16).
               onSet: canManage
-                  ? (state, reason) =>
-                      repo.setTask(b, t.code, state, waivedReason: reason)
+                  ? (state, reason) async {
+                      await runGuarded(
+                          context,
+                          () => repo.setTask(b, t.code, state,
+                              waivedReason: reason));
+                    }
                   : null,
             ),
         ]),
@@ -466,20 +474,22 @@ class BookingDetailDialog extends ConsumerWidget {
   Future<void> _editComponent(BuildContext context, BookingRepo repo,
       ConfirmedBooking b, BookingComponent? existing,
       {bool showCosts = false}) async {
-    final saved = await showDialog<BookingComponent>(
+    // The write runs INSIDE the dialog (via onSave) and the dialog
+    // closes only when it lands. Before, the dialog popped first
+    // and this write ran unguarded — a failure left the operator
+    // looking at a closed dialog and an unchanged booking, with no
+    // message anywhere.
+    await showDialog<void>(
       context: context,
       builder: (_) => _ComponentEditor(
         existing: existing,
         nextId: 'c${b.components.length + 1}',
         showCosts: showCosts,
+        onSave: (saved) => existing == null
+            ? repo.addComponent(b, saved)
+            : repo.updateComponent(b, saved),
       ),
     );
-    if (saved == null) return;
-    if (existing == null) {
-      await repo.addComponent(b, saved);
-    } else {
-      await repo.updateComponent(b, saved);
-    }
   }
 
   Future<void> _cancel(
@@ -487,57 +497,111 @@ class BookingDetailDialog extends ConsumerWidget {
     final reason = TextEditingController();
     final penalty = TextEditingController(text: '0');
     final refund = TextEditingController(text: '0');
+    // Parsed inside the dialog, before it closes: a comma-typed
+    // "25,000" used to reach `int.tryParse ?? 0` after the pop and
+    // the refund obligation silently became Rs 0.
+    var penaltyPkr = 0;
+    var refundDuePkr = 0;
+    String? error;
     final go = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel this booking?'),
-        content: SizedBox(
-          width: dialogWidth(context, 420),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(
-                'The booking stops being chased and drops off every board '
-                '— except the refund list, which is the point of asking '
-                'these two numbers.',
-                style: AppType.bodySmall()),
-            const SizedBox(height: AppSpace.md),
-            TextField(
-                controller: reason,
-                decoration: const InputDecoration(
-                    labelText: 'Reason', isDense: true)),
-            TextField(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: const Text('Cancel this booking?'),
+          content: SizedBox(
+            width: dialogWidth(context, 420),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                  'The booking stops being chased and drops off every board '
+                  '— except the refund list, which is the point of asking '
+                  'these two numbers.',
+                  style: AppType.bodySmall()),
+              const SizedBox(height: AppSpace.md),
+              TextField(
+                  controller: reason,
+                  decoration: const InputDecoration(
+                      labelText: 'Reason', isDense: true)),
+              const SizedBox(height: AppSpace.sm),
+              MoneyField(
+                label: 'Supplier penalty (PKR)',
                 controller: penalty,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: 'Supplier penalty (PKR)', isDense: true)),
-            TextField(
+                hintText: 'e.g. 25,000',
+              ),
+              const SizedBox(height: AppSpace.sm),
+              MoneyField(
+                label: 'Refund owed to the customer (PKR)',
                 controller: refund,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: 'Refund owed to the customer (PKR)',
-                    helperText: 'Zero is a real answer. Leaving it blank '
-                        'is how a refund goes unpaid.',
-                    helperMaxLines: 2,
-                    isDense: true)),
-          ]),
+                hintText: 'e.g. 25,000',
+              ),
+              Text(
+                  'Zero is a real answer. Leaving it blank '
+                  'is how a refund goes unpaid.',
+                  style: AppType.bodySmall(color: cc.textTertiary)),
+              if (error != null)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: AppSpace.sm),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.sm, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: cc.error.withValues(alpha: .08),
+                    border: Border.all(
+                        color: cc.error.withValues(alpha: .45)),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Row(children: [
+                    Icon(Icons.error_outline, size: 16, color: cc.error),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(error!,
+                          style: AppType.bodySmall(color: cc.error)
+                              .copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                  ]),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Keep it')),
+            FilledButton(
+                style:
+                    FilledButton.styleFrom(backgroundColor: cc.error),
+                onPressed: () {
+                  final p = parseMoneyInput(penalty.text);
+                  if (!p.isValid) {
+                    setLocal(() =>
+                        error = 'Supplier penalty: ${p.error}');
+                    return;
+                  }
+                  final r = parseMoneyInput(refund.text);
+                  if (!r.isValid) {
+                    setLocal(() => error =
+                        'Refund owed to the customer: ${r.error}');
+                    return;
+                  }
+                  penaltyPkr = p.value ?? 0;
+                  refundDuePkr = r.value ?? 0;
+                  Navigator.pop(context, true);
+                },
+                child: const Text('Cancel booking')),
+          ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Keep it')),
-          FilledButton(
-              style:
-                  FilledButton.styleFrom(backgroundColor: cc.error),
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Cancel booking')),
-        ],
       ),
     );
-    if (go != true) return;
-    await repo.cancel(
-      b,
-      reason: reason.text.trim(),
-      penaltyPkr: int.tryParse(penalty.text.trim()) ?? 0,
-      refundDuePkr: int.tryParse(refund.text.trim()) ?? 0,
+    if (go != true || !context.mounted) return;
+    // Guarded: a failed write now says so instead of dying as an
+    // unhandled async error after the dialog closed.
+    await runGuarded(
+      context,
+      () => repo.cancel(
+        b,
+        reason: reason.text.trim(),
+        penaltyPkr: penaltyPkr,
+        refundDuePkr: refundDuePkr,
+      ),
+      success: 'Booking ${b.number} cancelled.',
     );
   }
 }
@@ -802,9 +866,17 @@ class _Timeline extends StatelessWidget {
 /// Add or edit one service, rendered entirely from its spec.
 class _ComponentEditor extends StatefulWidget {
   const _ComponentEditor(
-      {this.existing, required this.nextId, this.showCosts = false});
+      {this.existing,
+      required this.nextId,
+      this.showCosts = false,
+      required this.onSave});
   final BookingComponent? existing;
   final String nextId;
+
+  /// The write, run before the dialog closes. Throwing keeps the
+  /// dialog open with the reason shown — a closed dialog must mean
+  /// the save landed.
+  final Future<void> Function(BookingComponent) onSave;
 
   /// Behind `accounts.costing`. When false the cost input is not drawn
   /// and the stored figure is carried through untouched — hidden is not
@@ -836,6 +908,18 @@ class _ComponentEditorState extends State<_ComponentEditor> {
   late final Map<String, String> _choices = {};
   late List<BookingDeadline> _deadlines =
       [...?widget.existing?.deadlines];
+  String _error = '';
+  bool _saving = false;
+  final _scroll = ScrollController();
+
+  void _showError(String message) {
+    setState(() => _error = message);
+    if (_scroll.hasClients) {
+      _scroll.animateTo(0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut);
+    }
+  }
 
   @override
   void initState() {
@@ -856,6 +940,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     for (final c in [..._fields.values, _ref, _supplier, _cost, _sell, _pax]) {
       c.dispose();
     }
@@ -872,7 +957,30 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       content: SizedBox(
         width: dialogWidth(context, 520),
         child: SingleChildScrollView(
+          controller: _scroll,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (_error.isNotEmpty)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: AppSpace.sm),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.sm, vertical: 8),
+                decoration: BoxDecoration(
+                  color: cc.error.withValues(alpha: .08),
+                  border:
+                      Border.all(color: cc.error.withValues(alpha: .45)),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: Row(children: [
+                  Icon(Icons.error_outline, size: 16, color: cc.error),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(_error,
+                        style: AppType.bodySmall(color: cc.error)
+                            .copyWith(fontWeight: FontWeight.w700)),
+                  ),
+                ]),
+              ),
             if (widget.existing == null)
               DropdownButtonFormField<String>(
                 initialValue: _kind,
@@ -916,7 +1024,7 @@ class _ComponentEditorState extends State<_ComponentEditor> {
                 (d) => setState(() => _start = d)),
             if (spec.wantsEnd)
               _dateRow(spec.endLabel, _end, (d) => setState(() => _end = d)),
-            Row(children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
                   child: TextField(
                       controller: _pax,
@@ -926,19 +1034,21 @@ class _ComponentEditorState extends State<_ComponentEditor> {
               if (widget.showCosts) ...[
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
-                    child: TextField(
+                    // The shared money field: "150,000" parses as
+                    // 150000 with a live preview. The old plain field
+                    // fed `int.tryParse ?? 0` — a comma-typed cost
+                    // saved as Rs 0 and the dialog closed over it.
+                    child: MoneyField(
+                        label: 'Cost (PKR)',
                         controller: _cost,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Cost (PKR)', isDense: true))),
+                        hintText: 'e.g. 150,000')),
               ],
               const SizedBox(width: AppSpace.sm),
               Expanded(
-                  child: TextField(
+                  child: MoneyField(
+                      label: 'Selling (PKR)',
                       controller: _sell,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                          labelText: 'Selling (PKR)', isDense: true))),
+                      hintText: 'e.g. 175,000')),
             ]),
             const SizedBox(height: AppSpace.sm),
             for (final f in spec.fields) _field(f),
@@ -949,9 +1059,11 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: _saving ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
-        FilledButton(onPressed: _save, child: const Text('Save')),
+        FilledButton(
+            onPressed: _saving ? null : _save,
+            child: Text(_saving ? 'Saving…' : 'Save')),
       ],
     );
   }
@@ -1146,7 +1258,42 @@ class _ComponentEditorState extends State<_ComponentEditor> {
     if (picked != null) setState(() => _deadlines = [..._deadlines, picked]);
   }
 
-  void _save() {
+  Future<void> _save() async {
+    // The one money parser for all three numbers. Empty still means
+    // "none recorded" (0), as before — but an amount that cannot be
+    // read now stops the save with the reason on screen instead of
+    // storing Rs 0 under a dialog that closed as if it worked.
+    final paxP = parseMoneyInput(_pax.text);
+    if (!paxP.isValid) {
+      _showError('Travellers: ${paxP.error}');
+      return;
+    }
+    final costP = parseMoneyInput(_cost.text);
+    if (!costP.isValid) {
+      _showError('Cost (PKR): ${costP.error}');
+      return;
+    }
+    final sellP = parseMoneyInput(_sell.text);
+    if (!sellP.isValid) {
+      _showError('Selling (PKR): ${sellP.error}');
+      return;
+    }
+    // Required spec fields, the same rule the quick-add dialog
+    // enforces: a component saved without its identifying fields
+    // is a hole nobody can chase.
+    final spec = bookingSpecFor(_kind);
+    final missing = [
+      for (final f in spec.fields)
+        if (f.required &&
+            (f.kind == BookingFieldKind.choice
+                ? (_choices[f.key] ?? '').trim().isEmpty
+                : (_fields[f.key]?.text ?? '').trim().isEmpty))
+          f.label,
+    ];
+    if (missing.isNotEmpty) {
+      _showError('${spec.label} still needs: ${missing.join(', ')}.');
+      return;
+    }
     final c = BookingComponent(
       id: widget.existing?.id ?? widget.nextId,
       kind: _kind,
@@ -1155,9 +1302,9 @@ class _ComponentEditorState extends State<_ComponentEditor> {
       supplierRef: _ref.text.trim(),
       startAt: _start,
       endAt: _end,
-      pax: int.tryParse(_pax.text.trim()) ?? 0,
-      costPkr: int.tryParse(_cost.text.trim()) ?? 0,
-      sellPkr: int.tryParse(_sell.text.trim()) ?? 0,
+      pax: paxP.value ?? 0,
+      costPkr: costP.value ?? 0,
+      sellPkr: sellP.value ?? 0,
       deadlines: _deadlines,
       fields: {
         for (final e in _fields.entries)
@@ -1168,6 +1315,20 @@ class _ComponentEditorState extends State<_ComponentEditor> {
           ? (widget.existing?.confirmedAt ?? DateTime.now().toUtc())
           : null,
     );
-    Navigator.pop(context, c);
+    // The write lands before the dialog closes. On failure the
+    // dialog stays open, input intact, reason on screen.
+    setState(() {
+      _saving = true;
+      _error = '';
+    });
+    try {
+      await widget.onSave(c);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showError('Not saved — nothing was written. $e');
+      return;
+    }
+    if (mounted) Navigator.pop(context);
   }
 }

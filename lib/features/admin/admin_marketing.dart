@@ -30,6 +30,7 @@ import 'admin_providers.dart';
 import 'campaign_form_panel.dart';
 import 'campaign_routing_panel.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 /// Routing lives in its own staff-only collection (it must never ride
 /// on the publicly readable campaign document), so the console reads it
@@ -72,6 +73,12 @@ class AdminMarketingSection extends ConsumerStatefulWidget {
 /// Routing joined in from the staff-only collection, by slug.
 Map<String, CampaignRouting> _routingBySlug = const {};
 
+/// Whether [campaignRoutingProvider] has emitted at least once. Until
+/// it has, [_routingBySlug] is empty because nothing has arrived yet —
+/// not because no campaign is routed. Badges must say "loading", never
+/// "no routing", and the editor must not write routing it never loaded.
+bool _routingStreamLoaded = false;
+
 class _AdminMarketingSectionState
     extends ConsumerState<AdminMarketingSection> {
   String _filter = 'all';
@@ -107,6 +114,7 @@ class _AdminMarketingSectionState
         'marketing.manage');
     final routingAsync = ref.watch(campaignRoutingProvider);
     _routingReadable = !routingAsync.hasError;
+    _routingStreamLoaded = routingAsync.hasValue;
     _routingBySlug = routingAsync.value ?? const {};
     final visible = [
       for (final p in pages)
@@ -139,32 +147,60 @@ class _AdminMarketingSectionState
           ],
         ),
         const SizedBox(height: AppSpace.sm),
-        Wrap(spacing: 6, children: [
-          for (final f in ['all', 'live', 'draft', 'published', 'paused',
-            'archived'])
-            ChoiceChip(
-              label: Text(f, style: const TextStyle(fontSize: 12)),
-              selected: _filter == f,
-              onSelected: (_) => setState(() => _filter = f),
-            ),
-        ]),
+        // Status filter as the spec's segmented pill group (B2), with
+        // live counts — the same grammar as the Quotations list.
+        SegmentedFilter(
+          options: [
+            for (final (value, label) in const [
+              ('all', 'All'),
+              ('live', 'Live'),
+              ('draft', 'Draft'),
+              ('published', 'Published'),
+              ('paused', 'Paused'),
+              ('archived', 'Archived'),
+            ])
+              SegmentedOption(label,
+                  count: value == 'all'
+                      ? pages.length
+                      : value == 'live'
+                          ? pages.where((p) => p.liveNow).length
+                          : pages.where((p) => p.status == value).length),
+          ],
+          selectedIndex: const [
+            'all', 'live', 'draft', 'published', 'paused', 'archived'
+          ].indexOf(_filter),
+          onChanged: (i) => setState(() => _filter = const [
+                'all', 'live', 'draft', 'published', 'paused', 'archived'
+              ][i]),
+        ),
         const SizedBox(height: AppSpace.md),
         Expanded(
           child: visible.isEmpty
-              ? EmptyState(
-                  icon: Icons.campaign_outlined,
-                  title: 'No campaigns yet',
-                  message: 'The Saudi Promo Tickets page runs on its '
-                      'built-in defaults until you create its campaign '
-                      'here and take over the content.',
-                  action: _canManage
-                      ? FilledButton.icon(
-                          icon: const Icon(Icons.add, size: 17),
-                          label: const Text('Create Saudi Promo campaign'),
-                          onPressed: () => _createSaudiSeed(context),
-                        )
-                      : null,
-                )
+              // Two different empties (spec §3): no campaigns exist at
+              // all (offer the seed), or campaigns exist and the status
+              // filter is hiding them (no create action — it would
+              // invite a duplicate of a campaign that already exists).
+              ? (pages.isEmpty
+                  ? EmptyState.noneExist(
+                      icon: Icons.campaign_outlined,
+                      title: 'No campaigns yet',
+                      message: 'The Saudi Promo Tickets page runs on its '
+                          'built-in defaults until you create its campaign '
+                          'here and take over the content.',
+                      action: _canManage
+                          ? FilledButton.icon(
+                              icon: const Icon(Icons.add, size: 17),
+                              label:
+                                  const Text('Create Saudi Promo campaign'),
+                              onPressed: () => _createSaudiSeed(context),
+                            )
+                          : null,
+                    )
+                  : EmptyState.noMatch(
+                      title: 'No campaigns in this view',
+                      message: 'Campaigns exist, but none match the '
+                          '"$_filter" filter. Pick another filter above.',
+                    ))
               : ListView.separated(
                   itemCount: visible.length,
                   separatorBuilder: (_, _) =>
@@ -190,21 +226,19 @@ class _AdminMarketingSectionState
                 .copyWith(fontSize: 10)),
       );
     }
+    if (!_routingStreamLoaded) {
+      return Tooltip(
+        message: 'Loading vendor routing…',
+        child: StatusChip.custom('Routing…',
+            foreground: cc.textTertiary,
+            background: cc.textTertiary.withValues(alpha: .10)),
+      );
+    }
     final r = _routingBySlug[p.slug];
     final ok = r != null && r.isConfigured;
-    final color = ok ? cc.success : cc.error;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        // ignore: deprecated_member_use
-        color: color.withOpacity(.10),
-        border: Border.all(color: color),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(ok ? 'ROUTED' : 'NO ROUTING',
-          style: AppType.bodySmall(color: color)
-              .copyWith(fontSize: 10, fontWeight: FontWeight.w700)),
-    );
+    return ok
+        ? const StatusChip.confirmed('Routed')
+        : const StatusChip.cancelled('No routing');
   }
 
   /// WHICH FORM THE PUBLIC PAGE WILL ACTUALLY DRAW — and a warning when
@@ -219,7 +253,7 @@ class _AdminMarketingSectionState
   /// document at all, and those pages keep drawing the flight form
   /// until someone opens and re-saves them. Silently. This says so.
   Widget? _formPill(MarketingPage p) {
-    if (!_routingReadable) return null;
+    if (!_routingReadable || !_routingStreamLoaded) return null;
     final r = _routingBySlug[p.slug];
     if (r == null) return null;
     final mirrored = p.serviceKey.trim();
@@ -245,22 +279,14 @@ class _AdminMarketingSectionState
               'set up as "${r.serviceKey}". Open it and press Save — '
               'nothing else needs changing.'
           : 'The form a visitor to /promo/${p.slug} is asked to fill in.',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .10),
-          border: Border.all(color: color.withValues(alpha: .6)),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(label,
-            style: AppType.bodySmall(color: color)
-                .copyWith(fontSize: 10, fontWeight: FontWeight.w700)),
-      ),
+      child: StatusChip.custom(label,
+          foreground: color, background: color.withValues(alpha: .10)),
     );
   }
 
   String _routingSummary(MarketingPage p) {
     if (!_routingReadable) return '';
+    if (!_routingStreamLoaded) return ' · loading routing…';
     final r = _routingBySlug[p.slug];
     if (r == null) return ' · routing not set up';
     final bits = <String>[
@@ -272,25 +298,14 @@ class _AdminMarketingSectionState
   }
 
   Widget _statusPill(MarketingPage p) {
-    final (label, color) = p.liveNow
-        ? ('LIVE', cc.success)
-        : switch (p.status) {
-            'draft' => ('DRAFT', cc.textTertiary),
-            'published' => ('SCHEDULED / WINDOW', cc.gold700),
-            'paused' => ('PAUSED', cc.error),
-            'archived' => ('ARCHIVED', cc.textTertiary),
-            _ => (p.status.toUpperCase(), cc.textSecondary),
-          };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .1),
-        border: Border.all(color: color.withValues(alpha: .5)),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(label,
-          style: AppType.eyebrow(color: color).copyWith(fontSize: 9)),
-    );
+    if (p.liveNow) return const StatusChip.confirmed('Live');
+    return switch (p.status) {
+      'draft' => const StatusChip.draft('Draft'),
+      'published' => const StatusChip.followUp('Scheduled / window'),
+      'paused' => const StatusChip.cancelled('Paused'),
+      'archived' => const StatusChip.draft('Archived'),
+      _ => StatusChip.draft(p.status),
+    };
   }
 
   Widget _pageCard(MarketingPage p) {
@@ -476,6 +491,7 @@ class _AdminMarketingSectionState
       return;
     }
     final db = FirebaseFirestore.instance;
+    try {
     final target = db.collection('marketingPages').doc(slug);
     if ((await target.get()).exists) {
       if (mounted) {
@@ -544,6 +560,14 @@ class _AdminMarketingSectionState
         'slugs': FieldValue.arrayUnion([slug]),
       }, SetOptions(merge: true));
     await batch.commit();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text('Duplicate failed — nothing was copied. $e')));
+      }
+      return;
+    }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content:
@@ -561,6 +585,7 @@ class _AdminMarketingSectionState
     // screen while 2.5 MB of engine downloads. The page worked and was
     // simply slow, which is the failure nobody reports.
     final db = FirebaseFirestore.instance;
+    try {
     await (db.batch()
           ..set(
               db.collection('marketingPages').doc('saudi-promo-tickets'),
@@ -610,14 +635,28 @@ class _AdminMarketingSectionState
             'updatedAt': DateTime.now().toUtc().toIso8601String(),
           }, SetOptions(merge: true)))
         .commit();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text('Could not create the Saudi Promo campaign — '
+                'nothing was saved. $e')));
+      }
+      return;
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Saudi Promo campaign created — it runs on its '
+              'built-in defaults until you edit it.')));
+    }
   }
 
   void _edit(BuildContext context, MarketingPage? existing) {
     // NOT barrier-dismissible: this is a ~60-field editor, and one
     // click on the dim background used to discard everything typed
     // since open — while the save path went to elaborate lengths to
-    // never lose a keystroke. Escape/Cancel still close it (the editor
-    // itself asks about unsaved changes).
+    // never lose a keystroke. Escape/Cancel still close it without
+    // saving (there is no unsaved-changes prompt yet).
     showDialog<void>(
         context: context,
         barrierDismissible: false,
@@ -643,6 +682,22 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
   late CampaignRouting _routing = widget.existing?.routing ??
       _routingBySlug[widget.existing?.slug ?? ''] ??
       const CampaignRouting();
+
+  /// Whether the routing stream had emitted when this editor opened.
+  /// `MarketingPage.fromMap` never sets `routing`, so before the first
+  /// emit [_routing] above is the empty default — and saving it would
+  /// overwrite `campaignRouting/{slug}` with mode `none`, silently
+  /// un-routing a live campaign. When this is false (existing campaign
+  /// only) and the operator never touched the routing panel, _save
+  /// skips the routing write entirely. New campaigns always write:
+  /// there is no live routing to wipe.
+  late final bool _routingLoadedAtOpen =
+      widget.existing == null || _routingStreamLoaded;
+
+  /// Set the moment the routing panel reports a change, so an
+  /// intentional routing edit is still saved even when the stream had
+  /// not emitted at open.
+  bool _routingEdited = false;
   late final Map<String, TextEditingController> _c = {};
   late final _slug = TextEditingController(
       text: widget.existing?.slug ?? '');
@@ -658,11 +713,11 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       text: widget.existing?.endAt?.toLocal().toString().substring(0, 16) ??
           '');
   late final _seoTitle = TextEditingController(
-      text: widget.existing?.seo['title'] as String? ?? '');
+      text: '${widget.existing?.seo['title'] ?? ''}');
   late final _seoDesc = TextEditingController(
-      text: widget.existing?.seo['description'] as String? ?? '');
+      text: '${widget.existing?.seo['description'] ?? ''}');
   late final _seoOg = TextEditingController(
-      text: widget.existing?.seo['ogImage'] as String? ?? '');
+      text: '${widget.existing?.seo['ogImage'] ?? ''}');
   /// NEW campaigns start hidden from search. An ad landing page is
   /// reached by the ad, not by a crawl, and nothing on this site links
   /// to /promo/* — so an indexable campaign page is an ORPHAN by the
@@ -674,11 +729,12 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       ? true
       : widget.existing!.seo['noindex'] == true;
   late final _trust = TextEditingController(
-      text: (_draft['trust'] as List? ?? const []).join('\n'));
+      text: (_draft['trust'] is List ? _draft['trust'] as List : const [])
+          .join('\n'));
   late final _faqs = TextEditingController(
       text: [
-    for (final f in (_draft['faqs'] as List? ?? const []))
-      '${(f as Map)['q']} || ${f['a']}'
+    for (final f in (_draft['faqs'] is List ? _draft['faqs'] as List : const []))
+      if (f is Map) '${f['q'] ?? ''} || ${f['a'] ?? ''}'
   ].join('\n'));
 
   Map<String, dynamic> get _draft {
@@ -812,7 +868,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
   TextEditingController _ctl(String key) => _c.putIfAbsent(
       key,
       () =>
-          TextEditingController(text: _draft[key] as String? ?? ''));
+          TextEditingController(text: '${_draft[key] ?? ''}'));
 
   @override
   void dispose() {
@@ -1032,10 +1088,29 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
         pageMap.remove('waClicks');
         pageMap.remove('leads');
       }
+      // Routing-wipe guard: if the routing stream had not emitted when
+      // this editor opened and the panel was never touched, _routing
+      // is the empty default. Writing it would un-route the live
+      // campaign, so skip the routing document — and keep the page's
+      // stored serviceKey mirror instead of the default's key.
+      final skipRoutingWrite = widget.existing != null &&
+          !_routingLoadedAtOpen &&
+          !_routingEdited;
+      if (skipRoutingWrite) {
+        final existingKey = widget.existing!.serviceKey.trim();
+        if (existingKey.isEmpty) {
+          pageMap.remove('serviceKey');
+        } else {
+          pageMap['serviceKey'] = existingKey;
+        }
+      }
       final batch = db.batch()
-        ..set(ref, pageMap, SetOptions(merge: true))
-        ..set(db.collection('campaignRouting').doc(slug),
-            docs.routing, SetOptions(merge: true))
+        ..set(ref, pageMap, SetOptions(merge: true));
+      if (!skipRoutingWrite) {
+        batch.set(db.collection('campaignRouting').doc(slug),
+            docs.routing, SetOptions(merge: true));
+      }
+      batch
         // The public slugs-only pointer the build-time prerenderer
         // reads (anonymous `list` is closed on this collection, and
         // slugs are already public — they are the ad URLs). Saving a
@@ -1146,10 +1221,24 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
           // Procurement identity FIRST: an operator setting up a promo
           // needs to see "this reaches nobody yet" before spending ten
           // minutes on copy.
+          if (widget.existing != null && !_routingLoadedAtOpen)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                  'Vendor routing had not loaded when this editor '
+                  'opened, so the panel below may not show the live '
+                  'routing. Saving now keeps the current routing '
+                  'unchanged — close and reopen to edit routing.',
+                  style: AppType.bodySmall(color: cc.warning)
+                      .copyWith(fontSize: 11.5)),
+            ),
           CampaignRoutingPanel(
             slug: widget.existing?.slug ?? _slug.text.trim(),
             initial: _routing,
-            onChanged: (r) => setState(() => _routing = r),
+            onChanged: (r) => setState(() {
+              _routing = r;
+              _routingEdited = true;
+            }),
           ),
           const Divider(height: 24),
           // Right below routing, because the service chosen there is
@@ -1367,7 +1456,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                     helperMaxLines: 3,
                     helperStyle: _fareMismatchHint(ctl) == null
                         ? null
-                        : const TextStyle(color: Color(0xFFB26A00)),
+                        : TextStyle(color: cc.warning),
                     isDense: true),
               ),
             ),
@@ -1533,7 +1622,8 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed:
+                _saving ? null : () => Navigator.pop(context),
             child: const Text('Cancel')),
         FilledButton(
             onPressed: _saving ? null : _save,

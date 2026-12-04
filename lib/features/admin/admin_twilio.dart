@@ -19,6 +19,7 @@ import '../../data/admin_api.dart';
 import '../../data/notifications.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 class AdminTwilioSetup extends ConsumerStatefulWidget {
   const AdminTwilioSetup({super.key});
@@ -193,11 +194,10 @@ class _AdminTwilioSetupState extends ConsumerState<AdminTwilioSetup> {
                   'Connect the company WhatsApp channel — everything '
                   'is configured here, nothing on the command line.',
               actions: [
-                StatusPill(
-                    configured
-                        ? 'configured · SID …$sidTail'
-                        : 'not configured',
-                    configured ? cc.success : cc.error),
+                configured
+                    ? StatusChip.confirmed(
+                        'Configured · SID …$sidTail')
+                    : const StatusChip.cancelled('Not configured'),
               ],
             ),
             const SizedBox(height: AppSpace.md),

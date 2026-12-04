@@ -1,9 +1,19 @@
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../app_messenger.dart';
 import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 import 'xlsx.dart';
+
+export 'pdf_deliver.dart' show runPdfGuarded;
+
+/// One spreadsheet at a time, like [runPdfGuarded] for PDFs: the
+/// ~18 export buttons are fire-and-forget tear-offs with no busy
+/// flag of their own, so the guard lives in the one helper they all
+/// share (audit N-1). A press that arrives while a sheet is being
+/// built is told to wait; the running export is never disturbed.
+bool _sheetInFlight = false;
 
 /// The Excel download — a real `.xlsx`.
 ///
@@ -26,23 +36,45 @@ import 'xlsx.dart';
 /// that knows better can still pass [types].
 Future<void> exportSheet(
     String filename, List<String> headers, List<List<String>> rows,
-    {String? sheetName, String? title, List<XlsxType>? types}) {
+    {String? sheetName, String? title, List<XlsxType>? types}) async {
+  if (_sheetInFlight) {
+    showRootSnack('A spreadsheet is already being prepared. '
+        'Please wait for it to finish.');
+    return;
+  }
   // Callers passed `.csv` names for years; the extension decides what a
   // double-click opens, so it is corrected here once rather than at
   // every call site.
   final base = filename.endsWith('.csv')
       ? filename.substring(0, filename.length - 4)
       : filename;
-  return exportXlsx(
-    base,
-    XlsxSheet(
-      name: safeSheetName(sheetName ?? _sheetNameFrom(base)),
-      title: title ?? '',
-      headers: headers,
-      rows: rows,
-      types: types ?? inferTypes(headers, rows),
-    ),
-  );
+  final name = base.endsWith('.xlsx') ? base : '$base.xlsx';
+  _sheetInFlight = true;
+  showRootSnack('Preparing the spreadsheet…',
+      duration: const Duration(seconds: 20));
+  try {
+    await exportXlsx(
+      base,
+      XlsxSheet(
+        name: safeSheetName(sheetName ?? _sheetNameFrom(base)),
+        title: title ?? '',
+        headers: headers,
+        rows: rows,
+        types: types ?? inferTypes(headers, rows),
+      ),
+    );
+  } catch (_) {
+    // Plain words only — no raw exception text for the operator.
+    // Rethrown after the message (the deliverPdf pattern) so a caller
+    // that awaits — AppTable shows its own "Exported N rows" only on
+    // success — never claims a failed export worked.
+    showRootSnack('Could not build the spreadsheet. Please try again.',
+        error: true);
+    rethrow;
+  } finally {
+    _sheetInFlight = false;
+  }
+  showRootSnack('Saved $name to your downloads.');
 }
 
 /// `mavensfly-leads-2026-08-24` → `Leads`. A tab called

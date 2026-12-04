@@ -18,6 +18,8 @@ import '../../data/notifications.dart'
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_notify_matrix.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 /// Currency conversion rates (PKR per 1 unit) used for indicative display
 /// prices on the website (settings/currency).
@@ -36,6 +38,10 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
   final _aed = TextEditingController();
   bool _loaded = false;
   bool _saving = false;
+  String? _usdError;
+  String? _sarError;
+  String? _gbpError;
+  String? _aedError;
 
   @override
   void dispose() {
@@ -47,17 +53,63 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
   }
 
   Future<void> _save() async {
+    // A typo used to parse to null and be dropped from the payload,
+    // so the card said "saved" while the site kept the old rate
+    // (audit M-7). Non-empty garbage now refuses with the reason on
+    // the field; an empty field still means "keep the saved rate"
+    // (the key is simply not sent, and the write merges). Rates
+    // divide display prices, so 0 is refused too.
+    final parsed = {
+      'usd': parseDecimalInput(_usd.text),
+      'sar': parseDecimalInput(_sar.text),
+      'gbp': parseDecimalInput(_gbp.text),
+      'aed': parseDecimalInput(_aed.text),
+    };
+    String? rateError(DecimalParseResult r) {
+      if (r.isEmpty) return null;
+      if (!r.isValid) return r.error;
+      if (r.value! <= 0) return 'Rate must be above 0.';
+      return null;
+    }
+
+    final errors = {
+      for (final e in parsed.entries) e.key: rateError(e.value)
+    };
+    if (errors.values.any((e) => e != null)) {
+      setState(() {
+        _usdError = errors['usd'];
+        _sarError = errors['sar'];
+        _gbpError = errors['gbp'];
+        _aedError = errors['aed'];
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Nothing was saved — fix the highlighted rate.')));
+      return;
+    }
     setState(() => _saving = true);
     try {
       await ref.read(adminRepoProvider).saveCurrency({
-        'usd': double.tryParse(_usd.text.trim()),
-        'sar': double.tryParse(_sar.text.trim()),
-        'gbp': double.tryParse(_gbp.text.trim()),
-        'aed': double.tryParse(_aed.text.trim()),
-      }..removeWhere((_, v) => v == null));
+        for (final e in parsed.entries)
+          if (!e.value.isEmpty) e.key: e.value.value!,
+      });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Currency rates saved — live on the site.')));
+      }
+    } catch (e) {
+      // A denied/failed write used to throw into the zone with no
+      // message — "Saving…" flipped back and failure looked exactly
+      // like success (tiny-things NEW-01).
+      if (mounted) {
+        final denied = e.toString().contains('permission-denied');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text(denied
+                ? 'Nothing was saved — your account does not have '
+                    'permission to change currency rates.'
+                : 'Nothing was saved. Check your connection and '
+                    'try again.')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -74,17 +126,20 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
       _aed.text = '${rates['aed'] ?? ''}';
       _loaded = true;
     }
-    Widget rateField(TextEditingController c, String label) => Expanded(
+    Widget rateField(TextEditingController c, String label,
+            String? error, VoidCallback clearError) =>
+        Expanded(
           child: TextField(
             controller: c,
             keyboardType: TextInputType.number,
-            decoration: InputDecoration(labelText: label),
+            onChanged: (_) => clearError(),
+            decoration:
+                InputDecoration(labelText: label, errorText: error),
           ),
         );
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.md),
-        child: Column(
+    return AdminPanel(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Currency Rates',
@@ -92,19 +147,24 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
             const SizedBox(height: AppSpace.sm),
             Text(
                 'PKR per 1 unit — used for the "≈" display prices when '
-                'visitors switch currency. Prices remain PKR for booking.',
+                'visitors switch currency. Prices remain PKR for booking. '
+                'Leave a rate blank to keep the saved rate.',
                 style: AppType.bodySmall()),
             const SizedBox(height: AppSpace.lg),
             Row(children: [
-              rateField(_usd, '1 USD = ? PKR'),
+              rateField(_usd, '1 USD = ? PKR', _usdError,
+                  () => setState(() => _usdError = null)),
               const SizedBox(width: AppSpace.md),
-              rateField(_sar, '1 SAR = ? PKR'),
+              rateField(_sar, '1 SAR = ? PKR', _sarError,
+                  () => setState(() => _sarError = null)),
             ]),
             const SizedBox(height: AppSpace.md),
             Row(children: [
-              rateField(_gbp, '1 GBP = ? PKR'),
+              rateField(_gbp, '1 GBP = ? PKR', _gbpError,
+                  () => setState(() => _gbpError = null)),
               const SizedBox(width: AppSpace.md),
-              rateField(_aed, '1 AED = ? PKR'),
+              rateField(_aed, '1 AED = ? PKR', _aedError,
+                  () => setState(() => _aedError = null)),
             ]),
             const SizedBox(height: AppSpace.lg),
             FilledButton.icon(
@@ -114,7 +174,6 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
             ),
           ],
         ),
-      ),
     );
   }
 }
@@ -175,10 +234,9 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
       _iban.text = settings['iban'] as String? ?? '';
       _loaded = true;
     }
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.md),
-        child: Column(
+    return AdminPanel(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Bank Transfer Details',
@@ -222,9 +280,17 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
               Switch(
                 value: (settings?['cardEnabled'] as bool?) ?? false,
                 activeThumbColor: cc.gold600,
-                onChanged: (v) => ref
-                    .read(adminRepoProvider)
-                    .savePayment({'cardEnabled': v}),
+                // Immediate-save switch: a failed write used to be
+                // invisible and the switch silently snapped back
+                // (tiny-things NEW-09).
+                onChanged: (v) => runGuarded(
+                    context,
+                    () => ref
+                        .read(adminRepoProvider)
+                        .savePayment({'cardEnabled': v}),
+                    success: v
+                        ? 'Card payments on — live at checkout.'
+                        : 'Card payments off — shown as "Coming soon".'),
               ),
             ]),
             const SizedBox(height: AppSpace.lg),
@@ -235,7 +301,6 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
             ),
           ],
         ),
-      ),
     );
   }
 }
@@ -301,6 +366,17 @@ class _AdminSettingsSectionState
     try {
       await ref.read(adminRepoProvider).saveBranding({'logoData': null});
       setState(() => _message = 'Reverted to the default logo.');
+    } catch (e) {
+      // No catch before: a failed reset looked identical to a good
+      // one (tiny-things NEW-01).
+      if (mounted) {
+        setState(() => _message = e
+                .toString()
+                .contains('permission-denied')
+            ? 'Nothing was saved — your account does not have '
+                'permission to change the logo.'
+            : 'Reset failed. Check your connection and try again.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -310,15 +386,21 @@ class _AdminSettingsSectionState
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 860),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Settings', style: AppType.h2Page()),
+          const SectionToolbar(
+            title: 'Settings',
+            subtitle: 'Brand logo, payment details, currency rates, '
+                'notifications and tracking — saved values go live '
+                'on the site immediately.',
+          ),
           const SizedBox(height: AppSpace.lg),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.md),
-              child: Column(
+          AdminPanel(
+            padding: const EdgeInsets.all(AppSpace.md),
+            child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Brand Logo',
@@ -376,7 +458,6 @@ class _AdminSettingsSectionState
                   ],
                 ],
               ),
-            ),
           ),
           const SizedBox(height: AppSpace.lg),
           const _PaymentDetailsCard(),
@@ -387,10 +468,9 @@ class _AdminSettingsSectionState
           const SizedBox(height: AppSpace.lg),
           const _MarketingTrackingCard(),
           const SizedBox(height: AppSpace.lg),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.md),
-              child: Column(
+          AdminPanel(
+            padding: const EdgeInsets.all(AppSpace.md),
+            child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Coming next',
@@ -402,9 +482,9 @@ class _AdminSettingsSectionState
                       style: AppType.bodySmall()),
                 ],
               ),
-            ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -513,10 +593,9 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
           t.toString()
       };
     }
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.md),
-        child: Column(
+    return AdminPanel(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('WhatsApp & Push Notifications',
@@ -533,6 +612,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
             SwitchListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
+              activeThumbColor: cc.gold600,
               title: Text('WhatsApp notifications (Twilio)',
                   style: AppType.body()),
               value: _whatsappEnabled,
@@ -541,6 +621,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
             SwitchListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
+              activeThumbColor: cc.gold600,
               title:
                   Text('Mobile push notifications', style: AppType.body()),
               // Honest about what exists: push sends to a token the
@@ -556,6 +637,7 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
             SwitchListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
+              activeThumbColor: cc.gold600,
               title: Text('Email notifications', style: AppType.body()),
               value: _emailEnabled,
               onChanged: (v) => setState(() => _emailEnabled = v),
@@ -699,6 +781,26 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
                                   content: Text(
                                       'Notification settings saved.')));
                         }
+                      } catch (e) {
+                        // No catch before: a denied save (incl. the CEO
+                        // WhatsApp number) looked exactly like success
+                        // (tiny-things NEW-01).
+                        if (context.mounted) {
+                          final denied = e
+                              .toString()
+                              .contains('permission-denied');
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                  backgroundColor: cc.error,
+                                  content: Text(denied
+                                      ? 'Nothing was saved — your '
+                                          'account does not have '
+                                          'permission to change '
+                                          'notification settings.'
+                                      : 'Nothing was saved. Check '
+                                          'your connection and try '
+                                          'again.')));
+                        }
                       } finally {
                         if (mounted) setState(() => _saving = false);
                       }
@@ -709,7 +811,6 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
             ),
           ],
         ),
-      ),
     );
   }
 }
@@ -832,10 +933,9 @@ class _MarketingTrackingCardState
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.md),
-        child: Column(
+    return AdminPanel(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Marketing & Tracking',
@@ -874,7 +974,6 @@ class _MarketingTrackingCardState
             ),
           ],
         ),
-      ),
     );
   }
 }

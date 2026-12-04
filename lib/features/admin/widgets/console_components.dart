@@ -365,3 +365,65 @@ class _MoneyFieldState extends State<MoneyField> {
     );
   }
 }
+
+// ── Decimal input (percentages & rates) ───────────────────────────────
+//
+// Percentages and decimal rates are NOT whole-rupee money, so they
+// must not go through MoneyField/parseMoneyInput (which rejects the
+// decimal point and previews "Will be saved as Rs …"). This is the
+// sibling parser for them: comma/space grouping is stripped, one
+// decimal point is allowed, and anything else is rejected with a
+// reason instead of the old `double.tryParse(...) ?? 0`, which
+// silently saved 0% to live pricing on a typo (audit F-8/M-7).
+// Range checks (e.g. 0–100 for a percentage) stay at the call site,
+// which knows what the number means.
+
+/// The outcome of parsing one decimal input: a value, an empty
+/// field, or a reason it cannot be used.
+class DecimalParseResult {
+  const DecimalParseResult._(this.value, this.error);
+
+  const DecimalParseResult.ok(double value) : this._(value, null);
+
+  const DecimalParseResult.empty() : this._(null, null);
+
+  const DecimalParseResult.invalid(String error) : this._(null, error);
+
+  /// The parsed number; null when empty or invalid.
+  final double? value;
+
+  /// Why the input cannot be used, in words for the operator.
+  final String? error;
+
+  bool get isValid => error == null;
+  bool get isEmpty => value == null && error == null;
+}
+
+/// Parses [raw] as a decimal number (a percentage, a rate). Pure and
+/// total: every input produces a result, never a throw and never a
+/// silent zero.
+DecimalParseResult parseDecimalInput(String raw,
+    {bool allowNegative = false}) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return const DecimalParseResult.empty();
+  var s = trimmed.replaceAll(',', '').replaceAll(' ', '');
+  var negative = false;
+  if (s.startsWith('-')) {
+    negative = true;
+    s = s.substring(1);
+  }
+  if (!RegExp(r'^\d+(\.\d*)?$|^\.\d+$').hasMatch(s)) {
+    return const DecimalParseResult.invalid(
+        'Enter a number like 5 or 2.5 — digits and one decimal '
+        'point only.');
+  }
+  if (negative && !allowNegative) {
+    return const DecimalParseResult.invalid(
+        'This value cannot be negative.');
+  }
+  final value = double.tryParse(s);
+  if (value == null || !value.isFinite) {
+    return const DecimalParseResult.invalid('That number is too large.');
+  }
+  return DecimalParseResult.ok(negative ? -value : value);
+}

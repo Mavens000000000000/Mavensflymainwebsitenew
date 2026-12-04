@@ -9,13 +9,14 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/storage/local_store_stub.dart'
     if (dart.library.js_interop) '../../../core/storage/local_store_web.dart';
-import '../../../core/widgets/external_links.dart';
+import '../../../core/utils/app_messenger.dart';
 import '../../../data/models/cms_models.dart';
 import '../widgets/admin_ui.dart';
 import '../widgets/app_table.dart';
@@ -114,6 +115,11 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   bool _bannerDismissed = false;
   static const _bannerKey = 'mf.quotation.numberingBanner.dismissed';
 
+  /// Quotation number whose Duplicate load is in flight (S1-10):
+  /// the row's Duplicate action stays off until the builder opens,
+  /// so a double-tap cannot stack two builders for one copy.
+  String? _duplicatingNo;
+
   bool get _isAdmin => widget.viewer.department == Department.superAdmin;
 
   @override
@@ -122,7 +128,13 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     _draftStore = widget.draftStore ?? QuotationDraftStore();
     try {
       _bannerDismissed = readLocal(_bannerKey) == '1';
-    } catch (_) {}
+    } catch (e) {
+      // Cosmetic only: blocked site data means the numbering banner
+      // simply shows again. Logged so the degradation is diagnosable
+      // instead of invisible.
+      debugPrint('quotation list: banner pref unreadable: $e');
+      _bannerDismissed = false;
+    }
     _reloadAutosave();
     _load();
   }
@@ -323,7 +335,16 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     );
   }
 
-  void _discardDraft() {
+  Future<void> _discardDraft() async {
+    // One mis-tap on a small red button under "Continue building"
+    // must not permanently lose an in-progress quotation.
+    final who = _autosave?.draft.header.customer.trim() ?? '';
+    final ok = await confirmDialog(context,
+        title: 'Discard autosaved draft?',
+        message: 'Discard the autosaved draft'
+            '${who.isEmpty ? '' : ' for $who'}? This cannot be undone.',
+        confirmLabel: 'Discard');
+    if (!ok || !mounted) return;
     _draftStore.clear(widget.viewer.name);
     setState(_reloadAutosave);
   }
@@ -332,6 +353,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   /// MFLY number on save. A summary-only record (lines in the Sheets
   /// system) cannot be duplicated honestly, and says so.
   Future<void> _duplicate(QuotationRow r) async {
+    if (_duplicatingNo != null) return;
+    setState(() => _duplicatingNo = r.number);
     final messenger = ScaffoldMessenger.of(context);
     try {
       final saved = await widget.adapter.getQuotation(r.number);
@@ -388,6 +411,8 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
           content: Text('Could not load that quotation to duplicate it.'),
         ),
       );
+    } finally {
+      if (mounted) setState(() => _duplicatingNo = null);
     }
   }
 
@@ -479,7 +504,13 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                     setState(() => _bannerDismissed = true);
                     try {
                       writeLocal(_bannerKey, '1');
-                    } catch (_) {}
+                    } catch (e) {
+                      // The banner is dismissed for this session
+                      // either way; a failed write only means it
+                      // returns next visit. Logged, not silent.
+                      debugPrint(
+                          'quotation list: banner pref unwritable: $e');
+                    }
                   },
                 ),
               ],
@@ -825,6 +856,29 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         'Payments & review',
       ];
 
+  /// H-7: open a stored-PDF [url] and SAY SO when the browser
+  /// refuses. The old fire-and-forget `openExternal` discarded the
+  /// launch result, so a blocked popup read as a dead button.
+  /// `launchUrl` runs immediately (still inside the tap's gesture);
+  /// only its own result is awaited, and failure lands on the root
+  /// messenger. Destinations are unchanged.
+  Future<void> _openStoredPdf(String url) async {
+    bool opened;
+    try {
+      opened = await launchUrl(Uri.parse(url),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened) {
+      showRootSnack(
+        'Could not open the PDF — your browser may have blocked the '
+        'new tab. Allow popups for this site, or use Copy link.',
+        error: true,
+      );
+    }
+  }
+
   /// The visible row-action cluster (owner directive): Open/Edit and
   /// Download PDF as buttons; Print, WhatsApp, Duplicate as icons;
   /// Preview / Copy link / Email in the overflow. PDF actions are
@@ -857,7 +911,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
     }
 
     final download = OutlinedButton.icon(
-      onPressed: enabled ? () => openExternal(link) : null,
+      onPressed: enabled ? () => _openStoredPdf(link) : null,
       icon: const Icon(Icons.download_outlined, size: 16),
       label: const Text('Download PDF'),
       style: OutlinedButton.styleFrom(
@@ -897,19 +951,22 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         iconBtn(
           icon: Icons.print_outlined,
           tooltip: enabled ? 'Print PDF' : notStoredTip,
-          onPressed: enabled ? () => openExternal(link) : null,
+          onPressed: enabled ? () => _openStoredPdf(link) : null,
         ),
         iconBtn(
           icon: Icons.chat_outlined,
           tooltip: enabled ? 'Share on WhatsApp' : notStoredTip,
           onPressed: enabled
-              ? () => openExternal(quotationWhatsAppUrl(text: shareText()))
+              ? () => _openStoredPdf(quotationWhatsAppUrl(text: shareText()))
               : null,
         ),
         iconBtn(
           icon: Icons.content_copy_outlined,
-          tooltip: 'Duplicate',
-          onPressed: () => _duplicate(r),
+          tooltip: _duplicatingNo == r.number
+              ? 'Loading copy…'
+              : 'Duplicate',
+          onPressed:
+              _duplicatingNo != null ? null : () => _duplicate(r),
         ),
         PopupMenuButton<String>(
           icon: const Icon(Icons.more_vert, size: 17),
@@ -919,16 +976,29 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
             if (link == null) return;
             switch (a) {
               case 'preview':
-                openExternal(link);
+                _openStoredPdf(link);
               case 'copy':
-                await Clipboard.setData(ClipboardData(text: link));
+                try {
+                  await Clipboard.setData(ClipboardData(text: link));
+                } catch (_) {
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                            'Could not copy the link — copy it from '
+                            'the PDF panel instead.'),
+                      ),
+                    );
+                  }
+                  return;
+                }
                 if (ctx.mounted) {
                   ScaffoldMessenger.of(ctx).showSnackBar(
                     const SnackBar(content: Text('PDF link copied')),
                   );
                 }
               case 'email':
-                openExternal(
+                _openStoredPdf(
                   quotationMailtoUrl(
                     subject: 'Quotation ${r.number} — MavensFLY Travel & Tours',
                     body: shareText(),

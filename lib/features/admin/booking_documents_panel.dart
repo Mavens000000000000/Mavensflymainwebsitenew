@@ -12,6 +12,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_selector/file_selector.dart';
@@ -21,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/export/pdf_deliver.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/notifications.dart';
 import 'admin_providers.dart';
@@ -293,6 +295,19 @@ Future<void> viewBookingDocument(BuildContext context, WidgetRef ref,
   }
   if (!context.mounted) return;
   final isImage = data.startsWith('data:image');
+  // Decoded once, guarded: the old unguarded base64Decode inside
+  // build threw on a corrupt blob and took the dialog down with it
+  // (audit M-10).
+  Uint8List bytes;
+  try {
+    bytes = base64Decode(data.substring(data.indexOf(',') + 1));
+  } catch (_) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor: cc.error,
+        content: Text('${doc.fileName} could not be read — the '
+            'stored copy looks damaged.')));
+    return;
+  }
   await showDialog<void>(
     context: context,
     builder: (context) => Dialog(
@@ -311,8 +326,7 @@ Future<void> viewBookingDocument(BuildContext context, WidgetRef ref,
           if (isImage)
             Flexible(
               child: InteractiveViewer(
-                child: Image.memory(
-                    base64Decode(data.substring(data.indexOf(',') + 1))),
+                child: Image.memory(bytes),
               ),
             )
           else
@@ -321,9 +335,32 @@ Future<void> viewBookingDocument(BuildContext context, WidgetRef ref,
               child: Icon(Icons.picture_as_pdf_outlined, size: 44),
             ),
           const SizedBox(height: AppSpace.sm),
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close')),
+          // A PDF used to be a dead end here — an icon and Close,
+          // no way to open or download the actual document
+          // (audit M-10). Open previews in a new tab; Download
+          // saves the file. Both go through the guarded deliver
+          // path, so a blocked popup or failed save says so.
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (!isImage) ...[
+              FilledButton.icon(
+                onPressed: () => previewPdf(bytes, doc.fileName),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: const Text('Open'),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              OutlinedButton.icon(
+                onPressed: () => runPdfGuarded(
+                    () => deliverPdf(bytes, doc.fileName),
+                    label: 'document'),
+                icon: const Icon(Icons.download_outlined, size: 16),
+                label: const Text('Download'),
+              ),
+              const SizedBox(width: AppSpace.sm),
+            ],
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close')),
+          ]),
         ]),
       ),
     ),

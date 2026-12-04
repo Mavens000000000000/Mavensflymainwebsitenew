@@ -15,11 +15,20 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
-import '../../core/widgets/external_links.dart';
 import '../../data/admin_api.dart';
+
+/// Subjects with an issue call already in flight. The helper had no
+/// busy guard of its own — one caller set a flag, the other did not —
+/// so a double-tap fired two issue calls (audit P-14). The server
+/// allocates idempotently, so the cost was duplicate tabs and
+/// messages rather than duplicate vouchers, but that safety should
+/// not have to carry a double-tap. Keyed by subject: issuing for
+/// two different bookings at once stays allowed.
+final Set<String> _issuing = {};
 
 /// Runs [issue], opens the returned link, and reports honestly.
 ///
@@ -33,11 +42,33 @@ Future<void> issueAndOpenVoucher(
   required Future<VoucherLink> Function() issue,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  if (!_issuing.add(subject)) {
+    messenger.showSnackBar(SnackBar(
+        content: Text('A voucher for $subject is already being issued. '
+            'Please wait for it to finish.')));
+    return;
+  }
   try {
     final link = await issue();
-    openExternal(link.url);
-    messenger.showSnackBar(
-        SnackBar(content: Text('Voucher ${link.number} for $subject')));
+    // launchUrl directly, not openExternal: the shared helper is
+    // `Future<void>` and hides the launch result, so a blocked popup
+    // was indistinguishable from success (audit H-7). The voucher
+    // EXISTS either way — what failed is only opening it — and the
+    // message says exactly that.
+    var opened = false;
+    try {
+      opened = await launchUrl(Uri.parse(link.url),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!context.mounted) return;
+    messenger.showSnackBar(SnackBar(
+        content: Text(opened
+            ? 'Voucher ${link.number} for $subject'
+            : 'Voucher ${link.number} for $subject was issued, but '
+                'your browser blocked opening it. Allow popups for '
+                'this site, then open it from the booking.')));
   } on VoucherNotReady catch (e) {
     if (!context.mounted) return;
     await showDialog<void>(
@@ -67,7 +98,14 @@ Future<void> issueAndOpenVoucher(
         ],
       ),
     );
-  } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('$e')));
+  } catch (_) {
+    // Plain words only — the raw exception told the desk nothing it
+    // could act on (audit slice 10: bare `$e` to the operator).
+    if (!context.mounted) return;
+    messenger.showSnackBar(SnackBar(
+        content: Text('Could not issue the voucher for $subject. '
+            'Please try again.')));
+  } finally {
+    _issuing.remove(subject);
   }
 }

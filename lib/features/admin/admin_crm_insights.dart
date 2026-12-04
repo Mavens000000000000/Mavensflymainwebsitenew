@@ -17,6 +17,7 @@ import '../../data/models/cms_models.dart';
 import 'admin_providers.dart';
 import 'marketing_perf.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/app_table.dart';
 
 final _dayFmt = DateFormat('d MMM, h:mm a');
 
@@ -140,10 +141,15 @@ class AdminCrmInsights extends ConsumerWidget {
               AdminPanel(
                 padding: const EdgeInsets.all(AppSpace.sm),
                 child: handledToday.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.all(AppSpace.md),
-                        child: Text('No CRM activity yet today.',
-                            style: AppType.bodySmall()),
+                    ? const Padding(
+                        padding: EdgeInsets.all(AppSpace.md),
+                        child: EmptyState.noneExist(
+                          icon: Icons.bolt_outlined,
+                          title: 'No CRM activity yet today',
+                          message:
+                              'Status changes, notes and assignments '
+                              'will appear here as the team works.',
+                        ),
                       )
                     : Column(children: [
                         for (final a in handledToday.take(30))
@@ -226,53 +232,85 @@ class AdminCrmInsights extends ConsumerWidget {
           IconButton(
             tooltip: 'Export PDF',
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
-            onPressed: () => exportPdf(title, headers, rows()),
+            onPressed: () =>
+                runPdfGuarded(() => exportPdf(title, headers, rows())),
           ),
         ]),
         const SizedBox(height: AppSpace.xs),
-        AdminPanel(
-          child: entries.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.all(AppSpace.md),
-                  child: Text('No data yet.',
-                      style: AppType.bodySmall()),
-                )
-              : SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: DataTable(
-                    headingRowHeight: 38,
-                    dataRowMinHeight: 34,
-                    dataRowMaxHeight: 38,
-                    headingTextStyle:
-                        AppType.eyebrow().copyWith(fontSize: 9.5),
-                    columns: [
-                      for (final h in headers)
-                        DataColumn(
-                            label: Text(h),
-                            numeric: h != keyHeader),
-                    ],
-                    // The SAME rows the CSV and PDF exports use. They
-                    // used to be two hand-maintained lists, and adding
-                    // the money columns to the headers gave this table
-                    // thirteen columns and ten cells — which is not a
-                    // wrong number on screen but an assertion failure.
-                    // One list cannot disagree with itself.
-                    rows: [
-                      for (final r in rows())
-                        DataRow(cells: [
-                          DataCell(Text(r.first,
-                              style: AppType.bodySmall().copyWith(
-                                  color: cc.textPrimary,
-                                  fontWeight: FontWeight.w600))),
-                          for (final v in r.skip(1))
-                            DataCell(Text(v,
-                                style: AppType.bodySmall())),
-                        ]),
-                    ],
-                  ),
-                ),
+        // The shared table (spec §3): sticky header, "Showing X–Y
+        // of Z" pager, search, numeric sort, right-aligned tabular
+        // money. No initial sort — rankedByValue's money order IS
+        // the recommendation this table makes, and the table keeps
+        // it until the operator sorts otherwise. Column text uses
+        // the same expressions as rows() above, so the screen and
+        // the CSV/PDF exports still cannot disagree about a number.
+        AppTable<MapEntry<String, LeadPerf>>(
+          stateKey: 'admin.crmInsights.$title',
+          rows: entries,
+          rowId: (e) => e.key,
+          searchHint: 'Search ${keyHeader.toLowerCase()}…',
+          stickyHeader: true,
+          emptyTitle: 'No data yet',
+          emptyHint: 'Leads will appear here as they arrive.',
+          columns: [
+            AppColumn<MapEntry<String, LeadPerf>>(
+              id: 'key',
+              label: keyHeader,
+              text: (e) => display(e.key),
+              flex: 2,
+              cell: (ctx, e) => Text(display(e.key),
+                  style: AppType.bodySmall().copyWith(
+                      color: cc.textPrimary,
+                      fontWeight: FontWeight.w600)),
+            ),
+            _countCol('total', 'Total', (p) => p.total),
+            _countCol('today', 'Today', (p) => p.today),
+            _countCol('fresh', 'New', (p) => p.fresh),
+            _countCol('working', 'Working', (p) => p.working),
+            _countCol('won', 'Won', (p) => p.won),
+            _countCol('lost', 'Lost', (p) => p.lost),
+            _countCol('paymentPending', 'Payment pending',
+                (p) => p.paymentPending),
+            _countCol('paymentReceived', 'Payment received',
+                (p) => p.paymentReceived),
+            AppColumn<MapEntry<String, LeadPerf>>(
+              id: 'conversion',
+              label: 'Conversion %',
+              text: (e) => e.value.conversion.toStringAsFixed(1),
+              numeric: true,
+              sortKey: (e) => e.value.conversion,
+            ),
+            _moneyCol('wonPkr', 'Won (PKR)', (p) => p.wonPkr),
+            _moneyCol('avgWonPkr', 'Avg won (PKR)', (p) => p.avgWonPkr),
+            _moneyCol('pipelinePkr', 'Pipeline (PKR)',
+                (p) => p.pipelinePkr),
+          ],
         ),
       ],
     );
   }
+
+  /// A count column: right-aligned, sorted by the number itself —
+  /// never by its text, where "9" would outrank "40".
+  AppColumn<MapEntry<String, LeadPerf>> _countCol(
+          String id, String label, int Function(LeadPerf) pick) =>
+      AppColumn<MapEntry<String, LeadPerf>>(
+        id: id,
+        label: label,
+        text: (e) => '${pick(e.value)}',
+        numeric: true,
+        sortKey: (e) => pick(e.value),
+      );
+
+  /// A money column: comma-formatted via rsBare (the same text the
+  /// exports write), sorted by the rupee value.
+  AppColumn<MapEntry<String, LeadPerf>> _moneyCol(
+          String id, String label, int Function(LeadPerf) pick) =>
+      AppColumn<MapEntry<String, LeadPerf>>(
+        id: id,
+        label: label,
+        text: (e) => rsBare(pick(e.value)),
+        numeric: true,
+        sortKey: (e) => pick(e.value),
+      );
 }

@@ -61,6 +61,7 @@ import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../../../core/utils/app_messenger.dart';
 import '../../../data/admin_api.dart';
 import '../../../data/firebase/firebase_bootstrap.dart';
 import 'admin_quotation_bookings.dart';
@@ -692,15 +693,15 @@ Future<Map<String, dynamic>?> _defaultDocSettingsLoader() async {
   // Mirror `mfDocSettings()`: never touch Firestore before the app
   // initialised it (in tests this is false — no Firebase at all).
   if (!FirebaseBootstrap.initialized) return null;
-  try {
-    return (await FirebaseFirestore.instance
-            .doc('settings/docs')
-            .get()
-            .timeout(const Duration(seconds: 10)))
-        .data();
-  } catch (_) {
-    return null;
-  }
+  // A read FAILURE throws on purpose: the one caller
+  // ([LiveQuotationAdapter._loadDocSettings]) turns it into an
+  // operator-visible warning (M-12) and still renders. A missing
+  // doc returns null data — legitimately no settings, no warning.
+  return (await FirebaseFirestore.instance
+          .doc('settings/docs')
+          .get()
+          .timeout(const Duration(seconds: 10)))
+      .data();
 }
 
 /// Where master rows come from. The live source is deploy-gated (the
@@ -1548,11 +1549,22 @@ class LiveQuotationAdapter implements QuotationAdapter {
   /// D-09: document settings for the local render. Injected in tests;
   /// the Firestore default returns null before initialisation and on
   /// any read failure (render with empty terms, like the preview).
+  ///
+  /// M-12: a FAILED load must not be silent — the stored PDF would
+  /// go out without the saved terms/included/excluded and nobody
+  /// would know until a customer did. The save still never fails
+  /// over settings (render with empty terms), but the operator is
+  /// told, in the same plain words as the font fallback below.
   Future<Map<String, dynamic>?> _loadDocSettings() async {
     final load = _docSettingsLoader ?? _defaultDocSettingsLoader;
     try {
       return await load();
     } catch (_) {
+      showRootSnack(
+          'The document settings could not be loaded, so this PDF '
+          'was made without the saved terms. Check Settings, then '
+          'save the PDF to Drive again.',
+          error: true);
       return null;
     }
   }
@@ -1572,7 +1584,16 @@ class LiveQuotationAdapter implements QuotationAdapter {
             .then((d) => d.buffer.asUint8List()),
       );
     } catch (_) {
-      // Built-in font fallback (see above) — keep going.
+      // Built-in font fallback (see above) — keep going, but say so
+      // once: a silent fallback renders Urdu in Helvetica (no Arabic
+      // glyphs) and nobody finds out until a customer does.
+      if (!DocPdfFonts.fallbackWarned) {
+        DocPdfFonts.markFallbackWarned();
+        showRootSnack(
+            'Brand fonts could not be loaded, so PDFs are using '
+            'fallback fonts. Urdu text may not render correctly.',
+            error: true);
+      }
     }
   }
 
@@ -1631,9 +1652,17 @@ class LiveQuotationAdapter implements QuotationAdapter {
       'quotationNo': quotationNo,
       'status': status.label,
     });
+    // L4: report the status the SERVER confirmed, not just the one
+    // requested. When the reply carries a status label, it wins;
+    // older deploys that don't echo one keep the requested value
+    // (the call itself succeeded, which is the confirmation).
+    var confirmed = status;
+    for (final s in QuotationStatus.values) {
+      if (s.label == '${result['status'] ?? ''}') confirmed = s;
+    }
     return QuotationStatusResult(
       quotationNo: quotationNo,
-      status: status,
+      status: confirmed,
       bookingNo: result['bookingNo'] as String?,
       bookingError: result['bookingError'] as String?,
     );

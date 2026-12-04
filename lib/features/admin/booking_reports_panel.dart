@@ -312,7 +312,7 @@ class _BookingReportsDialogState
 
   Future<void> _export(Future<void> Function() op) async {
     setState(() => _busy = true);
-    await runGuarded(context, op);
+    await runPdfGuarded(op);
     if (mounted) setState(() => _busy = false);
   }
 }

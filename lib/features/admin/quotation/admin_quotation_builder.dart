@@ -42,6 +42,7 @@ import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/utils/export/pdf_branding.dart' show mfDocSettings;
+import '../../../core/utils/app_messenger.dart';
 import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../core/utils/export/print_language.dart';
 import '../../../data/models/cms_models.dart';
@@ -143,6 +144,19 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   String? _saveError;
   QuotationSaveResult? _saved;
 
+  // Numeric-field validity (functional audit H-1/H-2/M-6): keys of
+  // line fields whose typed text does not parse, plus the ROE and
+  // discount flags. A flagged field shows an inline error and Save
+  // (and every document action) stays off while any flag is set, so
+  // a stale rate or count can never price a saved/PDF'd quotation
+  // silently. The model keeps the last good value while flagged.
+  final Set<String> _invalidNumFields = {};
+  bool _roeInvalid = false;
+  bool _discountInvalid = false;
+
+  bool get _numericBlocked =>
+      _invalidNumFields.isNotEmpty || _roeInvalid || _discountInvalid;
+
   // Draft autosave (Console UX Phase 2, item 9). Only NEW quotations
   // (no MFLY number yet) autosave — see quotation_draft_store.dart
   // for why a saved record is never shadowed by a local copy. A
@@ -152,6 +166,25 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Timer? _autosaveTimer;
   String? _lastAutosaveJson;
   DateTime? _autosavedAt;
+
+  /// E-10: the last autosave write failed (blocked/full storage).
+  /// The chip must stop promising "Autosave on" when nothing is
+  /// being written.
+  bool _autosaveUnavailable = false;
+
+  /// E-13: serialised draft as last loaded/saved — the baseline the
+  /// unsaved-changes guard compares against. Same serialisation
+  /// the autosave tick already uses for change detection.
+  String? _baselineJson;
+
+  /// E-13: set once the operator confirms discarding edits, so the
+  /// confirmed pop is allowed through.
+  bool _allowPop = false;
+
+  /// S1-05: a local document render (export/preview/print/voucher)
+  /// is in flight — further document taps no-op instead of
+  /// double-rendering.
+  bool _pdfBusy = false;
 
   /// A draft found in the store when this builder opened fresh —
   /// offered via the restore banner, never applied silently.
@@ -167,20 +200,48 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
-  void _autosaveTick({bool updateUi = true}) {
-    if (!mounted || _saving) return;
+  /// E-13: remember the current draft as "nothing unsaved".
+  void _markClean() {
+    _baselineJson = _draft().toJson().toString();
+  }
+
+  /// E-13: saved-quotation edits not yet saved. Scoped to saved
+  /// quotations — new ones are protected by autosave instead.
+  bool get _hasUnsavedEdits =>
+      _header.quotationNo.isNotEmpty &&
+      _baselineJson != null &&
+      _draft().toJson().toString() != _baselineJson;
+
+  /// Returns true when a write actually landed (S1-15 feedback).
+  bool _autosaveTick({bool updateUi = true}) {
+    if (!mounted || _saving) return false;
+    // E-1: while a restore offer is pending, the offered draft
+    // still lives in the single autosave slot. Writing the fresh
+    // (blank/new) draft now would silently destroy the very draft
+    // the banner is offering. Pause until Restore/Discard decides.
+    if (_restoreOffer != null) return false;
     final draft = _draft();
     final json = draft.toJson().toString();
-    if (json == _lastAutosaveJson) return;
+    if (json == _lastAutosaveJson) return false;
     if (_draftStore.save(widget.viewer.name, draft, step: _step)) {
       _lastAutosaveJson = json;
+      _autosaveUnavailable = false;
       // No setState on the dispose path — the element is defunct.
       if (updateUi) {
         setState(() => _autosavedAt = DateTime.now());
       } else {
         _autosavedAt = DateTime.now();
       }
+      return true;
     }
+    // E-10: storage refused the write — the chip must say so
+    // instead of still reading "Autosave on".
+    if (updateUi && !_autosaveUnavailable) {
+      setState(() => _autosaveUnavailable = true);
+    } else {
+      _autosaveUnavailable = true;
+    }
+    return false;
   }
 
   /// Autosave is done once the quotation is real: clear the slot so
@@ -349,6 +410,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       _restoreOffer = _draftStore.load(widget.viewer.name);
     }
     _startAutosave();
+    // E-13 baseline: whatever the builder opened with. Hydration
+    // and saves re-mark as they land.
+    _markClean();
   }
 
   @override
@@ -436,6 +500,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               'The fields below start blank — check the number before '
               'saving.';
         });
+        _markClean();
         return;
       }
       setState(() {
@@ -452,6 +517,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           _header = _header.copyWith(status: saved.status);
         }
       });
+      // E-13: the loaded record is the clean baseline.
+      _markClean();
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -461,6 +528,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             'The fields below may be incomplete — do not save over '
             'this quotation until it loads.';
       });
+      _markClean();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -469,6 +537,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             'Could not load the saved quotation. Check the connection '
             'and reopen it — do not save over it until it loads.';
       });
+      _markClean();
     }
   }
 
@@ -476,6 +545,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// keep their identity (typing state survives); only their text is
   /// replaced. Line keys are regenerated in step with the lines.
   void _applyDraft(QuotationDraft draft) {
+    // E-14: the applied draft replaces every line (and its keys) —
+    // validity flags from the previous content would block Save
+    // behind fields that no longer exist, with nothing on screen
+    // highlighted. Start clean; the applied values re-validate as
+    // they render.
+    _invalidNumFields.clear();
+    _roeInvalid = false;
+    _discountInvalid = false;
     _type = draft.type;
     _clientType = draft.clientType;
     _status = draft.status;
@@ -588,14 +665,36 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// Readiness check — the checks the QUOTATION tab shows before save.
   /// Pure function in document_wiring (testable): a blank line totals 0
   /// and does NOT count as priced.
-  List<({String label, bool ok})> get _readiness => quotationReadinessChecks(
-    header: _header,
-    clientType: _clientType,
-    hotels: _hotels,
-    visas: _visas,
-    transport: _transport,
-    services: _services,
-  );
+  List<({String label, bool ok})> get _readiness => [
+    ...quotationReadinessChecks(
+      header: _header,
+      clientType: _clientType,
+      hotels: _hotels,
+      visas: _visas,
+      transport: _transport,
+      services: _services,
+    ),
+    // H-1/H-2/M-6: a number field holding unparseable text keeps
+    // the last good value in the model — Save must stay off until
+    // the operator fixes the highlighted field, never price off
+    // the stale value silently.
+    (
+      label: 'Valid numbers (fix highlighted fields)',
+      ok: !_numericBlocked,
+    ),
+    // S1-01: the reopen banner always SAID "do not save over this
+    // quotation until it loads" — now the gate enforces it. While
+    // an existing quotation is still loading, after its load
+    // failed, or when only a Sheets summary exists (lines not
+    // loaded here), Save stays off so one tap cannot gut the
+    // saved record with blank/partial lines.
+    (
+      label: 'Saved quotation finished loading',
+      ok: !_loadingExisting &&
+          _existingError == null &&
+          !_existingSummaryOnly,
+    ),
+  ];
 
   bool get _ready => _readiness.every((r) => r.ok);
 
@@ -658,6 +757,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         _retryNumber = null;
         _header = _header.copyWith(quotationNo: result.quotationNo);
       });
+      // E-13: what is on screen is now what is saved.
+      _markClean();
       // The draft is a real quotation now: drop the autosave slot
       // and tell the list so its row updates without a blank reload
       // (Phase 2, item 7).
@@ -672,14 +773,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         // Only an `upsert_failed` failure carries a number to retry.
         _retryNumber = e.code == 'upsert_failed' ? e.issuedNumber : null;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _saving = false;
         _saveStage = null;
+        // M-12: keep the real reason — "nothing was saved" alone
+        // leaves the desk (and support) with nothing to act on.
         _saveError =
             'Could not save this quotation. Nothing was saved. '
-            'Check the connection and try again.';
+            'Reason: ${_plainReason(e)}';
         _retryNumber = null;
       });
     } finally {
@@ -697,6 +800,40 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       return;
     }
     if (_statusBusy) return;
+    // S1-01: the loaded status lands with hydration — changing it
+    // mid-load would act on a stale value.
+    if (_loadingExisting) {
+      setState(() => _statusError =
+          'Wait for the saved quotation to finish loading first.');
+      return;
+    }
+    // S1-08: re-submitting the current status does nothing useful.
+    if (_newStatus == _status) {
+      setState(() => _statusError =
+          'This quotation is already ${_status.label}.');
+      return;
+    }
+    // S1-08: name the consequence before it happens — a confirmed
+    // status creates the booking, a cancellation ends the quotation.
+    if (_newStatus.isConfirmedFamily && !_status.isConfirmedFamily) {
+      final ok = await confirmDialog(context,
+          title: 'Create booking?',
+          message: 'Setting this quotation to ${_newStatus.label} '
+              'creates its booking (MFLY-BKG-…) for '
+              '${_header.customer.isEmpty ? 'this customer' : _header.customer}. '
+              'Continue?',
+          confirmLabel: 'Create booking',
+          destructive: false);
+      if (!ok || !mounted) return;
+    } else if (_newStatus == QuotationStatus.cancelled) {
+      final ok = await confirmDialog(context,
+          title: 'Cancel quotation?',
+          message: 'Cancel quotation $no? It will no longer be a '
+              'live quotation for '
+              '${_header.customer.isEmpty ? 'this customer' : _header.customer}.',
+          confirmLabel: 'Cancel quotation');
+      if (!ok || !mounted) return;
+    }
     setState(() {
       _statusBusy = true;
       _statusError = null;
@@ -715,18 +852,22 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         _newStatus = result.status;
         _header = _header.copyWith(status: result.status);
       });
+      // The status leg is saved server-side — it is not an unsaved
+      // edit for the E-13 guard.
+      _markClean();
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
       setState(() {
         _statusBusy = false;
         _statusError = e.message;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _statusBusy = false;
         _statusError =
-            'Could not change the status. Nothing changed. Try again.';
+            'Could not change the status. Nothing changed. '
+            'Reason: ${_plainReason(e)}';
       });
     }
   }
@@ -739,6 +880,25 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     if (no.isEmpty) {
       setState(() {
         _driveError = 'Save the quotation first — Drive needs its MFLY number.';
+      });
+      return;
+    }
+    if (_numericBlocked) {
+      setState(() {
+        _driveError =
+            'Fix the highlighted number fields first — the PDF '
+            'would use the old values.';
+      });
+      return;
+    }
+    // S1-01: never store a PDF rendered from a half-loaded reopen.
+    if (_loadingExisting ||
+        _existingError != null ||
+        _existingSummaryOnly) {
+      setState(() {
+        _driveError =
+            'Wait for the saved quotation to finish loading — a PDF '
+            'stored now would not be the saved quotation.';
       });
       return;
     }
@@ -771,13 +931,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         _driveStage = null;
         _driveError = e.message;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _driveBusy = false;
         _driveStage = null;
         _driveError =
-            'Could not save the PDF to Drive. Download PDF still works.';
+            'Could not save the PDF to Drive. Download PDF still '
+            'works. Reason: ${_plainReason(e)}';
       });
     } finally {
       _stopBusyTimer();
@@ -800,14 +961,24 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               .then((d) => d.buffer.asUint8List()),
         );
       } catch (_) {
-        // The brand font assets are not bundled in this build (no
-        // assets/pdf/ in pubspec — the wiring step in
-        // document_pdf_fonts.dart was never done), so init throws on
-        // the first load. Fall back to the pdf package's built-in
-        // fonts exactly like the adapter's save path does
-        // (_ensureRenderFonts): a missing asset bundle must never
-        // fail a document action, and preview/print/download then
-        // render with the same fonts as the stored PDF.
+        // The brand font assets ARE bundled (pubspec lists
+        // assets/pdf/), but init can still fail on a given device
+        // or deploy. Fall back to the pdf package's built-in fonts
+        // exactly like the adapter's save path does
+        // (_ensureRenderFonts): a failed font load must never fail
+        // a document action, and preview/print/download then render
+        // with the same fonts as the stored PDF.
+        //
+        // Said once per session, like the adapter: a silent
+        // fallback renders Urdu in Helvetica (no Arabic glyphs)
+        // and nobody finds out until a customer does (audit M-9).
+        if (!DocPdfFonts.fallbackWarned) {
+          DocPdfFonts.markFallbackWarned();
+          showRootSnack(
+              'Brand fonts could not be loaded, so PDFs are using '
+              'fallback fonts. Urdu text may not render correctly.',
+              error: true);
+        }
       }
       _fontsReady = true;
     }
@@ -904,22 +1075,66 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     return (bytes, title);
   }
 
-  /// Export PDF — the wired path the audit found missing. Renders the
-  /// current draft locally and downloads the file.
-  Future<void> _exportPdf() async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final (bytes, title) = await _renderQuotationBytes();
-      await deliverPdf(bytes, title);
-    } catch (_) {
+  /// H-1: while a number field holds unparseable text, the model
+  /// still carries the last good value — a document rendered now
+  /// would silently price off it. Every document action checks
+  /// this first and says why it stopped.
+  ///
+  /// S1-01: the same gate covers hydration — a document rendered
+  /// from a half-loaded (or summary-only) reopen would print
+  /// blank lines as if they were the quotation.
+  bool _documentBlocked(ScaffoldMessengerState messenger) {
+    if (_loadingExisting ||
+        _existingError != null ||
+        _existingSummaryOnly) {
       messenger.showSnackBar(
         const SnackBar(
           content: Text(
-            'Could not build the PDF on this device. Try again.',
+            'Wait for the saved quotation to finish loading — a '
+            'document made now would not be the saved quotation.',
           ),
         ),
       );
+      return true;
     }
+    if (!_numericBlocked) return false;
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Fix the highlighted number fields first — the document '
+          'would use the old values.',
+        ),
+      ),
+    );
+    return true;
+  }
+
+  /// S1-05: one render at a time. A second document tap while a
+  /// render is running no-ops (the "Preparing…" snack is already
+  /// explaining) instead of double-rendering and double-downloading.
+  Future<void> _runDocument(Future<void> Function() body) async {
+    if (_pdfBusy) return;
+    _pdfBusy = true;
+    try {
+      await body();
+    } finally {
+      _pdfBusy = false;
+    }
+  }
+
+  /// Export PDF — the wired path the audit found missing. Renders the
+  /// current draft locally and downloads the file. Routed through
+  /// the one guarded runner: "Preparing…" while it renders, one
+  /// plain-words message on failure — the old local catch
+  /// double-reported with deliverPdf's own message and mislabelled
+  /// a download failure as a build failure.
+  Future<void> _exportPdf() async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (_documentBlocked(messenger)) return;
+    await _runDocument(() => runPdfGuarded(() async {
+          final (bytes, title) = await _renderQuotationBytes();
+          await deliverPdf(bytes, title);
+        }));
   }
 
   /// Preview PDF — renders the current draft locally and opens it in
@@ -927,36 +1142,22 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// no console screen called it).
   Future<void> _previewPdf() async {
     final messenger = ScaffoldMessenger.of(context);
-    try {
-      final (bytes, title) = await _renderQuotationBytes();
-      await previewPdf(bytes, title);
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not build the PDF on this device. Try again.',
-          ),
-        ),
-      );
-    }
+    if (_documentBlocked(messenger)) return;
+    await _runDocument(() => runPdfGuarded(() async {
+          final (bytes, title) = await _renderQuotationBytes();
+          await previewPdf(bytes, title);
+        }));
   }
 
   /// Print PDF — renders the current draft locally and sends it to
   /// the print dialog (item 1: `printPdf` had zero callers).
   Future<void> _printPdf() async {
     final messenger = ScaffoldMessenger.of(context);
-    try {
-      final (bytes, title) = await _renderQuotationBytes();
-      await printPdf(bytes, title);
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not build the PDF on this device. Try again.',
-          ),
-        ),
-      );
-    }
+    if (_documentBlocked(messenger)) return;
+    await _runDocument(() => runPdfGuarded(() async {
+          final (bytes, title) = await _renderQuotationBytes();
+          await printPdf(bytes, title);
+        }));
   }
 
   /// Preview voucher — price-free by construction. Builds the
@@ -965,18 +1166,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// preview in a new tab.
   Future<void> _previewVoucher() async {
     final messenger = ScaffoldMessenger.of(context);
-    try {
-      final (bytes, title) = await _renderVoucherBytes();
-      await previewPdf(bytes, title);
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not build the voucher on this device. Try again.',
-          ),
-        ),
-      );
-    }
+    if (_documentBlocked(messenger)) return;
+    await _runDocument(() => runPdfGuarded(() async {
+          final (bytes, title) = await _renderVoucherBytes();
+          await previewPdf(bytes, title);
+        }, label: 'voucher'));
   }
 
   /// Print voucher — same price-free preview document, sent to the
@@ -985,18 +1179,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// open-in-tab path.)
   Future<void> _printVoucher() async {
     final messenger = ScaffoldMessenger.of(context);
-    try {
-      final (bytes, title) = await _renderVoucherBytes();
-      await printPdf(bytes, title);
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not build the voucher on this device. Try again.',
-          ),
-        ),
-      );
-    }
+    if (_documentBlocked(messenger)) return;
+    await _runDocument(() => runPdfGuarded(() async {
+          final (bytes, title) = await _renderVoucherBytes();
+          await printPdf(bytes, title);
+        }, label: 'voucher'));
   }
 
   /// The voucher scope follows the quotation type: a full package gets a
@@ -1061,27 +1248,36 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   Widget _autosaveChip() {
     if (!_autosaveEnabled) return const SizedBox.shrink();
     final at = _autosavedAt;
-    final label = at == null
-        ? 'Autosave on'
-        : 'Autosaved ${at.hour.toString().padLeft(2, '0')}:'
-            '${at.minute.toString().padLeft(2, '0')}';
+    // E-10: after a refused write the chip stops promising.
+    final label = _autosaveUnavailable
+        ? 'Autosave unavailable'
+        : at == null
+            ? 'Autosave on'
+            : 'Autosaved ${at.hour.toString().padLeft(2, '0')}:'
+                '${at.minute.toString().padLeft(2, '0')}';
+    final tone = _autosaveUnavailable ? cc.warning : cc.success;
     return Padding(
       padding: const EdgeInsets.only(right: AppSpace.sm),
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: cc.success.withValues(alpha: .12),
+            color: tone.withValues(alpha: .12),
             borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.cloud_done_outlined, size: 14, color: cc.success),
+              Icon(
+                  _autosaveUnavailable
+                      ? Icons.cloud_off_outlined
+                      : Icons.cloud_done_outlined,
+                  size: 14,
+                  color: tone),
               const SizedBox(width: 5),
               Text(
                 label,
-                style: AppType.bodySmall(color: cc.success)
+                style: AppType.bodySmall(color: tone)
                     .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
               ),
             ],
@@ -1150,12 +1346,17 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                 const SizedBox(width: 5),
                 Expanded(
                   child: Text(
-                    at == null
-                        ? 'Draft autosave on'
-                        : 'Draft autosaved · '
-                            '${at.hour.toString().padLeft(2, '0')}:'
-                            '${at.minute.toString().padLeft(2, '0')}',
-                    style: AppType.bodySmall(color: cc.success)
+                    _autosaveUnavailable
+                        ? 'Draft autosave unavailable on this device'
+                        : at == null
+                            ? 'Draft autosave on'
+                            : 'Draft autosaved · '
+                                '${at.hour.toString().padLeft(2, '0')}:'
+                                '${at.minute.toString().padLeft(2, '0')}',
+                    style: AppType.bodySmall(
+                            color: _autosaveUnavailable
+                                ? cc.warning
+                                : cc.success)
                         .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
                   ),
                 ),
@@ -1183,7 +1384,34 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             SizedBox(
               width: double.infinity,
               child: TextButton.icon(
-                onPressed: _saving ? null : () => _autosaveTick(),
+                // S1-15: an explicit press always answers — saved,
+                // nothing new, blocked by the restore offer, or
+                // storage refused.
+                onPressed: _saving
+                    ? null
+                    : () {
+                        if (_restoreOffer != null) {
+                          showRootSnack(
+                              'Restore or discard the autosaved draft '
+                              'offered above first — saving now would '
+                              'replace it.',
+                              error: true);
+                          return;
+                        }
+                        final wrote = _autosaveTick();
+                        if (wrote) {
+                          showRootSnack('Draft saved.');
+                        } else if (_autosaveUnavailable) {
+                          showRootSnack(
+                              'Draft could not be stored on this '
+                              'device — browser storage is unavailable.',
+                              error: true);
+                        } else {
+                          showRootSnack(
+                              'Nothing new to save — the draft is '
+                              'unchanged.');
+                        }
+                      },
                 icon: const Icon(Icons.save_outlined, size: 16),
                 label: const Text('Save draft'),
               ),
@@ -1261,12 +1489,32 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             child: const Text('Discard'),
           ),
           FilledButton(
-            onPressed: () => setState(() {
-              _restoreOffer = null;
-              _applyDraft(offer.draft);
-              _step = offer.step;
-              _lastAutosaveJson = null;
-            }),
+            // E-15: restoring over typing already done in this
+            // fresh builder asks first — the restore replaces it.
+            onPressed: () async {
+              final hasTyping = _header.customer.trim().isNotEmpty ||
+                  _hotels.isNotEmpty ||
+                  _visas.isNotEmpty ||
+                  _transport.isNotEmpty ||
+                  _services.isNotEmpty ||
+                  _payments.isNotEmpty;
+              if (hasTyping) {
+                final ok = await confirmDialog(context,
+                    title: 'Replace what you typed?',
+                    message: 'Restoring the autosaved draft replaces '
+                        'what you have typed in this builder so far.',
+                    confirmLabel: 'Restore draft',
+                    destructive: false);
+                if (!ok || !mounted) return;
+              }
+              setState(() {
+                _restoreOffer = null;
+                _applyDraft(offer.draft);
+                _step = offer.step;
+                _lastAutosaveJson = null;
+              });
+              _markClean();
+            },
             child: const Text('Restore draft'),
           ),
         ],
@@ -1279,7 +1527,23 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final steps = _steps();
     final step = steps[_step.clamp(0, steps.length - 1)];
     final isLast = _step == steps.length - 1;
-    return Scaffold(
+    // E-13: leaving a saved quotation with unsaved edits asks
+    // first. New quotations skip this — autosave protects them.
+    return PopScope(
+      canPop: _allowPop || !_hasUnsavedEdits,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final ok = await confirmDialog(context,
+            title: 'Discard unsaved changes?',
+            message: 'This quotation has changes that have not been '
+                'saved. Leave without saving them?',
+            confirmLabel: 'Discard changes');
+        if (ok && mounted) {
+          setState(() => _allowPop = true);
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       backgroundColor: cc.paper,
       appBar: AppBar(
         backgroundColor: cc.surface,
@@ -1351,7 +1615,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                   border: Border.all(color: cc.line),
                                   boxShadow: AppShadows.e1,
                                 ),
-                                child: step.content,
+                                // S1-01: while the saved record is
+                                // still loading, fields do not take
+                                // input — typing now would be silently
+                                // overwritten when hydration lands.
+                                child: AbsorbPointer(
+                                  absorbing: _loadingExisting,
+                                  child: step.content,
+                                ),
                               ),
                               if (!wide) ...[
                                 const SizedBox(height: AppSpace.md),
@@ -1433,6 +1704,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             // last — staff learn what is missing while they can
             // still fix it in place.
             saveHint: _saveHint,
+            // H-3: save outcome rides the sticky bar too — a
+            // Ctrl+S / app-bar save from any step must report
+            // where the operator is looking, not only on the
+            // last step's panel.
+            saveError: _saveError,
+            savedNumber: _saved?.quotationNo,
+            onRetrySave: _retryNumber == null
+                ? null
+                : () => _save(retryNo: _retryNumber),
             onSave: _save,
             onPreviewPdf: _previewPdf,
             onPrintPdf: _printPdf,
@@ -1446,6 +1726,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -1467,7 +1748,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       onSelected: (a) {
         switch (a) {
           case 'save':
-            _save();
+            // S1-14: the menu tap itself must answer when Save is
+            // gated — _save() alone would return in silence.
+            if (_ready && !_saving) {
+              _save();
+            } else if (!_saving) {
+              showRootSnack(_saveHint ??
+                  'This quotation cannot be saved yet.',
+                  error: true);
+            }
           case 'previewPdf':
             _previewPdf();
           case 'printPdf':
@@ -1767,6 +2056,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     minHeight: 44,
                   ),
                   onPressed: () => setState(() {
+                    _dropInvalidFor('hotel-${_hotelKeys[i]}-');
                     _hotels.removeAt(i);
                     _hotelKeys.removeAt(i);
                   }),
@@ -1776,16 +2066,22 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             _masterPicker(
               label: 'Hotel — pick from masters',
               kind: MasterKind.hotel,
-              onPick: (m) => update(
-                h.copyWith(
-                  hotel: m.name,
-                  city: m.city,
-                  stars: m.stars,
-                  roomType: m.roomType.isNotEmpty ? m.roomType : h.roomType,
-                  rateSar: _masterRate(m),
-                  extraBedRatePerNightSar: m.extraBedRateSar,
-                ),
-              ),
+              onPick: (m) {
+                // The master sets both rates — any "unparseable"
+                // flag on them is stale now (H-1).
+                _invalidNumFields.remove('hotel-$k-rate');
+                _invalidNumFields.remove('hotel-$k-bedrate');
+                update(
+                  h.copyWith(
+                    hotel: m.name,
+                    city: m.city,
+                    stars: m.stars,
+                    roomType: m.roomType.isNotEmpty ? m.roomType : h.roomType,
+                    rateSar: _masterRate(m),
+                    extraBedRatePerNightSar: m.extraBedRateSar,
+                  ),
+                );
+              },
             ),
             _fieldRow([
               _keyedTextField(
@@ -1929,6 +2225,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           minHeight: 44,
                         ),
                         onPressed: () => setState(() {
+                          _dropInvalidFor('visa-${_visaKeys[i]}-');
                           _visas.removeAt(i);
                           _visaKeys.removeAt(i);
                         }),
@@ -1938,13 +2235,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   _masterPicker(
                     label: 'Visa type — pick from masters',
                     kind: MasterKind.visa,
-                    onPick: (m) => setState(
-                      () => _visas[i] = _visas[i].copyWith(
+                    onPick: (m) => setState(() {
+                      _invalidNumFields.remove('visa-${_visaKeys[i]}-rate');
+                      _visas[i] = _visas[i].copyWith(
                         visaType: m.name,
                         duration: m.duration,
                         rateSar: _masterRate(m),
-                      ),
-                    ),
+                      );
+                    }),
                   ),
                   _fieldRow([
                     _keyedTextField(
@@ -2046,6 +2344,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           minHeight: 44,
                         ),
                         onPressed: () => setState(() {
+                          _dropInvalidFor('trn-${_transportKeys[i]}-');
                           _transport.removeAt(i);
                           _transportKeys.removeAt(i);
                         }),
@@ -2055,15 +2354,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   _masterPicker(
                     label: 'Service — pick from masters',
                     kind: MasterKind.transport,
-                    onPick: (m) => setState(
-                      () => _transport[i] = _transport[i].copyWith(
+                    onPick: (m) => setState(() {
+                      _invalidNumFields.remove('trn-${_transportKeys[i]}-rate');
+                      _transport[i] = _transport[i].copyWith(
                         service: m.name,
                         route: m.route,
                         vehicle: m.vehicle,
                         rate: _masterRate(m),
                         currency: m.currency,
-                      ),
-                    ),
+                      );
+                    }),
                   ),
                   _fieldRow([
                     _keyedTextField(
@@ -2221,6 +2521,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           minHeight: 44,
                         ),
                         onPressed: () => setState(() {
+                          _dropInvalidFor('svc-${_serviceKeys[i]}-');
                           _services.removeAt(i);
                           _serviceKeys.removeAt(i);
                         }),
@@ -2230,14 +2531,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   _masterPicker(
                     label: 'Service — pick from catalog',
                     kind: MasterKind.service,
-                    onPick: (m) => setState(
-                      () => _services[i] = _services[i].copyWith(
+                    onPick: (m) => setState(() {
+                      _invalidNumFields.remove('svc-${_serviceKeys[i]}-rate');
+                      _services[i] = _services[i].copyWith(
                         service: m.name,
                         route: m.route,
                         rate: _masterRate(m),
                         currency: m.currency,
-                      ),
-                    ),
+                      );
+                    }),
                   ),
                   _fieldRow([
                     _keyedTextField(
@@ -2426,6 +2728,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           decimal: true,
                         ),
                         // 40px field with a visible focus ring (E3).
+                        // Red ring while the typed ROE does not
+                        // parse (H-2) — the old rate stays in the
+                        // model but Save/documents hold off.
                         decoration: InputDecoration(
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(
@@ -2434,19 +2739,35 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                           ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(AppRadius.xs),
-                            borderSide: BorderSide(color: cc.line),
+                            borderSide: BorderSide(
+                              color: _roeInvalid ? cc.error : cc.line,
+                            ),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(AppRadius.xs),
-                            borderSide: BorderSide(color: cc.line),
+                            borderSide: BorderSide(
+                              color: _roeInvalid ? cc.error : cc.line,
+                            ),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(AppRadius.xs),
-                            borderSide: BorderSide(color: cc.ink500, width: 2),
+                            borderSide: BorderSide(
+                              color: _roeInvalid ? cc.error : cc.ink500,
+                              width: 2,
+                            ),
                           ),
                         ),
-                        onChanged: (v) =>
-                            setState(() => _roe = double.tryParse(v) ?? _roe),
+                        onChanged: (v) {
+                          final r = _parseDecimalInput(v);
+                          setState(() {
+                            if (r.value != null && r.value! > 0) {
+                              _roe = r.value!;
+                              _roeInvalid = false;
+                            } else {
+                              _roeInvalid = true;
+                            }
+                          });
+                        },
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -2456,6 +2777,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     ),
                   ],
                 ),
+                if (_roeInvalid)
+                  _errorText(
+                    'Enter the ROE as a number above 0 — e.g. 74.50. '
+                    'Totals keep the old ROE until this is fixed.',
+                  ),
                 const SizedBox(height: 12),
                 _moneyRow('SAR in PKR', p.sarInPkr, 'PKR'),
                 _moneyRow('PKR items', p.pkrItems, 'PKR'),
@@ -2490,6 +2816,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                             _discountType = d ?? _discountType;
                             if (_discountType == DiscountType.none) {
                               _discountValue = null;
+                              _discountInvalid = false;
                             }
                           }),
                         ),
@@ -2512,17 +2839,38 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                         ),
                         decoration: _inputDecoration(
                           hint: _discountValueHint(),
+                          error: _discountInvalid,
                         ),
                         onChanged: (v) {
-                          // Clearing the field (or typing something
-                          // unparseable) is BLANK = no discount —
-                          // it must not keep a stale value (V-19 D1).
-                          setState(() => _discountValue = double.tryParse(v));
+                          // Blank = no discount (V-19 D1) — that
+                          // part stands. But non-empty text that
+                          // does not parse (a comma value used to
+                          // land here) no longer silently removes
+                          // the discount (H-2): commas parse, true
+                          // garbage flags the field and holds Save
+                          // off with the last good value in place.
+                          final r = _parseDecimalInput(v);
+                          setState(() {
+                            if (v.trim().isEmpty) {
+                              _discountValue = null;
+                              _discountInvalid = false;
+                            } else if (r.value != null) {
+                              _discountValue = r.value;
+                              _discountInvalid = false;
+                            } else {
+                              _discountInvalid = true;
+                            }
+                          });
                         },
                       ),
                     ),
                   ],
                 ),
+                if (_discountInvalid)
+                  _errorText(
+                    'Enter the discount as a number — commas are fine, '
+                    'e.g. 5,000. The old discount stays until fixed.',
+                  ),
                 _helperText(_discountValueHelp()),
                 _moneyRow('Discount (PKR)', p.discountPkr, 'PKR'),
                 const SizedBox(height: 12),
@@ -2759,7 +3107,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           _textField(
             label: 'Reference',
             controller: _payRefCtrl,
-            onChanged: (_) {},
+            // S1-21: typing here clears a stale payment error too,
+            // like the amount field already does.
+            onChanged: (_) {
+              if (_payError != null) setState(() => _payError = null);
+            },
             helper: 'Bank reference, if any.',
           ),
         ]),
@@ -3057,7 +3409,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             Padding(
               padding: const EdgeInsets.only(top: 30),
               child: OutlinedButton(
-                onPressed: (_header.quotationNo.isEmpty || _statusBusy)
+                // S1-08: off when nothing would change, and while
+                // hydration is still landing (S1-01).
+                onPressed: (_header.quotationNo.isEmpty ||
+                        _statusBusy ||
+                        _loadingExisting ||
+                        _newStatus == _status)
                     ? null
                     : _changeStatus,
                 child:
@@ -3120,23 +3477,28 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   String _fmtDate(DateTime? d) =>
       d == null ? '—' : '${d.day} ${_monthsShort[d.month - 1]} ${d.year}';
 
-  InputDecoration _inputDecoration({String? hint}) => InputDecoration(
-    hintText: hint,
-    isDense: true,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadius.xs),
-      borderSide: BorderSide(color: cc.line),
-    ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadius.xs),
-      borderSide: BorderSide(color: cc.line),
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadius.xs),
-      borderSide: BorderSide(color: cc.ink500, width: 2),
-    ),
-  );
+  InputDecoration _inputDecoration({String? hint, bool error = false}) =>
+      InputDecoration(
+        hintText: hint,
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+          borderSide: BorderSide(color: error ? cc.error : cc.line),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+          borderSide: BorderSide(color: error ? cc.error : cc.line),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+          borderSide: BorderSide(
+            color: error ? cc.error : cc.ink500,
+            width: 2,
+          ),
+        ),
+      );
 
   Widget _fieldLabel(String label) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
@@ -3152,6 +3514,82 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     padding: const EdgeInsets.only(top: 4),
     child: Text(helper, style: AppType.bodySmall(color: cc.textTertiary)),
   );
+
+  /// Inline error line under a field (H-1/H-2): rendered below the
+  /// 48px field box so the fixed-height layout never overflows.
+  Widget _errorText(String message) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: Text(message, style: AppType.bodySmall(color: cc.error)),
+  );
+
+  /// Parses a decimal rate/count input, comma-tolerant. Returns
+  /// `(value, null)` when usable, `(null, null)` for blank text
+  /// (the caller decides what blank means), and `(null, reason)`
+  /// for text that cannot be used. Pure and total — never throws,
+  /// never silently zeroes (H-1/H-2). Local to the builder: the
+  /// shared MoneyField grammar is whole-rupee only and rates here
+  /// are decimals (SAR etc.).
+  ({double? value, String? error}) _parseDecimalInput(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return (value: null, error: null);
+    final cleaned = trimmed.replaceAll(',', '').replaceAll(' ', '');
+    final parsed = double.tryParse(cleaned);
+    if (parsed == null || !parsed.isFinite) {
+      return (
+        value: null,
+        error: 'Enter a number — commas are fine, e.g. 1,250.50.',
+      );
+    }
+    if (parsed < 0) {
+      return (value: null, error: 'This cannot be negative.');
+    }
+    return (value: parsed, error: null);
+  }
+
+  /// Whole-number variant of [_parseDecimalInput] for count fields
+  /// (rooms, pax, beds, qty). Same comma tolerance, same contract.
+  ({int? value, String? error}) _parseIntInput(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return (value: null, error: null);
+    final cleaned = trimmed.replaceAll(',', '').replaceAll(' ', '');
+    final parsed = int.tryParse(cleaned);
+    if (parsed == null) {
+      return (
+        value: null,
+        error: 'Enter a whole number — commas are fine, e.g. 1,000.',
+      );
+    }
+    if (parsed < 0) {
+      return (value: null, error: 'This cannot be negative.');
+    }
+    return (value: parsed, error: null);
+  }
+
+  /// Records whether a line number field currently parses. Only
+  /// rebuilds when the flag actually changes, so typing a valid
+  /// value costs no extra frame beyond the caller's own setState.
+  void _setNumValid(String fieldKey, bool valid) {
+    final changed = valid
+        ? _invalidNumFields.remove(fieldKey)
+        : _invalidNumFields.add(fieldKey);
+    if (changed && mounted) setState(() {});
+  }
+
+  /// Drops validity flags for a removed line's fields — a deleted
+  /// line must never leave Save blocked behind it.
+  void _dropInvalidFor(String keyPrefix) {
+    _invalidNumFields.removeWhere((k) => k.startsWith(keyPrefix));
+  }
+
+  /// One-line, capped rendering of an error for operator-facing
+  /// messages (M-12): the reason stays diagnosable without
+  /// dumping a raw exception blob into the UI.
+  String _plainReason(Object e) {
+    var s = e.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+    s = s.replaceFirst(RegExp(r'^(Exception|Error):\s*'), '');
+    if (s.length > 180) s = '${s.substring(0, 180)}…';
+    return s.isEmpty ? 'unknown error' : s;
+  }
 
   /// Text field kept by a controller (step 1, payment form): typing
   /// survives rebuilds.
@@ -3218,8 +3656,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   String _fmtNum(double v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
 
-  /// Number field for a line row. A value that does not parse is ignored
-  /// (the old value stays) — the field never crashes the form.
+  /// Number field for a line row. Comma-tolerant decimal parse
+  /// (H-1): "1,250.50" is a rate, not a typo. Text that does not
+  /// parse (or a cleared field) keeps the last good value in the
+  /// model but flags the field with an inline error and holds
+  /// Save/documents off — the old value can never price silently.
   Widget _keyedNumField({
     required String fieldKey,
     required String label,
@@ -3227,6 +3668,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required ValueChanged<double> onChanged,
     String? helper,
   }) {
+    final invalid = _invalidNumFields.contains(fieldKey);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -3241,20 +3683,30 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: _inputDecoration(),
+              decoration: _inputDecoration(error: invalid),
               onChanged: (v) {
-                final parsed = double.tryParse(v);
-                if (parsed != null) onChanged(parsed);
+                final r = _parseDecimalInput(v);
+                if (r.value != null) {
+                  _setNumValid(fieldKey, true);
+                  onChanged(r.value!);
+                } else {
+                  _setNumValid(fieldKey, false);
+                }
               },
             ),
           ),
+          if (invalid)
+            _errorText('Enter a number — commas are fine, e.g. 1,250.50.'),
           if (helper != null) _helperText(helper),
         ],
       ),
     );
   }
 
-  /// Whole-number field for a line row.
+  /// Whole-number field for a line row. Same contract as
+  /// [_keyedNumField] (M-6): comma-tolerant, unparseable or
+  /// cleared text flags the field and holds Save off instead of
+  /// silently keeping the old count.
   Widget _keyedIntField({
     required String fieldKey,
     required String label,
@@ -3262,6 +3714,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     required ValueChanged<int> onChanged,
     String? helper,
   }) {
+    final invalid = _invalidNumFields.contains(fieldKey);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -3274,13 +3727,20 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               key: ValueKey(fieldKey),
               initialValue: '$initialValue',
               keyboardType: TextInputType.number,
-              decoration: _inputDecoration(),
+              decoration: _inputDecoration(error: invalid),
               onChanged: (v) {
-                final parsed = int.tryParse(v);
-                if (parsed != null && parsed >= 0) onChanged(parsed);
+                final r = _parseIntInput(v);
+                if (r.value != null) {
+                  _setNumValid(fieldKey, true);
+                  onChanged(r.value!);
+                } else {
+                  _setNumValid(fieldKey, false);
+                }
               },
             ),
           ),
+          if (invalid)
+            _errorText('Enter a whole number — commas are fine, e.g. 1,000.'),
           if (helper != null) _helperText(helper),
         ],
       ),
@@ -3910,6 +4370,9 @@ class _ActionBar extends StatelessWidget {
     required this.saving,
     required this.savingLabel,
     required this.saveHint,
+    required this.saveError,
+    required this.savedNumber,
+    required this.onRetrySave,
     required this.onSave,
     required this.onPreviewPdf,
     required this.onPrintPdf,
@@ -3931,6 +4394,16 @@ class _ActionBar extends StatelessWidget {
   /// Stage + elapsed while saving ("Rendering PDF… (12s)").
   final String savingLabel;
   final String? saveHint;
+
+  /// H-3: last save failure, shown in the sticky bar on every
+  /// step (the full panel with PDF links stays on the last step).
+  final String? saveError;
+
+  /// H-3: number of the last successful save, echoed in the bar.
+  final String? savedNumber;
+
+  /// H-3: same-number retry (M-4) when a failed save issued one.
+  final VoidCallback? onRetrySave;
   final VoidCallback onSave;
   final VoidCallback onPreviewPdf;
   final VoidCallback onPrintPdf;
@@ -4111,6 +4584,49 @@ class _ActionBar extends StatelessWidget {
               ),
             ],
           ),
+          // H-3: save outcome in the sticky bar — visible from
+          // every step, including after Ctrl+S / app-bar saves.
+          if (saveError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, size: 16, color: cc.error),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Not saved. $saveError',
+                      style: AppType.bodySmall(color: cc.error),
+                    ),
+                  ),
+                  if (onRetrySave != null)
+                    TextButton(
+                      onPressed: onRetrySave,
+                      child: const Text('Retry save (same number)'),
+                    ),
+                ],
+              ),
+            )
+          else if (savedNumber != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline,
+                    size: 16,
+                    color: cc.success,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Saved. Quotation number: $savedNumber',
+                    style: AppType.bodySmall(
+                      color: cc.success,
+                    ).copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
           // Plain-words reason Save is off, right under the buttons —
           // on every step (item 10), not only the last.
           if (saveHint != null)

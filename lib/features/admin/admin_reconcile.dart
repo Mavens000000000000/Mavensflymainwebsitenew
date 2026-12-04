@@ -5,9 +5,11 @@ import 'package:intl/intl.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Bank reconciliation: pick a cash/bank account, enter the statement's
@@ -70,10 +72,38 @@ class _BankReconcileScreenState
         rows
             .where((t) => t.reconciled)
             .fold<int>(0, (s, t) => s + signed(t));
-    final statement = int.tryParse(
-            _statement.text.replaceAll(RegExp(r'[^0-9-]'), '')) ??
-        0;
-    final diff = statement - cleared;
+    // The closing balance is judged by the ledger's one parser
+    // (parsePkr), not by stripping every non-digit: the old strip
+    // turned "250,000.50" into 25000050 — a 100× figure the
+    // RECONCILED state was then computed from (audit F-9). A real
+    // paisa fraction is rejected with a visible reason, exactly as
+    // the journal rejects it; the sign is judged here because
+    // parsePkr refuses negatives and an overdrawn account still has
+    // to reconcile.
+    final statementText = _statement.text.trim();
+    int? statement;
+    String? statementError;
+    if (statementText.isEmpty) {
+      statement = 0;
+    } else {
+      var magnitude = statementText;
+      var negative = false;
+      if (magnitude.startsWith('-')) {
+        negative = true;
+        magnitude = magnitude.substring(1).trim();
+      } else if (magnitude.startsWith('(') && magnitude.endsWith(')')) {
+        negative = true;
+        magnitude = magnitude.substring(1, magnitude.length - 1).trim();
+      }
+      final parsed = parsePkr(magnitude);
+      if (parsed == null) {
+        statementError = 'Enter the closing balance in whole rupees, '
+            'e.g. 250,000';
+      } else {
+        statement = negative ? -parsed : parsed;
+      }
+    }
+    final diff = statement == null ? null : statement - cleared;
 
     // Bank Reconciliation had no page padding: the screen where a
     // human ticks off real bank lines against the ledger sat flush
@@ -118,8 +148,9 @@ class _BankReconcileScreenState
                 controller: _statement,
                 keyboardType: TextInputType.number,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                     labelText: 'Statement closing balance (PKR)',
+                    errorText: statementError,
                     isDense: true),
               ),
             ),
@@ -132,7 +163,10 @@ class _BankReconcileScreenState
             _chip('Cleared balance', _rs(cleared), cc.gold700),
             _chip(
                 'Difference',
-                _rs(diff.abs()),
+                // No figure is shown while the typed balance cannot
+                // be read — a difference computed from a misparsed
+                // balance is worse than none (audit F-9).
+                diff == null ? '—' : _rs(diff.abs()),
                 diff == 0 ? cc.success : cc.error,
                 strong: true),
             if (diff == 0 && statement != 0)
@@ -165,12 +199,23 @@ class _BankReconcileScreenState
                         dense: true,
                         controlAffinity:
                             ListTileControlAffinity.leading,
-                        onChanged: (v) => ref
-                            .read(adminRepoProvider)
-                            .saveDoc('finTxns', t.id,
-                                {'reconciled': v ?? false},
-                                logAs:
-                                    'Reconcile ${t.refNo.isEmpty ? t.id : t.refNo}'),
+                        // Awaited through runGuarded: the old
+                        // fire-and-forget write meant a failed tick
+                        // silently didn't stick — the operator
+                        // ticked 40 lines and some never saved
+                        // (audit H-9). The checkbox reads from the
+                        // stream, so a failure now says so and the
+                        // tick visibly stays off.
+                        onChanged: (v) async {
+                          await runGuarded(
+                              context,
+                              () => ref
+                                  .read(adminRepoProvider)
+                                  .saveDoc('finTxns', t.id,
+                                      {'reconciled': v ?? false},
+                                      logAs:
+                                          'Reconcile ${t.refNo.isEmpty ? t.id : t.refNo}'));
+                        },
                         title: Text(
                             '${DateFormat('d MMM yy').format(t.date)} · '
                             '${t.voucher.label}'

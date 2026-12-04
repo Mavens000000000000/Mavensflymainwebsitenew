@@ -21,9 +21,17 @@ void _withObjectUrl(
 
 /// Opens PDF bytes in a separate browser tab (browser's own viewer:
 /// view, download and print from there).
-Future<void> openPdfInNewTab(Uint8List bytes, String filename) async {
-  _withObjectUrl(bytes, (url) => web.window.open(url, '_blank'),
-      const Duration(minutes: 2));
+///
+/// Returns whether the tab actually opened. `window.open` hands back
+/// null when a popup blocker eats the call, and a blocked preview is
+/// otherwise indistinguishable from a working one — the caller turns
+/// the `false` into words the operator can act on.
+Future<bool> openPdfInNewTab(Uint8List bytes, String filename) async {
+  var opened = false;
+  _withObjectUrl(bytes, (url) {
+    opened = web.window.open(url, '_blank') != null;
+  }, const Duration(minutes: 2));
+  return opened;
 }
 
 /// Saves the PDF straight to the user's downloads folder — no print dialog,
