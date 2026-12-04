@@ -208,6 +208,8 @@ class AppTable<T> extends StatefulWidget {
     this.emptyHint = '',
     this.toolbarExtras = const [],
     this.dense = true,
+    this.stickyHeader = false,
+    this.bodyMaxHeight = 560,
   });
 
   final List<T> rows;
@@ -253,6 +255,15 @@ class AppTable<T> extends StatefulWidget {
   final String emptyHint;
   final List<Widget> toolbarExtras;
   final bool dense;
+
+  /// Pin the header (and pager) and scroll the rows between them, so
+  /// a long page never loses its column names or its pager
+  /// (redesign spec §3). Off by default: existing screens keep the
+  /// page-scroll behaviour they were built against.
+  final bool stickyHeader;
+
+  /// Height of the scrolling row area when [stickyHeader] is on.
+  final double bodyMaxHeight;
 
   @override
   State<AppTable<T>> createState() => _AppTableState<T>();
@@ -455,7 +466,22 @@ class _AppTableState<T> extends State<AppTable<T>> {
                 children: [
                   if (filtered.isEmpty)
                     _empty()
-                  else ...[
+                  else if (widget.stickyHeader) ...[
+                    // Sticky mode: header and pager stay put, rows
+                    // scroll between them inside the card.
+                    _header(),
+                    ConstrainedBox(
+                      constraints:
+                          BoxConstraints(maxHeight: widget.bodyMaxHeight),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [for (final r in _pageRows) _row(r)],
+                        ),
+                      ),
+                    ),
+                    if (_pageCount > 1) _pager(filtered.length),
+                  ] else ...[
                     _header(),
                     ..._pageRows.map(_row),
                     if (_pageCount > 1) _pager(filtered.length),
@@ -740,7 +766,10 @@ class _AppTableState<T> extends State<AppTable<T>> {
         filtered.every((r) => _m.selected.contains(widget.rowId(r)));
     return Container(
       decoration: BoxDecoration(
-        color: cc.mist,
+        // Spec §3: a near-white header band (#FBFCFE) — `surface` is
+        // the token for it; the lineStrong rule underneath is what
+        // separates the header from the first row.
+        color: cc.surface,
         border: Border(bottom: BorderSide(color: cc.lineStrong)),
       ),
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xs2),
@@ -785,8 +814,9 @@ class _AppTableState<T> extends State<AppTable<T>> {
             Flexible(
               child: Text(c.label,
                   overflow: TextOverflow.ellipsis,
-                  style: AppType.labelSmall(color: cc.textSecondary)
-                      .copyWith(fontWeight: FontWeight.w700)),
+                  // Spec §3: 10.5px letterspaced header labels.
+                  style: AppType.labelSmall(color: cc.textTertiary)
+                      .copyWith(fontSize: 10.5, letterSpacing: 1.0)),
             ),
             if (sorted)
               Icon(
@@ -908,27 +938,103 @@ class _AppTableState<T> extends State<AppTable<T>> {
     );
   }
 
+  /// Spec §3 pager: "Showing X–Y of Z" plus numbered page buttons,
+  /// every target 44px so a thumb at 390px lands where it aimed
+  /// (S1). The count text is the Row's elastic child — no Spacer
+  /// cliff for the toolbar checker to find.
   Widget _pager(int total) {
     final from = _m.page * widget.pageSize + 1;
     final to = ((_m.page + 1) * widget.pageSize).clamp(0, total);
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpace.sm),
+      padding: const EdgeInsets.fromLTRB(
+          AppSpace.md, AppSpace.sm, AppSpace.md, AppSpace.sm),
       child: Row(children: [
-        Text('$from–$to of $total', style: AppType.labelSmall()),
-        const Spacer(),
+        Expanded(
+          child: Text('Showing $from–$to of $total',
+              overflow: TextOverflow.ellipsis,
+              style: AppType.labelSmall()),
+        ),
         IconButton(
           tooltip: 'Previous page',
+          constraints:
+              const BoxConstraints(minWidth: 44, minHeight: 44),
+          padding: EdgeInsets.zero,
           icon: const Icon(Icons.chevron_left, size: 18),
           onPressed: _m.page == 0 ? null : () => _set(() => _m.page--),
         ),
-        Text('${_m.page + 1} / $_pageCount', style: AppType.labelSmall()),
+        for (final p in _pageWindow())
+          if (p < 0)
+            SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(Icons.more_horiz,
+                  size: 16, color: cc.textTertiary),
+            )
+          else
+            _pageButton(p),
         IconButton(
           tooltip: 'Next page',
+          constraints:
+              const BoxConstraints(minWidth: 44, minHeight: 44),
+          padding: EdgeInsets.zero,
           icon: const Icon(Icons.chevron_right, size: 18),
           onPressed:
               _m.page + 1 >= _pageCount ? null : () => _set(() => _m.page++),
         ),
       ]),
+    );
+  }
+
+  /// Page numbers to show: all of them when there are few, otherwise
+  /// first, last and the current page's neighbours, with -1 marking
+  /// a gap.
+  List<int> _pageWindow() {
+    final count = _pageCount;
+    final current = _m.page;
+    if (count <= 7) return [for (var i = 0; i < count; i++) i];
+    final keep = <int>{0, count - 1, current - 1, current, current + 1}
+        .where((p) => p >= 0 && p < count)
+        .toList()
+      ..sort();
+    final out = <int>[];
+    for (var i = 0; i < keep.length; i++) {
+      if (i > 0 && keep[i] - keep[i - 1] > 1) out.add(-1);
+      out.add(keep[i]);
+    }
+    return out;
+  }
+
+  Widget _pageButton(int page) {
+    final active = page == _m.page;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Material(
+        color: active ? cc.ink800 : cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        child: InkWell(
+          onTap: active ? null : () => _set(() => _m.page = page),
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+          child: Container(
+            constraints:
+                const BoxConstraints(minWidth: 44, minHeight: 44),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+              border:
+                  Border.all(color: active ? cc.ink800 : cc.line),
+            ),
+            child: Text('${page + 1}',
+                style: AppType.labelSmall(
+                        // ink800 is the heading navy in light and the
+                        // heading white in dark — the digit on it
+                        // flips with it.
+                        color: active
+                            ? (cc.dark ? cc.paper : Colors.white)
+                            : cc.textSecondary)
+                    .copyWith(fontSize: 12)),
+          ),
+        ),
+      ),
     );
   }
 

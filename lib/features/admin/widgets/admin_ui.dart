@@ -14,27 +14,58 @@ import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 
-/// KPI stat card for dashboard headers.
+/// What a KPI delta MEANS, so its colour is a decision about meaning
+/// rather than a token the call site picked (same grammar as
+/// [StatusTone]).
+enum KpiDeltaTone {
+  /// Moving the way it should — green.
+  up,
+
+  /// Needs a human's attention — amber.
+  warn,
+
+  /// No judgement attached — grey.
+  flat;
+
+  Color get color => switch (this) {
+        KpiDeltaTone.up => cc.success,
+        KpiDeltaTone.warn => cc.warning,
+        KpiDeltaTone.flat => cc.textTertiary,
+      };
+}
+
+/// KPI stat card for dashboard headers (the redesign spec's KpiTile).
 class StatCard extends StatelessWidget {
   const StatCard({
     super.key,
     required this.label,
     required this.value,
-    required this.icon,
+    this.icon,
     this.color,
     this.caption,
+    this.delta,
+    this.deltaTone = KpiDeltaTone.flat,
     this.onTap,
   });
 
   final String label;
   final String value;
-  final IconData icon;
+
+  /// Optional since the redesign: the spec's tile is label + value +
+  /// delta, and an icon on every tile turns a KPI row into a row of
+  /// logos. Existing call sites that pass one are unaffected.
+  final IconData? icon;
 
   /// Nullable so the DEFAULT can be resolved at build time. A default
   /// parameter value must be a compile-time constant, and the accent is
   /// no longer one — it depends on which brightness the console is in.
   final Color? color;
   final String? caption;
+
+  /// The change line under the value ("+12% vs last week"), coloured
+  /// by [deltaTone]. Null hides it.
+  final String? delta;
+  final KpiDeltaTone deltaTone;
   final VoidCallback? onTap;
 
   @override
@@ -56,26 +87,42 @@ class StatCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: .1),
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
+              if (icon != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: .1),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Icon(icon, size: 17, color: color),
                 ),
-                child: Icon(icon, size: 17, color: color),
-              ),
-              const SizedBox(width: AppSpace.sm),
+                const SizedBox(width: AppSpace.sm),
+              ],
               Expanded(
                 child: Text(label.toUpperCase(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppType.eyebrow(color: cc.textTertiary)
-                        .copyWith(fontSize: 9, letterSpacing: 1.2)),
+                        .copyWith(fontSize: 10.5, letterSpacing: 1.1)),
               ),
             ]),
             const SizedBox(height: AppSpace.sm2),
             Text(value,
-                style: AppType.h2().copyWith(fontSize: 24, height: 1)),
+                style: AppType.h2().copyWith(
+                    fontSize: 24,
+                    height: 1,
+                    fontFeatures: const [
+                      FontFeature.tabularFigures()
+                    ])),
+            if (delta != null) ...[
+              const SizedBox(height: 3),
+              Text(delta!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.bodySmall(color: deltaTone.color)
+                      .copyWith(
+                          fontSize: 11.5, fontWeight: FontWeight.w600)),
+            ],
             if (caption != null) ...[
               const SizedBox(height: 3),
               Text(caption!,
@@ -136,22 +183,34 @@ enum StatusTone {
 
 /// Compact colored status pill.
 class StatusPill extends StatelessWidget {
-  const StatusPill(this.text, this.color, {super.key});
+  const StatusPill(this.text, this.color,
+      {super.key, this.showDot = false, this.backgroundColor});
 
   /// The same pill, coloured by what the status means rather than by a
   /// token the call site picked.
-  StatusPill.tone(this.text, StatusTone tone, {super.key})
+  StatusPill.tone(this.text, StatusTone tone,
+      {super.key, this.showDot = false, this.backgroundColor})
       : color = tone.color;
 
   final String text;
   final Color color;
+
+  /// A filled dot in [color] before the label — the redesign spec's
+  /// StatusChip grammar. Off by default so existing pills are
+  /// unchanged.
+  final bool showDot;
+
+  /// Overrides the default 9%-of-[color] tint when a spec pair names
+  /// an exact background token (see StatusChip in
+  /// console_components.dart).
+  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: .09),
+        color: backgroundColor ?? color.withValues(alpha: .09),
         borderRadius: BorderRadius.circular(AppRadius.pill),
         border: Border.all(color: color.withValues(alpha: .4)),
       ),
@@ -167,11 +226,28 @@ class StatusPill extends StatelessWidget {
       // vocabulary: the words are the status names the rest of the
       // system uses, and renaming them here to fit would put the pill
       // and the glossary out of step.
-      child: Text(text.toUpperCase(),
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: AppType.eyebrow(color: color)
-              .copyWith(fontSize: 8.5, letterSpacing: 1)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showDot) ...[
+            Container(
+              width: 6,
+              height: 6,
+              decoration:
+                  BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 5),
+          ],
+          Flexible(
+            fit: FlexFit.loose,
+            child: Text(text.toUpperCase(),
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.eyebrow(color: color)
+                    .copyWith(fontSize: 8.5, letterSpacing: 1)),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -648,12 +724,39 @@ class EmptyState extends StatelessWidget {
     required this.title,
     required this.message,
     this.action,
-  });
+  }) : _filtered = false;
+
+  /// "None exist" — the list is genuinely empty, so a create action
+  /// belongs here (redesign spec §3, S2 rule).
+  const EmptyState.noneExist({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.action,
+  }) : _filtered = false;
+
+  /// "None match" — rows exist but the current search or filter hides
+  /// them. Deliberately NO action parameter: offering "create" here
+  /// invites duplicates of records that already exist (S2 rule). The
+  /// icon disc also goes quiet (mist, not the accent tint) so the two
+  /// states do not read as the same event.
+  const EmptyState.noMatch({
+    super.key,
+    this.icon = Icons.search_off,
+    this.title = 'No matches',
+    this.message = 'Nothing matches the current search or filter. '
+        'Try a different search, or clear the filter.',
+  })  : action = null,
+        _filtered = true;
 
   final IconData icon;
   final String title;
   final String message;
   final Widget? action;
+
+  /// True when rows exist but are hidden by search/filter.
+  final bool _filtered;
 
   @override
   Widget build(BuildContext context) {
@@ -666,10 +769,12 @@ class EmptyState extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: cc.gold100,
+                color: _filtered ? cc.mist : cc.gold100,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 34, color: cc.gold600),
+              child: Icon(icon,
+                  size: 34,
+                  color: _filtered ? cc.textTertiary : cc.gold600),
             ),
             const SizedBox(height: AppSpace.md),
             Text(title, style: AppType.h3(), textAlign: TextAlign.center),

@@ -1,0 +1,367 @@
+/// Redesign Batch B2 — the shared components the spec (§3) names that
+/// did not exist yet: the spec-exact status chip, the segmented
+/// filter, and the money field with its one parser.
+///
+/// Everything here paints through `cc` (console_palette.dart), so
+/// both brightnesses come from the same code path as the rest of the
+/// console. Nothing in this file is wired into a screen yet — B3–B6
+/// adopt these; existing screens keep their current components.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../../../core/design/console_palette.dart';
+import '../../../core/design/tokens.dart';
+import '../../../core/design/typography.dart';
+import 'admin_ui.dart';
+
+// ── StatusChip ────────────────────────────────────────────────────────
+//
+// The redesign spec's chip: a dot plus the label, on the five exact
+// (foreground, background) pairs of spec §1/§3. It renders THROUGH
+// StatusPill — one pill implementation for the whole console — and
+// differs from it only in naming the pairs instead of deriving a
+// tint from a single colour. Existing StatusPill call sites are
+// untouched.
+
+enum _ChipKind { draft, sent, confirmed, followUp, cancelled, custom }
+
+/// Dot + label status chip in the redesign spec's five states.
+class StatusChip extends StatelessWidget {
+  const StatusChip.draft(this.text, {super.key})
+      : _kind = _ChipKind.draft,
+        foreground = null,
+        background = null;
+
+  const StatusChip.sent(this.text, {super.key})
+      : _kind = _ChipKind.sent,
+        foreground = null,
+        background = null;
+
+  const StatusChip.confirmed(this.text, {super.key})
+      : _kind = _ChipKind.confirmed,
+        foreground = null,
+        background = null;
+
+  const StatusChip.followUp(this.text, {super.key})
+      : _kind = _ChipKind.followUp,
+        foreground = null,
+        background = null;
+
+  const StatusChip.cancelled(this.text, {super.key})
+      : _kind = _ChipKind.cancelled,
+        foreground = null,
+        background = null;
+
+  /// Any other state, with its pair named explicitly.
+  const StatusChip.custom(this.text,
+      {super.key, required this.foreground, required this.background})
+      : _kind = _ChipKind.custom;
+
+  final String text;
+  final _ChipKind _kind;
+  final Color? foreground;
+  final Color? background;
+
+  /// The spec pairs, resolved against the current brightness. The
+  /// three status colours take StatusPill's 9% tint for their ground
+  /// (the palette has no successBg-style tokens, and the tint is what
+  /// every other pill in the console already sits on); Draft and Sent
+  /// name real tokens. Every pair measures at least 4.7:1 in light
+  /// and 6.0:1 in dark.
+  (Color, Color) get _pair => switch (_kind) {
+        _ChipKind.draft => (cc.textSecondary, cc.ink50),
+        _ChipKind.sent => (cc.gold600, cc.gold100),
+        _ChipKind.confirmed =>
+          (cc.success, cc.success.withValues(alpha: .09)),
+        _ChipKind.followUp =>
+          (cc.warning, cc.warning.withValues(alpha: .09)),
+        _ChipKind.cancelled =>
+          (cc.error, cc.error.withValues(alpha: .09)),
+        _ChipKind.custom => (foreground!, background!),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final (fg, bg) = _pair;
+    return StatusPill(text, fg, showDot: true, backgroundColor: bg);
+  }
+}
+
+// ── SegmentedFilter ───────────────────────────────────────────────────
+//
+// The pill group that replaces status dropdowns on list screens
+// (spec §3): a mist track, the active option a raised surface pill,
+// counts in tertiary text. Index-based on purpose — the screens that
+// adopt it already hold a selected index or an enum they can map to
+// one, and a generic over their value types would buy nothing.
+
+/// One option in a [SegmentedFilter].
+class SegmentedOption {
+  const SegmentedOption(this.label, {this.count});
+
+  final String label;
+
+  /// Shown after the label in tertiary text when set ("Drafts 202").
+  final int? count;
+}
+
+/// Pill-group filter: mist track, active = surface pill + shadow.
+class SegmentedFilter extends StatelessWidget {
+  const SegmentedFilter({
+    super.key,
+    required this.options,
+    required this.selectedIndex,
+    required this.onChanged,
+  });
+
+  final List<SegmentedOption> options;
+  final int selectedIndex;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: cc.mist,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      // A filter with six long labels on a 390px phone scrolls
+      // sideways inside its own track rather than clipping the last
+      // option off the screen.
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < options.length; i++) _pill(i),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(int i) {
+    final option = options[i];
+    final selected = i == selectedIndex;
+    final labelStyle = AppType.bodySmall(
+      color: selected ? cc.textPrimary : cc.textSecondary,
+    ).copyWith(
+      fontSize: 13,
+      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: option.label,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: InkWell(
+          onTap: selected ? null : () => onChanged(i),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          child: AnimatedContainer(
+            duration: AppMotion.uiFast,
+            curve: Curves.easeOut,
+            constraints: const BoxConstraints(minHeight: 40),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? cc.surface : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              boxShadow: selected ? AppShadows.e1 : const <BoxShadow>[],
+            ),
+            child: Center(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: option.label, style: labelStyle),
+                  if (option.count != null)
+                    TextSpan(
+                      text: '  ${option.count}',
+                      style: labelStyle.copyWith(
+                          color: cc.textTertiary,
+                          fontWeight: FontWeight.w600),
+                    ),
+                ]),
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── MoneyField ────────────────────────────────────────────────────────
+//
+// The one money parser. Claude's S2 repairs fixed comma-typed money
+// inside the existing dialogs (a typed "45,000" silently stored
+// Rs 0); this is the shared widget the B4/B5 screens adopt so the
+// fix lives in one place instead of per-dialog. It does NOT rewire
+// any existing dialog — adoption is a later batch's decision.
+//
+// Grammar: commas and spaces are stripped ("45,000" and "45 000"
+// both mean 45000); anything else that is not digits is rejected
+// with a message that says what to type. Whole rupees only — every
+// money value in this system is an int (see rs() in admin_ui.dart),
+// so a decimal point is rejected rather than rounded in silence.
+// Formatting for display stays with rs()/rsBare().
+
+/// The outcome of parsing one money input: a value, an empty field,
+/// or a reason it cannot be used.
+class MoneyParseResult {
+  const MoneyParseResult._(this.value, this.error);
+
+  const MoneyParseResult.ok(int value) : this._(value, null);
+
+  const MoneyParseResult.empty() : this._(null, null);
+
+  const MoneyParseResult.invalid(String error) : this._(null, error);
+
+  /// The parsed amount in whole rupees; null when empty or invalid.
+  final int? value;
+
+  /// Why the input cannot be used, in words for the operator.
+  final String? error;
+
+  bool get isValid => error == null;
+  bool get isEmpty => value == null && error == null;
+}
+
+/// Parses [raw] as a whole-rupee amount. Pure and total: every input
+/// produces a result, never a throw and never a silent zero.
+MoneyParseResult parseMoneyInput(String raw,
+    {bool allowNegative = false}) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return const MoneyParseResult.empty();
+  var digits = trimmed.replaceAll(',', '').replaceAll(' ', '');
+  var negative = false;
+  if (digits.startsWith('-')) {
+    negative = true;
+    digits = digits.substring(1);
+  }
+  if (!RegExp(r'^\d+$').hasMatch(digits)) {
+    return const MoneyParseResult.invalid(
+        'Enter an amount using digits only — commas are fine, '
+        'e.g. 45,000.');
+  }
+  if (negative && !allowNegative) {
+    return const MoneyParseResult.invalid(
+        'This amount cannot be negative.');
+  }
+  final value = int.tryParse(digits);
+  if (value == null) {
+    return const MoneyParseResult.invalid('That amount is too large.');
+  }
+  return MoneyParseResult.ok(negative ? -value : value);
+}
+
+/// A money input with a live "Will be saved as Rs ..." preview and
+/// an inline error state. The field keeps exactly what was typed —
+/// the preview does the normalising, so the operator sees the same
+/// number the save will use before pressing anything.
+class MoneyField extends StatefulWidget {
+  const MoneyField({
+    super.key,
+    required this.label,
+    this.controller,
+    this.initialValue,
+    this.onChanged,
+    this.allowNegative = false,
+    this.enabled = true,
+    this.hintText,
+  });
+
+  final String label;
+
+  /// Owned by the caller when given; the field creates (and disposes)
+  /// its own otherwise.
+  final TextEditingController? controller;
+
+  /// Seeds the field with a comma-formatted amount when the
+  /// controller starts empty.
+  final int? initialValue;
+
+  /// Fires on every keystroke with the fresh parse, so a form can
+  /// enable its save button only on a usable amount.
+  final ValueChanged<MoneyParseResult>? onChanged;
+
+  final bool allowNegative;
+  final bool enabled;
+  final String? hintText;
+
+  @override
+  State<MoneyField> createState() => _MoneyFieldState();
+}
+
+class _MoneyFieldState extends State<MoneyField> {
+  late final TextEditingController _controller;
+  late final bool _ownsController;
+  MoneyParseResult _result = const MoneyParseResult.empty();
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsController = widget.controller == null;
+    _controller = widget.controller ?? TextEditingController();
+    if (_controller.text.isEmpty && widget.initialValue != null) {
+      _controller.text = rsBare(widget.initialValue!);
+    }
+    _result = parseMoneyInput(_controller.text,
+        allowNegative: widget.allowNegative);
+  }
+
+  @override
+  void dispose() {
+    if (_ownsController) _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String text) {
+    final result =
+        parseMoneyInput(text, allowNegative: widget.allowNegative);
+    setState(() => _result = result);
+    widget.onChanged?.call(result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final showPreview = _result.isValid && _result.value != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(widget.label,
+            style: AppType.bodySmall(color: cc.textPrimary)
+                .copyWith(fontSize: 13, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _controller,
+          enabled: widget.enabled,
+          keyboardType: TextInputType.number,
+          style: AppType.bodyDense(color: cc.textPrimary).copyWith(
+              fontSize: 14,
+              fontFeatures: const [FontFeature.tabularFigures()]),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: widget.hintText,
+            errorText: _result.error,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+          ),
+          onChanged: _onChanged,
+        ),
+        if (showPreview)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('Will be saved as ${rs(_result.value!)}',
+                style: AppType.bodySmall(color: cc.textTertiary)
+                    .copyWith(fontSize: 11.5)),
+          ),
+      ],
+    );
+  }
+}
