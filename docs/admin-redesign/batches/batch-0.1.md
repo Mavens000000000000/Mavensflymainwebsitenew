@@ -22,7 +22,9 @@ Nothing you can see changes. We set up the camera that photographs every console
 | S9/S10 | Index counts Route C connectivity probes and checks earlier runs' verdicts | 445c62e |
 | S10 | Before pictures, manifests, index, INDEX.md, rigs starting state | 65fa1f4 |
 | S11 | Deletions: `admin_tokens.dart` whole; `ResponsivePage`, `MoneyText` and their two imports | 33ba655 |
-| S12 | These notes, the plan corrections | this commit |
+| S12 | These notes, the plan corrections | 5be6004 |
+| Review | Camera draws text with no font family in the production default face | 78fe922 |
+| Review | Quotations populated retaken; index: populated coverage by what the picture shows, review captions, identical-across-sections and 1440 overflow summaries; these notes | this commit |
 
 The deletions (33ba655) touch two files under `lib/` and nothing else:
 - `lib/features/admin/design/admin_tokens.dart` deleted whole (Q5): `AdminColors`, `AdminSpacing`, `AdminRadius`, `AdminShadow`, `AdminType` and an unused duplicate `AdminBreakpoints`. Nothing imported it.
@@ -92,16 +94,17 @@ firebase emulators:exec --only firestore --project mavensfly-rules-test \
 | 222 rule (light, both widths, 3 counted states) | **37 of 37 sections**, 222 counted pictures, missing none |
 | Dark | 37 of 37 complete (328 pictures) |
 | Reduced motion | 37 of 37 sections (55: Route A 36, Route C 19) |
-| Populated SAMPLE | 175 (Route A 140, Route C 35); 35 of 37 sections at both widths in light |
+| Populated SAMPLE | 175 (Route A 140, Route C 35); 35 of 37 sections photographed at both widths in light, **27** of them showing SAMPLE data (below) |
 | Shell extras | Route A 8, Route C 20 |
-| Captioned (a caveat on the band) | 46 |
+| Captioned | 95: 46 caveats (Route C on the band, A-composed in the index) and 49 review captions in the index (below) |
+| Distinct among the 222 counted | 152 (below) |
 | Threw | 0 |
 | Route C live-host attempts | 0 in every kept run |
 | Loading or error picture identical to empty ("flattened") | 100 |
 | Not photographed | 4 (below) |
 | Size | 124,560,375 B of new PNGs (Route A 101,053,201; Route C 23,507,174) |
 
-- Route A was taken on 15a33fa (run time 02:56:19 UTC), Route C on ef168c6 (94 pictures) and 8e50c4b (one retake). `lib/` on all three is identical to the base.
+- Route A was taken on 15a33fa (run time 02:56:19 UTC), Route C on ef168c6 (94 pictures) and 8e50c4b (one retake). The four Quotations populated pictures were retaken on 78fe922 after the review (below). `lib/` on all four commits is identical to the base.
 - Flutter 3.50.1, Dart 3.14.0; Chromium 158.0.8127.36; firebase-tools 15.38.1.
 - Route A timings: before set 476 pictures in 2 min 46 s; populated 140 pictures in 1 min 31 s; 0.39 s per picture on average in the trial.
 - Route C: five passes of 19 frames, 4.6 to 7.3 min each; 77 frames reached normally, 18 by the resize fallback.
@@ -118,6 +121,36 @@ node tool/shots/build_index.mjs --set after-0.1 --compare before
 - Compare: exit 0, **PASS**. "251 equal, 5 named exception(s), 0 differ, 0 without twin; same day: true".
 - The 5 exceptions are the Dashboard greeting, which changes with the hour (before taken at 02:56 UTC, after at 05:08 UTC): `01-dashboard--empty` at 1440 and 390, and three shell pictures that show the Dashboard behind them (`00-shell.notifications`, `00-shell.rail-collapsed`, `00-shell.drawer`). Each difference is confined to one box around the greeting (largest 299 x 69 px); cropped side by side, the before reads "Good night, Demo" and the after "Good morning, Demo".
 - The after-0.1 pictures are not committed (they equal the before set); they are kept in the session scratchpad.
+
+### Review fixes (after 5be6004)
+
+Three reviewers checked the batch head. What they found and what changed:
+
+- **Boxes instead of text in Quotations, populated (fixed).** The row buttons' labels ('Open / Edit', 'Download PDF') were drawn as white boxes at 1440, light and dark. Their style, `TextStyle(fontSize: 12.5)` (`admin_quotation_list.dart:832` and `:855`), names no font family. Under `flutter test` such text falls back to the test font, and no font the camera loads can change that: a probe loaded Nunito as Roboto, Ubuntu, Cantarell, DejaVu Sans, Arial, sans-serif, FlutterTest, Ahem and the empty name, and unnamed text stayed 1 em per character each time. In the release web build it falls back to the engine's default face, the bundled family called Roboto, which `pubspec.yaml` maps to Nunito. The camera (78fe922) now finds every paragraph and text field whose text names no family, draws it in Roboto (Nunito-Regular), lays the frame out again with a zero-length pump, records the texts in the row (`default_family_text`) and **fails the shot** if any unnamed text is left.
+  - A full Route A retake into scratch (616 pictures, 2 min 27 s and 1 min 18 s) found unnamed text in exactly 4 pictures, the Quotations populated ones (240 labels each, all 'Open / Edit' and 'Download PDF'). The other 612 were byte-identical to the before set except the 14 that show the Dashboard greeting (taken at 05:33 instead of 02:56 UTC). So no other picture had boxed text of this kind.
+  - Those 4 were retaken into the before set on 78fe922 (`SHOT_ONLY=02`, populated, 26 s); their manifest rows record `default_family_text` and commit 78fe922.
+  - With the narrower real text, the button row no longer needs shrinking, so `FittedBox(alignment: centerRight)` puts it at the right end of its 520 px slot: at 1440 the row buttons now start at the picture's right edge, as they would in the browser. Recorded as today's state.
+  - `admin_quotation_bookings.dart:347` and `:360` use the same style; Bookings & Vouchers is not among the camera's surfaces, so no picture showed them.
+- **"Populated" pictures that show no SAMPLE data (fixed in the index).** `build_index.mjs` now decodes each populated picture and its empty twin and counts the differing pixels above the band (`differs_from_empty_px`). Eight sections show no SAMPLE data on their first view at both widths: 12, 21, 26, 35 (0 px), 16, 17, 20 (30 to 260 px), and 05 Booking CRM (334 to 1,163 px: only the count badge "40"; the list opens on "Needs attention" with no rows). The reviewer counted 28 pictures; with Booking CRM it is **32**. They are captioned, listed in INDEX.md, and no longer count as populated coverage: **27 of 37** sections show SAMPLE data at both widths in light (35 photographed). The camera was not changed to select a party or account in these screens.
+- **Content under the SAMPLE band that is not SAMPLE data (captioned in the index).** WhatsApp Templates, empty and populated (8 pictures): "Preview text is the app's built-in example, not SAMPLE data; emoji are not drawn (no emoji font in the offline camera)". Visas, empty and populated (8): "Built-in country list and prices from the app". A search of `lib/` for emoji found them in `notification_templates.dart` (WhatsApp Templates), `admin_logs.dart` (System Logs' "No failed emails on record. 🎉", shown only with the failures filter on), `admin_content_cms.dart` (photo and video markers, not set by the fixtures) and `vendor_pipeline_dialogs.dart` (a sample-message dialog the cameras do not open); only WhatsApp Templates shows emoji in a picture. System Logs and Website Content were checked by eye at 1440 light; the 390 pictures of those two were not re-checked. No emoji font was added (it would be a new asset).
+- **Identical across sections (recorded).** INDEX.md has a new section listing pictures byte-identical across sections (8 groups), and states that **152 of the 222** counted pictures are distinct. The 390 loading skeleton is one image for 17 sections in light and in dark (18 in reduced motion), because the 390 loading frame has no title or breadcrumb. Nothing was retaken.
+- **"Could not check your access" (captioned in the index).** The 5 lockout pictures were reached with a signed-in user who has no staff record, under the real rules. The card says "This is a connection problem, not a permission one" and then prints `[cloud_firestore/permission-denied]`. Caption: "the app reports a permission denial as a connection problem (app finding for the lockout batch)". Route C was not re-run; this caption is in the index only (these pictures carry no band).
+- **Overflows at 1440 (recorded).** INDEX.md now totals both widths: 95 stripes at 1440 (Invoices & Receipts 80, Procurement Desk 13, Quotations 2) and 189 at 390.
+- **firebase-tools contacted Google once outside the namespace (recorded).** During S7 (the emulator download, 03:04:03 UTC), firebase-tools fetched its public message of the day (`https://firebase-public.firebaseio.com/cli.json`, sent with `auth: false`; `lib/fetchMOTD.js`) and stored it in the scratchpad's `configstore/firebase-tools.json`. No credentials or project were involved, and no Route C or rigs run was affected (both ran inside `unshare -n`). Later batches: run every firebase-tools command after the jar download inside `unshare -n` (or with `CI=1`, which skips the fetch).
+- **The rigs command is now saved.** `rigs.sh` in the session scratchpad runs the command below inside `unshare -n` and prints `ip -o link` from inside the namespace first. Run on this head (gate clear at 05:42 UTC): only `lo` exists in the namespace; node:test **231 tests, 230 pass, 1 fail** (`gatewaycontract.test.mjs`), 65 s, identical to the starting state.
+
+```
+unshare -n bash -c "ip link set lo up && ip -o link && exec env -u GOOGLE_APPLICATION_CREDENTIALS \
+  -u FIREBASE_TOKEN -u CLOUDSDK_AUTH_ACCESS_TOKEN HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 \
+  https_proxy=http://127.0.0.1:9 http_proxy=http://127.0.0.1:9 XDG_CONFIG_HOME=<fresh> CLOUDSDK_CONFIG=<fresh> \
+  NODE_PATH=<worktree>/server/node_modules firebase emulators:exec --only firestore --project mavensfly-rules-test \
+  'cd tool/rules && node --test --test-concurrency=1 --test-reporter=tap --test-reporter-destination=<tap> \
+   --test-reporter=spec --test-reporter-destination=stdout *.test.mjs'"
+```
+
+- **Not changed, by decision:** the cleardot.gif probe class in `guard.mjs` still waits for the lead (B01-9); the fonts.googleapis.com exception is now stated in B01-13; the stale `admin_tokens.dart` mention in `test/flutter_test_config.dart:19` and the now unused `isCompact` / `AdminBreakpoints.compact` are left for later batches (B01-14, B01-15), because 0.1 may not edit that test file and the plan leaves the breakpoints to batch 56.
+
+Re-run after the fixes: `flutter analyze --no-pub`, `build_index.mjs --set before` (PASS), the after-0.1 comparison against the updated before set (PASS, 251 equal, 5 named exceptions), and the rigs (above). Results are in the commit message of this commit.
 
 ### Look by eye at 390 (check 9)
 
@@ -144,8 +177,9 @@ All 381 pictures at 390 (163 light, 163 dark, 55 reduced motion) were viewed on 
 - **Direct internet egress is open on this machine.** The plan's proxy variables alone would not have blocked Node's `fetch`. Every rigs run and every Route C run used a loopback-only network namespace as well.
 - **Size.** The plan estimated 45-60 MB of PNGs; the committed set is 124.6 MB (Q4 was answered "commit all" on that estimate).
 - **Toolchain (merge prerequisite).** The console-part base (394,518 B) was measured with Flutter 3.50.1 locally. CI (`deploy.yml:72`, `channel: stable`) and the production image run an unpinned stable Flutter, and `check_bundle_size.mjs` runs in both (`deploy.yml:164`, `Dockerfile:162`). Build the base on the pipeline's toolchain and confirm or re-set `CONSOLE_PART_BASE` before this reaches `main`.
-- Emoji in the WhatsApp Templates populated pictures show as empty boxes (no emoji font in the offline camera).
-- The Visas populated picture is the app's built-in country list under the SAMPLE band (Visas has no fixture by design).
+- Emoji in the WhatsApp Templates pictures show as empty boxes (no emoji font in the offline camera); captioned in the index.
+- The Visas pictures show the app's built-in country list (Visas has no fixture by design); captioned in the index.
+- Eight sections' populated pictures show no SAMPLE data on their first view; captioned, and not counted as populated coverage.
 - Settings connection-lost is byte-identical to Settings empty in all five passes: the app shows no offline state there.
 - After "Switch to dark", widgets that never redraw keep their light colours until the screen is rebuilt; the camera rebuilds once so the pictures show a dark load.
 

@@ -5,8 +5,8 @@
   "flutter": "3.50.1",
   "dart": "3.14.0",
   "route_a_run": "2026-12-04T02:56:19.830694Z",
-  "last_run": "2026-12-04T02:59:08.821441Z",
-  "last_commit": "15a33fa",
+  "last_run": "2026-12-04T05:38:01.935715Z",
+  "last_commit": "78fe922",
   "material_icons": "/root/flutter-sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf",
   "pictures": [
     {
@@ -425,10 +425,15 @@
         "adapter: ShotQuotationAdapter(populated)",
         "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
       ],
-      "bytes": 335225,
-      "sha256": "5f402d9e912f4112429090401ee4211733d1d8d3d8156c6645bd6d5336b6c9a3",
-      "commit": "15a33fa",
-      "taken": "2026-12-04T02:59:18.969203Z"
+      "default_family_text": [
+        "Download PDF",
+        "Open / Edit"
+      ],
+      "default_family_total": 240,
+      "bytes": 326864,
+      "sha256": "8ec3dd83612b69ee5d8fe4714670e3bb0b30aa97e332bd49ce88d09979578b5d",
+      "commit": "78fe922",
+      "taken": "2026-12-04T05:38:08.525901Z"
     },
     {
       "file": "1440x900-dark/03-leads-and-crm--empty.png",
@@ -7091,10 +7096,15 @@
         "composed",
         "adapter: ShotQuotationAdapter(populated)"
       ],
-      "bytes": 336326,
-      "sha256": "2931f6e3f4c9a3604f9c62f89173159928cbce60de01d90880d0c59121d2937d",
-      "commit": "15a33fa",
-      "taken": "2026-12-04T02:59:15.692054Z"
+      "default_family_text": [
+        "Download PDF",
+        "Open / Edit"
+      ],
+      "default_family_total": 240,
+      "bytes": 329918,
+      "sha256": "591a013d9b2926e17c565e08bda5d4bb91d99d48bd7cadaaefe7a0de9bf26cb6",
+      "commit": "78fe922",
+      "taken": "2026-12-04T05:38:05.249802Z"
     },
     {
       "file": "1440x900-light/03-leads-and-crm--empty.png",
@@ -13655,10 +13665,15 @@
         "adapter: ShotQuotationAdapter(populated)",
         "dark: tap, whole tree rebuilt, transition in one 400 ms frame"
       ],
-      "bytes": 191501,
-      "sha256": "d3e48009c4f9c9c830db16aa596e00fe1abf0f7c6706ce5e6e065b41fe6bdc9a",
-      "commit": "15a33fa",
-      "taken": "2026-12-04T02:59:22.069527Z"
+      "default_family_text": [
+        "Download PDF",
+        "Open / Edit"
+      ],
+      "default_family_total": 240,
+      "bytes": 191398,
+      "sha256": "fb917c421be693f2d69d9991d7130580242ff03703bb87760722d5c2a78c4812",
+      "commit": "78fe922",
+      "taken": "2026-12-04T05:38:12.544951Z"
     },
     {
       "file": "390x844-dark/03-leads-and-crm--empty.png",
@@ -22563,10 +22578,15 @@
         "composed",
         "adapter: ShotQuotationAdapter(populated)"
       ],
-      "bytes": 195348,
-      "sha256": "cb88c63ce5505767c8c3b3b682183b74ef5edc4349297ee596afefbb211530b9",
-      "commit": "15a33fa",
-      "taken": "2026-12-04T02:59:19.977771Z"
+      "default_family_text": [
+        "Download PDF",
+        "Open / Edit"
+      ],
+      "default_family_total": 240,
+      "bytes": 195371,
+      "sha256": "93c2b49ec456ce0b62f014c712ace516c22284492736f46d6a6a6389d174c3f5",
+      "commit": "78fe922",
+      "taken": "2026-12-04T05:38:10.079194Z"
     },
     {
       "file": "390x844-light/03-leads-and-crm--empty.png",
@@ -29521,6 +29541,26 @@
       "threw": 0,
       "failures": 0,
       "not_drawn_offline": 4
+    },
+    {
+      "started": "2026-12-04T05:38:01.935715Z",
+      "finished": "2026-12-04T05:38:12.687135Z",
+      "commit": "78fe922",
+      "settings": {
+        "SHOT_SET": "before",
+        "SHOT_ONLY": "2",
+        "SHOT_STATES": "populated",
+        "SHOT_FIXTURES": "on",
+        "SHOT_THEMES": "light,dark",
+        "SHOT_WIDTHS": "1440,390",
+        "SHOT_REDUCED_MOTION": "off",
+        "SHOT_EXTRAS": "off",
+        "SHOT_COMPOSED_CHECK": "off"
+      },
+      "pictures": 4,
+      "threw": 0,
+      "failures": 0,
+      "not_drawn_offline": 0
     }
   ]
 }

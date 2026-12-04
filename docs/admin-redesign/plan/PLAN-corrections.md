@@ -221,3 +221,21 @@ Found while carrying out batch 0.1 (branch `console/batch-0.1`; notes in [batche
 **B01-11 · Two rig faults found, not fixed**
 - `gatewaycontract.test.mjs` check 2 fails on the base: six quotation actions are accepted by the API and routed by nobody the rig knows. The rig (last changed 0edec56, 1 Oct) most likely lags `functions/quotation-channel.js` (a083558, 24 Nov). A later batch must decide which side is wrong; it will fail the deploy once the earlier failing checks are repaired.
 - `voucher.test.mjs` is clock-dependent: it checks that the voucher model's JSON contains no "630" (the supplier's tax line), but the model carries `issuedOn: new Date().toISOString()` (`functions/voucher-model.js:341`). Whenever the timestamp contains "630" the rig fails. It failed in one of the four times all 76 rigs ran on 4 December and passed in the other three. Fix by passing a fixed `now` in the rig, in the batch that owns it.
+
+**B01-12 · firebase-tools fetches a message of the day from Google** (found by the safety review)
+- Every firebase-tools command run outside CI fetches `https://firebase-public.firebaseio.com/cli.json` without credentials (`lib/fetchMOTD.js`, `auth: false`; skipped when `CI` is set). In batch 0.1 this happened once, during S7 (the emulator jar download, 03:04:03 UTC, outside the namespace); `*.firebaseio.com` is on the batch's own live-host list. No credentials or project were involved, and no rigs or Route C run was affected (all inside `unshare -n`).
+- Holds from now on: after the one download step, run every firebase-tools command inside `unshare -n` (or with `CI=1`). The plan's S7 does not say this.
+
+**B01-13 · The live-host rule and the font hosts**
+- Plan S9 discards a run on any `*.googleapis.com` and also says font requests are expected to be aborted. These disagree for `fonts.googleapis.com`.
+- Holds: `fonts.googleapis.com` and `fonts.gstatic.com` are expected hosts, aborted and counted, never a reason to discard (`guard.mjs:276`, `build_index.mjs` `isLiveHost`). No kept run in batch 0.1 requested either (only `www.googletagmanager.com` was aborted). B01-9's cleardot.gif probe is still open for the lead.
+
+**B01-14 · A comment in `test/flutter_test_config.dart` names the deleted `admin_tokens.dart`**
+- Line 19 says the type comes "via lib/core/design/typography.dart and lib/features/admin/design/admin_tokens.dart"; the second file was deleted in 33ba655. Only a comment, nothing breaks. Batch 0.1 may not edit that file; the next batch allowed to touch it removes the mention.
+
+**B01-15 · Breakpoint names left without users**
+- After 33ba655, `isCompact` and `AdminBreakpoints.compact` (`admin_responsive.dart:28-33`) have no user, and the doc line on `compact` ("page padding tightens one more step") describes what `ResponsivePage` used to do. PLAN section 2.2 leaves them for batch 56 (Trim); that batch's list must include both names and the doc line.
+
+**B01-16 · Text with no font family in the offline camera**
+- A few app styles name no font family (the Quotations row buttons, `admin_quotation_list.dart:832` and `:855`; `admin_quotation_bookings.dart:347`, `:360`). Under `flutter test` such text paints as boxes, and loading fonts cannot change it. The camera (78fe922) redraws it in the production default face and fails a shot that still has any. GR's camera notes do not mention this. Batches that restyle those buttons should name the family (or inherit the theme's), which also removes the camera's workaround for them.
+

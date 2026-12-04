@@ -3,9 +3,9 @@
 Built by `node tool/shots/build_index.mjs --set before` from `manifest-route-a.json` and `manifest-route-c.json`. Generated; do not edit by hand.
 
 - Commit: 15a33fa (route C: 8e50c4b). Flutter 3.50.1, Dart 3.14.0; route A run 2026-12-04T02:56:19.830694Z; route C run 2026-12-04T04:58:42.084Z, Chromium 158.0.8127.36, firebase-tools 15.38.1.
-- Pictures: 711 (route A: 603, route A-composed: 13, route C: 95); legacy: 17; SAMPLE data: 210; captioned: 46.
-- **222 rule** (each section's 3 counted states at 1440 and 390, light): 37 of 37 sections, 222 counted pictures. Missing: none. Counted states: empty, loading, error-connection; for 37-settings: empty, populated, connection-lost.
-- Dark: 37 of 37 complete. Reduced motion: 37 of 37 sections. Populated (SAMPLE): 35 of 37 at both widths in light.
+- Pictures: 711 (route A: 603, route A-composed: 13, route C: 95); legacy: 17; SAMPLE data: 210; captioned: 95.
+- **222 rule** (each section's 3 counted states at 1440 and 390, light): 37 of 37 sections, 222 counted pictures, of which 152 are distinct images (see "Identical across sections"). Missing: none. Counted states: empty, loading, error-connection; for 37-settings: empty, populated, connection-lost.
+- Dark: 37 of 37 complete. Reduced motion: 37 of 37 sections. Populated (SAMPLE): 27 of 37 show SAMPLE data at both widths in light; 35 photographed, 8 of them show none on the first view (05-booking-crm, 12-visas, 16-journal-entry, 17-bank-reconciliation, 20-statements, 21-posting-center, 26-reports-and-statements, 35-email-and-ai-setup).
 - Route C: yes; live-host attempts: 0. Threw: 0.
 - Checks: a ok, b ok, c ok, d ok, integrity ok. **PASS**.
 
@@ -19,6 +19,8 @@ Cells: route (A, A-composed, C), "SAMPLE" for invented data, † for a captioned
 - 390x844-dark/11-services-and-rates--populated.png: not drawable offline: At 390 the item tiles have a trailing row of icon buttons wider than the tile, so ListTile's layout assertion stops the layout and the camera cannot draw the screen. App defect (admin_services_cms.dart, the item ListTile); a release build lays it out without the assertion. Needs the browser camera (Route C) to be drawn as staff see it.
 
 ## Overflows at 390 (today's state, not failures)
+
+Stripes summed over every picture at this width: 189.
 
 - 02-quotations: 4
 - 03-leads-and-crm: 4
@@ -34,6 +36,51 @@ Cells: route (A, A-composed, C), "SAMPLE" for invented data, † for a captioned
 - 32-whatsapp-templates: 30
 - 33-vendor-wa-templates: 6
 - 10-group-tickets: 8
+
+## Overflows at 1440 (today's state, not failures)
+
+Stripes summed over every picture at this width: 95.
+
+- 02-quotations: 2
+- 08-invoices-and-receipts: 80
+- 13-procurement-desk: 13
+
+## Populated pictures without SAMPLE data on the first view
+
+Measured against the empty twin with the band cut off (differs_from_empty_px); they do not count as populated coverage.
+
+- 1440x900-dark/05-booking-crm--populated.png: 339 px differ; no SAMPLE data on the first view: opens on "Needs attention" with no rows; only the count badge (40) shows the SAMPLE bookings
+- 1440x900-dark/12-visas--populated.png: 0 px differ; no SAMPLE data on the first view: the app's built-in country list (Visas has no fixture)
+- 1440x900-dark/16-journal-entry--populated.png: 92 px differ; no SAMPLE data on the first view: a blank journal form
+- 1440x900-dark/17-bank-reconciliation--populated.png: 40 px differ; no SAMPLE data on the first view: "Pick a cash or bank account to begin."
+- 1440x900-dark/20-statements--populated.png: 46 px differ; no SAMPLE data on the first view: "Select a party to build their visa statement."
+- 1440x900-dark/21-posting-center--populated.png: 0 px differ; no SAMPLE data on the first view: the posting menu
+- 1440x900-dark/26-reports-and-statements--populated.png: 0 px differ; no SAMPLE data on the first view: the report menu
+- 1440x900-dark/35-email-and-ai-setup--populated.png: 0 px differ; no SAMPLE data on the first view: the app's built-in mailbox defaults and a "Server unreachable" notice
+- 1440x900-light/05-booking-crm--populated.png: 334 px differ; no SAMPLE data on the first view: opens on "Needs attention" with no rows; only the count badge (40) shows the SAMPLE bookings
+- 1440x900-light/12-visas--populated.png: 0 px differ; no SAMPLE data on the first view: the app's built-in country list (Visas has no fixture)
+- 1440x900-light/16-journal-entry--populated.png: 70 px differ; no SAMPLE data on the first view: a blank journal form
+- 1440x900-light/17-bank-reconciliation--populated.png: 30 px differ; no SAMPLE data on the first view: "Pick a cash or bank account to begin."
+- 1440x900-light/20-statements--populated.png: 30 px differ; no SAMPLE data on the first view: "Select a party to build their visa statement."
+- 1440x900-light/21-posting-center--populated.png: 0 px differ; no SAMPLE data on the first view: the posting menu
+- 1440x900-light/26-reports-and-statements--populated.png: 0 px differ; no SAMPLE data on the first view: the report menu
+- 1440x900-light/35-email-and-ai-setup--populated.png: 0 px differ; no SAMPLE data on the first view: the app's built-in mailbox defaults and a "Server unreachable" notice
+- 390x844-dark/05-booking-crm--populated.png: 1163 px differ; no SAMPLE data on the first view: opens on "Needs attention" with no rows; only the count badge (40) shows the SAMPLE bookings
+- 390x844-dark/12-visas--populated.png: 0 px differ; no SAMPLE data on the first view: the app's built-in country list (Visas has no fixture)
+- 390x844-dark/16-journal-entry--populated.png: 260 px differ; no SAMPLE data on the first view: a blank journal form
+- 390x844-dark/17-bank-reconciliation--populated.png: 130 px differ; no SAMPLE data on the first view: "Pick a cash or bank account to begin."
+- 390x844-dark/20-statements--populated.png: 130 px differ; no SAMPLE data on the first view: "Select a party to build their visa statement."
+- 390x844-dark/21-posting-center--populated.png: 0 px differ; no SAMPLE data on the first view: the posting menu
+- 390x844-dark/26-reports-and-statements--populated.png: 0 px differ; no SAMPLE data on the first view: the report menu
+- 390x844-dark/35-email-and-ai-setup--populated.png: 0 px differ; no SAMPLE data on the first view: the app's built-in mailbox defaults and a "Server unreachable" notice
+- 390x844-light/05-booking-crm--populated.png: 1154 px differ; no SAMPLE data on the first view: opens on "Needs attention" with no rows; only the count badge (40) shows the SAMPLE bookings
+- 390x844-light/12-visas--populated.png: 0 px differ; no SAMPLE data on the first view: the app's built-in country list (Visas has no fixture)
+- 390x844-light/16-journal-entry--populated.png: 220 px differ; no SAMPLE data on the first view: a blank journal form
+- 390x844-light/17-bank-reconciliation--populated.png: 110 px differ; no SAMPLE data on the first view: "Pick a cash or bank account to begin."
+- 390x844-light/20-statements--populated.png: 110 px differ; no SAMPLE data on the first view: "Select a party to build their visa statement."
+- 390x844-light/21-posting-center--populated.png: 0 px differ; no SAMPLE data on the first view: the posting menu
+- 390x844-light/26-reports-and-statements--populated.png: 0 px differ; no SAMPLE data on the first view: the report menu
+- 390x844-light/35-email-and-ai-setup--populated.png: 0 px differ; no SAMPLE data on the first view: the app's built-in mailbox defaults and a "Server unreachable" notice
 
 ## Loading or error pictures identical to empty
 
@@ -138,18 +185,32 @@ Cells: route (A, A-composed, C), "SAMPLE" for invented data, † for a captioned
 - 390x844-light/35-email-and-ai-setup--error-connection.png
 - 390x844-light/35-email-and-ai-setup--loading.png
 
+## Identical across sections
+
+Byte-identical pictures of different sections (a picture that cannot show which section it is). 152 of the 222 pictures counted for the 222 rule are distinct images. The 390 loading frame has no title or breadcrumb, so it is the same image for every section whose loading state is the plain skeleton.
+
+- 390x844-light-reduced-motion · loading · 18 pictures: 01-dashboard, 03-leads-and-crm, 04-crm-insights, 05-booking-crm, 06-marketing-pages, 08-invoices-and-receipts, 09-packages-and-services, 10-group-tickets, 12-visas, 13-procurement-desk, 14-finance-dashboard, 15-chart-of-accounts, 18-customers, 19-vendors, 22-vouchers, 23-bank-and-cash, 31-user-management, 33-vendor-wa-templates
+- 390x844-dark · loading · 17 pictures: 03-leads-and-crm, 04-crm-insights, 05-booking-crm, 06-marketing-pages, 08-invoices-and-receipts, 09-packages-and-services, 10-group-tickets, 12-visas, 13-procurement-desk, 14-finance-dashboard, 15-chart-of-accounts, 18-customers, 19-vendors, 22-vouchers, 23-bank-and-cash, 31-user-management, 33-vendor-wa-templates
+- 390x844-light · loading · 17 pictures: 03-leads-and-crm, 04-crm-insights, 05-booking-crm, 06-marketing-pages, 08-invoices-and-receipts, 09-packages-and-services, 10-group-tickets, 12-visas, 13-procurement-desk, 14-finance-dashboard, 15-chart-of-accounts, 18-customers, 19-vendors, 22-vouchers, 23-bank-and-cash, 31-user-management, 33-vendor-wa-templates
+- 390x844-dark · loading · 2 pictures: 07-google-sheets, 20-statements
+- 390x844-dark · error-connection · 2 pictures: 18-customers, 19-vendors
+- 390x844-light-reduced-motion · loading · 2 pictures: 07-google-sheets, 20-statements
+- 390x844-light · loading · 2 pictures: 07-google-sheets, 20-statements
+- 390x844-light · error-connection · 2 pictures: 18-customers, 19-vendors
+
 ## 00-shell · Shell
 
 | Screen and state | 1440 light | 1440 dark | 390 light | 390 dark | RM |
 |---|---|---|---|---|---|
 | sign-in · form | [C](1440x900-light/00-shell.sign-in--form.png) | [C](1440x900-dark/00-shell.sign-in--form.png) | [C](390x844-light/00-shell.sign-in--form.png) | [C](390x844-dark/00-shell.sign-in--form.png) | [C](390x844-light-reduced-motion/00-shell.sign-in--form.png) |
 | lockout · checking | [C](1440x900-light/00-shell.lockout--checking.png) | [C](1440x900-dark/00-shell.lockout--checking.png) | [C](390x844-light/00-shell.lockout--checking.png) | [C](390x844-dark/00-shell.lockout--checking.png) | [C](390x844-light-reduced-motion/00-shell.lockout--checking.png) |
-| lockout · could-not-check | [C](1440x900-light/00-shell.lockout--could-not-check.png) | [C](1440x900-dark/00-shell.lockout--could-not-check.png) | [C](390x844-light/00-shell.lockout--could-not-check.png) | [C](390x844-dark/00-shell.lockout--could-not-check.png) | [C](390x844-light-reduced-motion/00-shell.lockout--could-not-check.png) |
+| lockout · could-not-check | [C †](1440x900-light/00-shell.lockout--could-not-check.png) | [C †](1440x900-dark/00-shell.lockout--could-not-check.png) | [C †](390x844-light/00-shell.lockout--could-not-check.png) | [C †](390x844-dark/00-shell.lockout--could-not-check.png) | [C †](390x844-light-reduced-motion/00-shell.lockout--could-not-check.png) |
 | lockout · awaiting-access | [C · SAMPLE †](1440x900-light/00-shell.lockout--awaiting-access.png) | [C · SAMPLE †](1440x900-dark/00-shell.lockout--awaiting-access.png) | [C · SAMPLE †](390x844-light/00-shell.lockout--awaiting-access.png) | [C · SAMPLE †](390x844-dark/00-shell.lockout--awaiting-access.png) | [C · SAMPLE †](390x844-light-reduced-motion/00-shell.lockout--awaiting-access.png) |
 | drawer · empty |  |  | [A](390x844-light/00-shell.drawer--empty.png) | [A](390x844-dark/00-shell.drawer--empty.png) |  |
 | rail-collapsed · empty | [A](1440x900-light/00-shell.rail-collapsed--empty.png) | [A](1440x900-dark/00-shell.rail-collapsed--empty.png) |  |  |  |
 | notifications · empty | [A](1440x900-light/00-shell.notifications--empty.png) | [A](1440x900-dark/00-shell.notifications--empty.png) | [A](390x844-light/00-shell.notifications--empty.png) | [A](390x844-dark/00-shell.notifications--empty.png) |  |
 
+† A signed-in user with no staff record, under the real rules: the app reports a permission denial as a connection problem (app finding for the lockout batch)
 † Reachable only with a rules change: emulator-only rules variant (G01-S11)
 
 ## 01-dashboard · Dashboard
@@ -202,9 +263,11 @@ Cells: route (A, A-composed, C), "SAMPLE" for invented data, † for a captioned
 | empty (222) | [A](1440x900-light/05-booking-crm--empty.png) | [A](1440x900-dark/05-booking-crm--empty.png) | [A](390x844-light/05-booking-crm--empty.png) | [A](390x844-dark/05-booking-crm--empty.png) |  |
 | loading (222) | [A](1440x900-light/05-booking-crm--loading.png) | [A](1440x900-dark/05-booking-crm--loading.png) | [A](390x844-light/05-booking-crm--loading.png) | [A](390x844-dark/05-booking-crm--loading.png) | [A](390x844-light-reduced-motion/05-booking-crm--loading.png) |
 | error-connection (222) | [A](1440x900-light/05-booking-crm--error-connection.png) | [A](1440x900-dark/05-booking-crm--error-connection.png) | [A](390x844-light/05-booking-crm--error-connection.png) | [A](390x844-dark/05-booking-crm--error-connection.png) |  |
-| populated | [A · SAMPLE](1440x900-light/05-booking-crm--populated.png) | [A · SAMPLE](1440x900-dark/05-booking-crm--populated.png) | [A · SAMPLE](390x844-light/05-booking-crm--populated.png) | [A · SAMPLE](390x844-dark/05-booking-crm--populated.png) |  |
+| populated | [A · SAMPLE †](1440x900-light/05-booking-crm--populated.png) | [A · SAMPLE †](1440x900-dark/05-booking-crm--populated.png) | [A · SAMPLE †](390x844-light/05-booking-crm--populated.png) | [A · SAMPLE †](390x844-dark/05-booking-crm--populated.png) |  |
 | detail · empty | [C · SAMPLE](1440x900-light/05-booking-crm.detail--empty.png) | [C · SAMPLE](1440x900-dark/05-booking-crm.detail--empty.png) | [C · SAMPLE](390x844-light/05-booking-crm.detail--empty.png) | [C · SAMPLE](390x844-dark/05-booking-crm.detail--empty.png) | [C · SAMPLE](390x844-light-reduced-motion/05-booking-crm.detail--empty.png) |
 | detail · populated | [C · SAMPLE](1440x900-light/05-booking-crm.detail--populated.png) | [C · SAMPLE](1440x900-dark/05-booking-crm.detail--populated.png) | [C · SAMPLE](390x844-light/05-booking-crm.detail--populated.png) | [C · SAMPLE](390x844-dark/05-booking-crm.detail--populated.png) | [C · SAMPLE](390x844-light-reduced-motion/05-booking-crm.detail--populated.png) |
+
+† No SAMPLE data on this screen's first view: measured against the empty picture with the band cut off (differs_from_empty_px in index.json)
 
 ## 06-marketing-pages · Marketing Pages
 
@@ -266,10 +329,13 @@ Cells: route (A, A-composed, C), "SAMPLE" for invented data, † for a captioned
 
 | Screen and state | 1440 light | 1440 dark | 390 light | 390 dark | RM |
 |---|---|---|---|---|---|
-| empty (222) | [A](1440x900-light/12-visas--empty.png) | [A](1440x900-dark/12-visas--empty.png) | [A](390x844-light/12-visas--empty.png) | [A](390x844-dark/12-visas--empty.png) |  |
+| empty (222) | [A †](1440x900-light/12-visas--empty.png) | [A †](1440x900-dark/12-visas--empty.png) | [A †](390x844-light/12-visas--empty.png) | [A †](390x844-dark/12-visas--empty.png) |  |
 | loading (222) | [A](1440x900-light/12-visas--loading.png) | [A](1440x900-dark/12-visas--loading.png) | [A](390x844-light/12-visas--loading.png) | [A](390x844-dark/12-visas--loading.png) | [A](390x844-light-reduced-motion/12-visas--loading.png) |
 | error-connection (222) | [A](1440x900-light/12-visas--error-connection.png) | [A](1440x900-dark/12-visas--error-connection.png) | [A](390x844-light/12-visas--error-connection.png) | [A](390x844-dark/12-visas--error-connection.png) |  |
-| populated | [A · SAMPLE](1440x900-light/12-visas--populated.png) | [A · SAMPLE](1440x900-dark/12-visas--populated.png) | [A · SAMPLE](390x844-light/12-visas--populated.png) | [A · SAMPLE](390x844-dark/12-visas--populated.png) |  |
+| populated | [A · SAMPLE †](1440x900-light/12-visas--populated.png) | [A · SAMPLE †](1440x900-dark/12-visas--populated.png) | [A · SAMPLE †](390x844-light/12-visas--populated.png) | [A · SAMPLE †](390x844-dark/12-visas--populated.png) |  |
+
+† Built-in country list and prices from the app, not SAMPLE data (Visas has no fixture)
+† No SAMPLE data on this screen's first view: measured against the empty picture with the band cut off (differs_from_empty_px in index.json) · Built-in country list and prices from the app, not SAMPLE data (Visas has no fixture)
 
 ## 13-procurement-desk · Procurement Desk
 
@@ -313,7 +379,9 @@ Cells: route (A, A-composed, C), "SAMPLE" for invented data, † for a captioned
 | empty (222) | [A](1440x900-light/16-journal-entry--empty.png) | [A](1440x900-dark/16-journal-entry--empty.png) | [A](390x844-light/16-journal-entry--empty.png) | [A](390x844-dark/16-journal-entry--empty.png) |  |
 | loading (222) | [A](1440x900-light/16-journal-entry--loading.png) | [A](1440x900-dark/16-journal-entry--loading.png) | [A](390x844-light/16-journal-entry--loading.png) | [A](390x844-dark/16-journal-entry--loading.png) | [A](390x844-light-reduced-motion/16-journal-entry--loading.png) |
 | error-connection (222) | [A](1440x900-light/16-journal-entry--error-connection.png) | [A](1440x900-dark/16-journal-entry--error-connection.png) | [A](390x844-light/16-journal-entry--error-connection.png) | [A](390x844-dark/16-journal-entry--error-connection.png) |  |
-| populated | [A · SAMPLE](1440x900-light/16-journal-entry--populated.png) | [A · SAMPLE](1440x900-dark/16-journal-entry--populated.png) | [A · SAMPLE](390x844-light/16-journal-entry--populated.png) | [A · SAMPLE](390x844-dark/16-journal-entry--populated.png) |  |
+| populated | [A · SAMPLE †](1440x900-light/16-journal-entry--populated.png) | [A · SAMPLE †](1440x900-dark/16-journal-entry--populated.png) | [A · SAMPLE †](390x844-light/16-journal-entry--populated.png) | [A · SAMPLE †](390x844-dark/16-journal-entry--populated.png) |  |
+
+† No SAMPLE data on this screen's first view: measured against the empty picture with the band cut off (differs_from_empty_px in index.json)
 
 ## 17-bank-reconciliation · Bank Reconciliation
 
@@ -322,7 +390,9 @@ Cells: route (A, A-composed, C), "SAMPLE" for invented data, † for a captioned
 | empty (222) | [A](1440x900-light/17-bank-reconciliation--empty.png) | [A](1440x900-dark/17-bank-reconciliation--empty.png) | [A](390x844-light/17-bank-reconciliation--empty.png) | [A](390x844-dark/17-bank-reconciliation--empty.png) |  |
 | loading (222) | [A](1440x900-light/17-bank-reconciliation--loading.png) | [A](1440x900-dark/17-bank-reconciliation--loading.png) | [A](390x844-light/17-bank-reconciliation--loading.png) | [A](390x844-dark/17-bank-reconciliation--loading.png) | [A](390x844-light-reduced-motion/17-bank-reconciliation--loading.png) |
 | error-connection (222) | [A](1440x900-light/17-bank-reconciliation--error-connection.png) | [A](1440x900-dark/17-bank-reconciliation--error-connection.png) | [A](390x844-light/17-bank-reconciliation--error-connection.png) | [A](390x844-dark/17-bank-reconciliation--error-connection.png) |  |
-| populated | [A · SAMPLE](1440x900-light/17-bank-reconciliation--populated.png) | [A · SAMPLE](1440x900-dark/17-bank-reconciliation--populated.png) | [A · SAMPLE](390x844-light/17-bank-reconciliation--populated.png) | [A · SAMPLE](390x844-dark/17-bank-reconciliation--populated.png) |  |
+| populated | [A · SAMPLE †](1440x900-light/17-bank-reconciliation--populated.png) | [A · SAMPLE †](1440x900-dark/17-bank-reconciliation--populated.png) | [A · SAMPLE †](390x844-light/17-bank-reconciliation--populated.png) | [A · SAMPLE †](390x844-dark/17-bank-reconciliation--populated.png) |  |
+
+† No SAMPLE data on this screen's first view: measured against the empty picture with the band cut off (differs_from_empty_px in index.json)
 
 ## 18-customers · Customers
 
@@ -349,7 +419,9 @@ Cells: route (A, A-composed, C), "SAMPLE" for invented data, † for a captioned
 | empty (222) | [A](1440x900-light/20-statements--empty.png) | [A](1440x900-dark/20-statements--empty.png) | [A](390x844-light/20-statements--empty.png) | [A](390x844-dark/20-statements--empty.png) |  |
 | loading (222) | [A](1440x900-light/20-statements--loading.png) | [A](1440x900-dark/20-statements--loading.png) | [A](390x844-light/20-statements--loading.png) | [A](390x844-dark/20-statements--loading.png) | [A](390x844-light-reduced-motion/20-statements--loading.png) |
 | error-connection (222) | [A](1440x900-light/20-statements--error-connection.png) | [A](1440x900-dark/20-statements--error-connection.png) | [A](390x844-light/20-statements--error-connection.png) | [A](390x844-dark/20-statements--error-connection.png) |  |
-| populated | [A · SAMPLE](1440x900-light/20-statements--populated.png) | [A · SAMPLE](1440x900-dark/20-statements--populated.png) | [A · SAMPLE](390x844-light/20-statements--populated.png) | [A · SAMPLE](390x844-dark/20-statements--populated.png) |  |
+| populated | [A · SAMPLE †](1440x900-light/20-statements--populated.png) | [A · SAMPLE †](1440x900-dark/20-statements--populated.png) | [A · SAMPLE †](390x844-light/20-statements--populated.png) | [A · SAMPLE †](390x844-dark/20-statements--populated.png) |  |
+
+† No SAMPLE data on this screen's first view: measured against the empty picture with the band cut off (differs_from_empty_px in index.json)
 
 ## 21-posting-center · Posting Center
 
@@ -358,7 +430,9 @@ Cells: route (A, A-composed, C), "SAMPLE" for invented data, † for a captioned
 | empty (222) | [A](1440x900-light/21-posting-center--empty.png) | [A](1440x900-dark/21-posting-center--empty.png) | [A](390x844-light/21-posting-center--empty.png) | [A](390x844-dark/21-posting-center--empty.png) |  |
 | loading (222) | [A](1440x900-light/21-posting-center--loading.png) | [A](1440x900-dark/21-posting-center--loading.png) | [A](390x844-light/21-posting-center--loading.png) | [A](390x844-dark/21-posting-center--loading.png) | [A](390x844-light-reduced-motion/21-posting-center--loading.png) |
 | error-connection (222) | [A](1440x900-light/21-posting-center--error-connection.png) | [A](1440x900-dark/21-posting-center--error-connection.png) | [A](390x844-light/21-posting-center--error-connection.png) | [A](390x844-dark/21-posting-center--error-connection.png) |  |
-| populated | [A · SAMPLE](1440x900-light/21-posting-center--populated.png) | [A · SAMPLE](1440x900-dark/21-posting-center--populated.png) | [A · SAMPLE](390x844-light/21-posting-center--populated.png) | [A · SAMPLE](390x844-dark/21-posting-center--populated.png) |  |
+| populated | [A · SAMPLE †](1440x900-light/21-posting-center--populated.png) | [A · SAMPLE †](1440x900-dark/21-posting-center--populated.png) | [A · SAMPLE †](390x844-light/21-posting-center--populated.png) | [A · SAMPLE †](390x844-dark/21-posting-center--populated.png) |  |
+
+† No SAMPLE data on this screen's first view: measured against the empty picture with the band cut off (differs_from_empty_px in index.json)
 
 ## 22-vouchers · Vouchers
 
@@ -403,7 +477,9 @@ Cells: route (A, A-composed, C), "SAMPLE" for invented data, † for a captioned
 | empty (222) | [A](1440x900-light/26-reports-and-statements--empty.png) | [A](1440x900-dark/26-reports-and-statements--empty.png) | [A](390x844-light/26-reports-and-statements--empty.png) | [A](390x844-dark/26-reports-and-statements--empty.png) |  |
 | loading (222) | [A](1440x900-light/26-reports-and-statements--loading.png) | [A](1440x900-dark/26-reports-and-statements--loading.png) | [A](390x844-light/26-reports-and-statements--loading.png) | [A](390x844-dark/26-reports-and-statements--loading.png) | [A](390x844-light-reduced-motion/26-reports-and-statements--loading.png) |
 | error-connection (222) | [A](1440x900-light/26-reports-and-statements--error-connection.png) | [A](1440x900-dark/26-reports-and-statements--error-connection.png) | [A](390x844-light/26-reports-and-statements--error-connection.png) | [A](390x844-dark/26-reports-and-statements--error-connection.png) |  |
-| populated | [A · SAMPLE](1440x900-light/26-reports-and-statements--populated.png) | [A · SAMPLE](1440x900-dark/26-reports-and-statements--populated.png) | [A · SAMPLE](390x844-light/26-reports-and-statements--populated.png) | [A · SAMPLE](390x844-dark/26-reports-and-statements--populated.png) |  |
+| populated | [A · SAMPLE †](1440x900-light/26-reports-and-statements--populated.png) | [A · SAMPLE †](1440x900-dark/26-reports-and-statements--populated.png) | [A · SAMPLE †](390x844-light/26-reports-and-statements--populated.png) | [A · SAMPLE †](390x844-dark/26-reports-and-statements--populated.png) |  |
+
+† No SAMPLE data on this screen's first view: measured against the empty picture with the band cut off (differs_from_empty_px in index.json)
 
 ## 27-tax-and-charges · Tax & Charges
 
@@ -454,10 +530,12 @@ Cells: route (A, A-composed, C), "SAMPLE" for invented data, † for a captioned
 
 | Screen and state | 1440 light | 1440 dark | 390 light | 390 dark | RM |
 |---|---|---|---|---|---|
-| empty (222) | [A](1440x900-light/32-whatsapp-templates--empty.png) | [A](1440x900-dark/32-whatsapp-templates--empty.png) | [A](390x844-light/32-whatsapp-templates--empty.png) | [A](390x844-dark/32-whatsapp-templates--empty.png) |  |
+| empty (222) | [A †](1440x900-light/32-whatsapp-templates--empty.png) | [A †](1440x900-dark/32-whatsapp-templates--empty.png) | [A †](390x844-light/32-whatsapp-templates--empty.png) | [A †](390x844-dark/32-whatsapp-templates--empty.png) |  |
 | loading (222) | [A](1440x900-light/32-whatsapp-templates--loading.png) | [A](1440x900-dark/32-whatsapp-templates--loading.png) | [A](390x844-light/32-whatsapp-templates--loading.png) | [A](390x844-dark/32-whatsapp-templates--loading.png) | [A](390x844-light-reduced-motion/32-whatsapp-templates--loading.png) |
 | error-connection (222) | [A](1440x900-light/32-whatsapp-templates--error-connection.png) | [A](1440x900-dark/32-whatsapp-templates--error-connection.png) | [A](390x844-light/32-whatsapp-templates--error-connection.png) | [A](390x844-dark/32-whatsapp-templates--error-connection.png) |  |
-| populated | [A · SAMPLE](1440x900-light/32-whatsapp-templates--populated.png) | [A · SAMPLE](1440x900-dark/32-whatsapp-templates--populated.png) | [A · SAMPLE](390x844-light/32-whatsapp-templates--populated.png) | [A · SAMPLE](390x844-dark/32-whatsapp-templates--populated.png) |  |
+| populated | [A · SAMPLE †](1440x900-light/32-whatsapp-templates--populated.png) | [A · SAMPLE †](1440x900-dark/32-whatsapp-templates--populated.png) | [A · SAMPLE †](390x844-light/32-whatsapp-templates--populated.png) | [A · SAMPLE †](390x844-dark/32-whatsapp-templates--populated.png) |  |
+
+† Preview text is the app's built-in example (lib/data/models/notification_templates.dart), not SAMPLE data; emoji are not drawn (no emoji font in the offline camera)
 
 ## 33-vendor-wa-templates · Vendor WA Templates
 
@@ -484,7 +562,9 @@ Cells: route (A, A-composed, C), "SAMPLE" for invented data, † for a captioned
 | empty (222) | [A](1440x900-light/35-email-and-ai-setup--empty.png) | [A](1440x900-dark/35-email-and-ai-setup--empty.png) | [A](390x844-light/35-email-and-ai-setup--empty.png) | [A](390x844-dark/35-email-and-ai-setup--empty.png) |  |
 | loading (222) | [A](1440x900-light/35-email-and-ai-setup--loading.png) | [A](1440x900-dark/35-email-and-ai-setup--loading.png) | [A](390x844-light/35-email-and-ai-setup--loading.png) | [A](390x844-dark/35-email-and-ai-setup--loading.png) | [A](390x844-light-reduced-motion/35-email-and-ai-setup--loading.png) |
 | error-connection (222) | [A](1440x900-light/35-email-and-ai-setup--error-connection.png) | [A](1440x900-dark/35-email-and-ai-setup--error-connection.png) | [A](390x844-light/35-email-and-ai-setup--error-connection.png) | [A](390x844-dark/35-email-and-ai-setup--error-connection.png) |  |
-| populated | [A · SAMPLE](1440x900-light/35-email-and-ai-setup--populated.png) | [A · SAMPLE](1440x900-dark/35-email-and-ai-setup--populated.png) | [A · SAMPLE](390x844-light/35-email-and-ai-setup--populated.png) | [A · SAMPLE](390x844-dark/35-email-and-ai-setup--populated.png) |  |
+| populated | [A · SAMPLE †](1440x900-light/35-email-and-ai-setup--populated.png) | [A · SAMPLE †](1440x900-dark/35-email-and-ai-setup--populated.png) | [A · SAMPLE †](390x844-light/35-email-and-ai-setup--populated.png) | [A · SAMPLE †](390x844-dark/35-email-and-ai-setup--populated.png) |  |
+
+† No SAMPLE data on this screen's first view: measured against the empty picture with the band cut off (differs_from_empty_px in index.json)
 
 ## 36-system-logs · System Logs
 

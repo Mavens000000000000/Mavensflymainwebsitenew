@@ -34,6 +34,7 @@ Batch 0.1, step S8. Run on 4 December 2026 at 03:05 UTC on branch `console/batch
   - The plan's `HTTPS_PROXY=HTTP_PROXY=http://127.0.0.1:9` (lower-case forms too).
   - A network namespace (`unshare -n`) with loopback only. It was needed because direct connections to the internet are open on this machine, and Node's built-in `fetch` ignores the proxy variables. Inside the namespace the emulator and the rigs could reach 127.0.0.1 and nothing else.
   - The one rig check that probes outside hosts, `server.test.mjs` "/healthz/net reports reachability per host", passed. It asks only for a per-host answer, and every host reported unreachable.
+  - The exact command was not saved with these runs. After the batch 0.1 safety review it was saved as a script (`rigs.sh` in the session scratchpad; the command is in `batches/batch-0.1.md`, "Review fixes") that prints `ip -o link` from inside the namespace before the emulator starts. Run on the batch head after the review, it showed only `lo` and gave the same result: 231 tests, 230 pass, 1 fail (`gatewaycontract.test.mjs`).
 - **Per-rig attribution.** In node:test's TAP output, a passing test does not name its file. So a second pass ran under the same emulator settings, with each `*.test.mjs` run on its own with the same `node --test` flags. It took 65 s, and its results match the record run: the same single failing file, and per-file test counts that add up to the same 231. The times in the table come from this pass and include each file's Node start-up.
 
 ## The failure

@@ -58,6 +58,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -140,7 +141,51 @@ const CAVEATS = {
   'resize-fallback': 'Reached by resizing from 1440; a phone cannot reach it today (G05-P9)',
   'stub-ok': 'Health answers come from a local SAMPLE stub, not the real API',
   'stub-down': 'Health answers come from a local SAMPLE stub, not the real API',
+  'no-sample-first-view':
+    "No SAMPLE data on this screen's first view: measured against the empty picture with the band cut off (differs_from_empty_px in index.json)",
 };
+
+/**
+ * Populated pictures whose first view shows no SAMPLE rows, checked by
+ * eye in the before set (batch 0.1 review). Each also gets its measured
+ * difference from the empty twin (differs_from_empty_px, band excluded);
+ * any populated picture that equals its empty twin is flagged as well,
+ * whatever its section. If one of these later differs by more than
+ * NO_SAMPLE_RECHECK_PX, the index says so: the screen may show data now.
+ */
+const NO_SAMPLE_FIRST_VIEW = {
+  5: 'opens on "Needs attention" with no rows; only the count badge (40) shows the SAMPLE bookings',
+  12: "the app's built-in country list (Visas has no fixture)",
+  16: 'a blank journal form',
+  17: '"Pick a cash or bank account to begin."',
+  20: '"Select a party to build their visa statement."',
+  21: 'the posting menu',
+  26: 'the report menu',
+  35: "the app's built-in mailbox defaults and a \"Server unreachable\" notice",
+};
+const NO_SAMPLE_RECHECK_PX = 2000;
+
+/**
+ * Index captions for what a picture shows that is not SAMPLE data or not
+ * drawn as the app draws it, found in the batch 0.1 review. They are
+ * index-only (INDEX.md marks them †): route A's band carries only "SAMPLE
+ * DATA · test harness", and a route C row keeps the caption drawn on its
+ * band. Each entry: which rows, and the caption.
+ */
+const INDEX_CAPTIONS = [
+  {
+    match: (r) => r.section === 32 && r.surface === null && (r.state === 'empty' || r.state === 'populated'),
+    caption: "Preview text is the app's built-in example (lib/data/models/notification_templates.dart), not SAMPLE data; emoji are not drawn (no emoji font in the offline camera)",
+  },
+  {
+    match: (r) => r.section === 12 && r.surface === null && (r.state === 'empty' || r.state === 'populated'),
+    caption: "Built-in country list and prices from the app, not SAMPLE data (Visas has no fixture)",
+  },
+  {
+    match: (r) => r.section === 0 && r.surface === 'lockout' && r.state === 'could-not-check',
+    caption: "A signed-in user with no staff record, under the real rules: the app reports a permission denial as a connection problem (app finding for the lockout batch)",
+  },
+];
 
 /** What route C photographs (plan 0 item 5; D3-Q3), for the emulator fallback. */
 const ROUTE_C_SURFACES = [
@@ -235,6 +280,69 @@ function pngInfo(buf) {
     return null;
   }
   return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), bitDepth: buf[24], colourType: buf[25] };
+}
+
+/**
+ * Decodes an 8-bit, non-interlaced PNG (grey, RGB, grey+alpha or RGBA)
+ * to raw pixels. Returns null for anything else.
+ */
+function decodePng(buf) {
+  const info = pngInfo(buf);
+  if (!info) return null;
+  const channels = { 0: 1, 2: 3, 4: 2, 6: 4 }[info.colourType];
+  if (info.bitDepth !== 8 || !channels || buf[28] !== 0) return null;
+  const idat = [];
+  for (let off = 8; off + 8 <= buf.length; ) {
+    const len = buf.readUInt32BE(off);
+    const type = buf.toString('ascii', off + 4, off + 8);
+    if (type === 'IDAT') idat.push(buf.subarray(off + 8, off + 8 + len));
+    if (type === 'IEND') break;
+    off += 12 + len;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const { w, h } = info;
+  const stride = w * channels;
+  const px = Buffer.alloc(stride * h);
+  for (let y = 0; y < h; y++) {
+    const filter = raw[y * (stride + 1)];
+    const src = y * (stride + 1) + 1;
+    const dst = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? px[dst + x - channels] : 0;
+      const b = y ? px[dst - stride + x] : 0;
+      const c = y && x >= channels ? px[dst - stride + x - channels] : 0;
+      let v = raw[src + x];
+      if (filter === 1) v += a;
+      else if (filter === 2) v += b;
+      else if (filter === 3) v += (a + b) >> 1;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      px[dst + x] = v & 255;
+    }
+  }
+  return { w, h, channels, px };
+}
+
+/**
+ * Pixels that differ between two decoded pictures in their first `rows`
+ * rows (the frame above any SAMPLE band), comparing colour only (a route
+ * C picture may be RGB in one state and RGBA in another). Null when the
+ * widths differ or either picture is grey.
+ */
+function diffPixels(a, b, rows) {
+  if (!a || !b || a.w !== b.w || a.channels < 3 || b.channels < 3 || a.h < rows || b.h < rows) return null;
+  let n = 0;
+  for (let i = 0; i < a.w * rows; i++) {
+    const ia = i * a.channels;
+    const ib = i * b.channels;
+    if (a.px[ia] !== b.px[ib] || a.px[ia + 1] !== b.px[ib + 1] || a.px[ia + 2] !== b.px[ib + 2]) n++;
+  }
+  return n;
 }
 
 function* walkPng(dir, rel = '') {
@@ -345,6 +453,7 @@ function main() {
         ...rowNotes.filter((n) => n in CAVEATS),
       ];
       const caption = r.caption || (caveats.length ? [...new Set(caveats.map((c) => CAVEATS[c]))].join(' · ') : null);
+      const captionSource = r.caption ? (route === 'C' ? 'band' : 'manifest') : caption ? 'index' : null;
       const sec = BY_NN.get(p.section);
       const counted =
         p.section >= 1 && p.surface === null && p.theme === 'light' && !p.reducedMotion &&
@@ -380,6 +489,7 @@ function main() {
         notes: rowNotes,
         caveats,
         caption,
+        caption_source: captionSource,
         ...(route === 'C' ? { blocked_hosts: Array.isArray(r.blocked_hosts) ? r.blocked_hosts : [] } : {}),
         ...(r.reached && r.reached !== 'normal' ? { reached: r.reached } : {}),
         sha256: null,
@@ -435,6 +545,46 @@ function main() {
   const bySha = new Map();
   for (const r of rows) if (r.sha256) bySha.set(r.sha256, [...(bySha.get(r.sha256) ?? []), r.file]);
   for (const r of rows) r.identical_to = r.sha256 ? bySha.get(r.sha256).filter((f) => f !== r.file) : [];
+
+  // Populated pictures against their empty twin (band excluded): a
+  // "populated" picture that shows no SAMPLE data must not count as
+  // populated coverage (batch 0.1 review).
+  const byFile = new Map(rows.map((r) => [r.file, r]));
+  for (const r of rows) {
+    if (r.state !== 'populated' || !r.sha256) continue;
+    const twin = byFile.get(r.file.replace('--populated.png', '--empty.png'));
+    let px = null;
+    if (twin?.sha256) {
+      const vp = VIEWPORTS[r.viewport];
+      px = diffPixels(
+        decodePng(fs.readFileSync(path.join(dir, r.file))),
+        decodePng(fs.readFileSync(path.join(dir, twin.file))),
+        vp.h * vp.dpr,
+      );
+    }
+    r.differs_from_empty_px = px;
+    const listed = r.surface === null && r.section in NO_SAMPLE_FIRST_VIEW;
+    const noSample = listed || px === 0;
+    r.sample_visible = noSample ? false : px === null ? null : true;
+    if (noSample) {
+      r.notes = [...r.notes, `no SAMPLE data on the first view: ${listed ? NO_SAMPLE_FIRST_VIEW[r.section] : 'equals empty without the band'}`];
+      if (!r.caveats.includes('no-sample-first-view')) r.caveats.push('no-sample-first-view');
+      if (listed && px !== null && px > NO_SAMPLE_RECHECK_PX) {
+        notes.push(`${r.file}: listed as showing no SAMPLE data, but differs from empty by ${px} px; check whether the screen shows data now`);
+      }
+    }
+  }
+  // Index captions: the caveats above and the review's findings.
+  for (const r of rows) {
+    if (r.caption_source === 'band' || r.caption_source === 'manifest') continue;
+    const parts = [
+      ...r.caveats.map((c) => CAVEATS[c]),
+      ...INDEX_CAPTIONS.filter((c) => c.match(r)).map((c) => c.caption),
+    ];
+    const caption = [...new Set(parts)].join(' · ') || null;
+    r.caption = caption;
+    r.caption_source = caption ? 'index' : null;
+  }
 
   // (d) every PNG on disk is indexed. PNGs at the set's root are the legacy ones.
   const indexed = new Set(rows.map((r) => r.file));
@@ -512,7 +662,12 @@ function main() {
     problems.push(`a: ${missing.length} section(s) lack counted pictures: ${missing.join(', ')}`);
   }
   const rmSections = SECTIONS.filter((s) => ok.some((r) => r.section === s.nn && r.reducedMotion));
-  const popBoth = SECTIONS.filter((s) => WIDTHS.every((vp) => has(s.nn, vp, 'light', false, 'populated')));
+  const popPhotographed = SECTIONS.filter((s) => WIDTHS.every((vp) => has(s.nn, vp, 'light', false, 'populated')));
+  // Populated coverage counts a section only where the picture shows
+  // SAMPLE data (sample_visible is not false) at both widths.
+  const popBoth = popPhotographed.filter((s) => WIDTHS.every((vp) => ok.some((r) =>
+    r.section === s.nn && r.surface === null && r.viewport === vp && r.theme === 'light' && !r.reducedMotion &&
+    r.state === 'populated' && r.sample_visible !== false)));
   const notPhotographed = mc
     ? []
     : ROUTE_C_SURFACES.map((id) => ({ id, reason: 'not photographed: needs the emulator' }));
@@ -528,10 +683,29 @@ function main() {
     return Object.fromEntries(Object.entries(o).sort(([x], [y]) => x.localeCompare(y)));
   };
   const overflows390 = {};
+  const overflows1440 = {};
   for (const r of rows) {
     const n = r.overflows_total ?? r.overflows;
-    if (r.viewport === '390x844' && n) overflows390[`${pad2(r.section)}-${r.slug}`] = (overflows390[`${pad2(r.section)}-${r.slug}`] ?? 0) + n;
+    const key = `${pad2(r.section)}-${r.slug}`;
+    if (r.viewport === '390x844' && n) overflows390[key] = (overflows390[key] ?? 0) + n;
+    if (r.viewport === '1440x900' && n) overflows1440[key] = (overflows1440[key] ?? 0) + n;
   }
+  // Pictures byte-identical to a picture of ANOTHER section (identical_to
+  // lists every twin; flattened above covers twins within one section).
+  const crossGroups = new Map();
+  for (const r of rows) {
+    if (!r.sha256) continue;
+    const others = r.identical_to.map((f) => byFile.get(f)).filter((t) => t && t.section !== r.section);
+    if (others.length) crossGroups.set(r.sha256, [...(crossGroups.get(r.sha256) ?? []), r]);
+  }
+  const identicalAcrossSections = [...crossGroups.values()].map((list) => ({
+    folder: [...new Set(list.map((r) => r.file.split('/')[0]))].join(', '),
+    state: [...new Set(list.map((r) => r.state))].join(', '),
+    sections: [...new Set(list.map((r) => `${pad2(r.section)}-${r.slug}${r.surface ? `.${r.surface}` : ''}`))],
+    files: list.map((r) => r.file).sort(),
+  })).sort((x, y) => y.files.length - x.files.length || x.files[0].localeCompare(y.files[0]));
+  const counted222 = rows.filter((r) => r.counts_for_222);
+  const distinct222 = new Set(counted222.map((r) => r.sha256)).size;
   const flattened = [];
   for (const r of rows) {
     if (r.state !== 'loading' && !r.state.startsWith('error')) continue;
@@ -622,6 +796,7 @@ function main() {
         viewports: WIDTHS,
         theme: 'light',
         counted_pictures: pictures.filter((r) => r.counts_for_222).length,
+        distinct_counted_pictures: distinct222,
         sections_ok: SECTIONS.length - missing.length,
         missing,
         missing_detail: missingDetail,
@@ -632,10 +807,15 @@ function main() {
         reduced_motion: { sections: rmSections.length, pictures: pictures.filter((r) => r.reducedMotion).length,
           missing: SECTIONS.filter((s) => !rmSections.includes(s)).map((s) => s.id) },
         populated: { sections_both_widths_light: popBoth.length,
-          pictures: pictures.filter((r) => r.state === 'populated').length },
+          sections_photographed_both_widths_light: popPhotographed.length,
+          no_sample_first_view: popPhotographed.filter((s) => !popBoth.includes(s)).map((s) => s.id),
+          pictures: pictures.filter((r) => r.state === 'populated').length,
+          pictures_without_sample_data: pictures.filter((r) => r.sample_visible === false).length },
         error_no_access: { pictures: pictures.filter((r) => r.state === 'error-no-access').length },
       },
       overflows_390: overflows390,
+      overflows_1440: overflows1440,
+      identical_across_sections: identicalAcrossSections,
       flattened,
       threw: pictures.filter((r) => r.threw).length,
       route_c: routeC,
@@ -651,7 +831,8 @@ function main() {
   const t = index.totals;
   console.log(`set ${args.set} (${relDir}): ${t.pictures} pictures (${Object.entries(t.by_route).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}), ${t.legacy} legacy`);
   console.log(`  222 rule (light, both widths): ${t.rule_222.sections_ok}/37 sections, ${t.rule_222.counted_pictures} counted pictures; missing: ${JSON.stringify(missing)}`);
-  console.log(`  dark: ${t.coverage.dark.sections_complete}/37 complete (${t.coverage.dark.pictures} pictures); reduced motion: ${t.coverage.reduced_motion.sections}/37 sections (${t.coverage.reduced_motion.pictures}); populated: ${t.coverage.populated.sections_both_widths_light}/37 at both widths in light (${t.coverage.populated.pictures} pictures)`);
+  console.log(`  dark: ${t.coverage.dark.sections_complete}/37 complete (${t.coverage.dark.pictures} pictures); reduced motion: ${t.coverage.reduced_motion.sections}/37 sections (${t.coverage.reduced_motion.pictures}); populated: ${t.coverage.populated.sections_both_widths_light}/37 with SAMPLE data at both widths in light (${t.coverage.populated.sections_photographed_both_widths_light} photographed; ${t.coverage.populated.pictures} pictures, ${t.coverage.populated.pictures_without_sample_data} without SAMPLE data on the first view)`);
+  console.log(`  222 rule: ${t.rule_222.distinct_counted_pictures} of ${t.rule_222.counted_pictures} counted pictures are distinct; ${t.identical_across_sections.length} group(s) of pictures identical across sections`);
   console.log(`  route C: ${routeC.run}${mc ? `, live attempts ${routeC.live_attempts}` : ''}; captioned: ${t.captioned}; threw: ${t.threw}; flattened: ${flattened.length}`);
   if (notPhotographed.length) console.log(`  not photographed (needs the emulator or not drawable offline): ${notPhotographed.map((n) => n.id).join(', ')}`);
   if (compare) {
@@ -693,8 +874,8 @@ function renderMarkdown(ix) {
   out.push('');
   out.push(`- Commit: ${ix.commit ?? 'n/a'}${ix.commit_route_c ? ` (route C: ${ix.commit_route_c})` : ''}. Flutter ${ix.flutter ?? 'n/a'}, Dart ${ix.dart ?? 'n/a'}; route A run ${ix.route_a_run ?? 'n/a'}; route C run ${ix.route_c_run ?? 'not run'}${ix.chromium ? `, Chromium ${ix.chromium}` : ''}${ix.firebase_tools ? `, firebase-tools ${ix.firebase_tools}` : ''}.`);
   out.push(`- Pictures: ${t.pictures} (${Object.entries(t.by_route).map(([k, v]) => `route ${k}: ${v}`).join(', ') || 'none'}); legacy: ${t.legacy}; SAMPLE data: ${t.by_data.SAMPLE ?? 0}; captioned: ${t.captioned}.`);
-  out.push(`- **222 rule** (each section's 3 counted states at 1440 and 390, light): ${t.rule_222.sections_ok} of 37 sections, ${t.rule_222.counted_pictures} counted pictures. Missing: ${t.rule_222.missing.length ? t.rule_222.missing.join(', ') : 'none'}. Counted states: ${t.rule_222.counted_states.join(', ')}; for 37-settings: ${t.rule_222.counted_states_37_settings.join(', ')}.`);
-  out.push(`- Dark: ${t.coverage.dark.sections_complete} of 37 complete. Reduced motion: ${t.coverage.reduced_motion.sections} of 37 sections. Populated (SAMPLE): ${t.coverage.populated.sections_both_widths_light} of 37 at both widths in light.`);
+  out.push(`- **222 rule** (each section's 3 counted states at 1440 and 390, light): ${t.rule_222.sections_ok} of 37 sections, ${t.rule_222.counted_pictures} counted pictures, of which ${t.rule_222.distinct_counted_pictures} are distinct images (see "Identical across sections"). Missing: ${t.rule_222.missing.length ? t.rule_222.missing.join(', ') : 'none'}. Counted states: ${t.rule_222.counted_states.join(', ')}; for 37-settings: ${t.rule_222.counted_states_37_settings.join(', ')}.`);
+  out.push(`- Dark: ${t.coverage.dark.sections_complete} of 37 complete. Reduced motion: ${t.coverage.reduced_motion.sections} of 37 sections. Populated (SAMPLE): ${t.coverage.populated.sections_both_widths_light} of 37 show SAMPLE data at both widths in light; ${t.coverage.populated.sections_photographed_both_widths_light} photographed, ${t.coverage.populated.no_sample_first_view.length} of them show none on the first view (${t.coverage.populated.no_sample_first_view.join(', ') || 'none'}).`);
   out.push(`- Route C: ${t.route_c.run}${t.route_c.run === 'yes' ? `; live-host attempts: ${t.route_c.live_attempts}` : ''}. Threw: ${t.threw}.`);
   out.push(`- Checks: ${Object.entries(ix.checks).map(([k, v]) => `${k} ${v.ok ? 'ok' : 'FAIL'}${v.gates ? '' : ' (not gating)'}`).join(', ')}. **${ix.pass ? 'PASS' : 'FAIL'}**.`);
   if (ix.compare) {
@@ -716,14 +897,35 @@ function renderMarkdown(ix) {
     for (const n of ix.not_photographed) out.push(`- ${n.id}: ${n.reason}`);
     out.push('');
   }
-  const ovf = Object.entries(t.overflows_390);
-  out.push('## Overflows at 390 (today\'s state, not failures)');
+  for (const [label, o] of [['390', t.overflows_390], ['1440', t.overflows_1440 ?? {}]]) {
+    const ovf = Object.entries(o);
+    const sum = ovf.reduce((n, [, v]) => n + v, 0);
+    out.push(`## Overflows at ${label} (today's state, not failures)`);
+    out.push('');
+    out.push(`Stripes summed over every picture at this width: ${sum}.`);
+    out.push('');
+    out.push(ovf.length ? ovf.map(([k, v]) => `- ${k}: ${v}`).join('\n') : '- none recorded');
+    out.push('');
+  }
+  const noSample = ix.pictures.filter((r) => r.sample_visible === false);
+  out.push('## Populated pictures without SAMPLE data on the first view');
   out.push('');
-  out.push(ovf.length ? ovf.map(([k, v]) => `- ${k}: ${v}`).join('\n') : '- none recorded');
+  out.push('Measured against the empty twin with the band cut off (differs_from_empty_px); they do not count as populated coverage.');
+  out.push('');
+  out.push(noSample.length ? noSample.map((r) => `- ${r.file}: ${r.differs_from_empty_px ?? '?'} px differ; ${mdEsc(r.notes.find((n) => n.startsWith('no SAMPLE')) ?? '')}`).join('\n') : '- none');
   out.push('');
   out.push('## Loading or error pictures identical to empty');
   out.push('');
   out.push(t.flattened.length ? t.flattened.map((f) => `- ${f.file}`).join('\n') : '- none');
+  out.push('');
+  const across = t.identical_across_sections ?? [];
+  out.push('## Identical across sections');
+  out.push('');
+  out.push(`Byte-identical pictures of different sections (a picture that cannot show which section it is). ${t.rule_222.distinct_counted_pictures} of the ${t.rule_222.counted_pictures} pictures counted for the 222 rule are distinct images. The 390 loading frame has no title or breadcrumb, so it is the same image for every section whose loading state is the plain skeleton.`);
+  out.push('');
+  out.push(across.length
+    ? across.map((g) => `- ${g.folder} · ${g.state} · ${g.files.length} pictures: ${g.sections.join(', ')}`).join('\n')
+    : '- none');
   out.push('');
 
   const bySection = new Map();
