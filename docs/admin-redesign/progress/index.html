@@ -1,0 +1,130 @@
+<title>Admin Panel Progress</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
+<style>
+/* VOICE work: a status page for the owner, read on a phone
+   IDEA the redesign as a project track: 65 steps, where we stand marked on it
+   PICTURE the 65-step track, squares coloured done / being built / next / planned, phases named under it
+   COLOUR white ground, MavensFLY navy ink, blue for done, ice blue for in progress, amber for "not live yet"
+   TYPE Montserrat 800 for headings and figures + Nunito for text (the brand's own pair)
+   LAYOUT laptop: finding left, figures right, track full width; phone: finding, figures, track, then sections stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1422);--ink:light-dark(#102748,#e8eef7);--soft:light-dark(#4a5b74,#a9b7cb);--line:light-dark(#dbe3ee,#22324a);--done:light-dark(#004577,#4aa3e8);--doing:light-dark(#0E7BDA,#7cc2ff);--next:light-dark(#b45309,#f5b04a);--plan:light-dark(#e6ecf4,#1b2a40);--warnbg:light-dark(#fff6e6,#2a1f0c);--card:light-dark(#f6f9fc,#101c2e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.fig b{font-family:Montserrat,system-ui,sans-serif;letter-spacing:-.02em}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 14px}
+h2{font-size:clamp(22px,3vw,28px);line-height:1.15;margin:0 0 12px}
+h3{font-size:17px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding-block:clamp(26px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+.alt{background:var(--card)}
+.top{display:grid;gap:28px;align-items:end}
+@media(min-width:900px){.top{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
+.lede{font-size:18px;color:var(--ink)}
+.notlive{display:inline-block;background:var(--warnbg);border-left:4px solid var(--next);padding:10px 14px;border-radius:0 8px 8px 0;font-weight:700}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fig{border:1px solid var(--line);border-radius:12px;padding:12px}
+.fig b{display:block;font-size:clamp(24px,3.4vw,34px);line-height:1}
+.fig span{font-size:13px;color:var(--soft)}
+.fig.done b{color:var(--done)}.fig.doing b{color:var(--doing)}.fig.zero b{color:var(--next)}
+.track{display:grid;grid-template-columns:repeat(auto-fill,minmax(18px,1fr));gap:5px;margin:22px 0 10px}
+.sq{aspect-ratio:1;border-radius:4px;background:var(--plan)}
+.sq.done{background:var(--done)}.sq.doing{background:var(--doing);animation:pulse 1.6s ease-in-out infinite}.sq.next{background:transparent;box-shadow:inset 0 0 0 3px var(--next)}
+@keyframes pulse{50%{opacity:.45}}
+@media(prefers-reduced-motion:reduce){.sq.doing{animation:none}}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.phases{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:16px}
+.ph{border-top:3px solid var(--line);padding-top:8px;font-size:14px}
+.ph.on{border-color:var(--doing)}.ph b{display:block;font-size:15px}
+ol.why{margin:0;padding-left:22px;display:grid;gap:10px;max-width:72ch}
+.pairs{display:grid;gap:22px}
+@media(min-width:900px){.pairs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pair{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--bg)}
+.pair .tag{font-size:13px;color:var(--soft);margin-bottom:4px}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.duo figure{margin:0}
+.duo img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+.duo figcaption{font-size:13px;font-weight:800;margin-top:4px}
+.duo figure:last-child figcaption{color:var(--done)}
+.asks{display:grid;gap:14px}
+@media(min-width:900px){.asks{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.ask{border:1px solid var(--line);border-radius:14px;padding:16px}
+.ask.urgent{border-color:var(--next);background:var(--warnbg)}
+.small{font-size:14px;color:var(--soft)}
+</style>
+<header class="band">
+  <div class="wrap top">
+    <div>
+      <h1>Admin panel redesign: built, not live yet</h1>
+      <p class="lede">Every screen of your admin panel has been checked, the redesign is planned in 65 steps you approved on 3 December, and the first three steps are built and tested. Two more are being built now.</p>
+      <p class="notlive">Nothing has reached your live admin panel yet. It is still the version of 2 October: publishing it has failed on every try since then.</p>
+    </div>
+    <div class="figs">
+      <div class="fig"><b>369</b><span>screens and dialogs checked</span></div>
+      <div class="fig"><b>855</b><span>problems found, 48 of them serious</span></div>
+      <div class="fig"><b>65</b><span>steps in the plan you approved</span></div>
+      <div class="fig done"><b>3</b><span>steps built and tested</span></div>
+      <div class="fig doing"><b>2</b><span>steps being built now</span></div>
+      <div class="fig zero"><b>0</b><span>steps live: publishing is broken</span></div>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="track" id="track" aria-label="The 65 steps of the plan"></div>
+    <div class="key"><span><i style="background:var(--done)"></i>built and tested</span><span><i style="background:var(--doing)"></i>being built now</span><span><i style="box-shadow:inset 0 0 0 2px var(--next)"></i>next</span><span><i style="background:var(--plan)"></i>planned</span></div>
+    <div class="phases">
+      <div class="ph on"><b>1 · Pictures of every screen</b>Step 0.1: before-pictures of all screens, so every change can be shown to you. Done.</div>
+      <div class="ph on"><b>2 · Safety repairs</b>Steps S1 to S5: stop lost work, wrong amounts and silent failures. S1 and S2 done; S3 and S5 being built; S4 next.</div>
+      <div class="ph"><b>3 · The new look</b>Steps 0.2 to 0.4: new colours, type, light and dark mode and shared parts on every screen at once.</div>
+      <div class="ph"><b>4 · Screen by screen</b>The other 56 steps redesign each group of screens: quotations, bookings, suppliers, accounts and the rest.</div>
+    </div>
+  </div>
+</header>
+
+<section class="band alt">
+  <div class="wrap">
+    <h2>Why you see no change yet</h2>
+    <ol class="why">
+      <li><b>Your live admin panel is the version of 2 October.</b> Since then the automatic publishing has failed on every try, so neither the 256 changes made to the panel's code since then nor my repairs have reached it.</li>
+      <li><b>The repair of the publishing is ready.</b> Before I use it I must check one thing: your live database rules. The new panel expects one small addition to them (for the quotation wizard), and I have to see the live rules to know whether anything else differs. A wrong guess could stop your staff saving.</li>
+      <li><b>Then, with your yes,</b> I publish the panel, check it on the live site, and every finished step goes live the same way, each one shown to you first.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Built and tested so far: before and after</h2>
+    <p class="small">Phone-width pictures taken on test copies with invented SAMPLE data; your real data was never touched. Each repair has its own tests, and independent reviewers checked every step.</p>
+    <div class="pairs" id="pairs"></div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap">
+    <h2>What I need from you</h2>
+    <div class="asks">
+      <div class="ask urgent"><h3>1 · The mailbox password (urgent)</h3><p>The server's emails to customers are failing: the mail service refuses the company mailbox's password. In the admin panel: Email &amp; AI Setup, Company mailbox (SMTP), Mailbox password. Enter a fresh one and save.</p></div>
+      <div class="ask"><h3>2 · Your live database rules</h3><p>On a computer: console.firebase.google.com, your MavensFLY project, Firestore Database, the Rules tab. Click in the text, press Ctrl+A and Ctrl+C, and paste it in our chat. It holds no passwords.</p></div>
+      <div class="ask"><h3>3 · Your yes to publish</h3><p>When the check is done I show you exactly what goes live. One word from you, and I publish it and check it on the live site. One step undoes it.</p></div>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+  const steps = ['0.1','S1','S2','S3','S4','S5','0.2','0.3','0.4'];
+  for (let i = 1; i <= 56; i++) steps.push('B' + i);
+  const state = {'0.1':'done','S1':'done','S2':'done','S3':'doing','S5':'doing','S4':'next'};
+  const names = {'0.1':'Step 0.1, pictures of every screen','S1':'Step S1, quotations safety','S2':'Step S2, bookings and enquiries safety','S3':'Step S3, accounts and website catalogue','S4':'Step S4, supplier requests','S5':'Step S5, sign-in and staff','0.2':'Step 0.2, colours, type, light and dark','0.3':'Step 0.3, shared parts','0.4':'Step 0.4, shared parts'};
+  document.getElementById('track').innerHTML = steps.map((s) => '<div class="sq ' + (state[s] || '') + '" title="' + (names[s] || ('Screen step ' + s.slice(1))) + '"></div>').join('');
+  const P = [{"batch": "Quotations", "screen": "G04-S1", "head": "Quotations list (60 rows, two table pages) scrolled to the end", "text": "before, the table stops under an overflow band; after, the end of page 1 with its pager (at 390 the table also scrolls sideways to the pager, inside its own box), and the page header stays before: not reached at this width: the pager under row 50 (the picture shows where the person is left).", "before": "shots/after-S1/390-light/F1b-quotations-list--end--before.png", "after": "shots/after-S1/390-light/F1b-quotations-list--end--after.png"}, {"batch": "Quotations", "screen": "G04-S1", "head": "Then \"Next page\" and the end of page 2", "text": "before, the pager cannot be reached; after, row 60 before: not reached at this width: the pager under row 50; row 60 on page 2 (the picture shows where the person is left).", "before": "shots/after-S1/390-light/F1c-quotations-list--page2-end--before.png", "after": "shots/after-S1/390-light/F1c-quotations-list--page2-end--after.png"}, {"batch": "Quotations", "screen": "G04-S8", "head": "Confirmed bookings scrolled to the end", "text": "before, cut off; after, the end of page 1 with its pager before: not reached at this width: the pager under row 50 (the picture shows where the person is left).", "before": "shots/after-S1/390-light/F2b-confirmed-bookings--end--before.png", "after": "shots/after-S1/390-light/F2b-confirmed-bookings--end--after.png"}, {"batch": "Quotations", "screen": "G04-S8", "head": "Then \"Next page\" and the end of page 2", "text": "before, the pager cannot be reached; after, the last booking before: not reached at this width: the pager under row 50; row 60 on page 2 (the picture shows where the person is left).", "before": "shots/after-S1/390-light/F2c-confirmed-bookings--page2-end--before.png", "after": "shots/after-S1/390-light/F2c-confirmed-bookings--page2-end--after.png"}, {"batch": "Quotations", "screen": "G03-S5", "head": "A saved quotation is edited and Esc is pressed", "text": "before, the edit is gone and the list shows; after, \"Leave without saving?\"", "before": "shots/after-S1/390-light/F3-builder-leave--esc-after-edit--before.png", "after": "shots/after-S1/390-light/F3-builder-leave--esc-after-edit--after.png"}, {"batch": "Quotations", "screen": "G03-S5", "head": "The same in the console's dark mode", "text": "after, the leave dialog in the console's dark colours", "before": "shots/after-S1/390-dark/F3-builder-leave--esc-after-edit--before.png", "after": "shots/after-S1/390-dark/F3-builder-leave--esc-after-edit--after.png"}, {"batch": "Quotations", "screen": "G03-S8", "head": "With an unfinished draft for SAMPLE Draft A, a new quotation is started and closed", "text": "before, the draft was silently replaced by SAMPLE New Customer; after, SAMPLE Draft A is still there", "before": "shots/after-S1/390-light/F4b-restore-banner--list-after-close--before.png", "after": "shots/after-S1/390-light/F4b-restore-banner--list-after-close--after.png"}, {"batch": "Quotations", "screen": "G03-S8", "head": "The new quotation with the draft waiting, dark mode", "text": "after, the offer and both buttons readable", "before": "shots/after-S1/390-dark/F4a-restore-banner--new-quotation--before.png", "after": "shots/after-S1/390-dark/F4a-restore-banner--new-quotation--after.png"}, {"batch": "Quotations", "screen": "G04-S5", "head": "The same at phone width before", "text": "not reached at this width: the builder (the row action Duplicate) (the picture shows where the person is left).", "before": "shots/after-S1/390-light/F5-duplicate--with-stored-draft--before.png", "after": "shots/after-S1/390-light/F5-duplicate--with-stored-draft--after.png"}, {"batch": "Quotations", "screen": "G03-S21", "head": "Ctrl+S on step 2 and the number was issued but the save did not land", "text": "before, nothing shows on this step; after, the reason and \"Retry save with the SAME number\" at the top, the toast above the action bar", "before": "shots/after-S1/390-light/F6a-save-result--step2-upsert-failed--before.png", "after": "shots/after-S1/390-light/F6a-save-result--step2-upsert-failed--after.png"}, {"batch": "Quotations", "screen": "G03-S16", "head": "Saved on the last step", "text": "before, the result is below the fold; after, it is at the top, and the toast sits above the action bar", "before": "shots/after-S1/390-light/F6b-save-result--last-step-saved--before.png", "after": "shots/after-S1/390-light/F6b-save-result--last-step-saved--after.png"}, {"batch": "Quotations", "screen": "G04-S11", "head": "A voucher is issued (no tab switch yet)", "text": "both sets list it under \"Issued this session\"", "before": "shots/after-S1/390-light/F7-pre-vouchers--issued-end--before.png", "after": "shots/after-S1/390-light/F7-pre-vouchers--issued-end--after.png"}, {"batch": "Quotations", "screen": "G04-S11", "head": "Then the tab is switched away and back", "text": "before, the issued list is gone; after, it is still listed", "before": "shots/after-S1/390-light/F7a-vouchers--after-tab-switch-end--before.png", "after": "shots/after-S1/390-light/F7a-vouchers--after-tab-switch-end--after.png"}, {"batch": "Quotations", "screen": "G03-S21", "head": "A quotation opened with Open / Edit, on the last step (Payments & review), not saved", "text": "before, nothing says what Save quotation will do; after, \"Saving these changes gives this quotation a new number.\" under the button (G03-P1, BF-01-now)", "before": "shots/after-S1/390-light/F8-new-number-line--saved-last-step--before.png", "after": "shots/after-S1/390-light/F8-new-number-line--saved-last-step--after.png"}, {"batch": "Bookings and enquiries", "screen": "G08-S18", "head": "A service's Selling price typed as \"45,000\" and Save pressed", "text": "before, the dialog closes and Rs 0 is stored (the write received sellPkr 0), nothing said; after, the box says it would save Rs 0 and how to type it, nothing is written, the dialog stays open (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)", "before": "shots/after-S2/390-light/F1-service--selling-with-comma-save--before.png", "after": "shots/after-S2/390-light/F1-service--selling-with-comma-save--after.png"}, {"batch": "Bookings and enquiries", "screen": "G08-S18", "head": "Save pressed and the database refuses", "text": "before, the dialog closes and nothing is said (the error goes unseen); after, \"Not saved.\" with the reason, every entry still there (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)", "before": "shots/after-S2/390-light/F3-service--save-refused--before.png", "after": "shots/after-S2/390-light/F3-service--save-refused--after.png"}, {"batch": "Bookings and enquiries", "screen": "G08-S18", "head": "Save pressed and the database never answers, 21 seconds later", "text": "before, the dialog closed at once and nothing is said; after, \"Not confirmed yet. No answer from the database after 20 seconds...\", Cancel has become Close, the entries are kept (Before picture: the page after the dialog closed; the write that was sent is recorded in index.json.)", "before": "shots/after-S2/390-light/F3b-service--save-unanswered--before.png", "after": "shots/after-S2/390-light/F3b-service--save-unanswered--after.png"}, {"batch": "Bookings and enquiries", "screen": "G08-S17", "head": "\"Cancel this booking?\" with the refund typed as \"25,000\"", "text": "before, the booking is cancelled with a refund of Rs 0 (the write received refundDuePkr 0); after, the refund box stops it and says how to type it. The penalty line keeps its distance from the refund box's label (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)", "before": "shots/after-S2/390-light/F4-cancel--refund-with-comma--before.png", "after": "shots/after-S2/390-light/F4-cancel--refund-with-comma--after.png"}, {"batch": "Bookings and enquiries", "screen": "G08-S17", "head": "\"Cancel this booking?\" with a reason and a refund of 20000 typed, nothing pressed", "text": "the same dialog before and after, with only the two new lines added (\"Will be saved as Rs 0: no supplier penalty\", \"Will be saved as Rs 20,000\") and room under the first", "before": "shots/after-S2/390-light/F4b-cancel--typed-not-saved--before.png", "after": "shots/after-S2/390-light/F4b-cancel--typed-not-saved--after.png"}, {"batch": "Bookings and enquiries", "screen": "G08-S17", "head": "Cancellation refused by the database, dark mode", "text": "before, the dialog closes and nothing is said; after, the reason inside the dialog, reason, penalty and refund kept, each box saying what it will save (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)", "before": "shots/after-S2/390-dark/F5-cancel--refused--before.png", "after": "shots/after-S2/390-dark/F5-cancel--refused--after.png"}, {"batch": "Bookings and enquiries", "screen": "G08-S20", "head": "Add booking from a lead that already has booking MF-BKG-991231-0001, Save & New pressed", "text": "before, green \"MF-BKG-991231-0001 saved\" as if a new booking was made, and the customer and price are emptied for the next one (the service fields stay); after, \"This lead already has booking\", the number, \"Nothing new was saved.\" on three lines, with \"Open booking\", the form kept. The form's 80 px overflow at 390 is there before too; the notice now fits inside the dialog", "before": "shots/after-S2/390-light/F6-add-booking--lead-already-booked--before.png", "after": "shots/after-S2/390-light/F6-add-booking--lead-already-booked--after.png"}, {"batch": "Bookings and enquiries", "screen": "G09-S5", "head": "A stored PDF opened", "text": "before, only an icon and Close; after, \"Open in new tab\" and \"Download\"", "before": "shots/after-S2/390-light/F7-document-viewer--pdf--before.png", "after": "shots/after-S2/390-light/F7-document-viewer--pdf--after.png"}, {"batch": "Bookings and enquiries", "screen": "G09-S11", "head": "The X on the cost line \"Courier\"", "text": "before, the line is gone at once (gross profit changes with no question); after, \"Remove the cost \\\"Courier\\\"?\" naming the amount, with Keep cost", "before": "shots/after-S2/390-light/F8-cost-line--remove--before.png", "after": "shots/after-S2/390-light/F8-cost-line--remove--after.png"}, {"batch": "Bookings and enquiries", "screen": "G12-S12", "head": "An enquiry's department changed and the database refuses", "text": "before, the panel closes at once and nothing is said; after, the panel stays open, the control keeps Sales, and the line says the change is not confirmed and why", "before": "shots/after-S2/390-light/F10-lead-panel--dept-refused--before.png", "after": "shots/after-S2/390-light/F10-lead-panel--dept-refused--after.png"}, {"batch": "Bookings and enquiries", "screen": "G12-S16", "head": "DEAL VALUE saved and refused", "text": "before, nothing is said (the error goes unseen); after, \"Not confirmed.\" with the reason, the value kept and Save still available", "before": "shots/after-S2/390-light/F11-lead-panel--deal-value-refused--before.png", "after": "shots/after-S2/390-light/F11-lead-panel--deal-value-refused--after.png"}, {"batch": "Bookings and enquiries", "screen": "G12-S16", "head": "DEAL VALUE 185000 saved and accepted", "text": "before, nothing is said (the same picture as when it is refused); after, \"Saved as Rs 185,000.\", the number it stored (G12-P20)", "before": "shots/after-S2/390-light/F11b-lead-panel--deal-value-saved--before.png", "after": "shots/after-S2/390-light/F11b-lead-panel--deal-value-saved--after.png"}, {"batch": "Bookings and enquiries", "screen": "G12-S20", "head": "Five campaigns, filter \"archived\" (no match)", "text": "before, \"No campaigns yet\" and the button that recreates the Saudi campaign; after, \"No campaigns match this filter\" with \"Clear filter\"", "before": "shots/after-S2/390-light/F12-campaigns--filter-no-match--before.png", "after": "shots/after-S2/390-light/F12-campaigns--filter-no-match--after.png"}, {"batch": "Bookings and enquiries", "screen": "G12-S20", "head": "No campaign at all, dark mode", "text": "before, the seed button (not pressed here: at the base it publishes at once); after, pressing it first asks, naming everything it resets (name, content, status, dates, counts, creator, routing and its switches, search engines). The seed still runs after a yes even when the campaign exists (BF-75 open)", "before": "shots/after-S2/390-dark/F13-campaigns--empty-seed--before.png", "after": "shots/after-S2/390-dark/F13-campaigns--empty-seed--after.png"}];
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  document.getElementById('pairs').innerHTML = P.map((p) =>
+    '<article class="pair"><div class="tag">' + esc(p.batch) + '</div><h3>' + esc(p.head) + '</h3><p class="small">' + esc(p.text) + '</p>' +
+    '<div class="duo"><figure><img loading="lazy" src="' + esc(p.before) + '" alt="Before: ' + esc(p.head) + '"><figcaption>Before</figcaption></figure>' +
+    '<figure><img loading="lazy" src="' + esc(p.after) + '" alt="After: ' + esc(p.head) + '"><figcaption>After</figcaption></figure></div></article>').join('');
+}
+</script>

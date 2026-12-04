@@ -1,0 +1,226 @@
+[
+ {
+  "batch": "Quotations",
+  "screen": "G04-S1",
+  "head": "Quotations list (60 rows, two table pages) scrolled to the end",
+  "text": "before, the table stops under an overflow band; after, the end of page 1 with its pager (at 390 the table also scrolls sideways to the pager, inside its own box), and the page header stays before: not reached at this width: the pager under row 50 (the picture shows where the person is left).",
+  "before": "shots/after-S1/390-light/F1b-quotations-list--end--before.png",
+  "after": "shots/after-S1/390-light/F1b-quotations-list--end--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G04-S1",
+  "head": "Then \"Next page\" and the end of page 2",
+  "text": "before, the pager cannot be reached; after, row 60 before: not reached at this width: the pager under row 50; row 60 on page 2 (the picture shows where the person is left).",
+  "before": "shots/after-S1/390-light/F1c-quotations-list--page2-end--before.png",
+  "after": "shots/after-S1/390-light/F1c-quotations-list--page2-end--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G04-S8",
+  "head": "Confirmed bookings scrolled to the end",
+  "text": "before, cut off; after, the end of page 1 with its pager before: not reached at this width: the pager under row 50 (the picture shows where the person is left).",
+  "before": "shots/after-S1/390-light/F2b-confirmed-bookings--end--before.png",
+  "after": "shots/after-S1/390-light/F2b-confirmed-bookings--end--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G04-S8",
+  "head": "Then \"Next page\" and the end of page 2",
+  "text": "before, the pager cannot be reached; after, the last booking before: not reached at this width: the pager under row 50; row 60 on page 2 (the picture shows where the person is left).",
+  "before": "shots/after-S1/390-light/F2c-confirmed-bookings--page2-end--before.png",
+  "after": "shots/after-S1/390-light/F2c-confirmed-bookings--page2-end--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G03-S5",
+  "head": "A saved quotation is edited and Esc is pressed",
+  "text": "before, the edit is gone and the list shows; after, \"Leave without saving?\"",
+  "before": "shots/after-S1/390-light/F3-builder-leave--esc-after-edit--before.png",
+  "after": "shots/after-S1/390-light/F3-builder-leave--esc-after-edit--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G03-S5",
+  "head": "The same in the console's dark mode",
+  "text": "after, the leave dialog in the console's dark colours",
+  "before": "shots/after-S1/390-dark/F3-builder-leave--esc-after-edit--before.png",
+  "after": "shots/after-S1/390-dark/F3-builder-leave--esc-after-edit--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G03-S8",
+  "head": "With an unfinished draft for SAMPLE Draft A, a new quotation is started and closed",
+  "text": "before, the draft was silently replaced by SAMPLE New Customer; after, SAMPLE Draft A is still there",
+  "before": "shots/after-S1/390-light/F4b-restore-banner--list-after-close--before.png",
+  "after": "shots/after-S1/390-light/F4b-restore-banner--list-after-close--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G03-S8",
+  "head": "The new quotation with the draft waiting, dark mode",
+  "text": "after, the offer and both buttons readable",
+  "before": "shots/after-S1/390-dark/F4a-restore-banner--new-quotation--before.png",
+  "after": "shots/after-S1/390-dark/F4a-restore-banner--new-quotation--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G04-S5",
+  "head": "The same at phone width before",
+  "text": "not reached at this width: the builder (the row action Duplicate) (the picture shows where the person is left).",
+  "before": "shots/after-S1/390-light/F5-duplicate--with-stored-draft--before.png",
+  "after": "shots/after-S1/390-light/F5-duplicate--with-stored-draft--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G03-S21",
+  "head": "Ctrl+S on step 2 and the number was issued but the save did not land",
+  "text": "before, nothing shows on this step; after, the reason and \"Retry save with the SAME number\" at the top, the toast above the action bar",
+  "before": "shots/after-S1/390-light/F6a-save-result--step2-upsert-failed--before.png",
+  "after": "shots/after-S1/390-light/F6a-save-result--step2-upsert-failed--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G03-S16",
+  "head": "Saved on the last step",
+  "text": "before, the result is below the fold; after, it is at the top, and the toast sits above the action bar",
+  "before": "shots/after-S1/390-light/F6b-save-result--last-step-saved--before.png",
+  "after": "shots/after-S1/390-light/F6b-save-result--last-step-saved--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G04-S11",
+  "head": "A voucher is issued (no tab switch yet)",
+  "text": "both sets list it under \"Issued this session\"",
+  "before": "shots/after-S1/390-light/F7-pre-vouchers--issued-end--before.png",
+  "after": "shots/after-S1/390-light/F7-pre-vouchers--issued-end--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G04-S11",
+  "head": "Then the tab is switched away and back",
+  "text": "before, the issued list is gone; after, it is still listed",
+  "before": "shots/after-S1/390-light/F7a-vouchers--after-tab-switch-end--before.png",
+  "after": "shots/after-S1/390-light/F7a-vouchers--after-tab-switch-end--after.png"
+ },
+ {
+  "batch": "Quotations",
+  "screen": "G03-S21",
+  "head": "A quotation opened with Open / Edit, on the last step (Payments & review), not saved",
+  "text": "before, nothing says what Save quotation will do; after, \"Saving these changes gives this quotation a new number.\" under the button (G03-P1, BF-01-now)",
+  "before": "shots/after-S1/390-light/F8-new-number-line--saved-last-step--before.png",
+  "after": "shots/after-S1/390-light/F8-new-number-line--saved-last-step--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G08-S18",
+  "head": "A service's Selling price typed as \"45,000\" and Save pressed",
+  "text": "before, the dialog closes and Rs 0 is stored (the write received sellPkr 0), nothing said; after, the box says it would save Rs 0 and how to type it, nothing is written, the dialog stays open (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
+  "before": "shots/after-S2/390-light/F1-service--selling-with-comma-save--before.png",
+  "after": "shots/after-S2/390-light/F1-service--selling-with-comma-save--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G08-S18",
+  "head": "Save pressed and the database refuses",
+  "text": "before, the dialog closes and nothing is said (the error goes unseen); after, \"Not saved.\" with the reason, every entry still there (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
+  "before": "shots/after-S2/390-light/F3-service--save-refused--before.png",
+  "after": "shots/after-S2/390-light/F3-service--save-refused--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G08-S18",
+  "head": "Save pressed and the database never answers, 21 seconds later",
+  "text": "before, the dialog closed at once and nothing is said; after, \"Not confirmed yet. No answer from the database after 20 seconds...\", Cancel has become Close, the entries are kept (Before picture: the page after the dialog closed; the write that was sent is recorded in index.json.)",
+  "before": "shots/after-S2/390-light/F3b-service--save-unanswered--before.png",
+  "after": "shots/after-S2/390-light/F3b-service--save-unanswered--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G08-S17",
+  "head": "\"Cancel this booking?\" with the refund typed as \"25,000\"",
+  "text": "before, the booking is cancelled with a refund of Rs 0 (the write received refundDuePkr 0); after, the refund box stops it and says how to type it. The penalty line keeps its distance from the refund box's label (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
+  "before": "shots/after-S2/390-light/F4-cancel--refund-with-comma--before.png",
+  "after": "shots/after-S2/390-light/F4-cancel--refund-with-comma--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G08-S17",
+  "head": "\"Cancel this booking?\" with a reason and a refund of 20000 typed, nothing pressed",
+  "text": "the same dialog before and after, with only the two new lines added (\"Will be saved as Rs 0: no supplier penalty\", \"Will be saved as Rs 20,000\") and room under the first",
+  "before": "shots/after-S2/390-light/F4b-cancel--typed-not-saved--before.png",
+  "after": "shots/after-S2/390-light/F4b-cancel--typed-not-saved--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G08-S17",
+  "head": "Cancellation refused by the database, dark mode",
+  "text": "before, the dialog closes and nothing is said; after, the reason inside the dialog, reason, penalty and refund kept, each box saying what it will save (Before picture: the page after the dialog closed; what was stored comes from the recorded write in index.json.)",
+  "before": "shots/after-S2/390-dark/F5-cancel--refused--before.png",
+  "after": "shots/after-S2/390-dark/F5-cancel--refused--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G08-S20",
+  "head": "Add booking from a lead that already has booking MF-BKG-991231-0001, Save & New pressed",
+  "text": "before, green \"MF-BKG-991231-0001 saved\" as if a new booking was made, and the customer and price are emptied for the next one (the service fields stay); after, \"This lead already has booking\", the number, \"Nothing new was saved.\" on three lines, with \"Open booking\", the form kept. The form's 80 px overflow at 390 is there before too; the notice now fits inside the dialog",
+  "before": "shots/after-S2/390-light/F6-add-booking--lead-already-booked--before.png",
+  "after": "shots/after-S2/390-light/F6-add-booking--lead-already-booked--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G09-S5",
+  "head": "A stored PDF opened",
+  "text": "before, only an icon and Close; after, \"Open in new tab\" and \"Download\"",
+  "before": "shots/after-S2/390-light/F7-document-viewer--pdf--before.png",
+  "after": "shots/after-S2/390-light/F7-document-viewer--pdf--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G09-S11",
+  "head": "The X on the cost line \"Courier\"",
+  "text": "before, the line is gone at once (gross profit changes with no question); after, \"Remove the cost \\\"Courier\\\"?\" naming the amount, with Keep cost",
+  "before": "shots/after-S2/390-light/F8-cost-line--remove--before.png",
+  "after": "shots/after-S2/390-light/F8-cost-line--remove--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G12-S12",
+  "head": "An enquiry's department changed and the database refuses",
+  "text": "before, the panel closes at once and nothing is said; after, the panel stays open, the control keeps Sales, and the line says the change is not confirmed and why",
+  "before": "shots/after-S2/390-light/F10-lead-panel--dept-refused--before.png",
+  "after": "shots/after-S2/390-light/F10-lead-panel--dept-refused--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G12-S16",
+  "head": "DEAL VALUE saved and refused",
+  "text": "before, nothing is said (the error goes unseen); after, \"Not confirmed.\" with the reason, the value kept and Save still available",
+  "before": "shots/after-S2/390-light/F11-lead-panel--deal-value-refused--before.png",
+  "after": "shots/after-S2/390-light/F11-lead-panel--deal-value-refused--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G12-S16",
+  "head": "DEAL VALUE 185000 saved and accepted",
+  "text": "before, nothing is said (the same picture as when it is refused); after, \"Saved as Rs 185,000.\", the number it stored (G12-P20)",
+  "before": "shots/after-S2/390-light/F11b-lead-panel--deal-value-saved--before.png",
+  "after": "shots/after-S2/390-light/F11b-lead-panel--deal-value-saved--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G12-S20",
+  "head": "Five campaigns, filter \"archived\" (no match)",
+  "text": "before, \"No campaigns yet\" and the button that recreates the Saudi campaign; after, \"No campaigns match this filter\" with \"Clear filter\"",
+  "before": "shots/after-S2/390-light/F12-campaigns--filter-no-match--before.png",
+  "after": "shots/after-S2/390-light/F12-campaigns--filter-no-match--after.png"
+ },
+ {
+  "batch": "Bookings and enquiries",
+  "screen": "G12-S20",
+  "head": "No campaign at all, dark mode",
+  "text": "before, the seed button (not pressed here: at the base it publishes at once); after, pressing it first asks, naming everything it resets (name, content, status, dates, counts, creator, routing and its switches, search engines). The seed still runs after a yes even when the campaign exists (BF-75 open)",
+  "before": "shots/after-S2/390-dark/F13-campaigns--empty-seed--before.png",
+  "after": "shots/after-S2/390-dark/F13-campaigns--empty-seed--after.png"
+ }
+]
