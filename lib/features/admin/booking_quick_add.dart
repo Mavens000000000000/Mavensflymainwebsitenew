@@ -38,6 +38,7 @@ import 'admin_providers.dart';
 import 'booking_repo.dart';
 import 'booking_service_form.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 /// Everything already known about the customer, so nothing is retyped.
 ///
@@ -152,6 +153,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   bool _saving = false;
   String _error = '';
 
+  /// Bumped whenever the price is set from code (Save & New clears
+  /// it, Duplicate refills it) so the MoneyField re-reads the
+  /// controller instead of previewing the previous record's amount.
+  int _sellEpoch = 0;
+
   /// Everything saved without leaving this panel, newest first.
   ///
   /// A data-entry station shows the run of work behind you. Without it
@@ -228,7 +234,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
           maxWidth: dialogWidth(context, wide ? 980 : 620),
           maxHeight: MediaQuery.sizeOf(context).height * .62,
         ),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SizedBox(
           width: dialogWidth(context, 620),
           child: SingleChildScrollView(
@@ -337,18 +347,31 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
 
                 // ── 4 · money ──────────────────────────────────────────
                 _heading('PRICE'),
-                Row(children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(
-                    child: TextField(
-                        controller: _sell,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Selling price (PKR) *',
-                            helperText: 'What the customer is paying. '
-                                'Raise the invoice from the booking '
-                                'afterwards.',
-                            helperMaxLines: 2,
-                            isDense: true)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // The shared money field: commas are fine
+                        // ("150,000"), and the preview under it shows
+                        // the exact whole-rupee value Save will store.
+                        // The old plain field rejected a comma-typed
+                        // price in silence — the refusal rendered at
+                        // the bottom of the scroll, out of sight.
+                        MoneyField(
+                          key: ValueKey(_sellEpoch),
+                          label: 'Selling price (PKR) *',
+                          controller: _sell,
+                          hintText: 'e.g. 150,000',
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                            'What the customer is paying. Raise the '
+                            'invoice from the booking afterwards.',
+                            style: AppType.bodySmall(
+                                color: cc.textTertiary)),
+                      ],
+                    ),
                   ),
                   const InfoHint(
                       'Only the selling price is recorded here. What the '
@@ -382,11 +405,6 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
                               .copyWith(fontWeight: FontWeight.w700)),
                     ),
                   ]),
-                if (_error.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.sm),
-                  Text(_error,
-                      style: AppType.bodySmall(color: cc.error)),
-                ],
                 const SizedBox(height: AppSpace.md),
               ]),
           ),
@@ -402,7 +420,18 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
             const SizedBox(width: AppSpace.md),
             Expanded(child: _sessionList()),
           ],
-        ]),
+              ]),
+            ),
+            // The error, pinned above the action bar where the
+            // operator is already looking. It used to render at the
+            // very bottom of the scrolling form — a failed Save
+            // looked exactly like a button that did nothing.
+            if (_error.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.sm),
+              _errorBanner(),
+            ],
+          ],
+        ),
       ),
       // Cancel and Save, and nothing else.
       //
@@ -535,12 +564,37 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         child: Text(s, style: AppType.eyebrow(color: cc.gold600)),
       );
 
+  /// The save error, pinned above the action bar. A refusal the
+  /// operator cannot see is a Save button that "does nothing" —
+  /// the dialog stays open, the input stays typed, and the reason
+  /// sits next to the buttons that were just pressed.
+  Widget _errorBanner() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.sm, vertical: 8),
+        decoration: BoxDecoration(
+          color: cc.error.withValues(alpha: .08),
+          border: Border.all(color: cc.error.withValues(alpha: .45)),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        child: Row(children: [
+          Icon(Icons.error_outline, size: 16, color: cc.error),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(_error,
+                style: AppType.bodySmall(color: cc.error)
+                    .copyWith(fontWeight: FontWeight.w700)),
+          ),
+        ]),
+      );
+
   /// Empties the form for the next record, keeping the two answers
   /// that are almost never different twice in a row.
   void _clearForNext() {
     for (final c in [_name, _phone, _email, _sell, _supplier, _ref, _notes]) {
       c.clear();
     }
+    _sellEpoch++;
     _start = null;
     _end = null;
     // Department and service stay. A visa officer entering forty visas
@@ -571,6 +625,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         _start = c.startAt;
         _end = c.endAt;
         _sell.text = c.sellPkr > 0 ? '${c.sellPkr}' : '';
+        _sellEpoch++;
         _inputs.switchTo(bookingSpecFor(c.kind));
         _inputs.load(c.fields);
       }
@@ -589,7 +644,11 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
   ///              tax this removes.
   Future<void> _save(_After after) async {
     final name = _name.text.trim();
-    final sell = int.tryParse(_sell.text.trim());
+    // The one money parser: commas and spaces are stripped, so
+    // "150,000" saves as 150000 instead of being refused. The
+    // stored sellPkr is the same whole-rupee int as before.
+    final parsed = parseMoneyInput(_sell.text);
+    final sell = parsed.value;
     if (name.isEmpty) {
       setState(() => _error =
           'A booking needs a customer name — it is how the same person '
@@ -597,7 +656,7 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
       return;
     }
     if (sell == null || sell <= 0) {
-      setState(() => _error =
+      setState(() => _error = parsed.error ??
           'Enter what the customer is paying. A booking saved with no '
           'price is one nobody chases for money.');
       return;
