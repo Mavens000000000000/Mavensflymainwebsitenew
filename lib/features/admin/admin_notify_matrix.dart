@@ -256,6 +256,7 @@ class _NotifyMatrixDialogState extends ConsumerState<_NotifyMatrixDialog> {
                         .copyWith(fontSize: 9.5)),
                 Switch(
                   value: enabled,
+                  activeThumbColor: cc.gold600,
                   onChanged: (v) => _set(e.id, 'enabled', v),
                 ),
               ]),

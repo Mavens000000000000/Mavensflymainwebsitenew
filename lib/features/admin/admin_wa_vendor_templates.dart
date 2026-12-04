@@ -32,6 +32,7 @@ import '../../core/design/typography.dart';
 import '../../data/admin_api.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 /// (id, label) — ids match functions/wa-templates.js VENDOR_WA_EVENTS.
 const kVendorWaEvents = <(String, String)>[
@@ -197,7 +198,7 @@ class _AdminVendorWaTemplatesState
                 width: double.infinity,
                 padding: const EdgeInsets.all(AppSpace.md),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF2F6FA),
+                  color: cc.paper,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   border: Border.all(color: cc.line),
                 ),
@@ -699,14 +700,17 @@ class _AdminVendorWaTemplatesState
             ),
             const SizedBox(height: AppSpace.md),
             if (templates.isEmpty)
-              AdminPanel(
-                padding: const EdgeInsets.all(AppSpace.md),
-                child: Text(
-                    'Nothing registered yet. Approve a template in '
-                    'Twilio Console › Content Template Builder, then '
-                    'press "Register template" and paste its HX… SID.',
-                    style: AppType.bodySmall(
-                        color: cc.textSecondary)),
+              EmptyState.noneExist(
+                icon: Icons.sms_outlined,
+                title: 'No templates registered yet',
+                message: 'Approve a template in Twilio Console › '
+                    'Content Template Builder, then press "Register '
+                    'template" and paste its HX… SID.',
+                action: FilledButton.icon(
+                  onPressed: () => _edit(),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Register template'),
+                ),
               )
             else
               for (final t in templates)
@@ -731,13 +735,10 @@ class _AdminVendorWaTemplatesState
                                 style: AppType.h3()
                                     .copyWith(fontSize: 13.5)),
                             const SizedBox(width: AppSpace.sm),
-                            StatusPill(
-                                t['enabled'] != false
-                                    ? 'ACTIVE'
-                                    : 'DISABLED — sends blocked',
-                                t['enabled'] != false
-                                    ? cc.success
-                                    : cc.gold700),
+                            t['enabled'] != false
+                                ? const StatusChip.confirmed('Active')
+                                : const StatusChip.followUp(
+                                    'Disabled — sends blocked'),
                             const SizedBox(width: AppSpace.sm),
                             // Live verdict from the last Validate run:
                             // configured and will-deliver are
@@ -747,33 +748,26 @@ class _AdminVendorWaTemplatesState
                                   t['check'] as Map<String, dynamic>?;
                               final s =
                                   check?['status'] as String? ?? '';
-                              return StatusPill(
-                                switch (s) {
-                                  // `valid` is the pre-August spelling of
-                                  // `approved`; templates checked before
-                                  // the rename still carry it.
-                                  'approved' || 'valid' => 'META-APPROVED',
-                                  'pending' ||
-                                  'unapproved' =>
-                                    'AWAITING META APPROVAL',
-                                  'rejected' => 'REJECTED BY META',
-                                  'missing' || 'invalid' => 'SID NOT FOUND',
-                                  'error' => 'CHECK FAILED',
-                                  _ => 'NOT VALIDATED',
-                                },
-                                switch (s) {
-                                  'approved' || 'valid' => cc.success,
-                                  'pending' ||
-                                  'unapproved' ||
-                                  'error' =>
-                                    cc.gold700,
-                                  'rejected' ||
-                                  'missing' ||
-                                  'invalid' =>
-                                    cc.error,
-                                  _ => cc.textTertiary,
-                                },
-                              );
+                              return switch (s) {
+                                // `valid` is the pre-August spelling of
+                                // `approved`; templates checked before
+                                // the rename still carry it.
+                                'approved' || 'valid' =>
+                                  const StatusChip.confirmed(
+                                      'Meta-approved'),
+                                'pending' || 'unapproved' =>
+                                  const StatusChip.followUp(
+                                      'Awaiting Meta approval'),
+                                'rejected' => const StatusChip.cancelled(
+                                    'Rejected by Meta'),
+                                'missing' || 'invalid' =>
+                                  const StatusChip.cancelled(
+                                      'SID not found'),
+                                'error' => const StatusChip.followUp(
+                                    'Check failed'),
+                                _ => const StatusChip.draft(
+                                    'Not validated'),
+                              };
                             }(),
                           ]),
                           const SizedBox(height: 2),

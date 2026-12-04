@@ -13,6 +13,7 @@ import '../../data/tax_split.dart';
 import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 /// SaaS-layer accounting screens: service costing (backend costs hidden
 /// from departments), tax & charges, document branding, and finance
@@ -475,10 +476,13 @@ class _ServiceCostingScreenState
         TextEditingController(),
       ));
     }
+    String? costError;
     int totalOf() => lines.fold(
         0,
         (s, l) =>
-            s + (int.tryParse(l.$3.text.replaceAll(',', '').trim()) ?? 0));
+            s +
+            (parseMoneyInput(l.$3.text, allowNegative: true).value ??
+                0));
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -553,7 +557,8 @@ class _ServiceCostingScreenState
                             child: TextField(
                                 controller: lines[i].$3,
                                 keyboardType: TextInputType.number,
-                                onChanged: (_) => setDialogState(() {}),
+                                onChanged: (_) => setDialogState(
+                                    () => costError = null),
                                 decoration: const InputDecoration(
                                     hintText: 'PKR', isDense: true)),
                           ),
@@ -572,6 +577,12 @@ class _ServiceCostingScreenState
                           labelText: 'Notes (season, validity, '
                               'conditions…)'),
                     ),
+                    if (costError != null) ...[
+                      const SizedBox(height: AppSpace.sm),
+                      Text(costError!,
+                          style:
+                              AppType.bodySmall(color: cc.error)),
+                    ],
                   ],
                 ),
               ),
@@ -582,19 +593,33 @@ class _ServiceCostingScreenState
                   child: const Text('Cancel')),
               FilledButton(
                 onPressed: () async {
-                  final items = <CostLine>[
-                    for (final (desc, vendor, amount) in lines)
-                      if (desc.text.trim().isNotEmpty ||
-                          (int.tryParse(amount.text.trim()) ?? 0) != 0)
-                        CostLine(
-                          description: desc.text.trim(),
-                          vendor: vendor.text.trim(),
-                          amountPkr: int.tryParse(amount.text
-                                  .replaceAll(',', '')
-                                  .trim()) ??
-                              0,
-                        ),
-                  ];
+                  // One parse judges both the keep/drop guard and the
+                  // saved value: the old guard parsed without the
+                  // comma-strip the value parse used, so a "12,500"
+                  // line with no description was dropped entirely,
+                  // and any other garbage saved as Rs 0 without a
+                  // word (audit M-8/H-19). An unusable amount now
+                  // stops the save with the reason on screen.
+                  final items = <CostLine>[];
+                  for (var i = 0; i < lines.length; i++) {
+                    final (desc, vendor, amount) = lines[i];
+                    final parsed = parseMoneyInput(amount.text,
+                        allowNegative: true);
+                    if (!parsed.isValid) {
+                      setDialogState(() => costError =
+                          'Line ${i + 1}: ${parsed.error}');
+                      return;
+                    }
+                    final value = parsed.value ?? 0;
+                    if (desc.text.trim().isNotEmpty || value != 0) {
+                      items.add(CostLine(
+                        description: desc.text.trim(),
+                        vendor: vendor.text.trim(),
+                        amountPkr: value,
+                      ));
+                    }
+                  }
+                  setDialogState(() => costError = null);
                   final saved = await runGuarded(
                       context,
                       () => ref.read(adminRepoProvider).saveDoc(
@@ -641,6 +666,23 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
   final _discount = TextEditingController();
   bool _loaded = false;
   bool _saving = false;
+  String? _taxError;
+  String? _discountError;
+
+  /// Judges one percentage field: a usable 0–100 number, or the
+  /// reason it cannot go live. An unparseable value used to save as
+  /// 0% under a "Saved — live now" message (audit F-8); an empty
+  /// field is refused too, with the way out named — type 0 to
+  /// disable the line.
+  String? _pctError(String label, DecimalParseResult parsed) {
+    if (parsed.isEmpty) {
+      return '$label is empty — enter 0 to disable this line.';
+    }
+    if (!parsed.isValid) return parsed.error;
+    final v = parsed.value!;
+    if (v < 0 || v > 100) return '$label must be between 0 and 100.';
+    return null;
+  }
 
   @override
   void dispose() {
@@ -689,8 +731,11 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                 child: TextField(
                   controller: _tax,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                      labelText: 'Tax %', suffixText: '%'),
+                  onChanged: (_) => setState(() => _taxError = null),
+                  decoration: InputDecoration(
+                      labelText: 'Tax %',
+                      suffixText: '%',
+                      errorText: _taxError),
                 ),
               ),
               const SizedBox(width: AppSpace.md),
@@ -698,8 +743,12 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                 child: TextField(
                   controller: _discount,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                      labelText: 'Discount %', suffixText: '%'),
+                  onChanged: (_) =>
+                      setState(() => _discountError = null),
+                  decoration: InputDecoration(
+                      labelText: 'Discount %',
+                      suffixText: '%',
+                      errorText: _discountError),
                 ),
               ),
             ]),
@@ -771,16 +820,31 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
               onPressed: _saving
                   ? null
                   : () async {
+                      final tax = parseDecimalInput(_tax.text);
+                      final discount =
+                          parseDecimalInput(_discount.text);
+                      final taxError = _pctError('Tax %', tax);
+                      final discountError =
+                          _pctError('Discount %', discount);
+                      if (taxError != null || discountError != null) {
+                        setState(() {
+                          _taxError = taxError;
+                          _discountError = discountError;
+                        });
+                        ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text(
+                                    'Nothing was saved — fix the '
+                                    'highlighted percentage.')));
+                        return;
+                      }
                       setState(() => _saving = true);
                       try {
                         await ref
                             .read(adminRepoProvider)
                             .saveSettings('pricing', {
-                          'taxPct':
-                              double.tryParse(_tax.text.trim()) ?? 0,
-                          'discountPct':
-                              double.tryParse(_discount.text.trim()) ??
-                                  0,
+                          'taxPct': tax.value!,
+                          'discountPct': discount.value!,
                         });
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -817,23 +881,33 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
         text: index == null ? '' : '${charges[index]['name']}');
     final pct = TextEditingController(
         text: index == null ? '' : '${charges[index]['pct']}');
+    String? nameError;
+    String? pctError;
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
         title: Text(index == null ? 'New Charge' : 'Edit Charge'),
         content: SizedBox(
           width: dialogWidth(context, 380),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
                 controller: name,
-                decoration: const InputDecoration(
-                    labelText: 'Charge name (e.g. Service Fee)')),
+                onChanged: (_) =>
+                    setDialogState(() => nameError = null),
+                decoration: InputDecoration(
+                    labelText: 'Charge name (e.g. Service Fee)',
+                    errorText: nameError)),
             const SizedBox(height: AppSpace.md),
             TextField(
                 controller: pct,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: 'Percentage', suffixText: '%')),
+                onChanged: (_) =>
+                    setDialogState(() => pctError = null),
+                decoration: InputDecoration(
+                    labelText: 'Percentage',
+                    suffixText: '%',
+                    errorText: pctError)),
           ]),
         ),
         actions: [
@@ -842,10 +916,33 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
               child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
-              if (name.text.trim().isEmpty) return;
+              // An empty name used to make Save a dead button, and
+              // an unparseable percentage saved as a live 0% charge
+              // (audit F-8/H-12). Both now refuse with the reason
+              // on the field.
+              final parsed = parseDecimalInput(pct.text);
+              final newNameError = name.text.trim().isEmpty
+                  ? 'Give the charge a name.'
+                  : null;
+              String? newPctError;
+              if (parsed.isEmpty) {
+                newPctError = 'Enter a percentage, e.g. 2 or 2.5.';
+              } else if (!parsed.isValid) {
+                newPctError = parsed.error;
+              } else if (parsed.value! < 0 || parsed.value! > 100) {
+                newPctError =
+                    'Percentage must be between 0 and 100.';
+              }
+              if (newNameError != null || newPctError != null) {
+                setDialogState(() {
+                  nameError = newNameError;
+                  pctError = newPctError;
+                });
+                return;
+              }
               final entry = {
                 'name': name.text.trim(),
-                'pct': double.tryParse(pct.text.trim()) ?? 0,
+                'pct': parsed.value!,
               };
               if (index == null) {
                 charges.add(entry);
@@ -863,6 +960,7 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
             child: const Text('Save'),
           ),
         ],
+        ),
       ),
     );
   }
@@ -1369,6 +1467,7 @@ class FinanceUsersScreen extends ConsumerWidget {
     var enabled = existing?.enabled ?? true;
     final perms = Map<String, bool>.from(existing?.perms ??
         {for (final (key, _) in FinanceUser.allPerms) key: false});
+    String? emailError;
     bool isAdminRole() =>
         role == 'financeManager' || role == 'accountsAdmin';
     void applyPreset(String r) {
@@ -1396,23 +1495,30 @@ class FinanceUsersScreen extends ConsumerWidget {
                   if (existing == null) ...[
                     if (staff.isNotEmpty)
                       DropdownButtonFormField<String>(
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                             labelText:
-                                'Accounts & Finance staff member'),
+                                'Accounts & Finance staff member',
+                            errorText: emailError),
                         items: [
                           for (final s in staff)
                             DropdownMenuItem(
                                 value: s.email, child: Text(s.email)),
                         ],
-                        onChanged: (v) => email.text = v ?? '',
+                        onChanged: (v) => setDialogState(() {
+                          email.text = v ?? '';
+                          emailError = null;
+                        }),
                       )
                     else
                       TextField(
                         controller: email,
-                        decoration: const InputDecoration(
+                        onChanged: (_) =>
+                            setDialogState(() => emailError = null),
+                        decoration: InputDecoration(
                             labelText: 'Staff email (add them under '
                                 'Staff first, department '
-                                '"Accounts & Finance")'),
+                                '"Accounts & Finance")',
+                            errorText: emailError),
                       ),
                     const SizedBox(height: AppSpace.md),
                   ],
@@ -1484,7 +1590,13 @@ class FinanceUsersScreen extends ConsumerWidget {
             FilledButton(
               onPressed: () async {
                 final e = email.text.trim().toLowerCase();
-                if (e.isEmpty) return;
+                if (e.isEmpty) {
+                  // Save used to do nothing at all here (audit
+                  // H-12) — say what is missing instead.
+                  setDialogState(() => emailError =
+                      "Enter the staff member's email.");
+                  return;
+                }
                 final saved = await runGuarded(
                     context,
                     () => ref.read(adminRepoProvider).saveDoc(

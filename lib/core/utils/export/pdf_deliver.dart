@@ -56,10 +56,47 @@ Future<void> deliverPdf(Uint8List bytes, String title) async {
 
 /// Opens the document in the browser's PDF viewer in a new tab (view first,
 /// then download or print from there).
-Future<void> previewPdf(Uint8List bytes, String title) =>
-    openPdfInNewTab(bytes, pdfFileName(title));
+///
+/// A popup blocker can eat the new tab without any visible sign, which
+/// reads exactly like a broken button — so a blocked preview says so,
+/// in words, with the way out.
+Future<void> previewPdf(Uint8List bytes, String title) async {
+  final opened = await openPdfInNewTab(bytes, pdfFileName(title));
+  if (!opened) {
+    showRootSnack(
+        'Your browser blocked the preview tab. Allow popups for this '
+        'site, or use Download instead.',
+        error: true);
+  }
+}
 
 /// Straight to the print dialog — for the rare document a user genuinely
 /// wants on paper rather than on disk.
 Future<void> printPdf(Uint8List bytes, String title) =>
     printPdfBytes(bytes, pdfFileName(title));
+
+/// The one guarded runner for admin PDF work: shows "Preparing…" while
+/// the document builds, and turns any render/deliver failure into a
+/// plain-words message instead of an unhandled exception behind a dead
+/// button.
+///
+/// This is the admin-side counterpart of `LazyPdf._run` (which guards
+/// the public site's deferred loads): same contract, but through the
+/// root messenger so it works from the many `onPressed` handlers that
+/// have no useful `BuildContext` of their own. [deliverPdf] replaces
+/// the "Preparing…" message with "Saved …" on success; on failure its
+/// own message is replaced by the plain one here — either way the
+/// operator is never left guessing. Returns whether the job finished.
+Future<bool> runPdfGuarded(Future<void> Function() body,
+    {String label = 'PDF'}) async {
+  showRootSnack('Preparing the $label…',
+      duration: const Duration(seconds: 20));
+  try {
+    await body();
+    return true;
+  } catch (_) {
+    showRootSnack('Could not build the $label. Please try again.',
+        error: true);
+    return false;
+  }
+}

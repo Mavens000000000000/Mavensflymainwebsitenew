@@ -68,6 +68,21 @@ class DocPdfFonts {
   /// True after [init] completed successfully.
   static bool get ready => _ready;
 
+  static Object? _initError;
+
+  /// Why the last [init] failed, if it did. The accessors below fall
+  /// back to built-in fonts either way — this exists so the failure
+  /// can be surfaced to the operator instead of swallowed (M-9).
+  static Object? get initError => _initError;
+
+  static bool _fallbackWarned = false;
+
+  /// Whether the operator has already been told, this session, that
+  /// documents are rendering with fallback fonts. Warn once, not on
+  /// every save.
+  static bool get fallbackWarned => _fallbackWarned;
+  static void markFallbackWarned() => _fallbackWarned = true;
+
   static pw.Font? _serif;
   static pw.Font? _serifItalic;
   static pw.Font? _serifMedium;
@@ -87,19 +102,27 @@ class DocPdfFonts {
   static Future<void> init(
       Future<Uint8List> Function(String name) load) async {
     pw.Font ttf(Uint8List b) => pw.Font.ttf(ByteData.sublistView(b));
-    _serif = ttf(await load('fonts/serif.ttf'));
-    _serifItalic = ttf(await load('fonts/serif-italic.ttf'));
-    _serifMedium = ttf(await load('fonts/serif-medium.ttf'));
-    _sans = ttf(await load('fonts/sans.ttf'));
-    _sansMedium = ttf(await load('fonts/sans-medium.ttf'));
-    _simple = ttf(await load('fonts/simple.ttf'));
-    _simpleBold = ttf(await load('fonts/simple-bold.ttf'));
-    _simpleItalic = ttf(await load('fonts/simple-italic.ttf'));
-    _bar = ttf(await load('fonts/bar.ttf'));
-    _urdu = ttf(await load('fonts/urdu.ttf'));
-    _urduBold = ttf(await load('fonts/urdu-bold.ttf'));
-    _logoWhite = pw.MemoryImage(await load('images/logo-white.png'));
-    _logoNavy = pw.MemoryImage(await load('images/logo-navy.png'));
+    try {
+      _serif = ttf(await load('fonts/serif.ttf'));
+      _serifItalic = ttf(await load('fonts/serif-italic.ttf'));
+      _serifMedium = ttf(await load('fonts/serif-medium.ttf'));
+      _sans = ttf(await load('fonts/sans.ttf'));
+      _sansMedium = ttf(await load('fonts/sans-medium.ttf'));
+      _simple = ttf(await load('fonts/simple.ttf'));
+      _simpleBold = ttf(await load('fonts/simple-bold.ttf'));
+      _simpleItalic = ttf(await load('fonts/simple-italic.ttf'));
+      _bar = ttf(await load('fonts/bar.ttf'));
+      _urdu = ttf(await load('fonts/urdu.ttf'));
+      _urduBold = ttf(await load('fonts/urdu-bold.ttf'));
+      _logoWhite = pw.MemoryImage(await load('images/logo-white.png'));
+      _logoNavy = pw.MemoryImage(await load('images/logo-navy.png'));
+    } catch (e) {
+      // Recorded, then rethrown: callers keep their never-fail-a-save
+      // fallback, but the reason is no longer lost.
+      _initError = e;
+      rethrow;
+    }
+    _initError = null;
     _ready = true;
   }
 

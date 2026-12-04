@@ -11,6 +11,7 @@ import '../../data/cms_providers.dart';
 import '../../data/models/cms_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 /// Website content manager: reviews, FAQs, offers, posts, hero text,
 /// footer/contact and SEO — everything editable, nothing hardcoded.
@@ -22,12 +23,29 @@ class AdminContentCms extends StatelessWidget {
     return DefaultTabController(
       length: 10,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TabBar(
-            isScrollable: true,
-            labelColor: cc.ink900,
-            indicatorColor: cc.gold500,
-            tabs: [
+          // The same screen header every other console section opens
+          // with — this screen used to start cold at the tab strip.
+          const Padding(
+            padding: EdgeInsets.fromLTRB(
+                AppSpace.md, AppSpace.md, AppSpace.md, 0),
+            child: SectionToolbar(
+              title: 'Website Content',
+              subtitle: 'Everything the public site shows — reviews, '
+                  'FAQs, offers, posts, hero text and contact details. '
+                  'Edits go live on save; hidden items stay saved here.',
+            ),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+            child: TabBar(
+              isScrollable: true,
+              labelColor: cc.ink800,
+              unselectedLabelColor: cc.textTertiary,
+              indicatorColor: cc.gold600,
+              tabs: [
               Tab(text: 'Reviews'),
               Tab(text: 'FAQs'),
               Tab(text: 'Offers'),
@@ -38,7 +56,8 @@ class AdminContentCms extends StatelessWidget {
               Tab(text: 'AI Bot'),
               Tab(text: 'Hero'),
               Tab(text: 'Contact & Footer'),
-            ],
+              ],
+            ),
           ),
           Expanded(
             child: TabBarView(
@@ -120,10 +139,9 @@ class _BotTabState extends ConsumerState<_BotTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.md),
-              child: Column(
+          AdminPanel(
+            padding: const EdgeInsets.all(AppSpace.md),
+            child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
@@ -196,7 +214,6 @@ class _BotTabState extends ConsumerState<_BotTab> {
                   ),
                 ],
               ),
-            ),
           ),
           const SizedBox(height: AppSpace.lg),
           Text('Automation rules', style: AppType.h3()),
@@ -296,28 +313,45 @@ class _CrudList<T> extends ConsumerWidget {
               value: items,
               what: 'the $collection list',
               builder: (list) => list.isEmpty
-                  ? Center(
-                      child: Text(
-                          'Nothing yet — the site shows its built-in '
-                          'content until you add items here.',
-                          style: AppType.bodySmall()))
+                  ? EmptyState.noneExist(
+                      icon: Icons.article_outlined,
+                      title: 'Nothing here yet',
+                      message: 'The site shows its built-in content '
+                          'until you add items here.',
+                      action: FilledButton.icon(
+                        onPressed: () => onEdit(context, ref, null),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add the first item'),
+                      ),
+                    )
                   : ListView.separated(
                       itemCount: list.length,
                       separatorBuilder: (_, _) =>
                           const SizedBox(height: 6),
                       itemBuilder: (context, i) {
                         final item = list[i];
-                        return Card(
+                        return AdminPanel(
                           child: ListTile(
                             dense: true,
-                            title: Text(labelOf(item),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppType.h3().copyWith(
-                                    fontSize: 14,
-                                    color: enabledOf(item)
-                                        ? cc.textPrimary
-                                        : cc.textTertiary)),
+                            title: Row(children: [
+                              Flexible(
+                                child: Text(labelOf(item),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.h3().copyWith(
+                                        fontSize: 14,
+                                        color: enabledOf(item)
+                                            ? cc.textPrimary
+                                            : cc.textTertiary)),
+                              ),
+                              const SizedBox(width: 8),
+                              // Live vs hidden at a glance — the eye
+                              // toggle alone made the operator read
+                              // every row's title colour.
+                              enabledOf(item)
+                                  ? const StatusChip.confirmed('Live')
+                                  : const StatusChip.draft('Hidden'),
+                            ]),
                             subtitle: Text(detailOf(item),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -442,8 +476,8 @@ class _ReviewsTab extends ConsumerWidget {
       collection: 'reviews',
       itemsOf: (r) => r.watch(reviewsProvider),
       labelOf: (r) => '${r.name} — ${r.stars}-star'
-          '${r.imageData != null ? '  📷' : ''}'
-          '${(r.videoUrl ?? '').isNotEmpty ? '  🎬' : ''}',
+          '${r.imageData != null ? '  (photo)' : ''}'
+          '${(r.videoUrl ?? '').isNotEmpty ? '  (video)' : ''}',
       detailOf: (r) => r.quote,
       enabledOf: (r) => r.enabled,
       idOf: (r) => r.id,
@@ -580,7 +614,7 @@ class _AirlinesTab extends ConsumerWidget {
     return _CrudList<Airline>(
       collection: 'airlines',
       itemsOf: (r) => r.watch(airlinesProvider),
-      labelOf: (a) => '${a.name}${a.logoData != null ? '  🖼' : ''}',
+      labelOf: (a) => '${a.name}${a.logoData != null ? '  (logo)' : ''}',
       detailOf: (a) => a.logoData != null
           ? 'Logo uploaded — shown on the homepage card'
           : 'No logo yet — a monogram badge is shown instead',
@@ -801,6 +835,23 @@ class _PricingTabState extends ConsumerState<_PricingTab> {
   final _discount = TextEditingController();
   bool _loaded = false;
   bool _saving = false;
+  String? _taxError;
+  String? _discountError;
+
+  /// Judges one percentage field: a usable 0–100 number, or the
+  /// reason it cannot go live. An unparseable value used to save as
+  /// 0% under a "Saved — live now" message (audit M-7); an empty
+  /// field is refused too, with the way out named — type 0 to
+  /// disable the line.
+  String? _pctError(String label, DecimalParseResult parsed) {
+    if (parsed.isEmpty) {
+      return '$label is empty — enter 0 to disable this line.';
+    }
+    if (!parsed.isValid) return parsed.error;
+    final v = parsed.value!;
+    if (v < 0 || v > 100) return '$label must be between 0 and 100.';
+    return null;
+  }
 
   @override
   void dispose() {
@@ -821,7 +872,9 @@ class _PricingTabState extends ConsumerState<_PricingTab> {
       padding: const EdgeInsets.all(AppSpace.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
-        child: Column(
+        child: AdminPanel(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Booking price calculator', style: AppType.h3()),
@@ -834,30 +887,53 @@ class _PricingTabState extends ConsumerState<_PricingTab> {
             TextField(
               controller: _tax,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                  labelText: 'Tax %', suffixText: '%'),
+              onChanged: (_) => setState(() => _taxError = null),
+              decoration: InputDecoration(
+                  labelText: 'Tax %',
+                  suffixText: '%',
+                  errorText: _taxError),
             ),
             const SizedBox(height: AppSpace.md),
             TextField(
               controller: _discount,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                  labelText: 'Discount %', suffixText: '%'),
+              onChanged: (_) =>
+                  setState(() => _discountError = null),
+              decoration: InputDecoration(
+                  labelText: 'Discount %',
+                  suffixText: '%',
+                  errorText: _discountError),
             ),
             const SizedBox(height: AppSpace.lg),
             FilledButton.icon(
               onPressed: _saving
                   ? null
                   : () async {
+                      final tax = parseDecimalInput(_tax.text);
+                      final discount =
+                          parseDecimalInput(_discount.text);
+                      final taxError = _pctError('Tax %', tax);
+                      final discountError =
+                          _pctError('Discount %', discount);
+                      if (taxError != null || discountError != null) {
+                        setState(() {
+                          _taxError = taxError;
+                          _discountError = discountError;
+                        });
+                        ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text(
+                                    'Nothing was saved — fix the '
+                                    'highlighted percentage.')));
+                        return;
+                      }
                       setState(() => _saving = true);
                       try {
                         await ref
                             .read(adminRepoProvider)
                             .saveSettings('pricing', {
-                          'taxPct':
-                              double.tryParse(_tax.text.trim()) ?? 0,
-                          'discountPct':
-                              double.tryParse(_discount.text.trim()) ?? 0,
+                          'taxPct': tax.value!,
+                          'discountPct': discount.value!,
                         });
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -894,6 +970,7 @@ class _PricingTabState extends ConsumerState<_PricingTab> {
               label: Text(_saving ? 'Saving…' : 'Save'),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -1076,7 +1153,9 @@ class _SettingsFormTabState extends ConsumerState<_SettingsFormTab> {
       padding: const EdgeInsets.all(AppSpace.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
-        child: Column(
+        child: AdminPanel(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(widget.title, style: AppType.h3()),
@@ -1139,6 +1218,7 @@ class _SettingsFormTabState extends ConsumerState<_SettingsFormTab> {
               label: Text(_saving ? 'Saving…' : 'Save'),
             ),
           ],
+          ),
         ),
       ),
     );

@@ -17,6 +17,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/invoice_pdf.dart';
+import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/doc_numbers.dart';
 import '../../data/invoice_cancel.dart';
@@ -28,6 +29,7 @@ import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
+import 'widgets/console_components.dart';
 
 final _fmt = DateFormat('d MMM y');
 
@@ -100,7 +102,8 @@ class _AdminInvoicesSectionState
     ];
     return csv
         ? exportSheet('mavensfly-invoices.csv', headers, rows)
-        : exportPdf('Invoices & Receipts', headers, rows);
+        : runPdfGuarded(
+            () => exportPdf('Invoices & Receipts', headers, rows));
   }
 
   @override
@@ -576,6 +579,10 @@ class _InvoiceDetailDialog extends ConsumerWidget {
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final isReceipt = doc.kind == 'receipt';
+    // Busy flag for Mark paid (audit H-11): the button used to stay
+    // live during the write, so a double-tap fired a second
+    // mark-paid. Captured by the button's StatefulBuilder below.
+    var markingPaid = false;
     return AlertDialog(
       title: Row(children: [
         Expanded(
@@ -657,8 +664,23 @@ class _InvoiceDetailDialog extends ConsumerWidget {
         IconButton(
           tooltip: 'Print / download PDF',
           icon: const Icon(Icons.picture_as_pdf_outlined),
-          onPressed: () => printInvoicePdf(doc,
-              bankDetails: bank, docSettings: settings),
+          // A failed render used to die as an unhandled async error —
+          // the operator pressed Print, nothing appeared, and nothing
+          // said why. Surface it.
+          onPressed: () async {
+            try {
+              await printInvoicePdf(doc,
+                  bankDetails: bank, docSettings: settings);
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  backgroundColor: cc.error,
+                  content: Text(
+                      'Could not prepare the PDF for ${doc.number}: $e'),
+                ));
+              }
+            }
+          },
         ),
         IconButton(
           tooltip: 'Export this document to Excel',
@@ -698,16 +720,26 @@ class _InvoiceDetailDialog extends ConsumerWidget {
             doc.status != 'paid' &&
             doc.status != 'cancelled' &&
             doc.totalPkr - doc.paidPkr > 0)
-          FilledButton.icon(
-            icon: const Icon(Icons.task_alt, size: 16),
-            label: const Text('Mark paid › receipt'),
-            onPressed: () async {
-              // Captured BEFORE the await: reaching back through a
-              // context after the dialog has closed is how a result
-              // ends up reported to nobody.
-              final messenger = ScaffoldMessenger.of(context);
-              final method = await _askMethod(context);
-              if (method == null) return;
+          StatefulBuilder(
+              builder: (context, setBtn) => FilledButton.icon(
+                    icon: const Icon(Icons.task_alt, size: 16),
+                    label: Text(markingPaid
+                        ? 'Marking paid…'
+                        : 'Mark paid › receipt'),
+                    onPressed: markingPaid
+                        ? null
+                        : () async {
+                            setBtn(() => markingPaid = true);
+                            try {
+                              // Captured BEFORE the await: reaching
+                              // back through a context after the
+                              // dialog has closed is how a result
+                              // ends up reported to nobody.
+                              final messenger =
+                                  ScaffoldMessenger.of(context);
+                              final method = await _askMethod(
+                                  context, doc.totalPkr - doc.paidPkr);
+                              if (method == null) return;
               InvoiceDoc receipt;
               try {
                 receipt = await repo.markInvoicePaid(doc, method);
@@ -723,11 +755,33 @@ class _InvoiceDetailDialog extends ConsumerWidget {
                     backgroundColor: cc.error));
                 return;
               }
-              if (context.mounted) Navigator.pop(context);
-              await printInvoicePdf(receipt,
-                  bankDetails: bank, docSettings: settings);
-            },
-          ),
+              // The money is posted at this point. The receipt PDF is
+              // attempted BEFORE the dialog closes, and a render
+              // failure is reported by name — previously the dialog
+              // popped first and a failed render left posted money
+              // with no receipt and no message.
+              try {
+                await printInvoicePdf(receipt,
+                    bankDetails: bank, docSettings: settings);
+              } catch (e) {
+                messenger.showSnackBar(SnackBar(
+                    content: Text('${doc.number} is marked paid and '
+                        'receipt ${receipt.number} is posted, but its '
+                        'PDF could not be prepared — reprint it from '
+                        'the list. ($e)'),
+                    backgroundColor: cc.error,
+                    duration: const Duration(seconds: 10)));
+              }
+                              if (context.mounted) {
+                                Navigator.pop(context);
+                              }
+                            } finally {
+                              if (context.mounted) {
+                                setBtn(() => markingPaid = false);
+                              }
+                            }
+                          },
+                  )),
         // §7: cancel + refund is a first-class B2C money path — voids
         // the ledger vouchers (audit trail stays) instead of deleting,
         // and returns received money through a proper refund posting.
@@ -825,11 +879,13 @@ class _InvoiceDetailDialog extends ConsumerWidget {
     );
   }
 
-  Future<String?> _askMethod(BuildContext context) {
+  Future<String?> _askMethod(BuildContext context, int amountPkr) {
     return showDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('Payment received via'),
+        // The amount is read back before money posts (audit H-11) —
+        // "Payment received via" alone never said how much.
+        title: Text('Payment of ${formatPkr(amountPkr)} received via'),
         children: [
           for (final m in [
             'Bank Transfer',
@@ -913,6 +969,21 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
   // one impatient finger, observed live on 13 Aug. One flag, set
   // before the first await, ends the class.
   var saving = false;
+  // Save refusals render at the top of the form and the form scrolls
+  // to them. A refusal the operator cannot see is a Save button that
+  // "does nothing" — the old silent `return` on an empty name or an
+  // unparseable amount was exactly that.
+  String? formError;
+  final formScroll = ScrollController();
+  void showFormError(String message) {
+    formError = message;
+    if (formScroll.hasClients) {
+      formScroll.animateTo(0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut);
+    }
+  }
+
   return showDialog(
     context: context,
     builder: (context) => StatefulBuilder(
@@ -929,9 +1000,33 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
         content: SizedBox(
           width: dialogWidth(context, 640),
           child: SingleChildScrollView(
+            controller: formScroll,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (formError != null)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: AppSpace.md),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.sm, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: cc.error.withValues(alpha: .08),
+                      border: Border.all(
+                          color: cc.error.withValues(alpha: .45)),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: Row(children: [
+                      Icon(Icons.error_outline,
+                          size: 16, color: cc.error),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(formError!,
+                            style: AppType.bodySmall(color: cc.error)
+                                .copyWith(fontWeight: FontWeight.w700)),
+                      ),
+                    ]),
+                  ),
                 if (isB2b)
                   // Quick-fill from the B2B agents book (accounting).
                   Consumer(builder: (context, ref2, _) {
@@ -1047,6 +1142,8 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                         flex: 4,
                         child: TextField(
                             controller: row.$1,
+                            // Feeds the live totals below (M-5).
+                            onChanged: (_) => setLocal(() {}),
                             decoration: InputDecoration(
                                 labelText: 'Item ${i + 1} description',
                                 isDense: true)),
@@ -1057,17 +1154,28 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                         child: TextField(
                             controller: row.$2,
                             keyboardType: TextInputType.number,
+                            onChanged: (_) => setLocal(() {}),
                             decoration: const InputDecoration(
                                 labelText: 'Qty', isDense: true)),
                       ),
                       const SizedBox(width: 8),
                       SizedBox(
-                        width: 120,
-                        child: TextField(
-                            controller: row.$3,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                                labelText: 'Price PKR', isDense: true)),
+                        width: 150,
+                        // The shared money field: "250,000" parses as
+                        // 250000 with a live preview. The old plain
+                        // field fed `int.tryParse ?? 0` at save — a
+                        // comma-typed price posted to the ledger as
+                        // Rs 0 under a "saved and posted" message.
+                        child: MoneyField(
+                          // Keyed by the row's own controller: when a
+                          // row above is removed, the field state must
+                          // follow its controller, not its position.
+                          key: ValueKey(row.$3),
+                          label: 'Price PKR',
+                          controller: row.$3,
+                          hintText: 'e.g. 250,000',
+                          onChanged: (_) => setLocal(() {}),
+                        ),
                       ),
                       IconButton(
                         onPressed: items.length == 1
@@ -1086,49 +1194,52 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                   ),
                 ),
                 const SizedBox(height: AppSpace.sm),
-                Row(children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(
                     child: TextField(
                         controller: discountPct,
                         keyboardType: TextInputType.number,
+                        onChanged: (_) => setLocal(() {}),
                         decoration: const InputDecoration(
                             labelText: 'Discount %', isDense: true)),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: TextField(
-                        controller: discount,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Discount PKR', isDense: true)),
+                    child: MoneyField(
+                      label: 'Discount PKR',
+                      controller: discount,
+                      hintText: 'e.g. 5,000',
+                      onChanged: (_) => setLocal(() {}),
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: TextField(
-                        controller: margin,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Margin / charges',
-                            isDense: true)),
+                    child: MoneyField(
+                      label: 'Margin / charges',
+                      controller: margin,
+                      hintText: 'e.g. 10,000',
+                      onChanged: (_) => setLocal(() {}),
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: TextField(
-                        controller: tax,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Tax / fees', isDense: true)),
+                    child: MoneyField(
+                      label: 'Tax / fees',
+                      controller: tax,
+                      hintText: 'e.g. 2,500',
+                      onChanged: (_) => setLocal(() {}),
+                    ),
                   ),
                 ]),
                 const SizedBox(height: AppSpace.md),
-                Row(children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(
-                    child: TextField(
-                        controller: paid,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Paid amount (advance)',
-                            isDense: true)),
+                    child: MoneyField(
+                      label: 'Paid amount (advance)',
+                      controller: paid,
+                      hintText: 'e.g. 100,000',
+                      onChanged: (_) => setLocal(() {}),
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -1148,6 +1259,74 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                         labelText:
                             'Terms & conditions (blank = company '
                             'default)')),
+                const SizedBox(height: AppSpace.md),
+                // Live totals (audit M-5): the same arithmetic
+                // InvoiceDoc applies at save, shown while typing —
+                // a wrong line or discount is visible BEFORE it
+                // posts, not discovered in the ledger after.
+                // Display only; the save still blocks on any amount
+                // that cannot be read.
+                Builder(builder: (context) {
+                  int liveMoney(TextEditingController c) =>
+                      parseMoneyInput(c.text).value ?? 0;
+                  final liveSubtotal = items.fold(0, (s, row) {
+                    if (row.$1.text.trim().isEmpty) return s;
+                    final qty =
+                        parseMoneyInput(row.$2.text).value ?? 1;
+                    return s + qty * liveMoney(row.$3);
+                  });
+                  final livePct =
+                      double.tryParse(discountPct.text.trim()) ?? 0;
+                  final liveDiscount =
+                      (liveSubtotal * livePct / 100).round() +
+                          liveMoney(discount);
+                  final liveTotal = liveSubtotal -
+                      liveDiscount +
+                      liveMoney(margin) +
+                      liveMoney(tax);
+                  final livePaid = liveMoney(paid);
+                  Widget line(String label, int v, {bool bold = false}) =>
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Row(children: [
+                          Expanded(
+                              child: Text(label,
+                                  style: bold
+                                      ? AppType.h3()
+                                          .copyWith(fontSize: 14)
+                                      : AppType.bodySmall())),
+                          Text(formatPkr(v),
+                              style: bold
+                                  ? AppType.h3().copyWith(fontSize: 14)
+                                  : AppType.bodySmall()),
+                        ]),
+                      );
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.sm, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: cc.mist,
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: Column(children: [
+                      line('Subtotal', liveSubtotal),
+                      if (liveDiscount > 0)
+                        line('Discount', -liveDiscount),
+                      if (liveMoney(margin) > 0)
+                        line('Margin / charges', liveMoney(margin)),
+                      if (liveMoney(tax) > 0)
+                        line('Tax / fees', liveMoney(tax)),
+                      const Divider(height: 10),
+                      line('Total', liveTotal, bold: true),
+                      if (livePaid > 0) ...[
+                        line('Paid (advance)', livePaid),
+                        line('Balance', liveTotal - livePaid),
+                      ],
+                    ]),
+                  );
+                }),
               ],
             ),
           ),
@@ -1158,20 +1337,89 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
               child: const Text('Cancel')),
           FilledButton(
             onPressed: saving ? null : () async {
-              final parsedItems = [
-                for (final row in items)
-                  if (row.$1.text.trim().isNotEmpty)
-                    InvoiceItem(
-                      title: row.$1.text.trim(),
-                      qty: int.tryParse(row.$2.text) ?? 1,
-                      unitPkr: int.tryParse(row.$3.text) ?? 0,
-                    ),
-              ];
-              if (name.text.trim().isEmpty || parsedItems.isEmpty) {
+              // Every amount goes through the one money parser. A
+              // comma-typed price ("250,000") now saves as 250000;
+              // an amount that cannot be read BLOCKS the save with
+              // the reason at the top of the form. The old
+              // `int.tryParse ?? 0` posted such lines to the ledger
+              // as Rs 0 under a "saved and posted" message.
+              if (name.text.trim().isEmpty) {
+                setLocal(() => showFormError(isB2b
+                    ? 'Enter the agent name — the invoice is issued '
+                        'to them.'
+                    : 'Enter the customer name — the invoice is '
+                        'issued to them.'));
                 return;
               }
-              setLocal(() => saving = true);
-              final paidAmount = int.tryParse(paid.text) ?? 0;
+              final parsedItems = <InvoiceItem>[];
+              for (final (i, row) in items.indexed) {
+                if (row.$1.text.trim().isEmpty) continue;
+                final qtyP = parseMoneyInput(row.$2.text);
+                if (!qtyP.isValid) {
+                  setLocal(() => showFormError(
+                      'Line ${i + 1} quantity: ${qtyP.error}'));
+                  return;
+                }
+                final priceP = parseMoneyInput(row.$3.text);
+                if (priceP.isEmpty) {
+                  setLocal(() => showFormError(
+                      'Line ${i + 1} ("${row.$1.text.trim()}") needs '
+                      'a price — a line saved at Rs 0 posts Rs 0 to '
+                      'the ledger.'));
+                  return;
+                }
+                if (!priceP.isValid) {
+                  setLocal(() => showFormError(
+                      'Line ${i + 1} price: ${priceP.error}'));
+                  return;
+                }
+                parsedItems.add(InvoiceItem(
+                  title: row.$1.text.trim(),
+                  qty: qtyP.value ?? 1,
+                  unitPkr: priceP.value!,
+                ));
+              }
+              if (parsedItems.isEmpty) {
+                setLocal(() => showFormError(
+                    'Add at least one line item with a description '
+                    'and a price.'));
+                return;
+              }
+              // Empty means "none" for the optional money fields, as
+              // before — but a non-empty amount that does not parse
+              // blocks instead of silently becoming Rs 0.
+              int? optionalMoney(TextEditingController c, String label) {
+                final p = parseMoneyInput(c.text);
+                if (!p.isValid) {
+                  setLocal(() => showFormError('$label: ${p.error}'));
+                  return null;
+                }
+                return p.value ?? 0;
+              }
+
+              final discountAmount =
+                  optionalMoney(discount, 'Discount PKR');
+              if (discountAmount == null) return;
+              final marginAmount =
+                  optionalMoney(margin, 'Margin / charges');
+              if (marginAmount == null) return;
+              final taxAmount = optionalMoney(tax, 'Tax / fees');
+              if (taxAmount == null) return;
+              final paidAmount =
+                  optionalMoney(paid, 'Paid amount (advance)');
+              if (paidAmount == null) return;
+              final pctText = discountPct.text.trim();
+              final pct = pctText.isEmpty ? 0.0 : double.tryParse(pctText);
+              if (pct == null) {
+                setLocal(() => showFormError(
+                    'Discount %: enter a percentage using digits, '
+                    'e.g. 2.5.'));
+                return;
+              }
+              setLocal(() {
+                saving = true;
+                formError = null;
+              });
               final draft = InvoiceDoc(
                 number: docNumber,
                 partyType: isB2b ? 'b2b' : 'b2c',
@@ -1182,11 +1430,10 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                 dept: dept,
                 serviceCategory: category.text.trim(),
                 items: parsedItems,
-                discountPkr: int.tryParse(discount.text) ?? 0,
-                discountPct:
-                    double.tryParse(discountPct.text) ?? 0,
-                marginPkr: int.tryParse(margin.text) ?? 0,
-                taxPkr: int.tryParse(tax.text) ?? 0,
+                discountPkr: discountAmount,
+                discountPct: pct,
+                marginPkr: marginAmount,
+                taxPkr: taxAmount,
                 paidPkr: paidAmount,
                 status: existing?.status == 'paid'
                     ? 'paid'

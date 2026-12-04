@@ -11,6 +11,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
+import '../../core/utils/export/pdf_deliver.dart';
 import '../../data/doc_numbers.dart';
 import '../../data/finance_providers.dart';
 import '../../data/import_dedupe.dart';
@@ -645,7 +646,8 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
     ];
     return csv
         ? exportSheet('mavensfly-vouchers.csv', headers, rows)
-        : exportPdf('Voucher Register', headers, rows);
+        : runPdfGuarded(
+            () => exportPdf('Voucher Register', headers, rows));
   }
 }
 
@@ -801,9 +803,27 @@ class _VoucherTile extends ConsumerWidget {
             IconButton(
               iconSize: 18,
               tooltip: 'Approve entry',
-              onPressed: () => ref.read(adminRepoProvider).saveDoc(
-                  'finTxns', txn.id, {'approved': true},
-                  logAs: 'Voucher ${txn.refNo} approved'),
+              // Confirmed, then awaited through runGuarded: the old
+              // fire-and-forget write gave no feedback either way —
+              // a denial was invisible and the badge just stayed
+              // (audit H-8), and approval is an irreversible post
+              // that never asked (M-2).
+              onPressed: () async {
+                final sure = await confirmDialog(context,
+                    title: 'Approve voucher ${txn.refNo}?',
+                    message:
+                        '${txn.voucher.label} of ${_rs(txn.amountPkr)} '
+                        'will count in balances and reports.',
+                    confirmLabel: 'Approve',
+                    destructive: false);
+                if (!sure || !context.mounted) return;
+                await runGuarded(
+                    context,
+                    () => ref.read(adminRepoProvider).saveDoc(
+                        'finTxns', txn.id, {'approved': true},
+                        logAs: 'Voucher ${txn.refNo} approved'),
+                    success: 'Voucher ${txn.refNo} approved.');
+              },
               icon: Icon(Icons.task_alt, color: cc.success),
             ),
           if (!txn.voided && ref.watch(finPermsProvider).can('void'))
@@ -898,6 +918,12 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   String? _attachmentData;
   String _attachmentName = '';
   bool _saving = false;
+  String? _error;
+
+  /// Minted once per dialog. A retry after a failed attempt used to
+  /// mint a fresh reference, so nothing could recognise the voucher
+  /// the first attempt had already posted — and the ledger got two.
+  String? _refNo;
 
   VoucherType get type => widget.type;
 
@@ -939,8 +965,33 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       title: Text('New ${type.label}'),
       content: SizedBox(
         width: dialogWidth(context, 460),
-        child: SingleChildScrollView(
-          child: Column(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Errors used to go to a snackbar, which renders BEHIND
+            // this modal — the operator saw a dialog that simply
+            // refused to save. The reason now sits inside the dialog,
+            // pinned above the scroll area where it cannot hide.
+            if (_error != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: cc.error.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                      color: cc.error.withValues(alpha: .4)),
+                ),
+                child: Text(_error!,
+                    style: AppType.bodySmall(color: cc.error)),
+              ),
+              const SizedBox(height: AppSpace.sm),
+            ],
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1317,8 +1368,11 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     style: AppType.bodySmall(color: cc.error)
                         .copyWith(fontSize: 11)),
               ],
-            ],
-          ),
+                ],
+              ),
+            ),
+            ),
+          ],
         ),
       ),
       actions: [
@@ -1412,48 +1466,72 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
           'figure. Fix one of the three.';
     }
     if (error != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+      // Was a snackbar — rendered behind this modal, so a refused
+      // save looked like a dead button. The reason now shows inside
+      // the dialog, pinned above the form.
+      setState(() => _error = error);
       return;
     }
-    setState(() => _saving = true);
-    // Guarantee the control accounts exist before posting.
-    await seedDefaultAccounts();
-    final (debit, credit) = switch (type) {
-      VoucherType.sale => (kAccountsReceivableId, salesAccountFor(_dept)),
-      VoucherType.receipt => (_cashAccountId, kAccountsReceivableId),
-      VoucherType.bill => (cosAccountFor(_dept), kAccountsPayableId),
-      VoucherType.payment => (kAccountsPayableId, _cashAccountId),
-      VoucherType.expense => (_debitId!, _cashAccountId),
-      VoucherType.transfer => (_debitId!, _creditId!),
-      VoucherType.journal => (_debitId!, _creditId!),
-    };
-    // The suffix used to be `ms % 10000` — a clock that wraps every ten
+    // Posting is irreversible — a voucher can only be voided, never
+    // un-posted — so the amount is read back before it lands
+    // (audit M-2; Void and Delete already confirmed, this never
+    // did).
+    final sure = await confirmDialog(context,
+        title: 'Post this ${type.label}?',
+        message:
+            '${_rs(amount!)} will be posted to the ledger. A posted '
+            'voucher can be voided for the audit trail, but never '
+            'edited or deleted.',
+        confirmLabel: 'Post voucher',
+        destructive: false);
+    if (!sure || !mounted) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    // Minted once per dialog (see _refNo) — a retry reuses it, and the
+    // existence check below can then recognise a voucher an earlier
+    // attempt already posted instead of posting a second one. The
+    // suffix used to be `ms % 10000` — a clock that wraps every ten
     // seconds, so two vouchers posted ten seconds apart shared a
     // reference and no report could tell them apart.
-    final refNo = docNumber('MF-VCH');
-    final perms = ref.read(finPermsProvider);
-    final txn = FinTxn(
-      voucher: type,
-      date: _date,
-      debitAccountId: debit,
-      creditAccountId: credit,
-      amountPkr: amount!,
-      partyId: _partyId,
-      dept: (type == VoucherType.sale || type == VoucherType.bill)
-          ? _dept
-          : null,
-      description: _desc.text.trim(),
-      refNo: refNo,
-      currency: _currency,
-      fxRate: _currency == 'PKR' ? 1 : (_fxRateValue ?? 1),
-      amountFx: _currency == 'PKR' ? 0 : (_fxAmountValue ?? 0),
-      createdBy: perms.email,
-      approved: perms.can('approve'),
-      attachmentData: _attachmentData,
-      attachmentName: _attachmentName,
-    );
+    final refNo = _refNo ??= docNumber('MF-VCH');
     try {
+      // Guarantee the control accounts exist before posting. Was
+      // awaited BEFORE this try: a throw here left _saving true and
+      // the dialog wedged on "Saving…" with no message and no way
+      // out but Cancel.
+      await seedDefaultAccounts();
+      final (debit, credit) = switch (type) {
+        VoucherType.sale => (kAccountsReceivableId, salesAccountFor(_dept)),
+        VoucherType.receipt => (_cashAccountId, kAccountsReceivableId),
+        VoucherType.bill => (cosAccountFor(_dept), kAccountsPayableId),
+        VoucherType.payment => (kAccountsPayableId, _cashAccountId),
+        VoucherType.expense => (_debitId!, _cashAccountId),
+        VoucherType.transfer => (_debitId!, _creditId!),
+        VoucherType.journal => (_debitId!, _creditId!),
+      };
+      final perms = ref.read(finPermsProvider);
+      final txn = FinTxn(
+        voucher: type,
+        date: _date,
+        debitAccountId: debit,
+        creditAccountId: credit,
+        amountPkr: amount!,
+        partyId: _partyId,
+        dept: (type == VoucherType.sale || type == VoucherType.bill)
+            ? _dept
+            : null,
+        description: _desc.text.trim(),
+        refNo: refNo,
+        currency: _currency,
+        fxRate: _currency == 'PKR' ? 1 : (_fxRateValue ?? 1),
+        amountFx: _currency == 'PKR' ? 0 : (_fxAmountValue ?? 0),
+        createdBy: perms.email,
+        approved: perms.can('approve'),
+        attachmentData: _attachmentData,
+        attachmentName: _attachmentName,
+      );
       // The attachment bytes live in a SUBDOCUMENT, not on the voucher:
       // every screen that watches finTxns re-downloads the whole stream
       // on each snapshot, and one inline 600KB receipt image was paid
@@ -1462,22 +1540,53 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       // fetched only when someone opens them.
       final map = txn.toMap()..['attachmentData'] = null;
       final db = FirebaseFirestore.instance;
-      final created = await db.collection('finTxns').add(map);
-      if (_attachmentData != null) {
-        await created.collection('blob').doc('main').set(
-            {'data': _attachmentData, 'name': _attachmentName});
+      // A previous attempt may have posted this very voucher and then
+      // failed on the attachment or the audit note (or the connection
+      // dropped after the commit). The reference is the identity: if
+      // it is already in the ledger, this attempt has nothing to
+      // post — say so and close, rather than doubling the money.
+      if (await ledgerRefExists(db, refNo, type)) {
+        if (context.mounted) {
+          Navigator.pop(context);
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text('Voucher $refNo was already posted — '
+                  'nothing was posted again.')));
+        }
+        return;
       }
-      await ref.read(adminRepoProvider).logChange(
-          action: 'voucher',
-          summary: '${type.label} $refNo — ${_rs(amount)}');
-      if (context.mounted) Navigator.pop(context);
-    } catch (e) {
+      // COMMIT POINT. Once this add lands, the voucher is in the
+      // ledger; nothing after it may report total failure.
+      final created = await db.collection('finTxns').add(map);
+      // Post-commit: the attachment bytes and the audit note. A
+      // failure here must not tell the operator the voucher failed —
+      // that message is what made them retry and double-post.
+      String? postCommitNote;
+      try {
+        if (_attachmentData != null) {
+          await created.collection('blob').doc('main').set(
+              {'data': _attachmentData, 'name': _attachmentName});
+        }
+        await ref.read(adminRepoProvider).logChange(
+            action: 'voucher',
+            summary: '${type.label} $refNo — ${_rs(amount)}');
+      } catch (_) {
+        postCommitNote = 'Voucher $refNo posted. The attachment or '
+            'audit note could not be saved — do not post it again; '
+            're-attach from the voucher if needed.';
+      }
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: Text(e.toString().contains('permission-denied')
+        Navigator.pop(context);
+        if (postCommitNote != null) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(postCommitNote)));
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error =
+            e.toString().contains('permission-denied')
                 ? 'Posting this voucher needs finance posting rights.'
-                : 'Voucher failed: $e')));
+                : 'Voucher failed: $e');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -1712,7 +1821,7 @@ extension on _PartiesTabState {
       await exportSheet(
           'mavensfly-${label.toLowerCase()}.csv', headers, rows);
     } else {
-      await exportPdf(label, headers, rows);
+      await runPdfGuarded(() => exportPdf(label, headers, rows));
     }
   }
 
@@ -1841,9 +1950,17 @@ Future<String?> showPartyDialog(
   final opening =
       TextEditingController(text: '${existing?.openingPkr ?? 0}');
   final typeLabel = Party.labelFor(forceType);
+  // Dialog-local state, declared outside the builder (the
+  // _showAccountDialog pattern): a double-tap on Save used to create
+  // two parties — opening balance counted twice — because nothing
+  // disabled the button while the first write was in flight.
+  var saving = false;
+  String? nameError;
+  String? saveError;
   return showDialog<String>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => StatefulBuilder(
+      builder: (context, setDialogState) => AlertDialog(
       title: Text(existing == null
           ? 'New $typeLabel'
           : 'Edit ${existing.name}'),
@@ -1856,6 +1973,7 @@ Future<String?> showPartyDialog(
               TextField(
                   controller: name,
                   decoration: InputDecoration(
+                      errorText: nameError,
                       labelText: switch (forceType) {
                     'vendor' =>
                       'Vendor name (airline / hotel supplier / '
@@ -1910,6 +2028,11 @@ Future<String?> showPartyDialog(
                   decoration: const InputDecoration(
                       labelText: 'Note (e.g. IATA / PIA GSA / Makkah '
                           'hotels)')),
+              if (saveError != null) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text(saveError!,
+                    style: AppType.bodySmall(color: cc.error)),
+              ],
             ],
           ),
         ),
@@ -1919,44 +2042,63 @@ Future<String?> showPartyDialog(
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel')),
         FilledButton(
-          onPressed: () async {
-            if (name.text.trim().isEmpty) return;
-            final repo = ref.read(adminRepoProvider);
-            final map = Party(
-              name: name.text.trim(),
-              type: forceType,
-              phone: phone.text.trim(),
-              email: email.text.trim(),
-              address: address.text.trim(),
-              cnic: cnic.text.trim(),
-              note: note.text.trim(),
-              openingPkr:
-                  int.tryParse(opening.text.replaceAll(',', '').trim()) ?? 0,
-              enabled: existing?.enabled ?? true,
-            ).toMap();
-            final label = '$forceType "${name.text.trim()}"';
-            String? id = existing?.id;
-            try {
-              if (id == null || id.isEmpty) {
-                id = await repo.addDoc('parties', map, logAs: label);
-              } else {
-                await repo.saveDoc('parties', id, map, logAs: label);
-              }
-            } catch (e) {
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                backgroundColor: cc.error,
-                content: Text('Could not save $typeLabel: $e'),
-              ));
-              return;
-            }
-            // Hand the id back so a caller that opened this to create a
-            // customer mid-posting can select the one it just made.
-            if (context.mounted) Navigator.pop(context, id);
-          },
-          child: const Text('Save'),
+          onPressed: saving
+              ? null
+              : () async {
+                  if (name.text.trim().isEmpty) {
+                    // Was a bare `return` — Save looked dead.
+                    setDialogState(
+                        () => nameError = 'Enter the $typeLabel name.');
+                    return;
+                  }
+                  setDialogState(() {
+                    saving = true;
+                    nameError = null;
+                    saveError = null;
+                  });
+                  final repo = ref.read(adminRepoProvider);
+                  final map = Party(
+                    name: name.text.trim(),
+                    type: forceType,
+                    phone: phone.text.trim(),
+                    email: email.text.trim(),
+                    address: address.text.trim(),
+                    cnic: cnic.text.trim(),
+                    note: note.text.trim(),
+                    openingPkr: int.tryParse(
+                            opening.text.replaceAll(',', '').trim()) ??
+                        0,
+                    enabled: existing?.enabled ?? true,
+                  ).toMap();
+                  final label = '$forceType "${name.text.trim()}"';
+                  String? id = existing?.id;
+                  try {
+                    if (id == null || id.isEmpty) {
+                      id =
+                          await repo.addDoc('parties', map, logAs: label);
+                    } else {
+                      await repo.saveDoc('parties', id, map, logAs: label);
+                    }
+                  } catch (e) {
+                    // Was a snackbar behind the modal; the reason now
+                    // shows inside the dialog, input preserved.
+                    if (context.mounted) {
+                      setDialogState(() {
+                        saving = false;
+                        saveError = 'Could not save $typeLabel: $e';
+                      });
+                    }
+                    return;
+                  }
+                  // Hand the id back so a caller that opened this to
+                  // create a customer mid-posting can select the one
+                  // it just made.
+                  if (context.mounted) Navigator.pop(context, id);
+                },
+          child: Text(saving ? 'Saving…' : 'Save'),
         ),
       ],
+      ),
     ),
   );
 }
@@ -2066,13 +2208,13 @@ class _PartyStatementDialog extends ConsumerWidget {
           label: const Text('Excel'),
         ),
         TextButton.icon(
-          onPressed: () => exportPdf(
+          onPressed: () => runPdfGuarded(() => exportPdf(
               'Statement of Account — ${party.name} '
               '(${Party.labelFor(party.type)})',
               const ['Date', 'Voucher', 'Amount', 'Balance'],
               rows,
               note: 'Closing balance: ${_rs(balance)}',
-              signature: true),
+              signature: true)),
           icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
           label: const Text('PDF'),
         ),
@@ -2193,14 +2335,14 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     // was imported, so nothing could recognise it and importing twice
     // made two files and two sale vouchers.
     final fileNo = stableImportRef('MF-FILE', [b.id]);
-    if (await docExists(db, 'bookingFiles', 'fileNo', fileNo)) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Booking already imported as $fileNo — '
-                'nothing was posted again.')));
-      }
-      return;
-    }
+    // An existing file used to end the import here ("already
+    // imported"), even when the first attempt had died between the
+    // file write and the voucher — the sale could then never post
+    // through this path. Existence of the file now only decides
+    // whether the file write is skipped; the voucher legs below are
+    // checked and resumed individually.
+    final fileExists =
+        await docExists(db, 'bookingFiles', 'fileNo', fileNo);
     final match = costs
         .where((c) =>
             c.linkedType == 'package' && c.linkedId == b.packageId)
@@ -2233,17 +2375,27 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     // The file and its sale voucher are two writes. If the second one
     // threw, the file existed with no voucher behind it and nothing on
     // screen said so — the operator saw the dialog close and moved on.
+    var fileCreated = false;
+    var postedSale = false;
+    var postedTax = false;
     try {
-      await repo.saveDoc('bookingFiles', null, file.toMap(),
-          logAs: 'File $fileNo from booking');
+      if (!fileExists) {
+        await repo.saveDoc('bookingFiles', null, file.toMap(),
+            logAs: 'File $fileNo from booking');
+        fileCreated = true;
+      }
       if (postSale && sell > 0) {
         await seedDefaultAccounts();
         final refNo = stableImportRef('MF-VCH-BK', [b.id]);
-        if (await ledgerRefExists(db, refNo, VoucherType.sale)) {
+        final salePosted =
+            await ledgerRefExists(db, refNo, VoucherType.sale);
+        final taxPosted = bookingTax <= 0 ||
+            await ledgerRefExists(db, '$refNo-TAX', VoucherType.journal);
+        if (fileExists && salePosted && taxPosted) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text('File $fileNo created; its sale voucher '
-                    '$refNo was already posted.')));
+                content: Text('Booking already imported as $fileNo — '
+                    'nothing was posted again.')));
           }
           return;
         }
@@ -2252,7 +2404,8 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
         // or balance ever showed who owed it.
         final partyId = await repo.partyIdFor(
             name: b.customerName, phone: b.phone, type: 'customer');
-        await repo.saveDoc(
+        if (!salePosted) {
+          await repo.saveDoc(
             'finTxns',
             null,
             FinTxn(
@@ -2285,6 +2438,8 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
               createdBy: ref.read(finPermsProvider).email,
             ).toMap(),
             logAs: 'Sale $refNo from booking');
+          postedSale = true;
+        }
         // The tax leg, as a JOURNAL. Every "sales" report selects on
         // `voucher == sale`, so posting this as a sale would put the tax
         // straight back into the revenue the split exists to take it out
@@ -2292,7 +2447,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
         // credit liability, no revenue — and the `-TAX` refNo is the
         // same family the invoice path uses, which is what makes a
         // re-import re-sync rather than post a second one.
-        if (bookingTax > 0) {
+        if (bookingTax > 0 && !taxPosted) {
           await repo.saveDoc(
               'finTxns',
               null,
@@ -2310,7 +2465,17 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                 createdBy: ref.read(finPermsProvider).email,
               ).toMap(),
               logAs: 'Tax on $refNo from booking');
+          postedTax = true;
         }
+      } else if (fileExists) {
+        // The file is in and there is no sale to post — the import
+        // genuinely has nothing left to do.
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text('Booking already imported as $fileNo — '
+                  'nothing was posted again.')));
+        }
+        return;
       }
     } catch (e) {
       if (mounted) {
@@ -2319,7 +2484,11 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
             content: Text(e.toString().contains('permission-denied')
                 ? 'Importing a booking needs finance posting rights — '
                     'ask your Accounts Admin (Finance Users).'
-                : 'Import failed: $e')));
+                : fileCreated
+                    ? 'File $fileNo was created, but posting failed: $e '
+                        'Import the booking again to finish posting — '
+                        'the file will not be duplicated.'
+                    : 'Import failed: $e')));
       }
       return;
     }
@@ -2331,12 +2500,14 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
       final legacyTax = taxUnknown && postSale && sell > 0;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           duration: Duration(seconds: legacyTax ? 10 : 4),
-          content: Text('File $fileNo created'
-              '${postSale && sell > 0 ? ' + sale posted' : ''}.'
+          content: Text(
+              '${fileExists ? 'File $fileNo already existed; missing '
+                  'postings completed' : 'File $fileNo created'}'
+              '${postedSale ? ' + sale posted' : ''}.'
               '${legacyTax ? ' This booking predates the stored tax '
                   'split, so the whole $sell went to revenue — raise a '
                   'tax journal by hand if it was taxed.' : ''}'
-              '${bookingTax > 0 ? ' Tax $bookingTax posted to Taxes '
+              '${postedTax ? ' Tax $bookingTax posted to Taxes '
                   'Payable.' : ''}')));
     }
   }
@@ -2505,6 +2676,7 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
       ),
   ];
   bool _saving = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -2687,6 +2859,11 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
                   maxLines: 2,
                   decoration:
                       const InputDecoration(labelText: 'Notes')),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text(_error!,
+                    style: AppType.bodySmall(color: cc.error)),
+              ],
             ],
           ),
         ),
@@ -2732,8 +2909,15 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
   }
 
   Future<void> _save() async {
-    if (_customer.text.trim().isEmpty) return;
-    setState(() => _saving = true);
+    if (_customer.text.trim().isEmpty) {
+      // Was a bare `return` — Save looked dead.
+      setState(() => _error = 'Enter the customer name.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     // Was `MF-FILE-YYMM-<ms % 10000>`: no day in the date part and a
     // ten-second wrap in the suffix, so the same file number came round
     // again and again all month — on the number staff read down the
@@ -2767,6 +2951,16 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
           'bookingFiles', widget.existing?.id, file.toMap(),
           logAs: 'Booking file $fileNo');
       if (mounted) Navigator.pop(context);
+    } catch (e) {
+      // Was try/finally with no catch: a failed save surfaced as an
+      // unhandled error and the operator was told nothing at all.
+      // The dialog stays open with every field intact.
+      if (mounted) {
+        setState(() => _error =
+            e.toString().contains('permission-denied')
+                ? 'Saving a booking file needs finance posting rights.'
+                : 'Could not save the file: $e');
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -2872,6 +3066,7 @@ class _AccountsTab extends ConsumerWidget {
         TextEditingController(text: '${existing?.openingPkr ?? 0}');
     var type = existing?.type ?? AccountType.expense;
     var isCash = existing?.isCash ?? false;
+    String? nameError;
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -2885,8 +3080,9 @@ class _AccountsTab extends ConsumerWidget {
               children: [
                 TextField(
                     controller: name,
-                    decoration: const InputDecoration(
-                        labelText: 'Account name *')),
+                    decoration: InputDecoration(
+                        labelText: 'Account name *',
+                        errorText: nameError)),
                 const SizedBox(height: AppSpace.md),
                 DropdownButtonFormField<AccountType>(
                   initialValue: type,
@@ -2935,7 +3131,13 @@ class _AccountsTab extends ConsumerWidget {
                 child: const Text('Cancel')),
             FilledButton(
               onPressed: () async {
-                if (name.text.trim().isEmpty) return;
+                if (name.text.trim().isEmpty) {
+                  // Was a bare `return` — Save looked dead.
+                  setDialogState(
+                      () => nameError = 'Enter the account name.');
+                  return;
+                }
+                setDialogState(() => nameError = null);
                 final saved = await runGuarded(
                     context,
                     () => ref.read(adminRepoProvider).saveDoc(
@@ -3046,9 +3248,9 @@ class _LedgerDialog extends ConsumerWidget {
           label: const Text('Excel'),
         ),
         TextButton.icon(
-          onPressed: () => exportPdf(
+          onPressed: () => runPdfGuarded(() => exportPdf(
               'Ledger — ${account.name}', headers, rows,
-              signature: true),
+              signature: true)),
           icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
           label: const Text('PDF'),
         ),
@@ -3587,8 +3789,8 @@ class _ReportsTab extends ConsumerWidget {
             label: const Text('Excel'),
           ),
           TextButton.icon(
-            onPressed: () =>
-                exportPdf(title, headers, rows, note: note),
+            onPressed: () => runPdfGuarded(
+                () => exportPdf(title, headers, rows, note: note)),
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
             label: const Text('PDF'),
           ),

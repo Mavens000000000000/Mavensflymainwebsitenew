@@ -16,6 +16,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/guidebook_pdf.dart';
 import '../../core/utils/export/internal_costing_pdf.dart';
+import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/utils/export/quotation_pdf.dart';
 import '../../core/widgets/external_links.dart';
 import '../../data/finance_providers.dart'
@@ -49,6 +50,7 @@ import 'admin_providers.dart';
 import 'voucher_action.dart';
 import 'request_state.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 import 'widgets/app_table.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
@@ -418,13 +420,21 @@ Future<(int updated, String? error)> syncVendorSheet(
 /// went wrong" is a diagnosis; a dash is not.
 Future<String> _noteVendor(Vendor vendor, String error) async {
   if (vendor.id.isNotEmpty && FirebaseBootstrap.initialized) {
-    await FirebaseFirestore.instance
-        .collection('vendors')
-        .doc(vendor.id)
-        .update({
-      'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
-      'lastError': error,
-    }).catchError((_) {});
+    try {
+      await FirebaseFirestore.instance
+          .collection('vendors')
+          .doc(vendor.id)
+          .update({
+        'lastSyncAt': DateTime.now().toUtc().toIso8601String(),
+        'lastError': error,
+      });
+    } catch (e) {
+      // The stamp is the diagnosis the desk reads tomorrow. If IT is
+      // refused, say so in the message the caller shows — a silent
+      // catchError here left the row reading "last sync —" forever,
+      // which is the exact blindness this function exists to end.
+      return '$error (the vendor record could not be stamped either: $e)';
+    }
   }
   return error;
 }
@@ -1773,6 +1783,10 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       'AED': TextEditingController(),
     };
     final fxLoaded = <String>{};
+    // Set when the saved-rates read is refused: the form then shows
+    // engine defaults, and saving would overwrite the stored rates
+    // with them. That must be said out loud, in the dialog.
+    String? fxLoadError;
     final newCurrency = TextEditingController();
     String vendorName(String id) {
       for (final v in vendors) {
@@ -1878,7 +1892,12 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 fxRows['AED']!.text =
                     fxRows['AED']!.text.isEmpty ? '76' : fxRows['AED']!.text;
               });
-            }).catchError((_) {});
+            }, onError: (Object e) {
+              setLocal(() => fxLoadError =
+                  'Saved currency rates could not be loaded ($e) — '
+                  'the numbers below are engine defaults, and saving '
+                  'will overwrite the stored rates.');
+            });
           }
           return AlertDialog(
             title: const Text('Margins & currency'),
@@ -2004,6 +2023,11 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                         'at 0 — visibly wrong on the desk on purpose.',
                         style: AppType.bodySmall(
                             color: cc.textTertiary)),
+                    if (fxLoadError != null) ...[
+                      const SizedBox(height: AppSpace.sm),
+                      Text(fxLoadError!,
+                          style: AppType.bodySmall(color: cc.error)),
+                    ],
                     const SizedBox(height: AppSpace.sm),
                     for (final code in fxRows.keys.toList())
                       Padding(
@@ -2435,7 +2459,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                       ),
                       IconButton(
                         tooltip: 'Export these ${visible.length} to PDF',
-                        onPressed: () => exportPdf(
+                        onPressed: () => runPdfGuarded(() => exportPdf(
                           'Procurement requests',
                           _requestHeaders,
                           [for (final r in visible) _requestRow(r, quotes)],
@@ -2443,7 +2467,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                               '${_service == 'all' ? '' : ' · desk: $_service'}'
                               '${_search.isEmpty ? '' : ' · search: "$_search"'}'
                               ' · ${visible.length} request(s).',
-                        ),
+                        )),
                         icon: const Icon(Icons.picture_as_pdf_outlined,
                             size: 19),
                       ),
@@ -3857,6 +3881,12 @@ class _RequestDialog extends ConsumerStatefulWidget {
 class _RequestDialogState extends ConsumerState<_RequestDialog> {
   String _sort = 'price';
 
+  /// True while an approval chain is in flight. The chain posts a
+  /// vendor bill to the ledger; a second tap mid-chain would run it
+  /// again and post the bill twice. Same double-press guard the
+  /// vendor dialog's _saveBusy already uses.
+  bool _approving = false;
+
   /// The same key /admin/gateway checks. Build-time only.
   bool _can(String perm) => canReach(ref, perm);
 
@@ -4057,28 +4087,61 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                 FilledButton.icon(
                   onPressed: () async {
                     final ctrl = TextEditingController();
+                    String? rateError;
                     final rate = await showDialog<int>(
                       context: context,
-                      builder: (dctx) => AlertDialog(
-                        title: const Text('Final confirmed rate (PKR)'),
-                        content: TextField(
-                          controller: ctrl,
-                          keyboardType: TextInputType.number,
-                          autofocus: true,
-                          decoration: const InputDecoration(
-                              hintText: 'e.g. 185000'),
+                      builder: (dctx) => StatefulBuilder(
+                        builder: (dctx, setDlg) => AlertDialog(
+                          title: const Text('Final confirmed rate (PKR)'),
+                          content: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment:
+                                CrossAxisAlignment.start,
+                            children: [
+                              // The one money parser: "185,000"
+                              // confirms as 185000 with a live
+                              // preview. The old all-non-digit strip
+                              // turned "185,000.50" into 18500050 —
+                              // a 100x customer price (audit M-7).
+                              MoneyField(
+                                controller: ctrl,
+                                label: 'Rate (PKR)',
+                                hintText: 'e.g. 185,000',
+                                onChanged: (_) =>
+                                    setDlg(() => rateError = null),
+                              ),
+                              if (rateError != null)
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.only(top: 6),
+                                  child: Text(rateError!,
+                                      style: AppType.bodySmall(
+                                          color: cc.error)),
+                                ),
+                            ],
+                          ),
+                          actions: [
+                            TextButton(
+                                onPressed: () => Navigator.pop(dctx),
+                                child: const Text('Cancel')),
+                            FilledButton(
+                                onPressed: () {
+                                  final p =
+                                      parseMoneyInput(ctrl.text);
+                                  if (!p.isValid ||
+                                      p.value == null ||
+                                      p.value! <= 0) {
+                                    setDlg(() => rateError =
+                                        p.error ??
+                                            'Enter the confirmed '
+                                                'rate in rupees.');
+                                    return;
+                                  }
+                                  Navigator.pop(dctx, p.value);
+                                },
+                                child: const Text('Confirm rate')),
+                          ],
                         ),
-                        actions: [
-                          TextButton(
-                              onPressed: () => Navigator.pop(dctx),
-                              child: const Text('Cancel')),
-                          FilledButton(
-                              onPressed: () => Navigator.pop(
-                                  dctx,
-                                  int.tryParse(ctrl.text.replaceAll(
-                                      RegExp(r'[^0-9]'), ''))),
-                              child: const Text('Confirm rate')),
-                        ],
                       ),
                     );
                     if (rate != null && rate > 0) {
@@ -5093,8 +5156,11 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           ),
         if (!approved && q.status == ReviewDecision.pending.id)
           FilledButton(
-            onPressed: q.available
+            onPressed: (q.available && !_approving)
                 ? () async {
+                    if (_approving) return;
+                    setState(() => _approving = true);
+                    try {
                     // Approving is the decision the whole desk exists to
                     // make: it rejects every other supplier, publishes a
                     // rate to the customer's tracker and posts a bill to
@@ -5136,6 +5202,12 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                     // a quote and silently skipped the vendor bill —
                     // and nobody was told either way.
                     final messenger = ScaffoldMessenger.of(context);
+                    // Best-effort steps that fail without stopping the
+                    // approval (the vendor tally) land here and are
+                    // named in the final message — a statistic must
+                    // not undo an approval, but it must not vanish
+                    // silently either.
+                    final warnings = <String>[];
                     messenger.showSnackBar(const SnackBar(
                         content: Text('Approving…'),
                         duration: Duration(seconds: 30)));
@@ -5177,12 +5249,17 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       // procurement.manage — vendorTallyOnly — but a
                       // supplier still only in `hotelVendors` has no
                       // `vendors` document to update at all.)
-                      await db
-                          .collection('vendors')
-                          .doc(q.vendorId)
-                          .set({'acceptedCount': FieldValue.increment(1)},
-                              SetOptions(merge: true))
-                          .catchError((_) {});
+                      try {
+                        await db
+                            .collection('vendors')
+                            .doc(q.vendorId)
+                            .set({'acceptedCount': FieldValue.increment(1)},
+                                SetOptions(merge: true));
+                      } catch (e) {
+                        warnings.add(
+                            'the vendor acceptance tally was not '
+                            'updated ($e)');
+                      }
                       // Approval publishes the TENTATIVE rate to the
                       // customer's tracker; Book Now stays locked until
                       // the final rate is confirmed.
@@ -5209,6 +5286,13 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                       // `sellingPkr` stays on the parent: it is the
                       // price the customer is being quoted, and the
                       // public mirror carries it already.
+                      //
+                      // Neither write below swallows its failure any
+                      // more: if the costing or the selling price is
+                      // refused, the vendor bill must NOT post on
+                      // numbers the request does not carry. The throw
+                      // lands in the catch below, which reports the
+                      // midway state and stops the chain here.
                       await db
                           .collection('hotelRequests')
                           .doc(r.id)
@@ -5219,13 +5303,13 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                         'marginPkr': priced.marginPkr,
                         'marginSource': priced.rule.source,
                         'at': DateTime.now().toIso8601String(),
-                      }, SetOptions(merge: true)).catchError((_) {});
+                      }, SetOptions(merge: true));
                       await db
                           .collection('hotelRequests')
                           .doc(r.id)
                           .update({
                         'sellingPkr': priced.sellingPkr,
-                      }).catchError((_) {});
+                      });
                       // Procurement → Finance: the approved quote IS
                       // the vendor bill. Cost of sales goes to the
                       // SEEDED per-department cos_* account; the credit
@@ -5285,7 +5369,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                               '${q.vendorName} approved — selling '
                               '${_rs(priced.sellingPkr)} published to '
                               'the customer tracker, vendor bill '
-                              'posted.')));
+                              'posted.'
+                              '${warnings.isEmpty ? '' : ' Note: ${warnings.join('; ')}.'}')));
                     } catch (e) {
                       messenger.hideCurrentSnackBar();
                       messenger.showSnackBar(SnackBar(
@@ -5298,13 +5383,18 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
                               : 'Approve failed midway: $e — check the '
                                   'quote status before retrying.')));
                     }
+                    } finally {
+                      if (mounted) {
+                        setState(() => _approving = false);
+                      }
+                    }
                   }
                 : null,
             style: FilledButton.styleFrom(
                 backgroundColor: cc.ink800,
                 visualDensity: VisualDensity.compact),
-            child: const Text('Approve',
-                style: TextStyle(fontSize: 12)),
+            child: Text(_approving ? 'Approving…' : 'Approve',
+                style: const TextStyle(fontSize: 12)),
           ),
       ]),
     );
@@ -5654,13 +5744,13 @@ class _VendorsTab extends ConsumerWidget {
           ),
           const SizedBox(width: 6),
           OutlinedButton.icon(
-            onPressed: () => exportPdf(
+            onPressed: () => runPdfGuarded(() => exportPdf(
               'Vendor list',
               _vendorHeaders,
               [for (final v in vendors) _vendorRow(v)],
               note: 'Acceptance rate is quotes accepted ÷ quotes '
                   'received, over the lifetime of the vendor.',
-            ),
+            )),
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
             label: const Text('PDF'),
           ),
@@ -6429,11 +6519,22 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
     final id = widget.existing?.id ?? '';
     if (id.isNotEmpty) {
       // Fire and forget: a failure to record the attempt must never be
-      // the reason the attempt does not happen.
+      // the reason the attempt does not happen. But "fire and forget"
+      // used to mean the failure vanished too — and a missing stamp
+      // reads as "the press never reached the code", which is the one
+      // thing this trace exists to disprove. So the failure is named
+      // in the result line instead of swallowed.
       FirebaseFirestore.instance.collection('vendors').doc(id).set({
         'lastGatewayAttemptAt': FieldValue.serverTimestamp(),
         'lastGatewayAction': operation,
-      }, SetOptions(merge: true)).catchError((_) {});
+      }, SetOptions(merge: true)).then((_) {}, onError: (Object e) {
+        if (mounted && _gwBusy && _gwResult.isEmpty) {
+          setState(() {
+            _gwResult = 'Attempt stamp failed: $e';
+            _gwResultOk = false;
+          });
+        }
+      });
     }
   }
 
@@ -6824,21 +6925,36 @@ class _VendorDialogState extends ConsumerState<_VendorDialog> {
   Future<void> _rememberVerify(bool ok, String detail) async {
     final id = widget.existing?.id;
     if (id == null || id.isEmpty) return;
-    await FirebaseFirestore.instance.collection('vendors').doc(id).set({
-      'lastLayoutCheck': {
-        'at': DateTime.now().toUtc().toIso8601String(),
-        'ok': ok,
-        'detail': detail,
-      },
-      // Health, deliberately NOT `enabled`. A vendor with
-      // syncHealthy:false still appears in every list and still receives
-      // requests; it simply carries a visible red badge saying what
-      // broke and when. Suppressing a supplier is a commercial act and
-      // belongs to a person.
-      'syncHealthy': ok,
-      'lastSyncError': ok ? '' : detail,
-      'lastTabSyncAt': DateTime.now().toUtc().toIso8601String(),
-    }, SetOptions(merge: true)).catchError((_) => null);
+    // The verdict IS the point of the check — the desk reads it
+    // tomorrow instead of re-running a 20-second call. A refused
+    // write used to vanish into catchError, leaving yesterday's
+    // verdict on the record dressed as today's. Surface it instead;
+    // the check's own result line above is unaffected either way.
+    try {
+      await FirebaseFirestore.instance.collection('vendors').doc(id).set({
+        'lastLayoutCheck': {
+          'at': DateTime.now().toUtc().toIso8601String(),
+          'ok': ok,
+          'detail': detail,
+        },
+        // Health, deliberately NOT `enabled`. A vendor with
+        // syncHealthy:false still appears in every list and still receives
+        // requests; it simply carries a visible red badge saying what
+        // broke and when. Suppressing a supplier is a commercial act and
+        // belongs to a person.
+        'syncHealthy': ok,
+        'lastSyncError': ok ? '' : detail,
+        'lastTabSyncAt': DateTime.now().toUtc().toIso8601String(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text(
+                'Could not save the layout verdict on the vendor '
+                'record: $e')));
+      }
+    }
   }
 
   /// Compare the live sheet's headers with the registry — by name AND

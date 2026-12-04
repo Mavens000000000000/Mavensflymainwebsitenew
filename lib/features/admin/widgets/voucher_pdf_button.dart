@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/design/console_palette.dart';
+import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../core/utils/export/voucher_pdf.dart';
 import '../../../data/models/finance_models.dart';
 
@@ -35,11 +36,13 @@ class VoucherPdfDownloadButton extends StatelessWidget {
     return IconButton(
       iconSize: 16,
       tooltip: 'Download voucher PDF',
-      onPressed: () => printVoucherPdf(
-          txn: txn,
-          debitAccount: debit,
-          creditAccount: credit,
-          partyName: partyName),
+      onPressed: () => runPdfGuarded(
+          () => printVoucherPdf(
+              txn: txn,
+              debitAccount: debit,
+              creditAccount: credit,
+              partyName: partyName),
+          label: 'voucher PDF'),
       icon: Icon(Icons.download, color: cc.ink500),
     );
   }

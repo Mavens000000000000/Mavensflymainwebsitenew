@@ -16,6 +16,7 @@ import '../../data/notifications.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 class AdminWhatsAppTemplates extends ConsumerStatefulWidget {
   const AdminWhatsAppTemplates({super.key});
@@ -90,7 +91,9 @@ class _AdminWhatsAppTemplatesState
     final saved = ref.watch(waTemplatesProvider);
     if (!_loaded) {
       if (saved.isLoading) {
-        return const Center(child: CircularProgressIndicator());
+        // The console's shared skeleton, not a bare spinner — the page
+        // keeps its shape while the templates load.
+        return const ConsoleTableSkeleton();
       }
       _loadFrom(saved.value);
     }
@@ -157,11 +160,9 @@ class _AdminWhatsAppTemplatesState
                                     .copyWith(fontSize: 15)),
                           ),
                           const SizedBox(width: 8),
-                          StatusPill(
-                              e.id,
-                              (_enabled[e.id] ?? true)
-                                  ? cc.success
-                                  : cc.textTertiary),
+                          (_enabled[e.id] ?? true)
+                              ? StatusChip.confirmed(e.id)
+                              : StatusChip.draft(e.id),
                         ]),
                       ),
                       Text('Send on WhatsApp',

@@ -22,6 +22,7 @@ import '../../data/seed_frontend_data.dart';
 import '../../data/models/permissions.dart' show staffCan;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 /// Common service types offered as suggestions — the field stays free
 /// text so any future type works without a code change.
@@ -134,20 +135,34 @@ class _AdminPackagesSectionState
                     hint: 'Search title / type / destination…',
                     onChanged: (v) => setState(() => _search = v),
                   ),
-                  FilterDropdown<String?>(
-                    label: 'Type',
-                    value: _type,
-                    items: [null, ...types],
-                    display: (t) => t ?? 'All',
-                    onChanged: (v) => setState(() => _type = v),
+                  // Spec §3: the type filter is a segmented pill group
+                  // with live counts, not a dropdown — the operator
+                  // sees how many of each type exist before choosing.
+                  SegmentedFilter(
+                    options: [
+                      SegmentedOption('All', count: sorted.length),
+                      for (final t in types)
+                        SegmentedOption(t,
+                            count: sorted
+                                .where((p) => p.typeLabel == t)
+                                .length),
+                    ],
+                    selectedIndex:
+                        _type == null ? 0 : types.indexOf(_type!) + 1,
+                    onChanged: (i) => setState(
+                        () => _type = i == 0 ? null : types[i - 1]),
                   ),
                 ],
               ),
               const SizedBox(height: AppSpace.md),
-              if (items.isEmpty)
+              // Dynamic empty states (spec §3, S2 rule): a genuinely
+              // empty catalogue offers the import; a search or type
+              // filter hiding every row offers nothing to create —
+              // the packages exist, the filter is hiding them.
+              if (sorted.isEmpty)
                 SizedBox(
                   height: 320,
-                  child: EmptyState(
+                  child: EmptyState.noneExist(
                     icon: Icons.card_travel,
                     title: 'No packages in the backend yet',
                     message:
@@ -170,6 +185,15 @@ class _AdminPackagesSectionState
                       label:
                           const Text('Import website content'),
                     ),
+                  ),
+                )
+              else if (items.isEmpty)
+                const SizedBox(
+                  height: 320,
+                  child: EmptyState.noMatch(
+                    message: 'No package matches the current search '
+                        'or type filter. Try a different search, or '
+                        'pick All types.',
                   ),
                 )
               else
@@ -220,14 +244,20 @@ class _AdminPackagesSectionState
                   overflow: TextOverflow.ellipsis,
                   style: AppType.h3().copyWith(fontSize: 15))),
           const SizedBox(width: 8),
-          StatusPill(p.typeLabel, cc.ink500),
+          StatusChip.custom(p.typeLabel,
+              foreground: cc.ink500,
+              background: cc.ink500.withValues(alpha: .09)),
           if (p.featured) ...[
             const SizedBox(width: 6),
-            StatusPill('featured', cc.gold600),
+            StatusChip.custom('featured',
+                foreground: cc.gold600,
+                background: cc.gold600.withValues(alpha: .09)),
           ],
           if (!p.enabled) ...[
             const SizedBox(width: 6),
-            StatusPill('hidden', cc.error),
+            StatusChip.custom('hidden',
+                foreground: cc.error,
+                background: cc.error.withValues(alpha: .09)),
           ],
         ]),
         subtitle: Text(
@@ -330,7 +360,7 @@ class _AdminPackagesSectionState
     ];
     return csv
         ? exportSheet('mavensfly-packages.csv', headers, rows)
-        : exportPdf(
+        : runPdfGuarded(() => exportPdf(
             'Packages & Services Catalogue',
             [
               'Title', 'Type', 'Price', 'Nights', 'Destination',
@@ -343,7 +373,7 @@ class _AdminPackagesSectionState
                   '${p.nights}', p.destination ?? '—',
                   p.featured ? 'Yes' : '—', p.enabled ? 'Yes' : 'Hidden',
                 ]
-            ]);
+            ]));
   }
 
   Future<void> _import(BuildContext context) {
@@ -553,13 +583,16 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                   decoration: const InputDecoration(
                       labelText: 'Description')),
               const SizedBox(height: AppSpace.md),
-              Row(children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
-                  child: TextField(
+                  // The shared money field (spec §3): commas are
+                  // fine and the operator sees "Will be saved as
+                  // Rs …" before saving, instead of a bare number
+                  // box whose parse happened out of sight.
+                  child: MoneyField(
+                      label: 'Price *',
                       controller: _price,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                          labelText: 'Price *')),
+                      hintText: 'e.g. 285,000'),
                 ),
                 const SizedBox(width: AppSpace.sm),
                 SizedBox(
@@ -687,15 +720,14 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                       Text('Give the package a title before saving.')));
               return;
             }
-            final priceParsed =
-                int.tryParse(_price.text.replaceAll(',', '').trim());
-            if (_price.text.trim().isNotEmpty && priceParsed == null) {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  content: Text('The price is not a number — digits '
-                      'only, e.g. 185000.')));
+            final priceResult = parseMoneyInput(_price.text);
+            if (!priceResult.isValid) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text('The price cannot be used: '
+                      '${priceResult.error}')));
               return;
             }
-            if ((priceParsed ?? 0) == 0) {
+            if ((priceResult.value ?? 0) == 0) {
               final go = await confirmDialog(
                 context,
                 title: 'Save with no price?',
@@ -714,9 +746,7 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
               title: _title.text.trim(),
               subtitle: _subtitle.text.trim(),
               description: _description.text.trim(),
-              pricePkr: int.tryParse(
-                      _price.text.replaceAll(',', '')) ??
-                  0,
+              pricePkr: priceResult.value ?? 0,
               currency: _currency.text.trim().isEmpty
                   ? 'PKR'
                   : _currency.text.trim(),

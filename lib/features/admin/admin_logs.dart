@@ -130,17 +130,27 @@ class _AdminSystemLogsState extends ConsumerState<AdminSystemLogs>
   }
 }
 
-Widget _emptyNote(String message) => Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpace.md),
-      decoration: BoxDecoration(
-        color: cc.paper,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cc.line),
-      ),
-      child: Text(message,
-          style: AppType.bodySmall(color: cc.textSecondary)),
-    );
+/// The two empty answers a ledger can give (spec §3): nothing has
+/// happened yet, or things happened and the Failures-only filter is
+/// hiding all of them. They used to share one grey note box.
+Widget _emptyState({
+  required bool failedOnly,
+  required IconData icon,
+  required String emptyTitle,
+  required String emptyMessage,
+  required String noFailTitle,
+}) =>
+    failedOnly
+        ? EmptyState.noMatch(
+            title: noFailTitle,
+            message: 'Rows exist, but none of them failed. Turn off '
+                '"Failures only" to see the full ledger.',
+          )
+        : EmptyState.noneExist(
+            icon: icon,
+            title: emptyTitle,
+            message: emptyMessage,
+          );
 
 Widget _logTile({
   required bool bad,
@@ -152,7 +162,7 @@ Widget _logTile({
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: bad ? const Color(0x0BB3442E) : cc.surface,
+        color: bad ? cc.error.withValues(alpha: .05) : cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: bad ? cc.error : cc.line),
       ),
@@ -207,11 +217,15 @@ class _EmailLogList extends ConsumerWidget {
     final shown =
         failedOnly ? rows.where((r) => r['ok'] != true).toList() : rows;
     if (shown.isEmpty) {
-      return _emptyNote(failedOnly
-          ? 'No failed emails on record. 🎉'
-          : 'No emails attempted yet. Quotation emails land here the '
-              'moment the desk approves a quote (Settings › integrations '
-              'must have "Email customers" on).');
+      return _emptyState(
+        failedOnly: failedOnly,
+        icon: Icons.mark_email_read_outlined,
+        emptyTitle: 'No emails attempted yet',
+        emptyMessage: 'Quotation emails land here the moment the desk '
+            'approves a quote (Settings › integrations must have '
+            '"Email customers" on).',
+        noFailTitle: 'No failed emails on record',
+      );
     }
     return ListView(children: [
       for (final r in shown)
@@ -250,12 +264,16 @@ class _GatewayJobsList extends ConsumerWidget {
         ? rows.where((r) => r['status'] == 'failed').toList()
         : rows;
     if (shown.isEmpty) {
-      return _emptyNote(failedOnly
-          ? 'No failed Gateway jobs on record.'
-          : 'No Gateway actions run yet. Every admin button that talks '
-              'to Google Sheets (create sheet, sync tabs, rotate token, '
-              'test, email quotation) is recorded here with who ran it '
-              'and what happened.');
+      return _emptyState(
+        failedOnly: failedOnly,
+        icon: Icons.bolt_outlined,
+        emptyTitle: 'No Gateway actions run yet',
+        emptyMessage: 'Every admin button that talks to Google Sheets '
+            '(create sheet, sync tabs, rotate token, test, email '
+            'quotation) is recorded here with who ran it and what '
+            'happened.',
+        noFailTitle: 'No failed Gateway jobs on record',
+      );
     }
     return ListView(children: [
       for (final r in shown)
@@ -303,12 +321,15 @@ class _OutboxList extends ConsumerWidget {
 
     final shown = failedOnly ? rows.where(anyFailed).toList() : rows;
     if (shown.isEmpty) {
-      return _emptyNote(failedOnly
-          ? 'No failed staff notification deliveries on record.'
-          : 'No staff notifications delivered yet. Each event\'s '
-              'WhatsApp and push delivery results land here — including '
-              'the exact Twilio error when a number did not receive '
-              'its message.');
+      return _emptyState(
+        failedOnly: failedOnly,
+        icon: Icons.notifications_outlined,
+        emptyTitle: 'No staff notifications delivered yet',
+        emptyMessage: 'Each event\'s WhatsApp and push delivery '
+            'results land here — including the exact Twilio error '
+            'when a number did not receive its message.',
+        noFailTitle: 'No failed deliveries on record',
+      );
     }
     return ListView(children: [
       for (final r in shown)
@@ -410,11 +431,14 @@ class _InternalQueueList extends ConsumerWidget {
             .toList()
         : rows;
     if (shown.isEmpty) {
-      return _emptyNote(failedOnly
-          ? 'No failed internal messages on record.'
-          : 'The internal WhatsApp queue is empty. Quote-arrival pings '
-              'to the office number queue here (quiet hours hold them) '
-              'and drain hourly.');
+      return _emptyState(
+        failedOnly: failedOnly,
+        icon: Icons.schedule_outlined,
+        emptyTitle: 'The internal queue is empty',
+        emptyMessage: 'Quote-arrival pings to the office number queue '
+            'here (quiet hours hold them) and drain hourly.',
+        noFailTitle: 'No failed internal messages on record',
+      );
     }
     return ListView(children: [
       for (final r in shown)

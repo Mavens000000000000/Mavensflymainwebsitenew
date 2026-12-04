@@ -9,6 +9,7 @@ import '../../data/cms_providers.dart';
 import '../../data/content/content_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 /// Visas manager — Super Admin + Visa department. Every visa's rates
 /// (day-based tiers), requirements, cover photo, processing info and
@@ -36,17 +37,13 @@ class AdminVisasScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                    'Visa rates, requirements and covers — customers '
-                    'see changes instantly. "Visa is charged as per '
-                    'number of days" — manage the day tiers per visa.',
-                    style: AppType.bodySmall(
-                        color: cc.textTertiary)),
-              ),
-              const SizedBox(width: AppSpace.md),
+          SectionToolbar(
+            title: 'Visas',
+            subtitle: 'Visa rates, requirements and covers — customers '
+                'see changes instantly. "Visa is charged as per '
+                'number of days" — manage the day tiers per visa.',
+            count: visas.length,
+            actions: [
               FilledButton.icon(
                 onPressed: () => _edit(context, ref, null),
                 icon: const Icon(Icons.add, size: 17),
@@ -56,16 +53,22 @@ class AdminVisasScreen extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.lg),
           if (visas.isEmpty)
-            const EmptyState(
+            EmptyState.noneExist(
               icon: Icons.approval_outlined,
               title: 'No visas configured yet',
-              message: 'Press New Visa to add the first country — '
-                  'rates, day tiers, requirements and cover photo.',
+              message: 'Add the first country — rates, day tiers, '
+                  'requirements and cover photo.',
+              action: FilledButton.icon(
+                onPressed: () => _edit(context, ref, null),
+                icon: const Icon(Icons.add, size: 17),
+                label: const Text('New Visa'),
+              ),
             ),
           for (final v in visas)
-            Card(
-              margin: const EdgeInsets.only(bottom: AppSpace.sm2),
-              child: ListTile(
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.sm2),
+              child: AdminPanel(
+                child: ListTile(
                 leading: Icon(
                     v.enabled
                         ? Icons.approval_outlined
@@ -82,20 +85,14 @@ class AdminVisasScreen extends ConsumerWidget {
                     ),
                     if (v.popular) ...[
                       const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: cc.gold100,
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.pill),
-                        ),
-                        child: Text('POPULAR',
-                            style: AppType.eyebrow(
-                                    color: cc.gold700)
-                                .copyWith(fontSize: 8.5)),
-                      ),
+                      StatusChip.custom('POPULAR',
+                          foreground: cc.gold700,
+                          background: cc.gold100),
                     ],
+                    const SizedBox(width: 8),
+                    v.enabled
+                        ? const StatusChip.confirmed('Visible')
+                        : const StatusChip.draft('Hidden'),
                   ],
                 ),
                 subtitle: Text(
@@ -111,6 +108,7 @@ class AdminVisasScreen extends ConsumerWidget {
                   onPressed: () => _edit(context, ref, v),
                 ),
                 onTap: () => _edit(context, ref, v),
+                ),
               ),
             ),
         ],
@@ -285,6 +283,26 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    // Parse the rate lines first: a price that cannot be read stops
+    // the save with the reason visible — the old all-non-digit strip
+    // turned "32,000.50" into 3200050 and garbage into a silent
+    // Rs 0 on the live site (audit M-7).
+    final tiers = <VisaTier>[];
+    for (final line in _lines(_tiers)) {
+      if (!line.contains('|')) continue;
+      final parsed =
+          parseMoneyInput(line.substring(line.indexOf('|') + 1));
+      if (!parsed.isValid) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text('Rate line "$line": ${parsed.error}')));
+        return;
+      }
+      tiers.add(VisaTier(
+        label: line.split('|').first.trim(),
+        pricePkr: parsed.value ?? 0,
+      ));
+    }
     setState(() => _saving = true);
     final slug = (v?.slug ?? _slug.text.trim());
     final visa = VisaCountry(
@@ -300,18 +318,7 @@ class _VisaEditorState extends ConsumerState<_VisaEditor> {
       enabled: _enabled,
       imageUrl:
           _cover.text.trim().isEmpty ? null : _cover.text.trim(),
-      tiers: [
-        // One per line: "30 days | 32000".
-        for (final line in _lines(_tiers))
-          if (line.contains('|'))
-            VisaTier(
-              label: line.split('|').first.trim(),
-              pricePkr: int.tryParse(line
-                      .substring(line.indexOf('|') + 1)
-                      .replaceAll(RegExp(r'[^0-9]'), '')) ??
-                  0,
-            ),
-      ],
+      tiers: tiers,
     );
     try {
       await ref.read(adminRepoProvider).saveDoc(

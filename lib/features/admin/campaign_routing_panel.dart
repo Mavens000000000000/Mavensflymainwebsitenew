@@ -240,8 +240,8 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
           Container(
             constraints: const BoxConstraints(maxHeight: 220),
             decoration: BoxDecoration(
-              border: Border.all(color: cc.ink200),
-              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: cc.line),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
             ),
             child: ListView(shrinkWrap: true, children: [
               for (final v in vendors)
@@ -383,10 +383,9 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
       width: double.infinity,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        // ignore: deprecated_member_use
-        color: color.withOpacity(.08),
+        color: color.withValues(alpha: .08),
         border: Border.all(color: color),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
       child: Row(children: [
         Icon(configured ? Icons.verified_outlined : Icons.warning_amber_rounded,
@@ -419,7 +418,7 @@ class _CampaignRoutingPanelState extends ConsumerState<CampaignRoutingPanel> {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: cc.ink50,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Campaign Google Sheet',

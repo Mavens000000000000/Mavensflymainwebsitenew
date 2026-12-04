@@ -46,8 +46,10 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../marketing/campaign_form_spec.dart';
+import 'widgets/console_components.dart';
 
 /// Editable form state for one campaign. Owned by the campaign editor,
 /// so Save writes the questions in the same document write as the copy.
@@ -142,9 +144,9 @@ class _CampaignFormPanelState extends State<CampaignFormPanel> {
               style: AppType.eyebrow(color: cc.ink500)),
           const SizedBox(width: 8),
           if (_isCustom)
-            _Pill('EDITED FOR THIS CAMPAIGN', cc.gold700)
+            const StatusChip.followUp('Edited for this campaign')
           else
-            _Pill('DEFAULT FOR THIS SERVICE', cc.ink400),
+            const StatusChip.draft('Default for this service'),
           const Spacer(),
           if (_isCustom)
             TextButton(
@@ -240,7 +242,7 @@ class _FieldRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
       decoration: BoxDecoration(
         border: Border.all(color: cc.line),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -399,22 +401,6 @@ class _AddField extends StatelessWidget {
       ],
     );
   }
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill(this.text, this.color);
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(3),
-        ),
-        child: Text(text, style: AppType.eyebrow(color: color)),
-      );
 }
 
 class _Note extends StatelessWidget {

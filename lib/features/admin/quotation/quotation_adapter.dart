@@ -61,6 +61,7 @@ import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../../../core/utils/app_messenger.dart';
 import '../../../data/admin_api.dart';
 import '../../../data/firebase/firebase_bootstrap.dart';
 import 'admin_quotation_bookings.dart';
@@ -1572,7 +1573,16 @@ class LiveQuotationAdapter implements QuotationAdapter {
             .then((d) => d.buffer.asUint8List()),
       );
     } catch (_) {
-      // Built-in font fallback (see above) — keep going.
+      // Built-in font fallback (see above) — keep going, but say so
+      // once: a silent fallback renders Urdu in Helvetica (no Arabic
+      // glyphs) and nobody finds out until a customer does.
+      if (!DocPdfFonts.fallbackWarned) {
+        DocPdfFonts.markFallbackWarned();
+        showRootSnack(
+            'Brand fonts could not be loaded, so PDFs are using '
+            'fallback fonts. Urdu text may not render correctly.',
+            error: true);
+      }
     }
   }
 

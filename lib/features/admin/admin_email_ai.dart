@@ -24,6 +24,7 @@ import '../../data/api_base.dart';
 import '../../data/notifications.dart' show notificationSettingsProvider;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 class AdminEmailAiSetup extends ConsumerStatefulWidget {
   const AdminEmailAiSetup({super.key});
@@ -219,11 +220,10 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                   'screenshots — configured here, nothing on the '
                   'command line.',
               actions: [
-                StatusPill(
-                    smtpConfigured
-                        ? 'mailbox saved · $smtpUser'
-                        : 'mailbox not saved',
-                    smtpConfigured ? cc.success : cc.error),
+                smtpConfigured
+                    ? StatusChip.confirmed(
+                        'Mailbox saved · $smtpUser')
+                    : const StatusChip.cancelled('Mailbox not saved'),
               ],
             ),
             const SizedBox(height: AppSpace.md),
@@ -360,13 +360,10 @@ class _AdminEmailAiSetupState extends ConsumerState<AdminEmailAiSetup> {
                         style:
                             AppType.eyebrow(color: cc.gold600)),
                     const Spacer(),
-                    StatusPill(
-                        aiConfigured
-                            ? 'key saved · $aiModel'
-                            : 'no key saved',
-                        aiConfigured
-                            ? cc.success
-                            : cc.textTertiary),
+                    aiConfigured
+                        ? StatusChip.confirmed(
+                            'Key saved · $aiModel')
+                        : const StatusChip.draft('No key saved'),
                   ]),
                   const SizedBox(height: AppSpace.sm),
                   Text(

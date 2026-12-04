@@ -30,6 +30,7 @@ import 'admin_providers.dart';
 import 'campaign_form_panel.dart';
 import 'campaign_routing_panel.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 /// Routing lives in its own staff-only collection (it must never ride
 /// on the publicly readable campaign document), so the console reads it
@@ -139,32 +140,60 @@ class _AdminMarketingSectionState
           ],
         ),
         const SizedBox(height: AppSpace.sm),
-        Wrap(spacing: 6, children: [
-          for (final f in ['all', 'live', 'draft', 'published', 'paused',
-            'archived'])
-            ChoiceChip(
-              label: Text(f, style: const TextStyle(fontSize: 12)),
-              selected: _filter == f,
-              onSelected: (_) => setState(() => _filter = f),
-            ),
-        ]),
+        // Status filter as the spec's segmented pill group (B2), with
+        // live counts — the same grammar as the Quotations list.
+        SegmentedFilter(
+          options: [
+            for (final (value, label) in const [
+              ('all', 'All'),
+              ('live', 'Live'),
+              ('draft', 'Draft'),
+              ('published', 'Published'),
+              ('paused', 'Paused'),
+              ('archived', 'Archived'),
+            ])
+              SegmentedOption(label,
+                  count: value == 'all'
+                      ? pages.length
+                      : value == 'live'
+                          ? pages.where((p) => p.liveNow).length
+                          : pages.where((p) => p.status == value).length),
+          ],
+          selectedIndex: const [
+            'all', 'live', 'draft', 'published', 'paused', 'archived'
+          ].indexOf(_filter),
+          onChanged: (i) => setState(() => _filter = const [
+                'all', 'live', 'draft', 'published', 'paused', 'archived'
+              ][i]),
+        ),
         const SizedBox(height: AppSpace.md),
         Expanded(
           child: visible.isEmpty
-              ? EmptyState(
-                  icon: Icons.campaign_outlined,
-                  title: 'No campaigns yet',
-                  message: 'The Saudi Promo Tickets page runs on its '
-                      'built-in defaults until you create its campaign '
-                      'here and take over the content.',
-                  action: _canManage
-                      ? FilledButton.icon(
-                          icon: const Icon(Icons.add, size: 17),
-                          label: const Text('Create Saudi Promo campaign'),
-                          onPressed: () => _createSaudiSeed(context),
-                        )
-                      : null,
-                )
+              // Two different empties (spec §3): no campaigns exist at
+              // all (offer the seed), or campaigns exist and the status
+              // filter is hiding them (no create action — it would
+              // invite a duplicate of a campaign that already exists).
+              ? (pages.isEmpty
+                  ? EmptyState.noneExist(
+                      icon: Icons.campaign_outlined,
+                      title: 'No campaigns yet',
+                      message: 'The Saudi Promo Tickets page runs on its '
+                          'built-in defaults until you create its campaign '
+                          'here and take over the content.',
+                      action: _canManage
+                          ? FilledButton.icon(
+                              icon: const Icon(Icons.add, size: 17),
+                              label:
+                                  const Text('Create Saudi Promo campaign'),
+                              onPressed: () => _createSaudiSeed(context),
+                            )
+                          : null,
+                    )
+                  : EmptyState.noMatch(
+                      title: 'No campaigns in this view',
+                      message: 'Campaigns exist, but none match the '
+                          '"$_filter" filter. Pick another filter above.',
+                    ))
               : ListView.separated(
                   itemCount: visible.length,
                   separatorBuilder: (_, _) =>
@@ -192,19 +221,9 @@ class _AdminMarketingSectionState
     }
     final r = _routingBySlug[p.slug];
     final ok = r != null && r.isConfigured;
-    final color = ok ? cc.success : cc.error;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        // ignore: deprecated_member_use
-        color: color.withOpacity(.10),
-        border: Border.all(color: color),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(ok ? 'ROUTED' : 'NO ROUTING',
-          style: AppType.bodySmall(color: color)
-              .copyWith(fontSize: 10, fontWeight: FontWeight.w700)),
-    );
+    return ok
+        ? const StatusChip.confirmed('Routed')
+        : const StatusChip.cancelled('No routing');
   }
 
   /// WHICH FORM THE PUBLIC PAGE WILL ACTUALLY DRAW — and a warning when
@@ -245,17 +264,8 @@ class _AdminMarketingSectionState
               'set up as "${r.serviceKey}". Open it and press Save — '
               'nothing else needs changing.'
           : 'The form a visitor to /promo/${p.slug} is asked to fill in.',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .10),
-          border: Border.all(color: color.withValues(alpha: .6)),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(label,
-            style: AppType.bodySmall(color: color)
-                .copyWith(fontSize: 10, fontWeight: FontWeight.w700)),
-      ),
+      child: StatusChip.custom(label,
+          foreground: color, background: color.withValues(alpha: .10)),
     );
   }
 
@@ -272,25 +282,14 @@ class _AdminMarketingSectionState
   }
 
   Widget _statusPill(MarketingPage p) {
-    final (label, color) = p.liveNow
-        ? ('LIVE', cc.success)
-        : switch (p.status) {
-            'draft' => ('DRAFT', cc.textTertiary),
-            'published' => ('SCHEDULED / WINDOW', cc.gold700),
-            'paused' => ('PAUSED', cc.error),
-            'archived' => ('ARCHIVED', cc.textTertiary),
-            _ => (p.status.toUpperCase(), cc.textSecondary),
-          };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .1),
-        border: Border.all(color: color.withValues(alpha: .5)),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(label,
-          style: AppType.eyebrow(color: color).copyWith(fontSize: 9)),
-    );
+    if (p.liveNow) return const StatusChip.confirmed('Live');
+    return switch (p.status) {
+      'draft' => const StatusChip.draft('Draft'),
+      'published' => const StatusChip.followUp('Scheduled / window'),
+      'paused' => const StatusChip.cancelled('Paused'),
+      'archived' => const StatusChip.draft('Archived'),
+      _ => StatusChip.draft(p.status),
+    };
   }
 
   Widget _pageCard(MarketingPage p) {
@@ -1367,7 +1366,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                     helperMaxLines: 3,
                     helperStyle: _fareMismatchHint(ctl) == null
                         ? null
-                        : const TextStyle(color: Color(0xFFB26A00)),
+                        : TextStyle(color: cc.warning),
                     isDense: true),
               ),
             ),

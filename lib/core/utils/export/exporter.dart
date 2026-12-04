@@ -5,6 +5,8 @@ import 'pdf_branding.dart';
 import 'pdf_deliver.dart';
 import 'xlsx.dart';
 
+export 'pdf_deliver.dart' show runPdfGuarded;
+
 /// The Excel download — a real `.xlsx`.
 ///
 /// ── WHY THIS IS NOT A CSV ANY MORE ─────────────────────────────────────

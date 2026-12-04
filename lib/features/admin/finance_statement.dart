@@ -15,6 +15,8 @@ import '../../data/import_dedupe.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/app_table.dart';
+import 'widgets/console_components.dart';
 
 /// Party account statements — agent (B2B) and customer (B2C), scoped
 /// to Visa services by default per the owner's directive. Available to
@@ -67,6 +69,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   String? _partyId;
   DateTimeRange? _range;
   bool _visasOnly = true;
+  // One import at a time: a second run started while the first is
+  // still posting races the per-row dedupe check — both runs see
+  // "not in ledger yet" and both post (audit H-14).
+  bool _importing = false;
 
   static final _d = DateFormat('d MMM yy');
   static final _n = NumberFormat('#,##0', 'en_PK');
@@ -191,16 +197,24 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             ),
             if (perms.can('post'))
               OutlinedButton.icon(
-                onPressed: () => _importVisaEntries(context),
+                onPressed:
+                    _importing ? null : () => _runImport(context),
                 icon: const Icon(Icons.upload_file, size: 16),
-                label: const Text('Import Visa Entries'),
+                label: Text(
+                    _importing ? 'Importing…' : 'Import Visa Entries'),
               ),
             const SizedBox(width: AppSpace.sm),
             if (party != null && perms.can('export')) ...[
-              IconButton(
-                tooltip: 'Export CSV',
-                icon: const Icon(Icons.table_view_outlined, size: 20),
-                onPressed: () => exportSheet(
+              // Labelled, not icon-only: three export doors sit side
+              // by side here (CSV / PDF in tab / Download), and an
+              // unlabelled glyph made the operator guess which was
+              // which.
+              Tooltip(
+                message: 'Export CSV',
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.table_view_outlined, size: 16),
+                  label: const Text('CSV'),
+                  onPressed: () => exportSheet(
                   // Slugged, like every other exportSheet caller:
                   // the raw party name produced extensionless files
                   // with spaces that some viewers refuse to open.
@@ -237,6 +251,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                       aging.join(' / '),
                     ],
                   ],
+                  ),
                 ),
               ),
               FilledButton.tonalIcon(
@@ -283,18 +298,18 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (widget.fixedParty == null) ...[
-              SegmentedButton<String>(
-                // Customers first: the business is B2C, and the daily
-                // screen must not open on the historical agent book.
-                segments: const [
-                  ButtonSegment(
-                      value: 'customer', label: Text('Customers')),
-                  ButtonSegment(
-                      value: 'agent', label: Text('B2B Agents')),
+              // The shared segmented filter (spec §3), same control
+              // the Quotations and Bookings registers use. Customers
+              // first: the business is B2C, and the daily screen must
+              // not open on the historical agent book.
+              SegmentedFilter(
+                options: const [
+                  SegmentedOption('Customers'),
+                  SegmentedOption('B2B Agents'),
                 ],
-                selected: {_type},
-                onSelectionChanged: (s) => setState(() {
-                  _type = s.first;
+                selectedIndex: _type == 'customer' ? 0 : 1,
+                onChanged: (i) => setState(() {
+                  _type = i == 0 ? 'customer' : 'agent';
                   _partyId = null;
                 }),
               ),
@@ -349,124 +364,148 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         ),
         const SizedBox(height: AppSpace.md),
         if (party == null)
-          Expanded(
-            child: Center(
-              child: Text(
-                  'Select a party to build their visa statement.',
-                  style:
-                      AppType.body(color: cc.textTertiary)),
+          const Expanded(
+            child: EmptyState.noneExist(
+              icon: Icons.description_outlined,
+              title: 'No party selected',
+              message: 'Select a customer or B2B agent above to '
+                  'build their statement.',
             ),
           )
         else ...[
-          // Summary chips.
+          // The statement's four figures as the shared KPI tiles
+          // (spec §3): label over a tabular value, same tile the
+          // dashboard uses — the hand-rolled chips read as a
+          // different product.
           Wrap(
             spacing: AppSpace.sm2,
             runSpacing: AppSpace.sm,
             children: [
-              _chip('Opening', 'Rs ${_rs(opening)}'),
-              _chip('Invoiced', 'Rs ${_rs(totalDebit)}'),
-              _chip(party.isReceivable ? 'Received' : 'Paid',
-                  'Rs ${_rs(totalCredit)}'),
-              _chip('Closing', 'Rs ${_rs(closing)}', strong: true),
+              StatCard(
+                  label: 'Opening', value: 'Rs ${_rs(opening)}'),
+              StatCard(
+                  label: 'Invoiced', value: 'Rs ${_rs(totalDebit)}'),
+              StatCard(
+                  label: party.isReceivable ? 'Received' : 'Paid',
+                  value: 'Rs ${_rs(totalCredit)}'),
+              StatCard(
+                  label: 'Closing', value: 'Rs ${_rs(closing)}'),
             ],
           ),
           const SizedBox(height: AppSpace.md),
+          // The shared table (spec §3): sticky header, "Showing
+          // X–Y of Z" pager, right-aligned tabular money. The old
+          // hand-rolled list had no header row at all — on a long
+          // statement the operator scrolled into bare numbers with
+          // nothing naming the columns. The table's own search only
+          // filters what is DISPLAYED; the CSV/PDF exports above
+          // still carry every line, exactly as before.
           Expanded(
-            child: lines.isEmpty
-                ? Center(
-                    child: Text(
-                        'No ${_visasOnly ? 'visa ' : ''}vouchers for '
-                        '${party.name} in this period.',
-                        style: AppType.bodySmall(
-                            color: cc.textTertiary)),
-                  )
-                : Container(
-                    decoration: BoxDecoration(
-                      color: cc.surface,
-                      borderRadius:
-                          BorderRadius.circular(AppRadius.md),
-                      border: Border.all(color: cc.ink100),
-                    ),
-                    child: ListView.separated(
-                      padding: const EdgeInsets.all(AppSpace.sm),
-                      itemCount: lines.length,
-                      separatorBuilder: (_, _) => Divider(
-                          height: 1, color: cc.ink50),
-                      itemBuilder: (context, i) {
-                        final l = lines[i];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpace.sm, vertical: 8),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 64,
-                                child: Text(_d.format(l.date),
-                                    style: AppType.bodySmall()
-                                        .copyWith(fontSize: 11.5)),
-                              ),
-                              SizedBox(
-                                width: 110,
-                                child: Text(l.voucherLabel,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppType.bodySmall()
-                                        .copyWith(
-                                            fontWeight:
-                                                FontWeight.w700,
-                                            fontSize: 11.5)),
-                              ),
-                              Expanded(
-                                child: Text(
-                                    '${l.ref.isEmpty ? '' : '${l.ref} · '}'
-                                    '${l.details}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppType.bodySmall()
-                                        .copyWith(fontSize: 11.5)),
-                              ),
-                              SizedBox(
-                                width: 84,
-                                child: Text(
-                                    l.debit == 0
-                                        ? ''
-                                        : _rs(l.debit),
-                                    textAlign: TextAlign.right,
-                                    style: AppType.bodySmall()
-                                        .copyWith(fontSize: 11.5)),
-                              ),
-                              SizedBox(
-                                width: 84,
-                                child: Text(
-                                    l.credit == 0
-                                        ? ''
-                                        : _rs(l.credit),
-                                    textAlign: TextAlign.right,
-                                    style: AppType.bodySmall(
-                                            color:
-                                                cc.success)
-                                        .copyWith(fontSize: 11.5)),
-                              ),
-                              SizedBox(
-                                width: 92,
-                                child: Text(_rs(l.balance),
-                                    textAlign: TextAlign.right,
-                                    style: AppType.bodySmall()
-                                        .copyWith(
-                                            fontWeight:
-                                                FontWeight.w800,
-                                            fontSize: 11.5)),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+            child: AppTable<StatementLine>(
+              rows: lines,
+              rowId: (l) =>
+                  '${l.date.millisecondsSinceEpoch}|${l.ref}|'
+                  '${l.debit}|${l.credit}|${l.balance}',
+              searchHint: 'Search vouchers',
+              pageSize: 25,
+              stickyHeader: true,
+              emptyTitle: 'No vouchers in this period',
+              emptyHint: 'No ${_visasOnly ? 'visa ' : ''}vouchers '
+                  'for ${party.name} in this period. Try a wider '
+                  'date range'
+                  '${_visasOnly ? ' or turn off Visas only' : ''}.',
+              columns: [
+                AppColumn<StatementLine>(
+                  id: 'date',
+                  label: 'Date',
+                  width: 86,
+                  text: (l) => _d.format(l.date),
+                  sortKey: (l) => l.date,
+                ),
+                AppColumn<StatementLine>(
+                  id: 'voucher',
+                  label: 'Voucher',
+                  width: 120,
+                  text: (l) => l.voucherLabel,
+                  cell: (ctx, l) => Text(l.voucherLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodyDense(
+                              color: cc.textPrimary)
+                          .copyWith(fontWeight: FontWeight.w700)),
+                ),
+                AppColumn<StatementLine>(
+                  id: 'ref',
+                  label: 'Ref',
+                  width: 130,
+                  text: (l) => l.ref,
+                ),
+                AppColumn<StatementLine>(
+                  id: 'details',
+                  label: 'Details',
+                  flex: 3,
+                  text: (l) => l.details,
+                ),
+                AppColumn<StatementLine>(
+                  id: 'debit',
+                  label: 'Debit',
+                  numeric: true,
+                  width: 110,
+                  text: (l) => l.debit == 0 ? '' : _rs(l.debit),
+                  sortKey: (l) => l.debit,
+                ),
+                AppColumn<StatementLine>(
+                  id: 'credit',
+                  label: 'Credit',
+                  numeric: true,
+                  width: 110,
+                  text: (l) => l.credit == 0 ? '' : _rs(l.credit),
+                  sortKey: (l) => l.credit,
+                  // Money in stays green, as the old list had it —
+                  // the desk reads direction by colour before it
+                  // reads the digits.
+                  cell: (ctx, l) => Text(
+                      l.credit == 0 ? '' : _rs(l.credit),
+                      style: AppType.bodyDense(color: cc.success)
+                          .copyWith(fontFeatures: const [
+                        FontFeature.tabularFigures()
+                      ])),
+                ),
+                AppColumn<StatementLine>(
+                  id: 'balance',
+                  label: 'Balance',
+                  numeric: true,
+                  width: 120,
+                  text: (l) => _rs(l.balance),
+                  sortKey: (l) => l.balance,
+                  cell: (ctx, l) => Text(_rs(l.balance),
+                      style: AppType.bodyDense(
+                              color: cc.textPrimary)
+                          .copyWith(
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: const [
+                            FontFeature.tabularFigures()
+                          ])),
+                ),
+              ],
+            ),
           ),
         ],
       ],
     );
+  }
+
+  /// Busy-guarded entry to the import: the button disables while a
+  /// run is in flight so two concurrent runs can never race the
+  /// dedupe check into duplicate sale vouchers (audit H-14).
+  Future<void> _runImport(BuildContext context) async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      await _importVisaEntries(context);
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
   }
 
   /// Bulk-imports visa sale entries from CSV, one voucher per
@@ -566,6 +605,12 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
 
     final perms = ref.read(finPermsProvider);
     final repo = ref.read(adminRepoProvider);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Importing ${rows.length - start} visa '
+              'entries — please wait.'),
+          duration: const Duration(seconds: 30)));
+    }
     await seedDefaultAccounts();
     final tally = ImportTally();
     final db = FirebaseFirestore.instance;
@@ -670,33 +715,6 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           FilledButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Done')),
-        ],
-      ),
-    );
-  }
-
-  Widget _chip(String label, String value, {bool strong = false}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md, vertical: 8),
-      decoration: BoxDecoration(
-        color: strong ? cc.gold100 : cc.ink50,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(
-            color: strong ? cc.gold300 : cc.ink100),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label.toUpperCase(),
-              style: AppType.eyebrow(color: cc.textTertiary)
-                  .copyWith(fontSize: 8.5, letterSpacing: 1.4)),
-          Text(value,
-              style: AppType.h3().copyWith(
-                  fontSize: strong ? 16 : 14,
-                  color: strong
-                      ? cc.ink500
-                      : cc.textPrimary)),
         ],
       ),
     );

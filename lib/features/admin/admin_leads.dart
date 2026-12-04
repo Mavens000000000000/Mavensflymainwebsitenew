@@ -23,6 +23,7 @@ import 'booking_detail.dart' show showBookingDetail;
 import 'booking_quick_add.dart';
 import 'booking_repo.dart';
 import '../../core/marketing/attribution_labels.dart';
+import '../../core/utils/app_messenger.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/import_preview.dart';
 import '../../data/models/cms_models.dart';
@@ -32,6 +33,7 @@ import 'admin_invoices.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
+import 'widgets/console_components.dart';
 
 final _fmt = DateFormat('d MMM, h:mm a');
 String _when(DateTime? dt) => dt == null ? '—' : _fmt.format(dt);
@@ -1035,7 +1037,8 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
         ]
     ];
     if (pdf) {
-      await exportPdf('Leads & CRM Report', headers, rows);
+      await runPdfGuarded(
+          () => exportPdf('Leads & CRM Report', headers, rows));
     } else {
       await exportSheet(
           'mavensfly-leads-${DateTime.now().toString().substring(0, 10)}.csv',
@@ -1347,14 +1350,26 @@ class _LeadDetailDialogState extends ConsumerState<LeadDetailDialog> {
                 value: lead.valuePkr == 0 ? '' : '${lead.valuePkr}',
                 hint: 'What this is worth if it closes — an estimate is '
                     'worth more than a blank',
-                onSave: (v) {
+                onSave: (v) async {
                   // Typed as "450,000" or "450000" or "Rs 450,000" — a
                   // person entering money should not have to think about
-                  // which.
-                  final n = int.tryParse(
-                          v.replaceAll(RegExp(r'[^0-9]'), '')) ??
-                      0;
-                  return repo.setLeadFields(lead, {'valuePkr': n},
+                  // which. The Rs prefix is stripped, then the one
+                  // money parser reads it: the old all-non-digit strip
+                  // turned "450,000.50" into 45000050 and garbage
+                  // into a silent 0 (audit M-7). An amount that
+                  // cannot be read is refused out loud, and nothing
+                  // is written.
+                  final cleaned = v.replaceFirst(
+                      RegExp(r'^\s*Rs\.?\s*', caseSensitive: false), '');
+                  final parsed = parseMoneyInput(cleaned);
+                  if (!parsed.isValid) {
+                    showRootSnack(
+                        'Deal value not saved: ${parsed.error}',
+                        error: true);
+                    return;
+                  }
+                  final n = parsed.value ?? 0;
+                  await repo.setLeadFields(lead, {'valuePkr': n},
                       logAs: n == 0
                           ? 'Deal value cleared'
                           : 'Deal value ${rs(n)}');

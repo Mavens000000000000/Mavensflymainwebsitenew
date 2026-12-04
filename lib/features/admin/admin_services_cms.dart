@@ -12,6 +12,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/seed_frontend_data.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 /// Category → Service → Rate options manager.
 /// Example: Umrah Visa → Saudi Umrah Visa → 10/15/28/90-day/1-year rates.
@@ -44,129 +45,131 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
         .where((r) => r.serviceId == _serviceId)
         .toList(growable: false);
 
+    // The three levels, built once so the wide row and the narrow
+    // stack below render the identical columns.
+    final categoriesColumn = _EntityColumn<ServiceCategory>(
+      title: 'Categories',
+      items: categories,
+      selectedId: _categoryId,
+      idOf: (c) => c.id,
+      labelOf: (c) => c.title,
+      detailOf: (c) =>
+          '${Department.byId(c.dept).label}'
+          '${c.enabled ? '' : ' · hidden'}',
+      enabledOf: (c) => c.enabled,
+      orderOf: (c) => c.order,
+      collection: 'categories',
+      onSelect: (id) => setState(() {
+        _categoryId = id;
+        _serviceId = null;
+      }),
+      onAddEdit: (existing) => _editCategory(context, repo, existing),
+    );
+    final servicesColumn = _categoryId == null
+        ? Center(
+            child:
+                Text('Select a category', style: AppType.bodySmall()))
+        : _EntityColumn<ServiceItem>(
+            title: 'Services',
+            items: catServices,
+            selectedId: _serviceId,
+            idOf: (s) => s.id,
+            labelOf: (s) => s.title,
+            detailOf: (s) => s.enabled ? '' : 'hidden',
+            enabledOf: (s) => s.enabled,
+            orderOf: (s) => s.order,
+            collection: 'services',
+            onSelect: (id) => setState(() => _serviceId = id),
+            onAddEdit: (existing) =>
+                _editService(context, repo, _categoryId!, existing),
+          );
+    final ratesColumn = _serviceId == null
+        ? Center(
+            child: Text('Select a service', style: AppType.bodySmall()))
+        : _EntityColumn<RateOption>(
+            title: 'Rate options',
+            items: svcRates,
+            selectedId: null,
+            idOf: (r) => r.id,
+            labelOf: (r) => r.label,
+            detailOf: (r) =>
+                '${formatPkr(r.pricePkr)}'
+                '${r.detail.isEmpty ? '' : ' · ${r.detail}'}'
+                '${r.enabled ? '' : ' · hidden'}',
+            enabledOf: (r) => r.enabled,
+            orderOf: (r) => r.order,
+            collection: 'rates',
+            onSelect: (_) {},
+            onAddEdit: (existing) =>
+                _editRate(context, repo, _serviceId!, existing),
+          );
+
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Services & Rates', style: AppType.h2Page()),
-                  const SizedBox(height: 4),
-                  Text(
-                      'Categories › services › rate options. Everything '
-                      'here shows live on the public site (Services '
-                      'pages).',
-                      style: AppType.bodySmall()),
-                ],
+          SectionToolbar(
+            title: 'Services & Rates',
+            subtitle: 'Categories › services › rate options. Everything '
+                'here shows live on the public site (Services pages).',
+            count: categories.length,
+            actions: [
+              OutlinedButton.icon(
+                onPressed: () => _import(context),
+                icon: const Icon(Icons.upload_file_outlined, size: 16),
+                label: const Text('Import Excel'),
               ),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => _import(context),
-              icon: const Icon(Icons.upload_file_outlined, size: 16),
-              label: const Text('Import Excel'),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            OutlinedButton.icon(
-              onPressed: () =>
-                  _export(categories, services, rates),
-              icon: const Icon(Icons.grid_on, size: 16),
-              label: const Text('Excel'),
-            ),
-            if (categories.isEmpty) ...[
-              const SizedBox(width: AppSpace.sm),
-              FilledButton.icon(
-                onPressed: () async {
-                  final n = await seedFrontendData();
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        content: Text('$n records imported from the '
-                            'website content.')));
-                  }
-                },
-                icon: const Icon(Icons.cloud_download_outlined,
-                    size: 16),
-                label: const Text('Import website content'),
+              OutlinedButton.icon(
+                onPressed: () => _export(categories, services, rates),
+                icon: const Icon(Icons.grid_on, size: 16),
+                label: const Text('Excel'),
               ),
+              if (categories.isEmpty)
+                FilledButton.icon(
+                  onPressed: () async {
+                    final n = await seedFrontendData();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text('$n records imported from the '
+                              'website content.')));
+                    }
+                  },
+                  icon: const Icon(Icons.cloud_download_outlined,
+                      size: 16),
+                  label: const Text('Import website content'),
+                ),
             ],
-          ]),
+          ),
           const SizedBox(height: AppSpace.md),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _EntityColumn<ServiceCategory>(
-                    title: 'Categories',
-                    items: categories,
-                    selectedId: _categoryId,
-                    idOf: (c) => c.id,
-                    labelOf: (c) => c.title,
-                    detailOf: (c) =>
-                        '${Department.byId(c.dept).label}'
-                        '${c.enabled ? '' : ' · hidden'}',
-                    enabledOf: (c) => c.enabled,
-                    orderOf: (c) => c.order,
-                    collection: 'categories',
-                    onSelect: (id) => setState(() {
-                      _categoryId = id;
-                      _serviceId = null;
-                    }),
-                    onAddEdit: (existing) =>
-                        _editCategory(context, repo, existing),
-                  ),
-                ),
-                const VerticalDivider(width: AppSpace.lg * 2),
-                Expanded(
-                  child: _categoryId == null
-                      ? Center(
-                          child: Text('Select a category',
-                              style: AppType.bodySmall()))
-                      : _EntityColumn<ServiceItem>(
-                          title: 'Services',
-                          items: catServices,
-                          selectedId: _serviceId,
-                          idOf: (s) => s.id,
-                          labelOf: (s) => s.title,
-                          detailOf: (s) => s.enabled ? '' : 'hidden',
-                          enabledOf: (s) => s.enabled,
-                          orderOf: (s) => s.order,
-                          collection: 'services',
-                          onSelect: (id) =>
-                              setState(() => _serviceId = id),
-                          onAddEdit: (existing) => _editService(
-                              context, repo, _categoryId!, existing),
-                        ),
-                ),
-                const VerticalDivider(width: AppSpace.lg * 2),
-                Expanded(
-                  child: _serviceId == null
-                      ? Center(
-                          child: Text('Select a service',
-                              style: AppType.bodySmall()))
-                      : _EntityColumn<RateOption>(
-                          title: 'Rate options',
-                          items: svcRates,
-                          selectedId: null,
-                          idOf: (r) => r.id,
-                          labelOf: (r) => r.label,
-                          detailOf: (r) =>
-                              '${formatPkr(r.pricePkr)}'
-                              '${r.detail.isEmpty ? '' : ' · ${r.detail}'}'
-                              '${r.enabled ? '' : ' · hidden'}',
-                          enabledOf: (r) => r.enabled,
-                          orderOf: (r) => r.order,
-                          collection: 'rates',
-                          onSelect: (_) {},
-                          onAddEdit: (existing) => _editRate(
-                              context, repo, _serviceId!, existing),
-                        ),
-                ),
-              ],
-            ),
+            child: LayoutBuilder(builder: (context, box) {
+              // Wide: the three levels side by side. Narrow (phone):
+              // they stack, each with a bounded height so its list
+              // still scrolls instead of squeezing three columns
+              // into 390px.
+              if (box.maxWidth >= 900) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: categoriesColumn),
+                    const VerticalDivider(width: AppSpace.lg * 2),
+                    Expanded(child: servicesColumn),
+                    const VerticalDivider(width: AppSpace.lg * 2),
+                    Expanded(child: ratesColumn),
+                  ],
+                );
+              }
+              return SingleChildScrollView(
+                child: Column(children: [
+                  SizedBox(height: 320, child: categoriesColumn),
+                  const Divider(height: AppSpace.lg),
+                  SizedBox(height: 320, child: servicesColumn),
+                  const Divider(height: AppSpace.lg),
+                  SizedBox(height: 320, child: ratesColumn),
+                ]),
+              );
+            }),
           ),
         ],
       ),
@@ -433,11 +436,14 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                 decoration: const InputDecoration(
                     labelText: 'Label (e.g. 28 Days Visa)')),
             const SizedBox(height: AppSpace.md),
-            TextField(
+            // The shared money field: "45,000" previews and saves
+            // as 45000. The old plain field fed `int.tryParse ?? 0`
+            // at save — a comma-typed rate published as Rs 0
+            // (audit F-11).
+            MoneyField(
                 controller: price,
-                keyboardType: TextInputType.number,
-                decoration:
-                    const InputDecoration(labelText: 'Price PKR')),
+                label: 'Price PKR',
+                hintText: 'e.g. 45,000'),
             const SizedBox(height: AppSpace.md),
             TextField(
                 controller: detail,
@@ -451,6 +457,15 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
               child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
+              // A price that cannot be read blocks the save with
+              // the reason — it never becomes a published Rs 0.
+              final parsedPrice = parseMoneyInput(price.text);
+              if (!parsedPrice.isValid) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    backgroundColor: cc.error,
+                    content: Text('Price PKR: ${parsedPrice.error}')));
+                return;
+              }
               final saved = await runGuarded(
                   context,
                   () => repo.saveDoc(
@@ -459,7 +474,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                   RateOption(
                     serviceId: serviceId,
                     label: label.text.trim(),
-                    pricePkr: int.tryParse(price.text.trim()) ?? 0,
+                    pricePkr: parsedPrice.value ?? 0,
                     detail: detail.text.trim(),
                     order: existing?.order ?? DateTime.now().millisecondsSinceEpoch ~/ 1000,
                     enabled: existing?.enabled ?? true,
@@ -524,9 +539,11 @@ class _EntityColumn<T> extends ConsumerWidget {
         const SizedBox(height: AppSpace.sm),
         Expanded(
           child: items.isEmpty
-              ? Center(
-                  child:
-                      Text('Nothing yet — add one.', style: AppType.bodySmall()))
+              ? const EmptyState.noneExist(
+                  icon: Icons.inbox_outlined,
+                  title: 'Nothing yet',
+                  message: 'Use the + above to add the first one.',
+                )
               : ListView.separated(
                   itemCount: items.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 6),

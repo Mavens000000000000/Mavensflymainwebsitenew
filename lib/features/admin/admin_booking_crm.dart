@@ -33,6 +33,7 @@ import 'booking_quick_add.dart';
 import 'booking_reports_panel.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
+import 'widgets/console_components.dart';
 
 /// The saved views the tiles open. Each is a QUESTION, and each can be
 /// answered with an empty list — that is what makes it a tile.
@@ -213,6 +214,20 @@ Color stageColour(BookingStage s) => switch (s) {
       _ => cc.gold700,
     };
 
+/// The stage as the redesign spec's chip (dot + label, spec pairs).
+/// Colours stay in the families [stageColour] already used — ice for
+/// in-flight stages, green for done, grey for parked, red for
+/// cancelled — so the board reads exactly as before, in the shared
+/// grammar.
+Widget stageChip(BookingStage s) => switch (s) {
+      BookingStage.cancelled => StatusChip.cancelled(s.label),
+      BookingStage.completed ||
+      BookingStage.ready =>
+        StatusChip.confirmed(s.label),
+      BookingStage.onHold => StatusChip.draft(s.label),
+      _ => StatusChip.sent(s.label),
+    };
+
 class AdminBookingCrmSection extends ConsumerStatefulWidget {
   const AdminBookingCrmSection({super.key});
   @override
@@ -295,21 +310,13 @@ class _AdminBookingCrmSectionState
               'the customer travels.',
           count: mine.length,
           actions: [
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(
-                    value: false,
-                    icon: Icon(Icons.view_list_outlined, size: 16),
-                    label: Text('List')),
-                ButtonSegment(
-                    value: true,
-                    icon: Icon(Icons.calendar_month_outlined, size: 16),
-                    label: Text('Calendar')),
+            SegmentedFilter(
+              options: const [
+                SegmentedOption('List'),
+                SegmentedOption('Calendar'),
               ],
-              selected: {_calendar},
-              showSelectedIcon: false,
-              onSelectionChanged: (v) =>
-                  setState(() => _calendar = v.first),
+              selectedIndex: _calendar ? 1 : 0,
+              onChanged: (i) => setState(() => _calendar = i == 1),
             ),
             const SizedBox(width: AppSpace.sm),
             OutlinedButton.icon(
@@ -352,6 +359,7 @@ class _AdminBookingCrmSectionState
                 children: [
                   AppTable<ConfirmedBooking>(
                     stateKey: 'booking-crm',
+                    stickyHeader: true,
                     rows: rows,
                     rowId: (b) => b.number,
                     columns: bookingCrmColumns(now, invoices),
@@ -558,10 +566,10 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       width: 132,
       text: (b) => b.stage.label,
       cell: (context, b) => Row(mainAxisSize: MainAxisSize.min, children: [
-        StatusPill(b.stage.label, stageColour(b.stage)),
+        stageChip(b.stage),
         if (b.isTravelReady) ...[
           const SizedBox(width: 4),
-          StatusPill('READY', cc.success),
+          const StatusChip.confirmed('READY'),
         ],
       ]),
     ),
@@ -713,9 +721,9 @@ Widget bookingCrmPeek(
       Text(b.number, style: AppType.labelSmall()),
       const SizedBox(height: AppSpace.sm),
       Wrap(spacing: 4, runSpacing: 4, children: [
-        StatusPill(b.stage.label, stageColour(b.stage)),
+        stageChip(b.stage),
         if (b.isTravelReady)
-          StatusPill('READY', cc.success),
+          const StatusChip.confirmed('READY'),
         for (final c in b.components)
           StatusPill(bookingSpecFor(c.kind).label,
               cc.textTertiary),

@@ -9,7 +9,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
@@ -20,8 +19,7 @@ import '../../data/models/sheet_connection.dart';
 import '../../data/sheets/sheets_sync.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
-
-final _fmt = DateFormat('d MMM, h:mm a');
+import 'widgets/console_components.dart';
 
 class AdminSheetsSection extends ConsumerStatefulWidget {
   const AdminSheetsSection({super.key});
@@ -246,7 +244,7 @@ class _AdminSheetsSectionState
             const SizedBox(height: AppSpace.md),
             Expanded(
               child: list.isEmpty
-                  ? EmptyState(
+                  ? EmptyState.noneExist(
                       icon: Icons.table_chart_outlined,
                       title: 'No sheets connected yet',
                       message:
@@ -311,18 +309,20 @@ class _AdminSheetsSectionState
                   overflow: TextOverflow.ellipsis,
                   style: AppType.h3().copyWith(fontSize: 15))),
           const SizedBox(width: 8),
-          StatusPill(
-              c.enabled ? (c.autoSync ? 'auto-sync' : 'manual') : 'off',
-              c.enabled ? cc.success : cc.textTertiary),
+          c.enabled
+              ? (c.autoSync
+                  ? const StatusChip.confirmed('Auto-sync')
+                  : const StatusChip.sent('Manual'))
+              : const StatusChip.draft('Off'),
           const SizedBox(width: 6),
           // Health is a VERIFIED fact, not a saved form: CONNECTED only
           // after a sync actually read the sheet and came back clean.
           if (hasError)
-            StatusPill('sync error', cc.error)
+            const StatusChip.cancelled('Sync error')
           else if (c.lastSyncAt == null)
-            StatusPill('never synced', cc.textTertiary)
+            const StatusChip.draft('Never synced')
           else
-            StatusPill('connected', cc.success),
+            const StatusChip.confirmed('Connected'),
         ]),
         subtitle: Text(
           [
@@ -334,7 +334,7 @@ class _AdminSheetsSectionState
                   '${c.lastUnusable != 0 ? ', ${c.lastUnusable} unusable' : ''}',
             c.lastSyncAt == null
                 ? 'never synced'
-                : 'last sync ${_fmt.format(c.lastSyncAt!)}',
+                : 'last sync ${momentOf(c.lastSyncAt)}',
             if (hasError) c.lastError,
           ].join(' · '),
           maxLines: 2,

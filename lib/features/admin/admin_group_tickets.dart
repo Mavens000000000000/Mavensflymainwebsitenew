@@ -22,6 +22,7 @@ import '../../data/models/group_ticket.dart';
 import '../../data/models/permissions.dart' show staffCan;
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart';
 
 final _money = NumberFormat('#,##0');
 
@@ -32,6 +33,16 @@ Color _ticketStatusColor(String s) => switch (s) {
       _ => StatusTone.good,
     }
         .color;
+
+/// The tile's status chip, on the redesign spec's five pairs
+/// (spec §3) — the same tone mapping [_ticketStatusColor] gives the
+/// leading icon, so chip and icon never disagree.
+StatusChip _ticketStatusChip(String s) => switch (s) {
+      'filling' => StatusChip.followUp(GroupTicket.statusLabel(s)),
+      'soldOut' => StatusChip.cancelled(GroupTicket.statusLabel(s)),
+      'closed' => StatusChip.draft(GroupTicket.statusLabel(s)),
+      _ => StatusChip.confirmed(GroupTicket.statusLabel(s)),
+    };
 
 class AdminGroupTicketsSection extends ConsumerStatefulWidget {
   const AdminGroupTicketsSection({super.key});
@@ -148,6 +159,26 @@ class _AdminGroupTicketsSectionState
                 ],
               ),
               const SizedBox(height: AppSpace.md),
+              // Status is a segmented pill group (spec §3, the B4
+              // pattern) replacing the Status dropdown: All + every
+              // status, each with its live count from the unfiltered
+              // rows — the same numbers the StatCards above read, so
+              // the two never disagree. Type stays a select.
+              SegmentedFilter(
+                options: [
+                  SegmentedOption('All', count: all.length),
+                  for (final s in GroupTicket.statuses)
+                    SegmentedOption(GroupTicket.statusLabel(s),
+                        count:
+                            all.where((t) => t.status == s).length),
+                ],
+                selectedIndex: _status == null
+                    ? 0
+                    : GroupTicket.statuses.indexOf(_status!) + 1,
+                onChanged: (i) => setState(() =>
+                    _status = i == 0 ? null : GroupTicket.statuses[i - 1]),
+              ),
+              const SizedBox(height: AppSpace.sm),
               Wrap(
                 spacing: AppSpace.sm,
                 runSpacing: AppSpace.sm,
@@ -164,21 +195,19 @@ class _AdminGroupTicketsSectionState
                     display: (t) => t?.label ?? 'All',
                     onChanged: (v) => setState(() => _tripType = v),
                   ),
-                  FilterDropdown<String?>(
-                    label: 'Status',
-                    value: _status,
-                    items: const [null, ...GroupTicket.statuses],
-                    display: (s) =>
-                        s == null ? 'All' : GroupTicket.statusLabel(s),
-                    onChanged: (v) => setState(() => _status = v),
-                  ),
                 ],
               ),
               const SizedBox(height: AppSpace.md),
-              if (tickets.isEmpty)
+              // Two different empties (spec §3, S2 rule): nothing
+              // exists yet (create action belongs here) vs rows
+              // exist but the search/filters hide them (no create
+              // action — offering one invites duplicates). The old
+              // single state showed "Add first group" even when a
+              // filter was hiding real inventory.
+              if (all.isEmpty)
                 SizedBox(
                   height: 300,
-                  child: EmptyState(
+                  child: EmptyState.noneExist(
                     icon: Icons.airplane_ticket_outlined,
                     title: 'No group tickets yet',
                     message:
@@ -189,6 +218,18 @@ class _AdminGroupTicketsSectionState
                       icon: const Icon(Icons.add, size: 18),
                       label: const Text('Add first group'),
                     ),
+                  ),
+                )
+              else if (tickets.isEmpty)
+                const SizedBox(
+                  height: 300,
+                  child: EmptyState.noMatch(
+                    icon: Icons.airplane_ticket_outlined,
+                    title: 'No group tickets match',
+                    message:
+                        'Group tickets exist, but the current search '
+                        'or filters hide them. Clear a filter above '
+                        'to see more.',
                   ),
                 )
               else
@@ -237,13 +278,12 @@ class _AdminGroupTicketsSectionState
                 style: AppType.h3().copyWith(fontSize: 15)),
           ),
           const SizedBox(width: 8),
-          StatusPill(GroupTicket.statusLabel(t.status),
-              _ticketStatusColor(t.status)),
+          _ticketStatusChip(t.status),
           const SizedBox(width: 6),
-          StatusPill(t.tripType.label, cc.textTertiary),
+          StatusChip.draft(t.tripType.label),
           if (!t.enabled) ...[
             const SizedBox(width: 6),
-            StatusPill('hidden', cc.error),
+            const StatusChip.cancelled('hidden'),
           ],
         ]),
         subtitle: Text(
@@ -360,7 +400,7 @@ class _AdminGroupTicketsSectionState
       'Type', 'Airline', 'Route', 'Departs', 'Returns', 'Class',
       'Baggage', 'Seats', if (seesCost) 'Cost', 'Price', 'Status'
     ];
-    return exportPdf('Group Tickets Inventory', headers, [
+    return runPdfGuarded(() => exportPdf('Group Tickets Inventory', headers, [
       for (final t in tickets)
         [
           t.tripType.label,
@@ -375,7 +415,7 @@ class _AdminGroupTicketsSectionState
           '${t.currency} ${_money.format(t.sellingPrice)}',
           GroupTicket.statusLabel(t.status),
         ]
-    ]);
+    ]));
   }
 
   Future<void> _import(BuildContext context) {
@@ -789,20 +829,22 @@ class _GroupTicketEditorState
               Row(children: [
                 if (seesCost) ...[
                   Expanded(
-                    child: TextField(
+                    // The shared money field: "45,000" previews and
+                    // saves as 45000. The old plain field fed
+                    // `int.tryParse ?? 0` at save — a comma-typed
+                    // price published as Rs 0 (audit F-11).
+                    child: MoneyField(
                         controller: _cost,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Cost price (internal)')),
+                        label: 'Cost price (internal)',
+                        hintText: 'e.g. 45,000'),
                   ),
                   const SizedBox(width: AppSpace.sm),
                 ],
                 Expanded(
-                  child: TextField(
+                  child: MoneyField(
                       controller: _sell,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                          labelText: 'Selling price *')),
+                      label: 'Selling price *',
+                      hintText: 'e.g. 52,000'),
                 ),
                 const SizedBox(width: AppSpace.sm),
                 SizedBox(
@@ -848,8 +890,32 @@ class _GroupTicketEditorState
                           'Add at least one flight segment.')));
               return;
             }
+            // Every number goes through the one money parser: a
+            // comma-typed price saves as its real value, and text
+            // that cannot be read blocks the save with the reason
+            // named. The old `int.tryParse ?? 0` silently published
+            // Rs 0 prices (audit F-11) and flipped a group to
+            // soldOut on a seats typo (M-6).
+            int? wholeField(TextEditingController c, String label) {
+              final p = parseMoneyInput(c.text);
+              if (!p.isValid) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    backgroundColor: cc.error,
+                    content: Text('$label: ${p.error}')));
+                return null;
+              }
+              return p.value ?? 0;
+            }
+
             final seatsAvailable =
-                int.tryParse(_seatsAvailable.text) ?? 0;
+                wholeField(_seatsAvailable, 'Seats available');
+            if (seatsAvailable == null) return;
+            final seatsTotal = wholeField(_seatsTotal, 'Seats total');
+            if (seatsTotal == null) return;
+            final costPrice = wholeField(_cost, 'Cost price');
+            if (costPrice == null) return;
+            final sellingPrice = wholeField(_sell, 'Selling price');
+            if (sellingPrice == null) return;
             // Seats gone → sold out automatically; seats added back to
             // a sold-out group → available again. 'closed' stays manual.
             final status = _status == 'closed'
@@ -863,10 +929,10 @@ class _GroupTicketEditorState
               airline: segments.first.airline,
               cabinClass: _cabin,
               baggage: _baggage.text.trim(),
-              seatsTotal: int.tryParse(_seatsTotal.text) ?? 0,
+              seatsTotal: seatsTotal,
               seatsAvailable: seatsAvailable,
-              costPrice: int.tryParse(_cost.text) ?? 0,
-              sellingPrice: int.tryParse(_sell.text) ?? 0,
+              costPrice: costPrice,
+              sellingPrice: sellingPrice,
               currency: _currency.text.trim().isEmpty
                   ? 'PKR'
                   : _currency.text.trim(),
