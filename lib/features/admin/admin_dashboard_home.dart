@@ -13,17 +13,33 @@ import '../../data/models/procurement.dart';
 import '../../data/seed_frontend_data.dart';
 import 'admin_hotel_desk.dart';
 import 'admin_providers.dart';
-import 'dashboard/dashboard_kpi_card.dart';
+import 'booking_quick_add.dart';
 import 'dashboard/dashboard_panel.dart';
 import 'dashboard/dashboard_progress_bar.dart';
 import 'dashboard/dashboard_section_header.dart';
+import 'quotation/admin_quotation_builder.dart';
+import 'quotation/quotation_new_flow.dart';
 import 'widgets/admin_ui.dart';
 
 final _fmt = DateFormat('d MMM, h:mm a');
 
 /// Department-aware KPI dashboard + follow-ups due + team activity feed.
 class AdminDashboardHome extends ConsumerWidget {
-  const AdminDashboardHome({super.key});
+  const AdminDashboardHome(
+      {super.key, this.onOpenSection, this.canOpenSection});
+
+  /// Jump to another console section by its exact sidebar label
+  /// (redesign B1.1). Supplied by admin_dashboard.dart, which owns
+  /// section switching; null anywhere else, and every jump
+  /// affordance here then renders exactly as it did before B1.1.
+  final void Function(String label)? onOpenSection;
+
+  /// Whether [onOpenSection] can actually reach a label for this
+  /// login — the same permission-filtered list the sidebar renders,
+  /// so a Review button never promises a section this user cannot
+  /// open. Null = no gating information; buttons then follow
+  /// [onOpenSection] alone.
+  final bool Function(String label)? canOpenSection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,6 +89,28 @@ class AdminDashboardHome extends ConsumerWidget {
             .length;
         final paymentPending =
             scoped.where((l) => l.paymentPending).length;
+        // Redesign B3 (spec §4.1) derived counts — all from the same
+        // scoped lead list above; no new providers, no new reads.
+        final quotedCount = count(LeadStatus.quoted);
+        final freshCount = count(LeadStatus.fresh);
+        final unassignedFresh = scoped
+            .where((l) =>
+                l.assignedTo.isEmpty && l.status == LeadStatus.fresh)
+            .length;
+        final inquiryCount =
+            scoped.where((l) => l.kind == LeadKind.inquiry).length;
+        final bookingCount =
+            scoped.where((l) => l.kind == LeadKind.booking).length;
+        // The accounts gate, named once: the Accounts Pulse strip and
+        // the B3 Collection card share it, so the two can never drift
+        // into showing money to different logins.
+        final canSeeAccounts = me != null &&
+            (me.department == Department.superAdmin ||
+                me.role == StaffRole.systemAdmin.id ||
+                (me.department == Department.accounts &&
+                    staffCan(me, 'accounts.view')));
+        final canSeeProcurement =
+            me != null && staffCan(me, 'procurement.view');
 
         // Staff-wise performance from lead assignments.
         final byStaff = <String, ({int total, int won, int open})>{};
@@ -139,263 +177,301 @@ class AdminDashboardHome extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Gradient greeting hero — the console's signature moment.
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.xl, vertical: AppSpace.xl),
-                decoration: BoxDecoration(
-                  // Deliberately `AppColors` and not `cc`: this banner
-                  // is a BRAND surface, dark in both console
-                  // brightnesses exactly like the navigation rail, and
-                  // its label is white on it either way. Resolving it
-                  // through the palette would invert it into a
-                  // near-white slab with white type on it.
-                  gradient: const LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [
-                      AppColors.ink950,
-                      AppColors.ink800,
-                      AppColors.gold500,
-                    ],
-                    stops: [0.0, 0.55, 1.0],
-                  ),
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                  boxShadow: AppShadows.rest,
-                ),
-                child: Flex(
-                  direction: _paneWidth(context) > 760
-                      ? Axis.horizontal
-                      : Axis.vertical,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: _paneWidth(context) > 760
-                          ? 1
-                          : 0,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color:
-                                  Colors.white.withValues(alpha: .12),
-                              borderRadius: BorderRadius.circular(
-                                  AppRadius.pill),
-                            ),
-                            child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                      Icons
-                                          .workspace_premium_outlined,
-                                      size: 12,
-                                      color: cc.gold300),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                      isSuper
-                                          ? 'CEO · SUPER ADMIN'
-                                          : (me?.department.label ?? '')
-                                              .toUpperCase(),
-                                      style: AppType.eyebrow(
-                                              color:
-                                                  cc.gold300)
-                                          .copyWith(
-                                              fontSize: 9,
-                                              letterSpacing: 1.6)),
-                                ]),
+              // Page header (redesign B3, spec §4.1). The gradient hero
+              // is retired: spec §1 allows gradients on the sidebar
+              // only, and the approved mockup opens the dashboard with
+              // a plain greeting + actions. What survives from the hero:
+              // the role eyebrow chip, the italic first-name accent, the
+              // role line, the calendar date, and both existing actions
+              // (Sync — super only, Refresh). New quotation is the one
+              // primary action, wired to the same flow B1's sidebar CTA
+              // opens.
+              Flex(
+                direction: _paneWidth(context) > 760
+                    ? Axis.horizontal
+                    : Axis.vertical,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: _paneWidth(context) > 760 ? 1 : 0,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: cc.mist,
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.pill),
                           ),
-                          const SizedBox(height: AppSpace.md),
-                          RichText(
-                            text: TextSpan(
-                              style: AppType.h1(color: Colors.white)
-                                  .copyWith(fontSize: 34),
+                          child: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                TextSpan(text: '$greeting, '),
+                                Icon(Icons.workspace_premium_outlined,
+                                    size: 12, color: cc.gold700),
+                                const SizedBox(width: 5),
+                                Text(
+                                    isSuper
+                                        ? 'CEO · SUPER ADMIN'
+                                        : (me?.department.label ?? '')
+                                            .toUpperCase(),
+                                    style: AppType.eyebrow(
+                                            color: cc.gold700)
+                                        .copyWith(
+                                            fontSize: 9,
+                                            letterSpacing: 1.6)),
+                              ]),
+                        ),
+                        const SizedBox(height: AppSpace.md),
+                        RichText(
+                          text: TextSpan(
+                            style: AppType.h1(color: cc.textPrimary)
+                                .copyWith(fontSize: 30),
+                            children: [
+                              TextSpan(
+                                  text: firstName.isEmpty
+                                      ? greeting
+                                      : '$greeting, '),
+                              if (firstName.isNotEmpty)
                                 TextSpan(
                                     text: firstName,
                                     style: TextStyle(
                                         fontStyle: FontStyle.italic,
-                                        color: cc.gold200)),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: AppSpace.sm),
-                          Text(
-                              isSuper
-                                  ? 'You have full authority across the '
-                                      'entire portal — real-time '
-                                      'visibility into bookings, leads, '
-                                      'payments, agents, vendors, '
-                                      'accounting & operations.'
-                                  : 'Your ${me?.department.label} '
-                                      'workspace — leads, follow-ups '
-                                      'and documents in real time.',
-                              style: AppType.bodySmall(
-                                  color: const Color(0xFFC9D9EC))),
-                          const SizedBox(height: AppSpace.sm),
-                          // Real context, not decoration: the actual
-                          // calendar date the figures on screen belong to.
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.calendar_today_outlined,
-                                  size: 13,
-                                  color: Color(0xFF9DB6D4)),
-                              const SizedBox(width: 6),
-                              Text(
-                                DateFormat('EEEE, d MMMM yyyy')
-                                    .format(now),
-                                style: AppType.labelSmall(
-                                        color:
-                                            const Color(0xFF9DB6D4))
-                                    .copyWith(
-                                        fontWeight: FontWeight.w600),
-                              ),
+                                        color: cc.gold600)),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(
-                        width: AppSpace.lg, height: AppSpace.md),
-                    if (isSuper) ...[
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: BorderSide(
-                              color:
-                                  Colors.white.withValues(alpha: .5)),
                         ),
-                        onPressed: () async {
-                          final n = await seedFrontendData();
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                    content: Text(n == 0
-                                        ? 'Website content is already '
-                                            'in the backend.'
-                                        : '$n records imported from '
-                                            'the website content.')));
-                          }
-                        },
-                        icon: const Icon(Icons.cloud_download_outlined,
-                            size: 16),
-                        label: const Text('Sync website content'),
-                      ),
-                      const SizedBox(
-                          width: AppSpace.sm, height: AppSpace.sm),
-                    ],
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: BorderSide(
-                            color: Colors.white.withValues(alpha: .5)),
-                      ),
-                      onPressed: () {
-                        ref.invalidate(leadsProvider);
-                        ref.invalidate(activityProvider);
-                      },
-                      icon: const Icon(Icons.refresh, size: 16),
-                      label: const Text('Refresh'),
+                        const SizedBox(height: AppSpace.sm),
+                        Text(
+                            isSuper
+                                ? 'You have full authority across the '
+                                    'entire portal — real-time '
+                                    'visibility into bookings, leads, '
+                                    'payments, agents, vendors, '
+                                    'accounting & operations.'
+                                : 'Your ${me?.department.label} '
+                                    'workspace — leads, follow-ups '
+                                    'and documents in real time.',
+                            style: AppType.bodySmall(
+                                color: cc.textSecondary)),
+                        const SizedBox(height: AppSpace.sm),
+                        // Real context, not decoration: the actual
+                        // calendar date the figures on screen belong to.
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.calendar_today_outlined,
+                                size: 13, color: cc.textTertiary),
+                            const SizedBox(width: 6),
+                            Text(
+                              DateFormat('EEEE, d MMMM yyyy').format(now),
+                              style: AppType.labelSmall(
+                                      color: cc.textTertiary)
+                                  .copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: AppSpace.lg, height: AppSpace.md),
+                  Wrap(
+                    spacing: AppSpace.sm,
+                    runSpacing: AppSpace.sm,
+                    children: [
+                      if (isSuper)
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final n = await seedFrontendData();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                      content: Text(n == 0
+                                          ? 'Website content is already '
+                                              'in the backend.'
+                                          : '$n records imported from '
+                                              'the website content.')));
+                            }
+                          },
+                          icon: const Icon(Icons.cloud_download_outlined,
+                              size: 16),
+                          label: const Text('Sync website content'),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          ref.invalidate(leadsProvider);
+                          ref.invalidate(activityProvider);
+                        },
+                        icon: const Icon(Icons.refresh, size: 16),
+                        label: const Text('Refresh'),
+                      ),
+                      if (me != null)
+                        FilledButton.icon(
+                          // gold600, not gold500: white on gold500 is
+                          // 4.32:1, under AA — the same call B1 made
+                          // for the sidebar CTA.
+                          style: FilledButton.styleFrom(
+                            backgroundColor: cc.gold600,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () => _openNewQuotation(context, me!,
+                              onOpenSection: onOpenSection),
+                          icon: const Icon(Icons.add, size: 16),
+                          label: const Text('New quotation'),
+                        ),
+                    ],
+                  ),
+                ],
               ),
               const SizedBox(height: AppSpace.xl),
               const DashboardSectionHeader(
                   icon: Icons.bolt_outlined, title: 'Leads Pulse'),
               const SizedBox(height: AppSpace.md),
-              LayoutBuilder(builder: (context, constraints) {
-                // Was `>= 1000 ? 5 : 2` — no three, no four. Five columns
-      // therefore needed a 1000px PANE, which behind a 248px rail means
-      // a 1296px window; on the 1280×800 laptop this console is mostly
-      // used on, that fell to TWO, so the dashboard showed five
-      // enormous half-width cards while the panels below it — measured
-      // against the WINDOW, not the pane, 296px apart — laid themselves
-      // out side by side. The two decisions disagreed because they were
-      // measuring different boxes.
-      final w = constraints.maxWidth;
-      final columns = w >= 1180 ? 5 : w >= 900 ? 4 : w >= 640 ? 3 : 2;
-                final width = ((constraints.maxWidth -
-                            (columns - 1) * AppSpace.md) /
-                        columns)
-                    .clamp(0.0, double.infinity);
-                Widget kpi(String label, String value, Color color,
-                        IconData icon) =>
-                    SizedBox(
-                        width: width,
-                        child: DashboardKpiCard(
-                            label: label,
-                            value: value,
-                            color: color,
-                            icon: icon));
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: AppSpace.md,
-                      runSpacing: AppSpace.md,
-                      children: [
-                        kpi('Leads today', '$leadsToday',
-                            cc.gold700, Icons.today_outlined),
-                        kpi('New leads', '${count(LeadStatus.fresh)}',
-                            cc.gold600, Icons.bolt_outlined),
-                        kpi('Contacted',
-                            '${count(LeadStatus.contacted)}',
-                            cc.ink500, Icons.chat_outlined),
-                        kpi('Quoted', '${count(LeadStatus.quoted)}',
-                            cc.ink800,
-                            Icons.request_quote_outlined),
-                        kpi('Won this month', '$wonThisMonth',
-                            cc.success,
-                            Icons.emoji_events_outlined),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpace.xl),
-                    const DashboardSectionHeader(
-                        icon: Icons.timeline_outlined,
-                        title: 'Pipeline & Payments'),
-                    const SizedBox(height: AppSpace.md),
-                    Wrap(
-                      spacing: AppSpace.md,
-                      runSpacing: AppSpace.md,
-                      children: [
-                        kpi('Converted (all)',
-                            '${count(LeadStatus.won)}',
-                            cc.success, Icons.verified_outlined),
-                        kpi('Lost', '${count(LeadStatus.lost)}',
-                            cc.error, Icons.trending_down),
-                        kpi('Payment pending', '$paymentPending',
-                            cc.error, Icons.paid_outlined),
-                        kpi('Follow-ups due', '${dueFollowUps.length}',
-                            cc.error, Icons.alarm),
-                      ],
-                    ),
-                  ],
-                );
-              }),
+              // Redesign B3 (spec §4.1): four lead tiles on B2's
+              // StatCard. The old nine tiles (Leads Pulse 5 + Pipeline
+              // & Payments 4) are redistributed, none dropped: Leads
+              // today and Won this month become captions; Contacted and
+              // Lost become pipeline-strip stages below; Payment
+              // pending and Follow-ups due become attention-queue rows
+              // (Follow-ups also keeps its panel). Spec's "Quotations"
+              // tile has no source in this screen's data — the home
+              // watches no quotations provider, and adding one would be
+              // a new read this batch must not introduce — so New leads
+              // (fresh enquiries awaiting first touch) takes the slot.
+              _KpiWrap(cards: [
+                (
+                  label: 'Total enquiries',
+                  value: '${scoped.length}',
+                  color: cc.gold700,
+                  icon: Icons.people_alt_outlined,
+                  caption: '$leadsToday today',
+                ),
+                (
+                  label: 'Awaiting decision',
+                  value: '$quotedCount',
+                  color: quotedCount > 0 ? cc.warning : cc.ink500,
+                  icon: Icons.request_quote_outlined,
+                  caption: 'quoted, awaiting reply',
+                ),
+                (
+                  label: 'New leads',
+                  value: '$freshCount',
+                  color: cc.gold600,
+                  icon: Icons.bolt_outlined,
+                  caption: 'not yet contacted',
+                ),
+                (
+                  label: 'Confirmed',
+                  value: '${count(LeadStatus.won)}',
+                  color: cc.success,
+                  icon: Icons.verified_outlined,
+                  caption: '$wonThisMonth won this month',
+                ),
+              ]),
               // Department pulses. Gated on the SAME checks the sidebar
               // uses, and the gate sits OUTSIDE the widget: a panel that
               // is never built never subscribes to streams this login
               // cannot read (procurement/finance rules would reject the
               // reads and the console would log permission errors on
               // every dashboard visit).
-              if (me != null && staffCan(me, 'procurement.view')) ...[
+              if (canSeeProcurement) ...[
                 const SizedBox(height: AppSpace.xl),
                 const _ProcurementPulse(),
               ],
-              if (me != null &&
-                  (isSuper ||
-                      me.role == StaffRole.systemAdmin.id ||
-                      (me.department == Department.accounts &&
-                          staffCan(me, 'accounts.view')))) ...[
+              if (canSeeAccounts) ...[
                 const SizedBox(height: AppSpace.xl),
                 const _AccountsPulse(),
               ],
+              const SizedBox(height: AppSpace.xl),
+              // Redesign B3 (spec §4.1): today's work. Left (wide):
+              // the attention queue + sales pipeline. Right: quick
+              // actions + collection (accounts-gated, same gate as the
+              // Accounts Pulse above). Collapses at the same pane
+              // threshold as the panel pairs below.
+              Flex(
+                direction: _paneWidth(context) > 1000
+                    ? Axis.horizontal
+                    : Axis.vertical,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: _paneWidth(context) > 1000 ? 3 : 0,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DashboardPanel(
+                          title: 'What needs attention',
+                          child: _AttentionQueue(
+                            quotedCount: quotedCount,
+                            freshCount: freshCount,
+                            unassignedFresh: unassignedFresh,
+                            followUpsDue: dueFollowUps.length,
+                            paymentPending: paymentPending,
+                            canSeeProcurement: canSeeProcurement,
+                            onOpenSection: onOpenSection,
+                            canOpenSection: canOpenSection,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpace.lg),
+                        DashboardPanel(
+                          title: 'Sales pipeline',
+                          child: _PipelineStrip(stages: [
+                            (
+                              label: 'Enquiries',
+                              value: inquiryCount,
+                              color: cc.gold700
+                            ),
+                            (
+                              label: 'Contacted',
+                              value: count(LeadStatus.contacted),
+                              color: cc.ink500
+                            ),
+                            (
+                              label: 'Quoted',
+                              value: quotedCount,
+                              color: cc.ink800
+                            ),
+                            (
+                              label: 'Confirmed',
+                              value: count(LeadStatus.won),
+                              color: cc.success
+                            ),
+                            (
+                              label: 'Bookings',
+                              value: bookingCount,
+                              color: cc.gold600
+                            ),
+                            (
+                              label: 'Lost',
+                              value: count(LeadStatus.lost),
+                              color: cc.error
+                            ),
+                          ]),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.lg, height: AppSpace.lg),
+                  Expanded(
+                    flex: _paneWidth(context) > 1000 ? 2 : 0,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DashboardPanel(
+                          title: 'Quick actions',
+                          child: _QuickActions(
+                              onOpenSection: onOpenSection),
+                        ),
+                        if (canSeeAccounts) ...[
+                          const SizedBox(height: AppSpace.lg),
+                          const _CollectionCard(),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: AppSpace.xl),
               // Staff & campaign performance — the Main Admin's view of
               // who is handling what and which marketing pays off.
@@ -661,8 +737,14 @@ double _paneWidth(BuildContext context) {
 class _KpiWrap extends StatelessWidget {
   const _KpiWrap({required this.cards});
 
-  final List<({String label, String value, Color color, IconData icon})>
-      cards;
+  final List<
+      ({
+        String label,
+        String value,
+        Color color,
+        IconData icon,
+        String? caption
+      })> cards;
 
   @override
   Widget build(BuildContext context) {
@@ -687,11 +769,15 @@ class _KpiWrap extends StatelessWidget {
           for (final c in cards)
             SizedBox(
               width: width,
-              child: DashboardKpiCard(
+              // B2's StatCard (redesign spec §3 KpiTile): cc tokens, so
+              // the tiles follow dark mode; tabular value; caption
+              // carries the secondary figure the old extra tiles held.
+              child: StatCard(
                   label: c.label,
                   value: c.value,
                   color: c.color,
-                  icon: c.icon),
+                  icon: c.icon,
+                  caption: c.caption),
             ),
         ],
       );
@@ -721,19 +807,22 @@ class _ProcurementPulse extends ConsumerWidget {
             label: 'New requests',
             value: '${m.byStatus[RequestStatus.newRequest] ?? 0}',
             color: cc.gold600,
-            icon: Icons.fiber_new_outlined
+            icon: Icons.fiber_new_outlined,
+            caption: null
           ),
           (
             label: 'Awaiting vendors',
             value: '${m.awaitingVendors}',
             color: cc.ink500,
-            icon: Icons.hourglass_top_outlined
+            icon: Icons.hourglass_top_outlined,
+            caption: null
           ),
           (
             label: 'Need booking',
             value: '$needBooking',
             color: cc.gold700,
-            icon: Icons.event_available_outlined
+            icon: Icons.event_available_outlined,
+            caption: null
           ),
           (
             // "Payment pending" appeared TWICE on this page with two
@@ -749,7 +838,8 @@ class _ProcurementPulse extends ConsumerWidget {
             label: 'Awaiting payment',
             value: '${m.byStatus[RequestStatus.paymentPending] ?? 0}',
             color: cc.error,
-            icon: Icons.paid_outlined
+            icon: Icons.paid_outlined,
+            caption: null
           ),
           (
             label: 'Availability rate',
@@ -757,7 +847,8 @@ class _ProcurementPulse extends ConsumerWidget {
                 ? '—'
                 : '${(m.responseRate! * 100).round()}%',
             color: cc.success,
-            icon: Icons.percent_outlined
+            icon: Icons.percent_outlined,
+            caption: null
           ),
         ]),
       ],
@@ -840,25 +931,29 @@ class _AccountsPulse extends ConsumerWidget {
             label: 'Sales today',
             value: rs(sumToday(VoucherType.sale)),
             color: cc.gold700,
-            icon: Icons.point_of_sale_outlined
+            icon: Icons.point_of_sale_outlined,
+            caption: null
           ),
           (
             label: 'Received today',
             value: rs(sumToday(VoucherType.receipt)),
             color: cc.success,
-            icon: Icons.call_received
+            icon: Icons.call_received,
+            caption: null
           ),
           (
             label: 'Outstanding',
             value: rs(receivable),
             color: cc.error,
-            icon: Icons.pending_actions_outlined
+            icon: Icons.pending_actions_outlined,
+            caption: null
           ),
           (
             label: 'Bank & cash',
             value: rs(cash),
             color: cc.ink500,
-            icon: Icons.account_balance_wallet_outlined
+            icon: Icons.account_balance_wallet_outlined,
+            caption: null
           ),
         ]),
       ],
@@ -903,6 +998,451 @@ class _DashboardEmpty extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The dashboard's "New quotation" — the SAME entry B1's sidebar CTA
+/// uses: the popup-guided flow, then the builder. When the console
+/// supplies [onOpenSection] (B1.1), the operator lands on Quotations
+/// after the builder pops, exactly as the sidebar CTA lands them:
+/// the section switch rebuilds the list, so a just-saved quotation
+/// is there from the real refetch. Without it the operator returns
+/// here, as before B1.1. The builder numbers and saves exactly as
+/// from the list either way.
+Future<void> _openNewQuotation(BuildContext context, StaffMember me,
+    {void Function(String label)? onOpenSection}) async {
+  final choice = await showNewQuotationFlow(context, viewer: me);
+  if (choice == null || !context.mounted) return;
+  await Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => AdminQuotationBuilder(
+        viewer: me,
+        type: choice.type,
+        header: choice.header,
+      ),
+    ),
+  );
+  if (!context.mounted) return;
+  onOpenSection?.call('Quotations');
+}
+
+/// One line of the attention queue: tinted icon, what, and why it
+/// matters. A Review button appears only when [onReview] is given —
+/// [_AttentionQueue] passes one only when the console supplied a
+/// section-jump callback AND this login can open the row's section;
+/// otherwise the row is display-only, exactly as before B1.1.
+class _AttentionRow extends StatelessWidget {
+  const _AttentionRow({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    this.onReview,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onReview;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.smd),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: cc.mist,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: Icon(icon, size: 18, color: color),
+          ),
+          const SizedBox(width: AppSpace.sm2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: AppType.bodySmall(color: cc.textPrimary)
+                        .copyWith(
+                            fontSize: 13.5, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text(subtitle,
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: 11.5)),
+              ],
+            ),
+          ),
+          if (onReview != null)
+            TextButton(
+              onPressed: onReview,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.sm, vertical: 8),
+              ),
+              child: const Text('Review ›'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The queue's empty state: nothing anywhere needs a human.
+class _AllClear extends StatelessWidget {
+  const _AllClear();
+
+  @override
+  Widget build(BuildContext context) {
+    return const EmptyState.noneExist(
+      icon: Icons.check_circle_outline,
+      title: 'All clear',
+      message: 'Nothing needs attention right now.',
+    );
+  }
+}
+
+/// "What needs attention" (spec §4.1): actionable rows backed only by
+/// counts this screen already computes. A zero is not a row — the
+/// queue's job is to be empty on a clear desk, and the all-clear state
+/// says so in words instead of showing zeroes.
+///
+/// Review buttons (B1.1): each row jumps by exact sidebar label via
+/// [onOpenSection] — lead work to Leads & CRM, payments pending to
+/// Invoices & Receipts (the spec's unpaid-invoices row; the count
+/// behind it is won leads, the home loads no invoice data), the
+/// procurement line to Procurement Desk. A button renders only when
+/// the console supplied the callback and [canOpenSection] says this
+/// login can open that section — the same permission-filtered list
+/// the sidebar renders — so the queue never promises a jump the
+/// sidebar would not offer. Without the callback the rows are
+/// display-only, as in B3.
+///
+/// Spec's "vouchers ready" row is the procurement line below: the
+/// home loads no voucher data, and requests awaiting booking are
+/// the desk's actionable count.
+class _AttentionQueue extends StatelessWidget {
+  const _AttentionQueue({
+    required this.quotedCount,
+    required this.freshCount,
+    required this.unassignedFresh,
+    required this.followUpsDue,
+    required this.paymentPending,
+    required this.canSeeProcurement,
+    this.onOpenSection,
+    this.canOpenSection,
+  });
+
+  final int quotedCount;
+  final int freshCount;
+  final int unassignedFresh;
+  final int followUpsDue;
+  final int paymentPending;
+  final bool canSeeProcurement;
+  final void Function(String label)? onOpenSection;
+  final bool Function(String label)? canOpenSection;
+
+  /// The Review action for a row, or null when the row must stay
+  /// display-only: no callback from the console, or this login
+  /// cannot open the row's section.
+  VoidCallback? _review(String label) {
+    final open = onOpenSection;
+    if (open == null) return null;
+    if (canOpenSection != null && !canOpenSection!(label)) return null;
+    return () => open(label);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[
+      if (quotedCount > 0)
+        _AttentionRow(
+          icon: Icons.request_quote_outlined,
+          color: cc.warning,
+          title: '$quotedCount quotes awaiting decision',
+          subtitle: 'Customers have the price — chase the reply',
+          onReview: _review('Leads & CRM'),
+        ),
+      if (freshCount > 0)
+        _AttentionRow(
+          icon: Icons.bolt_outlined,
+          color: cc.gold600,
+          title: '$freshCount new enquiries',
+          subtitle: unassignedFresh > 0
+              ? '$unassignedFresh unassigned — assign an owner'
+              : 'All assigned — first touch pending',
+          onReview: _review('Leads & CRM'),
+        ),
+      if (followUpsDue > 0)
+        _AttentionRow(
+          icon: Icons.alarm,
+          color: cc.error,
+          title: '$followUpsDue follow-ups due',
+          subtitle: 'Due today or overdue — see the list below',
+          onReview: _review('Leads & CRM'),
+        ),
+      if (paymentPending > 0)
+        _AttentionRow(
+          icon: Icons.paid_outlined,
+          color: cc.error,
+          title: '$paymentPending payments pending',
+          subtitle: 'Won leads with money still to receive',
+          onReview: _review('Invoices & Receipts'),
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0) const Divider(height: 1),
+          rows[i],
+        ],
+        if (canSeeProcurement)
+          _ProcurementAttentionRow(
+            showDivider: rows.isNotEmpty,
+            showAllClearIfZero: rows.isEmpty,
+            onReview: _review('Procurement Desk'),
+          ),
+        if (rows.isEmpty && !canSeeProcurement) const _AllClear(),
+      ],
+    );
+  }
+}
+
+/// The procurement line of the attention queue — its own widget so the
+/// deskMetrics subscription happens only for procurement.view holders
+/// (the gate-outside-widget rule the pulses follow).
+class _ProcurementAttentionRow extends ConsumerWidget {
+  const _ProcurementAttentionRow({
+    required this.showDivider,
+    required this.showAllClearIfZero,
+    this.onReview,
+  });
+
+  final bool showDivider;
+  final bool showAllClearIfZero;
+  final VoidCallback? onReview;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final m = ref.watch(deskMetricsProvider);
+    final needBooking = (m.byStatus[RequestStatus.rateSelected] ?? 0) +
+        (m.byStatus[RequestStatus.awaitingCustomer] ?? 0);
+    if (needBooking == 0) {
+      return showAllClearIfZero
+          ? const _AllClear()
+          : const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showDivider) const Divider(height: 1),
+        _AttentionRow(
+          icon: Icons.event_available_outlined,
+          color: cc.gold700,
+          title: '$needBooking requests need booking',
+          subtitle: 'Rates selected — book them before they lapse',
+          onReview: onReview,
+        ),
+      ],
+    );
+  }
+}
+
+/// The sales pipeline as one strip (spec §4.1): every stage's count
+/// from the same scoped lead list. Enquiries/Bookings split by lead
+/// kind; the middle stages by status. Contacted and Lost are here
+/// because the old KPI tiles carried them — the strip is where they
+/// live now, not dropped.
+class _PipelineStrip extends StatelessWidget {
+  const _PipelineStrip({required this.stages});
+
+  final List<({String label, int value, Color color})> stages;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget cell(({String label, int value, Color color}) s) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('${s.value}',
+                style: AppType.h2(color: s.color).copyWith(
+                    fontSize: 21,
+                    fontFeatures: const [FontFeature.tabularFigures()])),
+            const SizedBox(height: 2),
+            Text(s.label.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: AppType.eyebrow(color: cc.textTertiary)
+                    .copyWith(fontSize: 9.5, letterSpacing: 1.0)),
+          ],
+        );
+    return LayoutBuilder(builder: (context, constraints) {
+      if (constraints.maxWidth >= 540) {
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < stages.length; i++) ...[
+              Expanded(child: cell(stages[i])),
+              if (i < stages.length - 1)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Icon(Icons.chevron_right,
+                      size: 16, color: cc.textTertiary),
+                ),
+            ],
+          ],
+        );
+      }
+      return Wrap(
+        spacing: AppSpace.md,
+        runSpacing: AppSpace.sm,
+        children: [
+          for (final s in stages) SizedBox(width: 92, child: cell(s)),
+        ],
+      );
+    });
+  }
+}
+
+/// Quick actions (spec §4.1) — only the actions that have a real
+/// entry point reachable from the dashboard: New quotation (the B1
+/// flow) and New booking (the Booking CRM quick-add dialog, which
+/// re-checks bookings.update itself). The spec's Issue voucher has no
+/// standalone entry (issuing needs a booking in hand) and Add lead's
+/// dialog is private to the Leads section — both flagged in the B3
+/// report rather than faked here.
+class _QuickActions extends ConsumerWidget {
+  const _QuickActions({this.onOpenSection});
+
+  /// Section jump for the post-builder Quotations landing (B1.1);
+  /// see [AdminDashboardHome.onOpenSection].
+  final void Function(String label)? onOpenSection;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(staffSelfProvider).value;
+    final canBook = staffCan(me, 'bookings.update');
+    if (me == null && !canBook) {
+      return Text('No quick actions for this account.',
+          style: AppType.bodySmall(color: cc.textTertiary));
+    }
+    return Row(
+      children: [
+        if (me != null)
+          Expanded(
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: cc.gold600,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 44),
+              ),
+              onPressed: () => _openNewQuotation(context, me!,
+                  onOpenSection: onOpenSection),
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('New quotation'),
+            ),
+          ),
+        if (me != null && canBook) const SizedBox(width: AppSpace.sm),
+        if (canBook)
+          Expanded(
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+              ),
+              onPressed: () => showNewBooking(context, ref),
+              icon: const Icon(Icons.event_available_outlined, size: 16),
+              label: const Text('New booking'),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Collection at a glance (spec §4.1) for the same logins as the
+/// Accounts Pulse — it watches the same providers, so it adds no new
+/// read and no new subscription for anyone the gate excludes.
+///
+/// The rate is all-time receipts over (receipts + outstanding),
+/// computed from the ledger list already loaded here. The old home
+/// computed no rate; the formula is stated on the card so the number
+/// never pretends to be Finance's own definition.
+class _CollectionCard extends ConsumerWidget {
+  const _CollectionCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final txnsAsync = ref.watch(finTxnsProvider);
+    if (!txnsAsync.hasValue) {
+      return DashboardPanel(
+        title: 'Collection',
+        child: Text(
+            txnsAsync.hasError
+                ? 'Could not load the books — open the Finance '
+                    'Dashboard for details.'
+                : 'Loading the books…',
+            style: AppType.bodySmall()),
+      );
+    }
+    final txns = txnsAsync.value!;
+    final parties = ref.watch(partiesProvider).value ?? const [];
+    final received = txns
+        .where((x) => x.voucher == VoucherType.receipt && isLiveTxn(x))
+        .fold(0, (s, x) => s + x.amountPkr);
+    final outstanding = parties
+        .where((p) => p.isReceivable && p.enabled)
+        .fold(0, (s, p) => s + partyBalance(p, txns));
+    final denom = received + outstanding;
+    final double? rate =
+        denom > 0 ? (received / denom).clamp(0.0, 1.0).toDouble() : null;
+    Widget kv(String label, String value) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(label,
+                    style: AppType.bodySmall(color: cc.textSecondary)
+                        .copyWith(fontSize: 12.5)),
+              ),
+              Text(value,
+                  style: AppType.bodySmall(color: cc.textPrimary)
+                      .copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [
+                            FontFeature.tabularFigures()
+                          ])),
+            ],
+          ),
+        );
+    return DashboardPanel(
+      title: 'Collection',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(rate == null ? '—' : '${(rate * 100).round()}%',
+              style: AppType.h2().copyWith(
+                  fontSize: 26,
+                  fontFeatures: const [FontFeature.tabularFigures()])),
+          const SizedBox(height: AppSpace.sm),
+          DashboardProgressBar(value: rate ?? 0.0),
+          const SizedBox(height: AppSpace.md),
+          kv('Received (all time)', rs(received)),
+          kv('Outstanding', rs(outstanding)),
+          const SizedBox(height: AppSpace.sm),
+          Text('Rate: receipts against receipts + outstanding, '
+              'all time.',
+              style: AppType.bodySmall(color: cc.textTertiary)
+                  .copyWith(fontSize: 10.5)),
+        ],
       ),
     );
   }

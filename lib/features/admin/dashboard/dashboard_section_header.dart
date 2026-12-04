@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 
@@ -41,7 +42,11 @@ class DashboardSectionHeader extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: AppType.h3().copyWith(fontSize: 17),
+            // cc (redesign B3): the roundel above stays AppColors — a
+            // brand disc, dark in both brightnesses with a white icon,
+            // like the navigation rail. The title is body text and
+            // must follow the brightness.
+            style: AppType.h3(color: cc.textPrimary).copyWith(fontSize: 17),
           ),
         ),
         if (trailing case final Widget t) t,

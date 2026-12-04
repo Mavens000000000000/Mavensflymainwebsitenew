@@ -27,7 +27,7 @@
 ///   `'module.action'`  → `_perm('module.action')`
 ///
 /// `builderKey` is the key the coordinator maps to the section's
-/// content builder. The 35 keys below match the 35 sections in
+/// content builder. The 36 keys below match the 36 sections in
 /// `admin_dashboard.dart::_sections` one-for-one; `'quotations'` is
 /// the owner-ordered addition (every user gets a quotation button —
 /// permissionKey 'any') and is wired by the coordinator to the
@@ -45,6 +45,8 @@ class AdminNavItem {
     required this.builderKey,
     required this.permissionKey,
     required this.group,
+    this.badge,
+    this.badgeAmber = false,
   });
 
   final IconData icon;
@@ -56,39 +58,82 @@ class AdminNavItem {
   /// Permission gate, resolved by the dashboard (see contract above).
   final String permissionKey;
 
-  /// One of 'OPERATIONS', 'ACCOUNTING', 'MANAGE'.
+  /// One of 'OVERVIEW', 'SALES', 'OPERATIONS', 'FINANCE',
+  /// 'CONTENT & SYSTEM' (redesign Batch B1 grouping).
   final String group;
+
+  /// Optional count badge (e.g. new enquiries on Leads & CRM).
+  /// Null or 0 renders nothing — a badge that shows 0 is noise, and a
+  /// badge shown before its count has loaded would be a lie.
+  final int? badge;
+
+  /// True → the badge is an attention badge (amber); false → the
+  /// quiet count badge. Only meaningful when [badge] is set.
+  final bool badgeAmber;
 }
 
-/// Sidebar group order. Matches the dashboard's grouping exactly.
-const kAdminNavGroups = <String>['OPERATIONS', 'ACCOUNTING', 'MANAGE'];
+/// Sidebar group order (redesign Batch B1). Matches the dashboard's
+/// grouping exactly.
+const kAdminNavGroups = <String>[
+  'OVERVIEW',
+  'SALES',
+  'OPERATIONS',
+  'FINANCE',
+  'CONTENT & SYSTEM',
+];
 
-/// All 35 existing console destinations, in dashboard order, plus the
-/// owner-ordered 'Quotations' entry (wired by the coordinator).
+/// All 37 console destinations (the 36 dashboard sections plus the
+/// owner-ordered 'Quotations' entry, wired by the coordinator),
+/// listed in sidebar group order; within a group, dashboard order.
 ///
 /// Icons and labels are copied verbatim from
 /// `admin_dashboard.dart::_sections` — the sidebar must not rename,
-/// reorder, or drop anything on its own.
+/// reorder, or drop anything on its own. (Batch B1 regrouped the
+/// destinations into five sections; no destination was added,
+/// dropped, renamed, or re-gated.)
 const kAdminNavItems = <AdminNavItem>[
-  // ── OPERATIONS ────────────────────────────────────────────────────
+  // ── OVERVIEW ───────────────────────────────────────────────────────
   AdminNavItem(
       icon: Icons.dashboard_outlined,
       label: 'Dashboard',
       builderKey: 'dashboard',
       permissionKey: 'any',
-      group: 'OPERATIONS'),
+      group: 'OVERVIEW'),
+  // Owner directive 2026-10-30: every console user gets a quotation
+  // button. Mirrors the Sheets quotation system (see quotation agent);
+  // wired by the coordinator.
+  AdminNavItem(
+      icon: Icons.request_quote_outlined,
+      label: 'Quotations',
+      builderKey: 'quotations',
+      permissionKey: 'any',
+      group: 'OVERVIEW'),
   AdminNavItem(
       icon: Icons.people_alt_outlined,
       label: 'Leads & CRM',
       builderKey: 'leads',
       permissionKey: 'crm.view',
-      group: 'OPERATIONS'),
+      group: 'OVERVIEW'),
+  // ── SALES ──────────────────────────────────────────────────────────
   AdminNavItem(
       icon: Icons.insights_outlined,
       label: 'CRM Insights',
       builderKey: 'crmInsights',
       permissionKey: 'crm.insights',
-      group: 'OPERATIONS'),
+      group: 'SALES'),
+  AdminNavItem(
+      icon: Icons.receipt_long_outlined,
+      label: 'Invoices & Receipts',
+      builderKey: 'invoices',
+      permissionKey: 'invoices.view',
+      group: 'SALES'),
+  AdminNavItem(
+      icon: Icons.airplane_ticket_outlined,
+      label: 'Group Tickets',
+      builderKey: 'groupTickets',
+      permissionKey: 'groupTickets.view',
+      group: 'SALES'),
+  // ── OPERATIONS ─────────────────────────────────────────────────────
   AdminNavItem(
       icon: Icons.event_available_outlined,
       label: 'Booking CRM',
@@ -96,34 +141,10 @@ const kAdminNavItems = <AdminNavItem>[
       permissionKey: 'bookings.view',
       group: 'OPERATIONS'),
   AdminNavItem(
-      icon: Icons.campaign_outlined,
-      label: 'Marketing Pages',
-      builderKey: 'marketing',
-      permissionKey: 'marketing.view',
-      group: 'OPERATIONS'),
-  AdminNavItem(
-      icon: Icons.table_chart_outlined,
-      label: 'Google Sheets',
-      builderKey: 'sheets',
-      permissionKey: 'sheets.view',
-      group: 'OPERATIONS'),
-  AdminNavItem(
-      icon: Icons.receipt_long_outlined,
-      label: 'Invoices & Receipts',
-      builderKey: 'invoices',
-      permissionKey: 'invoices.view',
-      group: 'OPERATIONS'),
-  AdminNavItem(
       icon: Icons.card_travel,
       label: 'Packages & Services',
       builderKey: 'packages',
       permissionKey: 'packages.view',
-      group: 'OPERATIONS'),
-  AdminNavItem(
-      icon: Icons.airplane_ticket_outlined,
-      label: 'Group Tickets',
-      builderKey: 'groupTickets',
-      permissionKey: 'groupTickets.view',
       group: 'OPERATIONS'),
   AdminNavItem(
       icon: Icons.miscellaneous_services_outlined,
@@ -143,159 +164,162 @@ const kAdminNavItems = <AdminNavItem>[
       builderKey: 'procurementDesk',
       permissionKey: 'procurement.view',
       group: 'OPERATIONS'),
-  // Owner directive 2026-10-30: every console user gets a quotation
-  // button. Mirrors the Sheets quotation system (see quotation agent);
-  // wired by the coordinator.
-  AdminNavItem(
-      icon: Icons.request_quote_outlined,
-      label: 'Quotations',
-      builderKey: 'quotations',
-      permissionKey: 'any',
-      group: 'OPERATIONS'),
-  // ── ACCOUNTING ────────────────────────────────────────────────────
+  // ── FINANCE ────────────────────────────────────────────────────────
   AdminNavItem(
       icon: Icons.speed_outlined,
       label: 'Finance Dashboard',
       builderKey: 'financeDashboard',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.account_tree_outlined,
       label: 'Chart of Accounts',
       builderKey: 'chartOfAccounts',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.edit_note_outlined,
       label: 'Journal Entry',
       builderKey: 'journalEntry',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.fact_check_outlined,
       label: 'Bank Reconciliation',
       builderKey: 'bankReconcile',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.person_outline,
       label: 'Customers',
       builderKey: 'finCustomers',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.storefront_outlined,
       label: 'Vendors',
       builderKey: 'finVendors',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.description_outlined,
       label: 'Statements',
       builderKey: 'statements',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.point_of_sale_outlined,
       label: 'Posting Center',
       builderKey: 'postingCenter',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.receipt_outlined,
       label: 'Vouchers',
       builderKey: 'vouchers',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.account_balance_outlined,
       label: 'Bank & Cash',
       builderKey: 'bankCash',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.folder_open_outlined,
       label: 'File Costing',
       builderKey: 'fileCosting',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.price_change_outlined,
       label: 'Service Costing',
       builderKey: 'serviceCosting',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.assessment_outlined,
       label: 'Reports & Statements',
       builderKey: 'financeReports',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.percent_outlined,
       label: 'Tax & Charges',
       builderKey: 'taxCharges',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.branding_watermark_outlined,
       label: 'Document Branding',
       builderKey: 'docBranding',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   AdminNavItem(
       icon: Icons.manage_accounts_outlined,
       label: 'Finance Users',
       builderKey: 'financeUsers',
       permissionKey: 'accountsDept',
-      group: 'ACCOUNTING'),
-  // ── MANAGE ────────────────────────────────────────────────────────
+      group: 'FINANCE'),
+  // ── CONTENT & SYSTEM ───────────────────────────────────────────────
+  AdminNavItem(
+      icon: Icons.campaign_outlined,
+      label: 'Marketing Pages',
+      builderKey: 'marketing',
+      permissionKey: 'marketing.view',
+      group: 'CONTENT & SYSTEM'),
+  AdminNavItem(
+      icon: Icons.table_chart_outlined,
+      label: 'Google Sheets',
+      builderKey: 'sheets',
+      permissionKey: 'sheets.view',
+      group: 'CONTENT & SYSTEM'),
   AdminNavItem(
       icon: Icons.article_outlined,
       label: 'Website Content',
       builderKey: 'contentCms',
       permissionKey: 'content.edit',
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
   AdminNavItem(
       icon: Icons.badge_outlined,
       label: 'User Management',
       builderKey: 'userManagement',
       permissionKey: 'userAdmins',
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
   AdminNavItem(
       icon: Icons.chat_outlined,
       label: 'WhatsApp Templates',
       builderKey: 'waTemplates',
       permissionKey: 'superOnly',
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
   AdminNavItem(
       icon: Icons.sms_outlined,
       label: 'Vendor WA Templates',
       builderKey: 'vendorWaTemplates',
       permissionKey: 'procurement.manage',
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
   AdminNavItem(
       icon: Icons.forum_outlined,
       label: 'Twilio / WhatsApp Setup',
       builderKey: 'twilioSetup',
       permissionKey: 'superOnly',
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
   AdminNavItem(
       icon: Icons.mark_email_read_outlined,
       label: 'Email & AI Setup',
       builderKey: 'emailAiSetup',
       permissionKey: 'superOnly',
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
   AdminNavItem(
       icon: Icons.receipt_long_outlined,
       label: 'System Logs',
       builderKey: 'systemLogs',
       permissionKey: 'superOnly',
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
   AdminNavItem(
       icon: Icons.settings_outlined,
       label: 'Settings',
       builderKey: 'settings',
       permissionKey: 'superOnly',
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
 ];

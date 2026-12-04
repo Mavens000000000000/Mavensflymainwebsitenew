@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -42,6 +43,8 @@ import 'admin_visas.dart';
 import 'finance_statement.dart';
 import 'widgets/admin_nav_config.dart';
 import 'widgets/admin_quotation_button.dart';
+import 'quotation/admin_quotation_builder.dart';
+import 'quotation/quotation_new_flow.dart';
 import 'widgets/admin_sidebar.dart';
 import 'widgets/admin_topbar.dart';
 
@@ -53,7 +56,7 @@ class _Section {
   final Widget Function() builder;
   final bool Function(StaffMember) allowed;
 
-  /// Sidebar group header (e.g. "ACCOUNTING"); '' = main group.
+  /// Sidebar group header (e.g. "FINANCE"); '' = main group.
   final String group;
 }
 
@@ -115,13 +118,13 @@ bool _accountsDept(StaffMember m) =>
 final _sections = <_Section>[
   _Section(Icons.dashboard_outlined, 'Dashboard',
       () => const AdminDashboardHome(), _any,
-      group: 'OPERATIONS'),
+      group: 'OVERVIEW'),
   _Section(Icons.people_alt_outlined, 'Leads & CRM',
       () => const AdminLeadsSection(), _perm('crm.view'),
-      group: 'OPERATIONS'),
+      group: 'OVERVIEW'),
   _Section(Icons.insights_outlined, 'CRM Insights',
       () => const AdminCrmInsights(), _perm('crm.insights'),
-      group: 'OPERATIONS'),
+      group: 'SALES'),
   // The operational board: what is confirmed, and what is about to go
   // wrong. Gated on `bookings.view`, which already exists in the
   // catalog and already sits in eight department defaults.
@@ -132,7 +135,7 @@ final _sections = <_Section>[
       // marketing.view was defined and never checked. Viewing campaign
       // performance is not editing campaigns.
       () => const AdminMarketingSection(), _perm('marketing.view'),
-      group: 'OPERATIONS'),
+      group: 'CONTENT & SYSTEM'),
   _Section(Icons.table_chart_outlined, 'Google Sheets',
       // `sheets.view` was defined, prerequisite-linked to sheets.manage
       // and sheets.sync, enforced in firestore.rules and granted by the
@@ -144,16 +147,16 @@ final _sections = <_Section>[
       // The permission, not the department: a super admin holds every
       // key by definition (see staffCan), so nothing is taken away.
       () => const AdminSheetsSection(), _perm('sheets.view'),
-      group: 'OPERATIONS'),
+      group: 'CONTENT & SYSTEM'),
   _Section(Icons.receipt_long_outlined, 'Invoices & Receipts',
       () => const AdminInvoicesSection(), _perm('invoices.view'),
-      group: 'OPERATIONS'),
+      group: 'SALES'),
   _Section(Icons.card_travel, 'Packages & Services',
       () => const AdminPackagesSection(), _perm('packages.view'),
       group: 'OPERATIONS'),
   _Section(Icons.airplane_ticket_outlined, 'Group Tickets',
       () => const AdminGroupTicketsSection(), _perm('groupTickets.view'),
-      group: 'OPERATIONS'),
+      group: 'SALES'),
   _Section(Icons.miscellaneous_services_outlined, 'Services & Rates',
       () => const AdminServicesCms(), _serviceDepts,
       group: 'OPERATIONS'),
@@ -163,19 +166,19 @@ final _sections = <_Section>[
   _Section(Icons.hotel_outlined, 'Procurement Desk',
       () => const AdminHotelDesk(), _perm('procurement.view'),
       group: 'OPERATIONS'),
-  // ── Accounting: full SaaS finance module, one button per section ──
+  // ── Finance: full SaaS finance module, one button per section ──
   _Section(Icons.speed_outlined, 'Finance Dashboard',
       () => const FinanceDashboardScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.account_tree_outlined, 'Chart of Accounts',
       () => const ChartOfAccountsScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.edit_note_outlined, 'Journal Entry',
       () => const JournalEntryScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.fact_check_outlined, 'Bank Reconciliation',
       () => const BankReconcileScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   // There is deliberately no 'Agents' ledger entry here: the business
   // is B2C only (owner decision, Aug 2026). The Party model still
   // understands type 'agent' so any HISTORICAL agent vouchers keep
@@ -183,16 +186,16 @@ final _sections = <_Section>[
   // not the records.
   _Section(Icons.person_outline, 'Customers',
       () => const FinPartiesScreen(type: 'customer'), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.storefront_outlined, 'Vendors',
       () => const FinPartiesScreen(type: 'vendor'), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.description_outlined, 'Statements',
       () => const PartyStatementsScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.point_of_sale_outlined, 'Posting Center',
       () => const PostingCenterScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   // One Vouchers entry, not four: the register carries its own type
   // filter (All / Journal / Receipt / Payment / …), so the three pinned
   // duplicates bought nothing except a 20-item ACCOUNTING group. The
@@ -200,54 +203,54 @@ final _sections = <_Section>[
   // pinned register — only the duplicate sidebar buttons are gone.
   _Section(Icons.receipt_outlined, 'Vouchers',
       () => const VouchersScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.account_balance_outlined, 'Bank & Cash',
       () => const BankCashScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.folder_open_outlined, 'File Costing',
       () => const FileCostingScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.price_change_outlined, 'Service Costing',
       () => const ServiceCostingScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.assessment_outlined, 'Reports & Statements',
       () => const FinanceReportsScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.percent_outlined, 'Tax & Charges',
       () => const TaxChargesScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.branding_watermark_outlined, 'Document Branding',
       () => const DocBrandingScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
+      group: 'FINANCE'),
   _Section(Icons.manage_accounts_outlined, 'Finance Users',
       () => const FinanceUsersScreen(), _accountsDept,
-      group: 'ACCOUNTING'),
-  // ── Site management ──
+      group: 'FINANCE'),
+  // ── Content & system ──
   // Was _superOnly, while firestore.rules' canEditContent() has always
   // allowed a content editor — so the permission was real on the server
   // and unreachable in the UI. Nobody's access widens today: content.edit
   // is in no existing department's defaults.
   _Section(Icons.article_outlined, 'Website Content',
-      () => const AdminContentCms(), _perm('content.edit'), group: 'MANAGE'),
+      () => const AdminContentCms(), _perm('content.edit'), group: 'CONTENT & SYSTEM'),
   _Section(Icons.badge_outlined, 'User Management',
-      () => const AdminStaffSection(), _userAdmins, group: 'MANAGE'),
+      () => const AdminStaffSection(), _userAdmins, group: 'CONTENT & SYSTEM'),
   _Section(Icons.chat_outlined, 'WhatsApp Templates',
       () => const AdminWhatsAppTemplates(), _superOnly,
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
   _Section(Icons.sms_outlined, 'Vendor WA Templates',
       () => const AdminVendorWaTemplates(), _perm('procurement.manage'),
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
   _Section(Icons.forum_outlined, 'Twilio / WhatsApp Setup',
       () => const AdminTwilioSetup(), _superOnly,
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
   _Section(Icons.mark_email_read_outlined, 'Email & AI Setup',
       () => const AdminEmailAiSetup(), _superOnly,
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
   _Section(Icons.receipt_long_outlined, 'System Logs',
       () => const AdminSystemLogs(), _superOnly,
-      group: 'MANAGE'),
+      group: 'CONTENT & SYSTEM'),
   _Section(Icons.settings_outlined, 'Settings',
-      () => const AdminSettingsSection(), _superOnly, group: 'MANAGE'),
+      () => const AdminSettingsSection(), _superOnly, group: 'CONTENT & SYSTEM'),
 ];
 
 class AdminDashboard extends ConsumerStatefulWidget {
@@ -292,6 +295,39 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
       _back.add(_index);
       _index = _forward.removeLast();
     });
+  }
+
+  /// The sidebar's "+ New quotation" (redesign B1): the SAME entry
+  /// the Quotations screen's button uses — the popup-guided flow,
+  /// then the builder. Nothing here numbers or saves; the builder
+  /// owns that, exactly as when opened from the list.
+  ///
+  /// Landing: after the builder route pops, go to Quotations. A
+  /// section switch rebuilds the list, so a just-saved quotation is
+  /// there from the real refetch. (Starting from the Quotations
+  /// screen itself, the list behind keeps its rows until its own
+  /// refresh — its optimistic insert is list-internal.)
+  Future<void> _openNewQuotation(
+    BuildContext context,
+    StaffMember me,
+    List<_Section> visible, {
+    required bool drawer,
+  }) async {
+    if (drawer) Navigator.of(context).maybePop(); // close drawer
+    final choice = await showNewQuotationFlow(context, viewer: me);
+    if (choice == null || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AdminQuotationBuilder(
+          viewer: me,
+          type: choice.type,
+          header: choice.header,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    final qi = visible.indexWhere((s) => s.label == 'Quotations');
+    if (qi >= 0) _go(qi);
   }
 
   int _index = 0;
@@ -469,23 +505,71 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     }
 
     // Quotations for EVERY console user (owner order 2026-10-30): the
-    // entry sits right after Dashboard in OPERATIONS. The gate is `_any`;
+    // entry sits right after Dashboard in OVERVIEW. The gate is `_any`;
     // the screens it opens are role-aware (ADMIN sees all, STAFF sees
     // their own — see the quotation module). `_sections` itself is left
     // untouched so the procurement desk and every other entry keep
     // their exact predicates.
+    // Section jumps by label (redesign B1.1): the dashboard home's
+    // Review buttons and its post-builder Quotations landing ask by
+    // exact sidebar label. Resolution runs against `visible` — the
+    // same permission-filtered list the sidebar renders — so a label
+    // this login cannot see resolves to nothing and no jump happens;
+    // `canOpenSection` lets the home hide a Review button instead of
+    // offering a dead one. `visible` is assigned just below, before
+    // either function can be called (both fire from button taps,
+    // after this build completes).
+    late final List<_Section> visible;
+    void openSection(String label) {
+      final i = visible.indexWhere((s) => s.label == label);
+      if (i >= 0) _go(i);
+    }
+
+    bool canOpenSection(String label) =>
+        visible.any((s) => s.label == label);
+
     final allSections = <_Section>[
-      _sections.first,
+      // Dashboard is rebuilt here rather than taken as
+      // `_sections.first` because its builder needs this state's
+      // jump callbacks; the `_sections` entry stays so `skip(1)`
+      // below still means "everything after Dashboard", and its
+      // builder is never reached.
+      _Section(Icons.dashboard_outlined, 'Dashboard',
+          () => AdminDashboardHome(
+                onOpenSection: openSection,
+                canOpenSection: canOpenSection,
+              ), _any,
+          group: 'OVERVIEW'),
       _Section(Icons.request_quote_outlined, 'Quotations',
           () => AdminQuotationModule(viewer: me), _any,
-          group: 'OPERATIONS'),
+          group: 'OVERVIEW'),
       ..._sections.skip(1),
     ];
-    final visible = allSections
+    visible = allSections
         .where((s) => s.allowed(me))
         .toList(growable: false);
     final index = _index.clamp(0, visible.length - 1);
-    final wide = MediaQuery.sizeOf(context).width >= 980;
+    // 1100 (redesign B1, matching the approved mockup): below this
+    // the rail becomes a drawer so the content keeps the full width.
+    final wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    // Sidebar badge (redesign B1): NEW enquiries on Leads & CRM,
+    // counted from the same leadsProvider the dashboard home reads
+    // and scoped the same way (super/accounts see all; a department
+    // sees its own) so the badge and the home's 'New leads' tile
+    // agree. Null while the stream has no value yet — unknown is
+    // not zero, and the rail renders no badge for null.
+    final leadsValue = ref.watch(leadsProvider).value;
+    final int? newLeadsBadge = leadsValue == null
+        ? null
+        : (me.department == Department.superAdmin ||
+                me.department == Department.accounts
+            ? leadsValue
+            : leadsValue.where((l) => l.dept == me.department.id))
+            .where((l) => l.status == LeadStatus.fresh)
+            .length;
+    final quotationsIndex =
+        visible.indexWhere((s) => s.label == 'Quotations');
 
     // Notifications feed the top bar's bell (same source the old
     // _TopBar read — moved here because AdminTopBar is stateless).
@@ -508,6 +592,12 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           builderKey: s.label,
           permissionKey: '',
           group: s.group,
+          // B1: only the Leads badge is wired — its count already
+          // flows through leadsProvider. The Quotations count has no
+          // provider yet (the list loads via its adapter), so no
+          // badge is invented for it here.
+          badge: s.label == 'Leads & CRM' ? newLeadsBadge : null,
+          badgeAmber: s.label == 'Leads & CRM',
         ),
     ];
     AdminSidebar buildSideNav({required bool drawer}) => AdminSidebar(
@@ -517,6 +607,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
             _go(i);
             if (drawer) Navigator.of(context).maybePop(); // close drawer
           },
+          onNewQuotation: () =>
+              _openNewQuotation(context, me, visible, drawer: drawer),
           collapsed: _navCollapsed,
           onToggleCollapse: () =>
               setState(() => _navCollapsed = !_navCollapsed),
@@ -524,53 +616,76 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           me: me, // identity card at the foot of the rail (display only)
         );
 
+    // The top bar's search pill (redesign B1): lands on Quotations,
+    // where search lives. The command palette itself is B2.
+    void openSearch() {
+      if (quotationsIndex >= 0) _go(quotationsIndex);
+    }
+
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: cc.paper,
       drawer: wide
           ? null
-          : Drawer(width: 264, child: buildSideNav(drawer: true)),
-      body: Row(
-        children: [
-          if (wide) buildSideNav(drawer: false),
-          Expanded(
-            child: Column(
-              children: [
-                // Loud, persistent warning when THIS TAB's writes are
-                // silently dying (wedged Firestore persistence).
-                const FirestoreHealthBanner(),
-                AdminTopBar(
-                  title: visible[index].label,
-                  group: visible[index].group,
-                  me: me,
-                  showMenuButton: !wide,
-                  onMenuPressed: () =>
-                      _scaffoldKey.currentState?.openDrawer(),
-                  onBack: _back.isEmpty ? null : _goBack,
-                  onForward: _forward.isEmpty ? null : _goForward,
-                  // The breadcrumb's group jumps to the first section in
-                  // it — a crumb you cannot click is a label wearing a
-                  // navigation costume.
-                  onGroup: () {
-                    final i = visible
-                        .indexWhere((s) => s.group == visible[index].group);
-                    if (i >= 0) _go(i);
-                  },
-                  dueCount: dueCount,
-                  onOpenNotifications: () =>
-                      _openNotifications(context, me, notifications),
-                  isDark: cc.dark,
-                  onToggleBrightness: () =>
-                      setConsoleBrightness(!cc.dark),
-                  onViewWebsite: () => context.go('/'),
-                  onSignOut: () => FirebaseAuth.instance.signOut(),
+          // 248 = the rail's own width; 264 left a 16px strip of
+          // drawer background beside it.
+          : Drawer(width: 248, child: buildSideNav(drawer: true)),
+      // Ctrl/Cmd+K (redesign B1): the search pill's shortcut. The
+      // builder route has its own shortcuts and focus, so this never
+      // fires inside it.
+      body: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+              openSearch,
+          const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+              openSearch,
+        },
+        child: Focus(
+          autofocus: true,
+          child: Row(
+            children: [
+              if (wide) buildSideNav(drawer: false),
+              Expanded(
+                child: Column(
+                  children: [
+                    // Loud, persistent warning when THIS TAB's writes
+                    // are silently dying (wedged Firestore persistence).
+                    const FirestoreHealthBanner(),
+                    AdminTopBar(
+                      title: visible[index].label,
+                      group: visible[index].group,
+                      me: me,
+                      showMenuButton: !wide,
+                      onMenuPressed: () =>
+                          _scaffoldKey.currentState?.openDrawer(),
+                      onBack: _back.isEmpty ? null : _goBack,
+                      onForward: _forward.isEmpty ? null : _goForward,
+                      // The breadcrumb's group jumps to the first
+                      // section in it — a crumb you cannot click is a
+                      // label wearing a navigation costume.
+                      onGroup: () {
+                        final i = visible.indexWhere(
+                            (s) => s.group == visible[index].group);
+                        if (i >= 0) _go(i);
+                      },
+                      onSearch: openSearch,
+                      dueCount: dueCount,
+                      onOpenNotifications: () =>
+                          _openNotifications(context, me, notifications),
+                      isDark: cc.dark,
+                      onToggleBrightness: () =>
+                          setConsoleBrightness(!cc.dark),
+                      onViewWebsite: () => context.go('/'),
+                      onSignOut: () => FirebaseAuth.instance.signOut(),
+                    ),
+                    const Divider(height: 1),
+                    Expanded(child: visible[index].builder()),
+                  ],
                 ),
-                const Divider(height: 1),
-                Expanded(child: visible[index].builder()),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -7,10 +7,12 @@
 /// control the old bar had is here, wired through callbacks the
 /// dashboard supplies:
 ///
-///   back / forward (console's own trail) · clickable group breadcrumb
-///   + page title · notification bell with unread badge · console
-///   brightness toggle · view-website · account menu (identity header,
-///   view website, sign out).
+///   back / forward (console's own trail) · CONSOLE › clickable group
+///   breadcrumb + page title · search pill (Ctrl/Cmd+K; lands on
+///   Quotations, where search lives — the command palette is B2) ·
+///   date pill · notification bell with amber dot (the count stays
+///   in its tooltip) · console brightness toggle · view-website ·
+///   account menu (identity header, view website, sign out).
 ///
 /// The notification *dialog* stays in the dashboard (it owns
 /// `_NotificationCentre`); this bar only raises `onOpenNotifications`.
@@ -40,6 +42,7 @@ class AdminTopBar extends StatelessWidget {
     this.onBack,
     this.onForward,
     this.onGroup,
+    this.onSearch,
     required this.dueCount,
     required this.onOpenNotifications,
     required this.isDark,
@@ -64,6 +67,10 @@ class AdminTopBar extends StatelessWidget {
   /// Jumps to the first section of the current group. Null hides the
   /// group crumb's tap target (the crumb still reads as a label).
   final VoidCallback? onGroup;
+
+  /// The search pill's tap (redesign B1). Null hides the pill — a
+  /// search box that goes nowhere is worse than none.
+  final VoidCallback? onSearch;
 
   final int dueCount;
   final VoidCallback onOpenNotifications;
@@ -117,25 +124,48 @@ class AdminTopBar extends StatelessWidget {
             onPressed: onForward,
           ),
           const SizedBox(width: 4),
-          if (wide && group.isNotEmpty) ...[
-            InkWell(
-              onTap: onGroup,
-              borderRadius: BorderRadius.circular(AppRadius.xs),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                child: Text(group,
-                    style: AppType.labelSmall(color: cc.textTertiary)),
-              ),
-            ),
+          if (wide) ...[
+            // The console root of the breadcrumb (redesign B1). A
+            // label, not a button: the group crumb beside it is the
+            // clickable step.
+            Text('CONSOLE',
+                style: AppType.labelSmall(color: cc.textTertiary)),
             Icon(Icons.chevron_right, size: 14, color: cc.textTertiary),
             const SizedBox(width: 2),
+            if (group.isNotEmpty) ...[
+              InkWell(
+                onTap: onGroup,
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 6, vertical: 3),
+                  child: Text(group,
+                      style:
+                          AppType.labelSmall(color: cc.textTertiary)),
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 14, color: cc.textTertiary),
+              const SizedBox(width: 2),
+            ],
           ],
           Flexible(
             child: Text(title,
                 overflow: TextOverflow.ellipsis,
                 style: AppType.h3().copyWith(fontSize: 15)),
           ),
+          // Search pill (redesign B1): centred, capped at the
+          // mockup's 520px. Hidden on narrow bars, where the title
+          // and the controls need the room more.
+          if (wide && onSearch != null)
+            Flexible(
+              flex: 2,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: _SearchPill(onTap: onSearch!),
+                ),
+              ),
+            ),
           // Date/context chip — the real date, muted but AA-passing.
           if (wide) ...[
             const SizedBox(width: 12),
@@ -143,7 +173,8 @@ class AdminTopBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(
                   horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: cc.mist,
+                color: cc.surface,
+                border: Border.all(color: cc.line),
                 borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
               child: Row(
@@ -159,8 +190,8 @@ class AdminTopBar extends StatelessWidget {
               ),
             ),
           ],
-          const Spacer(),
-          // Notification bell with unread badge (dialog owned by the
+          const SizedBox(width: 8),
+          // Notification bell with amber dot (dialog owned by the
           // dashboard — this bar only raises the callback).
           Stack(children: [
             IconButton(
@@ -172,20 +203,18 @@ class AdminTopBar extends StatelessWidget {
             ),
             if (dueCount > 0)
               Positioned(
-                right: 9,
-                top: 9,
+                right: 10,
+                top: 10,
                 child: Container(
-                  padding: const EdgeInsets.all(3),
+                  width: 12,
+                  height: 12,
                   decoration: BoxDecoration(
-                      color: cc.error, shape: BoxShape.circle),
-                  constraints: const BoxConstraints(
-                      minWidth: 15, minHeight: 15),
-                  child: Text('$dueCount',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          color: cc.onAccent,
-                          fontSize: 8.5,
-                          fontWeight: FontWeight.w800)),
+                    // Amber dot (redesign B1, per the mockup): the
+                    // count itself stays in the bell's tooltip.
+                    color: cc.warning,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: cc.surface, width: 2),
+                  ),
                 ),
               ),
           ]),
@@ -214,6 +243,64 @@ class AdminTopBar extends StatelessWidget {
             onSignOut: onSignOut,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The top bar's search pill (redesign B1). A real control, not a
+/// picture of one: tapping it (or Ctrl/Cmd+K, wired by the
+/// dashboard) goes to Quotations, where search lives. The command
+/// palette replaces this landing in B2.
+class _SearchPill extends StatelessWidget {
+  const _SearchPill({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: cc.paper,
+          border: Border.all(color: cc.line),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.search, size: 16, color: cc.textTertiary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Search quotations, customers, bookings…',
+                overflow: TextOverflow.ellipsis,
+                style: AppType.bodySmall(color: cc.textTertiary)
+                    .copyWith(
+                        fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: cc.surface,
+                border: Border.all(color: cc.line),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                'Ctrl K',
+                style: AppType.bodySmall(color: cc.textSecondary)
+                    .copyWith(
+                        fontSize: 11, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

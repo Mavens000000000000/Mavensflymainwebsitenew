@@ -2,23 +2,27 @@
 ///
 /// ── DESIGN CONTRACT ─────────────────────────────────────────────────
 ///
-/// The rail is a BRAND surface: `AppColors.inkGradient` (the logo's own
-/// navy #102748 → blue #004577), deliberately resolved through
-/// `AppColors` and NOT through `cc` — exactly like the dashboard's
-/// greeting hero. It is dark navy in both console brightnesses, so it
-/// never inverts against its own white type.
+/// The rail is a BRAND surface: a vertical ink900 → ink800 → ink700
+/// gradient (the logo's own navy family, redesign B1), deliberately
+/// resolved through `AppColors` and NOT through `cc` — exactly like
+/// the dashboard's greeting hero. It is dark navy in both console
+/// brightnesses, so it never inverts against its own white type.
 ///
 /// Every text/background pair on the rail is contrast-measured in
-/// `tokens.dart` against ink500 (the gradient's lightest = worst stop):
-/// navItem 7.85:1, navIcon 6.14:1, navGroup 5.25:1, white on
-/// navSelected 5.95:1 — all PASS AA.
+/// `tokens.dart` against the gradient's lightest stop (ink700 since
+/// B1; ink500 before it, a lighter stop, so the measured ratios only
+/// improve): navItem 7.85:1, navIcon 6.14:1, navGroup 5.25:1 — all
+/// PASS AA. The active row's ice tint (gold500 at 22% over the rail)
+/// keeps white type above 10:1; the "+ New quotation" CTA is gold600
+/// so its white label clears AA (gold500 would not).
 ///
 /// * Renders ONLY the items it is given (dashboard pre-filters through
 ///   its permission predicates) — it can never leak a destination.
 /// * Type from `AppType` (brand Montserrat/Nunito).
 /// * Expanded 248 / collapsed 72 icon rail / mobile drawer mode.
-/// * Hover: 160ms tint fade, never a layout shift. Active: the
-///   navSelectedGradient fill — the rail's one bold moment.
+/// * Hover: 160ms tint fade, never a layout shift. Active: ice tint
+///   + ice left bar + white type (B1; the bar's space is reserved on
+///   every row so selection never moves the label).
 library;
 
 import 'package:flutter/material.dart';
@@ -37,6 +41,7 @@ class AdminSidebar extends StatelessWidget {
     required this.items,
     required this.selected,
     required this.onSelect,
+    required this.onNewQuotation,
     required this.collapsed,
     required this.onToggleCollapse,
     this.isDrawer = false,
@@ -50,6 +55,11 @@ class AdminSidebar extends StatelessWidget {
   final int selected;
 
   final ValueChanged<int> onSelect;
+
+  /// The pinned "+ New quotation" action under the brand lockup.
+  /// The dashboard owns the behaviour (the same popup-guided flow
+  /// the Quotations screen's button opens); the rail only raises it.
+  final VoidCallback onNewQuotation;
 
   /// True → icon rail (72px). False → full labels (248px).
   final bool collapsed;
@@ -66,16 +76,28 @@ class AdminSidebar extends StatelessWidget {
   static const _railDivider =
       Divider(height: 1, color: Color(0x1FFFFFFF)); // white 12%
 
+  /// The rail's ground (redesign B1): vertical ink900 → ink800 →
+  /// ink700, composed from the existing ink tokens. Darker at its
+  /// lightest stop than the old diagonal `inkGradient` (ink500), so
+  /// every measured rail contrast ratio improves.
+  static const _railGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [AppColors.ink900, AppColors.ink800, AppColors.ink700],
+    stops: [0.0, 0.55, 1.0],
+  );
+
   @override
   Widget build(BuildContext context) {
     final rail = collapsed && !isDrawer;
     final width = rail ? 72.0 : 248.0;
     return Container(
       width: width,
-      decoration: const BoxDecoration(gradient: AppColors.inkGradient),
+      decoration: const BoxDecoration(gradient: _railGradient),
       child: Column(
         children: [
           _BrandHeader(collapsed: rail),
+          _NewQuotationButton(collapsed: rail, onTap: onNewQuotation),
           _railDivider,
           Expanded(
             child: ListView(
@@ -144,8 +166,8 @@ class AdminSidebar extends StatelessWidget {
 }
 
 /// Brand lockup at the top of the rail. Collapsed → mark only.
-/// Mark renders 40px on desktop (console adaptation of the §12 rule:
-/// prominent, measured, never a hint).
+/// The lockup renders at the mockup's size (168 wide, redesign B1):
+/// prominent, measured, never a hint.
 class _BrandHeader extends StatelessWidget {
   const _BrandHeader({required this.collapsed});
   final bool collapsed;
@@ -153,13 +175,13 @@ class _BrandHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 76,
-      padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 16),
+      height: collapsed ? 76 : 112,
+      padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 18),
       alignment: collapsed ? Alignment.center : Alignment.centerLeft,
       // The bundled logo IS the full lockup ("Mavens FLY / TRAVEL AND
       // TOURS"), so no duplicate wordmark text next to it — the image
-      // (white-tinted for the dark rail) plus the CONSOLE eyebrow is
-      // the whole brand moment.
+      // (white-tinted for the dark rail) plus the STAFF CONSOLE
+      // eyebrow is the whole brand moment.
       child: collapsed
           // onDark: the rail is deep navy — the mark must be
           // white-tinted to read on it (BrandLogo's own dark-surface API).
@@ -177,24 +199,104 @@ class _BrandHeader extends StatelessWidget {
                 // resolves to zero width inside this Column (measured),
                 // and the lockup's aspect is 1200:443.
                 const SizedBox(
-                  width: 92,
-                  height: 34,
-                  child: BrandLogo(height: 34, onDark: true),
+                  width: 168,
+                  height: 62,
+                  child: BrandLogo(height: 62, onDark: true),
                 ),
                 const SizedBox(height: 6),
-                Text('CONSOLE',
+                Text('STAFF CONSOLE',
                     style: AppType.eyebrow(color: AppColors.navGroup)
-                        .copyWith(fontSize: 11, letterSpacing: 2.2)),
+                        .copyWith(fontSize: 10.5, letterSpacing: 2.3)),
               ],
             ),
     );
   }
 }
 
-/// One destination row. Active = navSelectedGradient fill + white
-/// label/icon + soft shadow: the rail's single bold moment. Inactive =
-/// navItem/navIcon on navy. Hover fades a white 6% tint over 160ms —
-/// never a size or font change.
+/// The pinned "+ New quotation" action (redesign B1) — the rail's
+/// one primary button, directly under the brand lockup. Gold600,
+/// not gold500: white type on gold500 measures 4.32:1 at this size,
+/// under AA; gold600 clears it at 5.95:1 (see tokens.dart).
+/// Collapsed → icon only, with the rail's styled tooltip.
+class _NewQuotationButton extends StatefulWidget {
+  const _NewQuotationButton({required this.collapsed, required this.onTap});
+
+  final bool collapsed;
+  final VoidCallback onTap;
+
+  @override
+  State<_NewQuotationButton> createState() => _NewQuotationButtonState();
+}
+
+class _NewQuotationButtonState extends State<_NewQuotationButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final rail = widget.collapsed;
+    final button = MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: InkWell(
+        onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        hoverColor: Colors.transparent,
+        splashColor: Colors.white.withValues(alpha: 0.12),
+        highlightColor: Colors.white.withValues(alpha: 0.08),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          height: 44,
+          margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+          decoration: BoxDecoration(
+            color: _hover ? AppColors.gold700 : AppColors.gold600,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.gold500.withValues(alpha: 0.35),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.add, size: 18, color: Colors.white),
+              if (!rail) ...[
+                const SizedBox(width: 8),
+                Text(
+                  'New quotation',
+                  style: AppType.button()
+                      .copyWith(color: Colors.white, fontSize: 14),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!rail) return button;
+    return Tooltip(
+      message: 'New quotation',
+      decoration: BoxDecoration(
+        color: AppColors.ink900,
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+      ),
+      textStyle:
+          AppType.bodySmall(color: Colors.white).copyWith(fontSize: 12.5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      waitDuration: const Duration(milliseconds: 300),
+      child: button,
+    );
+  }
+}
+
+/// One destination row. Active = ice tint + ice left bar + white
+/// label/icon (redesign B1). Inactive = navItem/navIcon on navy.
+/// Hover fades a white 6% tint over 160ms — never a size or font
+/// change, and the bar's 3px are reserved on every row so selection
+/// never shifts the label.
 class _NavRow extends StatefulWidget {
   const _NavRow({
     required this.item,
@@ -218,39 +320,72 @@ class _NavRowState extends State<_NavRow> {
   @override
   Widget build(BuildContext context) {
     final rail = widget.collapsed;
+    final hasBadge = (widget.item.badge ?? 0) > 0;
+    final icon = Icon(widget.item.icon,
+        size: 20,
+        color: widget.active ? Colors.white : AppColors.navIcon);
     final row = AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       curve: Curves.easeOut,
       height: 44,
       margin: const EdgeInsets.only(bottom: 2),
       decoration: BoxDecoration(
-        gradient: widget.active ? AppColors.navSelectedGradient : null,
+        // B1: ice tint, not the old gradient fill. White type on
+        // gold500-at-22% over the rail's lightest stop (ink700)
+        // measures above 10:1.
         color: widget.active
-            ? null
+            ? AppColors.gold500.withValues(alpha: 0.22)
             : _hover
                 ? Colors.white.withValues(alpha: 0.06)
                 : Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        boxShadow: widget.active
-            ? const [
-                BoxShadow(
-                  color: Color(0x40000000),
-                  blurRadius: 8,
-                  offset: Offset(0, 2),
-                ),
-              ]
-            : null,
       ),
       child: MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: Row(
           children: [
-            SizedBox(width: rail ? 0 : 12),
-            Icon(widget.item.icon,
-                size: 20,
-                color:
-                    widget.active ? Colors.white : AppColors.navIcon),
+            if (!rail) ...[
+              // The active bar's 3px are reserved on every row (the
+              // old leading inset was 12 = 3 + 9), so selection
+              // never shifts the icon or the label.
+              Container(
+                width: 3,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: widget.active
+                      ? AppColors.gold400
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              const SizedBox(width: 9),
+            ],
+            if (rail && hasBadge)
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  icon,
+                  Positioned(
+                    right: -3,
+                    top: -3,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: widget.item.badgeAmber
+                            ? ConsoleDark.warning
+                            : AppColors.gold400,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: AppColors.ink800, width: 1.5),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else
+              icon,
             if (!rail) ...[
               const SizedBox(width: 12),
               Expanded(
@@ -269,6 +404,10 @@ class _NavRowState extends State<_NavRow> {
                   ),
                 ),
               ),
+              if (hasBadge)
+                _NavBadge(
+                    count: widget.item.badge!,
+                    amber: widget.item.badgeAmber),
               const SizedBox(width: 8),
             ],
           ],
@@ -308,6 +447,40 @@ class _NavRowState extends State<_NavRow> {
   }
 }
 
+/// A count pill on a nav row (redesign B1). Quiet = white at 14%
+/// with white type; amber = attention (ConsoleDark.warning ground,
+/// ink950 type — the dark-surface warning token, 10:1). Tabular
+/// figures so the pill does not jitter as the count moves.
+class _NavBadge extends StatelessWidget {
+  const _NavBadge({required this.count, required this.amber});
+
+  final int count;
+  final bool amber;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+      decoration: BoxDecoration(
+        color: amber
+            ? ConsoleDark.warning
+            : Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Text(
+        count > 999 ? '999+' : '$count',
+        style: AppType.bodySmall(
+          color: amber ? AppColors.ink950 : Colors.white,
+        ).copyWith(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
 /// Identity card at the foot of the rail — who is signed in, at a
 /// glance. Informational (the account menu lives in the top bar), so
 /// it is not tappable: a control that does nothing is worse than a
@@ -341,8 +514,11 @@ class _UserCard extends StatelessWidget {
           Container(
             width: 34,
             height: 34,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.14),
+            decoration: const BoxDecoration(
+              // Gold600, not gold500: the white initial on gold500
+              // measures 4.32:1 at this size (under AA); gold600
+              // clears it at 5.95:1.
+              color: AppColors.gold600,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,

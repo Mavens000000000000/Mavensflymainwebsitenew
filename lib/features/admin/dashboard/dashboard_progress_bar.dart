@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 
 class DashboardProgressBar extends StatelessWidget {
@@ -17,18 +18,20 @@ class DashboardProgressBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = value.clamp(0.0, 1.0);
+    // cc (redesign B3): same values in light, ConsoleDark in dark —
+    // the track and fill follow the console brightness.
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.pill),
       child: Container(
         height: 6,
-        color: AppColors.ink100,
+        color: cc.ink100,
         child: FractionallySizedBox(
           alignment: Alignment.centerLeft,
           widthFactor: v,
           child: Container(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [AppColors.ink800, AppColors.ink500],
+                colors: [cc.ink800, cc.ink500],
               ),
             ),
           ),
