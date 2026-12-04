@@ -13,6 +13,7 @@
 ///   * T10-T13 G08-P8: Add booking says when the lead or request already
 ///             has a booking, and saves nothing new.
 ///   * T14     G09-P1: a stored PDF opens in a new tab or downloads.
+///   * T15     G09-P2: removing a cost line asks first.
 library;
 
 import 'dart:async';
@@ -26,7 +27,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
+import 'package:mavensfly/features/admin/booking_costing.dart';
 import 'package:mavensfly/features/admin/booking_detail.dart';
 import 'package:mavensfly/features/admin/booking_documents.dart';
 import 'package:mavensfly/features/admin/booking_documents_panel.dart';
@@ -547,6 +550,67 @@ void main() {
       expect(find.text('Open in new tab'), findsNothing);
       expect(find.text('Download'), findsNothing);
       expect(find.text('Close'), findsOneWidget);
+    });
+  });
+
+  // ── T15 · removing a cost line (G09-S11) ─────────────────────────────
+  group('the costing panel', () {
+    const booking = ConfirmedBooking(
+      number: 'MF-BKG-20261201-0009',
+      otherCosts: [
+        CostLine(description: 'Courier', vendor: 'TCS', amountPkr: 1500),
+        CostLine(description: 'Bank charge', vendor: '', amountPkr: 300),
+      ],
+    );
+
+    Future<List<ConfirmedBooking>> openPanel(WidgetTester t) async {
+      final writes = <ConfirmedBooking>[];
+      debugCostingSave = (next) async => writes.add(next);
+      addTearDown(() => debugCostingSave = null);
+      t.view.physicalSize = const Size(1280, 1000);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(const ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: BookingCostingPanel(booking: booking, canManage: true),
+            ),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+      return writes;
+    }
+
+    testWidgets('T15 the X asks first, naming the line and its amount',
+        (t) async {
+      final writes = await openPanel(t);
+      await t.tap(find.byTooltip('Remove this cost').first);
+      await t.pumpAndSettle();
+      expect(writes, isEmpty, reason: 'nothing before the answer');
+      expect(find.text('Remove the cost "Courier"?'), findsOneWidget);
+      expect(find.textContaining('Courier · TCS, PKR 1500'), findsOneWidget);
+      await t.tap(find.text('Keep cost'));
+      await t.pumpAndSettle();
+      expect(writes, isEmpty);
+
+      await t.tap(find.byTooltip('Remove this cost').first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Remove cost'));
+      await t.pumpAndSettle();
+      expect(writes.single.otherCosts.map((l) => l.description).toList(),
+          ['Bank charge']);
+    });
+
+    testWidgets('T15b Enter on the question keeps the line', (t) async {
+      final writes = await openPanel(t);
+      await t.tap(find.byTooltip('Remove this cost').first);
+      await t.pumpAndSettle();
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(find.text('Remove the cost "Courier"?'), findsNothing);
+      expect(writes, isEmpty);
     });
   });
 }

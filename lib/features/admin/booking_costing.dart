@@ -207,8 +207,26 @@ class BookingCostingPanel extends ConsumerWidget {
     await _write(context, ref, b, [...b.otherCosts, line]);
   }
 
+  /// Asks first (G09-P2): the X used to remove the line at once, with no
+  /// way back but typing it again. The question names the line and its
+  /// amount as the panel shows them; "Keep cost" has the focus, so Enter
+  /// keeps the line. The write itself is unchanged.
   Future<void> _removeCost(BuildContext context, WidgetRef ref,
       ConfirmedBooking b, int index) async {
+    final line = b.otherCosts[index];
+    final what = line.description.isEmpty ? 'Cost' : line.description;
+    final who = line.vendor.isEmpty ? '—' : line.vendor;
+    final ok = await confirmDialog(context,
+        title: line.description.isEmpty
+            ? 'Remove this cost?'
+            : 'Remove the cost "${line.description}"?',
+        message: '$what · $who, PKR ${line.amountPkr}, comes off this '
+            "booking's costs, and the total cost and the gross profit "
+            'change by that amount. To put it back, add the cost again.',
+        confirmLabel: 'Remove cost',
+        cancelLabel: 'Keep cost',
+        focusCancel: true);
+    if (!ok || !context.mounted) return;
     final next = [...b.otherCosts]..removeAt(index);
     await _write(context, ref, b, next);
   }
