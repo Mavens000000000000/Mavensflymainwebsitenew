@@ -136,6 +136,7 @@ const SECTIONS = {
 
 const CAPTION_RULES = 'Reachable only with a rules change: emulator-only rules variant (G01-S11)';
 const CAPTION_RESIZE = 'Reached by resizing from 1440; a phone cannot reach it today (G05-P9)';
+const CAPTION_RESIZE_LEADS = 'Opened at 1440 and resized: the camera could not scroll the 390 lead list to this row';
 const CAPTION_STUB = 'Health answers come from a local SAMPLE stub, not the real API';
 
 /**
@@ -345,7 +346,7 @@ async function hasLabel(page, label) {
  * path) and clicks it. Falls back to a mouse click at the node's centre.
  * Refuses forbidden controls (guard.mjs).
  */
-async function tap(page, label, { exact = true, region = null, near = null, pick = 'first', optional = false } = {}) {
+async function tap(page, label, { exact = true, region = null, near = null, pick = 'first', optional = false, dry = false } = {}) {
   assertTapAllowed(label, await pageText(page));
   const res = await page.evaluate(({ label, exact, region, near, pick }) => {
     const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
@@ -409,6 +410,7 @@ async function tap(page, label, { exact = true, region = null, near = null, pick
   for (const line of String(res.targetLabel).split('\n')) {
     if (line.trim()) assertTapAllowed(line.trim(), '');
   }
+  if (dry) return res; // located only; the caller clicks
   if (res.method === 'flt-tappable') {
     await page.evaluate((mark) => {
       const walk = (root) => {
@@ -426,9 +428,39 @@ async function tap(page, label, { exact = true, region = null, near = null, pick
   return res;
 }
 
+/**
+ * Types into the [i]-th text field on screen, top to bottom. The first
+ * `input` in the DOM is not a field: Flutter's autofill form adds a hidden
+ * `<input type="submit" class="submitBtn">` (first trial run), and its
+ * autofill inputs may sit off screen. So only text-entry inputs with a
+ * real box inside the viewport count; inputs stacked at the same spot
+ * (the semantics input and the editing element) count once. The field is
+ * focused with a real click at its centre, as a person would.
+ */
 async function typeNth(page, i, value) {
-  const n = page.locator('input').nth(i);
-  await n.click({ timeout: 20000 });
+  const fields = await page.evaluate(() => {
+    const out = [];
+    const skip = new Set(['submit', 'hidden', 'range', 'checkbox', 'radio', 'button', 'image', 'reset', 'file']);
+    const walk = (root) => {
+      for (const e of root.querySelectorAll('input, textarea')) {
+        if (skip.has((e.getAttribute('type') || 'text').toLowerCase())) continue;
+        const r = e.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) continue;
+        if (r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) continue;
+        const cs = getComputedStyle(e);
+        if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+        out.push({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) });
+      }
+      for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot);
+    };
+    walk(document);
+    out.sort((a, b) => a.y - b.y || a.x - b.x);
+    return out.filter((f, k) => k === 0 || Math.abs(f.y - out[k - 1].y) > 8 || Math.abs(f.x - out[k - 1].x) > 8);
+  });
+  if (fields.length <= i) {
+    throw new Error(`typeNth: wanted text field ${i + 1}, found ${fields.length} on screen`);
+  }
+  await page.mouse.click(fields[i].x, fields[i].y);
   await page.waitForTimeout(350);
   await page.keyboard.type(value, { delay: 25 });
 }
@@ -450,7 +482,12 @@ async function closeWith(page, labels) {
   return 'Escape';
 }
 
-const isPhone = async (page) => hasLabel(page, 'Open navigation');
+// The phone layout has a menu button labelled "Open navigation". Its label
+// can reach the page as leaf text rather than as an exact aria-label, so
+// either counts (390 trials, 4 Dec: hasLabel alone said "not a phone", and
+// the driver wheeled the Dashboard instead of the drawer).
+const isPhone = async (page) => (await hasLabel(page, 'Open navigation')) ||
+  (await pageText(page)).split('\n').some((l) => l.trim() === 'Open navigation');
 
 async function mainRegion(page) {
   return (await isPhone(page)) ? null : { xMin: 260 };
@@ -464,21 +501,58 @@ async function railGo(page, label) {
   const vp = page.viewportSize();
   const phone = await isPhone(page);
   if (phone) {
-    await tap(page, 'Open navigation');
-    await page.waitForTimeout(1000);
+    // A real click on the menu button. A semantics click opened the drawer
+    // and it closed again about a second later (390 trials, 4 Dec), so the
+    // drawer must still be open half a second after it first shows.
+    const drawerOpen = async () => (await pageText(page)).split('\n').some((l) => l.trim() === 'OPERATIONS');
+    const r = await tap(page, 'Open navigation', { dry: true });
+    let open = false;
+    for (let k = 0; k < 2 && !open; k++) {
+      await page.mouse.click(r.box.x, r.box.y);
+      await page.waitForTimeout(1200);
+      open = (await drawerOpen()) && (await page.waitForTimeout(600), await drawerOpen());
+      if (!open) log(`  drawer: not open (or closed again) after click ${k + 1} on "Open navigation"`);
+    }
+    if (!open) throw new Error('drawer: "Open navigation" did not open the navigation drawer and keep it open');
   }
   const region = { xMax: phone ? 280 : 260 };
+  const dbg = process.env.SHOTS_DEBUG_RAIL ? async (step) => {
+    const t = (await pageText(page)).split('\n').map((l) => l.trim());
+    log(`  [rail-debug] ${step}: OPERATIONS=${t.includes('OPERATIONS')} Dashboard=${t.includes('Dashboard')} ${label}=${t.includes(label)}`);
+    await page.screenshot({ path: path.join(process.env.SHOTS_DEBUG_RAIL, `rail-${label.replace(/\W+/g, '_')}-${step}.png`) }).catch(() => {});
+  } : async () => {};
+  await dbg('opened');
   await page.mouse.move(110, Math.round(vp.height / 2));
   await page.mouse.wheel(0, -5000);
   await page.waitForTimeout(500);
+  await dbg('wheel-up');
   for (let i = 0; i < 18; i++) {
     const r = await tap(page, label, { region, optional: true });
+    if (i < 2) await dbg(`iter${i}-${r.ok ? 'found' : r.reason.replace(/\W+/g, '_')}`);
     if (r.ok) { await page.waitForTimeout(1500); return r; }
     await page.mouse.move(110, Math.round(vp.height / 2));
     await page.mouse.wheel(0, 320);
     await page.waitForTimeout(450);
   }
   throw new Error(`rail: "${label}" not found after scrolling`);
+}
+
+/**
+ * Wheels the main area down until one of [texts] is on the page. Lists
+ * are built lazily: at 390 the rows sit below the figure cards and do not
+ * exist in the page until they are scrolled near (390 trials, 4 Dec).
+ */
+async function scrollUntil(page, texts, { steps = 14, dy = 450 } = {}) {
+  const vp = page.viewportSize();
+  for (let i = 0; i <= steps; i++) {
+    const t = await pageText(page);
+    const hit = texts.find((x) => t.includes(x));
+    if (hit) return hit;
+    await page.mouse.move(Math.round(vp.width * 0.3), Math.round(vp.height * 0.6));
+    await page.mouse.wheel(0, dy);
+    await page.waitForTimeout(600);
+  }
+  throw new Error(`scrolled ${steps} times and found none of ${JSON.stringify(texts)}`);
 }
 
 /** Wheels the page until the node labelled [label] is well inside the viewport. */
@@ -541,7 +615,8 @@ function bandFont() {
 
 /**
  * Draws [raw] unchanged and a band of 28 logical px per line below it
- * (PLAN 2.4: "SAMPLE DATA · test harness"; caveat captions add a line).
+ * (PLAN 2.4: "SAMPLE DATA · test harness"; caveat captions add a line,
+ * and a line too long for the width wraps onto another).
  * Lossless PNG out.
  */
 async function composeBand(comp, raw, dpr, lines) {
@@ -561,33 +636,46 @@ async function composeBand(comp, raw, dpr, lines) {
     const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }),
       { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const lineH = 28 * dpr;
+    const pad = 12 * dpr;
+    const font = `700 ${13 * dpr}px ${family}`;
+    // Wrap each line to the picture's width (a caption was cut off with
+    // an ellipsis at 390 px, 4 Dec): one band row per wrapped line.
+    const m = document.createElement('canvas').getContext('2d');
+    m.font = font;
+    if ('letterSpacing' in m) m.letterSpacing = `${0.6 * dpr}px`;
+    const rows = [];
+    for (const text of lines) {
+      let cur = '';
+      for (const w of String(text).split(' ')) {
+        const next = cur ? `${cur} ${w}` : w;
+        if (cur && m.measureText(next).width > bmp.width - 2 * pad) { rows.push(cur); cur = w; } else cur = next;
+      }
+      rows.push(cur);
+    }
     const c = document.createElement('canvas');
     c.width = bmp.width;
-    c.height = bmp.height + lineH * lines.length;
+    c.height = bmp.height + lineH * rows.length;
     const g = c.getContext('2d', { colorSpace: 'srgb' });
     g.drawImage(bmp, 0, 0);
     g.fillStyle = '#7A1F1F';
-    g.fillRect(0, bmp.height, c.width, lineH * lines.length);
+    g.fillRect(0, bmp.height, c.width, lineH * rows.length);
     g.fillStyle = '#ffffff';
     g.textBaseline = 'middle';
-    g.font = `700 ${13 * dpr}px ${family}`;
+    g.font = font;
     if ('letterSpacing' in g) g.letterSpacing = `${0.6 * dpr}px`;
-    const pad = 12 * dpr;
-    lines.forEach((text, i) => {
-      let t = text;
-      while (t.length > 4 && g.measureText(t).width > c.width - 2 * pad) t = `${t.slice(0, -2)}…`;
-      g.fillText(t, pad, bmp.height + lineH * i + lineH / 2);
-    });
+    rows.forEach((t, i) => g.fillText(t, pad, bmp.height + lineH * i + lineH / 2));
     const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
-    return new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+    const url = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+    return { url, rows: rows.length };
   }, { b64: raw.toString('base64'), dpr, lines, fontB64: bandFont() });
-  const png = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+  const png = Buffer.from(dataUrl.url.slice(dataUrl.url.indexOf(',') + 1), 'base64');
   const size = pngSize(png);
   const rawSize = pngSize(raw);
-  if (size.w !== rawSize.w || size.h !== rawSize.h + 28 * dpr * lines.length) {
+  const bandPx = 28 * dpr * dataUrl.rows;
+  if (size.w !== rawSize.w || size.h !== rawSize.h + bandPx || dataUrl.rows < lines.length) {
     throw new Error(`band: composed ${size.w}x${size.h} from ${rawSize.w}x${rawSize.h}`);
   }
-  return { png, bandPx: 28 * dpr * lines.length };
+  return { png, bandPx };
 }
 
 // ── The run ────────────────────────────────────────────────────────────
@@ -621,6 +709,7 @@ async function main() {
     caveats: [
       { note: 'rules-variant', caption: CAPTION_RULES },
       { note: 'resize-fallback', caption: CAPTION_RESIZE },
+      { note: 'resize-fallback (leads)', caption: CAPTION_RESIZE_LEADS },
       { note: 'stub-ok / stub-down', caption: CAPTION_STUB },
     ],
   };
@@ -762,7 +851,9 @@ async function main() {
           ...(f.id === 'settings-offline' ? ['browser=offline'] : []),
         ],
         identical_to: [], overflows: null, threw, notes, caption: captions.join(' · ') || null,
-        blocked_hosts: [...new Set(netlog.blocked.filter((b) => b.during === key).map((b) => b.host))],
+        blocked_hosts: [...new Set(netlog.blocked.filter((b) => b.during === key && b.kind !== 'probe').map((b) => b.host))],
+        // The Firestore SDK's network test image (guard.mjs isConnectivityProbe), aborted.
+        connectivity_probes: netlog.blocked.filter((b) => b.during === key && b.kind === 'probe').length,
         sha256: sha256(png), raw_sha256: sha256(raw), band_px: bandPx,
         reached: extra.reached || 'normal', marker: extra.marker || null,
         console_errors: rec.consoleErrors.length - errsBefore,
@@ -898,8 +989,13 @@ async function main() {
           }
           await shoot(ctl, 'lockout-could-not-check', {
             open: async () => {
-              await waitForAny(page, ['Could not check your access'], 90000);
-              return { marker: 'Could not check your access' };
+              // No custom retry in the app: Riverpod 3.3.2's default (10
+              // retries, 0.2 s doubling to 6.4 s) around the stream's own
+              // five attempts (about 6 s) is roughly 100 s before this
+              // screen shows (first Route C trial: still "Checking" at 90 s).
+              const t0 = Date.now();
+              await waitForAny(page, ['Could not check your access'], 240000);
+              return { marker: `Could not check your access (after ${Math.round((Date.now() - t0) / 1000)} s more)` };
             },
           });
         });
@@ -987,9 +1083,21 @@ async function main() {
     });
 
     // Booking detail: A (three services) and B (none).
+    // Booking CRM opens on "View: Needs attention", which leaves out a
+    // booking with nothing to do (SAMPLE Customer B). Switch the view to
+    // "All bookings" when the customer is not listed (first Route C trial).
     const openBooking = async (customer, verify) => {
       await railGo(page, 'Booking CRM');
-      await waitForAny(page, [customer], 60000);
+      await waitForAny(page, ['View: Needs attention', 'View: All bookings'], 60000);
+      let lens = null;
+      if (!(await waitForAny(page, [customer], 15000).catch(() => null))) {
+        await tap(page, 'View: Needs attention', { region: await mainRegion(page) });
+        await page.waitForTimeout(900);
+        await tap(page, 'View: All bookings', { pick: 'last' });
+        await page.waitForTimeout(1200);
+        await waitForAny(page, [customer], 30000);
+        lens = 'view switched to "All bookings" (the default "Needs attention" leaves this booking out)';
+      }
       await tap(page, customer, { region: await mainRegion(page) });
       await page.waitForTimeout(1500);
       if (!(await pageText(page)).includes('HISTORY')) {
@@ -997,6 +1105,7 @@ async function main() {
       }
       await waitForAny(page, ['DOCUMENTS', 'HISTORY'], 45000, { all: true });
       await waitForAny(page, [verify], 20000);
+      return lens;
     };
     const closeBooking = async () => {
       await closeWith(page, ['Close']);
@@ -1005,23 +1114,44 @@ async function main() {
     };
     await shoot(ctl, 'booking-a', {
       open: async () => {
-        await openBooking('SAMPLE Customer A', 'SAMPLE task: collect passport copies');
-        return { marker: 'DOCUMENTS + HISTORY + SAMPLE task' };
+        const lens = await openBooking('SAMPLE Customer A', 'SAMPLE task: collect passport copies');
+        return { marker: 'DOCUMENTS + HISTORY + SAMPLE task', notes: lens ? [lens] : [] };
       },
       close: closeBooking,
     });
     await shoot(ctl, 'booking-b', {
       open: async () => {
-        await openBooking('SAMPLE Customer B', 'Add a service and the paperwork it needs appears here.');
-        return { marker: 'DOCUMENTS + "Add a service…"' };
+        const lens = await openBooking('SAMPLE Customer B', 'Add a service and the paperwork it needs appears here.');
+        return { marker: 'DOCUMENTS + "Add a service…"', notes: lens ? [lens] : [] };
       },
       close: closeBooking,
     });
 
     // Lead detail and documents: lead A (two documents) and lead B (none).
+    // At 390 the lead rows sit under six stacked figure cards and the list
+    // did not move under the mouse wheel (390 trials, 4 Dec), so, as for the
+    // desk, the dialog is opened at 1440 and the page resized back to 390.
+    // Whether a finger can scroll there was not tested.
+    let leadMode = 'normal';
+    const leadExtra = () => (leadMode === 'resize-fallback'
+      ? { reached: 'resize-fallback', notes: ['resize-fallback'], caption: CAPTION_RESIZE_LEADS }
+      : { reached: 'normal' });
     const openLeadDialog = async (customer) => {
+      leadMode = 'normal';
       await railGo(page, 'Leads & CRM');
-      await waitForAny(page, [customer], 60000);
+      if (!(await waitForAny(page, [customer], 15000).catch(() => null))) {
+        try {
+          await scrollUntil(page, [customer], { steps: 6 });
+        } catch (e) {
+          if (pass.w >= 1000) throw e;
+          log(`  leads at ${pass.w}: ${e.message}; resize fallback`);
+          await page.setViewportSize({ width: 1440, height: 900 });
+          await page.waitForTimeout(2500);
+          await waitForAny(page, [customer], 30000);
+          leadMode = 'resize-fallback';
+        }
+      }
+      await bringIntoView(page, customer);
       await tap(page, customer, { region: await mainRegion(page) });
       await page.waitForTimeout(1500);
       const t = await pageText(page);
@@ -1029,18 +1159,23 @@ async function main() {
         await tap(page, 'Open', { near: customer });
       }
       await waitForAny(page, ['Documents'], 45000);
+      if (leadMode === 'resize-fallback') {
+        await page.setViewportSize({ width: pass.w, height: pass.h });
+        await page.waitForTimeout(2500);
+      }
     };
     let leadDialogOpen = false;
     const closeLeadDialog = async () => {
       await closeWith(page, ['Close']);
       await escapeAll(page, 1);
       leadDialogOpen = false;
+      await restoreViewport();
     };
     await shoot(ctl, 'lead-a-detail', {
       open: async () => {
         await openLeadDialog('SAMPLE Customer D');
         leadDialogOpen = true;
-        return { marker: 'Documents' };
+        return { marker: 'Documents', ...leadExtra() };
       },
       // Left open for the documents frame that follows, unless it is not planned.
       close: plan.frames.some((f) => f.id === 'lead-a-documents') ? undefined : closeLeadDialog,
@@ -1051,7 +1186,7 @@ async function main() {
         await tap(page, 'Documents', { pick: 'last' });
         await waitForAny(page, ['Customer documents'], 30000);
         await waitForAny(page, ['SAMPLE passport scan'], 30000);
-        return { marker: 'Customer documents + SAMPLE passport scan' };
+        return { marker: 'Customer documents + SAMPLE passport scan', ...leadExtra() };
       },
       close: async () => {
         await closeWith(page, ['Close', 'Done', 'OK']);
@@ -1059,6 +1194,7 @@ async function main() {
         await closeWith(page, ['Close']);
         await escapeAll(page, 1);
         leadDialogOpen = false;
+        await restoreViewport();
       },
     });
     await shoot(ctl, 'lead-b-documents', {
@@ -1066,13 +1202,14 @@ async function main() {
         await openLeadDialog('SAMPLE Customer E');
         await tap(page, 'Documents', { pick: 'last' });
         await waitForAny(page, ['No documents were uploaded with this booking.'], 30000);
-        return { marker: 'No documents were uploaded with this booking.' };
+        return { marker: 'No documents were uploaded with this booking.', ...leadExtra() };
       },
       close: async () => {
         await closeWith(page, ['Close', 'Done', 'OK']);
         await waitGone(page, 'Customer documents', 8000);
         await closeWith(page, ['Close']);
         await escapeAll(page, 1);
+        await restoreViewport();
       },
     });
 
@@ -1105,7 +1242,9 @@ async function main() {
     // Procurement Desk: Diagnostics against the stub, ok then down.
     const openDesk = async () => {
       await railGo(page, 'Procurement Desk');
-      await waitForAny(page, ['REQUESTS'], 60000);
+      // "Diagnostics" sits at the top; at 390 the REQUESTS tabs are below
+      // the fold and the desk does not scroll there (G05-P9).
+      await waitForAny(page, ['REQUESTS', 'Diagnostics'], 60000);
     };
     const openDiagnostics = async (mode) => {
       stub.setMode(mode);
@@ -1145,11 +1284,23 @@ async function main() {
     const openRequestDialog = async () => {
       await openDesk();
       await tap(page, 'REQUESTS');
+      // The list opens on the "Open" filter; the SAMPLE request has quotes
+      // in (QUOTATIONS_RECEIVED), so choose "All" (first Route C trial).
+      await page.waitForTimeout(800);
+      await tap(page, 'All', { region: await mainRegion(page) });
+      await page.waitForTimeout(1200);
       await waitForAny(page, ['SAMPLE Customer C'], 30000);
-      await tap(page, 'SAMPLE Customer C', { region: await mainRegion(page) });
+      const row = await tap(page, 'SAMPLE Customer C', { region: await mainRegion(page) });
       await page.waitForTimeout(1500);
       if (!(await pageText(page)).split('\n').some((l) => l.trim() === 'Send to vendors')) {
-        await tap(page, 'Open', { near: 'SAMPLE Customer C' });
+        // A row tap opens the quick view. The nearest "Open" to the row is
+        // the "Open" FILTER chip just above it, which empties the list
+        // (fourth trial), so use the row's own Open button (same height,
+        // to the right) or else the last "Open" below the row (the peek
+        // panel's button, or the phone's bottom sheet).
+        const y = row.box.y;
+        let o = await tap(page, 'Open', { region: { yMin: y - 22, yMax: y + 22, xMin: row.box.x }, optional: true });
+        if (!o.ok) o = await tap(page, 'Open', { region: { yMin: y + 22 }, pick: 'last' });
       }
       await waitForAny(page, ['Send to vendors'], 30000);
       desk.requestOpen = true;
@@ -1215,7 +1366,8 @@ async function main() {
     let vendorMode = 'normal';
     const openVendorSheet = async () => {
       await openDesk();
-      await tap(page, 'VENDORS');
+      // The tab, not the "2 VENDORS" figure card above it (first Route C trial).
+      await tap(page, 'VENDORS', { near: 'DELIVERY' });
       await waitForAny(page, ['SAMPLE Supplier 1'], 30000);
       await tap(page, 'Edit', { near: 'SAMPLE Supplier 1' });
       const hit = await waitForAny(page, ['Create sheet', 'Re-share'], 30000);
@@ -1329,7 +1481,7 @@ async function main() {
     }
     fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
     log(`wrote ${run.pictures.length} picture(s) and ${path.relative(REPO, manifestPath)}`);
-    log(`verdict: live attempts ${run.verdict.live_attempts}, expected aborts ${run.verdict.expected_count}, other aborts ${run.verdict.other_count}`);
+    log(`verdict: live attempts ${run.verdict.live_attempts}, expected aborts ${run.verdict.expected_count}, other aborts ${run.verdict.other_count}, Firestore connectivity probes aborted ${run.verdict.connectivity_probes}`);
     if (run.missing.length) log(`missing ${run.missing.length}: ${run.missing.slice(0, 8).join(', ')}${run.missing.length > 8 ? ' …' : ''}`);
     if (setup) return 4;
     const incomplete = !ok || run.missing.length > 0 || run.totals.threw > 0 ||

@@ -22,8 +22,10 @@
  *
  *   Verdict       any blocked request to a live Google or MavensFLY host
  *                 discards the whole run. GTM and font aborts are expected
- *                 and only counted. The Auth emulator's banner must be on
- *                 the page after every sign-in.
+ *                 and only counted. The Firestore SDK's own connectivity
+ *                 test image (isConnectivityProbe, one exact URL) is
+ *                 aborted too and counted per frame as a 'probe'. The Auth
+ *                 emulator's banner must be on the page after every sign-in.
  *
  * The node side gets the same treatment: localFetch() refuses any URL
  * that is not one of the three local ports.
@@ -242,8 +244,30 @@ const EXPECTED_HOST_RES = [
 ];
 
 /**
+ * The Firestore SDK's own connectivity test. When a WebChannel request
+ * fails with a network error ("Error code 2"), the transport loads this one
+ * image to ask "is the internet there at all?" (vendored
+ * vendor/firebase/firebase-firestore-pipelines.js, function R:
+ * `new T(i||"//www.google.com/images/cleardot.gif")`, loaded with
+ * `new Image()`). The SDK has no option to change or switch it off, so the
+ * "connection lost" frame (context.setOffline, browser-route.md 2.2)
+ * cannot be taken without it. It carries no project id, token, cookie or
+ * data: just a random `zx` cache-buster. It is still aborted and logged
+ * like every other request (and the resolver rule maps the name to
+ * NOTFOUND); the verdict counts it per frame as 'probe' instead of
+ * discarding the run. Only this exact URL shape, as a GET image request,
+ * qualifies: anything else on google.com stays 'live'. (First Route C
+ * trial, 4 Dec: 9 attempts, all during 37-settings--connection-lost.)
+ */
+const CONNECTIVITY_PROBE_RE = /^https?:\/\/www\.google\.com\/images\/cleardot\.gif(\?zx=[a-z0-9]+)?$/i;
+export function isConnectivityProbe(url, method, resourceType) {
+  return method === 'GET' && resourceType === 'image' && CONNECTIVITY_PROBE_RE.test(String(url));
+}
+
+/**
  * 'live' discards the run; 'expected' is only counted; 'other' is counted
- * and reported.
+ * and reported. ('probe' is decided by the route handler, which knows the
+ * method and resource type: see isConnectivityProbe.)
  */
 export function classifyBlocked(url) {
   let u;
@@ -282,7 +306,8 @@ export async function installContextGuards(context, netlog, contextName) {
     let host = '';
     try { host = new URL(url).host; } catch {}
     netlog.blocked.push({
-      url: url.slice(0, 300), host, kind: classifyBlocked(url),
+      url: url.slice(0, 300), host,
+      kind: isConnectivityProbe(url, req.method(), req.resourceType()) ? 'probe' : classifyBlocked(url),
       resourceType: req.resourceType(), method: req.method(),
       at: new Date().toISOString(), during: netlog.current, context: contextName,
     });
@@ -372,11 +397,14 @@ export function verdict(netlog) {
   const live = netlog.blocked.filter((b) => b.kind === 'live');
   const expected = netlog.blocked.filter((b) => b.kind === 'expected');
   const other = netlog.blocked.filter((b) => b.kind === 'other');
+  const probes = netlog.blocked.filter((b) => b.kind === 'probe');
   const byHost = {};
   for (const b of netlog.blocked) {
     const k = `${b.kind}:${b.host}`;
     byHost[k] = (byHost[k] || 0) + 1;
   }
+  const probeFrames = {};
+  for (const b of probes) probeFrames[b.during] = (probeFrames[b.during] || 0) + 1;
   return {
     ok: live.length === 0,
     live_attempts: live.length,
@@ -384,6 +412,9 @@ export function verdict(netlog) {
     expected_count: expected.length,
     other_count: other.length,
     other: other.slice(0, 50),
+    connectivity_probes: probes.length,
+    connectivity_probe_url: probes.length ? 'http(s)://www.google.com/images/cleardot.gif?zx=… (Firestore SDK network test; aborted)' : null,
+    connectivity_probe_frames: probeFrames,
     blocked_by_host: byHost,
     allowed_by_host: netlog.allowedByHost,
     websockets_blocked: netlog.websocketsBlocked.length,

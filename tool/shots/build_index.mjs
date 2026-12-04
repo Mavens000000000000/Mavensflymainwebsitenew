@@ -470,6 +470,10 @@ function main() {
         if (isLiveHost(String(h))) problems.push(`c: ${r.file}: live host ${h} was attempted`);
       }
     }
+    routeC.connectivity_probes = mc.verdict?.connectivity_probes ?? null;
+    if (routeC.connectivity_probes) {
+      notes.push(`route C: the Firestore SDK's connectivity test image (www.google.com/images/cleardot.gif) was attempted and aborted ${routeC.connectivity_probes} time(s), in ${Object.keys(mc.verdict.connectivity_probe_frames || {}).join(', ')}; not a live-host attempt (guard.mjs isConnectivityProbe)`);
+    }
     if (routeC.missing_frames) notes.push(`route C left ${routeC.missing_frames} planned frame(s) uncaptured (see manifest-route-c.json missing)`);
   } else {
     problems.push(`c: no manifest-route-c.json: route C (the emulator run) has not run`);
