@@ -81,7 +81,7 @@ class _AdminSystemLogsState extends ConsumerState<AdminSystemLogs>
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -152,6 +152,11 @@ Widget _emptyState({
             message: emptyMessage,
           );
 
+/// One ledger row. Elevation follows the console decision (S-1):
+/// e1 + 1px border, like every other resting panel — the flat
+/// border-only tile was the odd one out. The timestamp meta is
+/// tabular and right-aligned; below 640 it stacks under the title
+/// instead of squeezing it (layout restructure §2.15).
 Widget _logTile({
   required bool bad,
   required String title,
@@ -159,40 +164,53 @@ Widget _logTile({
   String detail = '',
 }) =>
     Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(AppSpace.md),
+      margin: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.md, vertical: AppSpace.smd),
       decoration: BoxDecoration(
         color: bad ? cc.error.withValues(alpha: .05) : cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: bad ? cc.error : cc.line),
+        boxShadow: AppShadows.e1,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Icon(bad ? Icons.error_outline : Icons.check_circle_outline,
-                size: 16,
-                color: bad ? cc.error : cc.success),
-            const SizedBox(width: AppSpace.sm),
-            Expanded(
-              child: Text(title,
-                  style: AppType.h3().copyWith(fontSize: 13)),
-            ),
-            Text(meta,
-                style: AppType.bodySmall(color: cc.textTertiary)
-                    .copyWith(fontSize: 11)),
-          ]),
-          if (detail.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(detail,
-                style: AppType.bodySmall(
-                        color: bad
-                            ? cc.error
-                            : cc.textSecondary)
-                    .copyWith(fontSize: 11.5)),
+      child: LayoutBuilder(builder: (context, box) {
+        final metaText = Text(meta,
+            textAlign: TextAlign.right,
+            style: AppType.bodySmall(color: cc.textTertiary).copyWith(
+                fontSize: 11,
+                fontFeatures: const [FontFeature.tabularFigures()]));
+        final titleRow = Row(children: [
+          Icon(bad ? Icons.error_outline : Icons.check_circle_outline,
+              size: 16, color: bad ? cc.error : cc.success),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Text(title,
+                style: AppType.h3().copyWith(fontSize: 13)),
+          ),
+          if (box.maxWidth >= 640) metaText,
+        ]);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            titleRow,
+            if (box.maxWidth < 640) ...[
+              const SizedBox(height: 2),
+              Padding(
+                padding: const EdgeInsets.only(left: 24),
+                child: Align(
+                    alignment: Alignment.centerLeft, child: metaText),
+              ),
+            ],
+            if (detail.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(detail,
+                  style: AppType.bodySmall(
+                          color: bad ? cc.error : cc.textSecondary)
+                      .copyWith(fontSize: 11.5)),
+            ],
           ],
-        ],
-      ),
+        );
+      }),
     );
 
 class _EmailLogList extends ConsumerWidget {

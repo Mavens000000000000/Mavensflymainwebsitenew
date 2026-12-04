@@ -25,6 +25,7 @@ import 'admin_packages.dart';
 import '../../data/models/notify_events.dart';
 import 'admin_notify_matrix.dart';
 import 'booking_detail.dart';
+import 'booking_providers.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 import 'admin_services_cms.dart';
@@ -568,20 +569,44 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     // the rail becomes a drawer so the content keeps the full width.
     final wide = MediaQuery.sizeOf(context).width >= 1100;
 
-    // Sidebar badge (redesign B1): NEW enquiries on Leads & CRM,
+    // Sidebar badges (redesign B1 + layout restructure S-7): NEW
+    // enquiries on Leads & CRM and QUOTED leads on Quotations,
     // counted from the same leadsProvider the dashboard home reads
     // and scoped the same way (super/accounts see all; a department
-    // sees its own) so the badge and the home's 'New leads' tile
-    // agree. Null while the stream has no value yet — unknown is
-    // not zero, and the rail renders no badge for null.
+    // sees its own) so the badges and the home's 'New leads' /
+    // 'Awaiting decision' tiles agree. Null while the stream has no
+    // value yet — unknown is not zero, and the rail renders no
+    // badge for null.
     final leadsValue = ref.watch(leadsProvider).value;
-    final int? newLeadsBadge = leadsValue == null
+    final scopedLeads = leadsValue == null
         ? null
         : (me.department == Department.superAdmin ||
                 me.department == Department.accounts
             ? leadsValue
-            : leadsValue.where((l) => l.dept == me.department.id))
-            .where((l) => l.status == LeadStatus.fresh)
+            : leadsValue
+                .where((l) => l.dept == me.department.id)
+                .toList(growable: false));
+    final int? newLeadsBadge = scopedLeads
+        ?.where((l) => l.status == LeadStatus.fresh)
+        .length;
+    final int? quotationsBadge = scopedLeads
+        ?.where((l) => l.status == LeadStatus.quoted)
+        .length;
+    // Bookings badge (S-7): ACTIVE confirmed bookings on Booking
+    // CRM, from the existing confirmedBookingsProvider, scoped by
+    // the same visibleBookings() the Booking CRM screen itself
+    // uses. "Active" = the stage can still shout (alertsLive) —
+    // cancelled/completed/on-hold bookings are not work waiting.
+    // Null while loading or on a permission error (`.value` is
+    // null in both), so the rail shows nothing rather than a
+    // wrong zero. The quotation module's Bookings & Vouchers tab
+    // has no provider count (it loads via its adapter), so it
+    // carries no badge — inventing one would need a new read.
+    final bookingsValue = ref.watch(confirmedBookingsProvider).value;
+    final int? bookingsBadge = bookingsValue == null
+        ? null
+        : visibleBookings(bookingsValue, me)
+            .where((b) => b.stage.alertsLive)
             .length;
     final quotationsIndex =
         visible.indexWhere((s) => s.label == 'Quotations');
@@ -607,12 +632,20 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           builderKey: s.label,
           permissionKey: '',
           group: s.group,
-          // B1: only the Leads badge is wired — its count already
-          // flows through leadsProvider. The Quotations count has no
-          // provider yet (the list loads via its adapter), so no
-          // badge is invented for it here.
-          badge: s.label == 'Leads & CRM' ? newLeadsBadge : null,
-          badgeAmber: s.label == 'Leads & CRM',
+          // Badges from existing provider counts only (S-7): Leads =
+          // fresh enquiries, Quotations = quoted leads awaiting a
+          // decision, Booking CRM = active confirmed bookings.
+          // Amber = needs a human (fresh/quoted); bookings are a
+          // quiet work-in-progress count. Bookings & Vouchers has
+          // no provider count (adapter-loaded), so no badge there.
+          badge: switch (s.label) {
+            'Leads & CRM' => newLeadsBadge,
+            'Quotations' => quotationsBadge,
+            'Booking CRM' => bookingsBadge,
+            _ => null,
+          },
+          badgeAmber:
+              s.label == 'Leads & CRM' || s.label == 'Quotations',
         ),
     ];
     AdminSidebar buildSideNav({required bool drawer}) => AdminSidebar(

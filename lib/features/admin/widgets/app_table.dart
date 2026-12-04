@@ -208,7 +208,7 @@ class AppTable<T> extends StatefulWidget {
     this.emptyHint = '',
     this.toolbarExtras = const [],
     this.dense = true,
-    this.stickyHeader = false,
+    this.stickyHeader = true,
     this.bodyMaxHeight = 560,
   });
 
@@ -258,8 +258,12 @@ class AppTable<T> extends StatefulWidget {
 
   /// Pin the header (and pager) and scroll the rows between them, so
   /// a long page never loses its column names or its pager
-  /// (redesign spec §3). Off by default: existing screens keep the
-  /// page-scroll behaviour they were built against.
+  /// (redesign spec §3). ON by default (layout restructure S-3a):
+  /// a table that owns its scroll is the console's standard list
+  /// behaviour. Screens that still wrap the table in an outer page
+  /// scroll must drop that wrapper for the pin to hold — pass
+  /// `stickyHeader: false` only for a table that is deliberately
+  /// part of a scrolling page.
   final bool stickyHeader;
 
   /// Height of the scrolling row area when [stickyHeader] is on.
@@ -766,10 +770,13 @@ class _AppTableState<T> extends State<AppTable<T>> {
         filtered.every((r) => _m.selected.contains(widget.rowId(r)));
     return Container(
       decoration: BoxDecoration(
-        // Spec §3: a near-white header band (#FBFCFE) — `surface` is
-        // the token for it; the lineStrong rule underneath is what
-        // separates the header from the first row.
-        color: cc.surface,
+        // Brand-dark header band (layout restructure S-2): solid
+        // ink800 with white labels, the table's equivalent of the
+        // sidebar rail. Resolved through AppColors, NOT cc — cc.ink800
+        // inverts to near-white in dark mode, and this band must stay
+        // dark in BOTH brightnesses, exactly like the rail. The
+        // lineStrong rule underneath still separates header from row.
+        color: AppColors.ink800,
         border: Border(bottom: BorderSide(color: cc.lineStrong)),
       ),
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xs2),
@@ -778,6 +785,13 @@ class _AppTableState<T> extends State<AppTable<T>> {
           SizedBox(
             width: 38,
             child: Checkbox(
+              // On the ink800 band the theme's unchecked border (a
+              // dark grey in light mode) would vanish — the box is
+              // stated in rail colours instead: white edge, white
+              // fill when checked, navy tick.
+              side: const BorderSide(color: Colors.white70),
+              activeColor: Colors.white,
+              checkColor: AppColors.ink800,
               value: allShown,
               // Select-all takes the FILTERED set, never the whole
               // dataset — the checkbox at the top of a search result
@@ -814,8 +828,10 @@ class _AppTableState<T> extends State<AppTable<T>> {
             Flexible(
               child: Text(c.label,
                   overflow: TextOverflow.ellipsis,
-                  // Spec §3: 10.5px letterspaced header labels.
-                  style: AppType.labelSmall(color: cc.textTertiary)
+                  // Spec §3: 10.5px letterspaced header labels. White
+                  // on the ink800 band (S-2) — AppColors, not cc, so
+                  // the label stays white in both brightnesses.
+                  style: AppType.labelSmall(color: Colors.white)
                       .copyWith(fontSize: 10.5, letterSpacing: 1.0)),
             ),
             if (sorted)
@@ -824,7 +840,10 @@ class _AppTableState<T> extends State<AppTable<T>> {
                       ? Icons.arrow_upward
                       : Icons.arrow_downward,
                   size: 12,
-                  color: cc.gold700),
+                  // Ice on navy, both brightnesses (cc.gold700 is a
+                  // dark blue in light mode and would sink into the
+                  // band). gold400 matches the rail's active bar.
+                  color: AppColors.gold400),
           ],
         ),
       ),

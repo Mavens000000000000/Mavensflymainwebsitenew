@@ -2279,7 +2279,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
       // was the widest screen in the console and the only one that
       // looked unfinished.
       child: Padding(
-        padding: const EdgeInsets.all(AppSpace.md),
+        padding: const EdgeInsets.all(AppSpace.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2292,7 +2292,7 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppType.h2().copyWith(fontSize: 24)),
-            const SizedBox(height: AppSpace.sm),
+            const SizedBox(height: AppSpace.smd),
             Wrap(
                 spacing: AppSpace.sm,
                 runSpacing: AppSpace.sm,
@@ -2432,21 +2432,22 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                 icon: const Icon(Icons.add, size: 17),
                 label: const Text('New request'),
               ),
-              FilledButton.icon(
+              // Outlined, not filled: New request is this header's one
+              // primary. Two filled buttons side by side made the desk
+              // pick between them every time it opened the screen.
+              OutlinedButton.icon(
                 onPressed: _syncing ? null : _syncAll,
-                style: FilledButton.styleFrom(
-                    backgroundColor: cc.ink800),
                 icon: _syncing
                     ? SizedBox(
                         width: 15,
                         height: 15,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2, color: cc.onAccent))
+                            strokeWidth: 2, color: cc.gold600))
                     : const Icon(Icons.sync, size: 17),
                 label: const Text('Sync all vendor sheets'),
               ),
             ]),
-            const SizedBox(height: AppSpace.md),
+            const SizedBox(height: AppSpace.xl),
             // ── The board (§20) ───────────────────────────────────
             //
             // Computed from the requests and quotes already on screen,
@@ -2457,49 +2458,86 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               final m = ref.watch(deskMetricsProvider);
               String pct(double? v) =>
                   v == null ? '—' : '${(v * 100).round()}%';
-              return Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm,
+              // Four headline numbers in one band; everything else is a
+              // line of text under it. Thirteen identical tiles gave a
+              // cancelled count the same weight as the queue the desk
+              // actually works from, and pushed the tabs below the fold.
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _kpi('Today',
-                        requests.where((r) => isToday(r.createdAt)).length),
-                    _kpi('Awaiting vendors', m.awaitingVendors),
-                    _kpi('Quotes in', m.quotesReceived),
-                    _kpi('Available', m.available),
-                    _kpi('Not available', m.notAvailable),
-                    _kpi('Under review',
-                        m.byStatus[RequestStatus.underReview] ?? 0),
-                    _kpi('Awaiting customer',
-                        m.byStatus[RequestStatus.awaitingCustomer] ?? 0),
-                    _kpi('Confirmed',
-                        m.byStatus[RequestStatus.confirmed] ?? 0),
-                    _kpi('Cancelled',
-                        m.byStatus[RequestStatus.cancelled] ?? 0),
-                    _kpi('Vendors', vendors.where((v) => v.enabled).length),
-                    // Text rather than counts: a rate and a duration are
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.lg, vertical: AppSpace.md),
+                      decoration: BoxDecoration(
+                        color: cc.surface,
+                        borderRadius:
+                            BorderRadius.circular(AppRadius.md),
+                        border: Border.all(color: cc.line),
+                        boxShadow: AppShadows.e1,
+                      ),
+                      child: Wrap(
+                          spacing: AppSpace.xl,
+                          runSpacing: AppSpace.md,
+                          children: [
+                            _bandNumber('Today',
+                                requests
+                                    .where((r) => isToday(r.createdAt))
+                                    .length),
+                            _bandNumber(
+                                'Awaiting vendors', m.awaitingVendors),
+                            _bandNumber('Quotes in', m.quotesReceived),
+                            _bandNumber(
+                                'Confirmed',
+                                m.byStatus[RequestStatus.confirmed] ?? 0),
+                          ]),
+                    ),
+                    const SizedBox(height: AppSpace.smd),
+                    // Text rather than tiles: a rate and a duration are
                     // not quantities, and rendering them in the same tile
                     // shape as "3 confirmed" invites them being read as
-                    // one.
+                    // one. The secondary counts ride along as text for
+                    // the same reason — they inform, they do not headline.
                     // "Availability rate", because that is what the number
                     // IS (available quotes ÷ all quotes). "Reply rate"
                     // made a desk with honest "not available" answers
                     // read like suppliers were ignoring it.
-                    _stat('Availability rate', pct(m.responseRate),
-                        hint: 'Of the quotes that came back, how many '
-                            'said AVAILABLE. A supplier answering "not '
-                            'available" has still replied — this is '
-                            'about stock, not responsiveness.'),
-                    _stat('Typical reply',
-                        humanDuration(m.medianResponse),
-                        hint: 'Median time from sending a request to a '
-                            'supplier\'s quote landing. Median, not '
-                            'average — one three-week straggler does '
-                            'not move it.'),
-                    if (m.hasQuotes)
-                      _stat('Quote range',
-                          '${_rs(m.lowestQuotePkr)} – '
-                          '${_rs(m.highestQuotePkr)}'),
+                    Wrap(
+                        spacing: AppSpace.md,
+                        runSpacing: AppSpace.xs,
+                        children: [
+                          _inlineStat('Available', '${m.available}'),
+                          _inlineStat(
+                              'Not available', '${m.notAvailable}'),
+                          _inlineStat('Under review',
+                              '${m.byStatus[RequestStatus.underReview] ?? 0}'),
+                          _inlineStat('Awaiting customer',
+                              '${m.byStatus[RequestStatus.awaitingCustomer] ?? 0}'),
+                          _inlineStat('Cancelled',
+                              '${m.byStatus[RequestStatus.cancelled] ?? 0}'),
+                          _inlineStat('Vendors',
+                              '${vendors.where((v) => v.enabled).length}'),
+                          _inlineStat(
+                              'Availability rate', pct(m.responseRate),
+                              hint: 'Of the quotes that came back, how many '
+                                  'said AVAILABLE. A supplier answering "not '
+                                  'available" has still replied — this is '
+                                  'about stock, not responsiveness.'),
+                          _inlineStat(
+                              'Typical reply',
+                              humanDuration(m.medianResponse),
+                              hint: 'Median time from sending a request to a '
+                                  'supplier\'s quote landing. Median, not '
+                                  'average — one three-week straggler does '
+                                  'not move it.'),
+                          if (m.hasQuotes)
+                            _inlineStat('Quote range',
+                                '${_rs(m.lowestQuotePkr)} – '
+                                '${_rs(m.highestQuotePkr)}'),
+                        ]),
                   ]);
             }),
-            const SizedBox(height: AppSpace.md),
+            const SizedBox(height: AppSpace.xl),
             TabBar(
               isScrollable: true,
               labelColor: cc.ink900,
@@ -2516,18 +2554,20 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
               child: TabBarView(children: [
                 // ── Requests pipeline ─────────────────────────────────
                 Column(children: [
-                  Row(children: [
+                  // A Wrap, not a Row: chips + a 220px search + export
+                  // icons cannot fit a 390px phone in one line, and a
+                  // Row answers that by clipping the icons off screen.
+                  Wrap(
+                      spacing: AppSpace.smd,
+                      runSpacing: AppSpace.sm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
                     for (final (key, label) in _filters)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          label: Text(label),
-                          selected: _filter == key,
-                          onSelected: (_) =>
-                              setState(() => _filter = key),
-                        ),
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: _filter == key,
+                        onSelected: (_) => setState(() => _filter = key),
                       ),
-                    const Spacer(),
                     SizedBox(
                       width: 220,
                       child: TextField(
@@ -2545,7 +2585,6 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                     // someone, and an export that silently ignores the
                     // filters above it produces a file nobody trusts twice.
                     if (visible.isNotEmpty) ...[
-                      const SizedBox(width: 6),
                       IconButton(
                         tooltip: 'Export these ${visible.length} to CSV',
                         onPressed: () => exportSheet(
@@ -2593,6 +2632,10 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
                                 style: AppType.body()))
                         : AppTable<HotelRequest>(
                             stateKey: 'desk-requests',
+                            // The longest list in the console: the header
+                            // and pager stay put while rows scroll
+                            // between them, inside the table's own box.
+                            stickyHeader: true,
                             rows: visible,
                             rowId: (r) => r.id,
                             columns: requestColumns(quotes),
@@ -2868,22 +2911,19 @@ class _AdminHotelDeskState extends ConsumerState<AdminHotelDesk> {
     );
   }
 
-  Widget _kpi(String label, int value) => Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: cc.surface,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: cc.line),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('$value',
-                  style: AppType.price().copyWith(fontSize: 22)),
-              Text(label.toUpperCase(),
-                  style: AppType.eyebrow(color: cc.textTertiary)
-                      .copyWith(fontSize: 9, letterSpacing: 1.4)),
-            ]),
+  /// One of the board band's four headline numbers. No card of its own:
+  /// the band is the surface, and four cards inside it would just be
+  /// the old tile grid wearing a bigger coat.
+  Widget _bandNumber(String label, int value) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('$value', style: AppType.price().copyWith(fontSize: 30)),
+          const SizedBox(height: AppSpace.xs),
+          Text(label.toUpperCase(),
+              style: AppType.eyebrow(color: cc.textTertiary)
+                  .copyWith(fontSize: 9, letterSpacing: 1.4)),
+        ],
       );
 }
 
@@ -3033,33 +3073,26 @@ List<String> _requestRow(HotelRequest r, List<VendorQuote> quotes) => [
       _dt(r.createdAt),
     ];
 
-/// A tile whose value is not a count — a rate, a duration, a range.
-Widget _stat(String label, String value, {String? hint}) {
-  final tile = Container(
-      padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md, vertical: AppSpace.sm),
-      decoration: BoxDecoration(
-        color: cc.paper,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cc.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(value, style: AppType.h3().copyWith(fontSize: 16)),
-          Text(label,
-              style: AppType.bodySmall(color: cc.textSecondary)
-                  .copyWith(fontSize: 11)),
-        ],
-      ),
-    );
-  if (hint == null) return tile;
+/// A secondary board figure as a line of text — label, then value. The
+/// hint (where a figure needs its definition) rides as a tooltip, the
+/// same as the tile it replaced.
+Widget _inlineStat(String label, String value, {String? hint}) {
+  final line = Text.rich(TextSpan(children: [
+    TextSpan(
+        text: '$label  ',
+        style: AppType.bodySmall(color: cc.textTertiary)
+            .copyWith(fontSize: 11.5)),
+    TextSpan(
+        text: value,
+        style: AppType.bodySmall(color: cc.textPrimary)
+            .copyWith(fontSize: 11.5, fontWeight: FontWeight.w700)),
+  ]));
+  if (hint == null) return line;
   return Tooltip(
       message: hint,
       waitDuration: const Duration(milliseconds: 250),
       constraints: const BoxConstraints(maxWidth: 340),
-      child: tile);
+      child: line);
 }
 
 /// A small named-state pill for the request card's trailing row.
@@ -4437,9 +4470,9 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
       padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.md, vertical: AppSpace.sm),
       decoration: BoxDecoration(
-        color: cc.gold300.withValues(alpha: 0.12),
+        color: cc.mist,
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: cc.gold300.withValues(alpha: 0.45)),
+        border: Border.all(color: cc.line),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -5853,9 +5886,9 @@ class _MigrateVendorsBannerState
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
-        color: cc.gold100,
+        color: cc.mist,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cc.gold500),
+        border: Border.all(color: cc.line),
       ),
       child: Row(children: [
         Icon(Icons.move_down, size: 20, color: cc.gold700),

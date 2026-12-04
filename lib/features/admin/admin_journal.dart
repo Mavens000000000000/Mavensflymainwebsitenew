@@ -293,7 +293,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         Expanded(
           child: ListView(
               controller: _scroll,
-              padding: const EdgeInsets.all(AppSpace.md),
+              padding: const EdgeInsets.all(AppSpace.lg),
               children: [
                 Text('Compound Journal Entry',
                     style: AppType.h2Page()),
@@ -458,53 +458,87 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
               ]),
         ),
         // Pinned totals + Post bar — always on screen, however many
-        // lines the entry grows to.
+        // lines the entry grows to. Raised (e2 upward shadow, the
+        // builder _ActionBar's) so it reads as a bar floating above
+        // the page, not a page footer (§2.6).
         Container(
           decoration: BoxDecoration(
             color: cc.surface,
             border: Border(top: BorderSide(color: cc.line)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x14004577),
+                blurRadius: 18,
+                offset: Offset(0, -5),
+              ),
+            ],
           ),
           padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.md, vertical: AppSpace.sm2),
-          child: Wrap(
-            spacing: AppSpace.lg,
-            runSpacing: AppSpace.sm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _total('DEBITS', _drTotal),
-              _total('CREDITS', _crTotal),
-              if (_balanced)
-                const StatusChip.confirmed('BALANCED')
-              else
+              horizontal: AppSpace.lg, vertical: AppSpace.sm2),
+          child: LayoutBuilder(builder: (context, constraints) {
+            final balanceChip = _balanced
+                ? const StatusChip.confirmed('BALANCED')
                 // Name the actual blocker: amounts can balance
                 // while a line still has no account, and "OUT BY
                 // PKR 0" sent the operator hunting for a difference
                 // that does not exist (audit N-11).
-                StatusChip.cancelled(
+                : StatusChip.cancelled(
                     _lines.any((l) => l.accountId == null)
                         ? 'PICK AN ACCOUNT ON EVERY LINE'
                         : _drTotal == _crTotal
                             ? 'EVERY LINE NEEDS AN AMOUNT'
-                            : 'OUT BY ${_rs((_drTotal - _crTotal).abs())}'),
-              if (_saving)
-                const SizedBox(
+                            : 'OUT BY ${_rs((_drTotal - _crTotal).abs())}');
+            final postAction = _saving
+                ? const SizedBox(
                     width: 22,
                     height: 22,
                     child:
                         CircularProgressIndicator(strokeWidth: 2.5))
-              else
-                FilledButton.icon(
-                  onPressed:
-                      _balanced ? () => _save(accounts) : null,
-                  style: FilledButton.styleFrom(
-                      backgroundColor: cc.ink800,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 24, vertical: 15)),
-                  icon: const Icon(Icons.post_add, size: 17),
-                  label: const Text('Post journal'),
-                ),
-            ],
-          ),
+                : FilledButton.icon(
+                    onPressed:
+                        _balanced ? () => _save(accounts) : null,
+                    // Ice primary when balanced (the console's
+                    // accent grammar); the disabled state is the
+                    // theme's, exactly as before.
+                    style: FilledButton.styleFrom(
+                        backgroundColor: cc.accent,
+                        foregroundColor: cc.onAccent,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 24, vertical: 15)),
+                    icon: const Icon(Icons.post_add, size: 17),
+                    label: const Text('Post journal'),
+                  );
+            // Below 640 the chip wraps ALONE onto its own line so
+            // totals + Post always share one row on a phone (§2.6).
+            if (constraints.maxWidth < 640) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(children: [
+                    Flexible(child: _total('DEBITS', _drTotal)),
+                    const SizedBox(width: AppSpace.sm),
+                    Flexible(child: _total('CREDITS', _crTotal)),
+                    const SizedBox(width: AppSpace.sm),
+                    postAction,
+                  ]),
+                  const SizedBox(height: AppSpace.sm),
+                  balanceChip,
+                ],
+              );
+            }
+            return Wrap(
+              spacing: AppSpace.md,
+              runSpacing: AppSpace.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _total('DEBITS', _drTotal),
+                _total('CREDITS', _crTotal),
+                balanceChip,
+                postAction,
+              ],
+            );
+          }),
         ),
       ],
     );
@@ -521,8 +555,10 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             style: AppType.eyebrow(color: cc.textTertiary)
                 .copyWith(fontSize: 9.5, letterSpacing: 1.4)),
         Text(_rs(value),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: AppType.h3().copyWith(
-                fontSize: 15,
+                fontSize: 14,
                 fontFeatures: const [
                   FontFeature.tabularFigures()
                 ])),

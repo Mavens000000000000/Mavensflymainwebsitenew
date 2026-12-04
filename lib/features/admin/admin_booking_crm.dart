@@ -302,7 +302,7 @@ class _AdminBookingCrmSectionState
     });
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SectionToolbar(
           title: 'Booking CRM',
@@ -348,90 +348,159 @@ class _AdminBookingCrmSectionState
         if (_calendar)
           Expanded(child: BookingCalendar(bookings: mine))
         else ...[
-          _tiles(mine, now),
-          const SizedBox(height: AppSpace.md),
-          _filters(mine),
-          const SizedBox(height: AppSpace.sm),
+          // Layout restructure (§2.7): the 9-tile horizontal
+          // conveyor becomes one compact lens bar with counts; the
+          // Service/Status/Payment/Travel selects move into the
+          // table's own toolbar; no outer page scroll, so the
+          // sticky header actually sticks.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: _lensBar(mine, now)),
+              const SizedBox(width: AppSpace.sm),
+              const InfoHint(
+                  'This list shows your department\'s bookings and any '
+                  'assigned to you. "Needs attention" is everything with '
+                  'an overdue task, a supplier who has not confirmed, a '
+                  'confirmation with no reference, a deadline about to '
+                  'pass or a refund still owed — the rest of the views '
+                  'narrow it further.'),
+            ],
+          ),
+          const SizedBox(height: AppSpace.smd),
           Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AppTable<ConfirmedBooking>(
-                    stateKey: 'booking-crm',
-                    stickyHeader: true,
-                    rows: rows,
-                    rowId: (b) => b.number,
-                    columns: bookingCrmColumns(now, invoices),
-                    searchHint: 'Booking, customer, PNR, invoice…',
-                    exportName: 'mavensfly-bookings',
-                    onOpen: (b) => showBookingDetail(context, b.number),
-                    quickView: (context, b) =>
-                        bookingCrmPeek(b, now, invoices),
-                    emptyTitle: _lens == BookingLens.attention
-                        ? 'Nothing needs attention'
-                        : 'Nothing here',
-                    emptyHint: _lens == BookingLens.attention
-                        ? 'No confirmed booking has an overdue task, a '
-                            'deadline inside a week, or a supplier still '
-                            'to confirm. This is the state to aim for.'
-                        : 'No booking matches this view.',
-                  ),
-                  _loadOlder(mine.length),
-                ],
-              ),
+            child: AppTable<ConfirmedBooking>(
+              stateKey: 'booking-crm',
+              stickyHeader: true,
+              rows: rows,
+              rowId: (b) => b.number,
+              columns: bookingCrmColumns(now, invoices),
+              searchHint: 'Booking, customer, PNR, invoice…',
+              exportName: 'mavensfly-bookings',
+              toolbarExtras: _toolbarExtras(mine),
+              onOpen: (b) => showBookingDetail(context, b.number),
+              quickView: (context, b) => bookingCrmPeek(b, now, invoices),
+              emptyTitle: _lens == BookingLens.attention
+                  ? 'Nothing needs attention'
+                  : 'Nothing here',
+              emptyHint: _lens == BookingLens.attention
+                  ? 'No confirmed booking has an overdue task, a '
+                      'deadline inside a week, or a supplier still '
+                      'to confirm. This is the state to aim for.'
+                  : 'No booking matches this view.',
             ),
           ),
+          _loadOlder(mine.length),
         ],
       ]),
     );
   }
 
 
-  /// The morning board.
-  Widget _tiles(List<ConfirmedBooking> all, DateTime now) {
+  /// The morning board as one compact lens bar (layout restructure
+  /// §2.7): SegmentedFilter-style pills with the same [applyLens]
+  /// counts the nine StatCards read, in the same prevent-first
+  /// order. Red is reserved for the two lenses that cannot wait —
+  /// Departing today and Overdue tasks — so "attention" keeps a
+  /// gradient instead of four red tiles shouting at once.
+  Widget _lensBar(List<ConfirmedBooking> all, DateTime now) {
     int n(BookingLens l) => applyLens(all, l, now).length;
-    Widget tile(BookingLens lens, IconData icon, Color colour,
-            {String? caption}) =>
-        StatCard(
-          label: lens.label,
-          value: '${n(lens)}',
-          icon: icon,
-          color: colour,
-          caption: caption,
-          onTap: () => setState(() => _lens = lens),
-        );
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        // Ordered by what can still be prevented, not by recency.
-        tile(BookingLens.departingToday, Icons.flight_takeoff,
-            cc.error),
-        const SizedBox(width: AppSpace.sm),
-        tile(BookingLens.departingTomorrow, Icons.today_outlined,
-            cc.error),
-        const SizedBox(width: AppSpace.sm),
-        tile(BookingLens.overdueTasks, Icons.warning_amber_outlined,
-            cc.error),
-        const SizedBox(width: AppSpace.sm),
-        tile(BookingLens.unconfirmed, Icons.pending_outlined,
-            cc.gold700, caption: 'no supplier reference yet'),
-        const SizedBox(width: AppSpace.sm),
-        tile(BookingLens.checkInsToday, Icons.hotel_outlined,
-            cc.gold700),
-        const SizedBox(width: AppSpace.sm),
-        tile(BookingLens.next7, Icons.date_range_outlined,
-            cc.ink500),
-        const SizedBox(width: AppSpace.sm),
-        tile(BookingLens.unpaid, Icons.payments_outlined,
-            cc.gold700, caption: 'no invoice raised'),
-        const SizedBox(width: AppSpace.sm),
-        tile(BookingLens.refundOwed, Icons.undo_outlined,
-            cc.error, caption: 'cancelled, not repaid'),
-        const SizedBox(width: AppSpace.sm),
-        tile(BookingLens.ready, Icons.check_circle_outline,
-            cc.success),
-      ]),
+    const order = [
+      BookingLens.attention,
+      BookingLens.departingToday,
+      BookingLens.departingTomorrow,
+      BookingLens.overdueTasks,
+      BookingLens.unconfirmed,
+      BookingLens.checkInsToday,
+      BookingLens.next7,
+      BookingLens.unpaid,
+      BookingLens.refundOwed,
+      BookingLens.ready,
+      BookingLens.all,
+    ];
+    Widget pill(BookingLens lens) {
+      final count = n(lens);
+      final selected = lens == _lens;
+      final urgent = (lens == BookingLens.departingToday ||
+              lens == BookingLens.overdueTasks) &&
+          count > 0;
+      final labelStyle = AppType.bodySmall(
+        color: selected ? cc.textPrimary : cc.textSecondary,
+      ).copyWith(
+        fontSize: 13,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+      );
+      return Semantics(
+        button: true,
+        selected: selected,
+        label: lens.label,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          child: InkWell(
+            onTap: selected ? null : () => setState(() => _lens = lens),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: AnimatedContainer(
+              duration: AppMotion.uiFast,
+              curve: Curves.easeOut,
+              constraints: const BoxConstraints(minHeight: 40),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: selected ? cc.surface : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                boxShadow: selected ? AppShadows.e1 : const <BoxShadow>[],
+              ),
+              child: Center(
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (urgent) ...[
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: cc.error,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: lens.label, style: labelStyle),
+                      TextSpan(
+                        text: '  $count',
+                        style: labelStyle.copyWith(
+                            color: urgent ? cc.error : cc.textTertiary,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures()
+                            ]),
+                      ),
+                    ]),
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: cc.mist,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [for (final lens in order) pill(lens)],
+        ),
+      ),
     );
   }
 
@@ -460,26 +529,16 @@ class _AdminBookingCrmSectionState
 
 
 
-  Widget _filters(List<ConfirmedBooking> all) {
+  /// The table-toolbar selects (layout restructure §2.7). The old
+  /// View dropdown is gone — the lens bar above the table sets the
+  /// same [_lens] with counts; the InfoHint sits beside it.
+  List<Widget> _toolbarExtras(List<ConfirmedBooking> all) {
     final services = {
       for (final b in all)
         for (final c in b.components) c.kind,
     }.toList()
       ..sort();
-    return Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
-      FilterDropdown<BookingLens>(
-        label: 'View',
-        value: _lens,
-        items: BookingLens.values,
-        display: (l) => l.label,
-        onChanged: (v) => setState(() => _lens = v),
-      ),
-      const InfoHint(
-          'This list shows your department\'s bookings and any assigned '
-          'to you. "Needs attention" is everything with an overdue task, '
-          'a supplier who has not confirmed, a confirmation with no '
-          'reference, a deadline about to pass or a refund still owed — '
-          'the rest of the views narrow it further.'),
+    return [
       if (services.isNotEmpty)
         FilterDropdown<String?>(
           label: 'Service',
@@ -510,7 +569,7 @@ class _AdminBookingCrmSectionState
         display: (t) => t.label,
         onChanged: (v) => setState(() => _travel = v),
       ),
-    ]);
+    ];
   }
 
 

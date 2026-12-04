@@ -109,17 +109,19 @@ class _BankReconcileScreenState
     // human ticks off real bank lines against the ledger sat flush
     // against the rail, with nothing between the rail and the first
     // tick box.
+    final reconciled = diff == 0 && statement != 0;
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child:
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Bank Reconciliation',
-            style: AppType.h2().copyWith(fontSize: 24)),
-        const SizedBox(height: 4),
-        Text(
-            'Tick every entry that appears on the bank statement. '
-            'You are reconciled when the difference reads zero.',
-            style: AppType.bodySmall().copyWith(fontSize: 12.5)),
+        // The shared SectionToolbar (§2.18) — the hand-written
+        // title drifted from every other console screen.
+        const SectionToolbar(
+          title: 'Bank Reconciliation',
+          subtitle: 'Tick every entry that appears on the bank '
+              'statement. You are reconciled when the difference '
+              'reads zero.',
+        ),
         const SizedBox(height: AppSpace.md),
         Wrap(
           spacing: AppSpace.md,
@@ -144,10 +146,22 @@ class _BankReconcileScreenState
             ),
             SizedBox(
               width: 220,
+              // Deliberately NOT MoneyField (§2.18 asked for the
+              // swap only if the parsers match — they do not):
+              // parsePkr accepts a pasted "PKR 250,000",
+              // "250000.00" and "(1,000)" overdrawn forms and
+              // rejects real paisa, while parseMoneyInput rejects
+              // letters and any decimal point. Swapping the widget
+              // would change which balances reconcile. The field
+              // keeps parsePkr; only the tabular type is new.
               child: TextField(
                 controller: _statement,
                 keyboardType: TextInputType.number,
                 onChanged: (_) => setState(() {}),
+                style: AppType.bodyDense(color: cc.textPrimary)
+                    .copyWith(fontSize: 14, fontFeatures: const [
+                  FontFeature.tabularFigures()
+                ]),
                 decoration: InputDecoration(
                     labelText: 'Statement closing balance (PKR)',
                     errorText: statementError,
@@ -158,30 +172,56 @@ class _BankReconcileScreenState
         ),
         if (account != null) ...[
           const SizedBox(height: AppSpace.md),
-          Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
-            _chip('Book balance', _rs(book), cc.ink700),
-            _chip('Cleared balance', _rs(cleared), cc.gold700),
-            _chip(
-                'Difference',
-                // No figure is shown while the typed balance cannot
-                // be read — a difference computed from a misparsed
-                // balance is worse than none (audit F-9).
-                diff == null ? '—' : _rs(diff.abs()),
-                diff == 0 ? cc.success : cc.error,
-                strong: true),
-            if (diff == 0 && statement != 0)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0x221E8E5A),
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: Text('RECONCILED',
-                    style: AppType.eyebrow(color: cc.success)
-                        .copyWith(fontSize: 10, letterSpacing: 1.6)),
-              ),
-          ]),
+          // Slim summary bar (§2.18): one surface, three inline
+          // figures, Difference emphasised. e2 when reconciled —
+          // the bar lifts the moment the books agree.
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.lg, vertical: AppSpace.smd),
+            decoration: BoxDecoration(
+              color: cc.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(
+                  color: reconciled
+                      ? cc.success.withValues(alpha: .5)
+                      : cc.line),
+              boxShadow:
+                  reconciled ? AppShadows.e2 : AppShadows.e1,
+            ),
+            child: Wrap(
+              spacing: AppSpace.xl,
+              runSpacing: AppSpace.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _summaryItem('Book balance', _rs(book), cc.ink700),
+                _summaryItem(
+                    'Cleared balance', _rs(cleared), cc.gold700),
+                _summaryItem(
+                    'Difference',
+                    // No figure is shown while the typed balance
+                    // cannot be read — a difference computed from a
+                    // misparsed balance is worse than none (F-9).
+                    diff == null ? '—' : _rs(diff.abs()),
+                    diff == 0 ? cc.success : cc.error,
+                    strong: true),
+                if (reconciled)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0x221E8E5A),
+                      borderRadius:
+                          BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: Text('RECONCILED',
+                        style: AppType.eyebrow(color: cc.success)
+                            .copyWith(
+                                fontSize: 10, letterSpacing: 1.6)),
+                  ),
+              ],
+            ),
+          ),
           const SizedBox(height: AppSpace.md),
           Expanded(
             child: rows.isEmpty
@@ -248,26 +288,24 @@ class _BankReconcileScreenState
     );
   }
 
-  Widget _chip(String label, String value, Color color,
+  /// One figure in the summary bar: letterspaced label over a
+  /// tabular value, no box of its own — the bar is the surface.
+  /// [strong] (Difference) steps up a size.
+  Widget _summaryItem(String label, String value, Color color,
           {bool strong = false}) =>
-      Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: cc.surface,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(
-              color: strong ? color : cc.line,
-              width: strong ? 1.4 : 1),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label.toUpperCase(),
-                  style: AppType.eyebrow(color: cc.textTertiary)
-                      .copyWith(fontSize: 8.5, letterSpacing: 1.4)),
-              Text(value,
-                  style: AppType.h3(color: color)
-                      .copyWith(fontSize: 15)),
-            ]),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label.toUpperCase(),
+              style: AppType.eyebrow(color: cc.textTertiary)
+                  .copyWith(fontSize: 8.5, letterSpacing: 1.4)),
+          Text(value,
+              style: AppType.h3(color: color).copyWith(
+                  fontSize: strong ? 18 : 15,
+                  fontFeatures: const [
+                    FontFeature.tabularFigures()
+                  ])),
+        ],
       );
 }

@@ -35,6 +35,13 @@ enum KpiDeltaTone {
 }
 
 /// KPI stat card for dashboard headers (the redesign spec's KpiTile).
+///
+/// The console's ONE KPI tile (layout restructure S-10): label +
+/// tabular value + delta/caption. Width comes from the PARENT — wrap
+/// in Expanded/SizedBox/Grid cell, or pass [width] explicitly. In an
+/// unbounded parent (a Wrap or horizontal Row) it falls back to the
+/// historical 190px so existing Wrap call sites keep their layout
+/// until their screens adopt parent-driven widths.
 class StatCard extends StatelessWidget {
   const StatCard({
     super.key,
@@ -46,6 +53,7 @@ class StatCard extends StatelessWidget {
     this.delta,
     this.deltaTone = KpiDeltaTone.flat,
     this.onTap,
+    this.width,
   });
 
   final String label;
@@ -68,22 +76,32 @@ class StatCard extends StatelessWidget {
   final KpiDeltaTone deltaTone;
   final VoidCallback? onTap;
 
+  /// Explicit tile width. Null (the default) = parent-driven: fill a
+  /// bounded parent, fall back to 190 in an unbounded one (Wrap/Row).
+  final double? width;
+
   @override
   Widget build(BuildContext context) {
     final color = this.color ?? cc.gold600;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Container(
-        width: 190,
-        padding: const EdgeInsets.all(AppSpace.md),
-        decoration: BoxDecoration(
-          color: cc.surface,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: cc.line),
-          boxShadow: AppShadows.rest,
-        ),
-        child: Column(
+    return LayoutBuilder(builder: (context, constraints) {
+      final tileWidth = width ??
+          (constraints.hasBoundedWidth ? constraints.maxWidth : 190.0);
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Container(
+          width: tileWidth,
+          padding: const EdgeInsets.all(AppSpace.md),
+          decoration: BoxDecoration(
+            color: cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: cc.line),
+            // e1 — resting tile (S-1). `rest` is the public site's
+            // marketing shadow; on the console it made every tile
+            // float at the same height as everything else.
+            boxShadow: AppShadows.e1,
+          ),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
@@ -131,10 +149,11 @@ class StatCard extends StatelessWidget {
                   style: AppType.bodySmall(color: cc.textTertiary)
                       .copyWith(fontSize: 10.5)),
             ],
-          ],
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 }
 
@@ -809,7 +828,9 @@ class AdminPanel extends StatelessWidget {
         color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.line),
-        boxShadow: AppShadows.rest,
+        // e1 — resting panel (S-1), same level as DashboardPanel and
+        // the table card. `rest` is the public site's shadow.
+        boxShadow: AppShadows.e1,
       ),
       child: child,
     );

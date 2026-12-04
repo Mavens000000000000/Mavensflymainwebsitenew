@@ -29,6 +29,11 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
   String? _serviceId;
   bool _seeding = false;
 
+  /// Narrow-mode stepper position (layout restructure §2.9):
+  /// display only — which of the three columns is on screen. The
+  /// columns' own selection callbacks are untouched.
+  int _narrowStep = 0;
+
   void _retryAll() {
     ref.invalidate(categoriesProvider);
     ref.invalidate(servicesProvider);
@@ -140,7 +145,7 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
           );
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -193,33 +198,47 @@ class _AdminServicesCmsState extends ConsumerState<AdminServicesCms> {
                 ),
             ],
           ),
-          const SizedBox(height: AppSpace.md),
+          const SizedBox(height: AppSpace.smd),
           Expanded(
             child: LayoutBuilder(builder: (context, box) {
-              // Wide: the three levels side by side. Narrow (phone):
-              // they stack, each with a bounded height so its list
-              // still scrolls instead of squeezing three columns
-              // into 390px.
+              // Wide: the three levels side by side — flex 2:3:3 so
+              // Rates (where the money lives) is wider than
+              // Categories, dividers 24 not 48 (layout restructure
+              // §2.9). Narrow (phone): a stepper — one column at a
+              // time at full height, switched by the chips; the
+              // columns and their selection callbacks are identical.
               if (box.maxWidth >= 900) {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: categoriesColumn),
-                    const VerticalDivider(width: AppSpace.lg * 2),
-                    Expanded(child: servicesColumn),
-                    const VerticalDivider(width: AppSpace.lg * 2),
-                    Expanded(child: ratesColumn),
+                    Expanded(flex: 2, child: categoriesColumn),
+                    const VerticalDivider(width: AppSpace.lg),
+                    Expanded(flex: 3, child: servicesColumn),
+                    const VerticalDivider(width: AppSpace.lg),
+                    Expanded(flex: 3, child: ratesColumn),
                   ],
                 );
               }
-              return SingleChildScrollView(
-                child: Column(children: [
-                  SizedBox(height: 320, child: categoriesColumn),
-                  const Divider(height: AppSpace.lg),
-                  SizedBox(height: 320, child: servicesColumn),
-                  const Divider(height: AppSpace.lg),
-                  SizedBox(height: 320, child: ratesColumn),
-                ]),
+              final columns = [
+                categoriesColumn,
+                servicesColumn,
+                ratesColumn,
+              ];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SegmentedFilter(
+                    options: const [
+                      SegmentedOption('Categories'),
+                      SegmentedOption('Services'),
+                      SegmentedOption('Rates'),
+                    ],
+                    selectedIndex: _narrowStep,
+                    onChanged: (i) => setState(() => _narrowStep = i),
+                  ),
+                  const SizedBox(height: AppSpace.smd),
+                  Expanded(child: columns[_narrowStep]),
+                ],
               );
             }),
           ),

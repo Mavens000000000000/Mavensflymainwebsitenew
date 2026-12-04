@@ -27,6 +27,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart' show Party;
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
 import 'widgets/console_components.dart';
@@ -187,32 +188,37 @@ class _AdminInvoicesSectionState
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpace.md),
-              Wrap(
-                spacing: AppSpace.sm + 4,
-                runSpacing: AppSpace.sm + 4,
-                children: [
-                  StatCard(
-                      label: 'Outstanding',
-                      value: formatPkr(outstanding),
-                      icon: Icons.hourglass_bottom_outlined,
-                      color: cc.error),
-                  StatCard(
-                      label: 'Collected (receipts)',
-                      value: formatPkr(collectedTotal),
-                      icon: Icons.payments_outlined,
-                      color: cc.success),
-                  StatCard(
-                      label: 'Invoices',
-                      value: '${invoices.length}',
-                      caption: all.length >= 250
-                          ? 'within the loaded window'
-                          : null,
-                      icon: Icons.request_quote_outlined),
-                  // (B2B documents KPI removed — B2C only. Historical
-                  // B2B documents still render and still match the
-                  // Party filter.)
-                ],
+              const SizedBox(height: AppSpace.smd),
+              // Layout restructure (§2.4): the three StatCards
+              // collapse into one slim summary bar — same figures,
+              // no card chrome per number.
+              Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md, vertical: AppSpace.smd),
+                decoration: BoxDecoration(
+                  color: cc.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(color: cc.line),
+                  boxShadow: AppShadows.e1,
+                ),
+                child: Wrap(
+                  spacing: AppSpace.lg,
+                  runSpacing: AppSpace.sm,
+                  children: [
+                    _slimStat('Outstanding', formatPkr(outstanding),
+                        color: cc.error),
+                    _slimStat(
+                        'Collected (receipts)', formatPkr(collectedTotal),
+                        color: cc.success),
+                    _slimStat('Invoices', '${invoices.length}',
+                        caption: all.length >= 250
+                            ? 'within the loaded window'
+                            : null),
+                    // (B2B documents KPI removed — B2C only. Historical
+                    // B2B documents still render and still match the
+                    // Party filter.)
+                  ],
+                ),
               ),
               const SizedBox(height: AppSpace.md),
               Wrap(
@@ -263,67 +269,87 @@ class _AdminInvoicesSectionState
         final window = ref.read(invoicesWindowProvider);
         final canWiden = all.length >= window;
         return Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               header,
+              // Layout restructure (§2.4): no outer page scroll —
+              // the header/KPI/filters above stay pinned and the
+              // table owns its scroll with a sticky header + pager.
               Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AppTable<InvoiceDoc>(
-                        stateKey: 'invoices',
-                        rows: docs,
-                        rowId: (d) => d.id,
-                        columns: invoiceColumns(),
-                        searchHint: 'Number, customer, phone…',
-                        initialSortId: 'date',
-                        initialAscending: false,
-                        exportName: 'mavensfly-invoices',
-                        onOpen: (d) => showDialog<void>(
-                          context: context,
-                          builder: (_) => _InvoiceDetailDialog(docId: d.id),
-                        ),
-                        quickView: (context, d) => _invoicePeek(d),
-                        rowActions: (context, d) => [
-                          IconButton(
-                            tooltip: 'Delete',
-                            visualDensity: VisualDensity.compact,
-                            icon: Icon(Icons.delete_outline,
-                                size: 17, color: cc.textTertiary),
-                            onPressed: () => _confirmDeleteDoc(context, d),
-                          ),
-                        ],
-                        emptyTitle: 'No documents yet',
-                        emptyHint: 'Create your first invoice — receipts '
-                            'are issued automatically when payments are '
-                            'recorded.',
-                      ),
-                      if (canWiden)
-                        Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                vertical: AppSpace.md),
-                            child: OutlinedButton.icon(
-                              onPressed: () => ref
-                                  .read(invoicesWindowProvider.notifier)
-                                  .widen(),
-                              icon: const Icon(Icons.history, size: 16),
-                              label: Text(
-                                  'Load older (showing newest $window)'),
-                            ),
-                          ),
-                        ),
-                    ],
+                child: AppTable<InvoiceDoc>(
+                  stateKey: 'invoices',
+                  rows: docs,
+                  rowId: (d) => d.id,
+                  columns: invoiceColumns(),
+                  searchHint: 'Number, customer, phone…',
+                  initialSortId: 'date',
+                  initialAscending: false,
+                  stickyHeader: true,
+                  exportName: 'mavensfly-invoices',
+                  onOpen: (d) => showDialog<void>(
+                    context: context,
+                    builder: (_) => _InvoiceDetailDialog(docId: d.id),
                   ),
+                  quickView: (context, d) => _invoicePeek(d),
+                  rowActions: (context, d) => [
+                    IconButton(
+                      tooltip: 'Delete',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.delete_outline,
+                          size: 17, color: cc.textTertiary),
+                      onPressed: () => _confirmDeleteDoc(context, d),
+                    ),
+                  ],
+                  emptyTitle: 'No documents yet',
+                  emptyHint: 'Create your first invoice — receipts '
+                      'are issued automatically when payments are '
+                      'recorded.',
                 ),
               ),
+              if (canWiden)
+                Center(
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(vertical: AppSpace.smd),
+                    child: OutlinedButton.icon(
+                      onPressed: () => ref
+                          .read(invoicesWindowProvider.notifier)
+                          .widen(),
+                      icon: const Icon(Icons.history, size: 16),
+                      label: Text('Load older (showing newest $window)'),
+                    ),
+                  ),
+                ),
             ],
           ),
         );
       },
+    );
+  }
+
+  /// One number in the slim summary bar (layout restructure §2.4):
+  /// label + tabular value, no card chrome.
+  Widget _slimStat(String label, String value,
+      {Color? color, String? caption}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label.toUpperCase(),
+            style: AppType.eyebrow(color: cc.textTertiary)
+                .copyWith(fontSize: 10.5, letterSpacing: 1.1)),
+        Text(value,
+            style: AppType.h2(color: color).copyWith(
+                fontSize: 20,
+                height: 1.1,
+                fontFeatures: const [FontFeature.tabularFigures()])),
+        if (caption != null)
+          Text(caption,
+              style: AppType.bodySmall(color: cc.textTertiary)
+                  .copyWith(fontSize: 11)),
+      ],
     );
   }
 
@@ -1025,6 +1051,68 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
     }
   }
 
+  // Live totals (audit M-5): the same arithmetic InvoiceDoc applies
+  // at save, shown while typing — a wrong line or discount is
+  // visible BEFORE it posts, not discovered in the ledger after.
+  // Display only; the save still blocks on any amount that cannot
+  // be read. Layout restructure (§2.4): rendered as a sticky footer
+  // below the form scroll (above the dialog actions) instead of at
+  // the scroll's bottom, so Total moves in view while the first
+  // line is being typed. Same computation, new position.
+  Widget liveTotalsBar() => Builder(builder: (context) {
+        int liveMoney(TextEditingController c) =>
+            parseMoneyInput(c.text).value ?? 0;
+        final liveSubtotal = items.fold(0, (s, row) {
+          if (row.$1.text.trim().isEmpty) return s;
+          final qty = parseMoneyInput(row.$2.text).value ?? 1;
+          return s + qty * liveMoney(row.$3);
+        });
+        final livePct = parseDecimalInput(discountPct.text).value ?? 0;
+        final liveDiscount =
+            (liveSubtotal * livePct / 100).round() + liveMoney(discount);
+        final liveTotal = liveSubtotal -
+            liveDiscount +
+            liveMoney(margin) +
+            liveMoney(tax);
+        final livePaid = liveMoney(paid);
+        Widget line(String label, int v, {bool bold = false}) => Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Row(children: [
+                Expanded(
+                    child: Text(label,
+                        style: bold
+                            ? AppType.h3().copyWith(fontSize: 14)
+                            : AppType.bodySmall())),
+                Text(formatPkr(v),
+                    style: bold
+                        ? AppType.h3().copyWith(fontSize: 14)
+                        : AppType.bodySmall()),
+              ]),
+            );
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.sm, vertical: 8),
+          decoration: BoxDecoration(
+            color: cc.mist,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Column(children: [
+            line('Subtotal', liveSubtotal),
+            if (liveDiscount > 0) line('Discount', -liveDiscount),
+            if (liveMoney(margin) > 0)
+              line('Margin / charges', liveMoney(margin)),
+            if (liveMoney(tax) > 0) line('Tax / fees', liveMoney(tax)),
+            const Divider(height: 10),
+            line('Total', liveTotal, bold: true),
+            if (livePaid > 0) ...[
+              line('Paid (advance)', livePaid),
+              line('Balance', liveTotal - livePaid),
+            ],
+          ]),
+        );
+      });
+
   return showDialog(
     context: context,
     builder: (context) => StatefulBuilder(
@@ -1040,11 +1128,20 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
         ]),
         content: SizedBox(
           width: dialogWidth(context, 640),
-          child: SingleChildScrollView(
-            controller: formScroll,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+          // Layout restructure (§2.4): the form scrolls in a bounded
+          // box and the live totals sit in a sticky footer below it
+          // (above the framework-pinned actions), always in view.
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.52),
+                child: SingleChildScrollView(
+                  controller: formScroll,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                 if (formError != null)
                   Container(
                     width: double.infinity,
@@ -1101,7 +1198,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                       ),
                     );
                   }),
-                Row(children: [
+                AdaptiveRow(spacing: AppSpace.smd, children: [
                   Expanded(
                     child: TextField(
                         controller: name,
@@ -1110,7 +1207,6 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                                 ? 'Agent name *'
                                 : 'Customer name *')),
                   ),
-                  const SizedBox(width: AppSpace.md),
                   Expanded(
                     child: isB2b
                         ? TextField(
@@ -1124,16 +1220,14 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                   ),
                 ]),
                 const SizedBox(height: AppSpace.md),
-                Row(children: [
-                  if (isB2b) ...[
+                AdaptiveRow(spacing: AppSpace.smd, children: [
+                  if (isB2b)
                     Expanded(
                       child: TextField(
                           controller: phone,
                           decoration: const InputDecoration(
                               labelText: 'Agent phone')),
                     ),
-                    const SizedBox(width: AppSpace.md),
-                  ],
                   Expanded(
                     child: TextField(
                         controller: email,
@@ -1143,7 +1237,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                   ),
                 ]),
                 const SizedBox(height: AppSpace.md),
-                Row(children: [
+                AdaptiveRow(spacing: AppSpace.smd, children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       initialValue: dept,
@@ -1158,7 +1252,6 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                       onChanged: (v) => dept = v ?? dept,
                     ),
                   ),
-                  const SizedBox(width: AppSpace.md),
                   Expanded(
                     child: TextField(
                         controller: category,
@@ -1178,53 +1271,69 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                 for (final (i, row) in items.indexed)
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppSpace.sm),
-                    child: Row(children: [
-                      Expanded(
-                        flex: 4,
-                        child: TextField(
-                            controller: row.$1,
-                            // Feeds the live totals below (M-5).
-                            onChanged: (_) => setLocal(() {}),
-                            decoration: InputDecoration(
-                                labelText: 'Item ${i + 1} description',
-                                isDense: true)),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 62,
-                        child: TextField(
-                            controller: row.$2,
-                            keyboardType: TextInputType.number,
-                            onChanged: (_) => setLocal(() {}),
-                            decoration: const InputDecoration(
-                                labelText: 'Qty', isDense: true)),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 150,
-                        // The shared money field: "250,000" parses as
-                        // 250000 with a live preview. The old plain
-                        // field fed `int.tryParse ?? 0` at save — a
-                        // comma-typed price posted to the ledger as
-                        // Rs 0 under a "saved and posted" message.
-                        child: MoneyField(
-                          // Keyed by the row's own controller: when a
-                          // row above is removed, the field state must
-                          // follow its controller, not its position.
-                          key: ValueKey(row.$3),
-                          label: 'Price PKR',
-                          controller: row.$3,
-                          hintText: 'e.g. 250,000',
+                    // Layout restructure (§2.4): below ~520px of
+                    // dialog width the qty/price stack under the
+                    // description instead of squeezing into it.
+                    // Same controllers, same keys, same handlers.
+                    child: LayoutBuilder(builder: (context, box) {
+                      final desc = TextField(
+                          controller: row.$1,
+                          // Feeds the live totals (M-5).
                           onChanged: (_) => setLocal(() {}),
-                        ),
-                      ),
-                      IconButton(
+                          decoration: InputDecoration(
+                              labelText: 'Item ${i + 1} description',
+                              isDense: true));
+                      final qty = TextField(
+                          controller: row.$2,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setLocal(() {}),
+                          decoration: const InputDecoration(
+                              labelText: 'Qty', isDense: true));
+                      // The shared money field: "250,000" parses as
+                      // 250000 with a live preview. The old plain
+                      // field fed `int.tryParse ?? 0` at save — a
+                      // comma-typed price posted to the ledger as
+                      // Rs 0 under a "saved and posted" message.
+                      final price = MoneyField(
+                        // Keyed by the row's own controller: when a
+                        // row above is removed, the field state must
+                        // follow its controller, not its position.
+                        key: ValueKey(row.$3),
+                        label: 'Price PKR',
+                        controller: row.$3,
+                        hintText: 'e.g. 250,000',
+                        onChanged: (_) => setLocal(() {}),
+                      );
+                      final remove = IconButton(
                         onPressed: items.length == 1
                             ? null
                             : () => setLocal(() => items.removeAt(i)),
                         icon: const Icon(Icons.close, size: 16),
-                      ),
-                    ]),
+                      );
+                      if (box.maxWidth < 520) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            desc,
+                            const SizedBox(height: AppSpace.sm),
+                            Row(children: [
+                              SizedBox(width: 62, child: qty),
+                              const SizedBox(width: 8),
+                              Expanded(child: price),
+                              remove,
+                            ]),
+                          ],
+                        );
+                      }
+                      return Row(children: [
+                        Expanded(flex: 4, child: desc),
+                        const SizedBox(width: 8),
+                        SizedBox(width: 62, child: qty),
+                        const SizedBox(width: 8),
+                        SizedBox(width: 150, child: price),
+                        remove,
+                      ]);
+                    }),
                   ),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -1235,7 +1344,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                   ),
                 ),
                 const SizedBox(height: AppSpace.sm),
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                AdaptiveRow(spacing: AppSpace.sm, children: [
                   Expanded(
                     child: TextField(
                         controller: discountPct,
@@ -1244,7 +1353,6 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                         decoration: const InputDecoration(
                             labelText: 'Discount %', isDense: true)),
                   ),
-                  const SizedBox(width: 8),
                   Expanded(
                     child: MoneyField(
                       label: 'Discount PKR',
@@ -1253,7 +1361,6 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                       onChanged: (_) => setLocal(() {}),
                     ),
                   ),
-                  const SizedBox(width: 8),
                   Expanded(
                     child: MoneyField(
                       label: 'Margin / charges',
@@ -1262,7 +1369,6 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                       onChanged: (_) => setLocal(() {}),
                     ),
                   ),
-                  const SizedBox(width: 8),
                   Expanded(
                     child: MoneyField(
                       label: 'Tax / fees',
@@ -1273,7 +1379,7 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                   ),
                 ]),
                 const SizedBox(height: AppSpace.md),
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                AdaptiveRow(spacing: AppSpace.sm, children: [
                   Expanded(
                     child: MoneyField(
                       label: 'Paid amount (advance)',
@@ -1282,7 +1388,6 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                       onChanged: (_) => setLocal(() {}),
                     ),
                   ),
-                  const SizedBox(width: 8),
                   Expanded(
                     flex: 2,
                     child: TextField(
@@ -1300,76 +1405,15 @@ Future<void> showInvoiceEditor(BuildContext context, WidgetRef ref,
                         labelText:
                             'Terms & conditions (blank = company '
                             'default)')),
-                const SizedBox(height: AppSpace.md),
-                // Live totals (audit M-5): the same arithmetic
-                // InvoiceDoc applies at save, shown while typing —
-                // a wrong line or discount is visible BEFORE it
-                // posts, not discovered in the ledger after.
-                // Display only; the save still blocks on any amount
-                // that cannot be read.
-                Builder(builder: (context) {
-                  int liveMoney(TextEditingController c) =>
-                      parseMoneyInput(c.text).value ?? 0;
-                  final liveSubtotal = items.fold(0, (s, row) {
-                    if (row.$1.text.trim().isEmpty) return s;
-                    final qty =
-                        parseMoneyInput(row.$2.text).value ?? 1;
-                    return s + qty * liveMoney(row.$3);
-                  });
-                  final livePct =
-                      parseDecimalInput(discountPct.text).value ?? 0;
-                  final liveDiscount =
-                      (liveSubtotal * livePct / 100).round() +
-                          liveMoney(discount);
-                  final liveTotal = liveSubtotal -
-                      liveDiscount +
-                      liveMoney(margin) +
-                      liveMoney(tax);
-                  final livePaid = liveMoney(paid);
-                  Widget line(String label, int v, {bool bold = false}) =>
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Row(children: [
-                          Expanded(
-                              child: Text(label,
-                                  style: bold
-                                      ? AppType.h3()
-                                          .copyWith(fontSize: 14)
-                                      : AppType.bodySmall())),
-                          Text(formatPkr(v),
-                              style: bold
-                                  ? AppType.h3().copyWith(fontSize: 14)
-                                  : AppType.bodySmall()),
-                        ]),
-                      );
-                  return Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.sm, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: cc.mist,
-                      borderRadius:
-                          BorderRadius.circular(AppRadius.sm),
-                    ),
-                    child: Column(children: [
-                      line('Subtotal', liveSubtotal),
-                      if (liveDiscount > 0)
-                        line('Discount', -liveDiscount),
-                      if (liveMoney(margin) > 0)
-                        line('Margin / charges', liveMoney(margin)),
-                      if (liveMoney(tax) > 0)
-                        line('Tax / fees', liveMoney(tax)),
-                      const Divider(height: 10),
-                      line('Total', liveTotal, bold: true),
-                      if (livePaid > 0) ...[
-                        line('Paid (advance)', livePaid),
-                        line('Balance', liveTotal - livePaid),
-                      ],
-                    ]),
-                  );
-                }),
-              ],
-            ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpace.smd),
+              // Sticky live-totals footer (layout restructure
+              // §2.4) — always visible above the actions.
+              liveTotalsBar(),
+            ],
           ),
         ),
         actions: [

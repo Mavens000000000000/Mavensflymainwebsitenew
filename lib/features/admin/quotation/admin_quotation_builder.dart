@@ -361,6 +361,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   late DocumentLanguage _language;
   int _step = 0;
 
+  // Layout restructure (slice-09 §2.3): shell scroll/key handles so
+  // the action bar's save hint can jump to the first missing item
+  // and scroll it into view. Display/navigation only — no state,
+  // pricing or save logic reads these.
+  final ScrollController _contentScrollCtrl = ScrollController();
+  final GlobalKey _stepContentKey = GlobalKey();
+
   // Line blocks (client-side working copies; masters pre-fill in the
   // wired-up backend, overrides recorded in LINE ITEMS + AUDIT LOG).
   final List<HotelLine> _hotels = [];
@@ -436,6 +443,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _docTitleCtrl.dispose();
     _payRefCtrl.dispose();
     _payAmountCtrl.dispose();
+    _contentScrollCtrl.dispose();
     super.dispose();
   }
 
@@ -1242,6 +1250,123 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         reviewStepState(_readiness),
       ];
 
+  /// Step index of a line block in [_steps] order (customer first,
+  /// then each visible block, then price, then review). Used only
+  /// to aim the save-hint jump at the step that owns a field.
+  int _stepIndexForBlock(String block) {
+    var i = 1; // after Type & customer
+    if (_type.showsHotels) {
+      if (block == 'hotel') return i;
+      i++;
+    }
+    if (_type.showsVisas) {
+      if (block == 'visa') return i;
+      i++;
+    }
+    if (_type.showsTransport) {
+      if (block == 'trn') return i;
+      i++;
+    }
+    if (_type.showsOther) {
+      if (block == 'svc') return i;
+      i++;
+    }
+    return i; // Price summary
+  }
+
+  /// Finds the element whose widget carries [key] under [root] —
+  /// line fields are keyed with their fieldKey (see _keyedTextField),
+  /// which is also how _invalidNumFields names them.
+  Element? _findByValueKey(Element root, ValueKey<String> key) {
+    Element? found;
+    void visit(Element e) {
+      if (found != null) return;
+      if (e.widget.key == key) {
+        found = e;
+        return;
+      }
+      e.visitChildElements(visit);
+    }
+
+    root.visitChildElements(visit);
+    return found;
+  }
+
+  /// Save-hint tap (slice-09 §2.3 change 3): jump to the step that
+  /// owns the first missing/invalid item and scroll it into view.
+  /// Navigation only — validity and the save gate are read, never
+  /// changed. Priority: an unparseable number field (exact field),
+  /// then ROE/discount (price step), then the first incomplete
+  /// step from the rail states, then the first readiness failure.
+  void _jumpToFirstMissing() {
+    int? target;
+    String? fieldKey;
+    if (_invalidNumFields.isNotEmpty) {
+      fieldKey = _invalidNumFields.first;
+      target = _stepIndexForBlock(fieldKey.split('-').first);
+    } else if (_roeInvalid || _discountInvalid) {
+      target = _stepIndexForBlock('price');
+    } else {
+      final states = _stepStates();
+      for (var i = 0; i < states.length - 1; i++) {
+        if (states[i].validity == QuotationStepValidity.incomplete) {
+          target = i;
+          break;
+        }
+      }
+      if (target == null) {
+        // Only the review step reads incomplete (or everything is
+        // todo): aim by the first failing readiness label instead.
+        final missing =
+            _readiness.where((r) => !r.ok).map((r) => r.label).toList();
+        if (missing.isNotEmpty) {
+          final first = missing.first;
+          // First visible line block owns "priced line"; the
+          // customer/date/agent labels all live on step 1.
+          target = first == 'At least one priced line'
+              ? _stepIndexForBlock(_type.showsHotels
+                  ? 'hotel'
+                  : _type.showsVisas
+                      ? 'visa'
+                      : _type.showsTransport
+                          ? 'trn'
+                          : 'svc')
+              : 0;
+        }
+      }
+    }
+    if (target != null && target != _step) {
+      setState(() => _step = target!);
+    }
+    // After the (possible) step swap, bring the field into view:
+    // the exact keyed field when we know it, else the top of the
+    // step, where its first field sits.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final rootCtx = _stepContentKey.currentContext;
+      if (fieldKey != null && rootCtx != null) {
+        final el = _findByValueKey(
+            rootCtx as Element, ValueKey<String>(fieldKey));
+        if (el != null) {
+          Scrollable.ensureVisible(
+            el,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+            alignment: 0.15,
+          );
+          return;
+        }
+      }
+      if (_contentScrollCtrl.hasClients) {
+        _contentScrollCtrl.animateTo(
+          0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
   /// "Autosaved 14:32" chip for the app bar (mock: "Saved just now ·
   /// Autosave on"). Only on new quotations — a saved record needs no
   /// autosave promise.
@@ -1293,141 +1418,180 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// ones. Display + navigation only: Continue mirrors the action
   /// bar's Next, Save draft forces the autosave tick now. Nothing
   /// is priced, numbered or saved from here.
-  Widget _summaryPanel({required bool isLast}) {
-    final p = _pricing;
-    final at = _autosavedAt;
+  ///
+  /// Layout restructure (slice-09 §2.3 change 1): the panel is a
+  /// raised (e2) sticky surface. In [pinned] mode (wide layout)
+  /// only the title/KV block may scroll, and only when the panel
+  /// is too short for it — the NET TOTAL block and actions below
+  /// the divider never scroll away. In flow mode (narrow layout,
+  /// inside the page scroll) the same two blocks stack plainly.
+  Widget _summaryPanel({required bool isLast, bool pinned = false}) {
     return Container(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.md + 4),
       decoration: BoxDecoration(
         color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.line),
-        boxShadow: AppShadows.e1,
+        boxShadow: AppShadows.e2,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Summary', style: AppType.h3(color: cc.textPrimary)),
-          const SizedBox(height: AppSpace.sm),
-          _summaryKv('Service', _type.label),
-          _summaryKv(
-            'Customer',
-            _header.customer.trim().isEmpty
-                ? '—'
-                : _header.customer.trim(),
-          ),
-          _summaryKv(
-            'Pax',
-            '${_header.totalPax} (${_header.adults}A / '
-            '${_header.children}C / ${_header.infants}I)',
-          ),
-          _summaryKv('Valid until', '3 days from the save date'),
-          const Divider(height: AppSpace.lg),
-          Text(
-            'NET TOTAL',
-            style: AppType.eyebrow(color: cc.textTertiary)
-                .copyWith(fontSize: 11, letterSpacing: 1.4),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            rs(p.netTotalPkr.round()),
-            style: AppType.price(color: cc.textPrimary).copyWith(fontSize: 30),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'NET (SAR) ${p.netTotalSar.toStringAsFixed(0)} · ROE $_roe',
-            style: AppType.bodySmall(color: cc.textTertiary),
-          ),
-          if (_autosaveEnabled) ...[
-            const SizedBox(height: AppSpace.smd),
-            Row(
+      child: pinned
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.cloud_done_outlined, size: 14, color: cc.success),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    _autosaveUnavailable
-                        ? 'Draft autosave unavailable on this device'
-                        : at == null
-                            ? 'Draft autosave on'
-                            : 'Draft autosaved · '
-                                '${at.hour.toString().padLeft(2, '0')}:'
-                                '${at.minute.toString().padLeft(2, '0')}',
-                    style: AppType.bodySmall(
-                            color: _autosaveUnavailable
-                                ? cc.warning
-                                : cc.success)
-                        .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
-                  ),
+                Flexible(
+                  child: SingleChildScrollView(child: _summaryTop()),
                 ),
+                _summaryBottom(isLast: isLast),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _summaryTop(),
+                _summaryBottom(isLast: isLast),
               ],
             ),
-          ],
-          const SizedBox(height: AppSpace.sm),
-          Text(
-            'Rates + ROE freeze on save — later master changes never '
-            're-price this quotation.',
-            style: AppType.bodySmall(color: cc.textTertiary),
-          ),
-          const SizedBox(height: AppSpace.md),
-          if (!isLast)
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: () => setState(() => _step++),
-                icon: const Icon(Icons.arrow_forward, size: 16),
-                label: const Text('Continue'),
-              ),
-            ),
-          if (_autosaveEnabled) ...[
-            const SizedBox(height: AppSpace.sm),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton.icon(
-                // S1-15: an explicit press always answers — saved,
-                // nothing new, blocked by the restore offer, or
-                // storage refused.
-                onPressed: _saving
-                    ? null
-                    : () {
-                        if (_restoreOffer != null) {
-                          showRootSnack(
-                              'Restore or discard the autosaved draft '
-                              'offered above first — saving now would '
-                              'replace it.',
-                              error: true);
-                          return;
-                        }
-                        final wrote = _autosaveTick();
-                        if (wrote) {
-                          showRootSnack('Draft saved.');
-                        } else if (_autosaveUnavailable) {
-                          showRootSnack(
-                              'Draft could not be stored on this '
-                              'device — browser storage is unavailable.',
-                              error: true);
-                        } else {
-                          showRootSnack(
-                              'Nothing new to save — the draft is '
-                              'unchanged.');
-                        }
-                      },
-                icon: const Icon(Icons.save_outlined, size: 16),
-                label: const Text('Save draft'),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 
-  /// Label/value row sized for the 300px summary panel (the step
+  /// Summary title + label/value rows (the only part allowed to
+  /// scroll inside a pinned panel, and only on overflow).
+  Widget _summaryTop() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Summary', style: AppType.h3(color: cc.textPrimary)),
+        const SizedBox(height: AppSpace.sm),
+        _summaryKv('Service', _type.label),
+        _summaryKv(
+          'Customer',
+          _header.customer.trim().isEmpty
+              ? '—'
+              : _header.customer.trim(),
+        ),
+        _summaryKv(
+          'Pax',
+          '${_header.totalPax} (${_header.adults}A / '
+          '${_header.children}C / ${_header.infants}I)',
+        ),
+        _summaryKv('Valid until', '3 days from the save date'),
+      ],
+    );
+  }
+
+  /// Summary NET TOTAL block + autosave state + actions — pinned
+  /// below the divider so the total is always on screen.
+  Widget _summaryBottom({required bool isLast}) {
+    final p = _pricing;
+    final at = _autosavedAt;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: AppSpace.md),
+        Text(
+          'NET TOTAL',
+          style: AppType.eyebrow(color: cc.textTertiary)
+              .copyWith(fontSize: 11, letterSpacing: 1.4),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          rs(p.netTotalPkr.round()),
+          style: AppType.price(color: cc.textPrimary).copyWith(fontSize: 30),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'NET (SAR) ${p.netTotalSar.toStringAsFixed(0)} · ROE $_roe',
+          style: AppType.bodySmall(color: cc.textTertiary),
+        ),
+        if (_autosaveEnabled) ...[
+          const SizedBox(height: AppSpace.smd),
+          Row(
+            children: [
+              Icon(Icons.cloud_done_outlined, size: 14, color: cc.success),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  _autosaveUnavailable
+                      ? 'Draft autosave unavailable on this device'
+                      : at == null
+                          ? 'Draft autosave on'
+                          : 'Draft autosaved · '
+                              '${at.hour.toString().padLeft(2, '0')}:'
+                              '${at.minute.toString().padLeft(2, '0')}',
+                  style: AppType.bodySmall(
+                          color: _autosaveUnavailable
+                              ? cc.warning
+                              : cc.success)
+                      .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: AppSpace.sm),
+        Text(
+          'Rates + ROE freeze on save — later master changes never '
+          're-price this quotation.',
+          style: AppType.bodySmall(color: cc.textTertiary),
+        ),
+        const SizedBox(height: AppSpace.md),
+        if (!isLast)
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => setState(() => _step++),
+              icon: const Icon(Icons.arrow_forward, size: 16),
+              label: const Text('Continue'),
+            ),
+          ),
+        if (_autosaveEnabled) ...[
+          const SizedBox(height: AppSpace.sm),
+          SizedBox(
+            width: double.infinity,
+            child: TextButton.icon(
+              // S1-15: an explicit press always answers — saved,
+              // nothing new, blocked by the restore offer, or
+              // storage refused.
+              onPressed: _saving
+                  ? null
+                  : () {
+                      if (_restoreOffer != null) {
+                        showRootSnack(
+                            'Restore or discard the autosaved draft '
+                            'offered above first — saving now would '
+                            'replace it.',
+                            error: true);
+                        return;
+                      }
+                      final wrote = _autosaveTick();
+                      if (wrote) {
+                        showRootSnack('Draft saved.');
+                      } else if (_autosaveUnavailable) {
+                        showRootSnack(
+                            'Draft could not be stored on this '
+                            'device — browser storage is unavailable.',
+                            error: true);
+                      } else {
+                        showRootSnack(
+                            'Nothing new to save — the draft is '
+                            'unchanged.');
+                      }
+                    },
+              icon: const Icon(Icons.save_outlined, size: 16),
+              label: const Text('Save draft'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Label/value row sized for the 320px summary panel (the step
   /// forms' _kv reserves 170px for its label, which would starve
   /// the value here).
   Widget _summaryKv(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1598,16 +1762,19 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     // same in both shapes.
                     final wide = constraints.maxWidth >= 1150;
                     final contentScroll = SingleChildScrollView(
-                      padding: const EdgeInsets.all(AppSpace.md),
+                      controller: _contentScrollCtrl,
+                      padding: const EdgeInsets.all(AppSpace.lg),
                       child: Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 880),
+                          constraints: const BoxConstraints(maxWidth: 960),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               // E1: the working surface sits ON the page.
                               Container(
-                                padding: const EdgeInsets.all(AppSpace.md),
+                                key: _stepContentKey,
+                                padding:
+                                    const EdgeInsets.all(AppSpace.md + 4),
                                 decoration: BoxDecoration(
                                   color: cc.surface,
                                   borderRadius:
@@ -1674,15 +1841,18 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(
                             0,
-                            AppSpace.md,
-                            AppSpace.md,
-                            AppSpace.md,
+                            AppSpace.lg,
+                            AppSpace.lg,
+                            AppSpace.lg,
                           ),
+                          // Slice-09 §2.3 change 1: no independent
+                          // scroll around the summary — the panel
+                          // pins its NET TOTAL block itself and
+                          // only its KV block may scroll on
+                          // overflow (see _summaryPanel pinned).
                           child: SizedBox(
-                            width: 300,
-                            child: SingleChildScrollView(
-                              child: _summaryPanel(isLast: isLast),
-                            ),
+                            width: 320,
+                            child: _summaryPanel(isLast: isLast, pinned: true),
                           ),
                         ),
                       ],
@@ -1690,6 +1860,18 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   },
                 ),
               ),
+          // Slice-09 §2.3 change 2: below the wide breakpoint the
+          // summary card sits after the form, so on long steps the
+          // NET TOTAL scrolls out of sight exactly while pricing
+          // lines are edited. This compact bar keeps the same
+          // _pricing values pinned above the action bar instead.
+          // Display-only — it computes nothing of its own.
+          if (MediaQuery.sizeOf(context).width < 1150)
+            _NetTotalBar(
+              netTotalPkr: _pricing.netTotalPkr.round(),
+              netTotalSar: _pricing.netTotalSar,
+              roe: _roe,
+            ),
           // Sticky action bar (E2): the quotation's actions are always
           // one tap away, never scrolled out of reach.
           _ActionBar(
@@ -1704,6 +1886,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             // last — staff learn what is missing while they can
             // still fix it in place.
             saveHint: _saveHint,
+            // Slice-09 §2.3 change 3: tapping the hint jumps to
+            // the step/field that is missing (navigation only).
+            onSaveHintTap: _saveHint == null ? null : _jumpToFirstMissing,
             // H-3: save outcome rides the sticky bar too — a
             // Ctrl+S / app-bar save from any step must report
             // where the operator is looking, not only on the
@@ -4370,6 +4555,7 @@ class _ActionBar extends StatelessWidget {
     required this.saving,
     required this.savingLabel,
     required this.saveHint,
+    required this.onSaveHintTap,
     required this.saveError,
     required this.savedNumber,
     required this.onRetrySave,
@@ -4394,6 +4580,10 @@ class _ActionBar extends StatelessWidget {
   /// Stage + elapsed while saving ("Rendering PDF… (12s)").
   final String savingLabel;
   final String? saveHint;
+
+  /// Slice-09 §2.3 change 3: tap target for the save hint — jumps
+  /// to the step/field the hint names. Null when there is no hint.
+  final VoidCallback? onSaveHintTap;
 
   /// H-3: last save failure, shown in the sticky bar on every
   /// step (the full panel with PDF links stays on the last step).
@@ -4628,15 +4818,116 @@ class _ActionBar extends StatelessWidget {
               ),
             ),
           // Plain-words reason Save is off, right under the buttons —
-          // on every step (item 10), not only the last.
+          // on every step (item 10), not only the last. Tappable
+          // (slice-09 §2.3 change 3): the tap jumps to the step and
+          // field the hint names instead of leaving the operator
+          // to hunt for it.
           if (saveHint != null)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                saveHint!,
-                style: AppType.bodySmall(color: cc.warning),
+              padding: const EdgeInsets.only(top: AppSpace.sm),
+              child: InkWell(
+                onTap: onSaveHintTap,
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          saveHint!,
+                          style: AppType.bodySmall(color: cc.warning)
+                              .copyWith(
+                                  decoration: onSaveHintTap == null
+                                      ? null
+                                      : TextDecoration.underline),
+                        ),
+                      ),
+                      if (onSaveHintTap != null) ...[
+                        const SizedBox(width: AppSpace.sm),
+                        Icon(Icons.arrow_forward,
+                            size: 14, color: cc.warning),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact sticky NET TOTAL bar for narrow layouts (slice-09 §2.3
+/// change 2), pinned directly above [_ActionBar] below the 1150px
+/// breakpoint where the summary card sits after the form and its
+/// total scrolls away. Display-only: it renders the exact values
+/// the summary panel renders (same [_pricing] fields, same
+/// formatting) and computes nothing of its own.
+class _NetTotalBar extends StatelessWidget {
+  const _NetTotalBar({
+    required this.netTotalPkr,
+    required this.netTotalSar,
+    required this.roe,
+  });
+
+  /// NET TOTAL in PKR, already rounded exactly as the summary
+  /// panel rounds it.
+  final int netTotalPkr;
+
+  /// NET (SAR), formatted to whole SAR like the summary panel.
+  final double netTotalSar;
+
+  /// The quotation's ROE, echoed as the summary panel echoes it.
+  final double roe;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.lg,
+        vertical: AppSpace.sm,
+      ),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        border: Border(top: BorderSide(color: cc.line)),
+        // E2, lifted upward like the action bar below it: the two
+        // pinned bars read as one raised stack above the page.
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14004577),
+            blurRadius: 18,
+            offset: Offset(0, -5),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'NET TOTAL',
+                  style: AppType.eyebrow(color: cc.textTertiary)
+                      .copyWith(fontSize: 10, letterSpacing: 1.4),
+                ),
+                Text(
+                  'NET (SAR) ${netTotalSar.toStringAsFixed(0)} · ROE $roe',
+                  style: AppType.bodySmall(color: cc.textTertiary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpace.smd),
+          Text(
+            rs(netTotalPkr),
+            style: AppType.price(color: cc.textPrimary).copyWith(fontSize: 20),
+          ),
         ],
       ),
     );

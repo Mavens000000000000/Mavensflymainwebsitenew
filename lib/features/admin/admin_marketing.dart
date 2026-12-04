@@ -29,6 +29,7 @@ import '../marketing/campaign_form_spec.dart';
 import 'admin_providers.dart';
 import 'campaign_form_panel.dart';
 import 'campaign_routing_panel.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -124,7 +125,7 @@ class _AdminMarketingSectionState
           p
     ];
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SectionToolbar(
           title: 'Marketing Pages',
@@ -311,6 +312,10 @@ class _AdminMarketingSectionState
   Widget _pageCard(MarketingPage p) {
     final conv = (p.conversionRate * 100).toStringAsFixed(1);
     final formPill = _formPill(p);
+    // Card hierarchy (layout restructure §2.13): title + live pill
+    // on the top row; slug/UTM meta second; routing/form pills on
+    // their own line so they stop competing with the title;
+    // actions trailing (unchanged).
     return AdminPanel(
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(
@@ -322,20 +327,31 @@ class _AdminMarketingSectionState
                   style: AppType.h3().copyWith(fontSize: 15))),
           const SizedBox(width: 8),
           _statusPill(p),
-          const SizedBox(width: 6),
-          _routingPill(p),
-          if (formPill != null) ...[
-            const SizedBox(width: 6),
-            formPill,
-          ],
         ]),
-        subtitle: Text(
-            '/promo/${p.slug} · ${p.views} views · ${p.waClicks} WhatsApp '
-            '· ${p.leads} leads · $conv% conv'
-            '${p.startAt != null ? ' · from ${p.startAt!.toLocal().toString().substring(0, 10)}' : ''}'
-            '${p.endAt != null ? ' · until ${p.endAt!.toLocal().toString().substring(0, 10)}' : ''}'
-            '${_routingSummary(p)}',
-            style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                  '/promo/${p.slug} · ${p.views} views · ${p.waClicks} '
+                  'WhatsApp · ${p.leads} leads · $conv% conv'
+                  '${p.startAt != null ? ' · from ${p.startAt!.toLocal().toString().substring(0, 10)}' : ''}'
+                  '${p.endAt != null ? ' · until ${p.endAt!.toLocal().toString().substring(0, 10)}' : ''}'
+                  '${_routingSummary(p)}',
+                  style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _routingPill(p),
+                  if (formPill != null) formPill,
+                ],
+              ),
+            ],
+          ),
+        ),
         trailing: Wrap(spacing: 0, children: [
           IconButton(
             tooltip: 'Preview / open live page',
@@ -1175,14 +1191,13 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
         width: dialogWidth(context, 640),
         height: 560,
         child: ListView(children: [
-          Row(children: [
+          AdaptiveRow(spacing: AppSpace.md, children: [
             Expanded(
                 child: TextField(
                     controller: _name,
                     decoration: const InputDecoration(
                         labelText: 'Internal campaign name',
                         isDense: true))),
-            const SizedBox(width: AppSpace.md),
             Expanded(
                 child: TextField(
                     controller: _slug,
@@ -1192,7 +1207,8 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                         helperText: 'Fixed after creation — ads link to it',
                         isDense: true))),
           ]),
-          Row(children: [
+          const SizedBox(height: AppSpace.sm),
+          AdaptiveRow(spacing: AppSpace.md, children: [
             Expanded(
                 child: TextField(
                     controller: _start,
@@ -1206,7 +1222,6 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                             'never "ended".',
                         helperMaxLines: 3,
                         isDense: true))),
-            const SizedBox(width: AppSpace.md),
             Expanded(
                 child: TextField(
                     controller: _end,

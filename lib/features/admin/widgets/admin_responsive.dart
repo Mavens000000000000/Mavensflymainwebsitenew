@@ -21,12 +21,33 @@ import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 
 /// Widths below which the console uses its stacked layouts.
+///
+/// ── THE TWO SHELL BREAKPOINTS (layout restructure S-4) ─────────────
+///
+/// The console shell has exactly TWO structural breakpoints. Screens
+/// should read pane width (LayoutBuilder) for their internal layout
+/// decisions and reserve window-width checks for these two shell
+/// behaviours — seven different hand-rolled widths deciding layout
+/// was the fragmentation this documents against.
+///
+///   640 ([narrow]) — STACK. Below it: rows become columns, panes
+///     stack, the top bar drops its trail/website controls into the
+///     account menu (S-6), SectionToolbar stacks title over actions.
+///     At/above it, side-by-side layout is allowed.
+///   1100 ([rail]) — RAIL. At/above it the sidebar is a permanent
+///     rail (248 expanded / 72 collapsed) beside the content; below
+///     it the rail becomes a drawer over full-width content
+///     (admin_dashboard.dart). This is a SHELL decision only —
+///     screens must not key their own columns off 1100.
 abstract final class AdminBreakpoints {
   /// Phone portrait / narrow split: rows become columns, panes stack.
   static const double narrow = 640;
 
   /// Small phone: page padding tightens one more step.
   static const double compact = 420;
+
+  /// Shell rail breakpoint: permanent sidebar at/above, drawer below.
+  static const double rail = 1100;
 }
 
 extension AdminResponsiveContext on BuildContext {

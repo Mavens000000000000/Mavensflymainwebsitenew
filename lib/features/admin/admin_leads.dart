@@ -34,6 +34,7 @@ import '../../data/models/inquiry.dart';
 import '../../data/models/permissions.dart';
 import 'admin_invoices.dart';
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
 import 'widgets/console_components.dart';
@@ -205,8 +206,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
   String? _campaign;
   String? _payment;
 
-  /// Selected lead keys ("collection/id") for bulk actions.
-  final _selected = <String>{};
+  // Selection lives in AppTable (header select-all + bulk bar) —
+  // the screen's old parallel selection set is gone (layout
+  // restructure §2.16).
   Timer? _searchDebounce;
 
   @override
@@ -355,30 +357,44 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                         ),
                     ],
                   ),
-                  const SizedBox(height: AppSpace.md),
+                  const SizedBox(height: AppSpace.smd),
                   _kpiRow(scoped),
-                  const SizedBox(height: AppSpace.md),
-                  _filters(all, me),
-                  const SizedBox(height: AppSpace.md),
-                  if (leads.isNotEmpty) ...[
-                    _selectAllRow(leads),
-                    const SizedBox(height: AppSpace.xs),
-                  ],
+                  const SizedBox(height: AppSpace.smd),
+                  // The debounced search stays pinned here (it
+                  // pre-filters the rows); the selects move into
+                  // the table's own toolbar (layout restructure
+                  // §2.16). Select-all lives in the table header +
+                  // bulk bar — the old second selection row is gone.
+                  ToolbarSearch(
+                    hint: 'Search name / phone / campaign…',
+                    // Debounced: every keystroke used to re-filter
+                    // the whole list and rebuild every row widget
+                    // synchronously, so typing a phone number was
+                    // ten full-screen rebuilds in a second.
+                    onChanged: (v) {
+                      _searchDebounce?.cancel();
+                      _searchDebounce =
+                          Timer(const Duration(milliseconds: 250), () {
+                        if (mounted) setState(() => _search = v);
+                      });
+                    },
+                  ),
+                  const SizedBox(height: AppSpace.smd),
         ];
         final canWiden = all.length >= ref.watch(leadsWindowProvider);
         final overseer = _isOverseer(me);
         return Padding(
-          padding: const EdgeInsets.all(AppSpace.md),
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ...headerChildren,
+              // Layout restructure (§2.16): no outer page scroll —
+              // header/KPI/search stay pinned, the table owns its
+              // scroll with sticky header + pager, selects in its
+              // toolbar, select-all in its header/bulk bar.
               Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AppTable<Lead>(
+                child: AppTable<Lead>(
                         stateKey: 'leads',
                         rows: leads,
                         rowId: _key,
@@ -386,6 +402,8 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                         searchHint: 'Search name / phone / campaign…',
                         initialSortId: 'created',
                         initialAscending: false,
+                        stickyHeader: true,
+                        toolbarExtras: _filterExtras(all, me),
                         // NO export here, deliberately. The toolbar
                         // already has Excel and PDF, they are gated on
                         // `crm.export`, and they carry nineteen columns
@@ -408,24 +426,21 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                             'Google Sheet campaign leads and manual '
                             'entries all land here automatically.',
                       ),
-                      if (canWiden)
-                        Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                vertical: AppSpace.md),
-                            child: OutlinedButton.icon(
-                              onPressed: () => ref
-                                  .read(leadsWindowProvider.notifier)
-                                  .widen(),
-                              icon: const Icon(Icons.history, size: 16),
-                              label: const Text('Load older leads'),
-                            ),
-                          ),
-                        ),
-                    ],
+              ),
+              if (canWiden)
+                Center(
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(vertical: AppSpace.smd),
+                    child: OutlinedButton.icon(
+                      onPressed: () => ref
+                          .read(leadsWindowProvider.notifier)
+                          .widen(),
+                      icon: const Icon(Icons.history, size: 16),
+                      label: const Text('Load older leads'),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         );
@@ -636,6 +651,9 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
     ];
   }
 
+  /// Slim KPI strip (layout restructure §2.16): the six StatCards
+  /// become one bar of tabular numbers — same counts, no card
+  /// chrome per number.
   Widget _kpiRow(List<Lead> scoped) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -645,71 +663,68 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
     final followupsDue = open.where((l) =>
         l.followUpAt != null &&
         l.followUpAt!.isBefore(now.add(const Duration(days: 1))));
-    return Wrap(
-      spacing: AppSpace.sm + 4,
-      runSpacing: AppSpace.sm + 4,
-      children: [
-        StatCard(
-            label: "Today's leads",
-            value: '${scoped.where((l) => isToday(l.createdAt)).length}',
-            icon: Icons.today_outlined),
-        StatCard(
-            label: 'New / untouched',
-            value:
-                '${scoped.where((l) => l.status == LeadStatus.fresh).length}',
-            icon: Icons.fiber_new_outlined,
-            color: cc.gold600),
-        StatCard(
-            label: 'Follow-ups due',
-            value: '${followupsDue.length}',
-            icon: Icons.alarm_outlined,
-            color: cc.error),
-        StatCard(
-            label: 'Converted',
-            value:
-                '${scoped.where((l) => l.status == LeadStatus.won).length}',
-            icon: Icons.emoji_events_outlined,
-            color: cc.success),
-        StatCard(
-            label: 'Lost',
-            value:
-                '${scoped.where((l) => l.status == LeadStatus.lost).length}',
-            icon: Icons.trending_down,
-            color: cc.textTertiary),
-        StatCard(
-            label: 'Payment pending',
-            value: '${scoped.where((l) => l.paymentPending).length}',
-            icon: Icons.hourglass_bottom_outlined,
-            color: cc.ink500),
-      ],
+
+    Widget stat(String label, int value, {Color? color}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label.toUpperCase(),
+                style: AppType.eyebrow(color: cc.textTertiary)
+                    .copyWith(fontSize: 10.5, letterSpacing: 1.1)),
+            Text('$value',
+                style: AppType.h2(color: color).copyWith(
+                    fontSize: 20,
+                    height: 1.1,
+                    fontFeatures: const [
+                      FontFeature.tabularFigures()
+                    ])),
+          ],
+        );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.md, vertical: AppSpace.smd),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Wrap(
+        spacing: AppSpace.lg,
+        runSpacing: AppSpace.sm,
+        children: [
+          stat("Today's leads",
+              scoped.where((l) => isToday(l.createdAt)).length),
+          stat('New / untouched',
+              scoped.where((l) => l.status == LeadStatus.fresh).length,
+              color: cc.gold600),
+          stat('Follow-ups due', followupsDue.length, color: cc.error),
+          stat('Converted',
+              scoped.where((l) => l.status == LeadStatus.won).length,
+              color: cc.success),
+          stat('Lost',
+              scoped.where((l) => l.status == LeadStatus.lost).length,
+              color: cc.textTertiary),
+          stat('Payment pending',
+              scoped.where((l) => l.paymentPending).length,
+              color: cc.ink500),
+        ],
+      ),
     );
   }
 
-  Widget _filters(List<Lead> all, StaffMember? me) {
+  /// The table-toolbar selects (layout restructure §2.16). The
+  /// debounced search stays pinned in the header — it pre-filters
+  /// the rows before the table ever sees them.
+  List<Widget> _filterExtras(List<Lead> all, StaffMember? me) {
     final sources = {for (final l in all) l.source}.toList()..sort();
     final campaigns = {
       for (final l in all)
         if (l.campaign.isNotEmpty) l.campaign
     }.toList()
       ..sort();
-    return Wrap(
-      spacing: AppSpace.sm,
-      runSpacing: AppSpace.sm,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        ToolbarSearch(
-          hint: 'Search name / phone / campaign…',
-          // Debounced: every keystroke used to re-filter the whole list
-          // and rebuild every row widget synchronously, so typing a
-          // phone number was ten full-screen rebuilds in a second.
-          onChanged: (v) {
-            _searchDebounce?.cancel();
-            _searchDebounce = Timer(const Duration(milliseconds: 250),
-                () {
-              if (mounted) setState(() => _search = v);
-            });
-          },
-        ),
+    return [
         FilterDropdown<LeadStatus?>(
           label: 'Status',
           value: _status,
@@ -764,39 +779,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
           },
           onChanged: (v) => setState(() => _kind = v),
         ),
-      ],
-    );
-  }
-
-  Widget _selectAllRow(List<Lead> leads) {
-    final me = ref.read(staffSelfProvider).value;
-    if (!_isOverseer(me)) return const SizedBox.shrink();
-    final allSelected = leads.isNotEmpty &&
-        leads.every((l) => _selected.contains(_key(l)));
-    return Row(children: [
-      Checkbox(
-        value: allSelected,
-        tristate: false,
-        onChanged: (v) => setState(() {
-          if (v == true) {
-            _selected.addAll(leads.map(_key));
-          } else {
-            _selected.removeAll(leads.map(_key).toSet());
-          }
-        }),
-      ),
-      Text(
-          allSelected
-              ? 'All ${leads.length} selected'
-              : 'Select all in view',
-          style: AppType.bodySmall()),
-      if (_selected.isNotEmpty) ...[
-        const SizedBox(width: AppSpace.md),
-        Text('${_selected.length} selected',
-            style: AppType.bodySmall(color: cc.gold700)
-                .copyWith(fontWeight: FontWeight.w700)),
-      ],
-    ]);
+    ];
   }
 
   Future<void> _import(BuildContext context) {
@@ -860,14 +843,13 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(children: [
+                  AdaptiveRow(spacing: AppSpace.sm, children: [
                     Expanded(
                       child: TextField(
                           controller: name,
                           decoration: const InputDecoration(
                               labelText: 'Customer name *')),
                     ),
-                    const SizedBox(width: AppSpace.sm),
                     Expanded(
                       child: TextField(
                           controller: phone,
@@ -876,14 +858,13 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                     ),
                   ]),
                   const SizedBox(height: AppSpace.md),
-                  Row(children: [
+                  AdaptiveRow(spacing: AppSpace.sm, children: [
                     Expanded(
                       child: TextField(
                           controller: email,
                           decoration: const InputDecoration(
                               labelText: 'Email')),
                     ),
-                    const SizedBox(width: AppSpace.sm),
                     Expanded(
                       child: TextField(
                           controller: city,
@@ -899,7 +880,7 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                               'Required service (Umrah 15-day, Turkey '
                               'visa…)')),
                   const SizedBox(height: AppSpace.md),
-                  Row(children: [
+                  AdaptiveRow(spacing: AppSpace.sm, children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: dept,
@@ -916,7 +897,6 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
                             setDialogState(() => dept = v ?? 'sales'),
                       ),
                     ),
-                    const SizedBox(width: AppSpace.sm),
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: source,

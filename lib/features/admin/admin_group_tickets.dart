@@ -21,6 +21,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/group_ticket.dart';
 import '../../data/models/permissions.dart' show staffCan;
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -91,8 +92,10 @@ class _AdminGroupTicketsSectionState
         }
         final seatsLeft =
             all.fold(0, (s, t) => s + (t.enabled ? t.seatsAvailable : 0));
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpace.md),
+        // Layout restructure (§2.11): controls pinned, list
+        // virtualised; KPI tiles become one slim strip.
+        return Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -129,36 +132,34 @@ class _AdminGroupTicketsSectionState
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpace.md),
-              Wrap(
-                spacing: AppSpace.sm + 4,
-                runSpacing: AppSpace.sm + 4,
-                children: [
-                  StatCard(
-                      label: 'Active groups',
-                      value:
-                          '${all.where((t) => t.enabled && t.status != 'closed').length}',
-                      icon: Icons.airplane_ticket_outlined),
-                  StatCard(
-                      label: 'Seats available',
-                      value: '$seatsLeft',
-                      icon: Icons.event_seat_outlined,
-                      color: cc.success),
-                  StatCard(
-                      label: 'Filling fast',
-                      value:
-                          '${all.where((t) => t.status == 'filling').length}',
-                      icon: Icons.local_fire_department_outlined,
-                      color: cc.gold600),
-                  StatCard(
-                      label: 'Sold out',
-                      value:
-                          '${all.where((t) => t.status == 'soldOut').length}',
-                      icon: Icons.block_outlined,
-                      color: cc.error),
-                ],
+              const SizedBox(height: AppSpace.smd),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md, vertical: AppSpace.smd),
+                decoration: BoxDecoration(
+                  color: cc.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(color: cc.line),
+                  boxShadow: AppShadows.e1,
+                ),
+                child: Wrap(
+                  spacing: AppSpace.lg,
+                  runSpacing: AppSpace.sm,
+                  children: [
+                    _slimStat('Active groups',
+                        '${all.where((t) => t.enabled && t.status != 'closed').length}'),
+                    _slimStat('Seats available', '$seatsLeft',
+                        color: cc.success),
+                    _slimStat('Filling fast',
+                        '${all.where((t) => t.status == 'filling').length}',
+                        color: cc.gold600),
+                    _slimStat('Sold out',
+                        '${all.where((t) => t.status == 'soldOut').length}',
+                        color: cc.error),
+                  ],
+                ),
               ),
-              const SizedBox(height: AppSpace.md),
+              const SizedBox(height: AppSpace.smd),
               // Status is a segmented pill group (spec §3, the B4
               // pattern) replacing the Status dropdown: All + every
               // status, each with its live count from the unfiltered
@@ -197,52 +198,68 @@ class _AdminGroupTicketsSectionState
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpace.md),
+              const SizedBox(height: AppSpace.smd),
               // Two different empties (spec §3, S2 rule): nothing
               // exists yet (create action belongs here) vs rows
               // exist but the search/filters hide them (no create
               // action — offering one invites duplicates). The old
               // single state showed "Add first group" even when a
               // filter was hiding real inventory.
-              if (all.isEmpty)
-                SizedBox(
-                  height: 300,
-                  child: EmptyState.noneExist(
-                    icon: Icons.airplane_ticket_outlined,
-                    title: 'No group tickets yet',
-                    message:
-                        'Add your blocked-seat groups manually or '
-                        'import a full inventory from Excel.',
-                    action: FilledButton.icon(
-                      onPressed: () => _edit(context, null),
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Add first group'),
-                    ),
-                  ),
-                )
-              else if (tickets.isEmpty)
-                const SizedBox(
-                  height: 300,
-                  child: EmptyState.noMatch(
-                    icon: Icons.airplane_ticket_outlined,
-                    title: 'No group tickets match',
-                    message:
-                        'Group tickets exist, but the current search '
-                        'or filters hide them. Clear a filter above '
-                        'to see more.',
-                  ),
-                )
-              else
-                for (final t in tickets)
-                  Padding(
-                    padding:
-                        const EdgeInsets.only(bottom: AppSpace.sm),
-                    child: _ticketTile(t, seesCost),
-                  ),
+              Expanded(
+                child: all.isEmpty
+                    ? EmptyState.noneExist(
+                        icon: Icons.airplane_ticket_outlined,
+                        title: 'No group tickets yet',
+                        message:
+                            'Add your blocked-seat groups manually or '
+                            'import a full inventory from Excel.',
+                        action: FilledButton.icon(
+                          onPressed: () => _edit(context, null),
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('Add first group'),
+                        ),
+                      )
+                    : tickets.isEmpty
+                        ? const EmptyState.noMatch(
+                            icon: Icons.airplane_ticket_outlined,
+                            title: 'No group tickets match',
+                            message:
+                                'Group tickets exist, but the current '
+                                'search or filters hide them. Clear a '
+                                'filter above to see more.',
+                          )
+                        : ListView.builder(
+                            itemCount: tickets.length,
+                            itemBuilder: (context, i) => Padding(
+                              padding: const EdgeInsets.only(
+                                  bottom: AppSpace.sm),
+                              child: _ticketTile(tickets[i], seesCost),
+                            ),
+                          ),
+              ),
             ],
           ),
         );
       },
+    );
+  }
+
+  /// One number in the slim summary strip (layout restructure
+  /// §2.11): label + tabular value, no card chrome.
+  Widget _slimStat(String label, String value, {Color? color}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label.toUpperCase(),
+            style: AppType.eyebrow(color: cc.textTertiary)
+                .copyWith(fontSize: 10.5, letterSpacing: 1.1)),
+        Text(value,
+            style: AppType.h2(color: color).copyWith(
+                fontSize: 20,
+                height: 1.1,
+                fontFeatures: const [FontFeature.tabularFigures()])),
+      ],
     );
   }
 
@@ -286,17 +303,61 @@ class _AdminGroupTicketsSectionState
             const StatusChip.cancelled('hidden'),
           ],
         ]),
-        subtitle: Text(
-          [
-            if (t.departDate.isNotEmpty) 'Departs ${t.departDate}',
-            if (t.returnDate.isNotEmpty) 'Returns ${t.returnDate}',
-            t.cabinClass,
-            if (t.baggage.isNotEmpty) t.baggage,
-            '${t.seatsAvailable}/${t.seatsTotal} seats',
-          ].join(' · '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppType.bodySmall(),
+        // Seats are the number the desk sells from (layout
+        // restructure §2.11): tabular count + a meter of what is
+        // left, under the route meta line.
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                [
+                  if (t.departDate.isNotEmpty) 'Departs ${t.departDate}',
+                  if (t.returnDate.isNotEmpty) 'Returns ${t.returnDate}',
+                  t.cabinClass,
+                  if (t.baggage.isNotEmpty) t.baggage,
+                ].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.bodySmall(),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${t.seatsAvailable}/${t.seatsTotal} seats',
+                    style: AppType.bodySmall(color: cc.textPrimary)
+                        .copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [
+                          FontFeature.tabularFigures()
+                        ]),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  SizedBox(
+                    width: 90,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: t.seatsTotal <= 0
+                            ? 0
+                            : (t.seatsAvailable / t.seatsTotal)
+                                .clamp(0.0, 1.0),
+                        minHeight: 5,
+                        backgroundColor: cc.mist,
+                        valueColor: AlwaysStoppedAnimation(
+                            t.seatsAvailable <= 0
+                                ? cc.error
+                                : cc.success),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           Column(
@@ -667,7 +728,7 @@ class _GroupTicketEditorState
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
-              Row(children: [
+              AdaptiveRow(spacing: AppSpace.sm, children: [
                 Expanded(
                   child: DropdownButtonFormField<TripType>(
                     initialValue: _tripType,
@@ -690,7 +751,6 @@ class _GroupTicketEditorState
                     }),
                   ),
                 ),
-                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     initialValue: _cabin,
@@ -711,7 +771,6 @@ class _GroupTicketEditorState
                         setState(() => _cabin = v ?? 'Economy'),
                   ),
                 ),
-                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     initialValue: _status,
@@ -760,7 +819,7 @@ class _GroupTicketEditorState
                               _segments.removeAt(i).dispose()),
                         ),
                     ]),
-                    Row(children: [
+                    AdaptiveRow(spacing: AppSpace.sm, children: [
                       Expanded(
                         flex: 2,
                         child: TextField(
@@ -768,14 +827,12 @@ class _GroupTicketEditorState
                             decoration: const InputDecoration(
                                 labelText: 'Airline', isDense: true)),
                       ),
-                      const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
                             controller: s.flightNo,
                             decoration: const InputDecoration(
                                 labelText: 'Flight #', isDense: true)),
                       ),
-                      const SizedBox(width: 8),
                       Expanded(
                         flex: 2,
                         child: TextField(
@@ -783,7 +840,6 @@ class _GroupTicketEditorState
                             decoration: const InputDecoration(
                                 labelText: 'From *', isDense: true)),
                       ),
-                      const SizedBox(width: 8),
                       Expanded(
                         flex: 2,
                         child: TextField(
@@ -793,7 +849,7 @@ class _GroupTicketEditorState
                       ),
                     ]),
                     const SizedBox(height: AppSpace.sm),
-                    Row(children: [
+                    AdaptiveRow(spacing: AppSpace.sm, children: [
                       Expanded(
                         flex: 2,
                         child: TextField(
@@ -802,7 +858,6 @@ class _GroupTicketEditorState
                                 labelText: 'Date (15 Sep 2026)',
                                 isDense: true)),
                       ),
-                      const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
                             controller: s.departTime,
@@ -810,7 +865,6 @@ class _GroupTicketEditorState
                                 labelText: 'Departs',
                                 isDense: true)),
                       ),
-                      const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
                             controller: s.arriveTime,
@@ -833,14 +887,13 @@ class _GroupTicketEditorState
                   ),
                 ),
               const SizedBox(height: AppSpace.sm),
-              Row(children: [
+              AdaptiveRow(spacing: AppSpace.sm, children: [
                 Expanded(
                   child: TextField(
                       controller: _baggage,
                       decoration: const InputDecoration(
                           labelText: 'Baggage (30kg + 7kg)')),
                 ),
-                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: TextField(
                       controller: _seatsTotal,
@@ -848,7 +901,6 @@ class _GroupTicketEditorState
                       decoration: const InputDecoration(
                           labelText: 'Seats total')),
                 ),
-                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: TextField(
                       controller: _seatsAvailable,
@@ -858,8 +910,8 @@ class _GroupTicketEditorState
                 ),
               ]),
               const SizedBox(height: AppSpace.md),
-              Row(children: [
-                if (seesCost) ...[
+              AdaptiveRow(spacing: AppSpace.sm, children: [
+                if (seesCost)
                   Expanded(
                     // The shared money field: "45,000" previews and
                     // saves as 45000. The old plain field fed
@@ -870,15 +922,12 @@ class _GroupTicketEditorState
                         label: 'Cost price (internal)',
                         hintText: 'e.g. 45,000'),
                   ),
-                  const SizedBox(width: AppSpace.sm),
-                ],
                 Expanded(
                   child: MoneyField(
                       controller: _sell,
                       label: 'Selling price *',
                       hintText: 'e.g. 52,000'),
                 ),
-                const SizedBox(width: AppSpace.sm),
                 SizedBox(
                   width: 90,
                   child: TextField(

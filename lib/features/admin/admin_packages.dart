@@ -21,6 +21,7 @@ import '../../data/models/travel_package.dart';
 import '../../data/seed_frontend_data.dart';
 import '../../data/models/permissions.dart' show staffCan;
 import 'admin_providers.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 
@@ -89,8 +90,11 @@ class _AdminPackagesSectionState
         }
         final types = {for (final p in sorted) p.typeLabel}.toList()
           ..sort();
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpace.md),
+        // Layout restructure (§2.8): toolbar + search stay pinned,
+        // the list virtualises in its own scroll (ListView.builder)
+        // instead of the whole page scrolling with eager tiles.
+        return Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -125,7 +129,7 @@ class _AdminPackagesSectionState
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpace.md),
+              const SizedBox(height: AppSpace.smd),
               Wrap(
                 spacing: AppSpace.sm,
                 runSpacing: AppSpace.sm,
@@ -154,66 +158,64 @@ class _AdminPackagesSectionState
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpace.md),
+              const SizedBox(height: AppSpace.smd),
               // Dynamic empty states (spec §3, S2 rule): a genuinely
               // empty catalogue offers the import; a search or type
               // filter hiding every row offers nothing to create —
               // the packages exist, the filter is hiding them.
-              if (sorted.isEmpty)
-                SizedBox(
-                  height: 320,
-                  child: EmptyState.noneExist(
-                    icon: Icons.card_travel,
-                    title: 'No packages in the backend yet',
-                    message:
-                        'Import everything currently shown on the '
-                        'website with one click, then edit freely — '
-                        'or start from a blank package.',
-                    action: FilledButton.icon(
-                      onPressed: () async {
-                        try {
-                          final n = await seedFrontendData();
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                    content: Text(
-                                        '$n records imported from the '
-                                        'website content.')));
-                          }
-                        } catch (_) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                    backgroundColor: cc.error,
-                                    content: const Text(
-                                        'Import failed. Check your '
-                                        'connection and try again.')));
-                          }
-                        }
-                      },
-                      icon: const Icon(Icons.cloud_download_outlined,
-                          size: 18),
-                      label:
-                          const Text('Import website content'),
-                    ),
-                  ),
-                )
-              else if (items.isEmpty)
-                const SizedBox(
-                  height: 320,
-                  child: EmptyState.noMatch(
-                    message: 'No package matches the current search '
-                        'or type filter. Try a different search, or '
-                        'pick All types.',
-                  ),
-                )
-              else
-                for (final (i, p) in items.indexed)
-                  Padding(
-                    padding:
-                        const EdgeInsets.only(bottom: AppSpace.sm),
-                    child: _tile(p, i, items),
-                  ),
+              Expanded(
+                child: sorted.isEmpty
+                    ? EmptyState.noneExist(
+                        icon: Icons.card_travel,
+                        title: 'No packages in the backend yet',
+                        message:
+                            'Import everything currently shown on the '
+                            'website with one click, then edit freely — '
+                            'or start from a blank package.',
+                        action: FilledButton.icon(
+                          onPressed: () async {
+                            try {
+                              final n = await seedFrontendData();
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(SnackBar(
+                                        content: Text(
+                                            '$n records imported from '
+                                            'the website content.')));
+                              }
+                            } catch (_) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(SnackBar(
+                                        backgroundColor: cc.error,
+                                        content: const Text(
+                                            'Import failed. Check your '
+                                            'connection and try again.')));
+                              }
+                            }
+                          },
+                          icon: const Icon(
+                              Icons.cloud_download_outlined,
+                              size: 18),
+                          label:
+                              const Text('Import website content'),
+                        ),
+                      )
+                    : items.isEmpty
+                        ? const EmptyState.noMatch(
+                            message: 'No package matches the current '
+                                'search or type filter. Try a '
+                                'different search, or pick All types.',
+                          )
+                        : ListView.builder(
+                            itemCount: items.length,
+                            itemBuilder: (context, i) => Padding(
+                              padding: const EdgeInsets.only(
+                                  bottom: AppSpace.sm),
+                              child: _tile(items[i], i, items),
+                            ),
+                          ),
+              ),
             ],
           ),
         );
@@ -223,14 +225,20 @@ class _AdminPackagesSectionState
 
   Widget _tile(TravelPackage p, int index, List<TravelPackage> view) {
     final repo = ref.read(adminRepoProvider);
+    // Denser row (layout restructure §2.8): smaller leading disc,
+    // dense tile, price right-aligned tabular (AppType.price),
+    // status pills in the title row. AppTable migration skipped —
+    // reorder + publish + PDF + delete actions don't map to table
+    // columns without behaviour risk.
     return AdminPanel(
       child: ListTile(
+        dense: true,
         onTap: () => _edit(context, p),
         contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md, vertical: 4),
+            horizontal: AppSpace.md, vertical: 2),
         leading: Container(
-          width: 42,
-          height: 42,
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: (p.enabled ? cc.gold600 : cc.textTertiary)
@@ -586,12 +594,11 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
-              Row(children: [
+              AdaptiveRow(spacing: AppSpace.sm, children: [
                 Expanded(
                   flex: 2,
                   child: _typeField(),
                 ),
-                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: DropdownButtonFormField<PackageCategory>(
                     initialValue: _category,
@@ -609,7 +616,6 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                         () => _category = v ?? PackageCategory.umrah),
                   ),
                 ),
-                const SizedBox(width: AppSpace.sm),
                 SizedBox(
                   width: 130,
                   child: SwitchListTile(
@@ -639,7 +645,7 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                   decoration: const InputDecoration(
                       labelText: 'Description')),
               const SizedBox(height: AppSpace.md),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AdaptiveRow(spacing: AppSpace.sm, children: [
                 Expanded(
                   // The shared money field (spec §3): commas are
                   // fine and the operator sees "Will be saved as
@@ -650,7 +656,6 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                       controller: _price,
                       hintText: 'e.g. 285,000'),
                 ),
-                const SizedBox(width: AppSpace.sm),
                 SizedBox(
                   width: 90,
                   child: TextField(
@@ -658,7 +663,6 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                       decoration: const InputDecoration(
                           labelText: 'Currency')),
                 ),
-                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: TextField(
                       controller: _nights,
@@ -666,7 +670,6 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                       decoration: const InputDecoration(
                           labelText: 'Nights (0 = n/a)')),
                 ),
-                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   flex: 2,
                   child: TextField(
@@ -676,14 +679,13 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                 ),
               ]),
               const SizedBox(height: AppSpace.md),
-              Row(children: [
+              AdaptiveRow(spacing: AppSpace.sm, children: [
                 Expanded(
                   child: TextField(
                       controller: _makkah,
                       decoration: const InputDecoration(
                           labelText: 'Makkah hotel (Umrah)')),
                 ),
-                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: TextField(
                       controller: _madinah,
@@ -704,46 +706,42 @@ class _PackageEditorState extends ConsumerState<_PackageEditor> {
                       labelText:
                           'Gallery photo URLs (one per line)')),
               const SizedBox(height: AppSpace.md),
-              Row(crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                          controller: _inclusions,
-                          maxLines: 5,
-                          decoration: const InputDecoration(
-                              labelText: 'Inclusions (one per line)')),
-                    ),
-                    const SizedBox(width: AppSpace.sm),
-                    Expanded(
-                      child: TextField(
-                          controller: _exclusions,
-                          maxLines: 5,
-                          decoration: const InputDecoration(
-                              labelText: 'Exclusions (one per line)')),
-                    ),
-                  ]),
+              AdaptiveRow(spacing: AppSpace.sm, children: [
+                Expanded(
+                  child: TextField(
+                      controller: _inclusions,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                          labelText: 'Inclusions (one per line)')),
+                ),
+                Expanded(
+                  child: TextField(
+                      controller: _exclusions,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                          labelText: 'Exclusions (one per line)')),
+                ),
+              ]),
               const SizedBox(height: AppSpace.md),
-              Row(crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                          controller: _itinerary,
-                          maxLines: 5,
-                          decoration: const InputDecoration(
-                              labelText:
-                                  'Itinerary / plan (one per line)')),
-                    ),
-                    const SizedBox(width: AppSpace.sm),
-                    Expanded(
-                      child: TextField(
-                          controller: _requiredDocs,
-                          maxLines: 5,
-                          decoration: const InputDecoration(
-                              labelText:
-                                  'Required documents (one per '
-                                  'line)')),
-                    ),
-                  ]),
+              AdaptiveRow(spacing: AppSpace.sm, children: [
+                Expanded(
+                  child: TextField(
+                      controller: _itinerary,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                          labelText:
+                              'Itinerary / plan (one per line)')),
+                ),
+                Expanded(
+                  child: TextField(
+                      controller: _requiredDocs,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                          labelText:
+                              'Required documents (one per '
+                              'line)')),
+                ),
+              ]),
               const SizedBox(height: AppSpace.md),
               TextField(
                   controller: _terms,

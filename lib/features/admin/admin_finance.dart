@@ -22,6 +22,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import 'admin_providers.dart';
 import 'finance_statement.dart';
+import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/voucher_pdf_button.dart';
@@ -138,27 +139,36 @@ class BankCashScreen extends ConsumerWidget {
     final total = cashAccounts.fold(
         0, (s, a) => s + accountDisplayBalance(a, txns));
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Text('Bank & Cash Accounts', style: AppType.h3()),
-            const SizedBox(width: AppSpace.md),
-            Text('Total ${_rs(total)}',
-                style: AppType.bodySmall(color: cc.textPrimary)
-                    .copyWith(fontWeight: FontWeight.w800)),
-            const Spacer(),
-            if (perms.can('post'))
-              FilledButton.icon(
-                onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) =>
-                        const _VoucherDialog(type: VoucherType.transfer)),
-                icon: const Icon(Icons.swap_horiz, size: 18),
-                label: const Text('Transfer'),
-              ),
-          ]),
+          // Wrap, not Row+Spacer: title + total + Transfer cannot
+          // shrink, so on a phone the button pushed off-screen.
+          Wrap(
+            spacing: AppSpace.md,
+            runSpacing: AppSpace.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('Bank & Cash Accounts', style: AppType.h3()),
+              Text('Total ${_rs(total)}',
+                  style: AppType.bodySmall(color: cc.textPrimary)
+                      .copyWith(
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [
+                            FontFeature.tabularFigures()
+                          ])),
+              if (perms.can('post'))
+                FilledButton.icon(
+                  onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) =>
+                          const _VoucherDialog(type: VoucherType.transfer)),
+                  icon: const Icon(Icons.swap_horiz, size: 18),
+                  label: const Text('Transfer'),
+                ),
+            ],
+          ),
           const SizedBox(height: AppSpace.sm),
           Text(
               'Add more bank or cash accounts from Chart of Accounts '
@@ -259,35 +269,95 @@ class _OverviewTab extends ConsumerWidget {
     final fileProfit = files.fold(0, (acc, f) => acc + f.profit);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: AppSpace.md,
-            runSpacing: AppSpace.md,
-            children: [
-              _Kpi('Cash & Bank', _rs(cashTotal),
-                  Icons.account_balance_wallet_outlined, cc.ink500),
-              _Kpi('Receivable (customers owe)', _rs(receivable),
-                  Icons.call_received, cc.success),
-              _Kpi('Payable (we owe vendors)', _rs(payable),
-                  Icons.call_made, cc.error),
-              _Kpi('Income · this month', _rs(pnl.totalIncome),
-                  Icons.trending_up, cc.success),
-              _Kpi('Expenses · this month', _rs(pnl.totalExpenses),
-                  Icons.trending_down, cc.error),
-              _Kpi('Net profit · this month', _rs(pnl.netProfit),
-                  Icons.equalizer, cc.gold700),
-              _Kpi('Open files', '${openFiles.length}',
-                  Icons.folder_open_outlined, cc.ink800),
-              _Kpi('Margin on all files', _rs(fileProfit),
-                  Icons.pie_chart_outline, cc.gold700),
-            ],
+          // The two figures the owner opens this screen for — cash
+          // in hand and the month's profit — promoted into the navy
+          // command band (slice-09 §2.5). Same folds as the tiles
+          // they replace; display only. The gradient is the fixed
+          // brand inkGradient (not cc.ink800, which inverts in dark
+          // mode), so the band stays navy in both brightnesses,
+          // like the sidebar rail.
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpace.lg),
+            decoration: BoxDecoration(
+              gradient: AppColors.inkGradient,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              boxShadow: AppShadows.e2,
+            ),
+            child: Wrap(
+              spacing: AppSpace.xxl,
+              runSpacing: AppSpace.lg,
+              children: [
+                _bandNumber('CASH & BANK', _rs(cashTotal),
+                    '${cashAccounts.length} cash / bank accounts'),
+                _bandNumber('NET PROFIT', _rs(pnl.netProfit),
+                    'This month'),
+              ],
+            ),
           ),
-          const SizedBox(height: AppSpace.lg),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: AppSpace.xl),
+          // The remaining six figures as the shared StatCard strip
+          // (the private _Kpi is deleted). StatCard still carries
+          // its own fixed 190px width, so each tile is wrapped in a
+          // parent-computed SizedBox — the dashboard's pattern —
+          // which also keeps working when the shell unifies the
+          // tile to parent width.
+          LayoutBuilder(builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final columns = w >= 1180 ? 6 : w >= 640 ? 3 : 2;
+            final width =
+                ((w - (columns - 1) * AppSpace.md) / columns)
+                    .clamp(0.0, double.infinity);
+            final cards = <Widget>[
+              StatCard(
+                  label: 'Receivable (customers owe)',
+                  value: _rs(receivable),
+                  icon: Icons.call_received,
+                  color: cc.success),
+              StatCard(
+                  label: 'Payable (we owe vendors)',
+                  value: _rs(payable),
+                  icon: Icons.call_made,
+                  color: cc.error),
+              StatCard(
+                  label: 'Income · this month',
+                  value: _rs(pnl.totalIncome),
+                  icon: Icons.trending_up,
+                  color: cc.success),
+              StatCard(
+                  label: 'Expenses · this month',
+                  value: _rs(pnl.totalExpenses),
+                  icon: Icons.trending_down,
+                  color: cc.error),
+              StatCard(
+                  label: 'Open files',
+                  value: '${openFiles.length}',
+                  icon: Icons.folder_open_outlined,
+                  color: cc.ink800),
+              StatCard(
+                  label: 'Margin on all files',
+                  value: _rs(fileProfit),
+                  icon: Icons.pie_chart_outline,
+                  color: cc.gold700),
+            ];
+            return Wrap(
+              spacing: AppSpace.md,
+              runSpacing: AppSpace.md,
+              children: [
+                for (final c in cards) SizedBox(width: width, child: c),
+              ],
+            );
+          }),
+          const SizedBox(height: AppSpace.xl),
+          // Stacks below the shared narrow breakpoint (640) via
+          // AdaptiveRow — the old Row never stacked, squeezing both
+          // panels to ~175px on a phone (§2.5).
+          AdaptiveRow(
+            spacing: AppSpace.md,
             children: [
               Expanded(
                 child: _PanelCard(
@@ -302,7 +372,6 @@ class _OverviewTab extends ConsumerWidget {
                   ]),
                 ),
               ),
-              const SizedBox(width: AppSpace.md),
               Expanded(
                 child: _PanelCard(
                   title: 'SALES BY DEPARTMENT · THIS MONTH',
@@ -325,75 +394,47 @@ class _OverviewTab extends ConsumerWidget {
     );
   }
 
+  /// One headline figure on the navy band: letterspaced label, a
+  /// large tabular number, and a quiet caption. White on the fixed
+  /// brand gradient in both brightnesses.
+  Widget _bandNumber(String label, String value, String caption) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label,
+              style: AppType.eyebrow(color: Colors.white70)
+                  .copyWith(fontSize: 10.5, letterSpacing: 1.6)),
+          const SizedBox(height: 6),
+          Text(value,
+              style: AppType.price(color: Colors.white)
+                  .copyWith(fontSize: 32)),
+          const SizedBox(height: 4),
+          Text(caption,
+              style: AppType.bodySmall(color: Colors.white70)
+                  .copyWith(fontSize: 12)),
+        ],
+      );
+
   Widget _row(String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(label, style: AppType.bodySmall()),
             Text(value,
-                style: AppType.h3().copyWith(fontSize: 14)),
+                style: AppType.h3().copyWith(fontSize: 14,
+                    fontFeatures: const [
+                      FontFeature.tabularFigures()
+                    ])),
           ],
         ),
       );
 }
 
-class _Kpi extends StatelessWidget {
-  const _Kpi(this.label, this.value, this.icon, this.color);
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    // Matches the dashboard's SaaS stat cards: tiny uppercase label +
-    // big figure left, soft tinted icon chip right.
-    return Container(
-      width: 250,
-      padding: const EdgeInsets.all(AppSpace.md + 2),
-      decoration: BoxDecoration(
-        color: cc.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: cc.line),
-        boxShadow: AppShadows.rest,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.eyebrow(
-                            color: cc.textTertiary)
-                        .copyWith(fontSize: 8.5, letterSpacing: 1.2)),
-                const SizedBox(height: 6),
-                Text(value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppType.price().copyWith(fontSize: 21)),
-              ],
-            ),
-          ),
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: .1),
-              shape: BoxShape.circle,
-              border: Border.all(color: color.withValues(alpha: .25)),
-            ),
-            child: Icon(icon, size: 17, color: color),
-          ),
-        ],
-      ),
-    );
-  }
-}
+// The private _Kpi tile (fixed 250px, AppShadows.rest) is deleted:
+// the overview now composes the shared StatCard (see _OverviewTab),
+// so finance, dashboard and the desk share one tile grammar (§2.5).
 
 class _PanelCard extends StatelessWidget {
   const _PanelCard({required this.title, required this.child});
@@ -403,18 +444,21 @@ class _PanelCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       decoration: BoxDecoration(
         color: cc.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: cc.line),
-        boxShadow: AppShadows.rest,
+        // e1, not the marketing `rest` shadow: a resting panel sits
+        // ON the page; the raised tier (e2) belongs to the band and
+        // sticky bars (slice-09 S-1).
+        boxShadow: AppShadows.e1,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: AppType.eyebrow(color: cc.gold600)),
-          const SizedBox(height: AppSpace.sm),
+          const SizedBox(height: AppSpace.smd),
           child,
         ],
       ),
@@ -487,7 +531,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         children: [
           Row(children: [
@@ -1340,27 +1384,31 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
               ),
               if (_currency != 'PKR') ...[
                 const SizedBox(height: AppSpace.md),
-                Row(children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _fxAmount,
-                      keyboardType: TextInputType.number,
-                      onChanged: (_) => setState(_syncFxToPkr),
-                      decoration: InputDecoration(
-                          labelText: 'Amount ($_currency) *'),
+                // AdaptiveRow: the pair stacks on a phone instead of
+                // squeezing two money boxes into ~160px each (§2.20).
+                AdaptiveRow(
+                  spacing: AppSpace.smd,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _fxAmount,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setState(_syncFxToPkr),
+                        decoration: InputDecoration(
+                            labelText: 'Amount ($_currency) *'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpace.md),
-                  Expanded(
-                    child: TextField(
-                      controller: _fxRate,
-                      keyboardType: TextInputType.number,
-                      onChanged: (_) => setState(_syncFxToPkr),
-                      decoration: InputDecoration(
-                          labelText: 'Rate (PKR per 1 $_currency) *'),
+                    Expanded(
+                      child: TextField(
+                        controller: _fxRate,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setState(_syncFxToPkr),
+                        decoration: InputDecoration(
+                            labelText: 'Rate (PKR per 1 $_currency) *'),
+                      ),
                     ),
-                  ),
-                ]),
+                  ],
+                ),
                 const SizedBox(height: AppSpace.sm),
                 Text(
                   _fxNote(),
@@ -1440,6 +1488,56 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                 ],
               ),
             ),
+            ),
+            // Sticky amount footer (§2.20, the Invoices pattern):
+            // the figure that will post — read by the SAME
+            // _pkrTypedValue the save uses, plus the FX agreement
+            // line — pinned above the actions, so it stays visible
+            // while the operator scrolls the form. Display only.
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.only(top: AppSpace.smd),
+              decoration: BoxDecoration(
+                border:
+                    Border(top: BorderSide(color: cc.line)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Wrap(
+                    spacing: AppSpace.smd,
+                    runSpacing: AppSpace.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('AMOUNT TO POST',
+                          style: AppType.eyebrow(
+                                  color: cc.textTertiary)
+                              .copyWith(
+                                  fontSize: 9.5, letterSpacing: 1.4)),
+                      Text(
+                          _pkrTypedValue == null ||
+                                  _pkrTypedValue! <= 0
+                              ? '—'
+                              : _rs(_pkrTypedValue!),
+                          style: AppType.h3().copyWith(
+                              fontSize: 17,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ])),
+                    ],
+                  ),
+                  if (_currency != 'PKR') ...[
+                    const SizedBox(height: AppSpace.xs),
+                    Text(_fxNote(),
+                        style: AppType.bodySmall(
+                                color: _fxAgrees()
+                                    ? cc.textTertiary
+                                    : cc.error)
+                            .copyWith(fontSize: 11.5)),
+                  ],
+                ],
+              ),
             ),
           ],
         ),
@@ -1752,7 +1850,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
     final typeLabel = Party.labelFor(_type);
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         children: [
           Row(children: [
@@ -2125,79 +2223,106 @@ Future<String?> showPartyDialog(
           : 'Edit ${existing.name}'),
       content: SizedBox(
         width: dialogWidth(context, 460),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                  controller: name,
-                  decoration: InputDecoration(
-                      errorText: nameError,
-                      labelText: switch (forceType) {
-                    'vendor' =>
-                      'Vendor name (airline / hotel supplier / '
-                          'operator) *',
-                    'agent' => 'Agent / sub-agent name *',
-                    _ => 'Customer name *',
-                  })),
-              const SizedBox(height: AppSpace.md),
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                      controller: phone,
-                      decoration: const InputDecoration(
-                          labelText: 'Phone / WhatsApp')),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // The save error used to sit at the BOTTOM of the scroll,
+            // below the note field — a refused save could look like a
+            // dead button (§2.20). Pinned above the scroll now, the
+            // voucher dialog's banner pattern.
+            if (saveError != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: cc.error.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                      color: cc.error.withValues(alpha: .4)),
                 ),
-                const SizedBox(width: AppSpace.sm),
-                Expanded(
-                  child: TextField(
-                      controller: email,
-                      decoration:
-                          const InputDecoration(labelText: 'Email')),
-                ),
-              ]),
-              const SizedBox(height: AppSpace.md),
-              TextField(
-                  controller: address,
-                  decoration:
-                      const InputDecoration(labelText: 'Address')),
-              const SizedBox(height: AppSpace.md),
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                      controller: cnic,
-                      decoration: const InputDecoration(
-                          labelText: 'CNIC / Passport no.')),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                Expanded(
-                  // The shared money field: commas parse, the
-                  // preview shows the exact figure, and an
-                  // unreadable opening blocks the save instead of
-                  // silently becoming Rs 0 (audit P-08).
-                  child: MoneyField(
-                    label: forceType == 'vendor'
-                        ? 'Opening we owe (PKR)'
-                        : 'Opening they owe (PKR)',
-                    controller: opening,
-                    allowNegative: true,
-                    hintText: 'e.g. 50,000',
-                  ),
-                ),
-              ]),
-              const SizedBox(height: AppSpace.md),
-              TextField(
-                  controller: note,
-                  decoration: const InputDecoration(
-                      labelText: 'Note (e.g. IATA / PIA GSA / Makkah '
-                          'hotels)')),
-              if (saveError != null) ...[
-                const SizedBox(height: AppSpace.sm),
-                Text(saveError!,
+                child: Text(saveError!,
                     style: AppType.bodySmall(color: cc.error)),
-              ],
+              ),
+              const SizedBox(height: AppSpace.sm),
             ],
-          ),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                        controller: name,
+                        decoration: InputDecoration(
+                            errorText: nameError,
+                            labelText: switch (forceType) {
+                          'vendor' =>
+                            'Vendor name (airline / hotel supplier / '
+                                'operator) *',
+                          'agent' => 'Agent / sub-agent name *',
+                          _ => 'Customer name *',
+                        })),
+                    const SizedBox(height: AppSpace.smd),
+                    AdaptiveRow(
+                      spacing: AppSpace.smd,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                              controller: phone,
+                              decoration: const InputDecoration(
+                                  labelText: 'Phone / WhatsApp')),
+                        ),
+                        Expanded(
+                          child: TextField(
+                              controller: email,
+                              decoration: const InputDecoration(
+                                  labelText: 'Email')),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpace.smd),
+                    TextField(
+                        controller: address,
+                        decoration: const InputDecoration(
+                            labelText: 'Address')),
+                    const SizedBox(height: AppSpace.smd),
+                    AdaptiveRow(
+                      spacing: AppSpace.smd,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                              controller: cnic,
+                              decoration: const InputDecoration(
+                                  labelText: 'CNIC / Passport no.')),
+                        ),
+                        Expanded(
+                          // The shared money field: commas parse, the
+                          // preview shows the exact figure, and an
+                          // unreadable opening blocks the save instead of
+                          // silently becoming Rs 0 (audit P-08).
+                          child: MoneyField(
+                            label: forceType == 'vendor'
+                                ? 'Opening we owe (PKR)'
+                                : 'Opening they owe (PKR)',
+                            controller: opening,
+                            allowNegative: true,
+                            hintText: 'e.g. 50,000',
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpace.smd),
+                    TextField(
+                        controller: note,
+                        decoration: const InputDecoration(
+                            labelText: 'Note (e.g. IATA / PIA GSA / Makkah '
+                                'hotels)')),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
       actions: [
@@ -2729,7 +2854,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     final cost = shown.fold(0, (s, f) => s + f.totalCost);
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         children: [
           // Three segments, a Spacer, a margin readout that grows with
@@ -2932,105 +3057,142 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
       ]),
       content: SizedBox(
         width: dialogWidth(context, 560),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                      controller: _customer,
-                      decoration: const InputDecoration(
-                          labelText: 'Customer / group name *')),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Error pinned above the scroll (was at its bottom,
+            // below Notes — §2.20), totals pinned below it: the
+            // operator watches Sell/Costs/Margin move while typing
+            // cost lines at the top of the form.
+            if (_error != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: cc.error.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                      color: cc.error.withValues(alpha: .4)),
                 ),
-                const SizedBox(width: AppSpace.sm),
-                SizedBox(
-                  width: 160,
-                  child: TextField(
-                      controller: _phone,
-                      decoration:
-                          const InputDecoration(labelText: 'Phone')),
-                ),
-              ]),
-              const SizedBox(height: AppSpace.md),
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                      controller: _package,
-                      decoration: const InputDecoration(
-                          labelText:
-                              'Package / service (e.g. 15-day Umrah)')),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                SizedBox(
-                  width: 160,
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _dept,
-                    decoration:
-                        const InputDecoration(labelText: 'Dept'),
-                    items: [
-                      for (final d in _depts)
-                        DropdownMenuItem(
-                            value: d,
-                            child: Text(Department.byId(d).label,
-                                overflow: TextOverflow.ellipsis)),
-                    ],
-                    onChanged: (v) =>
-                        setState(() => _dept = v ?? 'umrah'),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: AppSpace.md),
-              Row(children: [
-                Expanded(
-                  // The shared money field: "250,000" parses with a
-                  // live preview; a decimal or typo errors here
-                  // instead of saving a Rs 0 sell price.
-                  child: MoneyField(
-                    label: 'Sell price (PKR) *',
-                    controller: _sell,
-                    hintText: 'e.g. 250,000',
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-                const SizedBox(width: AppSpace.sm),
-                SizedBox(
-                  width: 160,
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _status,
-                    decoration:
-                        const InputDecoration(labelText: 'Status'),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'open', child: Text('Open')),
-                      DropdownMenuItem(
-                          value: 'closed', child: Text('Closed')),
-                    ],
-                    onChanged: (v) =>
-                        setState(() => _status = v ?? 'open'),
-                  ),
-                ),
-              ]),
+                child: Text(_error!,
+                    style: AppType.bodySmall(color: cc.error)),
+              ),
+              const SizedBox(height: AppSpace.sm),
+            ],
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AdaptiveRow(
+                      spacing: AppSpace.smd,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                              controller: _customer,
+                              decoration: const InputDecoration(
+                                  labelText: 'Customer / group name *')),
+                        ),
+                        SizedBox(
+                          width: 160,
+                          child: TextField(
+                              controller: _phone,
+                              decoration: const InputDecoration(
+                                  labelText: 'Phone')),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpace.smd),
+                    AdaptiveRow(
+                      spacing: AppSpace.smd,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                              controller: _package,
+                              decoration: const InputDecoration(
+                                  labelText:
+                                      'Package / service (e.g. 15-day Umrah)')),
+                        ),
+                        SizedBox(
+                          width: 160,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _dept,
+                            decoration:
+                                const InputDecoration(labelText: 'Dept'),
+                            items: [
+                              for (final d in _depts)
+                                DropdownMenuItem(
+                                    value: d,
+                                    child: Text(Department.byId(d).label,
+                                        overflow: TextOverflow.ellipsis)),
+                            ],
+                            onChanged: (v) =>
+                                setState(() => _dept = v ?? 'umrah'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpace.smd),
+                    AdaptiveRow(
+                      spacing: AppSpace.smd,
+                      children: [
+                        Expanded(
+                          // The shared money field: "250,000" parses with a
+                          // live preview; a decimal or typo errors here
+                          // instead of saving a Rs 0 sell price.
+                          child: MoneyField(
+                            label: 'Sell price (PKR) *',
+                            controller: _sell,
+                            hintText: 'e.g. 250,000',
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 160,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _status,
+                            decoration: const InputDecoration(
+                                labelText: 'Status'),
+                            items: const [
+                              DropdownMenuItem(
+                                  value: 'open', child: Text('Open')),
+                              DropdownMenuItem(
+                                  value: 'closed', child: Text('Closed')),
+                            ],
+                            onChanged: (v) =>
+                                setState(() => _status = v ?? 'open'),
+                          ),
+                        ),
+                      ],
+                    ),
               const SizedBox(height: AppSpace.lg),
-              Row(children: [
-                Text('VENDOR COSTS',
-                    style: AppType.eyebrow(color: cc.gold600)),
-                const Spacer(),
-                Text('Total ${_rs(_costVal)}',
-                    style: AppType.bodySmall()
-                        .copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(width: AppSpace.sm),
-                OutlinedButton.icon(
-                  onPressed: () => setState(() => _costs.add((
-                        TextEditingController(),
-                        TextEditingController(),
-                        TextEditingController(),
-                      ))),
-                  icon: const Icon(Icons.add, size: 14),
-                  label: const Text('Add cost'),
-                ),
-              ]),
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('VENDOR COSTS',
+                      style: AppType.eyebrow(color: cc.gold600)),
+                  Text('Total ${_rs(_costVal)}',
+                      style: AppType.bodySmall().copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [
+                            FontFeature.tabularFigures()
+                          ])),
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() => _costs.add((
+                          TextEditingController(),
+                          TextEditingController(),
+                          TextEditingController(),
+                        ))),
+                    icon: const Icon(Icons.add, size: 14),
+                    label: const Text('Add cost'),
+                  ),
+                ],
+              ),
               const SizedBox(height: AppSpace.sm),
               for (var i = 0; i < _costs.length; i++)
                 Padding(
@@ -3077,13 +3239,33 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
                   maxLines: 2,
                   decoration:
                       const InputDecoration(labelText: 'Notes')),
-              if (_error != null) ...[
-                const SizedBox(height: AppSpace.sm),
-                Text(_error!,
-                    style: AppType.bodySmall(color: cc.error)),
-              ],
-            ],
-          ),
+                  ],
+                ),
+              ),
+            ),
+            // Sticky totals footer above the actions (§2.20): the
+            // same _sellVal/_costVal folds the title margin reads,
+            // always on screen while cost lines are edited.
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.only(top: AppSpace.smd),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: cc.line)),
+              ),
+              child: Wrap(
+                spacing: AppSpace.lg,
+                runSpacing: AppSpace.sm,
+                children: [
+                  _totalStat('SELL', _rs(_sellVal)),
+                  _totalStat('COSTS', _rs(_costVal)),
+                  _totalStat('MARGIN', _rs(_sellVal - _costVal),
+                      color: _sellVal - _costVal >= 0
+                          ? cc.success
+                          : cc.error),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
       actions: [
@@ -3128,6 +3310,24 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
       ],
     );
   }
+
+  /// One figure in the sticky totals footer: letterspaced label
+  /// over a tabular value (the journal bar's grammar).
+  Widget _totalStat(String label, String value, {Color? color}) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label,
+              style: AppType.eyebrow(color: cc.textTertiary)
+                  .copyWith(fontSize: 9.5, letterSpacing: 1.4)),
+          Text(value,
+              style: AppType.h3(color: color).copyWith(fontSize: 15,
+                  fontFeatures: const [
+                    FontFeature.tabularFigures()
+                  ])),
+        ],
+      );
 
   Future<void> _save() async {
     if (_customer.text.trim().isEmpty) {
@@ -3235,7 +3435,7 @@ class _AccountsTab extends ConsumerWidget {
     final txns = txnsAsync.value!;
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         children: [
           Row(children: [
@@ -3331,7 +3531,7 @@ class _AccountsTab extends ConsumerWidget {
                     decoration: InputDecoration(
                         labelText: 'Account name *',
                         errorText: nameError)),
-                const SizedBox(height: AppSpace.md),
+                const SizedBox(height: AppSpace.smd),
                 DropdownButtonFormField<AccountType>(
                   initialValue: type,
                   decoration:
@@ -3344,14 +3544,14 @@ class _AccountsTab extends ConsumerWidget {
                   onChanged: (v) => setDialogState(
                       () => type = v ?? AccountType.expense),
                 ),
-                const SizedBox(height: AppSpace.md),
+                const SizedBox(height: AppSpace.smd),
                 TextField(
                     controller: group,
                     decoration: const InputDecoration(
                         labelText:
                             'Group (Sales / Cost of Sales / Operating '
                             'Expenses…)')),
-                const SizedBox(height: AppSpace.md),
+                const SizedBox(height: AppSpace.smd),
                 // The shared money field: an unreadable opening
                 // blocks the save instead of silently becoming
                 // Rs 0 (audit M-8).
@@ -3635,7 +3835,7 @@ class _ReportsTab extends ConsumerWidget {
     ];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Wrap(
         spacing: AppSpace.md,
         runSpacing: AppSpace.md,
@@ -3648,7 +3848,7 @@ class _ReportsTab extends ConsumerWidget {
                   onTap: onTap,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   child: Padding(
-                    padding: const EdgeInsets.all(AppSpace.md),
+                    padding: const EdgeInsets.all(AppSpace.lg),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

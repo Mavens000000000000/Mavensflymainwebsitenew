@@ -18,14 +18,25 @@ import 'admin_providers.dart';
 import 'marketing_perf.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/app_table.dart';
+import 'widgets/console_components.dart';
 
 final _dayFmt = DateFormat('d MMM, h:mm a');
 
-class AdminCrmInsights extends ConsumerWidget {
+class AdminCrmInsights extends ConsumerStatefulWidget {
   const AdminCrmInsights({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AdminCrmInsights> createState() =>
+      _AdminCrmInsightsState();
+}
+
+class _AdminCrmInsightsState extends ConsumerState<AdminCrmInsights> {
+  /// Which breakdown table is on screen (layout restructure
+  /// §2.17) — display only; the groupLeads data is unchanged.
+  int _breakdown = 0;
+
+  @override
+  Widget build(BuildContext context) {
     final leadsAsync = ref.watch(leadsProvider);
     final activity = ref.watch(activityProvider).value ?? const [];
     final staff = ref.watch(staffListProvider).value ?? const [];
@@ -69,8 +80,73 @@ class AdminCrmInsights extends ConsumerWidget {
           return email;
         }
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpace.md),
+        // Layout restructure (§2.17): KPI band (Conversion large +
+        // counts), one breakdown table at a time behind a segmented
+        // switch, activity beside the table on wide windows. Same
+        // groupLeads data, same exports — display only.
+        final breakdowns = <(String, String, Map<String, LeadPerf>,
+            String Function(String))>[
+          ('Campaign performance', 'Campaign', byCampaign, (k) => k),
+          ('Source performance', 'Source', bySource, (k) => k),
+          ('Department performance', 'Department', byDept,
+              (k) => Department.byId(k).label),
+          ('Staff performance', 'Staff member', byStaff, staffName),
+        ];
+        final (bTitle, bKey, bData, bDisplay) = breakdowns[_breakdown];
+        final table = _perfTable(context, bTitle, bKey, bData, bDisplay);
+
+        Widget activityPanel({required bool scrollable}) {
+          final tiles = <Widget>[
+            for (final a in handledToday.take(30))
+              ListTile(
+                dense: true,
+                leading: Icon(Icons.bolt_outlined,
+                    size: 16, color: cc.gold600),
+                title: Text(a.summary,
+                    style: AppType.bodySmall()
+                        .copyWith(color: cc.textPrimary)),
+                subtitle: Text(
+                    '${staffName(a.byEmail)} · '
+                    '${Department.byId(a.dept).label} · '
+                    '${a.at == null ? '' : _dayFmt.format(a.at!)}',
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: 10.5)),
+              ),
+          ];
+          return AdminPanel(
+            padding: const EdgeInsets.all(AppSpace.sm),
+            child: handledToday.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(AppSpace.md),
+                    child: EmptyState.noneExist(
+                      icon: Icons.bolt_outlined,
+                      title: 'No CRM activity yet today',
+                      message:
+                          'Status changes, notes and assignments '
+                          'will appear here as the team works.',
+                    ),
+                  )
+                : scrollable
+                    ? ListView(children: tiles)
+                    : Column(children: tiles),
+          );
+        }
+
+        Widget activityBlock({required bool scrollable}) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('TEAM ACTIVITY — TODAY',
+                    style: AppType.eyebrow(color: cc.gold600)),
+                const SizedBox(height: AppSpace.sm),
+                if (scrollable)
+                  Expanded(child: activityPanel(scrollable: true))
+                else
+                  activityPanel(scrollable: false),
+              ],
+            );
+
+        return Padding(
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -80,100 +156,107 @@ class AdminCrmInsights extends ConsumerWidget {
                     'Live performance across campaigns, departments '
                     'and staff — every lead accounted for.',
               ),
-              const SizedBox(height: AppSpace.md),
-              Wrap(
-                spacing: AppSpace.sm + 4,
-                runSpacing: AppSpace.sm + 4,
-                children: [
-                  StatCard(
-                      label: 'Total leads',
-                      value: '${total.total}',
-                      icon: Icons.people_alt_outlined),
-                  StatCard(
-                      label: 'Today',
-                      value: '${total.today}',
-                      icon: Icons.today_outlined),
-                  StatCard(
-                      label: 'Pending',
-                      value: '${total.pending}',
-                      icon: Icons.pending_actions_outlined,
-                      color: cc.ink500),
-                  StatCard(
-                      label: 'Converted',
-                      value: '${total.won}',
-                      icon: Icons.emoji_events_outlined,
-                      color: cc.success),
-                  StatCard(
-                      label: 'Lost',
-                      value: '${total.lost}',
-                      icon: Icons.trending_down,
-                      color: cc.textTertiary),
-                  StatCard(
-                      label: 'Conversion',
-                      value:
-                          '${total.conversion.toStringAsFixed(1)}%',
-                      icon: Icons.percent,
-                      color: cc.gold600),
-                  StatCard(
-                      label: 'Actions today',
-                      value: '${handledToday.length}',
-                      icon: Icons.bolt_outlined,
-                      color: cc.ink800,
-                      caption: 'status changes, notes, assignments'),
+              const SizedBox(height: AppSpace.smd),
+              _kpiBand(total, handledToday.length),
+              const SizedBox(height: AppSpace.smd),
+              SegmentedFilter(
+                options: const [
+                  SegmentedOption('Campaign'),
+                  SegmentedOption('Source'),
+                  SegmentedOption('Department'),
+                  SegmentedOption('Staff'),
                 ],
+                selectedIndex: _breakdown,
+                onChanged: (i) => setState(() => _breakdown = i),
               ),
-              const SizedBox(height: AppSpace.lg),
-              _perfTable(context, 'Campaign performance', 'Campaign',
-                  byCampaign, (k) => k),
-              const SizedBox(height: AppSpace.lg),
-              _perfTable(context, 'Source performance', 'Source',
-                  bySource, (k) => k),
-              const SizedBox(height: AppSpace.lg),
-              _perfTable(context, 'Department performance', 'Department',
-                  byDept, (k) => Department.byId(k).label),
-              const SizedBox(height: AppSpace.lg),
-              _perfTable(context, 'Staff performance', 'Staff member',
-                  byStaff, staffName),
-              const SizedBox(height: AppSpace.lg),
-              Text('TEAM ACTIVITY — TODAY',
-                  style: AppType.eyebrow(color: cc.gold600)),
-              const SizedBox(height: AppSpace.sm),
-              AdminPanel(
-                padding: const EdgeInsets.all(AppSpace.sm),
-                child: handledToday.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(AppSpace.md),
-                        child: EmptyState.noneExist(
-                          icon: Icons.bolt_outlined,
-                          title: 'No CRM activity yet today',
-                          message:
-                              'Status changes, notes and assignments '
-                              'will appear here as the team works.',
+              const SizedBox(height: AppSpace.smd),
+              Expanded(
+                child: LayoutBuilder(builder: (context, box) {
+                  if (box.maxWidth >= 1000) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(flex: 2, child: table),
+                        const SizedBox(width: AppSpace.md),
+                        SizedBox(
+                          width: 340,
+                          child: activityBlock(scrollable: true),
                         ),
-                      )
-                    : Column(children: [
-                        for (final a in handledToday.take(30))
-                          ListTile(
-                            dense: true,
-                            leading: Icon(Icons.bolt_outlined,
-                                size: 16, color: cc.gold600),
-                            title: Text(a.summary,
-                                style: AppType.bodySmall().copyWith(
-                                    color: cc.textPrimary)),
-                            subtitle: Text(
-                                '${staffName(a.byEmail)} · '
-                                '${Department.byId(a.dept).label} · '
-                                '${a.at == null ? '' : _dayFmt.format(a.at!)}',
-                                style: AppType.bodySmall(
-                                        color: cc.textTertiary)
-                                    .copyWith(fontSize: 10.5)),
-                          ),
-                      ]),
+                      ],
+                    );
+                  }
+                  return SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        table,
+                        const SizedBox(height: AppSpace.lg),
+                        activityBlock(scrollable: false),
+                      ],
+                    ),
+                  );
+                }),
               ),
             ],
           ),
         );
       },
+    );
+  }
+
+  /// KPI band (layout restructure §2.17): Conversion — the insight
+  /// — large, with Total/Today/Pending as counts; Converted, Lost
+  /// and Actions today stay visible as smaller inline stats. Same
+  /// seven numbers the StatCards read, one container, e1.
+  Widget _kpiBand(LeadPerf total, int actionsToday) {
+    Widget stat(String label, String value,
+        {Color? color, bool large = false, String? caption}) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label.toUpperCase(),
+              style: AppType.eyebrow(color: cc.textTertiary)
+                  .copyWith(fontSize: 10.5, letterSpacing: 1.1)),
+          Text(value,
+              style: AppType.h2(color: color).copyWith(
+                  fontSize: large ? 30 : 20,
+                  height: 1.1,
+                  fontFeatures: const [FontFeature.tabularFigures()])),
+          if (caption != null)
+            Text(caption,
+                style: AppType.bodySmall(color: cc.textTertiary)
+                    .copyWith(fontSize: 11)),
+        ],
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.md, vertical: AppSpace.smd),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Wrap(
+        spacing: AppSpace.lg,
+        runSpacing: AppSpace.sm,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          stat('Conversion', '${total.conversion.toStringAsFixed(1)}%',
+              color: cc.gold600, large: true),
+          stat('Total leads', '${total.total}'),
+          stat('Today', '${total.today}'),
+          stat('Pending', '${total.pending}', color: cc.ink500),
+          stat('Converted', '${total.won}', color: cc.success),
+          stat('Lost', '${total.lost}', color: cc.textTertiary),
+          stat('Actions today', '$actionsToday',
+              color: cc.ink800,
+              caption: 'status changes, notes, assignments'),
+        ],
+      ),
     );
   }
 

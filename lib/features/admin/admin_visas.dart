@@ -32,16 +32,18 @@ class AdminVisasScreen extends ConsumerWidget {
           builder: (_) => const SizedBox.shrink());
     }
     final visas = visasAsync.value!;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpace.md),
+    // Layout restructure (§2.10): toolbar pinned, list virtualised;
+    // tier prices render as chips (label + price) instead of one
+    // joined subtitle line; subtitle shortened to one line.
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionToolbar(
             title: 'Visas',
-            subtitle: 'Visa rates, requirements and covers — customers '
-                'see changes instantly. "Visa is charged as per '
-                'number of days" — manage the day tiers per visa.',
+            subtitle: 'Visa rates, requirements and covers — changes '
+                'go live instantly.',
             count: visas.length,
             actions: [
               FilledButton.icon(
@@ -51,66 +53,124 @@ class AdminVisasScreen extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppSpace.lg),
-          if (visas.isEmpty)
-            EmptyState.noneExist(
-              icon: Icons.approval_outlined,
-              title: 'No visas configured yet',
-              message: 'Add the first country — rates, day tiers, '
-                  'requirements and cover photo.',
-              action: FilledButton.icon(
-                onPressed: () => _edit(context, ref, null),
-                icon: const Icon(Icons.add, size: 17),
-                label: const Text('New Visa'),
-              ),
-            ),
-          for (final v in visas)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpace.sm2),
-              child: AdminPanel(
-                child: ListTile(
-                leading: Icon(
-                    v.enabled
-                        ? Icons.approval_outlined
-                        : Icons.visibility_off_outlined,
-                    color: v.enabled
-                        ? cc.ink600
-                        : cc.textTertiary),
-                title: Row(
-                  children: [
-                    Flexible(
-                      child: Text(v.country,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppType.h3().copyWith(fontSize: 15)),
+          const SizedBox(height: AppSpace.smd),
+          Expanded(
+            child: visas.isEmpty
+                ? EmptyState.noneExist(
+                    icon: Icons.approval_outlined,
+                    title: 'No visas configured yet',
+                    message: 'Add the first country — rates, day '
+                        'tiers, requirements and cover photo.',
+                    action: FilledButton.icon(
+                      onPressed: () => _edit(context, ref, null),
+                      icon: const Icon(Icons.add, size: 17),
+                      label: const Text('New Visa'),
                     ),
-                    if (v.popular) ...[
-                      const SizedBox(width: 8),
-                      StatusChip.custom('POPULAR',
-                          foreground: cc.gold700,
-                          background: cc.gold100),
-                    ],
-                    const SizedBox(width: 8),
-                    v.enabled
-                        ? const StatusChip.confirmed('Visible')
-                        : const StatusChip.draft('Hidden'),
-                  ],
-                ),
-                subtitle: Text(
-                  '${v.visaType} · '
-                  '${v.tiers.isEmpty ? 'no rates set' : v.tiers.map((t) => '${t.label}: ${formatPkr(t.pricePkr)}').join(' · ')}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.bodySmall(),
-                ),
-                trailing: IconButton(
-                  tooltip: 'Edit',
-                  icon: const Icon(Icons.edit_outlined, size: 19),
-                  onPressed: () => _edit(context, ref, v),
-                ),
-                onTap: () => _edit(context, ref, v),
-                ),
-              ),
-            ),
+                  )
+                : ListView.builder(
+                    itemCount: visas.length,
+                    itemBuilder: (context, i) {
+                      final v = visas[i];
+                      return Padding(
+                        padding:
+                            const EdgeInsets.only(bottom: AppSpace.sm2),
+                        child: AdminPanel(
+                          child: ListTile(
+                            leading: Icon(
+                                v.enabled
+                                    ? Icons.approval_outlined
+                                    : Icons.visibility_off_outlined,
+                                color: v.enabled
+                                    ? cc.ink600
+                                    : cc.textTertiary),
+                            title: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(v.country,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppType.h3()
+                                          .copyWith(fontSize: 15)),
+                                ),
+                                if (v.popular) ...[
+                                  const SizedBox(width: 8),
+                                  StatusChip.custom('POPULAR',
+                                      foreground: cc.gold700,
+                                      background: cc.gold100),
+                                ],
+                                const SizedBox(width: 8),
+                                v.enabled
+                                    ? const StatusChip.confirmed('Visible')
+                                    : const StatusChip.draft('Hidden'),
+                              ],
+                            ),
+                            subtitle: Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    v.visaType,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.bodySmall(),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  if (v.tiers.isEmpty)
+                                    Text('no rates set',
+                                        style: AppType.bodySmall(
+                                            color: cc.textTertiary))
+                                  else
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        for (final t in v.tiers)
+                                          Container(
+                                            padding:
+                                                const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 3),
+                                            decoration: BoxDecoration(
+                                              color: cc.mist,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                      AppRadius.pill),
+                                            ),
+                                            child: Text(
+                                              '${t.label} · '
+                                              '${formatPkr(t.pricePkr)}',
+                                              style: AppType.bodySmall(
+                                                      color:
+                                                          cc.textPrimary)
+                                                  .copyWith(
+                                                      fontSize: 11.5,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      fontFeatures: const [
+                                                    FontFeature
+                                                        .tabularFigures()
+                                                  ]),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                ],
+                              ),
+                            ),
+                            trailing: IconButton(
+                              tooltip: 'Edit',
+                              icon: const Icon(Icons.edit_outlined,
+                                  size: 19),
+                              onPressed: () => _edit(context, ref, v),
+                            ),
+                            onTap: () => _edit(context, ref, v),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
         ],
       ),
     );

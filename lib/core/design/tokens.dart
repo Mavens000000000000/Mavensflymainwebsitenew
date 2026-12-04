@@ -183,6 +183,20 @@ abstract final class AppSpace {
   static const lg = 24.0;
   static const xl = 32.0;
   static const xxl = 48.0;
+
+  // ── Console rhythm (layout restructure S-9) ─────────────────────────
+  //
+  // Semantic aliases for the console's stepped spacing, so screens name
+  // the ROLE of a gap instead of reaching for the same 16 everywhere:
+  // page padding 24, section gap 32, panel padding 24, control gap 12,
+  // row gap 8. Values alias the scale above — one source of truth, no
+  // second scale to drift. (`section` below stays the marketing
+  // rhythm at 64; the console's section gap is [sectionGap].)
+  static const page = lg; // 24 — page padding
+  static const sectionGap = xl; // 32 — gap between console sections
+  static const panel = lg; // 24 — panel/card padding
+  static const control = smd; // 12 — gap between controls
+  static const row = sm; // 8 — gap between rows
   /// Vertical rhythm between page sections.
   ///
   /// Was 88/56. At 88 every gap on the page was identical and large
@@ -375,6 +389,13 @@ abstract final class AppShadows {
   /// All four are the ink hue, never neutral black. A grey shadow on a
   /// blue-tinted page (`paper` is #F2F6FC) goes muddy; tinting it with
   /// the brand navy keeps the whole surface one temperature.
+  ///
+  /// CONSOLE ROLE ASSIGNMENT (layout restructure S-1): the page itself
+  /// is flat paper (no shadow); resting panels, tables and KPI tiles
+  /// take e1; sticky bars, summaries and the top bar take e2; dialogs
+  /// and overlays take e3. `rest`/`hover`/`goldGlow` are public-site
+  /// marketing shadows — console surfaces must not use them, or every
+  /// card floats at the same height and the levels collapse.
   static const e1 = [
     BoxShadow(color: Color(0x0F004577), blurRadius: 10, offset: Offset(0, 2)),
   ];

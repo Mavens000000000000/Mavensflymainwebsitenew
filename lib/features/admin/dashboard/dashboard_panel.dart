@@ -16,11 +16,18 @@ class DashboardPanel extends StatelessWidget {
     required this.title,
     required this.child,
     this.trailing,
+    this.compact = false,
   });
 
   final String title;
   final Widget child;
   final Widget? trailing;
+
+  /// Secondary-zone variant (slice-09 §2.1): the main split's panels
+  /// take the full 24px padding; detail panels below take 20px with a
+  /// smaller title and tighter header gaps, so the page reads
+  /// band → work → detail. Default false = main-split weight.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +43,7 @@ class DashboardPanel extends StatelessWidget {
         border: Border.all(color: cc.line, width: 1),
         boxShadow: AppShadows.e1,
       ),
-      padding: const EdgeInsets.all(AppSpace.md + 4),
+      padding: EdgeInsets.all(compact ? AppSpace.md + 4 : AppSpace.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -47,7 +54,7 @@ class DashboardPanel extends StatelessWidget {
                 child: Text(
                   title.toUpperCase(),
                   style: AppType.eyebrow(color: cc.gold700).copyWith(
-                    fontSize: 11,
+                    fontSize: compact ? 10 : 11,
                     letterSpacing: 1.3,
                     fontWeight: FontWeight.w700,
                   ),
@@ -56,9 +63,9 @@ class DashboardPanel extends StatelessWidget {
               if (trailing case final Widget t) t,
             ],
           ),
-          const SizedBox(height: AppSpace.smd),
+          SizedBox(height: compact ? AppSpace.sm : AppSpace.smd),
           Container(height: 1, color: cc.line.withValues(alpha: .6)),
-          const SizedBox(height: AppSpace.smd),
+          SizedBox(height: compact ? AppSpace.sm : AppSpace.smd),
           child,
         ],
       ),
