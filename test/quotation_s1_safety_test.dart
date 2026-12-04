@@ -7,6 +7,10 @@
 ///             bookings scroll to every row and the pager.
 ///   * T4-T6, T13a, T15a, T17   G03-P4: the builder asks before unsaved
 ///             work is lost (app-bar back arrow and Esc on step 1).
+///   * T18     the 4 s autosave also keeps a Remarks-only change.
+///   * T7-T11, T16   G03-P3 / G04-P5: a new or duplicated quotation
+///             cannot replace the stored draft unseen; saving another
+///             quotation never deletes it.
 ///
 /// Every number, payload and price the fake returns is the fake's own;
 /// nothing here changes what the console sends.
@@ -633,5 +637,251 @@ void main() {
     expect(store.load('Test User')?.draft.header.remarks,
         'Wheelchair at Jeddah');
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // ── T7-T11, T16 · G03-P3 / G04-P5: the stored draft is held ─────────
+
+  QuotationDraftStore storedOld(Map<String, String> mem) {
+    final store = _memStore(mem);
+    store.save('Test User', _draft(customer: 'Old Customer'), step: 0);
+    return store;
+  }
+
+  String? storedCustomer(QuotationDraftStore store) =>
+      store.load('Test User')?.draft.header.customer;
+
+  testWidgets(
+      'T7 fresh new quotation with a stored draft: nothing autosaves '
+      'until the choice; "Start new (replaces that draft)" resumes it',
+      (tester) async {
+    final store = storedOld({});
+    await _pumpHost(tester, _newBuilder(_Fake(), store));
+    expect(
+        find.textContaining('You have an autosaved draft for Old Customer'),
+        findsOneWidget);
+    expect(find.textContaining('This quotation is not autosaved until you '
+        'choose.'), findsOneWidget);
+    expect(find.text('Autosave paused'), findsOneWidget);
+    expect(find.text('Restore draft'), findsOneWidget);
+
+    await tester.enterText(_customerField, 'New Customer');
+    await tester.pump(const Duration(seconds: 5));
+    expect(storedCustomer(store), 'Old Customer');
+
+    await tester.tap(find.text('Start new (replaces that draft)'));
+    await tester.pump();
+    expect(find.text('Restore draft'), findsNothing);
+    expect(find.text('Autosave paused'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    expect(storedCustomer(store), 'New Customer');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'T8 leaving a new quotation while the choice is pending asks, names '
+      'the kept draft, and leaves the stored draft untouched',
+      (tester) async {
+    final store = storedOld({});
+    await _pumpHost(tester, _newBuilder(_Fake(), store));
+    await tester.enterText(_customerField, 'New Customer');
+    await tester.pump();
+    await _backArrow(tester);
+    expect(find.text(_leaveTitle), findsOneWidget);
+    expect(
+        find.text('Your changes to this new quotation will be lost. Your '
+            'autosaved draft for Old Customer is kept.'),
+        findsOneWidget);
+    await tester.tap(find.text('Leave without saving'));
+    await tester.pumpAndSettle();
+    expect(find.text('Host page'), findsOneWidget);
+    expect(storedCustomer(store), 'Old Customer');
+  });
+
+  testWidgets(
+      'T9 a save while the choice is pending keeps the stored draft and '
+      'hides the chip; with no stored draft a save clears the slot (KP-001)',
+      (tester) async {
+    final store = storedOld({});
+    final fake = _Fake();
+    final ready = _draft(customer: 'New Customer');
+    await _pumpHost(
+      tester,
+      () => AdminQuotationBuilder(
+        viewer: _staff,
+        adapter: fake,
+        header: ready.header,
+        initialDraft: ready,
+        draftStore: store,
+      ),
+    );
+    expect(find.text('Restore draft'), findsOneWidget);
+    await _keys(tester, LogicalKeyboardKey.keyS, control: true);
+    expect(fake.saveCalls, 1);
+    expect(storedCustomer(store), 'Old Customer');
+    expect(find.text('Restore draft'), findsNothing);
+    expect(find.text('Autosave paused'), findsNothing);
+    expect(find.text('Autosave on'), findsNothing);
+
+    // No stored draft: today's rule, the slot is cleared on save.
+    await tester.pumpWidget(const SizedBox.shrink());
+    final empty = _memStore({});
+    await _pumpHost(
+      tester,
+      () => AdminQuotationBuilder(
+        viewer: _staff,
+        adapter: _Fake(),
+        header: ready.header,
+        initialDraft: ready,
+        draftStore: empty,
+      ),
+    );
+    expect(find.text('Restore draft'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    expect(storedCustomer(empty), 'New Customer');
+    await _keys(tester, LogicalKeyboardKey.keyS, control: true);
+    expect(empty.load('Test User'), isNull);
+  });
+
+  Future<_Fake> pumpListWithDraft(
+      WidgetTester tester, QuotationDraftStore store,
+      {SavedQuotation? record}) async {
+    _size(tester, const Size(1900, 1100));
+    final fake = _Fake(
+      listRows: [
+        QuotationRow(
+          number: _savedNo,
+          date: DateTime(2026, 11, 28),
+          customer: 'Saved Customer',
+          type: QuotationType.umrahFullPackage,
+          clientType: QuotationClientType.b2c,
+          totalPax: 2,
+          netTotalPkr: 1000,
+          status: QuotationStatus.sent,
+          preparedBy: 'Another User',
+        ),
+      ],
+      saved: {_savedNo: record ?? _savedRecord()},
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AdminQuotationList(
+            viewer: _staff,
+            adapter: fake,
+            draftStore: store,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return fake;
+  }
+
+  testWidgets(
+      'T10 Duplicate with a stored draft: the offer appears, nothing '
+      'autosaves; the copy keeps the Duplicate rule (KP-019)',
+      (tester) async {
+    final store = storedOld({});
+    final fake = await pumpListWithDraft(
+      tester,
+      store,
+      record: _savedRecord(payments: [
+        QuotationPayment(
+          date: DateTime(2026, 11, 29),
+          method: 'Bank transfer',
+          reference: 'TT-1',
+          amountPkr: 5000,
+        ),
+      ]),
+    );
+    await tester.tap(find.byTooltip('Duplicate'));
+    await tester.pumpAndSettle();
+    expect(find.text('New quotation — Umrah Full Package'), findsOneWidget);
+    expect(
+        find.textContaining('You have an autosaved draft for Old Customer'),
+        findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    expect(storedCustomer(store), 'Old Customer');
+
+    // KP-019: no number, Draft, payments cleared, prepared by the viewer.
+    await _keys(tester, LogicalKeyboardKey.keyS, control: true);
+    expect(fake.saveCalls, 1);
+    final sent = fake.savedDrafts.single;
+    expect(sent.header.quotationNo, '');
+    expect(sent.status, QuotationStatus.draft);
+    expect(sent.payments, isEmpty);
+    expect(sent.preparedBy, 'Test User');
+    expect(fake.saveRetries.single, isNull);
+    expect(storedCustomer(store), 'Old Customer');
+  });
+
+  testWidgets('T10b Duplicate, then "Restore draft" brings the stored draft',
+      (tester) async {
+    final store = storedOld({});
+    await pumpListWithDraft(tester, store);
+    await tester.tap(find.byTooltip('Duplicate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore draft'));
+    await tester.pumpAndSettle();
+    expect(find.text('Restore draft'), findsNothing);
+    expect(_fieldWith('Old Customer'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('T10c Duplicate of a Sheets-only record still refuses, word '
+      'for word (KP-019)', (tester) async {
+    final store = storedOld({});
+    await pumpListWithDraft(
+      tester,
+      store,
+      record: const SavedQuotation(
+        number: _savedNo,
+        draft: null,
+        status: QuotationStatus.sent,
+        customer: 'Saved Customer',
+        preparedBy: 'Another User',
+        theme: DocumentTheme.premium,
+        pdfUrl: '',
+        driveFileId: '',
+      ),
+    );
+    await tester.tap(find.byTooltip('Duplicate'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('$_savedNo was saved in the Sheets system — its lines '
+          'cannot be duplicated here yet. Open it to work on the '
+          'original.'),
+      findsOneWidget,
+    );
+    expect(storedCustomer(store), 'Old Customer');
+  });
+
+  testWidgets(
+      'T11 "Continue building" opens the stored draft with no offer and '
+      'keeps autosaving into the same slot', (tester) async {
+    final store = storedOld({});
+    await pumpListWithDraft(tester, store);
+    await tester.tap(find.text('Continue building'));
+    await tester.pumpAndSettle();
+    expect(find.text('Restore draft'), findsNothing);
+    expect(find.text('Autosave paused'), findsNothing);
+    await tester.enterText(_fieldWith('Old Customer'), 'Old Customer Ltd');
+    await tester.pump(const Duration(seconds: 5));
+    expect(storedCustomer(store), 'Old Customer Ltd');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'T16 saving an existing quotation never deletes the unfinished new '
+      'draft (critique finding 1)', (tester) async {
+    final store = storedOld({});
+    final fake = _Fake(saved: {_savedNo: _savedRecord()});
+    await _pumpHost(tester, _savedBuilder(fake, store));
+    expect(find.text('Restore draft'), findsNothing);
+    await tester.enterText(_customerField, 'Corrected Customer');
+    await tester.pump();
+    await _keys(tester, LogicalKeyboardKey.keyS, control: true);
+    expect(fake.saveCalls, 1);
+    expect(storedCustomer(store), 'Old Customer');
   });
 }

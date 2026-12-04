@@ -318,6 +318,7 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
         initialStep: saved.step,
         onSaved: _onBuilderSaved,
         draftStore: _draftStore,
+        resumesAutosave: true,
       ),
     );
   }

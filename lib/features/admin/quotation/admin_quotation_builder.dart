@@ -76,6 +76,7 @@ class AdminQuotationBuilder extends StatefulWidget {
     this.initialStep = 0,
     this.onSaved,
     this.draftStore,
+    this.resumesAutosave = false,
     super.key,
   }) : adapter = adapter ?? LiveQuotationAdapter();
 
@@ -103,6 +104,12 @@ class AdminQuotationBuilder extends StatefulWidget {
   /// Autosave store (Phase 2, item 9). Injectable for tests; defaults
   /// to the localStorage-backed store.
   final QuotationDraftStore? draftStore;
+
+  /// True when [initialDraft] IS the autosaved draft ("Continue
+  /// building"): no restore offer then. Any other new quotation that
+  /// opens while a draft is stored (fresh, or a Duplicate) is offered
+  /// it and autosaves nothing until the person chooses (batch S1).
+  final bool resumesAutosave;
 
   @override
   State<AdminQuotationBuilder> createState() => _AdminQuotationBuilderState();
@@ -152,9 +159,22 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   String? _lastAutosaveJson;
   DateTime? _autosavedAt;
 
-  /// A draft found in the store when this builder opened fresh —
-  /// offered via the restore banner, never applied silently.
+  /// A draft found in the store when this builder opened as a new
+  /// quotation (fresh or Duplicate) — offered via the restore banner,
+  /// never applied silently. While it is pending nothing autosaves,
+  /// so the stored draft cannot be replaced unseen (G03-P3, G04-P5).
   AutosavedQuotationDraft? _restoreOffer;
+
+  /// Set when a save succeeded while the offer was pending: the slot
+  /// still holds the other draft and nothing was autosaved here, so
+  /// the autosave chip is hidden instead of claiming "Autosave on".
+  bool _savedWhileOffered = false;
+
+  /// "an unnamed customer" or the stored draft's customer.
+  static String _offerWho(AutosavedQuotationDraft offer) {
+    final name = offer.draft.header.customer.trim();
+    return name.isEmpty ? 'an unnamed customer' : name;
+  }
 
   bool get _autosaveEnabled => widget.header.quotationNo.isEmpty;
 
@@ -178,7 +198,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// keep: a new quotation, not yet saved, autosaving, with no issued
   /// number waiting for a same-number retry (KP-005).
   bool get _autosaveKeepsWork =>
-      _autosaveEnabled && _saved == null && _retryNumber == null;
+      _autosaveEnabled &&
+      _saved == null &&
+      _retryNumber == null &&
+      _restoreOffer == null;
 
   /// What the leave dialog calls this quotation.
   String get _leaveWhat => _header.quotationNo.isNotEmpty
@@ -193,8 +216,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final nav = Navigator.of(context);
     // A pending same-number retry is unsaved work even when no field
     // changed since the builder opened.
+    final offer = _restoreOffer;
     if ((_retryNumber == null && _fingerprint() == _baseline) ||
-        await confirmLeave(context, _leaveWhat)) {
+        await confirmLeave(context, _leaveWhat,
+            note: offer == null
+                ? ''
+                : ' Your autosaved draft for ${_offerWho(offer)} is kept.')) {
       if (mounted && nav.canPop()) nav.pop();
     }
   }
@@ -208,7 +235,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   void _autosaveTick({bool updateUi = true}) {
-    if (!mounted || _saving) return;
+    if (!mounted || _saving || _restoreOffer != null) return;
     final draft = _draft();
     // The same fingerprint as the leave check, so a change to a field
     // the save payload does not carry (remarks, agent, agent code,
@@ -227,11 +254,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   /// Autosave is done once the quotation is real: clear the slot so
-  /// the list never offers to "continue" a saved quotation.
-  void _finishAutosave() {
+  /// the list never offers to "continue" a saved quotation. [clearSlot]
+  /// is false when the slot is not this quotation's: a saved
+  /// quotation's builder never autosaves, and a pending offer means
+  /// the slot holds another draft (batch S1).
+  void _finishAutosave({bool clearSlot = true}) {
     _autosaveTimer?.cancel();
     _autosaveTimer = null;
-    _draftStore.clear(widget.viewer.name);
+    if (clearSlot) _draftStore.clear(widget.viewer.name);
   }
 
   // Staged save progress (Console UX Phase 1, item 3): which stage
@@ -377,6 +407,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       // No server load — the draft IS the starting state.
       _applyDraft(widget.initialDraft!);
       _step = widget.initialStep;
+      // A Duplicate (or any draft that is not the stored one) must
+      // not replace the stored draft unseen: offer it first.
+      if (_autosaveEnabled && !widget.resumesAutosave) {
+        _restoreOffer = _draftStore.load(widget.viewer.name);
+      }
     } else if (widget.header.quotationNo.isNotEmpty) {
       _loadExisting();
     } else if (_autosaveEnabled) {
@@ -690,10 +725,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         },
       );
       if (!mounted) return;
+      final held = _restoreOffer != null;
       setState(() {
         _saving = false;
         _saveStage = null;
         _saved = result;
+        _restoreOffer = null;
+        _savedWhileOffered = held;
         _retryNumber = null;
         _header = _header.copyWith(quotationNo: result.quotationNo);
         _baseline = _fingerprint();
@@ -701,7 +739,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       // The draft is a real quotation now: drop the autosave slot
       // and tell the list so its row updates without a blank reload
       // (Phase 2, item 7).
-      _finishAutosave();
+      _finishAutosave(clearSlot: _autosaveEnabled && !held);
       widget.onSaved?.call(_draft(), result);
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
@@ -1099,29 +1137,42 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// Autosave on"). Only on new quotations — a saved record needs no
   /// autosave promise.
   Widget _autosaveChip() {
-    if (!_autosaveEnabled) return const SizedBox.shrink();
+    if (!_autosaveEnabled || _savedWhileOffered) {
+      return const SizedBox.shrink();
+    }
     final at = _autosavedAt;
-    final label = at == null
-        ? 'Autosave on'
-        : 'Autosaved ${at.hour.toString().padLeft(2, '0')}:'
-            '${at.minute.toString().padLeft(2, '0')}';
+    // Paused while a stored draft waits for the person's choice: drawn
+    // in the restore banner's neutral colours, never the "done" green.
+    final paused = _restoreOffer != null;
+    final ink = paused ? cc.ink700 : cc.success;
+    final label = paused
+        ? 'Autosave paused'
+        : at == null
+            ? 'Autosave on'
+            : 'Autosaved ${at.hour.toString().padLeft(2, '0')}:'
+                '${at.minute.toString().padLeft(2, '0')}';
     return Padding(
       padding: const EdgeInsets.only(right: AppSpace.sm),
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: cc.success.withValues(alpha: .12),
+            color: paused ? cc.ink50 : cc.success.withValues(alpha: .12),
             borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.cloud_done_outlined, size: 14, color: cc.success),
+              Icon(
+                  paused
+                      ? Icons.pause_circle_outline
+                      : Icons.cloud_done_outlined,
+                  size: 14,
+                  color: ink),
               const SizedBox(width: 5),
               Text(
                 label,
-                style: AppType.bodySmall(color: cc.success)
+                style: AppType.bodySmall(color: ink)
                     .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
               ),
             ],
@@ -1132,15 +1183,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 
   /// Restore offer for an autosaved draft found on open (item 9).
-  /// Restore applies it (and its step); Discard drops the slot. The
-  /// offer is never applied silently.
+  /// Restore applies it (and its step); "Start new" drops the slot and
+  /// lets this quotation autosave. The offer is never applied silently,
+  /// and nothing autosaves while it waits (batch S1).
   Widget _restoreBanner() {
     final offer = _restoreOffer;
     if (offer == null) return const SizedBox.shrink();
     final d = offer.draft;
-    final who = d.header.customer.trim().isEmpty
-        ? 'an unnamed customer'
-        : d.header.customer.trim();
     return Container(
       margin: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1149,34 +1198,49 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: cc.ink500.withValues(alpha: .45)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.history_outlined, size: 16, color: cc.ink700),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'You have an autosaved draft for $who '
-              '(${d.type.label}, saved '
-              '${autosaveAgeLabel(offer.savedAt, DateTime.now())}). '
-              'Restore it, or discard it and start fresh.',
-              style: AppType.bodySmall(color: cc.textPrimary),
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.history_outlined, size: 16, color: cc.ink700),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'You have an autosaved draft for ${_offerWho(offer)} '
+                  '(${d.type.label}, saved '
+                  '${autosaveAgeLabel(offer.savedAt, DateTime.now())}). '
+                  'This quotation is not autosaved until you choose.',
+                  style: AppType.bodySmall(color: cc.textPrimary),
+                ),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () => setState(() {
-              _restoreOffer = null;
-              _draftStore.clear(widget.viewer.name);
-            }),
-            child: const Text('Discard'),
-          ),
-          FilledButton(
-            onPressed: () => setState(() {
-              _restoreOffer = null;
-              _applyDraft(offer.draft);
-              _step = offer.step;
-              _lastAutosaveJson = null;
-            }),
-            child: const Text('Restore draft'),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              TextButton(
+                onPressed: () => setState(() {
+                  _restoreOffer = null;
+                  _lastAutosaveJson = null;
+                  _draftStore.clear(widget.viewer.name);
+                }),
+                child: const Text('Start new (replaces that draft)'),
+              ),
+              FilledButton(
+                onPressed: () => setState(() {
+                  _restoreOffer = null;
+                  _applyDraft(offer.draft);
+                  _step = offer.step;
+                  _lastAutosaveJson = null;
+                }),
+                child: const Text('Restore draft'),
+              ),
+            ],
           ),
         ],
       ),
