@@ -1521,6 +1521,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             // last — staff learn what is missing while they can
             // still fix it in place.
             saveHint: _saveHint,
+            // G03-P1 (BF-01-now): a quotation that already has a number
+            // (opened from the list, or saved in this sitting) takes a
+            // new one on the next save, on both quotation engines.
+            savesNewNumber: _header.quotationNo.isNotEmpty,
             onSave: _save,
             onPreviewPdf: _previewPdf,
             onPrintPdf: _printPdf,
@@ -3830,6 +3834,7 @@ class _ActionBar extends StatelessWidget {
     required this.saving,
     required this.savingLabel,
     required this.saveHint,
+    required this.savesNewNumber,
     required this.onSave,
     required this.onPreviewPdf,
     required this.onPrintPdf,
@@ -3851,6 +3856,10 @@ class _ActionBar extends StatelessWidget {
   /// Stage + elapsed while saving ("Rendering PDF… (12s)").
   final String savingLabel;
   final String? saveHint;
+
+  /// The next save gives this quotation a new number (G03-P1): said
+  /// under Save quotation until the owner answers BF-01.
+  final bool savesNewNumber;
   final VoidCallback onSave;
   final VoidCallback onPreviewPdf;
   final VoidCallback onPrintPdf;
@@ -3862,6 +3871,10 @@ class _ActionBar extends StatelessWidget {
 
   /// Stage + elapsed while storing to Drive.
   final String driveLabel;
+
+  /// PLAN §6.2 (G03-P1), the owner's answer BF-01-now.
+  static const _newNumberNote =
+      'Saving these changes gives this quotation a new number.';
 
   @override
   Widget build(BuildContext context) {
@@ -4031,6 +4044,17 @@ class _ActionBar extends StatelessWidget {
               ),
             ],
           ),
+          // Words only (BF-01-now): directly under Save quotation, on the
+          // step that has it.
+          if (isLast && savesNewNumber)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _newNumberNote,
+                textAlign: TextAlign.end,
+                style: AppType.bodySmall(color: cc.warning),
+              ),
+            ),
           // Plain-words reason Save is off, right under the buttons —
           // on every step (item 10), not only the last.
           if (saveHint != null)

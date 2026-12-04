@@ -829,6 +829,29 @@ final _frames = <_Frame>[
       return const [];
     },
   ),
+  // G03-P1 (BF-01-now): on a quotation that already has a number, the
+  // note under Save quotation that saving takes a new number.
+  _Frame(
+    'F8-new-number-line--saved-last-step',
+    'G03-S21',
+    'Open / Edit on a saved SAMPLE quotation, Ctrl+Enter to the last step '
+        '(Payments & review), not saved: under Save quotation',
+    (t) async {
+      await _tap(t, find.text('Open / Edit'));
+      final notes = _reached(_builder, 'the builder (Open / Edit)');
+      if (notes.isNotEmpty) return notes;
+      for (var i = 0; i < 8; i++) {
+        if (find.textContaining('Save quotation').evaluate().isNotEmpty) {
+          break;
+        }
+        await _key(t, LogicalKeyboardKey.enter, control: true);
+        notes.add('Ctrl+Enter ${i + 1}');
+      }
+      notes.addAll(_reached(find.textContaining('Save quotation'),
+          'the last step (Save quotation)'));
+      return notes;
+    },
+  ),
 ];
 
 // ── Capture (as camera.dart's _capture, _withSampleBand and

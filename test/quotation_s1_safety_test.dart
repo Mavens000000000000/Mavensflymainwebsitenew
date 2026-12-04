@@ -21,6 +21,10 @@
 ///             the step; the toast floats above the action bar; the
 ///             leave dialog and the new buttons are readable in the
 ///             console's dark mode.
+///   * T24     G03-P1 (BF-01-now): "Saving these changes gives this
+///             quotation a new number." under Save quotation whenever the
+///             next save takes a new number; words only, the save call
+///             and payload unchanged.
 ///
 /// Every number, payload and price the fake returns is the fake's own;
 /// nothing here changes what the console sends.
@@ -1309,4 +1313,148 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  // ── T24 · G03-P1 (BF-01-now): the new-number line, words only ───────
+
+  const newNumber = 'Saving these changes gives this quotation a new number.';
+
+  /// Ctrl+Enter until the step with "Save quotation" (the last one).
+  Future<void> toLastStep(WidgetTester tester) async {
+    for (var i = 0;
+        i < 8 && find.text('Save quotation').evaluate().isEmpty;
+        i++) {
+      await _keys(tester, LogicalKeyboardKey.enter, control: true);
+    }
+    expect(find.text('Save quotation'), findsOneWidget);
+  }
+
+  Finder saveButton() => find.ancestor(
+      of: find.text('Save quotation'), matching: find.byType(FilledButton));
+
+  testWidgets(
+      'T24a a quotation opened from the list: the exact words under Save '
+      'quotation, only on the step that has it; the save call and payload '
+      'are unchanged and the line stays after the save', (tester) async {
+    final fake = _Fake(saved: {_savedNo: _savedRecord()});
+    await _pumpHost(tester, _savedBuilder(fake, _memStore({})));
+    expect(find.textContaining('new number'), findsNothing); // step 1
+    await _keys(tester, LogicalKeyboardKey.enter, control: true);
+    expect(find.textContaining('new number'), findsNothing); // step 2
+    await toLastStep(tester);
+    expect(find.text(newNumber), findsOneWidget);
+    expect(find.textContaining('new number'), findsOneWidget);
+    // Directly under the button.
+    expect(tester.getRect(find.text(newNumber)).top,
+        greaterThanOrEqualTo(tester.getRect(saveButton()).bottom));
+
+    await tester.tap(find.text('Save quotation'));
+    await tester.pumpAndSettle();
+    // The same call as before the line: no number sent, the payload is the
+    // loaded record's own.
+    expect(fake.saveCalls, 1);
+    expect(fake.saveRetries, [null]);
+    expect(fake.savedDrafts.single.toJson(),
+        _savedRecord().draft!.toJson());
+    expect(find.text('Saved. Quotation number: MFLY-UMR-2026-0013'),
+        findsOneWidget);
+    expect(find.text(newNumber), findsOneWidget);
+  });
+
+  testWidgets(
+      'T24b a brand-new quotation: no line before its first save; shown '
+      'from the moment the save succeeds; a second press sends the same '
+      'call again', (tester) async {
+    final fake = await pumpReady(tester);
+    await toLastStep(tester);
+    expect(find.textContaining('new number'), findsNothing);
+    await tester.tap(find.text('Save quotation'));
+    await tester.pumpAndSettle();
+    expect(fake.saveRetries, [null]);
+    expect(find.text(newNumber), findsOneWidget);
+    // Back a step: the bar there has no Save quotation and no line.
+    await tester.tap(find.widgetWithText(TextButton, 'Back'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('new number'), findsNothing);
+    await toLastStep(tester);
+    expect(find.text(newNumber), findsOneWidget);
+    await tester.tap(find.text('Save quotation'));
+    await tester.pumpAndSettle();
+    expect(fake.saveCalls, 2);
+    expect(fake.saveRetries, [null, null]);
+    expect(fake.savedDrafts[1].toJson(), fake.savedDrafts[0].toJson());
+  });
+
+  testWidgets(
+      'T24c a new quotation whose first save failed has no number yet: no '
+      'line, also with a same-number retry waiting; the line shows once '
+      'the retry lands', (tester) async {
+    await pumpReady(tester, mode: SaveMode.fail);
+    await toLastStep(tester);
+    await tester.tap(find.text('Save quotation'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Not saved.'), findsOneWidget);
+    expect(find.textContaining('new number'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final fake =
+        await pumpReady(tester, mode: SaveMode.upsertFailedThenSuccess);
+    await toLastStep(tester);
+    await tester.tap(find.text('Save quotation'));
+    await tester.pumpAndSettle();
+    expect(find.text('Retry save with the SAME number'), findsOneWidget);
+    expect(find.textContaining('new number'), findsNothing);
+    await tester.tap(find.text('Retry save with the SAME number'));
+    await tester.pumpAndSettle();
+    expect(fake.saveRetries, [null, 'MFLY-UMR-2026-0007']);
+    expect(find.text(newNumber), findsOneWidget);
+  });
+
+  testWidgets(
+      'T24d a Duplicate (no number) shows no line until it is saved',
+      (tester) async {
+    final copy = _draft(customer: 'Copy Customer');
+    final fake = _Fake();
+    await _pumpHost(
+      tester,
+      () => AdminQuotationBuilder(
+        viewer: _staff,
+        adapter: fake,
+        header: copy.header,
+        initialDraft: copy,
+        draftStore: _memStore({}),
+      ),
+    );
+    await toLastStep(tester);
+    expect(find.textContaining('new number'), findsNothing);
+  });
+
+  for (final dark in const [false, true]) {
+    testWidgets(
+        'T24e at 390 ${dark ? 'dark' : 'light'}: the line stays inside the '
+        'bar under the button (wrapping if it must), nothing overflows, and '
+        'it reads at 4.5:1 or better', (tester) async {
+      consoleBrightness.value = dark;
+      addTearDown(() => consoleBrightness.value = false);
+      final fake = _Fake(saved: {_savedNo: _savedRecord()});
+      await _pumpHost(tester, _savedBuilder(fake, _memStore({})));
+      // To the last step first: the price summary step on the way has a
+      // known overflow at 390 (the ROE row, batch 5), not this line's.
+      await toLastStep(tester);
+      _size(tester, const Size(390, 844));
+      await tester.pumpAndSettle();
+      final line = find.text(newNumber);
+      expect(line.hitTestable(), findsOneWidget);
+      final rect = tester.getRect(line);
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(390));
+      expect(rect.bottom, lessThanOrEqualTo(844));
+      expect(rect.top,
+          greaterThanOrEqualTo(tester.getRect(saveButton()).bottom));
+      expect(tester.takeException(), isNull);
+      final ground =
+          (dark ? ConsolePalette.night : ConsolePalette.light).surface;
+      expect(contrast(ink(tester, line), ground), greaterThanOrEqualTo(4.5));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 }
