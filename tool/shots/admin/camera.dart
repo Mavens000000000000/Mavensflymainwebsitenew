@@ -28,6 +28,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show FlutterExceptionHandler;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderEditable, RenderParagraph;
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -410,7 +411,9 @@ const _faces = {
 ///   3. Roboto = Nunito-Regular, as production declares in pubspec.yaml:
 ///      the dark console theme is built from ThemeData.dark(), whose
 ///      text theme asks for Roboto; without this every Material label in
-///      a dark picture paints as boxes.
+///      a dark picture paints as boxes. Text whose style names no family
+///      at all cannot be reached this way; takeShot redraws it in Roboto
+///      before the capture (_applyDefaultFamily).
 ///   4. MaterialIcons from the SDK cache, and a THROW if it is missing:
 ///      a picture without icons is a picture of a different screen.
 ///   5. google_fonts primed once (the same list as
@@ -1148,6 +1151,7 @@ Future<void> takeShot(WidgetTester tester, ShotPlan plan, ShotRun run) async {
     notes.add('offline gap declared in sections.dart no longer reproduces');
   }
 
+  final defaultFamily = await _applyDefaultFamily(tester);
   final png = await _capture(tester, band: populated, dpr: plan.width.dpr);
   final sha = sha256Hex(png.bytes);
   final dir = plan.composedCheck ? ShotRun.composedCheckDir : run.outDir;
@@ -1156,7 +1160,14 @@ Future<void> takeShot(WidgetTester tester, ShotPlan plan, ShotRun run) async {
     ..parent.createSync(recursive: true)
     ..writeAsBytesSync(png.bytes);
 
-  final threw = errors.others.isNotEmpty;
+  // Text still in the test font after the step above paints as boxes:
+  // the shot fails rather than show a label the app never draws.
+  final unpatched = [
+    for (final t in defaultFamily.remaining)
+      'text with no font family is still in the test font (boxes): "$t"',
+  ];
+  final problems = [...errors.others, ...unpatched];
+  final threw = problems.isNotEmpty;
   final row = <String, Object?>{
     'file': plan.file,
     'route': plan.routeLabel,
@@ -1186,8 +1197,14 @@ Future<void> takeShot(WidgetTester tester, ShotPlan plan, ShotRun run) async {
     'advisories_total': errors.advisories.length,
     'advisories': _countMessages(errors.advisories),
     'threw': threw,
-    'errors': errors.others,
+    'errors': problems,
     'notes': notes,
+    // Text the app styles with no font family, drawn in the production
+    // default face (see _applyDefaultFamily).
+    if (defaultFamily.patched.isNotEmpty) ...{
+      'default_family_text': (defaultFamily.patched.toSet().toList()..sort()),
+      'default_family_total': defaultFamily.patched.length,
+    },
     'bytes': png.bytes.length,
     'sha256': sha,
     'commit': run.commit,
@@ -1206,10 +1223,102 @@ Future<void> takeShot(WidgetTester tester, ShotPlan plan, ShotRun run) async {
   );
   if (threw) {
     fail(
-      '${plan.file}: ${errors.others.length} error(s) other than '
-      'overflow:\n  ${errors.others.join('\n  ')}',
+      '${plan.file}: ${problems.length} error(s) other than '
+      'overflow:\n  ${problems.join('\n  ')}',
     );
   }
+}
+
+// ── Text with no font family ──────────────────────────────────────────
+
+/// What [_applyDefaultFamily] did: the texts it redrew in the default
+/// face, and any still in the test font afterwards.
+class _DefaultFamily {
+  const _DefaultFamily(this.patched, this.remaining);
+  final List<String> patched;
+  final List<String> remaining;
+}
+
+/// The family production draws text in when the app names none.
+///
+/// A few app styles name no font family (for example the Quotations row
+/// buttons' `TextStyle(fontSize: 12.5)`, which replaces the theme's label
+/// style). In the release web build such text falls back to the engine's
+/// default face, the bundled family literally called Roboto, which
+/// pubspec.yaml maps to Nunito (see the comment there). Under
+/// `flutter test` it falls back to the test font instead and paints as
+/// boxes, and no FontLoader can change that: the engine resolves an
+/// unnamed family to the test font before any loaded font (shown by a
+/// probe: loading Nunito as Roboto, Ubuntu, Arial, sans-serif,
+/// FlutterTest, Ahem or the empty name leaves unnamed text in the test
+/// font). prepareTypeAndIcons registers Roboto = Nunito-Regular.
+const _kDefaultFamily = 'Roboto';
+
+String _clip(String s) => s.length <= 60 ? s : '${s.substring(0, 57)}...';
+
+bool _unnamed(InlineSpan span) => span.style?.fontFamily == null;
+
+InlineSpan _named(InlineSpan span) {
+  final style = (span.style ?? const TextStyle()).copyWith(
+    fontFamily: _kDefaultFamily,
+  );
+  if (span is TextSpan) {
+    return TextSpan(
+      text: span.text,
+      children: span.children,
+      style: style,
+      recognizer: span.recognizer,
+      mouseCursor: span.mouseCursor,
+      onEnter: span.onEnter,
+      onExit: span.onExit,
+      semanticsLabel: span.semanticsLabel,
+      locale: span.locale,
+      spellOut: span.spellOut,
+    );
+  }
+  return span;
+}
+
+/// Finds every paragraph and text field whose text names no font family
+/// and gives its root span the production default family, then lays the
+/// frame out again without moving the clock (a zero-length pump: the
+/// pictures without such text stay byte-identical, because nothing is
+/// pumped for them). Children inherit the family from the root span
+/// unless they name their own. A rebuild during that pump can put the
+/// unnamed style back; whatever is still unnamed afterwards is returned
+/// in `remaining` and fails the shot.
+Future<_DefaultFamily> _applyDefaultFamily(WidgetTester tester) async {
+  List<RenderObject> unnamed() => [
+    for (final o in tester.allRenderObjects)
+      if ((o is RenderParagraph && o.text is TextSpan && _unnamed(o.text)) ||
+          (o is RenderEditable &&
+              o.text is TextSpan &&
+              _unnamed(o.text!) &&
+              (o.text!.toPlainText().isNotEmpty)))
+        o,
+  ];
+  String textOf(RenderObject o) => _clip(
+    (o is RenderParagraph ? o.text : (o as RenderEditable).text!)
+        .toPlainText()
+        .trim(),
+  );
+  final found = unnamed().where((o) => textOf(o).isNotEmpty).toList();
+  if (found.isEmpty) return const _DefaultFamily([], []);
+  final patched = <String>[];
+  for (final o in found) {
+    patched.add(textOf(o));
+    if (o is RenderParagraph) {
+      o.text = _named(o.text);
+    } else if (o is RenderEditable) {
+      o.text = _named(o.text!);
+    }
+  }
+  await tester.pump();
+  final remaining = [
+    for (final o in unnamed())
+      if (textOf(o).isNotEmpty) textOf(o),
+  ];
+  return _DefaultFamily(patched, remaining);
 }
 
 /// `[{message, phase, count}]`, one entry per distinct message and phase.
