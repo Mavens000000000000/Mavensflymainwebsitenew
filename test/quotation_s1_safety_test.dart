@@ -11,6 +11,8 @@
 ///   * T7-T11, T16   G03-P3 / G04-P5: a new or duplicated quotation
 ///             cannot replace the stored draft unseen; saving another
 ///             quotation never deletes it.
+///   * T12, T13, T15b   G03-P2: the save result shows on every step,
+///             with a toast that never repeats the result's words.
 ///
 /// Every number, payload and price the fake returns is the fake's own;
 /// nothing here changes what the console sends.
@@ -883,5 +885,97 @@ void main() {
     await _keys(tester, LogicalKeyboardKey.keyS, control: true);
     expect(fake.saveCalls, 1);
     expect(storedCustomer(store), 'Old Customer');
+  });
+
+  // ── T12, T13, T15b · G03-P2: the save result on every step ──────────
+
+  Future<_Fake> pumpReady(WidgetTester tester,
+      {SaveMode mode = SaveMode.success, bool disableAnimations = false}) async {
+    final fake = _Fake(saveMode: mode);
+    final ready = _draft(customer: 'Ready Customer');
+    await _pumpHost(
+      tester,
+      () => AdminQuotationBuilder(
+        viewer: _staff,
+        adapter: fake,
+        header: ready.header,
+        initialDraft: ready,
+        draftStore: _memStore({}),
+      ),
+      disableAnimations: disableAnimations,
+    );
+    return fake;
+  }
+
+  testWidgets(
+      'T12 Ctrl+S on step 2: the saved number shows on step 2, once, with '
+      'a toast', (tester) async {
+    final fake = await pumpReady(tester);
+    await _keys(tester, LogicalKeyboardKey.enter, control: true);
+    expect(find.text('Add Adult line'), findsNothing); // step 2: Hotels
+    await _keys(tester, LogicalKeyboardKey.keyS, control: true);
+    expect(fake.saveCalls, 1);
+    final result = find.text('Saved. Quotation number: MFLY-UMR-2026-0013');
+    expect(result, findsOneWidget);
+    expect(result.hitTestable(), findsOneWidget);
+    expect(find.text('Quotation saved as MFLY-UMR-2026-0013.'), findsOneWidget);
+  });
+
+  testWidgets(
+      'T13 a failure on step 1 shows "Not saved." once with a toast; an '
+      'upsert_failed on step 2 offers the same-number retry right there '
+      '(KP-005)', (tester) async {
+    await pumpReady(tester, mode: SaveMode.fail);
+    await _keys(tester, LogicalKeyboardKey.keyS, control: true);
+    expect(find.textContaining('Not saved.'), findsOneWidget);
+    expect(find.textContaining('Not saved.').hitTestable(), findsOneWidget);
+    expect(find.text('Save failed. The reason is at the top of the page.'),
+        findsOneWidget);
+    expect(find.textContaining('Saved. Quotation number:'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final fake = await pumpReady(tester, mode: SaveMode.upsertFailedThenSuccess);
+    await _keys(tester, LogicalKeyboardKey.enter, control: true);
+    await _keys(tester, LogicalKeyboardKey.keyS, control: true);
+    final retry = find.text('Retry save with the SAME number');
+    expect(retry, findsOneWidget);
+    expect(retry.hitTestable(), findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(fake.saveCalls, 2);
+    expect(fake.saveRetries, [null, 'MFLY-UMR-2026-0007']);
+    expect(find.text('Saved. Quotation number: MFLY-UMR-2026-0007'),
+        findsOneWidget);
+  });
+
+  testWidgets(
+      'T15b with animations off, the save toast arrives without a scale or '
+      'slide', (tester) async {
+    await pumpReady(tester, disableAnimations: true);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final toast = find.text('Quotation saved as MFLY-UMR-2026-0013.');
+    expect(toast, findsOneWidget);
+    // Only the toast's own motion counts: between the page's Scaffold and
+    // the text (the page route's settled transitions sit above it).
+    final page = find.ancestor(of: toast, matching: find.byType(Scaffold));
+    Finder between(Type t) => find.ancestor(
+          of: toast,
+          matching: find.descendant(of: page.first, matching: find.byType(t)),
+        );
+    expect(between(ScaleTransition), findsNothing);
+    // The one stock SlideTransition here is the SnackBar's swipe-to-
+    // dismiss (Dismissible): it moves only under the person's finger.
+    // The toast must not slide in, so every offset stays zero.
+    for (final when in const [Duration.zero, Duration(milliseconds: 120)]) {
+      await tester.pump(when);
+      for (final e in between(SlideTransition).evaluate()) {
+        expect((e.widget as SlideTransition).position.value, Offset.zero);
+      }
+    }
+    await tester.pumpAndSettle();
   });
 }

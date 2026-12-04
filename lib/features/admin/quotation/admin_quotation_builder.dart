@@ -641,6 +641,104 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
+  /// The save result (KP-006 words, unchanged): progress, the honest
+  /// error with the same-number retry, or the saved number. Drawn above
+  /// the step content, outside its scroll, so a save started from any
+  /// step (Ctrl+S, the menu) shows its result where the person is
+  /// (G03-P2, batch S1). Moved here from the last step, not copied:
+  /// the words appear once.
+  Widget _saveResultBox() {
+    if (!_saving && _saveError == null && _saved == null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_saving)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _busyLabel(_saveStage),
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
+                  const SizedBox(height: 6),
+                  const LinearProgressIndicator(),
+                ],
+              ),
+            ),
+          if (_saveError != null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: cc.error.withValues(alpha: .08),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: cc.error.withValues(alpha: .4)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Not saved. ${_saveError!}',
+                    style: AppType.bodySmall(color: cc.error),
+                  ),
+                  // The number was issued but the save failed: retry with
+                  // the SAME number, never mint a second one (M-4).
+                  if (_retryNumber != null) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => _save(retryNo: _retryNumber),
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Retry save with the SAME number'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          if (_saved != null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: cc.success.withValues(alpha: .1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: cc.success.withValues(alpha: .4)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Saved. Quotation number: ${_saved!.quotationNo}',
+                    style: AppType.bodySmall(
+                      color: cc.success,
+                    ).copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  // The save landed but the PDF render failed (M-3): the
+                  // save stands — say so, and point at the retry.
+                  if (_saved!.pdfError != null)
+                    Text(
+                      'Saved, but the PDF could not be rendered: '
+                      '${_saved!.pdfError}. Tap Save PDF to Drive to try again.',
+                      style: AppType.bodySmall(color: cc.warning),
+                    ),
+                  if (_saved!.pdfUrl != null)
+                    SelectableText(
+                      'PDF: ${_saved!.pdfUrl}',
+                      style: AppType.bodySmall(color: cc.textPrimary),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// The pre-fill rate for a master row: B2B quotations use the B2B rate.
   double _masterRate(MasterRow m) =>
       _clientType == QuotationClientType.b2b ? m.rateB2BAdult : m.rateB2CAdult;
@@ -740,6 +838,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       // and tell the list so its row updates without a blank reload
       // (Phase 2, item 7).
       _finishAutosave(clearSlot: _autosaveEnabled && !held);
+      _toast('Quotation saved as ${result.quotationNo}.');
       widget.onSaved?.call(_draft(), result);
     } on QuotationAdapterException catch (e) {
       if (!mounted) return;
@@ -750,6 +849,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         // Only an `upsert_failed` failure carries a number to retry.
         _retryNumber = e.code == 'upsert_failed' ? e.issuedNumber : null;
       });
+      _toast(_saveFailedToast);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -760,10 +860,19 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             'Check the connection and try again.';
         _retryNumber = null;
       });
+      _toast(_saveFailedToast);
     } finally {
       _stopBusyTimer();
     }
   }
+
+  static const _saveFailedToast =
+      'Save failed. The reason is at the top of the page.';
+
+  /// A short toast for a save result; never repeats the result box's
+  /// words (tests pin those to one copy).
+  void _toast(String message) => ScaffoldMessenger.maybeOf(context)
+      ?.showSnackBar(SnackBar(content: Text(message)));
 
   /// Change the quotation's status through the adapter. A confirmed
   /// status creates the booking (MFLY-BKG-…); the result carries it.
@@ -1309,6 +1418,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           ),
           _restoreBanner(),
           _existingBanner(),
+          _saveResultBox(),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(AppSpace.md),
@@ -2779,84 +2889,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             child: Text(
               _saveHint!,
               style: AppType.bodySmall(color: cc.warning),
-            ),
-          ),
-        if (_saving)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _busyLabel(_saveStage),
-                  style: AppType.bodySmall(color: cc.textSecondary),
-                ),
-                const SizedBox(height: 6),
-                const LinearProgressIndicator(),
-              ],
-            ),
-          ),
-        if (_saveError != null)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: cc.error.withValues(alpha: .08),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: cc.error.withValues(alpha: .4)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Not saved. ${_saveError!}',
-                  style: AppType.bodySmall(color: cc.error),
-                ),
-                // The number was issued but the save failed: retry with
-                // the SAME number, never mint a second one (M-4).
-                if (_retryNumber != null) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => _save(retryNo: _retryNumber),
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('Retry save with the SAME number'),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        if (_saved != null)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: cc.success.withValues(alpha: .1),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: cc.success.withValues(alpha: .4)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Saved. Quotation number: ${_saved!.quotationNo}',
-                  style: AppType.bodySmall(
-                    color: cc.success,
-                  ).copyWith(fontWeight: FontWeight.w700),
-                ),
-                // The save landed but the PDF render failed (M-3): the
-                // save stands — say so, and point at the retry.
-                if (_saved!.pdfError != null)
-                  Text(
-                    'Saved, but the PDF could not be rendered: '
-                    '${_saved!.pdfError}. Tap Save PDF to Drive to try again.',
-                    style: AppType.bodySmall(color: cc.warning),
-                  ),
-                if (_saved!.pdfUrl != null)
-                  SelectableText(
-                    'PDF: ${_saved!.pdfUrl}',
-                    style: AppType.bodySmall(color: cc.textPrimary),
-                  ),
-              ],
             ),
           ),
         Text(
