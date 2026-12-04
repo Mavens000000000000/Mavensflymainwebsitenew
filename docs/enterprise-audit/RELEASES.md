@@ -167,8 +167,8 @@ answered 200 on every poll.
 Independent review before release: release 1, three reviewers plus a final re-check; release 2, four
 reviewers, a re-check by three and a final acceptance; release 3, one reviewer on all seven repairs
 and the release mechanics; release 4, three rounds of release checks by independent checkers on the
-combined build, with every problem they found fixed in the owning script and checked again
-(`round2/COMBINE-CHECKLIST.md`), and a lab speed check against a local copy of the live release
+combined build, with the problems they found fixed in the owning script and checked again, except
+the limits accepted below (`round2/COMBINE-CHECKLIST.md`), and a lab speed check against a local copy of the live release
 (`c00bbbf`; `evidence/round2/release-candidate-speed.md`). None found a blocking problem in what was
 released; what they did find was corrected first or, in release 4, accepted as listed below (see
 `fixes/README.md` and the checklist).
@@ -195,9 +195,10 @@ go-live; the live speed figures were measured afterwards):
   a repeat set. The main picture came sooner on 13 of the 14 pages measured and 0.08 s later on
   `/package/umrah-economy-15`. Measured on the live site after the release (64 runs, 12:44 to 12:58
   UTC, `evidence/LIGHTHOUSE-after-release4.md`): against 3 December the first text came 0.07 to
-  0.30 s later (0.18 s in the middle of the 16 pages; 1.2 to 1.4 s, within the 1.8 s target), the
-  main picture sooner on 15 of 16 pages and 0.11 s later on `/package/umrah-economy-15`, and 12 of
-  the 16 pages now show it within 2.5 s (9 after 3 December).
+  0.30 s later (0.18 s in the middle of the 16 pages; on 3 pages more than the 0.2 s agreed; 1.2 to
+  1.4 s, within the 1.8 s target), the main picture sooner on 15 of 16 pages and 0.11 s later on
+  `/package/umrah-economy-15` (just over the 0.1 s agreed), and 12 of the 16 pages now show it
+  within 2.5 s (9 after 3 December).
 - On `/book/umrah-economy-15` and `/book/umrah-vip-7`, switching the Package list to Executive Umrah
   downloads the Kaaba photograph a second time (about 218 KB, once per visit).
 - The visa forms' duration list (`#avTier`) keeps 15 px text, because at 16 px the price's last digit

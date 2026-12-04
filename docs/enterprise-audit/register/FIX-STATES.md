@@ -82,7 +82,7 @@ that round 2 answers now read (corrected after the independent check of the reco
 - Fixed, live since 4 December (release 4): M-078 (booking form wider than the phone, A03-13; measured in Chromium, not on a real phone),
   M-131 (buttons and fields in the phone's own font, A16-10) and M-183 (the trip planner said "Plan received" before saving, AQC-96).
 - Partly fixed, live since 4 December (release 4): M-023 (photographs, A06-01: AVIF for 10 of 12 photographs and a phone-size Kaaba
-  banner; still one size each, and the old JPEG banner on 34 pages where a script sets it), M-074 (logo files, A06-04: lossless WebP,
+  banner; still one size each, and the old JPEG banner on 34 pages: 32 where a script sets the picture, and /hotels and /transport, whose photographs have no lighter file), M-074 (logo files, A06-04: lossless WebP,
   71 KB instead of 129 KB, but the same pixel size), M-079 (15 px fields, A16-04: 16 px up to 900 px wide except the visa forms'
-  duration list; not tried on an iPhone), M-080 (finger areas, A16-06: 44 px on the main link types; not measured again) and M-009
-  (error messages, A03-09: only the early "larger than 600 KB" line on the visa forms).
+  duration list; not tried on an iPhone), M-080 (finger areas, A16-06: 44 px on the main link types, by C6 and C2; not measured again) and M-009
+  (error messages, A03-09: only the two early lines on the visa forms, "larger than 600 KB" and the bank-receipt line).

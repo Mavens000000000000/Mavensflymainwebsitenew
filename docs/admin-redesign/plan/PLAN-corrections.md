@@ -343,3 +343,13 @@ Found while carrying out safety batch S2 (branch `console/batch-S2`; notes in [b
 - The Saudi seed's question now names everything the merge write resets: also the name, who created the page (cleared), the supplier limit and the last sync (cleared), and the lead alerts, WhatsApp and sheet switches (turned back on) (e0c5fbb; T23). The write is unchanged.
 - Left, with reasons: (1) a browser that blocks the new tab makes `window.open` return null without throwing, so the viewer's "The browser did not open the file. Try the other button." appears only when the call throws; the open runs inside the press, which popup blockers allow, and reporting the null would change `lib/core/utils/export/pdf_open_web.dart`, which the quotation PDFs share and S2 does not touch (batch 21). (2) "Rs" and its figure can still be split across lines in the read-back line, as `rs()` can anywhere in the console; a no-break space only here would change the words the tests and S3/S4 read, so it goes with the shared money format (D2, batch 21). (3) The seed question's path can break after "/promo/saudi-" at 390; the glyph-safe no-break characters were not tried (cosmetic).
 - Pictures retaken in full with the harness at 5e9da54 (160, 16 pairs committed): new frames F3b (service dialog after 21 s with no answer), F4b (the cancel dialog typed, nothing pressed: the like-for-like pair) and F11b (DEAL VALUE saved, G12-P20); the touch cursor's handle is hidden after typing. Captions corrected: the before pictures F1, F3, F3b, F4 and F5 are the closed page (one picture at 390 light), what was stored is in the recorded writes; F6's before clears the customer and price, not the service fields. INDEX.md lists the built repairs that have no picture and the test that covers each.
+
+## 4 December 2026: the size of the unpublished rule change (B-REL-1)
+
+PLAN.md section 1 (D3-Q1), the risk table row 1, section 9.1 and PLAN-owner-summary.md say that today's deploy "would also publish two
+months of unpublished database rules". Checked on 4 December against git: the last successful deploy was 266e489 on main (2 October,
+GitHub run "Deploy to Firebase"), and firestore.rules on origin/main differs from 266e489's by one commit, 24 November, "Quotation wizard:
+firestore rules — quotations mirror", which adds 18 lines. The risk the answer to D3-Q1 guards against is unchanged: the live rules are
+unknown (they may have been edited outside git) until they are read and compared. What has not reached the live console in two months is
+the app itself: origin/main has 256 commits since 266e489, 97 files under lib/, web/ and pubspec.yaml.
+

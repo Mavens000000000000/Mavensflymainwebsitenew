@@ -111,14 +111,14 @@ figcaption.new{color:var(--ink)}
     <div>
       <h2>What went live</h2>
       <ul class="list">
-        <li><b>Inner-page banners</b><span>Shorter, darker banners with one clear WhatsApp button where it helps; long introductions become the page's first paragraph.</span></li>
+        <li><b>Inner-page banners</b><span>Shorter, darker banners with one clear button where it helps, mostly WhatsApp; long introductions become the page's first paragraph.</span></li>
         <li><b>Umrah packages page</b><span>The three packages and their prices first; search, filter and sort folded into one box.</span></li>
         <li><b>Phone bottom bar</b><span>WhatsApp and Call in one tap on every page.</span></li>
         <li><b>Easier reading on laptops</b><span>One tidy text column, a little larger.</span></li>
         <li><b>Price tables on phones</b><span>Readable without sliding sideways.</span></li>
         <li><b>Forms on phones</b><span>They fit the screen at every width checked; iPhones should no longer zoom in, except in the visa forms' price list (not tried on an iPhone); larger tap areas.</span></li>
         <li><b>Package pages</b><span>The price where you look first, plainly named buttons, the full Umrah day plan.</span></li>
-        <li><b>Lighter photographs</b><span>The same photos and logo as smaller files (13 new picture files go live with the pages).</span></li>
+        <li><b>Lighter photographs</b><span>Lighter copies of 10 of the 12 photographs and of both logo files (13 new picture files went live with the pages); where a script sets the banner photograph, and on /hotels and /transport, the old JPEG stays.</span></li>
         <li><b>Four small repairs and the phone hint</b><span>Copy buttons, the email check, the Short Umrah WhatsApp message, and “03xx xxxxxxx or +92 3xx xxxxxxx” on the four quick forms.</span></li>
       </ul>
     </div>
@@ -127,7 +127,7 @@ figcaption.new{color:var(--ink)}
       <ul class="list">
         <li><b>Package filter count</b><span>The line “5 of 10 packages shown” sits under the filter box instead of floating at the bottom of the screen, where it could cover the filter button.</span></li>
         <li><b>Booking pages no longer jump</b><span>The package card is part of the page from the start, so the form stays put when the page finishes loading.</span></li>
-        <li><b>Visa forms' price list</b><span>Keeps today's text size: at the larger size the last digit of the price was cut off. iPhones still zoom into that one list when tapped, as they do today.</span></li>
+        <li><b>Visa forms' price list</b><span>Keeps the 15 px text it had before: at 16 px the price's last digit was cut on some visa forms. iPhones may still zoom into that one list when it is tapped, as before (not tried on an iPhone).</span></li>
         <li><b>Phone hint</b><span>Slightly smaller on the narrowest phones so the whole hint fits.</span></li>
         <li><b>Keyboard outline</b><span>The outline around links when someone uses the Tab key stays round the words.</span></li>
         <li><b>One known small cost</b><span>On two booking pages, the Kaaba photo downloads a second time (about 0.2 MB, once) only if a visitor switches the package to Executive Umrah. Keeping the faster photo for every visit was the better trade.</span></li>
@@ -150,15 +150,15 @@ figcaption.new{color:var(--ink)}
     <div>
       <h2>What was checked</h2>
       <ul class="list">
-        <li><b>Every page at 8 screen widths</b><span>174 addresses from 320 to 1440 px: no sideways scrolling, no script errors, all 5,984 pictures load. Everything still not perfect is the same on today's site.</span></li>
+        <li><b>Every page at 8 screen widths</b><span>174 addresses from 320 to 1440 px: no sideways scrolling, no script errors, all 5,984 pictures load. Everything still not perfect was the same before round 2. All in Chromium on a computer; no real phone and no Safari.</span></li>
         <li><b>Forms</b><span>Booking and visa sending, 22 simulated faults, the trip planner, copy buttons, the email check and the quick forms all pass.</span></li>
         <li><b>Search</b><span>The hidden top part of every page is unchanged, so search results stay as they are.</span></li>
         <li><b>Keyboard and touch</b><span>Outlines, tap areas and the filter box checked with real key presses and taps.</span></li>
-        <li><b>Rebuilt from scratch</b><span>Each build checked was rebuilt from the scripts by a checker; the final release build was rebuilt once and gave exactly the same files.</span></li>
+        <li><b>Rebuilt from scratch</b><span>Every build from the second on was rebuilt from the scripts by a checker and gave exactly the same files.</span></li>
       </ul>
     </div>
     <div>
-      <h2>Already on today's site, not in this round</h2>
+      <h2>Still open from before round 2, not in this round</h2>
       <ul class="list">
         <li><b>Long choices cut on small phones</b><span>Some drop-down lists (visa type with price, booking package, group route) are cut at the right. A fix: shorter labels with the price on its own line.</span></li>
         <li><b>Contact form errors</b><span>An invalid phone number or empty field shows no message on screen.</span></li>
@@ -183,7 +183,7 @@ figcaption.new{color:var(--ink)}
       <h2>Measured on the live site afterwards</h2>
       <ul class="list">
         <li><b>12 of 16 pages within 2.5 s</b><span>The largest item on the first screen appears within the 2.5-second target on a simulated slow phone on 12 of the 16 pages tested: 9 after 3 December, none before the December releases. On the Hajj page that item is now the introduction text, not the photograph.</span></li>
-        <li><b>Main picture sooner on 15 of 16</b><span>By 0.17 to 1.10 s against 3 December: the home page 3.7 to 2.6 s, Umrah packages 3.6 to 2.6 s, Hajj 3.5 to 2.5 s (the introduction text). On the Economy Umrah package page it is 0.11 s later.</span></li>
+        <li><b>Main picture sooner on 15 of 16</b><span>By 0.17 to 1.10 s against 3 December: the home page 3.7 to 2.6 s, Umrah packages 3.6 to 2.6 s, Hajj 3.5 to 2.5 s (the introduction text). On the Economy Umrah package page it is 0.11 s later, just over the 0.1 s agreed for the lab check before release.</span></li>
         <li><b>First words a little later</b><span>0.07 to 0.30 s later than after 3 December (0.18 s typical), at 1.2 to 1.4 s, still within the 1.8-second target. On 3 of the 16 pages (home +0.30 s, 15-day Umrah +0.26 s, Tours +0.23 s) that is more than the 0.2 s agreed for the lab check before release; the home page's three runs ranged from 1.15 to 1.69 s.</span></li>
         <li><b>Lighter pages</b><span>15 of 16 pages download less; the home page 1,114 to 634 KB. Phone scores 96 to 99 out of 100.</span></li>
       </ul>
@@ -224,7 +224,7 @@ figcaption.new{color:var(--ink)}
   document.getElementById('chart').innerHTML = pages.map(([name, path, t, n, ft]) => {
     const slow = n > t, lo = Math.min(t, n), hi = Math.max(t, n), d = Math.abs(t - n).toFixed(2);
     return '<li><div class="pg">' + esc(name) + '<small>' + esc(path) + '</small></div>' +
-      '<div class="track" role="img" aria-label="' + esc(name) + ': today ' + t.toFixed(2) + ' s, round 2 ' + n.toFixed(2) + ' s">' +
+      '<div class="track" role="img" aria-label="' + esc(name) + ': before round 2 ' + t.toFixed(2) + ' s, round 2 ' + n.toFixed(2) + ' s">' +
       '<span class="seg' + (slow ? ' slow' : '') + '" style="left:' + pct(lo) + ';width:calc(' + pct(hi) + ' - ' + pct(lo) + ')"></span>' +
       '<span class="dot t" style="left:' + pct(t) + '"></span><span class="dot n' + (slow ? ' slow' : '') + '" style="left:' + pct(n) + '"></span></div>' +
       '<div class="num">' + t.toFixed(2) + ' s, now ' + n.toFixed(2) + ' s <b class="' + (slow ? 'slow' : '') + '">' + (slow ? '+' : '−') + d + '</b><small>first words +' + ft.toFixed(2) + ' s</small></div></li>';

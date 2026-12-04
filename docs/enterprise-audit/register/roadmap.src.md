@@ -82,7 +82,7 @@ Make phones on slow data see the page sooner, and prove nothing broke.
 
 | Status | Task | Waiting for | Findings |
 |---|---|---|---|
-| Partly done | Lighter photographs in the right sizes and formats; lighter logo files. | Live since 4 December (S1 in design round 2): AVIF copies of 10 photographs, a phone-size Kaaba banner and lossless WebP logos. Still open: right-sized photographs (all except the Kaaba banner are one size) and logos, the old JPEG banner on 34 pages where a script sets the picture, and two photographs with no lighter file. | {{A06-01, A06-04}} |
+| Partly done | Lighter photographs in the right sizes and formats; lighter logo files. | Live since 4 December (S1 in design round 2): AVIF copies of 10 photographs, a phone-size Kaaba banner and lossless WebP logos. Still open: right-sized photographs (all except the Kaaba banner are one size) and logos, the old JPEG banner on 34 pages (32 where a script sets the picture; /hotels and /transport, whose photographs have no lighter file). | {{A06-01, A06-04}} |
 | Not started | Longer caching with versioned file names, so returning visitors load nothing twice. |  | {{A06-08}} |
 | Deployed | Phone layout repairs: booking form wider than the screen, form text that makes iPhones zoom. | Live since 4 December (C6 in design round 2), checked in Chromium, not yet on a real phone. One list keeps 15 px text, so iPhones may still zoom into it: the visa forms’ duration list, where 16 px cut the price’s last digit. | {{A03-13, A16-04}} |
 | Deployed | Footer text touching the edge of the phone screen: the new footer keeps at least 16 px clear of both edges (release 2). |  | {{A04-05}} |

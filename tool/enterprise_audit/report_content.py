@@ -63,8 +63,8 @@ TOP = [
     {"title": "Customers cannot find most of the site",
      "text": "Before 3 December the menus and footer reached 7 pages, and 88 pages, including Hajj, flights, hotels and all four policies, could not "
              "be reached from the home page. On the visa page, 19 of 20 country cards opened WhatsApp instead of the country page that shows the fee. "
-             "B2 and B5, live since 3 December, link every section and each visa card to its country page: 111 of the 168 pages can now be "
-             "reached from the home page.",
+             "B2 and B5, live since 3 December, link every section and each visa card to its country page, so 111 of the 168 pages could be "
+             "reached from the home page; since 4 December, when the new Umrah packages page (C2) links the 12 city pages, 135 can.",
      "refs": ["A07-01", "A03-05", "A03-15"]},
     {"title": "Customers can see that the site is unfinished or out of date",
      "text": "Builder’s notes on 166 pages (repaired: A3 and A4, live since 3 December). All four policy pages open with a notice that their wording is a placeholder. "
@@ -139,11 +139,12 @@ DONE = [
              "about the deadline is unchanged and still needs the facts from you."},
     {"title": "Design round 2 (C1 to C7 and S1)", "status": "Deployed",
      "text": "Approved by you on 3 December and live since 4 December (release 4): shorter inner-page banners with one clear button where it "
-             "helps, ‘Get a quote on WhatsApp’ or, on the visa application pages, ‘Start your application’ (C1); the Umrah packages page with the "
+             "helps: mostly WhatsApp (‘Get a quote on WhatsApp’, ‘Apply on WhatsApp’ or ‘WhatsApp us’), ‘Start your application’ on the visa "
+             "application pages and the Umrah visa page, and on six pages a button to the page’s own form (C1); the Umrah packages page with the "
              "three packages first (C2); WhatsApp and Call in one tap on phones (C3); easier reading on laptops (C4); price tables that fit a "
              "phone (C5); forms that fit the screen at every width checked, with 16 px fields so iPhones should no longer zoom, except one list "
-             "on the visa forms (C6); package pages with the price where you look first (C7); and the same photographs and logo as lighter files, "
-             "where no script sets the picture (S1). The "
+             "on the visa forms (C6); package pages with the price where you look first (C7); and lighter files for 10 of the 12 photographs and both "
+             "logos, where no script sets the picture (S1). The "
              "combined build went through three rounds of independent release checks. On the live site afterwards, all 186 changed files that "
              "visitors load were identical to the checked build, and the new server settings were in effect."},
     {"title": "Four small repairs and the phone hint", "status": "Deployed",
@@ -275,8 +276,8 @@ ROADMAP = [
      "tasks": [
          {"status": "Partly done", "text": "Lighter photographs in the right sizes and formats; lighter logo files.", "refs": ["A06-01", "A06-04"],
           "need": "Live since 4 December (S1 in design round 2): AVIF copies of 10 photographs, a phone-size Kaaba banner and lossless WebP logos. "
-                  "Still open: right-sized photographs (all except the Kaaba banner are one size) and logos, the old JPEG banner on 34 pages where "
-                  "a script sets the picture, and two photographs with no lighter file."},
+                  "Still open: right-sized photographs (all except the Kaaba banner are one size) and logos, the old JPEG banner on 34 pages (32 where "
+                  "a script sets the picture; /hotels and /transport, whose photographs have no lighter file)."},
          {"status": "Not started", "text": "Longer caching with versioned file names, so returning visitors load nothing twice.", "refs": ["A06-08"]},
          {"status": "Deployed", "text": "Phone layout repairs: booking form wider than the screen, form text that makes iPhones zoom.",
           "refs": ["A03-13", "A16-04"], "need": "Live since 4 December (C6 in design round 2), checked in Chromium, not yet on a real phone. One list "
@@ -563,7 +564,7 @@ STATUS = [
               "heaviest banner photographs. Lighter versions of the same photographs went live on 4 December (S1).",
               "Measured again on the live site on 4 December, after design round 2, with the same 64 runs: 12 of the 16 pages show their main "
               "picture within 2.5 seconds. Against 3 December it came sooner on 15 of the 16 pages, by 0.17 to 1.10 seconds, and 0.11 seconds "
-              "later on the Economy Umrah package page. Scores are 96 to 99, and 15 of the 16 pages are lighter, the home page by 43 percent. The "
+              "later on the Economy Umrah package page, just over the 0.1 seconds agreed for the lab check before release. Scores are 96 to 99, and 15 of the 16 pages are lighter, the home page by 43 percent. The "
               "first text appears 0.07 to 0.30 seconds later than on 3 December (0.18 seconds in the middle of the 16 pages), because the shared "
               "style file roughly doubled; at 1.2 to 1.4 seconds it is still well within the 1.8-second target. On 3 of the 16 pages (home +0.30 s, "
               "15-day Umrah +0.26 s, Tours +0.23 s) that is more than the 0.2 seconds agreed for the lab check before release; the home page’s "
@@ -698,8 +699,10 @@ DECISIONS = [
      "text": "The rules let a stranger set fields only staff should set on a new record, and no backup was found. You asked that rules are not changed "
              "without approval. Do I have your go-ahead to prepare and test a correction, and to set up a backup? Checked on 3 December: the staff "
              "console’s deploy pipeline has not finished since 2 October, so neither the console’s Firebase copy nor the database rules have been "
-             "published since then. A one-line repair of the check that stops it is ready on a branch. Once it passes, the pipeline publishes two "
-             "months of rule changes to the live database in the same run. So the repair waits for this answer, and for a comparison with the live rules "
+             "published since then. A one-line repair of the check that stops it is ready on a branch. Once it passes, the pipeline publishes the "
+             "rules in the code to the live database in the same run: they differ from the rules published on 2 October by one 18-line "
+             "addition for the quotation wizard (24 November), and nobody can say whether the live rules still match 2 October without "
+             "reading them. So the repair waits for this answer, and for a comparison with the live rules "
              "and a test away from the live database first. For the staff console you chose that order on 3 December (compare, test away from the "
              "live database, then release batch by batch with your approval); the comparison needs your Firebase access, or the live rules as text."},
     {"title": "Campaign pages made in the staff console", "refs": ["A05-91"],

@@ -9,7 +9,7 @@
    "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
    "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
    "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED",
-   "live_note": "Changed during the release checks: the package card on the booking pages is part of the page from the start, so the form no longer jumps; banner introductions avoid ending on one word alone (in browsers that support it); keyboard focus rings stay round the breadcrumb words."
+   "live_note": "Changed during the release checks: the package card on the booking pages is part of the page from the start, so the form no longer jumps when the card is drawn (measured in Chromium; a smaller move when the web fonts arrive remains); banner introductions avoid ending on one word alone (in browsers that support it); keyboard focus rings stay round the breadcrumb words."
   },
   "c2": {
    "decision": "Approve",
@@ -52,7 +52,7 @@
    "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
    "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
    "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED",
-   "live_note": "Changed during the release checks: the visa forms' duration list kept 15 px text, because at 16 px the price lost its last digit, so iPhones may still zoom into that one list; keyboard focus rings stay round the words. Checked in Chromium, not on a real phone."
+   "live_note": "Changed during the release checks: the visa forms' duration list kept 15 px text, because at 16 px the price lost its last digit on some visa forms, so iPhones may still zoom into that one list; keyboard focus rings stay round the words. Checked in Chromium, not on a real phone."
   },
   "c7": {
    "decision": "Approve",
@@ -69,7 +69,7 @@
    "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
    "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
    "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED",
-   "live_note": "As released: where a script sets the banner photograph (34 pages, such as the visa application pages), the old JPEG stays; on the three booking pages the page's own package photograph stays a JPEG; and on two booking pages, switching the Package list to Executive Umrah downloads the Kaaba photograph a second time (about 218 KB, once)."
+   "live_note": "As released: on 34 pages the banner stays the old JPEG, on 32 because a script sets or draws that photograph (such as the visa application pages) and on /hotels and /transport because their photographs have no lighter file; on the three booking pages the page's own package photograph stays a JPEG; and on two booking pages, switching the Package list to Executive Umrah downloads the Kaaba photograph a second time (about 218 KB, once)."
   },
   "f1": {
    "decision": "Put them live",
