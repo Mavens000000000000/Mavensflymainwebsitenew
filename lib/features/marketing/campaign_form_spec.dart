@@ -25,6 +25,14 @@ library;
 
 import '../../data/models/cms_models.dart';
 
+/// Defensive readers for stored form specs: a saved form is data, and
+/// a value of the wrong stored type must degrade to the default
+/// rather than throw the whole spec (and the page asking it) away.
+List<dynamic> _listOf(Object? v) => v is List ? v : const [];
+
+int _intOf(Object? v, int fallback) =>
+    v is num ? v.toInt() : (int.tryParse('${v ?? ''}') ?? fallback);
+
 /// How a field is rendered and validated.
 ///
 /// Deliberately small. Every entry here costs a branch in the renderer,
@@ -83,7 +91,7 @@ class FieldCondition {
     final field = '${m['field'] ?? ''}'.trim();
     if (field.isEmpty) return null;
     final values = [
-      for (final v in (m['equalsAny'] as List? ?? const [])) '$v',
+      for (final v in _listOf(m['equalsAny'])) '$v',
     ];
     if (values.isEmpty) return null;
     return FieldCondition(field, values, negate: m['negate'] == true);
@@ -186,7 +194,7 @@ class FormFieldSpec {
     final kind = FieldKind.values.firstWhere((k) => k.name == kindName,
         orElse: () => FieldKind.text);
     final choices = [
-      for (final c in (m['choices'] as List? ?? const []))
+      for (final c in _listOf(m['choices']))
         if ('$c'.trim().isNotEmpty) '$c'.trim(),
     ];
     // A choice field with nothing to choose renders an empty dropdown
@@ -201,8 +209,8 @@ class FormFieldSpec {
       required: m['required'] == true,
       hint: '${m['hint'] ?? ''}',
       choices: choices,
-      min: (m['min'] as num?)?.toInt() ?? 0,
-      max: (m['max'] as num?)?.toInt() ?? 99,
+      min: _intOf(m['min'], 0),
+      max: _intOf(m['max'], 99),
       help: '${m['help'] ?? ''}',
       showIf: FieldCondition.fromMap(m['showIf']),
     );
@@ -302,8 +310,7 @@ class MarketingFormSpec {
     final serviceKey = '${m['serviceKey'] ?? ''}'.trim();
     if (serviceKey.isEmpty) return null;
     final fields = [
-      for (final f in (m['fields'] as List? ?? const []))
-        ?FormFieldSpec.fromMap(f),
+      for (final f in _listOf(m['fields'])) ?FormFieldSpec.fromMap(f),
     ];
     if (fields.isEmpty) return null;
     final fallback = kMarketingForms[serviceKey];

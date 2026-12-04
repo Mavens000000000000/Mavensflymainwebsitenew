@@ -14,6 +14,51 @@ library;
 
 import '../../features/marketing/campaign_form_spec.dart';
 
+/// Defensive readers for campaign document values.
+///
+/// A campaign document is written by more than one hand — this client
+/// (ISO strings), server endpoints, older editors, console edits — so
+/// a field's stored TYPE is not a contract. The live Saudi promo doc
+/// carries `updatedAt` as a Firestore Timestamp while toMap writes an
+/// ISO string; a bare `as String?` cast on it threw inside the list
+/// stream, and the Marketing Pages screen reported a connection
+/// problem for what was a type problem. These coerce instead of
+/// casting, and well-formed values pass through unchanged.
+String _str(Object? v, [String fallback = '']) =>
+    v == null ? fallback : (v is String ? v : v.toString());
+
+DateTime? _date(Object? v) {
+  if (v == null) return null;
+  if (v is DateTime) return v;
+  if (v is String) return DateTime.tryParse(v);
+  // Firestore Timestamp, duck-typed so this model imports no Firebase.
+  try {
+    final d = (v as dynamic).toDate();
+    if (d is DateTime) return d;
+  } catch (_) {}
+  return DateTime.tryParse(v.toString());
+}
+
+/// ISO text for the fields kept as strings (CampaignConfig's window
+/// pair, routing's lastSyncAt): a Timestamp-stored value converts to
+/// the same instant as ISO instead of crashing the parse.
+String _iso(Object? v) {
+  if (v is String) return v;
+  final d = _date(v);
+  return d == null ? '' : d.toUtc().toIso8601String();
+}
+
+int _int(Object? v) =>
+    v is num ? v.toInt() : (int.tryParse('${v ?? ''}') ?? 0);
+
+double _double(Object? v) =>
+    v is num ? v.toDouble() : (double.tryParse('${v ?? ''}') ?? 0);
+
+Map<String, dynamic> _map(Object? v) =>
+    v is Map ? Map<String, dynamic>.from(v) : const {};
+
+List<dynamic> _list(Object? v) => v is List ? v : const [];
+
 class MarketingPage {
   const MarketingPage({
     this.id = '',
@@ -163,7 +208,7 @@ class MarketingPage {
 
   /// The `<title>` the prerenderer will publish for this page.
   String get seoTitleEffective {
-    final explicit = (seo['title'] as String? ?? '').trim();
+    final explicit = _str(seo['title']).trim();
     if (explicit.isNotEmpty) return explicit;
     final hero = (campaign?.heroTitle ?? '').trim();
     final base = hero.isNotEmpty
@@ -176,7 +221,7 @@ class MarketingPage {
 
   /// The meta description the prerenderer will publish for this page.
   String get seoDescriptionEffective {
-    final explicit = (seo['description'] as String? ?? '').trim();
+    final explicit = _str(seo['description']).trim();
     if (explicit.isNotEmpty) return explicit;
     final hero = (campaign?.heroSubtitle ?? '').trim();
     if (hero.isNotEmpty) return hero;
@@ -224,26 +269,24 @@ class MarketingPage {
   factory MarketingPage.fromMap(String id, Map<String, dynamic> m) =>
       MarketingPage(
         id: id,
-        slug: m['slug'] as String? ?? id,
-        internalName: m['internalName'] as String? ?? '',
-        status: m['status'] as String? ?? 'draft',
-        startAt: DateTime.tryParse(m['startAt'] as String? ?? ''),
-        endAt: DateTime.tryParse(m['endAt'] as String? ?? ''),
-        draft: Map<String, dynamic>.from(m['draft'] as Map? ?? const {}),
-        published:
-            Map<String, dynamic>.from(m['published'] as Map? ?? const {}),
+        slug: _str(m['slug'], id),
+        internalName: _str(m['internalName']),
+        status: _str(m['status'], 'draft'),
+        startAt: _date(m['startAt']),
+        endAt: _date(m['endAt']),
+        draft: _map(m['draft']),
+        published: _map(m['published']),
         campaign: m['campaign'] is Map
-            ? CampaignConfig.fromMap(
-                Map<String, dynamic>.from(m['campaign'] as Map))
+            ? CampaignConfig.fromMap(_map(m['campaign']))
             : null,
         form: MarketingFormSpec.fromMap(m['form']),
-        serviceKey: (m['serviceKey'] as String? ?? '').trim(),
-        seo: Map<String, dynamic>.from(m['seo'] as Map? ?? const {}),
-        views: (m['views'] as num?)?.toInt() ?? 0,
-        waClicks: (m['waClicks'] as num?)?.toInt() ?? 0,
-        leads: (m['leads'] as num?)?.toInt() ?? 0,
-        createdBy: m['createdBy'] as String? ?? '',
-        updatedAt: DateTime.tryParse(m['updatedAt'] as String? ?? ''),
+        serviceKey: _str(m['serviceKey']).trim(),
+        seo: _map(m['seo']),
+        views: _int(m['views']),
+        waClicks: _int(m['waClicks']),
+        leads: _int(m['leads']),
+        createdBy: _str(m['createdBy']),
+        updatedAt: _date(m['updatedAt']),
       );
 }
 
@@ -443,29 +486,27 @@ class CampaignRouting {
       };
 
   factory CampaignRouting.fromMap(Map<String, dynamic> m) => CampaignRouting(
-        serviceKey: m['serviceKey'] as String? ?? 'flight',
-        name: (m['name'] as String? ?? '').trim(),
-        leadDept: (m['leadDept'] as String? ?? '').trim(),
+        serviceKey: _str(m['serviceKey'], 'flight'),
+        name: _str(m['name']).trim(),
+        leadDept: _str(m['leadDept']).trim(),
         assignTo: [
-          for (final v in (m['assignTo'] as List? ?? const []))
-            '$v'.trim().toLowerCase()
+          for (final v in _list(m['assignTo'])) '$v'.trim().toLowerCase()
           ,
         ]..removeWhere((e) => e.isEmpty),
         notifyOnLead: m['notifyOnLead'] != false,
-        mode: CampaignRoutingMode.fromId(m['mode'] as String?),
+        mode: CampaignRoutingMode.fromId(m['mode']?.toString()),
         vendorIds: [
-          for (final v in (m['vendorIds'] as List? ?? const []))
-            v.toString()
+          for (final v in _list(m['vendorIds'])) v.toString()
         ],
-        sheetId: m['sheetId'] as String? ?? '',
-        sheetUrl: m['sheetUrl'] as String? ?? '',
-        sheetTab: m['sheetTab'] as String? ?? '',
-        maxVendors: (m['maxVendors'] as num?)?.toInt() ?? 0,
-        slaHours: (m['slaHours'] as num?)?.toInt() ?? 0,
+        sheetId: _str(m['sheetId']),
+        sheetUrl: _str(m['sheetUrl']),
+        sheetTab: _str(m['sheetTab']),
+        maxVendors: _int(m['maxVendors']),
+        slaHours: _int(m['slaHours']),
         sheetEnabled: m['sheetEnabled'] != false,
         waEnabled: m['waEnabled'] != false,
-        marginPct: (m['marginPct'] as num?)?.toDouble() ?? 0,
-        lastSyncAt: m['lastSyncAt'] as String? ?? '',
+        marginPct: _double(m['marginPct']),
+        lastSyncAt: _iso(m['lastSyncAt']),
       );
 
   CampaignRouting copyWith({
@@ -529,8 +570,8 @@ class CampaignTier {
   Map<String, dynamic> toMap() => {'tickets': tickets, 'benefit': benefit};
 
   factory CampaignTier.fromMap(Map<dynamic, dynamic> m) => CampaignTier(
-        tickets: (m['tickets'] as num?)?.toInt() ?? 0,
-        benefit: m['benefit'] as String? ?? '',
+        tickets: _int(m['tickets']),
+        benefit: _str(m['benefit']),
       );
 }
 
@@ -543,8 +584,8 @@ class CampaignFaqItem {
   Map<String, dynamic> toMap() => {'q': q, 'a': a};
 
   factory CampaignFaqItem.fromMap(Map<dynamic, dynamic> m) => CampaignFaqItem(
-        q: m['q'] as String? ?? '',
-        a: m['a'] as String? ?? '',
+        q: _str(m['q']),
+        a: _str(m['a']),
       );
 }
 
@@ -720,59 +761,59 @@ class CampaignConfig {
       };
 
   factory CampaignConfig.fromMap(Map<String, dynamic> m) => CampaignConfig(
-        heroTitle: m['heroTitle'] as String? ?? '',
-        heroSubtitle: m['heroSubtitle'] as String? ?? '',
-        badgeLine: m['badgeLine'] as String? ?? '',
-        bookingWindowText: m['bookingWindowText'] as String? ?? '',
-        countdownAtIso: m['countdownAtIso'] as String? ?? '',
-        bookingEndsAtIso: m['bookingEndsAtIso'] as String? ?? '',
-        fareFrom: m['fareFrom'] as String? ?? '',
-        fareTo: m['fareTo'] as String? ?? '',
-        fareCurrency: m['fareCurrency'] as String? ?? '',
-        fareLabel: m['fareLabel'] as String? ?? '',
-        fareNote: m['fareNote'] as String? ?? '',
-        fareDisclaimer: m['fareDisclaimer'] as String? ?? '',
+        heroTitle: _str(m['heroTitle']),
+        heroSubtitle: _str(m['heroSubtitle']),
+        badgeLine: _str(m['badgeLine']),
+        bookingWindowText: _str(m['bookingWindowText']),
+        countdownAtIso: _iso(m['countdownAtIso']),
+        bookingEndsAtIso: _iso(m['bookingEndsAtIso']),
+        fareFrom: _str(m['fareFrom']),
+        fareTo: _str(m['fareTo']),
+        fareCurrency: _str(m['fareCurrency']),
+        fareLabel: _str(m['fareLabel']),
+        fareNote: _str(m['fareNote']),
+        fareDisclaimer: _str(m['fareDisclaimer']),
         b2bTiers: [
-          for (final t in m['b2bTiers'] as List? ?? const [])
+          for (final t in _list(m['b2bTiers']))
             if (t is Map) CampaignTier.fromMap(t),
         ],
-        advancePaymentTerms: m['advancePaymentTerms'] as String? ?? '',
-        passportNote: m['passportNote'] as String? ?? '',
+        advancePaymentTerms: _str(m['advancePaymentTerms']),
+        passportNote: _str(m['passportNote']),
         faq: [
-          for (final f in m['faq'] as List? ?? const [])
+          for (final f in _list(m['faq']))
             if (f is Map) CampaignFaqItem.fromMap(f),
         ],
-        ctaPrimary: m['ctaPrimary'] as String? ?? '',
-        ctaSecondary: m['ctaSecondary'] as String? ?? '',
+        ctaPrimary: _str(m['ctaPrimary']),
+        ctaSecondary: _str(m['ctaSecondary']),
         termsLines: [
-          for (final l in m['termsLines'] as List? ?? const []) '$l',
+          for (final l in _list(m['termsLines'])) '$l',
         ],
         showTicketForm: m['showTicketForm'] != false,
         showPassport: m['showPassport'] != false,
         showWhatsApp: m['showWhatsApp'] != false,
-        passportTitle: m['passportTitle'] as String? ?? '',
+        passportTitle: _str(m['passportTitle']),
         passportBullets: [
-          for (final l in m['passportBullets'] as List? ?? const []) '$l',
+          for (final l in _list(m['passportBullets'])) '$l',
         ],
-        passportCta: m['passportCta'] as String? ?? '',
-        b2bTitle: m['b2bTitle'] as String? ?? '',
-        b2bIntro: m['b2bIntro'] as String? ?? '',
-        b2bFootnote: m['b2bFootnote'] as String? ?? '',
-        fareTitle: m['fareTitle'] as String? ?? '',
-        advanceTitle: m['advanceTitle'] as String? ?? '',
-        howTitle: m['howTitle'] as String? ?? '',
+        passportCta: _str(m['passportCta']),
+        b2bTitle: _str(m['b2bTitle']),
+        b2bIntro: _str(m['b2bIntro']),
+        b2bFootnote: _str(m['b2bFootnote']),
+        fareTitle: _str(m['fareTitle']),
+        advanceTitle: _str(m['advanceTitle']),
+        howTitle: _str(m['howTitle']),
         howSteps: [
-          for (final l in m['howSteps'] as List? ?? const []) '$l',
+          for (final l in _list(m['howSteps'])) '$l',
         ],
-        faqTitle: m['faqTitle'] as String? ?? '',
-        formSubtitle: m['formSubtitle'] as String? ?? '',
-        countdownLabel: m['countdownLabel'] as String? ?? '',
-        countdownOpenLabel: m['countdownOpenLabel'] as String? ?? '',
-        countdownTitle: m['countdownTitle'] as String? ?? '',
-        countdownBody: m['countdownBody'] as String? ?? '',
-        footerContactLine: m['footerContactLine'] as String? ?? '',
-        endedTitle: m['endedTitle'] as String? ?? '',
-        endedBody: m['endedBody'] as String? ?? '',
+        faqTitle: _str(m['faqTitle']),
+        formSubtitle: _str(m['formSubtitle']),
+        countdownLabel: _str(m['countdownLabel']),
+        countdownOpenLabel: _str(m['countdownOpenLabel']),
+        countdownTitle: _str(m['countdownTitle']),
+        countdownBody: _str(m['countdownBody']),
+        footerContactLine: _str(m['footerContactLine']),
+        endedTitle: _str(m['endedTitle']),
+        endedBody: _str(m['endedBody']),
       );
 
   // ── Derived copy ──────────────────────────────────────────────────

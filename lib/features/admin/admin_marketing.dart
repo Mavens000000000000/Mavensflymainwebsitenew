@@ -657,11 +657,11 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       text: widget.existing?.endAt?.toLocal().toString().substring(0, 16) ??
           '');
   late final _seoTitle = TextEditingController(
-      text: widget.existing?.seo['title'] as String? ?? '');
+      text: '${widget.existing?.seo['title'] ?? ''}');
   late final _seoDesc = TextEditingController(
-      text: widget.existing?.seo['description'] as String? ?? '');
+      text: '${widget.existing?.seo['description'] ?? ''}');
   late final _seoOg = TextEditingController(
-      text: widget.existing?.seo['ogImage'] as String? ?? '');
+      text: '${widget.existing?.seo['ogImage'] ?? ''}');
   /// NEW campaigns start hidden from search. An ad landing page is
   /// reached by the ad, not by a crawl, and nothing on this site links
   /// to /promo/* — so an indexable campaign page is an ORPHAN by the
@@ -673,11 +673,12 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
       ? true
       : widget.existing!.seo['noindex'] == true;
   late final _trust = TextEditingController(
-      text: (_draft['trust'] as List? ?? const []).join('\n'));
+      text: (_draft['trust'] is List ? _draft['trust'] as List : const [])
+          .join('\n'));
   late final _faqs = TextEditingController(
       text: [
-    for (final f in (_draft['faqs'] as List? ?? const []))
-      '${(f as Map)['q']} || ${f['a']}'
+    for (final f in (_draft['faqs'] is List ? _draft['faqs'] as List : const []))
+      if (f is Map) '${f['q'] ?? ''} || ${f['a'] ?? ''}'
   ].join('\n'));
 
   Map<String, dynamic> get _draft {
@@ -811,7 +812,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
   TextEditingController _ctl(String key) => _c.putIfAbsent(
       key,
       () =>
-          TextEditingController(text: _draft[key] as String? ?? ''));
+          TextEditingController(text: '${_draft[key] ?? ''}'));
 
   @override
   void dispose() {
