@@ -46,6 +46,7 @@ import '../../../core/utils/export/pdf_deliver.dart';
 import '../../../core/utils/export/print_language.dart';
 import '../../../data/models/cms_models.dart';
 import '../widgets/admin_ui.dart';
+import '../widgets/console_components.dart';
 import 'admin_quotation_models.dart';
 import 'document/document_models.dart';
 import 'document/document_pdf.dart';
@@ -280,6 +281,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   late final TextEditingController _payRefCtrl;
   late final TextEditingController _payAmountCtrl;
   String? _payError;
+
+  /// Bumped after a payment is added so the MoneyField (B5) rebuilds
+  /// with a fresh parse state — clearing the controller alone would
+  /// leave its "Will be saved as …" preview describing a payment
+  /// that was already recorded.
+  int _payFieldEpoch = 0;
 
   /// Per-quotation proforma theme override. Defaults to the backend's
   /// admin-only `DocumentSettings.documentTheme` (premium); the wired-up
@@ -1084,6 +1091,137 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
+  /// B5 sticky summary (spec §4.3): the quotation at a glance —
+  /// service, customer, pax, validity, NET TOTAL, autosave state —
+  /// beside the step content on wide screens, after it on narrow
+  /// ones. Display + navigation only: Continue mirrors the action
+  /// bar's Next, Save draft forces the autosave tick now. Nothing
+  /// is priced, numbered or saved from here.
+  Widget _summaryPanel({required bool isLast}) {
+    final p = _pricing;
+    final at = _autosavedAt;
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Summary', style: AppType.h3(color: cc.textPrimary)),
+          const SizedBox(height: AppSpace.sm),
+          _summaryKv('Service', _type.label),
+          _summaryKv(
+            'Customer',
+            _header.customer.trim().isEmpty
+                ? '—'
+                : _header.customer.trim(),
+          ),
+          _summaryKv(
+            'Pax',
+            '${_header.totalPax} (${_header.adults}A / '
+            '${_header.children}C / ${_header.infants}I)',
+          ),
+          _summaryKv('Valid until', '3 days from the save date'),
+          const Divider(height: AppSpace.lg),
+          Text(
+            'NET TOTAL',
+            style: AppType.eyebrow(color: cc.textTertiary)
+                .copyWith(fontSize: 11, letterSpacing: 1.4),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            rs(p.netTotalPkr.round()),
+            style: AppType.price(color: cc.textPrimary).copyWith(fontSize: 30),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'NET (SAR) ${p.netTotalSar.toStringAsFixed(0)} · ROE $_roe',
+            style: AppType.bodySmall(color: cc.textTertiary),
+          ),
+          if (_autosaveEnabled) ...[
+            const SizedBox(height: AppSpace.smd),
+            Row(
+              children: [
+                Icon(Icons.cloud_done_outlined, size: 14, color: cc.success),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    at == null
+                        ? 'Draft autosave on'
+                        : 'Draft autosaved · '
+                            '${at.hour.toString().padLeft(2, '0')}:'
+                            '${at.minute.toString().padLeft(2, '0')}',
+                    style: AppType.bodySmall(color: cc.success)
+                        .copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: AppSpace.sm),
+          Text(
+            'Rates + ROE freeze on save — later master changes never '
+            're-price this quotation.',
+            style: AppType.bodySmall(color: cc.textTertiary),
+          ),
+          const SizedBox(height: AppSpace.md),
+          if (!isLast)
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => setState(() => _step++),
+                icon: const Icon(Icons.arrow_forward, size: 16),
+                label: const Text('Continue'),
+              ),
+            ),
+          if (_autosaveEnabled) ...[
+            const SizedBox(height: AppSpace.sm),
+            SizedBox(
+              width: double.infinity,
+              child: TextButton.icon(
+                onPressed: _saving ? null : () => _autosaveTick(),
+                icon: const Icon(Icons.save_outlined, size: 16),
+                label: const Text('Save draft'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Label/value row sized for the 300px summary panel (the step
+  /// forms' _kv reserves 170px for its label, which would starve
+  /// the value here).
+  Widget _summaryKv(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 92,
+            child: Text(
+              label,
+              style: AppType.bodySmall(color: cc.textTertiary),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: AppType.bodySmall(color: cc.textPrimary)
+                  .copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Restore offer for an autosaved draft found on open (item 9).
   /// Restore applies it (and its step); Discard drops the slot. The
   /// offer is never applied silently.
@@ -1183,39 +1321,104 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         child: Focus(
           autofocus: true,
           child: Column(
-        children: [
-          // Custom step rail — the builder's signature. Numbered markers
-          // are legitimate here: the quotation flow is a genuine
-          // sequence where order carries information.
-          _StepRail(
-            steps: steps,
-            states: _stepStates(),
-            current: _step,
-            onTap: (i) => setState(() => _step = i),
-          ),
-          _restoreBanner(),
-          _existingBanner(),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpace.md),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 880),
-                  // E1: the working surface sits ON the page.
-                  child: Container(
-                    padding: const EdgeInsets.all(AppSpace.md),
-                    decoration: BoxDecoration(
-                      color: cc.surface,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(color: cc.line),
-                      boxShadow: AppShadows.e1,
-                    ),
-                    child: step.content,
-                  ),
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    // B5 (spec §4.3): on wide screens the builder is
+                    // a three-column flow — vertical step rail, step
+                    // content, sticky summary. Below the breakpoint
+                    // it keeps its stacked shape: horizontal rail on
+                    // top, summary card after the step content. The
+                    // step logic, shortcuts and action bar are the
+                    // same in both shapes.
+                    final wide = constraints.maxWidth >= 1150;
+                    final contentScroll = SingleChildScrollView(
+                      padding: const EdgeInsets.all(AppSpace.md),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 880),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // E1: the working surface sits ON the page.
+                              Container(
+                                padding: const EdgeInsets.all(AppSpace.md),
+                                decoration: BoxDecoration(
+                                  color: cc.surface,
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.md),
+                                  border: Border.all(color: cc.line),
+                                  boxShadow: AppShadows.e1,
+                                ),
+                                child: step.content,
+                              ),
+                              if (!wide) ...[
+                                const SizedBox(height: AppSpace.md),
+                                _summaryPanel(isLast: isLast),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                    if (!wide) {
+                      return Column(
+                        children: [
+                          // Custom step rail — the builder's signature.
+                          // Numbered markers are legitimate here: the
+                          // quotation flow is a genuine sequence where
+                          // order carries information.
+                          _StepRail(
+                            steps: steps,
+                            states: _stepStates(),
+                            current: _step,
+                            onTap: (i) => setState(() => _step = i),
+                          ),
+                          _restoreBanner(),
+                          _existingBanner(),
+                          Expanded(child: contentScroll),
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _StepRail(
+                          steps: steps,
+                          states: _stepStates(),
+                          current: _step,
+                          onTap: (i) => setState(() => _step = i),
+                          vertical: true,
+                        ),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              _restoreBanner(),
+                              _existingBanner(),
+                              Expanded(child: contentScroll),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            0,
+                            AppSpace.md,
+                            AppSpace.md,
+                            AppSpace.md,
+                          ),
+                          child: SizedBox(
+                            width: 300,
+                            child: SingleChildScrollView(
+                              child: _summaryPanel(isLast: isLast),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
-            ),
-          ),
           // Sticky action bar (E2): the quotation's actions are always
           // one tap away, never scrolled out of reach.
           _ActionBar(
@@ -2440,10 +2643,22 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   /// Adds the payment form's row. Amount must be more than 0; a bad
   /// amount shows a plain-words error and adds nothing.
+  ///
+  /// B5: the amount parses through the shared MoneyField parser
+  /// (console_components.dart) — commas are accepted ("45,000" is
+  /// 45000, where double.tryParse used to reject it), decimals and
+  /// letters are refused with the field's own inline reason, and
+  /// the saved value is the same whole-rupee amount as before.
   void _addPayment() {
-    final amount = double.tryParse(_payAmountCtrl.text.trim());
+    final parsed = parseMoneyInput(_payAmountCtrl.text);
+    final amount = parsed.value;
     if (amount == null || amount <= 0) {
-      setState(() => _payError = 'Enter an amount more than 0, in PKR.');
+      // Invalid text already carries the field's inline error; an
+      // empty field (or 0) gets the plain-words reason here.
+      setState(
+        () => _payError =
+            parsed.isValid ? 'Enter an amount more than 0, in PKR.' : null,
+      );
       return;
     }
     setState(() {
@@ -2452,13 +2667,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           date: _payDate ?? DateTime.now(),
           method: _payMethod,
           reference: _payRefCtrl.text.trim(),
-          amountPkr: amount,
+          amountPkr: amount.toDouble(),
           recordedBy: widget.viewer.name,
         ),
       );
       _payError = null;
       _payRefCtrl.clear();
       _payAmountCtrl.clear();
+      _payFieldEpoch++;
       _payDate = null;
     });
   }
@@ -2547,12 +2763,24 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             helper: 'Bank reference, if any.',
           ),
         ]),
-        _textField(
-          label: 'Amount (PKR)',
-          controller: _payAmountCtrl,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (_) => setState(() => _payError = null),
-          helper: 'Amount the customer paid, in PKR.',
+        // B5: the shared MoneyField — comma-tolerant, with the
+        // "Will be saved as Rs …" preview, so the amount the
+        // operator sees is the amount _addPayment records.
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              MoneyField(
+                key: ValueKey('pay-amount-$_payFieldEpoch'),
+                label: 'Amount (PKR)',
+                controller: _payAmountCtrl,
+                hintText: 'e.g. 45,000',
+                onChanged: (_) => setState(() => _payError = null),
+              ),
+              _helperText('Amount the customer paid, in PKR.'),
+            ],
+          ),
         ),
         if (_payError != null)
           Padding(
@@ -3435,19 +3663,25 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   }
 }
 
-/// Horizontal step rail for the quotation builder — numbered markers
-/// for a genuine sequence. Phase 2 (item 10): the marker now carries
+/// Step rail for the quotation builder — numbered markers for a
+/// genuine sequence. Phase 2 (item 10): the marker now carries
 /// the step's VALIDITY, not just position — valid = success check,
 /// incomplete = amber ring with the reason under the label, todo =
-/// muted number. The current step keeps its navy fill (it is where
-/// you are; its validity shows when you leave it). Tappable; 160ms
-/// transitions, no layout shift.
+/// muted number. The current step keeps its filled marker (it is
+/// where you are; its validity shows when you leave it). Tappable;
+/// 160ms transitions, no layout shift.
+///
+/// B5 (spec §4.3): on wide screens the rail stands vertically at
+/// the left of the builder; on narrow screens it keeps the
+/// horizontal strip across the top. Same steps, same states, same
+/// taps in both shapes — only the axis changes.
 class _StepRail extends StatelessWidget {
   const _StepRail({
     required this.steps,
     required this.states,
     required this.current,
     required this.onTap,
+    this.vertical = false,
   });
 
   final List<({String title, IconData icon, Widget content})> steps;
@@ -3458,8 +3692,16 @@ class _StepRail extends StatelessWidget {
   final int current;
   final ValueChanged<int> onTap;
 
+  /// Vertical left rail (wide screens) instead of the top strip.
+  final bool vertical;
+
+  QuotationStepState _stateAt(int i) => i < states.length
+      ? states[i]
+      : (validity: QuotationStepValidity.todo, reason: null);
+
   @override
   Widget build(BuildContext context) {
+    if (vertical) return _verticalRail();
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.lg,
@@ -3487,11 +3729,56 @@ class _StepRail extends StatelessWidget {
               _RailStep(
                 index: i,
                 title: steps[i].title,
-                state: i < states.length
-                    ? states[i]
-                    : (validity: QuotationStepValidity.todo, reason: null),
+                state: _stateAt(i),
                 current: i == current,
                 onTap: () => onTap(i),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The left rail: the same steps stacked, connectors running
+  /// down through the markers' centres.
+  Widget _verticalRail() {
+    return Container(
+      width: 232,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.smd,
+        vertical: AppSpace.md,
+      ),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        border: Border(right: BorderSide(color: cc.line)),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < steps.length; i++) ...[
+              if (i > 0)
+                Padding(
+                  // _RailStep pads 8px then centres a 30px marker:
+                  // the connector sits on that centre line (23px).
+                  padding: const EdgeInsets.only(left: 22),
+                  child: Container(
+                    width: 2,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: i <= current ? cc.ink500 : cc.line,
+                      borderRadius: BorderRadius.circular(1),
+                    ),
+                  ),
+                ),
+              _RailStep(
+                index: i,
+                title: steps[i].title,
+                state: _stateAt(i),
+                current: i == current,
+                onTap: () => onTap(i),
+                vertical: true,
               ),
             ],
           ],
@@ -3508,6 +3795,7 @@ class _RailStep extends StatelessWidget {
     required this.state,
     required this.current,
     required this.onTap,
+    this.vertical = false,
   });
 
   final int index;
@@ -3516,17 +3804,50 @@ class _RailStep extends StatelessWidget {
   final bool current;
   final VoidCallback onTap;
 
+  /// In the vertical rail the label takes the remaining width (so
+  /// it wraps instead of overflowing) and the tap target is taller.
+  final bool vertical;
+
   @override
   Widget build(BuildContext context) {
     final valid = state.validity == QuotationStepValidity.valid;
     final incomplete = state.validity == QuotationStepValidity.incomplete;
+    final label = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          style: AppType.bodySmall(
+            color: current
+                ? cc.ink800
+                : valid
+                    ? cc.textPrimary
+                    : cc.textTertiary,
+          ).copyWith(
+            fontSize: 12.5,
+            fontWeight: current
+                ? FontWeight.w700
+                : valid
+                    ? FontWeight.w600
+                    : FontWeight.w500,
+          ),
+        ),
+        if (!current && incomplete && state.reason != null)
+          Text(
+            state.reason!,
+            style: AppType.bodySmall(color: cc.warning)
+                .copyWith(fontSize: 10.5, fontWeight: FontWeight.w600),
+          ),
+      ],
+    );
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.pill),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
+        padding: EdgeInsets.symmetric(
           horizontal: AppSpace.sm,
-          vertical: AppSpace.xs,
+          vertical: vertical ? AppSpace.sm : AppSpace.xs,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -3537,8 +3858,11 @@ class _RailStep extends StatelessWidget {
               height: 30,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
+                // B5 (spec §4.3): the active marker is ice. gold600
+                // (ice600) rather than gold500 — white on gold500
+                // measures 4.32:1, under AA for the number.
                 color: current
-                    ? cc.ink800
+                    ? cc.gold600
                     : valid
                         ? cc.success
                         : cc.mist,
@@ -3561,36 +3885,7 @@ class _RailStep extends StatelessWidget {
                     ),
             ),
             const SizedBox(width: AppSpace.sm),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  style:
-                      AppType.bodySmall(
-                        color: current
-                            ? cc.ink800
-                            : valid
-                                ? cc.textPrimary
-                                : cc.textTertiary,
-                      ).copyWith(
-                        fontSize: 12.5,
-                        fontWeight: current
-                            ? FontWeight.w700
-                            : valid
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                      ),
-                ),
-                if (!current && incomplete && state.reason != null)
-                  Text(
-                    state.reason!,
-                    style: AppType.bodySmall(color: cc.warning)
-                        .copyWith(fontSize: 10.5, fontWeight: FontWeight.w600),
-                  ),
-              ],
-            ),
+            if (vertical) Expanded(child: label) else label,
           ],
         ),
       ),

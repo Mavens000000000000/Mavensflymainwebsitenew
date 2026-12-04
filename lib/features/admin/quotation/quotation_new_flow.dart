@@ -569,10 +569,12 @@ class _FlowSteps extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
+              // B5 (spec §4.3): done = green tick, active = ice.
+              // gold600 (ice600) keeps the white number AA-legible.
               color: done
                   ? cc.success
                   : current
-                      ? cc.ink800
+                      ? cc.gold600
                       : cc.mist,
             ),
             child: done
@@ -636,49 +638,69 @@ class _ServiceCard extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Container(
-        padding: const EdgeInsets.all(AppSpace.md),
-        decoration: BoxDecoration(
-          color: selected ? cc.ink50 : cc.surface,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(
-            color: selected ? cc.ink500 : cc.line,
-            width: selected ? 1.6 : 1,
+      child: Stack(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(AppSpace.md),
+            decoration: BoxDecoration(
+              // B5 (spec §4.3): the selected card carries an ice
+              // ring on an ice tint, plus the tick badge below.
+              color: selected ? cc.gold100 : cc.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(
+                color: selected ? cc.gold500 : cc.line,
+                width: selected ? 2 : 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: cc.ink100,
+                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                  ),
+                  child: Icon(_serviceIcon[type], size: 20, color: cc.ink500),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  type.label,
+                  style: AppType.body(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 3),
+                Expanded(
+                  child: Text(
+                    _serviceBlurb[type] ?? '',
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
+                ),
+                Text(
+                  '${quotationStepCount(type)} steps',
+                  style: AppType.bodySmall(color: cc.ink500)
+                      .copyWith(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: cc.ink100,
-                borderRadius: BorderRadius.circular(AppRadius.xs),
-              ),
-              child: Icon(_serviceIcon[type], size: 20, color: cc.ink500),
-            ),
-            const SizedBox(height: AppSpace.sm),
-            Text(
-              type.label,
-              style: AppType.body(color: cc.textPrimary)
-                  .copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 3),
-            Expanded(
-              child: Text(
-                _serviceBlurb[type] ?? '',
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: AppType.bodySmall(color: cc.textSecondary),
+          if (selected)
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: cc.gold600,
+                ),
+                child: const Icon(Icons.check, size: 14, color: Colors.white),
               ),
             ),
-            Text(
-              '${quotationStepCount(type)} steps',
-              style: AppType.bodySmall(color: cc.ink500)
-                  .copyWith(fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
