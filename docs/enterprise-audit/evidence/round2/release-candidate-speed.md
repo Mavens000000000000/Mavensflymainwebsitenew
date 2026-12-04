@@ -1,14 +1,173 @@
 # Round-2 release: lab speed of the final build against today (the speed gate)
 
-Measured on 4 December 2026, 06:27 to 06:51 UTC. This note reports the measurement and applies the gate rule set for this check. It does not recommend anything.
+This note holds the lab speed measurements of the round-2 release against today's site, all on 4 December 2026. It reports them and applies the gate rule set for this check. It does not recommend anything. All figures are Lighthouse lab numbers from Chromium on local copies.
 
-**Gate result: PASSED, on the 9 promised pages and on all 11 pages.**
-- The rule: no page's largest-paint median may be more than 0.1 s later than today, and no page's first-paint median more than 0.2 s later.
+The gate rule: no page's largest-paint median may be more than 0.1 s later than today, and no page's first-paint median more than 0.2 s later.
+
+**Final build `539b8b9` (10:08 to 10:26 UTC, 7 pages, 5 alternated pairs): gate NOT PASSED on 1 of the 7 pages, `/book/umrah-vip-7`.** Details in 'After the third fix round' below.
+- Largest paint: met on all 7 pages. The release was sooner than today on every page and in every pair, by 0.15 s (`/book/umrah-executive-10`) to 2.09 s (`/`).
+- First paint: `/book/umrah-vip-7` was **+208 ms** (0.96 against 0.75 s), 8 ms over the limit. The other 6 pages were +90 to +154 ms.
+- `/book/umrah-vip-7` missed by less than 30 ms, so the extra set of 5 pairs ran straight afterwards: +145 ms there. As in the first measurement, the gate uses the first set; the extra set is reported only.
+- Layout shift: 0 in all 35 runs of the final build, including the three booking pages.
+- The other eight pages of the 11-page gate below were not measured again on `539b8b9`. Their HTML is unchanged from `dfb076e`; they load the 152 B larger `site.css` and the changed `main.js`.
+
+**Earlier build `dfb076e` (06:27 to 06:51 UTC, 11 pages): gate PASSED**, on the 9 promised pages and on all 11. The sections from 'Copies compared' to 'Per-run values' describe that set:
 - Largest paint: the worst page was `/package/umrah-economy-15`, **+76 ms** (2.63 against 2.55 s). The other 10 pages were 0.38 to 2.10 s sooner than today.
 - First paint: the worst pages were `/hajj-packages`, `/package/umrah-economy-15` and `/package/turkey-tour`, **+151 ms**. All 11 pages were 91 to 151 ms later than today.
 - No page missed the gate, and none came within 30 ms of a limit, so no extra set of pairs was run.
 
 The first measurement of 4 December (build `d5d8bc7`, which did not pass) is kept in short form near the end of this note.
+
+## After the third fix round: the final build against today (4 December 2026, 10:08 to 10:26 UTC)
+
+The final build **`539b8b9`** (tree `fbcbcd56…`, local branch `release-r2`) was measured against today's site on the pages this round changed and two controls. The changes from `dfb076e` are in five files: the three booking pages, `main.js` and `site.css` (see 'Later build' below).
+
+- **Pages (7):** the three booking pages `/book/umrah-economy-15`, `/book/umrah-executive-10` and `/book/umrah-vip-7` (card in the HTML; `site.css`); `/destinations` (the C6 page-note spacing); `/guides/rawdah-permit` (the C6 guide-footer focus rule). Controls: `/` and `/visas`, whose HTML did not change.
+- **Copies:** 8201 serves today's site, `/home/user/mavensflyhtml-go4` at `05b058f`, tree `2b723e2a…`, the same as `origin/main` `c00bbbf`. 8270 serves `/home/user/mavensflyhtml-release-r2` at `539b8b9`. Both were clean before and after. Before the runs, the HTML served on each port for all 7 pages, and `site.css` and `main.js`, were byte-identical to the copy's files. `site.css` as sent: today 12,294 B, release 24,957 B. `main.js` as sent: today 12,008 B, release 12,376 B.
+- **Tool and settings:** as in 'Method' below. `tool/enterprise_audit/lighthouse_compare.mjs`, unchanged, `LH_DIR=$SP/lh`, Lighthouse 12.8.2, Chrome 158 headless, Node 22.23.5, default mobile settings, performance only. 5 alternated pairs per page, today first in each pair. `HTTPS_PROXY=http://127.0.0.1:9`, so Chrome could reach only 127.0.0.1. In the 14 saved runs, the only request to another host was the tag-manager script, blocked by Lighthouse (status −1, 0 bytes). No run failed.
+- **Largest-paint element:** one extra run per page and copy, with its JSON kept (14 runs), after the 70 runs.
+- **Extra set:** a page that misses a limit by less than 30 ms gets one more set of 5 pairs straight afterwards. This happened for `/book/umrah-vip-7`. The gate uses the first set.
+
+### Machine load
+
+- **Pause file:** `$SP/console/b01/SPEED_RUNNING` created at 10:07:10, before anything else, and removed by the driver's `trap` at 10:26:32. Confirmed gone afterwards.
+- **Waiting for a quiet machine:** 1-minute load 0.62 at 10:07:10 and 0.41 at 10:08:10; the runs started at 10:08:10. Before the extra set: 0.36 at 10:23:42 and 0.13 at 10:24:42.
+- **Sampling:** the load every 20 s from 10:07:10 (59 samples), and the five busiest processes every 20 s once the runs started (55 samples). No headless browser other than Lighthouse's Chrome was seen in any sample. The console job did not appear among the busiest processes; apart from Lighthouse's node and Chrome processes, no process was above 15 % of a CPU.
+
+| When (UTC) | Samples | 1-minute load: median [lowest-highest] | Samples at or above 1.0 / 1.5 | Most Chrome processes seen |
+|---|---|---|---|---|
+| Wait (10:07:10 to 10:08:10) | 3 | 0.45 [0.32-0.62] | 0 / 0 | 0 |
+| Main set, 70 runs (10:08:10 to 10:21:07) | 39 | 0.89 [0.38-4.69] | 17 / 7 | 15 |
+| of which the `/book/umrah-vip-7` pairs (10:11:51 to 10:13:43) | 5 | 1.47 [1.15-1.70] | 5 / 2 | 14 |
+| Saved runs (10:21:07 to 10:23:42) | 8 | 0.56 [0.42-0.74] | 0 / 0 | 14 |
+| Extra set, `/book/umrah-vip-7` (10:24:42 to 10:26:32) | 6 | 0.94 [0.27-1.04] | 1 / 0 | 15 |
+
+- **The load peak:** 4.69 at 10:17:11, falling to 1.03 by 10:19:11. It was read just after pair 4 of `/guides/rawdah-permit`, and the load stayed at or above 1.5 through pair 5 of that page and pairs 1 to 4 of `/` (until 10:18:31). The process sample at 10:17:18 showed nothing busy and a single Chrome process; the cause was not found.
+- **The `/book/umrah-vip-7` pairs** ran with the load at 1.15 to 1.70, higher than for the other pages apart from the peak. During the extra set it was 0.27 to 1.04.
+
+### Results: today (8201) against the final build (8270), 5 runs each
+
+Median [lowest-highest]. Bytes and requests were the same in all 5 runs of each copy and page.
+
+| Page | Copy | First paint, s | Largest paint, s | Blocking time, ms | Layout shift | Bytes transferred | Requests | Score |
+|---|---|---|---|---|---|---|---|---|
+| `/book/umrah-economy-15` | Today | 0.79 [0.75-0.81] | 3.98 [3.98-4.11] | 9 [0-54] | 0.000 [0.000-0.000] | 588,258 | 24 | 88 [87-88] |
+| `/book/umrah-economy-15` | Release | 0.90 [0.90-0.90] | 3.23 [3.23-3.53] | 0 [0-49] | 0.000 [0.000-0.000] | 432,651 | 25 | 93 [91-93] |
+| `/book/umrah-executive-10` | Today | 0.75 [0.75-0.81] | 3.83 [3.83-3.96] | 0 [0-65] | 0.000 [0.000-0.000] | 516,203 | 23 | 89 [88-89] |
+| `/book/umrah-executive-10` | Release | 0.90 [0.90-0.96] | 3.68 [3.68-3.73] | 0 [0-2] | 0.000 [0.000-0.000] | 472,117 | 24 | 90 [89-90] |
+| `/book/umrah-vip-7` | Today | 0.75 [0.75-0.81] | 4.20 [4.20-4.33] | 1 [0-67] | 0.000 [0.000-0.000] | 694,030 | 24 | 86 [85-86] |
+| `/book/umrah-vip-7` | Release | **0.96** [0.90-0.96] | 3.29 [3.23-3.29] | 0 [0-23] | 0.000 [0.000-0.000] | 538,398 | 25 | 93 [93-93] |
+| `/destinations` | Today | 0.75 [0.75-0.81] | 2.93 [2.78-2.98] | 54 [0-85] | 0.000 [0.000-0.000] | 1,068,913 | 19 | 95 [95-96] |
+| `/destinations` | Release | 0.90 [0.90-0.90] | 2.18 [2.18-2.18] | 0 [0-0] | 0.000 [0.000-0.000] | 493,640 | 19 | 99 [99-99] |
+| `/guides/rawdah-permit` | Today | 0.81 [0.75-0.81] | 2.91 [2.85-2.91] | 0 [0-77] | 0.000 [0.000-0.000] | 485,088 | 17 | 95 [95-96] |
+| `/guides/rawdah-permit` | Release | 0.90 [0.90-0.96] | 2.18 [2.18-2.28] | 0 [0-0] | 0.000 [0.000-0.000] | 275,817 | 18 | 99 [98-99] |
+| `/` (control) | Today | 0.81 [0.75-0.81] | 5.38 [5.25-5.38] | 10 [0-35] | 0.000 [0.000-0.000] | 1,015,807 | 26 | 80 [80-81] |
+| `/` (control) | Release | 0.90 [0.90-0.96] | 3.30 [3.30-3.36] | 0 [0-0] | 0.000 [0.000-0.000] | 524,562 | 27 | 92 [92-92] |
+| `/visas` (control) | Today | 0.75 [0.75-0.75] | 2.70 [2.70-2.70] | 0 [0-96] | 0.000 [0.000-0.000] | 299,483 | 14 | 96 [96-96] |
+| `/visas` (control) | Release | 0.90 [0.90-0.96] | 2.11 [2.10-2.22] | 0 [0-0] | 0.000 [0.000-0.000] | 215,229 | 14 | 99 [99-99] |
+
+Differences, release minus today (positive means later or heavier):
+
+| Page | First paint | Pairs later | Largest paint | Pairs later | Blocking time | Layout shift | Bytes | Requests | Score |
+|---|---|---|---|---|---|---|---|---|---|
+| `/book/umrah-economy-15` | +111 ms | 5 of 5 | −749 ms | 0 of 5 | −9 ms | 0 | −155,607 | +1 | +5 |
+| `/book/umrah-executive-10` | +150 ms | 5 of 5 | −150 ms | 0 of 5 | 0 ms | 0 | −44,086 | +1 | +1 |
+| `/book/umrah-vip-7` | **+208 ms** | 5 of 5 | −916 ms | 0 of 5 | −1 ms | 0 | −155,632 | +1 | +7 |
+| `/destinations` | +149 ms | 5 of 5 | −750 ms | 0 of 5 | −54 ms | 0 | −575,273 | 0 | +4 |
+| `/guides/rawdah-permit` | +91 ms | 5 of 5 | −734 ms | 0 of 5 | 0 ms | 0 | −209,271 | +1 | +4 |
+| `/` (control) | +90 ms | 5 of 5 | −2,085 ms | 0 of 5 | −10 ms | 0 | −491,245 | +1 | +12 |
+| `/visas` (control) | +154 ms | 5 of 5 | −592 ms | 0 of 5 | 0 ms | 0 | −84,254 | 0 | +3 |
+
+On every page the two copies' first-paint ranges did not overlap, and neither did their largest-paint ranges.
+
+Per-run values, ms (run order):
+
+| Page | Copy | First paint | Largest paint | Blocking time | Layout shift |
+|---|---|---|---|---|---|
+| `/book/umrah-economy-15` | Today | 778, 750, 790, 810, 810 | 3976, 3975, 3976, 4110, 4110 | 8, 0, 54, 9, 12 | 0 in all 5 |
+| `/book/umrah-economy-15` | Release | 901, 902, 900, 902, 901 | 3526, 3227, 3225, 3227, 3226 | 49, 0, 0, 0, 0 | 0 in all 5 |
+| `/book/umrah-executive-10` | Today | 750, 810, 752, 750, 751 | 3825, 3960, 3827, 3825, 3826 | 0, 30, 0, 65, 0 | 0 in all 5 |
+| `/book/umrah-executive-10` | Release | 901, 900, 960, 960, 900 | 3676, 3675, 3735, 3735, 3675 | 0, 0, 0, 2, 0 | 0 in all 5 |
+| `/book/umrah-vip-7` | Today | 810, 750, 752, 780, 751 | 4335, 4200, 4202, 4200, 4201 | 0, 3, 67, 0, 1 | 0 in all 5 |
+| `/book/umrah-vip-7` | Release | 901, 960, 901, 960, 960 | 3226, 3285, 3226, 3285, 3285 | 0, 0, 23, 0, 0 | 0 in all 5 |
+| `/destinations` | Today | 810, 751, 751, 777, 751 | 2985, 2926, 2926, 2776, 2926 | 0, 69, 0, 85, 54 | 0 in all 5 |
+| `/destinations` | Release | 900, 901, 901, 901, 900 | 2175, 2176, 2177, 2177, 2175 | 0 in all 5 | 0 in all 5 |
+| `/guides/rawdah-permit` | Today | 810, 810, 751, 810, 751 | 2910, 2910, 2851, 2910, 2851 | 11, 0, 0, 0, 77 | 0 in all 5 |
+| `/guides/rawdah-permit` | Release | 900, 960, 960, 901, 900 | 2176, 2280, 2280, 2176, 2176 | 0 in all 5 | 0 in all 5 |
+| `/` | Today | 810, 810, 751, 751, 810 | 5385, 5385, 5251, 5251, 5385 | 0, 22, 10, 35, 0 | 0 in all 5 |
+| `/` | Release | 900, 960, 900, 900, 960 | 3300, 3360, 3300, 3300, 3360 | 0 in all 5 | 0 in all 5 |
+| `/visas` | Today | 752, 751, 750, 750, 750 | 2702, 2701, 2700, 2700, 2700 | 0, 96, 0, 0, 0 | 0 in all 5 |
+| `/visas` | Release | 905, 900, 900, 904, 960 | 2109, 2101, 2101, 2108, 2220 | 0 in all 5 | 0 in all 5 |
+
+### Gate
+
+| Page | First paint later than today (limit +200 ms) | Largest paint later than today (limit +100 ms) | Result |
+|---|---|---|---|
+| `/book/umrah-economy-15` | +111 ms | −749 ms | Met |
+| `/book/umrah-executive-10` | +150 ms | −150 ms | Met |
+| `/book/umrah-vip-7` | **+208 ms** | −916 ms | **Not met** (first paint, 8 ms over) |
+| `/destinations` | +149 ms | −750 ms | Met |
+| `/guides/rawdah-permit` | +91 ms | −734 ms | Met |
+| `/` (control) | +90 ms | −2,085 ms | Met |
+| `/visas` (control) | +154 ms | −592 ms | Met |
+| **7 pages** | | | **NOT PASSED** (1 page) |
+
+- **The miss:** three of the five release runs of `/book/umrah-vip-7` gave a first paint of 960 ms and two gave 901 ms, so the median is 0.96 s. Today's runs gave 750 to 810 ms, median 0.75 s. 960 and 900 ms are neighbouring steps of Lighthouse's simulator (see 'Method'); one run on the other step moves the median by about 60 ms.
+- **Extra set** (10:24:42 to 10:26:32, straight afterwards): release first paint 901, 960, 901, 900, 902 ms (median 0.90 s); today 752, 756, 810, 750, 838 ms (median 0.76 s); **+145 ms**, 5 of 5 pairs later. Largest paint 3.23 against 4.20 s (−974 ms). Layout shift 0 in all 5 release runs; today 0.001 in two.
+- **The same page on the earlier builds:** `dfb076e` in the gate set, first-paint median 0.90 s (+91 ms against today). In the third fix round's pairs (`dfb076e` against `539b8b9`, two other local copies), `dfb076e` gave 960 ms in two of five runs and `539b8b9` 900 or 901 ms in all five.
+- **What changed in the files that hold up first paint on this page, against `dfb076e`:** the HTML as Lighthouse counted it, 8,315 to 8,619 B (+304 B, the package card); `site.css` 25,454 to 25,606 B (+152 B). Both copies' `site.css` was the only render-blocking file.
+- **Not established:** whether the 960 ms runs come from the larger files or from the machine load during those pairs (1.15 to 1.70). This note does not decide it.
+
+### Largest-paint element (one saved run per page and copy)
+
+| Page | Today | Final build |
+|---|---|---|
+| `/book/umrah-economy-15` | banner photo `kaaba-card.jpg` (`div#page-book > section.page-hero > div.hero-bg > img`) | banner photo `kaaba-card.avif` (`section.page-hero > div.hero-bg > picture > img`) |
+| `/book/umrah-executive-10` | banner photo `kaaba-card.jpg` (`div#page-book > section.page-hero > div.hero-bg > img`) | banner photo `kaaba-card.jpg` (`div#page-book > section.page-hero > div.hero-bg > img`), the same file: S1 keeps this page's banner a JPEG |
+| `/book/umrah-vip-7` | banner photo `kaaba-card.jpg` (`div#page-book > section.page-hero > div.hero-bg > img`) | banner photo `kaaba-card.avif` (`section.page-hero > div.hero-bg > picture > img`) |
+| `/destinations` | banner photo `madinah.jpg` (`div#page-destinations > section.page-hero > div.hero-bg > img`) | banner photo `madinah.avif` (`section.page-hero > div.hero-bg > picture > img`) |
+| `/guides/rawdah-permit` | banner photo `madinah.jpg` (`div#page-guide-rawdah-permit > section.page-hero > div.hero-bg > img`) | banner photo `madinah.avif` (`section.page-hero > div.hero-bg > picture > img`) |
+| `/` | banner photo `kaaba-hero.jpg` (`div#page-home > section.hero > div.hero-bg > img`) | banner photo `kaaba-hero-960.avif` (`section.hero > div.hero-bg > picture > img`) |
+| `/visas` | banner photo `visa-paris.jpg` (`div#page-visas > section.page-hero > div.hero-bg > img`) | banner photo `visa-paris.avif` (`section.page-hero > div.hero-bg > picture > img`) |
+
+On all 7 pages both copies' largest paint is the banner photograph. The saved runs had no layout shift, except today's `/book/umrah-vip-7` (0.0007, `div.field` in the booking form).
+
+### Against the 11-page measurement of `dfb076e`
+
+Four of these pages were in the 11-page gate set above. Medians, release minus today in each set:
+
+| Page | First paint: dfb076e | First paint: 539b8b9 | Largest paint: dfb076e | Largest paint: 539b8b9 | Layout shift median: dfb076e | 539b8b9 | Bytes: dfb076e | Bytes: 539b8b9 |
+|---|---|---|---|---|---|---|---|---|
+| `/book/umrah-economy-15` | +114 ms | +111 ms | −601 ms | −749 ms | **0.098** (3 of 5 runs) | 0 (0 of 5) | −156,086 | −155,607 |
+| `/book/umrah-vip-7` | +91 ms | **+208 ms** | −1,109 ms | −916 ms | 0 (1 of 5 at 0.093) | 0 (0 of 5) | −156,087 | −155,632 |
+| `/` | +150 ms | +90 ms | −2,024 ms | −2,085 ms | 0 | 0 | −491,396 | −491,245 |
+| `/visas` | +149 ms | +154 ms | −600 ms | −592 ms | 0 | 0 | −84,405 | −84,254 |
+
+- **Today's copy** gave the same bytes in both sets. Its medians moved between sets: first paint on `/` 0.75 then 0.81 s, on `/book/umrah-vip-7` 0.81 then 0.75 s; largest paint on `/book/umrah-economy-15` 3.98 s both times, on `/book/umrah-vip-7` 4.33 then 4.20 s.
+- **The release's medians:** `/book/umrah-economy-15` largest paint 3.38 then 3.23 s, with a narrower spread (3.15-3.58 then 3.23-3.53 s). `/book/umrah-vip-7` 3.23 then 3.29 s (3.15-3.98 then 3.23-3.29 s). `/` and `/visas` within 7 ms.
+- **Bytes against `dfb076e`:** +151 B on `/` and `/visas` (the larger `site.css`), +479 B on `/book/umrah-economy-15` and +455 B on `/book/umrah-vip-7` (`site.css` and the card markup). The 'Later build' section gives +310 and +286 B for these two pages, from two other local copies (8271 and 8272); the cause of the difference was not looked into.
+- **`/book/umrah-executive-10`, `/destinations` and `/guides/rawdah-permit`** were not in the 11-page set. For `/book/umrah-executive-10`, the third fix round's pairs gave `dfb076e` and `539b8b9` the same medians (first paint 0.90 s, largest paint 3.68 s), with a layout shift of 0.098 in two of five `dfb076e` runs.
+- **`/destinations` and `/guides/rawdah-permit`:** their HTML is the same in `dfb076e` and `539b8b9`; only `site.css` differs.
+
+### Not checked in this set
+
+- The other eight pages of the 11-page gate set, on the final build.
+- The live site, HTTP/2, the CDN and TLS; repeat visits with a warm cache; real phones and field data; browsers other than Chromium.
+- Interactions after load, including choosing a package.
+- What made three release runs of `/book/umrah-vip-7` land on the 960 ms step, and what caused the load peak at 10:17.
+
+### Raw data
+
+`$SP/r2/release4/lh/`: `compare.json` (the 70 runs), `COMPARE.md` (the tool's own table), `run.log` (time-stamped pairs), `load.log` (load every 20 s), `procs.log` (busiest processes), `analysis.txt` (the tables above and the saved-run details), `saved/` (14 Lighthouse JSON files) and `extra/book_umrah-vip-7/` (the extra set). Scripts in `$SP/r2/release4/lh-work/`: `run_all.sh` (driver, pause file and `trap`), `wait.log`, `driver.log`, `sampler.sh`, `sampler2.sh`, `saved.mjs`, `nearmiss.mjs`, `analyze.mjs`, `vsb4.mjs`. `$SP` is the session scratchpad named under 'Method'.
+
+Command (run by the driver):
+
+```
+HTTPS_PROXY=http://127.0.0.1:9 LH_DIR=$SP/lh node tool/enterprise_audit/lighthouse_compare.mjs \
+  http://127.0.0.1:8201 http://127.0.0.1:8270 $SP/r2/release4/lh 5 \
+  /book/umrah-economy-15 /book/umrah-executive-10 /book/umrah-vip-7 /destinations /guides/rawdah-permit / /visas
+node $SP/r2/release4/lh-work/saved.mjs $SP/r2/release4/lh/saved <the same 7 pages>   # one kept run per page and copy
+```
 
 ## Later build: the booking pages measured again (third fix round, 4 December 09:15 to 09:20 UTC)
 
