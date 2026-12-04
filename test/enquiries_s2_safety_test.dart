@@ -2,7 +2,8 @@
 /// rows; PLAN-batch-S2-final).
 ///
 /// The lead panel runs against a fake `AdminRepo` handed in through
-/// `adminRepoProvider`. Nothing here touches a database.
+/// `adminRepoProvider`; the campaigns list against pages handed in
+/// through `marketingPagesProvider`. Nothing here touches a database.
 ///
 ///   * T16-T20 G12-P2: department, assignee, payment and documents wait
 ///             for the database and say what happened; the panel stays
@@ -10,6 +11,8 @@
 ///             from what this sitting has already saved.
 ///   * T21     G12-P20: the three inline fields say "Saved", or that the
 ///             change is not confirmed; DEAL VALUE names what was stored.
+///   * T22-T23 G12-P1: a filter with no match is not "No campaigns yet";
+///             the Saudi seed asks first and names what it resets.
 library;
 
 import 'dart:async';
@@ -21,7 +24,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/data/models/marketing_page.dart';
 import 'package:mavensfly/features/admin/admin_leads.dart';
+import 'package:mavensfly/features/admin/admin_marketing.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 
 const _permission =
@@ -293,6 +298,73 @@ void main() {
       // The parse is unchanged (D-5, batch 15); the words are honest.
       expect(repo.calls.single.$3, {'valuePkr': 18500050});
       expect(find.text('Saved as Rs 18,500,050.'), findsOneWidget);
+    });
+  });
+
+  group('the campaigns list (G12-S20)', () {
+    const pages = [
+      MarketingPage(
+          slug: 'saudi-promo-tickets',
+          internalName: 'Saudi Promo Tickets',
+          status: 'published'),
+      MarketingPage(
+          slug: 'umrah-march',
+          internalName: 'Umrah March',
+          status: 'draft'),
+    ];
+
+    Future<void> openList(WidgetTester t, List<MarketingPage> list) async {
+      t.view.physicalSize = const Size(1400, 1000);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(ProviderScope(
+        overrides: [
+          marketingPagesProvider.overrideWith((ref) => Stream.value(list)),
+          campaignRoutingProvider
+              .overrideWith((ref) => Stream.value(const {})),
+          staffSelfProvider.overrideWith((ref) => Stream.value(_me)),
+        ],
+        child: const MaterialApp(
+            home: Scaffold(body: AdminMarketingSection())),
+      ));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('T22 a filter with no match is not "No campaigns yet"',
+        (t) async {
+      await openList(t, pages);
+      await t.tap(find.text('archived'));
+      await t.pumpAndSettle();
+      expect(find.text('No campaigns match this filter'), findsOneWidget);
+      expect(find.text('No campaigns yet'), findsNothing);
+      expect(find.text('Create Saudi Promo campaign'), findsNothing);
+      await t.tap(find.text('Clear filter'));
+      await t.pumpAndSettle();
+      expect(find.text('Umrah March'), findsWidgets);
+      expect(find.text('No campaigns match this filter'), findsNothing);
+    });
+
+    testWidgets('T23 with no campaign at all the seed is offered, asks '
+        'first and names what it resets; Cancel writes nothing', (t) async {
+      await openList(t, const []);
+      expect(find.text('No campaigns yet'), findsOneWidget);
+      await t.tap(find.text('Create Saudi Promo campaign'));
+      await t.pumpAndSettle();
+      expect(find.text('Create the Saudi Promo campaign?'), findsOneWidget);
+      for (final words in [
+        'start and end dates',
+        'views, WhatsApp clicks and leads',
+        'lead routing',
+        'hidden from search engines',
+      ]) {
+        expect(find.textContaining(words), findsOneWidget, reason: words);
+      }
+      // No Firebase app in this test: a write would throw here.
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(find.text('Create the Saudi Promo campaign?'), findsNothing);
+      expect(find.text('No campaigns yet'), findsOneWidget);
     });
   });
 }

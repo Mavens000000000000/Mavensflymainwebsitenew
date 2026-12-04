@@ -89,6 +89,9 @@ class _AdminMarketingSectionState
   /// statement about the campaign, made from a fact about the viewer.
   bool _routingReadable = true;
 
+  /// The Saudi seed is being written: its button waits.
+  bool _seeding = false;
+
   @override
   Widget build(BuildContext context) {
     // Loading must not wear the empty state's clothes: while the CMS
@@ -150,7 +153,23 @@ class _AdminMarketingSectionState
         ]),
         const SizedBox(height: AppSpace.md),
         Expanded(
-          child: visible.isEmpty
+          // A filter with no match is not an empty list (G12-P1). It used
+          // to say "No campaigns yet" and offer to recreate the Saudi
+          // campaign, which resets a live one.
+          child: visible.isEmpty && pages.isNotEmpty
+              ? EmptyState(
+                  icon: Icons.filter_alt_off_outlined,
+                  title: 'No campaigns match this filter',
+                  message: pages.length == 1
+                      ? 'The only campaign is not "$_filter".'
+                      : 'None of the ${pages.length} campaigns is '
+                          '"$_filter".',
+                  action: OutlinedButton(
+                    onPressed: () => setState(() => _filter = 'all'),
+                    child: const Text('Clear filter'),
+                  ),
+                )
+              : visible.isEmpty
               ? EmptyState(
                   icon: Icons.campaign_outlined,
                   title: 'No campaigns yet',
@@ -160,8 +179,12 @@ class _AdminMarketingSectionState
                   action: _canManage
                       ? FilledButton.icon(
                           icon: const Icon(Icons.add, size: 17),
-                          label: const Text('Create Saudi Promo campaign'),
-                          onPressed: () => _createSaudiSeed(context),
+                          label: Text(_seeding
+                              ? 'Creating…'
+                              : 'Create Saudi Promo campaign'),
+                          onPressed: _seeding
+                              ? null
+                              : () => _createSaudiSeed(context),
                         )
                       : null,
                 )
@@ -553,6 +576,27 @@ class _AdminMarketingSectionState
   }
 
   Future<void> _createSaudiSeed(BuildContext context) async {
+    if (_seeding) return;
+    // Asks first, and names everything the write resets when the
+    // campaign already exists (G12-P1). Whether it should refuse instead
+    // is the owner's open question BF-75: until then it still writes
+    // after a yes.
+    final go = await confirmDialog(context,
+        title: 'Create the Saudi Promo campaign?',
+        message: 'This publishes the built-in Saudi Promo Tickets campaign '
+            'at /promo/saudi-promo-tickets at once. If that campaign '
+            'already exists it is reset: its content, its status '
+            '(published), its start and end dates (cleared), its views, '
+            'WhatsApp clicks and leads (set to 0), and its lead routing '
+            '(department, assignees, suppliers, sheet, margin and reply '
+            'deadline cleared, sending to no supplier). It is also hidden '
+            'from search engines.',
+        confirmLabel: 'Create and publish',
+        cancelLabel: 'Cancel',
+        focusCancel: true,
+        destructive: false);
+    if (!go || !mounted) return;
+    setState(() => _seeding = true);
     // `_index` in the same batch as the page.
     //
     // The seed wrote only the campaign document, so the slug never
@@ -609,7 +653,10 @@ class _AdminMarketingSectionState
             'slugs': FieldValue.arrayUnion(['saudi-promo-tickets']),
             'updatedAt': DateTime.now().toUtc().toIso8601String(),
           }, SetOptions(merge: true)))
-        .commit();
+        .commit()
+        .whenComplete(() {
+      if (mounted) setState(() => _seeding = false);
+    });
   }
 
   void _edit(BuildContext context, MarketingPage? existing) {
