@@ -5,7 +5,10 @@ branch deploys it (Coolify builds the Dockerfile, Cloudflare is in front).
 
 The owner gave the go-ahead on 3 December 2026 ("Go live: Yes, push to main") and, the same day,
 approved the two button repairs, the three small repairs, the email repair and the Hajj page note,
-which form step 3. See the release log at the end of this file for what is live.
+which form step 3. Design round 2 (the eight proposals C1 to C7 and S1, four small follow-ups and a
+phone hint), approved the same evening, is step 4: the owner gave its go-live on 4 December 2026
+("GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"). See the release log at the end of this file for
+what is live.
 
 ## What goes live, in order
 
@@ -15,6 +18,7 @@ which form step 3. See the release log at the end of this file for what is live.
 | 1 | `claude/release-1-lceb3b` | `dadd9e1` | Release 1: the invisible fixes and the bug fixes A1 to A6, with the forms correction found in review. Pages reference `?v=20261203`. |
 | 2 | `claude/release-2-lceb3b` | `e513f39` | Release 2: the approved design B1 (Option A) and B2 to B5 on all 168 pages, and gzip level 6. Pages reference `?v=20261203.2`. |
 | 3 | `claude/release-3-lceb3b` | `05b058f` | Release 3: the repairs the owner approved on 3 December: Copy buttons on the 19 visa application pages, the booking form's address guard, visa links on 15 destination guides, six old addresses redirected, +92 numbers on four enquiry forms, the email field on the visa forms, and the dated note on the Hajj page. Pages reference `?v=20261203.3`. |
+| 4 | `claude/release-4-lceb3b` | `539b8b9` | Release 4, design round 2: the seven design proposals C1 to C7 and the speed proposal S1, the four small follow-ups from the release review (f1) and the phone hint on the four quick enquiry forms (f2), all approved on 3 December. 187 files: the 167 pages and the not-found page, `site.css`, three changed scripts (`main.js`, `group-e.js`, `mf-plan.js`) and one new (`r2-c2.js`, C2's filter box), 13 new picture files (11 AVIF, 2 WebP) and `nginx.conf`; nothing deleted. Built by `tool/enterprise_audit/design/round2/build_release.sh`; its checks are in `round2/COMBINE-CHECKLIST.md`. Pages reference `?v=20261203.4`. |
 
 ## Why step 0 exists
 
@@ -58,10 +62,17 @@ git merge --no-ff origin/claude/release-3-lceb3b -m "Release 3: repairs approved
 git diff --exit-code HEAD origin/claude/release-3-lceb3b      # must print nothing
 git push origin HEAD:main
 # wait until the live home page references site.css?v=20261203.3 on six polls in a row
+
+# Step 4 (4 December; origin/main was c00bbbf)
+git merge --no-ff origin/claude/release-4-lceb3b -m "Release 4: round 2 (C1 to C7 and S1, the four small repairs and the phone hint)"
+git diff --exit-code HEAD origin/claude/release-4-lceb3b      # must print nothing
+git push origin HEAD:main
+# wait until the live home page references site.css?v=20261203.4 on six polls in a row
 ```
 
-All three merges were rehearsed in a throwaway clone: no conflict, and each resulting tree is
-identical to its branch.
+The first three merges were rehearsed in a throwaway clone: no conflict, and each resulting tree is
+identical to its branch. Step 4's merge commit `496c0a0` has exactly the tree of `539b8b9` (the
+`git diff` line printed nothing).
 
 ## Rules while a deploy is in progress
 
@@ -82,6 +93,12 @@ identical to its branch.
   for byte the file in the release branch.
 - Step 2: the home page contains `class="hero p-hero"`; every page has the new menu and footer;
   `site.css?v=20261203.2` is byte for byte the file in the release branch.
+- Step 4: `python3 tool/enterprise_audit/verify_release.py <site clone> c00bbbf 539b8b9 20261203.4 <out.json>`
+  (GET and HEAD only) compares every changed file with the release branch byte for byte (the
+  not-found page through an unknown address; `/nginx.conf` must answer 404), requests every page and
+  the six old addresses, counts the six security headers, reads the cache rule for this release's
+  version and another, and checks that the AVIF and WebP pictures are served as `image/avif` and
+  `image/webp`.
 - One thing only the owner can do: make one real test booking on the live site after step 1. The
   screen must say "Sending your booking…" and then "Booking received!" with a reference, and the
   booking must be in the staff console. Every save in testing was simulated; the real database was
@@ -92,6 +109,7 @@ identical to its branch.
 Each step is one commit on `main` and is undone with one revert. Order matters.
 
 ```bash
+git revert -m 1 <merge commit of step 4>     # back to release 3 exactly
 git revert -m 1 <merge commit of step 3>     # back to release 2 exactly
 git revert -m 1 <merge commit of step 2>     # back to release 1 exactly
 git revert -m 1 <merge commit of step 1>     # back to step 0 exactly (only after step 2 is undone)
@@ -131,8 +149,9 @@ Not tested, and why:
 
 ## Release log
 
-All times UTC on 3 December 2026 (Lahore is five hours ahead). "Steady" means the new pages were
-served on six polls in a row, ten seconds apart; the site answered 200 on every poll.
+All times UTC (Lahore is five hours ahead): steps 0 to 3 on 3 December 2026, step 4 on 4 December
+2026. "Steady" means the new pages were served on six polls in a row, ten seconds apart; the site
+answered 200 on every poll.
 
 | Step | Pushed | First seen live | Steady | Commit on `main` | Verified on the live site |
 |---|---|---|---|---|---|
@@ -140,31 +159,57 @@ served on six polls in a row, ten seconds apart; the site answered 200 on every 
 | 1 release 1 | 06:36:29 | 06:36:56 | 06:37:49 | `f30e1bc` (merge) | 21 pages and 16 versioned stylesheets and scripts byte-identical to the reviewed release; six security headers present once each; `/nginx.conf` 404; redirects in one step; `X-Robots-Tag` on the form pages only; fonts served with a one-year cache; another release's version answered `no-store`. 0 problems. |
 | 2 release 2 (design) | 07:00:33 | 07:01:19 | 07:02:11 | `2760f15` (merge) | 21 pages and 16 versioned stylesheets and scripts byte-identical to the reviewed release; the home page carries the new first screen, the new footer and the three menu groups; 19 visa cards link to their country page; the stylesheet travels as 12.3 KB; all 168 pages requested, none with an unexpected status. 0 problems. |
 | 3 release 3 (repairs) | 07:03:34 | 07:03:55 | 07:04:47 | `c00bbbf` (merge) | 21 pages, 16 versioned files and 11 further changed files byte-identical to the reviewed release; the six old addresses redirect in one step; the Hajj note is on the page; a destination guide's visa link opens the country page; all 168 pages requested. 0 problems. |
+| 4 release 4 (design round 2), 4 December | 12:28:01 | 12:29:07 | 12:30:00 | `496c0a0` (merge) | The 186 changed files that visitors load byte-identical to the reviewed release (stylesheet and scripts asked with `?v=20261203.4`; the not-found page through an unknown address); the changed `nginx.conf` not served (404) and in effect (see the cache rule); all 173 page addresses of the release requested: 167 answer 200 and the six old addresses forward in one step (301) to the right page; six security headers present once each; this release's stylesheet answered `public, max-age=86400`, another version `no-store`; the 11 AVIF pictures served as `image/avif` and the 2 WebP logos as `image/webp`. 0 problems. Evidence: `evidence/round2/release4-live-check.json` and `release4-go-live-polls.txt`. |
 
-Each deploy took 21 to 37 seconds from push to first sight, and the site answered 200 on every poll.
+Steps 0 to 3 took 21 to 37 seconds from push to first sight and step 4 took 66 seconds; the site
+answered 200 on every poll.
 
 Independent review before release: release 1, three reviewers plus a final re-check; release 2, four
 reviewers, a re-check by three and a final acceptance; release 3, one reviewer on all seven repairs
-and the release mechanics. None found a blocking problem in what was released; what they did find
-was corrected first (see `fixes/README.md`).
+and the release mechanics; release 4, three rounds of release checks by independent checkers on the
+combined build, with every problem they found fixed in the owning script and checked again
+(`round2/COMBINE-CHECKLIST.md`), and a lab speed check against the live site of the day
+(`evidence/round2/release-candidate-speed.md`). None found a blocking problem in what was released;
+what they did find was corrected first (see `fixes/README.md` and the checklist).
 
-Known and accepted, from the last reviews (none blocks; all are candidates for the next batch):
+Known and accepted, from the reviews of 3 December (none blocks; release 4 repaired the first and
+the third, and the hint of the second):
 
 - A Copy button tapped twice within two seconds keeps the label "Copied" until the page reloads.
+  Repaired in release 4.
 - The phone check on the four enquiry forms is the booking form's rule, "at least ten digits": it
-  accepts some things that are not phone numbers, and its hint still shows only the local format.
-- The email check accepts a few malformed addresses (two @ signs, a trailing dot).
+  accepts some things that are not phone numbers. Its hint showed only the local format; since
+  release 4 it reads "03xx xxxxxxx or +92 3xx xxxxxxx", as on the booking form.
+- The email check accepts a few malformed addresses (two @ signs, a trailing dot). Repaired in
+  release 4.
 - On a phone held sideways the home page buttons are below the first screen (older, improved).
 - The Hajj page's own text still states the deadline in four places; only the dated note is new.
 
+Known and accepted in release 4 (shown to the owner on the release page before the go-live):
+
+- In the lab, the first text appears 0.09 to 0.21 seconds later on every page measured, because the
+  shared stylesheet grows from about 12 KB to 25 KB as sent. `/book/umrah-vip-7` measured +0.208 s
+  in the gate's set (8 ms over the 0.2 s limit) and +0.145 s in a repeat set. The main picture came
+  sooner on 13 of the 14 pages measured and 0.08 s later on `/package/umrah-economy-15`.
+- On `/book/umrah-economy-15` and `/book/umrah-vip-7`, switching the Package list to Executive Umrah
+  downloads the Kaaba photograph a second time (about 218 KB, once per visit).
+- The visa forms' duration list (`#avTier`) keeps 15 px text, because at 16 px its labels lost the
+  price's last digit on 360 to 412 px phones; iPhones still zoom into that one list, as before.
+- Banner introductions avoid a last word alone only in browsers that support `text-wrap: pretty`.
+- Every browser check of release 4 ran in Chromium; no real phone and no Safari.
+
 Still to confirm by the owner: one real test booking (see above).
 
-## Undo, with today's commits
+## Undo, with the commits of 3 and 4 December
 
 ```bash
-git revert -m 1 c00bbbf    # undo the repairs: back to the design release exactly
+git revert -m 1 496c0a0    # undo design round 2: back to the repairs release exactly
+git revert -m 1 c00bbbf    # then the repairs: back to the design release exactly
 git revert -m 1 2760f15    # then the design: back to release 1 exactly
 git revert -m 1 f30e1bc    # then release 1: back to the server rule only
 git revert d1f20fd         # then the server rule: back to the site of 28 November
 git push origin HEAD:main
 ```
+
+The first line was rehearsed on 4 December in a throwaway copy: after it, the tree is exactly
+`c00bbbf`. Release 4 deleted no file, so everything the earlier pages use is still on the site.

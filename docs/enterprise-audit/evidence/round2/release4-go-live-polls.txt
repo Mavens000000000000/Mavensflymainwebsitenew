@@ -1,0 +1,24 @@
+Release 4 (design round 2) going live, 4 December 2026, times UTC (Lahore +5 h).
+Push of the merge commit to MavensflyHTML main, then the live home page polled every ~10 s
+(GET https://mavensflytravel.com/ ; status and the stylesheet version the page references).
+Read-only: GET only.
+
+To https://github.com/Mavens000000000000/mavensflyhtml
+   c00bbbf..496c0a0  HEAD -> main
+pushed at 12:28:01
+origin/main now: 496c0a0
+12:28:03 200 site.css?v=20261203.3
+12:28:14 200 site.css?v=20261203.3
+12:28:25 200 site.css?v=20261203.3
+12:28:35 200 site.css?v=20261203.3
+12:28:46 200 site.css?v=20261203.3
+12:28:57 200 site.css?v=20261203.3
+12:29:07 200 site.css?v=20261203.4
+12:29:18 200 site.css?v=20261203.4
+12:29:28 200 site.css?v=20261203.4
+12:29:39 200 site.css?v=20261203.4
+12:29:50 200 site.css?v=20261203.4
+12:30:00 200 site.css?v=20261203.4
+first seen live 12:29:07, steady at 12:30:00
+
+Spot check at 12:33:53: / 200, /umrah-packages 200, /book/umrah-economy-15 200; the home page references site.css?v=20261203.4.

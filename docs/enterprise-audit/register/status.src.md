@@ -1,6 +1,6 @@
 # MavensFLY Travel & Tours — status report
 
-3 December 2026.
+4 December 2026.
 
 The 21 items your brief asks the final report to cover, in your order and with your words for status: Completed, Tested, Deployed, Awaiting approval, Not started, Blocked.
 
@@ -34,15 +34,17 @@ One: the Umrah visa form that saves nothing ({{A01-01}}). {{count:High}} finding
 
 Five proposals (B1 to B5) built as a working prototype, plus the six visible bug fixes (A1 to A6). Each is shown today beside proposed at phone, tablet and desktop width, with what changes, why, and what it does for the customer, the brand, search and existing functions.
 
-Second round, 3 December: seven design proposals (C1 to C7: inner-page banners, the Umrah packages page, the phone bottom bar, easier reading on laptops, price tables on phones, forms on phones, package pages) and one speed proposal (S1: the same photographs and logo as lighter files). Each was built on its own copy of the site and checked by a reviewer who did not build it. Seven were found ready; C2's second check said not ready, because C2 then loaded a style file of its own, and that file is now gone: C2's and C7's styles moved into the shared style file, with every page's look proven unchanged. After the pack was published, other reviewers read every sentence in it against the checks and found 135 points that were wrong, misleading or missing; all were corrected and the corrections checked again. All eight were also combined on one copy and re-tested (336 page views: no sideways scrolling, no script error, no failed request). Measured in the lab with all eight together, the main picture came 0.6 to 2.1 seconds sooner on 4 of 6 pages and the first text about 0.1 to 0.15 seconds later on all 6. 168 screenshots in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj).
+Second round, 3 December: seven design proposals (C1 to C7: inner-page banners, the Umrah packages page, the phone bottom bar, easier reading on laptops, price tables on phones, forms on phones, package pages) and one speed proposal (S1: the same photographs and logo as lighter files). Each was built on its own copy of the site and checked by a reviewer who did not build it. Seven were found ready; C2's second check said not ready, because C2 then loaded a style file of its own, and that file is now gone: C2's and C7's styles moved into the shared style file, with every page's look proven unchanged. After the pack was published, other reviewers read every sentence in it against the checks and found 135 points that were wrong, misleading or missing; all were corrected and the corrections checked again. All eight were also combined on one copy and re-tested (336 page views: no sideways scrolling, no script error, no failed request). Measured in the lab with all eight together, the main picture came 0.6 to 2.1 seconds sooner on 4 of 6 pages and the first text about 0.1 to 0.15 seconds later on all 6. 168 screenshots in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj). You approved all eight on 3 December, and they went live on 4 December.
 
 ## 7. Design improvements approved — Completed
 
-All five, on 3 December: B1 as Option A, and B2 to B5. The six visible bug fixes A1 to A6 were approved the same day. The eight round 2 proposals wait for your decision in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj).
+All five, on 3 December: B1 as Option A, and B2 to B5. The six visible bug fixes A1 to A6 were approved the same day. The eight round 2 proposals (C1 to C7 and S1) were approved on 3 December in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj), with four small repairs and a phone hint.
 
 ## 8. Design improvements implemented — Deployed
 
 Live on all 168 pages since 3 December (release 2), built from the approved prototype and checked by independent reviewers in four rounds. The final screenshots are in the [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um). The reviews found a real fault in my prototype, a phone menu that could not be scrolled on short screens, and several smaller slips. All are corrected and listed in the pack under each item.
+
+The second round, C1 to C7 and S1, has been live since 4 December (release 4). The combined build was checked in three rounds before release; what changed during those checks is on the [Round 2 release page](https://claude.ai/artifact/LFJbVfhN58zmskZjVvxYAs). After the release, all 186 changed files that visitors load were compared on the live site with the checked build: all identical; the new server settings were in effect.
 
 ## 9. Technical SEO improvements — Deployed
 
@@ -83,7 +85,7 @@ The site is already fully pre-rendered: every one of the 168 pages is complete H
 
 Measured on the live site before the releases (2 December) and after them (3 December), on the same 16 pages. Every page is faster: the score went from 71 to 85 up to 79 to 98, the first paint from as much as 3.0 seconds to about 1.0, and the main picture from 3.9 to 7.0 seconds down to 2.2 to 3.7.
 
-Nine pages now show their main picture within 2.5 seconds; before, none did. The seven that do not are the pages with the heaviest banner photographs. Lighter versions of the same photographs are the next step, for your approval.
+Nine pages then showed their main picture within 2.5 seconds; before, none did. The seven that did not were the pages with the heaviest banner photographs. Lighter versions of the same photographs went live on 4 December (S1). In the lab before that release, on local copies, the main picture came sooner on 13 of the 14 pages tried, by up to 2.1 seconds, and the first text 0.09 to 0.21 seconds later on every page, because the shared style file roughly doubled. The live site has not been measured again since.
 
 The booking form’s search score reads 69 in this run. That is intended: release 1 keeps the booking and application forms out of search results.
 
@@ -157,9 +159,9 @@ Findings: {{A08-16}}
 
 ## 20. Pending approvals — Awaiting approval
 
-Nothing in the first [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) is waiting: you answered every item on 3 December and all of it is live.
+Nothing in the first [approval pack](https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um) or the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj) is waiting: you answered every item, and all of it is live. Only the optional package facts in the round 2 pack are still yours to send.
 
-Waiting for you now: the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj) (the eight proposals, four small follow-ups from the release review, a phone number hint on four enquiry forms, nine optional package facts, and how the approved proposals go live); one real test booking; the staff console redesign plan on its own [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv); and the facts and choices under Your decisions. One of those decisions now also holds up the staff console: its deploy pipeline would publish database rules that have not been published since 2 October (see Database rules and backups).
+Waiting for you now: one real test booking; the 21 staff console questions that had no recommended answer, on its [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv); and the facts and choices under Your decisions. You approved the console plan on 3 December; its batches are being built and checked away from the live console, and none reaches the live console before the database rules its deploy pipeline would publish (unpublished since 2 October) are compared with the live ones and tested away from the live database, which needs your Firebase access (see Database rules and backups).
 
 ## 21. Future 30-day roadmap — Completed
 
@@ -178,11 +180,12 @@ Written. See Roadmap: weeks 2 to 5.
 | Deployed | Release 1: invisible fixes and bug fixes A1 to A6. Live 3 December, 11:37 Lahore time. |
 | Deployed | Release 2: the approved design on all 168 pages. Live 3 December, 12:01. |
 | Deployed | Release 3: the two button repairs, the three small repairs, the email field and the Hajj note. Live 3 December, 12:04. |
+| Deployed | Release 4: design round 2 (C1 to C7 and S1), the four small repairs and the phone hint. Live 4 December, 5:29 pm Lahore time. |
 | Awaiting approval | One real test booking by you on the live site. |
-| Awaiting approval | Second design round: seven design proposals and one speed proposal, each independently checked, in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj). |
-| Awaiting approval | Four small follow-ups from the release review (the Copy label after a double tap, no “Copied” when nothing was copied, a stricter email check, the “&amp;” in the Short Umrah page’s WhatsApp message): tested on a branch, in the round 2 pack. |
+| Deployed | Second design round: seven design proposals and one speed proposal, each independently checked, approved in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj) and live since 4 December (release 4). |
+| Deployed | Four small follow-ups from the release review (the Copy label after a double tap, no “Copied” when nothing was copied, a stricter email check, the “&amp;” in the Short Umrah page’s WhatsApp message): live since 4 December (release 4). |
 | Not started | Content corrections that need your facts: year, Hajj page, policies, fees, registration number. |
 | Blocked | Search Console, Analytics, Tag Manager, Business Profile, Cloudflare: no access. |
 | Blocked | Database rules and backups: need your explicit go-ahead and your Firebase account. |
 | Completed | Staff console redesign, step 1 (your separate brief): audit of every admin screen. 369 screens, dialogs and panels; 855 problems, 48 of them blockers; five work flows mapped end to end; 160 questions about business rules that look odd but may be intended; 172 behaviours that must be kept. Each screen group and each flow study was re-read against the code by a second reviewer. Nothing in the console was changed. It confirms in detail one finding of this report ({{A05-04}}): prices and words staff change in the console’s catalogue screens never reach mavensflytravel.com, though those screens say “Saved — live now”; they show only on the old copies of the site ({{A05-12}}). |
-| Awaiting approval | Staff console redesign, step 2: the screen-by-screen plan, in 65 small batches, on its own [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv), with the questions that must be answered before work starts. Nothing is built before you approve it. |
+| In progress | Staff console redesign, step 2: the screen-by-screen plan, in 65 small batches, on its own [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv). You approved it on 3 December, taking every recommended answer; 21 questions without a recommendation stay open and hold only the items the page names. The first batches (the camera and the safety repairs) are built and checked on a working branch; nothing in the live console has changed. |

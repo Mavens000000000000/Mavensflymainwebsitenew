@@ -20,12 +20,13 @@ ALL_RECHECKED = ALL_IN and N_RECHECKED == N_AGENTS
 PACK = "https://claude.ai/artifact/P3Wg7BS51LYBVf4t9tD3um"
 PACK2 = "https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj"
 CONSOLE = "https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv"
-DATE = "3 December 2026"
+DATE = "4 December 2026"
 PAGES_AUDITED = 168
 INTRO = ("One report for the whole public website: what was checked, what is wrong, what is already repaired and what needs you. "
-         "**Everything you approved went live on 3 December 2026:** the invisible fixes, the bug fixes A1 to A6, the design B1 to B5 and the "
-         "repairs. Each step was checked on the live site, file by file, before the next. Two things wait for you: a real test booking, and your "
-         f"answers in the [design round 2 pack]({PACK2}) (see Status).")
+         "**Everything you approved is live:** the invisible fixes, the bug fixes A1 to A6, the design B1 to B5 and the repairs since 3 December "
+         "2026, and the second design round (C1 to C7, the lighter photographs S1, four small repairs and a phone hint) since 4 December. Each "
+         "step was checked on the live site, file by file. What waits for you: a real test booking, the open questions of the staff console "
+         "redesign, and the facts under Your decisions (see Status).")
 
 # ---------------------------------------------------------------------------- summary
 VERDICT = [
@@ -79,9 +80,10 @@ TOP = [
      "refs": ["A17-03", "A05-18", "A05-10", "A05-03", "A05-04", "A05-91"]},
     {"title": "Phones on slow data wait for the main picture",
      "text": "Before the releases the main picture arrived in 3.9 to 7.0 seconds on a simulated slow phone, against a target of 2.5. Measured again "
-             "on the live site after the releases, it arrives in 2.2 to 3.7 seconds, and 9 of the 16 pages tested now meet the target. The 7 that do "
-             "not open with the heaviest photographs (the home photograph alone is 315 KB). Lighter versions of the same photographs are built, "
-             "tested and measured, and wait for your approval as S1 in the round 2 pack.",
+             "on the live site after the releases of 3 December, it arrived in 2.2 to 3.7 seconds, and 9 of the 16 pages tested met the target. The 7 "
+             "that did not opened with the heaviest photographs (the home photograph alone was 315 KB). Lighter versions of the same photographs "
+             "went live on 4 December (S1 in design round 2). Measured in the lab before that release, the main picture came sooner on 13 of the 14 "
+             "pages tried, by up to 2.1 seconds, and the first text 0.09 to 0.21 seconds later; the live site has not been measured again since.",
      "refs": ["A06-03", "A06-01"]},
 ]
 
@@ -100,7 +102,9 @@ KEEP = [
 
 DONE_INTRO = (f"On 3 December you approved everything in the [approval pack]({PACK}) and gave the go-ahead to change the live site. It went "
               f"out the same day in four steps, each compared with the reviewed release on the live site, file by file, before the next: a server "
-              f"rule at 11:32 Lahore time, the fixes at 11:37, the design at 12:01 and the repairs at 12:04. The site stayed up throughout.")
+              f"rule at 11:32 Lahore time, the fixes at 11:37, the design at 12:01 and the repairs at 12:04. The site stayed up throughout. "
+              f"That evening you approved the second design round in the [round 2 pack]({PACK2}), and on 4 December you gave the go-live: it went "
+              f"live at 5:29 pm Lahore time and was checked on the live site in the same way.")
 DONE = [
     {"title": "Invisible technical fixes", "status": "Deployed",
      "text": "Live since 3 December (release 1). Eight commits covering eleven findings a visitor cannot see: security headers, one-step redirects, forms kept out of Google again, a "
@@ -126,6 +130,17 @@ DONE = [
     {"title": "A dated note on the Hajj page", "status": "Deployed",
      "text": "One line saying the 30 November deadline has passed, approved by you and live since 3 December (release 3). The page’s own text "
              "about the deadline is unchanged and still needs the facts from you."},
+    {"title": "Design round 2 (C1 to C7 and S1)", "status": "Deployed",
+     "text": "Approved by you on 3 December and live since 4 December (release 4): shorter inner-page banners with one clear WhatsApp button "
+             "(C1), the Umrah packages page with the three packages first (C2), WhatsApp and Call in one tap on phones (C3), easier reading on "
+             "laptops (C4), price tables that fit a phone (C5), forms that fit the phone and stop iPhones zooming, except one list on the visa "
+             "forms (C6), package pages with the price where you look first (C7), and the same photographs and logo as lighter files (S1). The "
+             "combined build went through three rounds of independent release checks. On the live site afterwards, all 186 changed files that "
+             "visitors load were identical to the checked build, and the new server settings were in effect."},
+    {"title": "Four small repairs and the phone hint", "status": "Deployed",
+     "text": "Live since 4 December (release 4): the Copy label after a double tap, no “Copied” when nothing was copied, a stricter email "
+             "check, and the “&amp;” in the Short Umrah page’s WhatsApp message; and on the four quick enquiry forms the hint "
+             "“03xx xxxxxxx or +92 3xx xxxxxxx”, as on the booking form."},
 ]
 
 LIMITS_INTRO = "I say what I could not see instead of guessing. Each of these needs access or facts only you hold."
@@ -222,10 +237,9 @@ ROADMAP = [
          {"status": "Deployed", "text": "B5 · Visa cards that open the country page.", "refs": ["A03-05"]},
          {"status": "Completed", "text": "Built on a branch from the approved prototype, checked by independent reviewers in three rounds, final screenshots in the approval pack."},
          {"status": "Deployed", "text": "Released on 3 December after your go-ahead: fixes first, then the design, then the repairs, each verified on the live site."},
-         {"status": "Awaiting approval", "text": f"Second design round: seven design proposals (C1 to C7) and one speed proposal (S1), each built on its own "
-                                                 f"copy of the site and checked by an independent reviewer, and all eight combined cleanly on one copy (with all eight, the main "
-                                                 f"picture came sooner on most pages measured and the first text about 0.1 seconds later). Shown "
-                                                 f"today beside proposed in the [round 2 pack]({PACK2}). Nothing from it goes live without your approval."},
+         {"status": "Deployed", "text": f"Second design round: seven design proposals (C1 to C7) and one speed proposal (S1), each built on its own "
+                                        f"copy of the site and checked by an independent reviewer, approved by you on 3 December in the "
+                                        f"[round 2 pack]({PACK2}), combined on one copy, checked in three rounds and live since 4 December (release 4)."},
      ]},
     {"day": 5, "title": "Search, answers and content", "status": "Not started",
      "goal": "Correct the facts customers and search engines read. Almost every task here needs a fact from you.",
@@ -250,23 +264,27 @@ ROADMAP = [
     {"day": 6, "title": "Speed and quality control", "status": "In progress",
      "goal": "Make phones on slow data see the page sooner, and prove nothing broke.",
      "tasks": [
-         {"status": "Awaiting approval", "text": "Lighter photographs in the right sizes and formats; lighter logo files.", "refs": ["A06-01", "A06-04"],
-          "need": f"Built and tested as S1 in the [round 2 pack]({PACK2}): needs your approval of the pictures."},
+         {"status": "Deployed", "text": "Lighter photographs in the right sizes and formats; lighter logo files.", "refs": ["A06-01", "A06-04"],
+          "need": "Live since 4 December (S1 in design round 2). Still open: each photograph except the Kaaba banner comes in one size."},
          {"status": "Not started", "text": "Longer caching with versioned file names, so returning visitors load nothing twice.", "refs": ["A06-08"]},
-         {"status": "Awaiting approval", "text": "Phone layout repairs: booking form wider than the screen, form text that makes iPhones zoom.",
-          "refs": ["A03-13", "A16-04"], "need": f"Built and tested as C6 in the [round 2 pack]({PACK2}): needs your approval."},
+         {"status": "Deployed", "text": "Phone layout repairs: booking form wider than the screen, form text that makes iPhones zoom.",
+          "refs": ["A03-13", "A16-04"], "need": "Live since 4 December (C6 in design round 2). One list still makes iPhones zoom: the visa forms’ "
+                                                "duration list stays 15 px, because at 16 px its labels lost the price’s last digit."},
          {"status": "Deployed", "text": "Footer text touching the edge of the phone screen: the new footer keeps at least 16 px clear of both edges (release 2).",
           "refs": ["A04-05"]},
          {"status": "Not started", "text": "A 20-minute release checklist built from the 62 scripted checks.", "refs": ["AQC-07"]},
-         {"status": "Not started", "text": "Speed measured again on the same pages with the same settings, before and after."},
+         {"status": "In progress", "text": "Speed measured again on the same pages with the same settings, before and after: done on the live "
+                                           "site after the releases of 3 December; to repeat now that design round 2 is live."},
      ]},
-    {"day": 7, "title": "Review and release", "status": "Not started",
+    {"day": 7, "title": "Review and release", "status": "In progress",
      "goal": "Release only what you approved, and only if no critical problem is open.",
      "tasks": [
-         {"status": "Not started", "text": "Final regression: every page before and after, forms on a local copy, no new error."},
-         {"status": "Not started", "text": "Release in order: invisible fixes, button repairs, approved visible fixes, approved design.",
-          "need": "Needs you: the go-ahead for each."},
-         {"status": "Not started", "text": "After release: live server check, sitemap resubmitted, key pages re-read, first week of counting watched."},
+         {"status": "Completed", "text": "Final regression before each release: every page before and after, forms on a local copy, no new error "
+                                         "(four releases, 3 and 4 December)."},
+         {"status": "Deployed", "text": "Released in order, each after your go-ahead: the invisible fixes and bug fixes, the design and the repairs "
+                                        "on 3 December, then design round 2 on 4 December."},
+         {"status": "Partly done", "text": "After release: live server check, sitemap resubmitted, key pages re-read, first week of counting watched.",
+          "need": "The live check was done after every release. The rest needs your Google account."},
          {"status": "Not started", "text": "Final report with before-and-after figures."},
      ]},
 ]
@@ -310,8 +328,10 @@ ROADMAP30 = [
          {"status": "Not started", "text": "Stop others sending email in your name (DMARC), and get an alert when the site or a form stops working.", "refs": ["A17-08", "A05-17"]},
          {"status": "Completed", "text": "Staff console redesign (your separate brief), step 1: every admin screen audited (369 screens, dialogs and panels; "
                                          "855 problems). Nothing in the console was changed."},
-         {"status": "Awaiting approval", "text": f"Staff console redesign, step 2: the screen-by-screen plan, 65 small batches, on its own "
-                                               f"[approval page]({CONSOLE}). Nothing in the console changes before you answer it."},
+         {"status": "In progress", "text": f"Staff console redesign, step 2: the screen-by-screen plan, 65 small batches, on its own "
+                                         f"[approval page]({CONSOLE}), approved by you on 3 December. The batches are built and checked on a "
+                                         f"working branch, away from the live console; none goes live before the database-rules comparison "
+                                         f"and your approval of each release."},
      ]},
 ]
 
@@ -479,15 +499,21 @@ STATUS = [
               f"reviewers read every sentence in it against the checks and found 135 points that were wrong, misleading or missing; all were corrected "
               f"and the corrections checked again. All eight were also combined on one copy and re-tested (336 page views: no sideways scrolling, "
               f"no script error, no failed request). Measured in the lab with all eight together, the main picture came 0.6 to 2.1 seconds sooner "
-              f"on 4 of 6 pages and the first text about 0.1 to 0.15 seconds later on all 6. 168 screenshots in the [round 2 pack]({PACK2})."]},
+              f"on 4 of 6 pages and the first text about 0.1 to 0.15 seconds later on all 6. 168 screenshots in the [round 2 pack]({PACK2}). "
+              f"You approved all eight on 3 December, and they went live on 4 December."]},
     {"n": 7, "title": "Design improvements approved", "status": "Completed",
      "text": ["All five, on 3 December: B1 as Option A, and B2 to B5. The six visible bug fixes A1 to A6 were approved the same day. "
-              f"The eight round 2 proposals wait for your decision in the [round 2 pack]({PACK2})."]},
+              f"The eight round 2 proposals (C1 to C7 and S1) were approved on 3 December in the [round 2 pack]({PACK2}), with four small "
+              f"repairs and a phone hint."]},
     {"n": 8, "title": "Design improvements implemented", "status": "Deployed",
      "text": [f"Live on all 168 pages since 3 December (release 2), built from the approved prototype and checked by independent reviewers in four "
               f"rounds. The final screenshots are in the [approval pack]({PACK}). "
               "The reviews found a real fault in my prototype, a phone menu that could not be scrolled on short screens, and several smaller "
-              "slips. All are corrected and listed in the pack under each item."]},
+              "slips. All are corrected and listed in the pack under each item.",
+              "The second round, C1 to C7 and S1, has been live since 4 December (release 4). The combined build was checked in three rounds before "
+              "release; what changed during those checks is on the [Round 2 release page](https://claude.ai/artifact/LFJbVfhN58zmskZjVvxYAs). "
+              "After the release, all 186 changed files that visitors load were compared on the live site with the checked build: all identical; "
+              "the new server settings were in effect."]},
     {"n": 9, "title": "Technical SEO improvements", "status": "Deployed",
      "text": ["Live since 3 December:"],
      "items": ["23 form pages (visa forms, booking forms, sign-in) kept out of Google again.",
@@ -517,8 +543,10 @@ STATUS = [
      "text": ["Measured on the live site before the releases (2 December) and after them (3 December), on the same 16 pages. Every page is faster: "
               "the score went from 71 to 85 up to 79 to 98, the first paint from as much as 3.0 seconds to about 1.0, and the main picture from "
               "3.9 to 7.0 seconds down to 2.2 to 3.7.",
-              "Nine pages now show their main picture within 2.5 seconds; before, none did. The seven that do not are the pages with the heaviest "
-              "banner photographs. Lighter versions of the same photographs are the next step, for your approval.",
+              "Nine pages then showed their main picture within 2.5 seconds; before, none did. The seven that did not were the pages with the "
+              "heaviest banner photographs. Lighter versions of the same photographs went live on 4 December (S1). In the lab before that release, "
+              "on local copies, the main picture came sooner on 13 of the 14 pages tried, by up to 2.1 seconds, and the first text 0.09 to 0.21 "
+              "seconds later on every page, because the shared style file roughly doubled. The live site has not been measured again since.",
               "The booking form’s search score reads 69 in this run. That is intended: release 1 keeps the booking and application forms out of "
               "search results.",
               "The second table is the earlier measurement on local copies, before and after the invisible fixes alone."], "tables": [_LIVE, _SPEED]},
@@ -540,12 +568,13 @@ STATUS = [
     {"n": 19, "title": "Remaining problems", "status": "Not started",
      "text": ["{{count:notstarted}} of the {{count:masters}} findings are not started. On the Findings tab choose State: Not started to list them."]},
     {"n": 20, "title": "Pending approvals", "status": "Awaiting approval",
-     "text": [f"Nothing in the first [approval pack]({PACK}) is waiting: you answered every item on 3 December and all of it is live.",
-              f"Waiting for you now: the [round 2 pack]({PACK2}) (the eight proposals, four small follow-ups from the release review, a phone "
-              f"number hint on four enquiry forms, nine optional package facts, and how the approved proposals go live); one real test booking; "
-              f"the staff console redesign plan on its own [approval page]({CONSOLE}); "
-              f"and the facts and choices under Your decisions. One of those decisions now also holds up the staff console: its deploy pipeline "
-              f"would publish database rules that have not been published since 2 October (see Database rules and backups)."]},
+     "text": [f"Nothing in the first [approval pack]({PACK}) or the [round 2 pack]({PACK2}) is waiting: you answered every item, and all of "
+              f"it is live. Only the optional package facts in the round 2 pack are still yours to send.",
+              f"Waiting for you now: one real test booking; the 21 staff console questions that had no recommended answer, on its "
+              f"[approval page]({CONSOLE}); and the facts and choices under Your decisions. You approved the console plan on 3 December; its "
+              f"batches are being built and checked away from the live console, and none reaches the live console before the database rules "
+              f"its deploy pipeline would publish (unpublished since 2 October) are compared with the live ones and tested away from the live "
+              f"database, which needs your Firebase access (see Database rules and backups)."]},
     {"n": 21, "title": "Future 30-day roadmap", "status": "Completed",
      "text": ["Written. See Roadmap: weeks 2 to 5."]},
 ]
@@ -559,10 +588,12 @@ TASKS = [
     {"status": "Deployed", "text": "Release 1: invisible fixes and bug fixes A1 to A6. Live 3 December, 11:37 Lahore time."},
     {"status": "Deployed", "text": "Release 2: the approved design on all 168 pages. Live 3 December, 12:01."},
     {"status": "Deployed", "text": "Release 3: the two button repairs, the three small repairs, the email field and the Hajj note. Live 3 December, 12:04."},
+    {"status": "Deployed", "text": "Release 4: design round 2 (C1 to C7 and S1), the four small repairs and the phone hint. Live 4 December, 5:29 pm Lahore time."},
     {"status": "Awaiting approval", "text": "One real test booking by you on the live site."},
-    {"status": "Awaiting approval", "text": f"Second design round: seven design proposals and one speed proposal, each independently checked, in the [round 2 pack]({PACK2})."},
-    {"status": "Awaiting approval", "text": "Four small follow-ups from the release review (the Copy label after a double tap, no “Copied” when nothing was "
-                                            "copied, a stricter email check, the “&amp;” in the Short Umrah page’s WhatsApp message): tested on a branch, in the round 2 pack."},
+    {"status": "Deployed", "text": f"Second design round: seven design proposals and one speed proposal, each independently checked, approved in the "
+                                   f"[round 2 pack]({PACK2}) and live since 4 December (release 4)."},
+    {"status": "Deployed", "text": "Four small follow-ups from the release review (the Copy label after a double tap, no “Copied” when nothing was "
+                                   "copied, a stricter email check, the “&amp;” in the Short Umrah page’s WhatsApp message): live since 4 December (release 4)."},
     {"status": "Not started", "text": "Content corrections that need your facts: year, Hajj page, policies, fees, registration number."},
     {"status": "Blocked", "text": "Search Console, Analytics, Tag Manager, Business Profile, Cloudflare: no access."},
     {"status": "Blocked", "text": "Database rules and backups: need your explicit go-ahead and your Firebase account."},
@@ -572,24 +603,25 @@ TASKS = [
                                     "the code by a second reviewer. Nothing in the console was changed. It confirms in detail one finding of this report "
                                     "({{A05-04}}): prices and words staff change in the console’s catalogue screens never reach mavensflytravel.com, "
                                     "though those screens say “Saved — live now”; they show only on the old copies of the site ({{A05-12}})."},
-    {"status": "Awaiting approval", "text": f"Staff console redesign, step 2: the screen-by-screen plan, in 65 small batches, on its own "
-                                            f"[approval page]({CONSOLE}), with the questions that must be answered before work starts. "
-                                            f"Nothing is built before you approve it."},
+    {"status": "In progress", "text": f"Staff console redesign, step 2: the screen-by-screen plan, in 65 small batches, on its own "
+                                      f"[approval page]({CONSOLE}). You approved it on 3 December, taking every recommended answer; 21 questions "
+                                      f"without a recommendation stay open and hold only the items the page names. The first batches (the camera "
+                                      f"and the safety repairs) are built and checked on a working branch; nothing in the live console has changed."},
 ]
 
 # ---------------------------------------------------------------------------- decisions
-APPROVALS_INTRO = [f"You answered every item of the first [approval pack]({PACK}) on 3 December, and all of it is live. The [round 2 pack]({PACK2}) "
-                   f"and the staff console [approval page]({CONSOLE}) are new and wait for your answers."]
+APPROVALS_INTRO = [f"You answered every item of the first [approval pack]({PACK}) and of the [round 2 pack]({PACK2}), and all of it is live. "
+                   f"You approved the staff console [approval page]({CONSOLE}) on 3 December; the questions it left open are below."]
 APPROVALS = [
     "**One real test booking**, please: Umrah Economy, your own WhatsApp number, “Send documents on WhatsApp instead”, “Cash at our Lahore office”. "
     "You should see “Sending your booking…” and then “Booking received!” with a reference, and find it in your staff console.",
-    f"**The [round 2 pack]({PACK2})**: seven design proposals and one speed proposal, each shown today beside proposed, with a yes, change or no "
-    f"for each; four small follow-ups from the release review; the phone number hint on four enquiry forms; nine optional facts for the package "
-    f"pages; and how the approved proposals go live. Nothing from it goes live without your approval.",
-    f"**The staff console [approval page]({CONSOLE})**: the audit of every console screen, the redesign plan in 65 small batches, and the "
-    f"questions only you can answer. Only two of them hold the start of the work; the page says what each answer holds. Nothing in the "
-    f"console changes before you approve.",
-    "Decided on 3 December and live: the invisible fixes; **A1** to **A6**; **B1** (Option A) to **B5**; the two button repairs; the three small repairs; the email repair; the Hajj page note.",
+    f"**The package facts** asked in the [round 2 pack]({PACK2}) (optional): hotels, nights, meals, room prices, dates and the VIP wording "
+    f"for the package pages. Nothing on those pages was invented while they are missing.",
+    f"**The staff console [approval page]({CONSOLE})**: 21 questions had no recommended answer and stay open; each holds only the items the "
+    f"page names, and the screens keep today’s behaviour, described honestly, until you answer. Your Firebase access is also needed before any "
+    f"console batch can go live (see Database rules and backups).",
+    "Decided on 3 December and live since 3 December: the invisible fixes; **A1** to **A6**; **B1** (Option A) to **B5**; the two button repairs; the three small repairs; the email repair; the Hajj page note.",
+    "Decided on 3 December and live since 4 December: **C1** to **C7** and **S1**; the four small repairs; the phone hint on the four quick enquiry forms.",
 ]
 DECISIONS_INTRO = "Facts and choices nobody else can supply. Each one unlocks the findings beside it."
 DECISIONS = [
@@ -636,7 +668,8 @@ DECISIONS = [
              "console’s deploy pipeline has not finished since 2 October, so neither the console’s Firebase copy nor the database rules have been "
              "published since then. A one-line repair of the check that stops it is ready on a branch. Once it passes, the pipeline publishes two "
              "months of rule changes to the live database in the same run. So the repair waits for this answer, and for a comparison with the live rules "
-             "and a test away from the live database first."},
+             "and a test away from the live database first. For the staff console you chose that order on 3 December (compare, test away from the "
+             "live database, then release batch by batch with your approval); the comparison needs your Firebase access, or the live rules as text."},
     {"title": "Campaign pages made in the staff console", "refs": ["A05-91"],
      "text": "The console’s Marketing Pages gives each campaign an address on the public site (`/promo/…`), and the public site answers “Page not found” "
              "for it. The pages work only on the staff address. If any advert or message points at one, it is losing visitors today. Should the public "

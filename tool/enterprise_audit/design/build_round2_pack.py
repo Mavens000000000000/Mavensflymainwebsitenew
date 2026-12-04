@@ -39,7 +39,8 @@ PACK = load("pack.json", {})
 STATE = load("state.json", {"updated": "", "decided_on": "", "items": {}})
 ST = STATE.get("items", {})
 STATUS_WORD = {"open": "Waiting for your answer", "approved": "Approved", "built": "Built, not live yet", "live": "Live"}
-LABEL_NEW = {"open": "Proposed", "approved": "Approved", "built": "Built", "live": "Live now"}
+# a live item's pictures are the ones the owner approved from; details settled in the release checks are on the release page
+LABEL_NEW = {"open": "Proposed", "approved": "Approved", "built": "Built", "live": "As approved"}
 
 
 def st(i):
@@ -172,7 +173,7 @@ def decided(i, what):
     stands = {"live": f'Live on mavensflytravel.com since {s.get("since", STATE.get("updated", ""))}.',
               "built": s.get("note", "Built and tested. Not live yet."),
               "approved": s.get("note", "Approved. Being prepared for release.")}[s["status"]]
-    return (f'<p class="decided {s["status"]}"><b>Your decision on {what}, {STATE.get("decided_on", "")}:</b> {html.escape(s["decision"])}.<br>'
+    return (f'<p class="decided {s["status"]}"><b>Your decision on {what}, {s.get("decided_on", STATE.get("decided_on", ""))}:</b> {html.escape(s["decision"])}.<br>'
             f'<b>Where it stands:</b> {stands}</p>')
 
 

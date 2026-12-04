@@ -1,66 +1,94 @@
 {
- "updated": "3 December 2026, evening (wording corrected and re-checked)",
+ "updated": "4 December 2026, after the go-live",
  "decided_on": "3 December 2026",
  "items": {
   "c1": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved. Being built together with the other approved items on a private copy and checked; nothing goes live before you see the final checks and give the word.",
-   "owner_words": "ALLL APPROVED ALL GOING GOOD ?"
+   "status": "live",
+   "note": "Live; checked on the live site file by file.",
+   "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
+   "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
   },
   "c2": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved. Being built together with the other approved items on a private copy and checked; nothing goes live before you see the final checks and give the word.",
-   "owner_words": "ALLL APPROVED ALL GOING GOOD ?"
+   "status": "live",
+   "note": "Live; checked on the live site file by file.",
+   "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
+   "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
   },
   "c3": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved. Being built together with the other approved items on a private copy and checked; nothing goes live before you see the final checks and give the word.",
-   "owner_words": "ALLL APPROVED ALL GOING GOOD ?"
+   "status": "live",
+   "note": "Live; checked on the live site file by file.",
+   "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
+   "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
   },
   "c4": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved. Being built together with the other approved items on a private copy and checked; nothing goes live before you see the final checks and give the word.",
-   "owner_words": "ALLL APPROVED ALL GOING GOOD ?"
+   "status": "live",
+   "note": "Live; checked on the live site file by file.",
+   "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
+   "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
   },
   "c5": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved. Being built together with the other approved items on a private copy and checked; nothing goes live before you see the final checks and give the word.",
-   "owner_words": "ALLL APPROVED ALL GOING GOOD ?"
+   "status": "live",
+   "note": "Live; checked on the live site file by file.",
+   "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
+   "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
   },
   "c6": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved. Being built together with the other approved items on a private copy and checked; nothing goes live before you see the final checks and give the word.",
-   "owner_words": "ALLL APPROVED ALL GOING GOOD ?"
+   "status": "live",
+   "note": "Live; checked on the live site file by file.",
+   "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
+   "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
   },
   "c7": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved. Being built together with the other approved items on a private copy and checked; nothing goes live before you see the final checks and give the word.",
-   "owner_words": "ALLL APPROVED ALL GOING GOOD ?"
+   "status": "live",
+   "note": "Live; checked on the live site file by file.",
+   "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
+   "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
   },
   "s1": {
    "decision": "Approve",
-   "status": "approved",
-   "note": "Approved. Being built together with the other approved items on a private copy and checked; nothing goes live before you see the final checks and give the word.",
-   "owner_words": "ALLL APPROVED ALL GOING GOOD ?"
+   "status": "live",
+   "note": "Live; checked on the live site file by file.",
+   "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
+   "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
   },
   "f1": {
    "decision": "Put them live",
-   "status": "approved",
-   "note": "Approved. Being built together with the other approved items on a private copy and checked; nothing goes live before you see the final checks and give the word.",
-   "owner_words": "ALLL APPROVED ALL GOING GOOD ?"
+   "status": "live",
+   "note": "Live; checked on the live site file by file.",
+   "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
+   "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
   },
   "f2": {
    "decision": "Use the booking form's wording",
-   "status": "approved",
-   "note": "Approved. Being built together with the other approved items on a private copy and checked; nothing goes live before you see the final checks and give the word.",
-   "owner_words": "ALLL APPROVED ALL GOING GOOD ?"
+   "status": "live",
+   "note": "Live; checked on the live site file by file.",
+   "owner_words": "ALLL APPROVED ALL GOING GOOD ?",
+   "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
+   "go_live_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
+  },
+  "golive2": {
+   "decision": "Go live",
+   "decided_on": "4 December 2026",
+   "status": "live",
+   "since": "4 December 2026, 12:29 UTC (5:29 pm in Lahore)",
+   "note": "Released after the final screenshots and numbers were shown on the Round 2 release page.",
+   "owner_words": "GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"
   }
  }
 }

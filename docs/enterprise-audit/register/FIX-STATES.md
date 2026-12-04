@@ -69,3 +69,13 @@ the word "Fixed" at the start and the count of findings waiting on the owner on 
 - New on 3 December: M-182 (email field; "Fixed and tested on branch claude/fix-email-lceb3b; goes live when the owner says so"), M-183 (trip planner; Not started), M-184 to M-187 (issues added by the re-checkers; Not started).
 
 When a release is live, replace "goes live when the owner gives the go-ahead to change the live branch" with "live since <date>".
+
+## 4 December 2026: design round 2 live (release 4)
+
+The owner approved all eight round-2 proposals, the four small follow-ups and the phone hint on 3 December and gave the go-live on
+4 December ("GO LIVE AND COMPLETE EVERYTHING AS I MENTIONED"). Release 4 (merge `496c0a0`) has been live since 12:29 UTC. The four findings
+that round 2 answers now read:
+
+- M-074 (logo files, A06-04) and M-078 (booking form wider than the phone, A03-13): "Fixed; live since 4 December 2026 (release 4, design round 2 S1 / C6: …)".
+- M-023 (photographs, A06-01): "Partly fixed, live since 4 December 2026 (release 4, design round 2 S1): …"; each photograph except the Kaaba banner still comes in one size, and on the three booking pages the page's own package photograph stays a JPEG.
+- M-079 (15 px fields, A16-04): "Partly fixed, live since 4 December 2026 (release 4, design round 2 C6): …"; the visa forms' duration list stays 15 px.

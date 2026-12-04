@@ -1,6 +1,6 @@
 # MavensFLY Travel & Tours — implementation roadmap
 
-3 December 2026. One roadmap for the whole programme. Finding numbers refer to `AUDIT-REPORT.md`.
+4 December 2026. One roadmap for the whole programme. Finding numbers refer to `AUDIT-REPORT.md`.
 
 ## The seven-day plan
 
@@ -59,7 +59,7 @@ Build exactly what you approved, nothing else.
 | Deployed | B5 · Visa cards that open the country page. |  | {{A03-05}} |
 | Completed | Built on a branch from the approved prototype, checked by independent reviewers in three rounds, final screenshots in the approval pack. |  |  |
 | Deployed | Released on 3 December after your go-ahead: fixes first, then the design, then the repairs, each verified on the live site. |  |  |
-| Awaiting approval | Second design round: seven design proposals (C1 to C7) and one speed proposal (S1), each built on its own copy of the site and checked by an independent reviewer, and all eight combined cleanly on one copy (with all eight, the main picture came sooner on most pages measured and the first text about 0.1 seconds later). Shown today beside proposed in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj). Nothing from it goes live without your approval. |  |  |
+| Deployed | Second design round: seven design proposals (C1 to C7) and one speed proposal (S1), each built on its own copy of the site and checked by an independent reviewer, approved by you on 3 December in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj), combined on one copy, checked in three rounds and live since 4 December (release 4). |  |  |
 
 ### Day 5 — Search, answers and content (Not started)
 
@@ -82,22 +82,22 @@ Make phones on slow data see the page sooner, and prove nothing broke.
 
 | Status | Task | Waiting for | Findings |
 |---|---|---|---|
-| Awaiting approval | Lighter photographs in the right sizes and formats; lighter logo files. | Built and tested as S1 in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj): needs your approval of the pictures. | {{A06-01, A06-04}} |
+| Deployed | Lighter photographs in the right sizes and formats; lighter logo files. | Live since 4 December (S1 in design round 2). Still open: each photograph except the Kaaba banner comes in one size. | {{A06-01, A06-04}} |
 | Not started | Longer caching with versioned file names, so returning visitors load nothing twice. |  | {{A06-08}} |
-| Awaiting approval | Phone layout repairs: booking form wider than the screen, form text that makes iPhones zoom. | Built and tested as C6 in the [round 2 pack](https://claude.ai/artifact/1Y4wdpsywc8uATzXGkWbUj): needs your approval. | {{A03-13, A16-04}} |
+| Deployed | Phone layout repairs: booking form wider than the screen, form text that makes iPhones zoom. | Live since 4 December (C6 in design round 2). One list still makes iPhones zoom: the visa forms’ duration list stays 15 px, because at 16 px its labels lost the price’s last digit. | {{A03-13, A16-04}} |
 | Deployed | Footer text touching the edge of the phone screen: the new footer keeps at least 16 px clear of both edges (release 2). |  | {{A04-05}} |
 | Not started | A 20-minute release checklist built from the 62 scripted checks. |  | {{AQC-07}} |
-| Not started | Speed measured again on the same pages with the same settings, before and after. |  |  |
+| In progress | Speed measured again on the same pages with the same settings, before and after: done on the live site after the releases of 3 December; to repeat now that design round 2 is live. |  |  |
 
-### Day 7 — Review and release (Not started)
+### Day 7 — Review and release (In progress)
 
 Release only what you approved, and only if no critical problem is open.
 
 | Status | Task | Waiting for | Findings |
 |---|---|---|---|
-| Not started | Final regression: every page before and after, forms on a local copy, no new error. |  |  |
-| Not started | Release in order: invisible fixes, button repairs, approved visible fixes, approved design. | Needs you: the go-ahead for each. |  |
-| Not started | After release: live server check, sitemap resubmitted, key pages re-read, first week of counting watched. |  |  |
+| Completed | Final regression before each release: every page before and after, forms on a local copy, no new error (four releases, 3 and 4 December). |  |  |
+| Deployed | Released in order, each after your go-ahead: the invisible fixes and bug fixes, the design and the repairs on 3 December, then design round 2 on 4 December. |  |  |
+| Partly done | After release: live server check, sitemap resubmitted, key pages re-read, first week of counting watched. | The live check was done after every release. The rest needs your Google account. |  |
 | Not started | Final report with before-and-after figures. |  |  |
 
 ## The next 30 days
@@ -150,4 +150,4 @@ So a mistake cannot reach customers and a failure cannot lose their data.
 | Not started | Take down the three old copies of the website. | Needs your Firebase and hosting accounts. | {{A05-12}} |
 | Not started | Stop others sending email in your name (DMARC), and get an alert when the site or a form stops working. |  | {{A17-08, A05-17}} |
 | Completed | Staff console redesign (your separate brief), step 1: every admin screen audited (369 screens, dialogs and panels; 855 problems). Nothing in the console was changed. |  |  |
-| Awaiting approval | Staff console redesign, step 2: the screen-by-screen plan, 65 small batches, on its own [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv). Nothing in the console changes before you answer it. |  |  |
+| In progress | Staff console redesign, step 2: the screen-by-screen plan, 65 small batches, on its own [approval page](https://claude.ai/artifact/AvXvaLayDQX7zn1w4ZEbjv), approved by you on 3 December. The batches are built and checked on a working branch, away from the live console; none goes live before the database-rules comparison and your approval of each release. |  |  |
